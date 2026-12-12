@@ -1,4 +1,5 @@
 import FrGlobal.Other
+import TaxKernel.Keys
 
 /-!
 # FR 2026: Indirect-tax penalties for ticketing infractions (CGI art. 1791 bis I) and rum-quota diversion (CGI art. 1795 bis)
@@ -6,7 +7,7 @@ import FrGlobal.Other
 ## Official 2026 sources (held Légifrance consolidated texts & official DGFIP / DGDDI pages)
 1. **Code général des impôts (CGI)**, arts. 290 quater, 362, 363, 1724, 1791-0, 1791 bis I, 1795 bis:
    Légifrance consolidated text (`https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006069577/`),
-   copy,
+   held copy `global/gitlaw/text/france-law/codes/code-general-des-impots-cgi/@HEAD.txt`,
    SHA-256 `bb6d586d20cefeb8e866ff7088d9715225b8e074733bc548866e6a9b856847d6`.
    - Year in force: **2026**.
    - `CGI art. 1791`: **absent** from 2026 consolidated HEAD (repealed effective 1 May 2026 by
@@ -42,7 +43,7 @@ import FrGlobal.Other
 
 2. **Code des impositions sur les biens et services (CIBS)**, arts. L. 313-15, L. 313-20, L. 313-24 à L. 313-26:
    Légifrance consolidated text (`https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000044595989/`),
-   copy,
+   held copy `global/gitlaw/text/france-law/codes/code-des-impositions-sur-les-biens-et-services/@HEAD.txt`,
    SHA-256 `6fec66a4d2190e08863b516f6b427c0f33fe1579dace2a2874d5a2d2d1b8847e`.
    Reduced excise rate on traditional DOM rum within the 153 000 hlap/year quota vs standard alcohol rate.
 
@@ -276,7 +277,7 @@ def family : Family :=
     covers := [.excise],
     run := fun _ g _ =>
       if g.entity != .company || g.year != 2026 then [] else
-      let co := g.raw.getObjValD "company"
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
       let inp : IndirectPenaltiesInput :=
         { penaltyLevel := parsePenaltyLevel (strField2 co g.raw "cgi1791PenaltyLevel"),
           proportionalMultOverride := intField2 co g.raw "cgi1791ProportionalMult" 0,
@@ -297,9 +298,11 @@ def family : Family :=
 /-! ### Statutory verification guards (2026 CGI arts. 1791 bis I, 1795 bis, 362 & DGDDI 2026 alcohol tariffs) -/
 
 -- Empty input produces no charges (bare FR_exc1791 unaffected)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeCharges {}).map (·.due) == []
 
 -- 2026 DGDDI rum excise rate differential (1 932,42 - 966,75 = 965,67 €/hlap)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard domRumDiffCentsPerHlap2026 == 96567
 #guard rumExciseDiffEur 1 0 == 966
 #guard rumExciseDiffEur 10 0 == 9657
@@ -307,6 +310,7 @@ def family : Family :=
 #guard rumExciseDiffEur 0 50 == 483
 
 -- CGI art. 1791 bis I ticketing fine (15-30 EUR/breach) + BOI-CF-IOR-60-60 §80 proportional & confiscation
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue { ticketingBreaches := 1 } == 30
 #guard totalDue { ticketingBreaches := 1, penaltyLevel := .min } == 15
 #guard totalDue { ticketingBreaches := 10 } == 300
@@ -319,12 +323,14 @@ def family : Family :=
 #guard totalDue { ticketingBreaches := 10, ticketingEvadedVatEur := 1000, ticketingConfiscationEur := 5000, penaltyLevel := .max } == 8300
 
 -- CGI art. 1795 bis rum-quota diversion: 100 hlap -> 96 567 EUR evaded excise; 1x = 96 567, 3x = 289 701
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue { rumDivertedHlap := 100, penaltyLevel := .min } == 96567
 #guard totalDue { rumDivertedHlap := 100, penaltyLevel := .max } == 289701
 #guard totalDue { rumDivertedHlap := 10, rumEvadedSoulteEur := 343, proportionalMultOverride := 2 } == 20000
 #guard totalDue { rumDivertedHlap := 10, rumFixedFinePerBreach := 100, rumBreaches := 2, rumConfiscationEur := 5000, penaltyLevel := .min } == 14857
 
 -- Post-1-May-2026 literal CGI reading (art. 1791 repealed by Ord. 2026-265 art. 11 -> 0 EUR)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard totalDue { ticketingBreaches := 10, ticketingEvadedVatEur := 1000, applyLiteralPostMay2026 := true } == 0
 #guard totalDue { rumDivertedHlap := 100, rumEvadedSoulteEur := 5000, rumConfiscationEur := 20000, applyLiteralPostMay2026 := true } == 0
 

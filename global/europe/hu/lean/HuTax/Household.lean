@@ -1,4 +1,6 @@
 import HuTax.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Hungary: canonical household → model inputs → contract output
@@ -30,7 +32,7 @@ namespace HuTax
 open TaxKernel Lean
 
 def rawAdult (c : Canon) (i : Nat) : Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.getD i Json.null
   | _ => Json.null
 
@@ -41,13 +43,13 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
 
 /-- Szja tv. §§ 50–53; NAV 100 (2025) § 2: “az éves minimálbér ... tízszeresét” / “ötvenszeresét”; active-period limits “időarányosan”, qualifying grants “megemeli”. -/
 def flatRateOverLimit (c : Canon) (j : Json) (income : Int := 0) : Bool :=
-  let rev := intField j "huSelfRevenue" (-1)
-  let days : Int := max 0 (min 365 (intField j "huActiveDays" 365))
-  let annual := minWageFor c.year * (if boolField j "huRetailPostOnly" then 600 else 120)
-  let cap := annual * days / 365 + max 0 (intField j "huLimitGrant" 0)
+  let rev := TaxKernel.K.«huSelfRevenue».int j (-1)
+  let days : Int := max 0 (min 365 (TaxKernel.K.«huActiveDays».int j 365))
+  let annual := minWageFor c.year * (if TaxKernel.K.«huRetailPostOnly».bool j then 600 else 120)
+  let cap := annual * days / 365 + max 0 (TaxKernel.K.«huLimitGrant».int j 0)
   -- Szja tv. §§ 52 (1)-(2), 53 (1): taxable flat-rate income cannot exceed gross receipts;
   -- income above the receipts ceiling proves the regime unavailable even if receipts are not supplied.
-  c.year == 2025 && strField j "huRegime" "atalany" == "atalany" &&
+  c.year == 2025 && strField j TaxKernel.K.«huRegime».name "atalany" == "atalany" &&
     ((rev >= 0 && rev > cap) || (rev < 0 && income > cap))
 
 /-- Kata tv. § 5 (1) g): “a bevétel megszerzését megelőző nappal” KATA ends
@@ -55,20 +57,20 @@ when a payer under Art. pays for goods or services, except TESZOR’15 49.32.11 
 transport. `kataBusinessClients` asserts a payer receipt; `huKataTaxi493211`
 asserts the narrow statutory exception. Annual receipts alone do not date the end. -/
 def kataCompanyTermination (c : Canon) (j : Json) : Bool :=
-  decide (c.year ≥ 2023) && strField j "huRegime" "atalany" == "kata" &&
-    boolField j "kataBusinessClients" && !(boolField j "huKataTaxi493211") &&
-    !(boolField j "kataRulesBefore2022")
+  decide (c.year ≥ 2023) && strField j TaxKernel.K.«huRegime».name "atalany" == "kata" &&
+    TaxKernel.K.«kataBusinessClients».bool j && !(TaxKernel.K.«huKataTaxi493211».bool j) &&
+    !(TaxKernel.K.«kataRulesBefore2022».bool j)
 
 def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
-  let regime := strField j "huRegime" "atalany"
+  let regime := strField j TaxKernel.K.«huRegime».name "atalany"
   let overLimit := flatRateOverLimit c j a.selfEmployment
   let companyTermination := kataCompanyTermination c j
   let ordinary := regime == "ordinary" || overLimit || companyTermination
   -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
-  let rev := intField j "huSelfRevenue" (if regime == "kata" then intField j "kataRevenue" (-1) else -1)
+  let rev := TaxKernel.K.«huSelfRevenue».int j (if regime == "kata" then TaxKernel.K.«kataRevenue».int j (-1) else -1)
   -- Szja tv. § 53 (2), NAV 100 (2025-01-24) § 3: “Kizárólag kiskereskedelmi tevékenység ... 90%”.
-  let cost := if c.year == 2025 && boolField j "huRetailPostOnly" then 9000 else intField j "huCostRatio" 40 * 100
+  let cost := if c.year == 2025 && TaxKernel.K.«huRetailPostOnly».bool j then 9000 else TaxKernel.K.«huCostRatio».int j 40 * 100
   -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
   let selfInc := if companyTermination then 0
     else if regime == "ordinary" then a.selfEmployment
@@ -76,33 +78,33 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     else if overLimit then
       -- Szja tv. §§ 49/B, 52 (2): use stated withdrawal with explicit receipts;
       -- when income alone exceeds the ceiling, the canonical selfEmployment amount is ordinary income.
-      intField j "huBookedWithdrawal" (if intField j "huSelfRevenue" (-1) < 0 then a.selfEmployment else 0)
+      TaxKernel.K.«huBookedWithdrawal».int j (if TaxKernel.K.«huSelfRevenue».int j (-1) < 0 then a.selfEmployment else 0)
     else if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
   let kata := regime == "kata" && !companyTermination
   { age := a.age, wages := a.wages,
     atalany := if kata then 0 else selfInc, ordinary,
     -- Tbj. § 40 (3), Szocho tv. § 8 (3): an explicitly full-year ordinary trader retains the monthly minimum bases when booked withdrawal is zero or negative.
-    fullYearTrader := (overLimit && intField j "huActiveDays" 365 ≥ 365) ||
-      (regime == "ordinary" && intField j "huActiveDays" (-1) ≥ 365),
+    fullYearTrader := (overLimit && TaxKernel.K.«huActiveDays».int j 365 ≥ 365) ||
+      (regime == "ordinary" && TaxKernel.K.«huActiveDays».int j (-1) ≥ 365),
     -- Szocho tv. § 8 (3), NAV 03: annual active days below a full year do not identify the monthly minimum periods.
-    partialOverLimit := overLimit && intField j "huActiveDays" 365 < 365,
-    skilled := boolField j "huSkilled",
-    rental, disabled := boolField j "huDisabled",
-    birthMonth := natField j "huBirthMonth" 7,
-    mother4 := boolField j "huMother4", mother3 := boolField j "huMother3",
-    q4 := intField j "huQ4" (-1), u30Months := natField j "huU30Months" 0,
-    youthIncome := intField j "huYouthIncome" (-1), u30Income := intField j "huU30Income" (-1),
+    partialOverLimit := overLimit && TaxKernel.K.«huActiveDays».int j 365 < 365,
+    skilled := TaxKernel.K.«huSkilled».bool j,
+    rental, disabled := TaxKernel.K.«huDisabled».bool j,
+    birthMonth := TaxKernel.K.«huBirthMonth».nat j 7,
+    mother4 := TaxKernel.K.«huMother4».bool j, mother3 := TaxKernel.K.«huMother3».bool j,
+    q4 := TaxKernel.K.«huQ4».int j (-1), u30Months := TaxKernel.K.«huU30Months».nat j 0,
+    youthIncome := TaxKernel.K.«huYouthIncome».int j (-1), u30Income := TaxKernel.K.«huU30Income».int j (-1),
     -- Tbj. § 4 (11): "saját jogú nyugdíjas személy"; age and pension alone do not state that status.
-    pensioner := boolField j "huPensioner" (boolField j "retired" false && a.pension > 0 && 65 ≤ a.age),
+    pensioner := TaxKernel.K.«huPensioner».bool j (TaxKernel.K.«retired».bool j false && a.pension > 0 && 65 ≤ a.age),
     -- Kata tv. § 2 point 2(b), Tbj. § 4 points 11,17 and Tny. § 18 (1) g): annual retired status after age 65 with pension asserts supplemental activity unless huPensioner is explicit.
-    kataSupplemental := boolField j "huPensioner" (boolField j "retired" false && a.pension > 0 && 65 ≤ a.age),
+    kataSupplemental := TaxKernel.K.«huPensioner».bool j (TaxKernel.K.«retired».bool j false && a.pension > 0 && 65 ≤ a.age),
     kata, kataRevenue := if kata then (if rev ≥ 0 then rev else a.selfEmployment) else 0,
-    kataMonths := natField j "huKataMonths" 12,
-    ftMonths := intField j "huFullTimeMonths" (-1),
+    kataMonths := TaxKernel.K.«huKataMonths».nat j 12,
+    ftMonths := TaxKernel.K.«huFullTimeMonths».int j (-1),
     interest, dividends, gains,
     -- Szocho tv. §§ 5 (3), 1 (5) (d): these flags assert that the entire respective receipt qualifies.
-    eeaRegulatedDividend := boolField j "huEeaRegulatedDividend" ((c.bool? "huEeaRegulatedDividend").getD false),
-    controlledMarketGain := boolField j "huControlledMarketGain" ((c.bool? "huControlledMarketGain").getD false),
+    eeaRegulatedDividend := TaxKernel.K.«huEeaRegulatedDividend».bool j ((c.bool? "huEeaRegulatedDividend").getD false),
+    controlledMarketGain := TaxKernel.K.«huControlledMarketGain».bool j ((c.bool? "huControlledMarketGain").getD false),
     year := c.year }
 
 /-- 2025-only allowances (§ 29/G under-30 mothers from 2025.I.1; 2025. évi XV. tv. mothers of three from

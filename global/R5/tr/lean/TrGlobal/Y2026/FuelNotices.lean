@@ -417,6 +417,7 @@ def gib10995DieselWindows : List (String × String × Int × String) :=
    -- “Motorin” 7,7468 TL/Litre.
    ("2026-08-11", "2026-08-13", 77468, "GİB CK10995 notice 18628, effective 2026-08-11")]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gib10995PetrolWindows.length == 53
 #guard gib10995DieselWindows.length == 48
 

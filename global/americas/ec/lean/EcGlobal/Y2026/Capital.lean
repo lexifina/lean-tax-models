@@ -1,10 +1,10 @@
 import EcGlobal.Capital
 import EcGlobal.Y2026.PitLine
 
-/-! # Ecuador 2026: capital income stacked on the 2026 PIT
+/-! # Ecuador 2026: capital income stacked on the 2026 PIT (builder B3, reviewer R3 ec 0)
 
 The 2025 family stacks on the 1.x income tax, so it is rebuilt on the 2026 PIT line (PATTERN: a stacked family is never
-reused), with the 2025 family's name. the stacked tax runs on the LRTI art. 36 a) table indexed for
+reused), with the 2025 family's name. Reviewer R3 ec 0 (A): the stacked tax runs on the LRTI art. 36 a) table indexed for
 2026 (SRI table, the 2026 PIT); the 26 laws of 2026 amend the LRTI only by R.O. 3S 256 (IR rebate for social-housing
 donations) and R.O. 9S 392 (art. 55 num. 11 wording). Listed-share gains (art. 9 num. 24: exempt to 50 fracciones
 basicas, 610 400 USD in 2026) stay listed, not charged, as in 2025. -/
@@ -16,21 +16,23 @@ open TaxKernel TaxKernel.Global AmerCommon EcGlobal EcGlobal.Capital Lean
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (EcGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
-  { stackFamily pitOf26 "2026 PIT (LRTI art. 36 a) Tabla 2026, 1.x copy EcGlobal/Y2026/Pit) on household interest, dividends, rentalIncome, capitalGains (stackedTax); LRTI 2026 amendments screened" with name := capF.name }
+  { stackFamily pitOf26 "2026 PIT (LRTI art. 36 a) Tabla 2026, 1.x copy EcGlobal/Y2026/Pit) on household interest, dividends, rentalIncome, capitalGains (stackedTax); LRTI 2026 amendments screened (reviewer R3 ec 0, A)" with name := capF.name }
 
 /-- The 2025 notes with the listed-share note restated for 2026. -/
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (EcGlobal.Capital.unsupported args g).map fun s =>
-    if s.startsWith "listed shares:" then "listed shares: exempt to 50 fracciones basicas a year (art. 9 num. 24; 2026: 610 400 USD = 50 x 12 208), excess 5 %: not charged (incomplete)" else s
+    if s.startsWith "listed shares:" then "listed shares: exempt to 50 fracciones basicas a year (art. 9 num. 24; 2026: 610 400 USD = 50 x 12 208), excess 5 %: not charged (grade C)" else s
 
 def hj (w : Nat) : Canon := match parseCanon (EcGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 10000 }, { kind := .dividend, amount := 20000 }, { kind := .rent, amount := 30000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard capF26.name == capF.name
 -- 10 000 interest + 20 000 dividends + 30 000 rent stacked on the household's wages: the 2026 table (fracciones from
 -- 12 208) charges less than the 2025 one (from 12 081): 3 651 vs 3 696 without wages, 7 427 vs 7 482 on 20 000,
 -- 12 198 vs 12 275 on 60 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 20000, 60000].map (fun w => (capF26.run [] (gi w) []).map (·.due)) == [[3651], [7427], [12198]]
 #guard [0, 20000, 60000].map (fun w => (capF.run [] (gi w) []).map (·.due)) == [[3696], [7482], [12275]]
 #guard (capF26.run [] { id := "g", household := { id := "g" } } []).length == 0

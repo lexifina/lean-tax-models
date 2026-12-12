@@ -1,6 +1,8 @@
 import FiGlobal.Pit
 import FiGlobal.Model
 import FiGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Finland,2025/2026: Act1341/1990 sections3,4,6;TVL139;484/2012 section2(1).
 Official https://www.finlex.fi/fi/lainsaadanto/1990/1341, version2025-06-27,
@@ -31,7 +33,7 @@ open TaxKernel TaxKernel.Global Lean
 def paymentsOf (c : Canon) : Option (List Int) :=
   if c.year != 2025 && c.year != 2026 then none else
   let source := FiTax.finalSourceInterestOf c
-  let raw := (arrField c.raw "fiFinalSourceInterestPayments").toList
+  let raw := (TaxKernel.K.«fiFinalSourceInterestPayments».arr c.raw).toList
   let ps := raw.map fun j => FiTax.centsField (Json.mkObj [("amount", j)]) "amount" 0
   if source > 0 && !ps.isEmpty && ps.all (fun x => x > 0) && isum ps == source
   then some ps else none
@@ -52,13 +54,13 @@ def family : Family :=
 
 def attach (c : Canon) (j : Json) : Json :=
   if FiTax.finalSourceInterestOf c <= 0 then j else
-  let d : Json := match j.getObjVal? "detail" with | .ok (.obj o) => .obj o | _ => Json.mkObj []
-  let d := d.setObjVal! "finalSourceInterestCents" (toJson (FiTax.finalSourceInterestOf c))
-  let d := d.setObjVal! "finalSourceInterestTaxComputed" (toJson (paymentsOf c).isSome)
-  let d := d.setObjVal! "finalSourceInterestTaxCents" (toJson (taxCents c))
-  let notices := (arrField j "unsupported").filter fun item =>
+  let d : Json := match j.getObjVal? TaxKernel.K.«detail».name with | .ok (.obj o) => .obj o | _ => Json.mkObj []
+  let d := d.setObjVal! TaxKernel.K.«finalSourceInterestCents».name (toJson (FiTax.finalSourceInterestOf c))
+  let d := d.setObjVal! TaxKernel.K.«finalSourceInterestTaxComputed».name (toJson (paymentsOf c).isSome)
+  let d := d.setObjVal! TaxKernel.K.«finalSourceInterestTaxCents».name (toJson (taxCents c))
+  let notices := (TaxKernel.K.«unsupported».arr j).filter fun item =>
     item != Json.str "Source-taxed interest is outside ordinary TVL income; separate source-tax payment amounts are accounted for in the global profile with supplied payment facts."
-  (j.setObjVal! "detail" d).setObjVal! "unsupported" (.arr notices)
+  (j.setObjVal! TaxKernel.K.«detail».name d).setObjVal! TaxKernel.K.«unsupported».name (.arr notices)
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with

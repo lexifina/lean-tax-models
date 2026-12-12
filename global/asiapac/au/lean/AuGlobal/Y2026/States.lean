@@ -1,4 +1,6 @@
 import AuGlobal.Y2026.Duty
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Australia 2026: the state of the land, vehicle or employer (30 Nov 2026)
@@ -54,8 +56,8 @@ def codeOf (s : String) : String :=
 
 /-- The State of the line (household or line `region`/`state`); "" when none is stated. -/
 def lineState (g : CanonGlobal) : String :=
-  let cands := [strField g.raw "region", strField g.household.raw "region", strField g.raw "state",
-    strField g.household.raw "state"]
+  let cands := [TaxKernel.K.«region».str g.raw, TaxKernel.K.«region».str g.household.raw, TaxKernel.K.«state».str g.raw,
+    TaxKernel.K.«state».str g.household.raw]
   ((cands.map codeOf).find? (· != "")).getD ""
 
 def itemState (g : CanonGlobal) (arr : String) (i : Nat) : String :=
@@ -177,14 +179,14 @@ def ntGeneral (v : Int) : Int :=
   else if v < 5000000 then (v * 575 + 50) / 10000
   else (v * 595 + 50) / 10000
 
-def rawPur (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "purchases").getD i Json.null
+def rawPur (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
 
 /-- Duty and statute for purchase `i` in State `s`; `none` when not modelled. -/
 def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (Int × String) :=
   let v := p.price
   let home := p.kind == .home
   let land := p.kind == .land
-  let newHome := boolField (rawPur g i) "newHome"
+  let newHome := TaxKernel.K.«newHome».bool (rawPur g i)
   let day := (AuGlobal.Property.purDay g i).getD (AuGlobal.Property.ordinaryDay g p)
   if !(p.kind == .home || p.kind == .realEstate || p.kind == .land) then none else
   match s with
@@ -200,11 +202,11 @@ def stateDuty (g : CanonGlobal) (i : Nat) (p : Purchase) (s : String) : Option (
     -- concession cardholder as principal place of residence is exempt where the dutiable value is not more than
     -- $600 000 (contracts from 1 July 2023), with the concession ((A - $600 000) / $150 000) x B up to $750 000.
     -- The purchase record states it with `pensionerConcessionCard` true.
-    else if home && boolField (rawPur g i) "pensionerConcessionCard" then some (vicFirstHome v, "Duties Act 2000 (Vic) s. 60 (1)-(3), s. 60AA: eligible pensioner exemption to $600,000, concession to $750,000 (duty x (A - 600 000) / 150 000)")
+    else if home && TaxKernel.K.«pensionerConcessionCard».bool (rawPur g i) then some (vicFirstHome v, "Duties Act 2000 (Vic) s. 60 (1)-(3), s. 60AA: eligible pensioner exemption to $600,000, concession to $750,000 (duty x (A - 600 000) / 150 000)")
     else if home then some (vicPpr v, "Duties Act 2000 (Vic) s. 57J PPR concession to $550,000, s. 28 general rate above")
     else some (vicGeneral v, "Duties Act 2000 (Vic) s. 28 (1) general rate")
   | "WA" =>
-    let outside := boolField (rawPur g i) "waOutsideMetro"
+    let outside := TaxKernel.K.«waOutsideMetro».bool (rawPur g i)
     if p.firstHome && (home || land) && day ≥ 20260507 then some (waFirstHome26 v land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate as amended by No. 18 of 2026 s. 28 (Sch. 3 cl. 86, 87 (2): transactions on or after 7 May 2026; home nil to $600,000, $16.15 per $100 to $800,000; land nil to $450,000, $20.14 per $100 to $550,000); general rate (Sch. 2 Div. 1) above the cap")
     else if p.firstHome && (home || land) then some (waFirstHome v outside land, "Duties Act 2008 (WA) s. 143, Sch. 2 Div. 2 first home owner rate (version in force 20 June 2025); general rate (Sch. 2 Div. 1) above the cap")
     else if home then some (waResidential v, "Duties Act 2008 (WA) s. 147, Sch. 2 Div. 2 residential concessional rate to $200,000; Sch. 2 Div. 1 general rate above")
@@ -270,13 +272,13 @@ def ownDuty (g : CanonGlobal) : List Charge :=
   $3.50, 7 or more $4, plus $2 where the value exceeds $100,000 (GVM up to 4.5 t); needs `cylinders` (new asset key)
   unless the fuel is electric or hybrid. Other States: not modelled (note). -/
 
-def assetJ (g : CanonGlobal) (n : Nat) : Json := (arrField g.raw "assets").getD (n - 1) Json.null
+def assetJ (g : CanonGlobal) (n : Nat) : Json := (TaxKernel.K.«assets».arr g.raw).getD (n - 1) Json.null
 
 def vehicleDuty (s : String) (a : Json) : Option (Int × String) :=
-  let v := pos (intField a "value")
-  let kind := (strField a "vehicleKind").toLower
-  let fuel := (strField a "fuel").toLower
-  let heavy := intField a "gvmKg" > 4500 || intField a "massKg" > 4500
+  let v := pos (TaxKernel.K.«value».int a)
+  let kind := (TaxKernel.K.«vehicleKind».str a).toLower
+  let fuel := (TaxKernel.K.«fuel».str a).toLower
+  let heavy := TaxKernel.K.«gvmKg».int a > 4500 || TaxKernel.K.«massKg».int a > 4500
   let units := (v + 99) / 100
   match s with
   | "TAS" =>
@@ -298,7 +300,7 @@ def vehicleDuty (s : String) (a : Json) : Option (Int × String) :=
       else if v ≤ 3000 then 30 + 3 * u (v - 2000) else 60 + 4 * u (v - 3000)
     some (d, "Stamp Duties Act 1923 (SA) Sch. 2 (RevenueSA vehicle rates): " ++ (if commercial then "commercial" else "non-commercial"))
   | "QLD" =>
-    let cyl := intField a "cylinders"
+    let cyl := TaxKernel.K.«cylinders».int a
     let rate : Option Int :=
       if fuel == "electric" || fuel == "hybrid" || fuel == "phev" then some 200
       else if cyl ≥ 1 && cyl ≤ 4 then some 300 else if cyl == 5 || cyl == 6 then some 350
@@ -314,7 +316,7 @@ def ownVehicleDuty (g : CanonGlobal) (out : List Charge) : List Charge :=
     let s := assetState g (n - 1)
     (vehicleDuty s (assetJ g n)).map fun (d, st) =>
       flatCharge .useOfGoods s!"Motor vehicle registration duty ({s})" d (event := c.event) (level := .state)
-        (statute := st) (base := pos (intField (assetJ g n) "value"))
+        (statute := st) (base := pos (TaxKernel.K.«value».int (assetJ g n)))
 
 /-! ## Land tax on land in VIC and TAS (real estate and land other than the home, as the NSW rule takes it)
 
@@ -407,13 +409,13 @@ def saLandTax (year : Nat) (trust : Bool) (v : Int) : Int :=
     if trust then saBands [(25000, 125, 50), (936000, 4680, 100), (1504000, 10360, 150), (2188000, 20620, 240), (3504000, 52204, 240)] v
     else saBands [(936000, 0, 50), (1504000, 2840, 100), (2188000, 9680, 200), (3504000, 36000, 240)] v
 
-def assetRaw (g : CanonGlobal) (i : Nat) : Json := (arrField g.raw "assets").getD i Json.null
+def assetRaw (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«assets».arr g.raw).getD i Json.null
 
 def ownLandTax (g : CanonGlobal) : List Charge :=
   let idxIn := fun (s : String) => (landIdx g).filter (fun i => assetState g i == s)
   let valOf := fun (is : List Nat) => isum (is.map (fun i => (g.assets.getD i default).statutoryValue))
-  let trustI := fun (i : Nat) => strField (assetRaw g i) "ownerKind" == "trust"
-  let foreignI := fun (i : Nat) => boolField (assetRaw g i) "foreignOwner"
+  let trustI := fun (i : Nat) => TaxKernel.K.«ownerKind».str (assetRaw g i) == "trust"
+  let foreignI := fun (i : Nat) => TaxKernel.K.«foreignOwner».bool (assetRaw g i)
   let co := g.entity == .company
   let vicIs := idxIn "VIC"
   let vicT := valOf (vicIs.filter trustI)
@@ -481,11 +483,11 @@ def insuranceDuty (s cls : String) (premium sumIns : Int) : Option (Int × Strin
   | _ => none
 
 def ownInsuranceDuty (g : CanonGlobal) : List Charge :=
-  ((arrField g.raw "documents").toList.zipIdx).filterMap fun (d, i) =>
-    if strField d "kind" != "insurancePolicy" then none else
-    let s := codeOf (let r := strField d "region"; if r == "" then lineState g else r)
-    let premium := pos (let p := intField d "premium"; if p != 0 then p else intField d "amount")
-    match insuranceDuty s (strField d "class").toLower premium (pos (intField d "sumInsured")) with
+  ((TaxKernel.K.«documents».arr g.raw).toList.zipIdx).filterMap fun (d, i) =>
+    if TaxKernel.K.«kind».str d != "insurancePolicy" then none else
+    let s := codeOf (let r := TaxKernel.K.«region».str d; if r == "" then lineState g else r)
+    let premium := pos (let p := TaxKernel.K.«premium».int d; if p != 0 then p else TaxKernel.K.«amount».int d)
+    match insuranceDuty s (TaxKernel.K.«class».str d).toLower premium (pos (TaxKernel.K.«sumInsured».int d)) with
     | some (t, st) => if t ≤ 0 then none else
         some (flatCharge .transactions s!"Insurance duty ({s})" t (event := s!"document {i + 1}") (level := .state) (base := premium) (statute := st))
     | none => none
@@ -532,17 +534,17 @@ Concession Card or DVA Gold Card holder on their residential principal place of 
 explicitly false). A Victorian asset without `capitalImprovedValue` gets no line (the levy is on the capital improved
 value, which the site value does not give). Whole dollars, half up. -/
 def ownEsvf (g : CanonGlobal) : List Charge :=
-  let arr := arrField g.raw "assets"
+  let arr := TaxKernel.K.«assets».arr g.raw
   (List.range arr.size).filterMap fun i =>
     let a := arr.getD i Json.null
-    let civ := intField a "capitalImprovedValue"
+    let civ := TaxKernel.K.«capitalImprovedValue».int a
     if civ ≤ 0 || assetState g i != "VIC" then none else
-    let cls := (strField a "landUseClass").toLower
+    let cls := (TaxKernel.K.«landUseClass».str a).toLower
     let fr := esvfRate cls
     let isRes := cls == "" || cls == "residential"
     let isPpr := match a.getObjValAs? Bool "ppr" with | .ok false => false | _ => true
     let hasConc := isRes && isPpr &&
-      (boolField a "pensionerConcessionCard" || boolField a "pensionerConcession" || boolField a "dvaGoldCard")
+      (TaxKernel.K.«pensionerConcessionCard».bool a || TaxKernel.K.«pensionerConcession».bool a || TaxKernel.K.«dvaGoldCard».bool a)
     let rawAmt := fr.1 + (civ * fr.2 + 500000) / 1000000 - (if hasConc then 50 else 0)
     let amt := if rawAmt < 0 then 0 else rawAmt
     some (flatCharge .propertyRecurrent "Emergency Services and Volunteers Fund (VIC)" amt
@@ -562,17 +564,17 @@ threshold). None of the keys: nothing changes. The Act's text on legislation.nsw
 refuses); the rule is taken from the administrator's page. -/
 def groupPayroll (g : CanonGlobal) (prev : List Charge) : List Charge :=
   if g.entity != .company || other (companyState g) then [] else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null
   let hasK (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
   if !(hasK "payrollGroupWages" || hasK "payrollGroupNswWages" || hasK "payrollInterstateWages" || hasK "payrollGroupDesignated") then [] else
   match prev.find? (fun c => c.oecd == .payroll && contains c.tax "NSW") with
   | none => []
   | some c0 =>
     let own := pos g.company.payroll
-    let ownOut := pos (intField co "payrollInterstateWages")
-    let grpAus := pos (intField co "payrollGroupWages")
-    let grpNsw := if hasK "payrollGroupNswWages" then min grpAus (pos (intField co "payrollGroupNswWages")) else grpAus
-    let designated : Bool := match co.getObjVal? "payrollGroupDesignated" with | .ok (Json.bool false) => false | _ => true
+    let ownOut := pos (TaxKernel.K.«payrollInterstateWages».int co)
+    let grpAus := pos (TaxKernel.K.«payrollGroupWages».int co)
+    let grpNsw := if hasK "payrollGroupNswWages" then min grpAus (pos (TaxKernel.K.«payrollGroupNswWages».int co)) else grpAus
+    let designated : Bool := match co.getObjVal? TaxKernel.K.«payrollGroupDesignated».name with | .ok (Json.bool false) => false | _ => true
     let aus := own + ownOut + grpAus
     let thr : Int := if !designated || aus ≤ 0 then 0 else 1200000 * (own + grpNsw) / aus
     let due := 545 * pos (own - thr) / 10000
@@ -657,20 +659,24 @@ def unsupported (g : CanonGlobal) : List String :=
 
 /-! Guards: hand figures from the statutes -/
 -- QLD payroll: $2,000,000: deduction 1,200,000, 4.75 % x 800,000 = 38,000; $3,500,000: 119,428; $10,400,000: 514,800 + levy 1,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard qldPayroll 2000000 == (38000, 0) && qldPayroll 3500000 == (119428, 0) && qldPayroll 10400000 == (514800, 1000)
 #guard qldPayroll 1300000 == (0, 0) && qldPayroll 8000000 == (379028, 0)
 -- QLD: $10,000 home 100 (s. 91 (3)); $600,000 home 3,500 + (17,325 + 4.5 x 600) - 10,675 = 12,850; general 600,000 = 20,025
 #guard qldHome 10000 == 100 && qldGeneral 350000 == 10675 && qldHome 600000 == 12850 && qldGeneral 600000 == 20025
 #guard qldGeneral 10000 == 75 && qldFirstHome 600000 == 0 && qldFirstHome 750000 == pos (qldHome 750000 - 8675)
 -- VIC: $500,000 PPR 18,370 + 6 % x 60,000 = 21,970; general 2,870 + 6 % x 370,000 = 25,070; FHB $700,000: 37,070 x 2/3 = 24,713
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vicPpr 500000 == 21970 && vicGeneral 500000 == 25070 && vicGeneral 1000000 == 55000 && vicFirstHome 700000 == 24713
 -- WA: $500,000 general 11,115 + 4.75 x 1,400 = 17,765; FHO metro $600,000: 13.63 x 1,000 = 13,630
 #guard waGeneral 500000 == 17765 && waFirstHome 600000 false false == 13630 && waResidential 150000 == 3012
 -- SA: $500,000 21,330; $10,000 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard saGeneral 500000 == 21330 && saGeneral 10000 == 100
 -- TAS: $500 = 50; $500,000 12,935 + 4.25 x 1,250 = 18,247.50 → 18,248
 #guard tasGeneral 500 == 50 && tasGeneral 500000 == 18248
 -- NT: $500,000: V = 500: 0.06571441 x 250000 + 7500 = 23,928.60 → 23,929; $600,000 4.95 % = 29,700
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ntGeneral 500000 == 23929 && ntGeneral 600000 == 29700
 
 private def lineOf (s : String) : CanonGlobal :=
@@ -680,23 +686,27 @@ private def lineOf (s : String) : CanonGlobal :=
 private def qldLine : CanonGlobal := lineOf "{\"id\":\"a\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":45}]},\"purchases\":[{\"kind\":\"home\",\"price\":10000,\"region\":\"QLD\",\"date\":\"2025-09-15\"}]}"
 private def nswLine : CanonGlobal := lineOf "{\"id\":\"a\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"a\",\"adults\":[{\"age\":45}]},\"purchases\":[{\"kind\":\"home\",\"price\":10000,\"date\":\"2025-09-15\"}]}"
 private def prevNsw : List Charge := [flatCharge .transactions "Transfer duty (NSW)" 125 (event := "purchase 1") (level := .state)]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] qldLine prevNsw).map (·.due) == [-125, 100]
 #guard (charges [] nswLine prevNsw).isEmpty
 -- TAS: $500 car 20 (request example); $30,000 car 900; $38,000 car 1,050 + 11 x 30 = 1,380; $50,000 car 2,000
 private def car (v : Nat) (extra : String := "") : Json :=
   match Json.parse ("{\"kind\":\"vehicle\",\"vehicleKind\":\"car\",\"value\":" ++ toString v ++ extra ++ "}") with
   | .ok j => j | .error _ => Json.null
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleDuty "TAS" (car 500)).map (·.1) == some 20 && (vehicleDuty "TAS" (car 30000)).map (·.1) == some 900
 #guard (vehicleDuty "TAS" (car 38000)).map (·.1) == some 1380 && (vehicleDuty "TAS" (car 50000)).map (·.1) == some 2000
 -- VIC land: $250,000 -> 975; $800,000 -> 2,250 + 1,200 = 3,450; $2,000,000 -> 11,850 + 3,300 = 15,150
 #guard vicLandTax 250000 == 975 && vicLandTax 800000 == 3450 && vicLandTax 2000000 == 15150 && vicLandTax 40000 == 0
 -- TAS land: $300,000 -> 50 + 787.50 = 837; $600,000 -> 1,737.50 + 1,500 = 3,237
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tasLandTax 300000 == 837 && tasLandTax 600000 == 3237 && tasLandTax 100000 == 0
 -- QLD: $30,000, 4 cylinders: 900; $120,000, 6 cylinders: (3.50 + 2) x 1,200 = 6,600; electric $50,000: 1,000; no cylinders: none
 #guard (vehicleDuty "QLD" (car 30000 ",\"cylinders\":4")).map (·.1) == some 900
 #guard (vehicleDuty "QLD" (car 120000 ",\"cylinders\":6")).map (·.1) == some 6600
 #guard (vehicleDuty "QLD" (car 50000 ",\"fuel\":\"electric\"")).map (·.1) == some 1000 && (vehicleDuty "QLD" (car 30000)).isNone
 -- WA first home from 7 May 2026: $600,000 home nil; $700,000 16.15 x 1,000 = 16,150; land $500,000 20.14 x 500 = 10,070
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard waFirstHome26 600000 false == 0 && waFirstHome26 700000 false == 16150 && waFirstHome26 500000 true == 10070
 #guard waFirstHome26 450000 true == 0 && waFirstHome26 800001 false == waGeneral 800001
 private def purLine (ps : String) : CanonGlobal :=
@@ -704,10 +714,12 @@ private def purLine (ps : String) : CanonGlobal :=
 private def half (st fh : String) : String :=
   "{\"kind\":\"home\",\"price\":400000,\"region\":\"" ++ st ++ "\",\"date\":\"2026-09-01\",\"arrangement\":\"a\"" ++ fh ++ "}"
 -- a 600,000 first home in WA on 1.9.2026: nil (13,630 on the 2025 rates, still used before 7 May 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ownDuty (purLine "{\"kind\":\"home\",\"price\":600000,\"region\":\"WA\",\"date\":\"2026-09-01\",\"firstHome\":true}")).map (·.due) == [0]
 #guard (ownDuty (purLine "{\"kind\":\"home\",\"price\":600000,\"region\":\"WA\",\"date\":\"2026-05-06\",\"firstHome\":true}")).map (·.due) == [13630]
 -- two halves of one home in one arrangement: WA 800,000 general 32,316 (not 2 x 13,015); QLD first home 21,850
 -- (s. 91 on 800,000, no Sch. 4A amount; not 0 + 0); VIC first home 43,070 (s. 28 on 800,000; not 0 + 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ownDuty (purLine (half "WA" "" ++ "," ++ half "WA" ""))).map (·.due) == [32316]
 #guard (ownDuty (purLine (half "QLD" ",\"firstHome\":true" ++ "," ++ half "QLD" ",\"firstHome\":true"))).map (·.due) == [21850]
 #guard (ownDuty (purLine (half "VIC" ",\"firstHome\":true" ++ "," ++ half "VIC" ",\"firstHome\":true"))).map (·.due) == [43070]
@@ -716,6 +728,7 @@ private def half (st fh : String) : String :=
 private def wageLine (w : Nat) (extraAdult : String := "") (extraTop : String := "") (yr : Nat := 2026) : CanonGlobal :=
   lineOf ("{\"id\":\"w\",\"year\":" ++ toString yr ++ ",\"schema\":\"global/2.0\"" ++ extraTop ++
     ",\"household\":{\"id\":\"w\",\"adults\":[{\"age\":35,\"wages\":" ++ toString w ++ extraAdult ++ "}]}}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ownHouseholdPayroll (wageLine 54337)).map (·.due) == [3316]
 #guard (ownHouseholdPayroll (wageLine 108674)).map (·.due) == [6633]
 #guard (ownHouseholdPayroll (wageLine 217348)).map (·.due) == [13266]

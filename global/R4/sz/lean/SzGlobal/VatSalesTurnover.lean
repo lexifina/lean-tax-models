@@ -1,11 +1,12 @@
 import SzGlobal.Consumption
+import TaxKernel.Keys
 
 namespace SzGlobal.VatSalesTurnover
 open Lean TaxKernel TaxKernel.Global
 
 def missingTurnover (entity : CanonGlobal) : Bool :=
-  match entity.raw.getObjVal? "company" with
-  | .ok company => match company.getObjVal? "turnover" with
+  match entity.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok company => match company.getObjVal? TaxKernel.K.«turnover».name with
     | .ok .null => true
     | .ok _ => false
     | .error _ => true

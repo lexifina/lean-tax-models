@@ -4,8 +4,10 @@ import ITTax.IseeParents
 import ITTax.EmployeeScheme
 import ITTax.PensionCoord
 import ItGlobal.Y2026.Pit.Auu
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `ITTax/Household.lean` (namespace ITTax26); only the
+-- Copied from the vendored 1.x `ITTax/Household.lean` by y2026/tools/pit_copy.py (namespace ITTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The contract household (`cmp/shared/CONTRACT.md`) under Italian law, 2025, resident in Roma Capitale
@@ -60,7 +62,7 @@ as for a resident (art. 23 c. 1 c); art. 24 c. 3: "Dall'imposta lorda si scomput
 art. 50 c. 5; D.Lgs. 360/1998 art. 1 c. 4; DPR 600/1973 art. 58: non-residents "hanno il domicilio fiscale nel comune
 in cui si e' prodotto il reddito"), so only the interest changes here. -/
 def allAdultsNonResident (j : Json) : Bool :=
-  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  let adults := ((j.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   !adults.isEmpty && adults.all fun a =>
     (a.getObjValAs? Bool "resident").toOption == some false || (a.getObjValAs? Bool "taxResident").toOption == some false
 
@@ -83,14 +85,14 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       principalHomeInterest := ITTax.HomeLoan.eligibleInterest c.raw i,
       kidsDependent := c.children.length,
       disabledDependentChild := (y == 2025 || y == 2026) &&
-        (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3"),
+        (TaxKernel.K.«children».arr c.raw).any (fun k => TaxKernel.K.«itDependentDisabilityArticle3».bool k),
       -- art. 12 c. 1 c): 21-29 from 2025 (L. 207/2024 c. 2); 21 and over in 2022-2024 (text in force 2022-06-30)
       -- TUIR12(1)(c), both2025/2026: "nonché ... età pari o superiore a 30 anni
       -- con disabilità accertata". The exception input includes Article12(2)
       -- dependency and full-year entitlement; it is not a generic medical label.
       kids2129 := (c.children.zipIdx.filter fun (k, idx) => 21 ≤ k.age ∧
         (k.age < 30 ∨ y < 2025 ∨ ((y == 2025 || y == 2026) &&
-          boolField ((arrField c.raw "children").toList.getD idx Json.null)
+          boolField ((TaxKernel.K.«children».arr c.raw).toList.getD idx Json.null)
             "itDependentDisabilityArticle3"))).length,
       year := y, oecd, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
   let ps0 := c.adults.zipIdx.map fun (a, i) => base i a
@@ -118,7 +120,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let interestIt := if allAdultsNonResident c.raw then 0 else c.interest
   let capBase := interestIt + c.dividends + max 0 c.capitalGains
   -- L. 232/2016 art. 1 cc. 100-106 (vigente 2026-01-01): PIR capital income and capital gains exempt for resident individuals
-  let pirExempt := if allAdultsNonResident c.raw then 0 else min capBase (pos (intField c.raw "itPirExemptCapitalIncome"))
+  let pirExempt := if allAdultsNonResident c.raw then 0 else min capBase (pos (TaxKernel.K.«itPirExemptCapitalIncome».int c.raw))
   let cap := divR .halfUp (eur (capBase - pirExempt) * sostitutiva) BP
   -- AUU
   let ages := c.children.map (·.age)
@@ -171,7 +173,7 @@ def out (args : List String) (c : Canon) : Out :=
     (unsupported := ITTax.IseeParents.notes c ++
       (if allAdultsNonResident c.raw then ["every adult non-resident: interest taken as bank or postal deposit interest, not produced in Italy (TUIR art. 23 c. 1 b)); employment income and both addizionali as for a resident (art. 24 c. 3; DPR 600/1973 art. 58); family detrazioni (art. 24 c. 3) and the 75 % rule (c. 3-bis) not read"] else []) ++
       (if (c.year == 2025 || c.year == 2026) &&
-          (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
+          (TaxKernel.K.«children».arr c.raw).any (fun k => TaxKernel.K.«itDependentDisabilityArticle3».bool k) then
         ["TUIR12(1)(c),12(2)-(3),16-ter(3)(d): itDependentDisabilityArticle3 states an Article3 L104 legally established disability, Article12(2) dependent-income eligibility and entitlement throughout the represented year. The child belongs to the domestic household profile. The ordinary parent allocation is retained; changing monthly status, separate custody and foreign-family citizenship conditions are not inferred. This fact extends the child credit beyond age29 and sets the expense-ceiling coefficient to1. Disability-related AUU amounts remain uncomputed by this correction."]
        else []) ++ ITTax.LocalScope.notes c.year c.raw ++ ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
       "regime forfettario not applied by default (see ITTax.Forfettario)",

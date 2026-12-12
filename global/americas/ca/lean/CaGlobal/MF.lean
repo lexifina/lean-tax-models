@@ -5,6 +5,8 @@ import CaGlobal.Y2026.Model
 import CaGlobal.HouseholdConcepts
 import CaGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # CA: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -24,14 +26,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -51,9 +53,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -86,8 +88,8 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
-  min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) && !boolField (g.raw.getObjValD "company") "dividendTermPreferredDenied112" && !boolField (g.raw.getObjValD "company") "dividendGuaranteeDenied112" && !boolField (g.raw.getObjValD "company") "dividendRentalDenied112" && !boolField (g.raw.getObjValD "company") "dividendCollateralDenied112" && (strField (g.raw.getObjValD "company") "dividendPayerClass112" == "taxableCanadianCorporation" || strField (g.raw.getObjValD "company") "dividendPayerClass112" == "controlledResidentTaxableCorporation" || strField (g.raw.getObjValD "company") "dividendPayerClass112" == "") then pct 10000 dom else 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
+  min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) && !TaxKernel.K.«dividendTermPreferredDenied112».bool (g.raw.getObjValD TaxKernel.K.«company».name) && !TaxKernel.K.«dividendGuaranteeDenied112».bool (g.raw.getObjValD TaxKernel.K.«company».name) && !TaxKernel.K.«dividendRentalDenied112».bool (g.raw.getObjValD TaxKernel.K.«company».name) && !TaxKernel.K.«dividendCollateralDenied112».bool (g.raw.getObjValD TaxKernel.K.«company».name) && (TaxKernel.K.«dividendPayerClass112».str (g.raw.getObjValD TaxKernel.K.«company».name) == "taxableCanadianCorporation" || TaxKernel.K.«dividendPayerClass112».str (g.raw.getObjValD TaxKernel.K.«company».name) == "controlledResidentTaxableCorporation" || TaxKernel.K.«dividendPayerClass112».str (g.raw.getObjValD TaxKernel.K.«company».name) == "") then pct 10000 dom else 0))
 
 set_option linter.unusedVariables false in
 /-- The taxable part of the net gain on a company line's `disposals` (proceeds less indexed cost and costs; a net

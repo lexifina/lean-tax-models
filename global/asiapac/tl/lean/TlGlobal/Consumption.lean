@@ -1,10 +1,13 @@
 import TaxKernel.Global2.Customs
 import TlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Timor-Leste 2025: services tax (5126), excise (5121); no VAT (cited)
 
-Sources (official Jornal da República PDFs):
+Sources (official Jornal da República PDFs on the build server, `world/B03-asia-east-se/tl/law/`, sha256 in `law/SOURCES.tsv`):
 * **Lei n.º 8/2008 (Lei Tributária)**, JR Série I N.º 26 of 30 June 2008: **art. 5.º** "O imposto sobre serviços incide sobre
   a remuneração bruta … pela prestação de serviços especificados … às taxas estipuladas no Anexo I"; **Anexo I**: monthly
   turnover under US$ 500: 0 %; "igual ou superior a US$ 500: 5%". **Anexo III** imposto sobre vendas: imports 2,5 %;
@@ -34,6 +37,9 @@ def excise : Excise :=
       petroleumRate .petrol "Imposto seletivo de consumo (gasolina)",
       petroleumRate .diesel "Imposto seletivo de consumo (gasóleo)" ] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 def servicesTax (xs : List Spend) : List Charge :=
   (xs.filter fun s => s.good == .hotels || s.good == .restaurants || s.good == .communication).map fun s =>
     charge .goodsOther "Imposto sobre serviços" s.amount id (fun x => divR .down (pos x * 500) BP) (event := s.good.name)
@@ -55,9 +61,9 @@ def smokingArticleHeading (customs : CustomsX) : Bool :=
 
 def smokingArticlesUnsupported (g : CanonGlobal) : List String :=
   let unpriced (item : Lean.Json) :=
-    smokingArticleHeading (CustomsX.ofJson item) && !boolField item "exciseExempt" false
-  if (arrField g.raw "consumption").any unpriced ||
-      (arrField g.raw "customsEntries").any (fun entry => (arrField entry "items").any unpriced) then
+    smokingArticleHeading (CustomsX.ofJson item) && !TaxKernel.K.«exciseExempt».bool item false
+  if (TaxKernel.K.«consumption».arr g.raw).any unpriced ||
+      (TaxKernel.K.«customsEntries».arr g.raw).any (fun entry => (TaxKernel.K.«items».arr entry).any unpriced) then
     ["Excise for headings 9613 and 9614 is unpriced: verify the covered article, chargeable event and statutory value"]
   else []
 
@@ -81,18 +87,18 @@ def beerHeadingRate (spend : Spend) (customs : CustomsX) : Option Int :=
     else if hsCovers "22030020" hs then some 450 else none
 
 def beerRates (g : CanonGlobal) : List (Spend × Option Int) :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
     let headingRate := beerHeadingRate spend customs
     let input := raw.getD index Lean.Json.null
     if (spend.good != .beer && headingRate.isNone) || fermentedDrink spend customs || spiritsHeading spend customs ||
         smokingArticleHeading customs ||
-        (headingRate.isSome && boolField input "exciseExempt" false) then none else
+        (headingRate.isSome && TaxKernel.K.«exciseExempt».bool input false) then none else
       let strengthRate := beerPerL spend.abvBp
       let perL := match headingRate with
         | none => some strengthRate
         | some headingRate =>
-          match input.getObjVal? "abvBp" with
+          match input.getObjVal? TaxKernel.K.«abvBp».name with
           | .ok (.num _) => if strengthRate == headingRate then some headingRate else none
           | _ => some headingRate
       some (spend, perL)
@@ -116,27 +122,27 @@ def unresolvedPetroleum (spend : Spend) (customs : CustomsX) : Bool :=
 def otherPetroleumCharges (g : CanonGlobal) : List Charge :=
   let name := "Imposto seletivo de consumo (outros derivados de petróleo)"
   let rates : Excise := { rates := [petroleumRate .other name, petroleumRate .heatingOil name] }
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   rates.charges ((consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
     if (spend.good == .other || spend.good == .heatingOil) && petroleumSubheading customs &&
-        decide (0 < spend.quantity) && !boolField (raw.getD index Lean.Json.null) "exciseExempt" false then
+        decide (0 < spend.quantity) && !TaxKernel.K.«exciseExempt».bool (raw.getD index Lean.Json.null) false then
       some spend else none)
 
 def petroleumUnsupported (g : CanonGlobal) : List String :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (if (consumptionC g).any (fun (spend, _, customs) =>
       unresolvedPetroleum spend customs && decide (0 < spend.amount || 0 < spend.quantity)) then
     ["Petroleum excise is unpriced outside supported subheadings 2710.12 and 2710.19"] else []) ++
   (if (consumptionC g).zipIdx.any (fun ((spend, _, customs), index) =>
       (namedFuel spend || spend.good == .other || spend.good == .heatingOil) && petroleumSubheading customs &&
       decide (0 < spend.amount && spend.quantity ≤ 0) &&
-      !boolField (raw.getD index Lean.Json.null) "exciseExempt" false) then
+      !TaxKernel.K.«exciseExempt».bool (raw.getD index Lean.Json.null) false) then
     ["Petroleum excise requires litres for items classified as 2710.12 or 2710.19"] else [])
 
 def exciseBasket (g : CanonGlobal) : List Spend :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionC g).zipIdx.filterMap fun ((spend, _, customs), index) =>
-    let exempt := boolField (raw.getD index Lean.Json.null) "exciseExempt" false
+    let exempt := TaxKernel.K.«exciseExempt».bool (raw.getD index Lean.Json.null) false
     if smokingArticleHeading customs then none
     else if fermentedDrink spend customs then
       if exempt then none else some { spend with good := .wine }
@@ -160,11 +166,11 @@ def taxableTobacco (spend : Spend) (customs : CustomsX) : Bool :=
     (spend.good == .cigarettes && customs.hsRaw.isEmpty)
 
 def tobaccoBasket (g : CanonGlobal) : List (Spend × SpendX × CustomsX) :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionC g).zipIdx.filterMap fun (line, index) =>
     let (spend, _, customs) := line
     if !customs.hsRaw.isEmpty && taxableTobacco spend customs &&
-      boolField (raw.getD index Lean.Json.null) "exciseExempt" false then none else some line
+      TaxKernel.K.«exciseExempt».bool (raw.getD index Lean.Json.null) false then none else some line
 
 def tobaccoCharges (g : CanonGlobal) : List Charge :=
   (tobaccoBasket g).filterMap fun (spend, extra, customs) =>
@@ -200,7 +206,7 @@ def absent : List Absent :=
 def notes : List String := ["TL 5121/5126: Lei 8/2008 Anexos I-III, Lei 8/2024 (OGE 2025) art. 3.º n.º 4"]
 
 def importSalesUnsupported (g : CanonGlobal) : List String :=
-  if (arrField g.raw "customsEntries").any (fun entry => !(arrField entry "items").isEmpty) then
+  if (TaxKernel.K.«customsEntries».arr g.raw).any (fun entry => !(TaxKernel.K.«items».arr entry).isEmpty) then
     ["Import sales tax is not calculated: verify a taxable import, customs value, applicable import duty and excise, and any sales-tax relief"]
   else []
 
@@ -218,6 +224,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       spend.good == .spirits || spend.good == .petrol || spend.good == .diesel) then
         ["spirits and fuel rates are the 2008 Anexo II; amendments by Leis 12/2016, 5/2019, 17/2023 to these two rows were not found but not fully read"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .wine, amount := 20, quantity := 2000 } == 9
 #guard excise.duty { good := .spirits, amount := 30, quantity := 1000, abvBp := 4000 } == 8
 #guard (beerCharge { good := .beer, amount := 50, quantity := 10000 } (beerPerL 400)).due == 27

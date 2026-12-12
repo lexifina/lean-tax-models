@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NlGlobal.Box3OpeningAssets
 open Lean TaxKernel TaxKernel.Global
@@ -27,8 +29,8 @@ def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
     | none => true
     | some d => d == toString g.year ++ "-01-01"
   -- WetIB5.3: declared assets outside Box3 must not enter this balance.
-  a.kind == .listedShares && intField j "stakeBp" < 500 && a.value >= 0 &&
-    a.person < g.household.adults.length && atOpening && !boolField j "nlBox3Excluded"
+  a.kind == .listedShares && TaxKernel.K.«stakeBp».int j < 500 && a.value >= 0 &&
+    a.person < g.household.adults.length && atOpening && !TaxKernel.K.«nlBox3Excluded».bool j
 
 /-- WetIB5.2/5.3: recognised opening portfolio balance, with national totals
 and debt qualification supplied by the taxpayer taking priority. -/
@@ -36,11 +38,11 @@ def openingBalance (g : CanonGlobal) : Option Int :=
   if g.entity != .household || !(g.year == 2025 || g.year == 2026) ||
       !(g.household.adults.length == 1 ||
         (g.household.adults.length == 2 && g.household.married)) ||
-      (g.household.raw.getObjVal? "nlOtherAssets").toOption.isSome ||
+      (g.household.raw.getObjVal? TaxKernel.K.«nlOtherAssets».name).toOption.isSome ||
       -- WetIB5.3(1),(3): attached debt does not determine the taxable debt balance.
       -- Original2025/2026 articles/hash: ownnlb/X83cf66ce_law.json.
       (g.assets.any (fun a => a.debt != 0) && (g.household.int? "nlDebts").isNone) then none else
-  let rawAssets := (arrField g.raw "assets").toList
+  let rawAssets := (TaxKernel.K.«assets».arr g.raw).toList
   let selected := g.assets.zipIdx.filter fun p =>
     eligible g p.1 (rawAssets.getD p.2 Json.null)
   if selected.isEmpty then none else
@@ -58,7 +60,7 @@ def normalizeLine (line : String) : String :=
       match openingBalance g with
       | none => line
       | some value =>
-        (j.setObjVal! "household"
-          (g.household.raw.setObjVal! "nlOtherAssets" (toJson value))).compress
+        (j.setObjVal! TaxKernel.K.«household».name
+          (g.household.raw.setObjVal! TaxKernel.K.«nlOtherAssets».name (toJson value))).compress
 
 end NlGlobal.Box3OpeningAssets

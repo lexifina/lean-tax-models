@@ -1,6 +1,6 @@
 import SeGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `SETax/Grundavdrag.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Grundavdrag.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Grundavdrag: IL 63 kap. 3 §, 3 a §, 5 § and 1 kap. 5 § (inkomstår 2025)
@@ -82,7 +82,7 @@ med tillägg av ... särskilda belopp"; SKV 433 avsnitt 6.2: "delvärdena ... in
 def roundUp100 (n : Int) : Int := ceilDiv n (100 * N) * 100
 
 /-- Grundavdrag before the 63 kap. 5 § cap. `old` = turned 66 before the year began. -/
--- Y2026 (top-up): 63 kap. 3 a § 2026 rows (`extraN2026`, SFS 2025:1376) when p.year = 2026
+-- Y2026 (builder 2 top-up): 63 kap. 3 a § 2026 rows (`extraN2026`, SFS 2025:1376) when p.year = 2026
 def gaRaw (p : Params) (old : Bool) (f : Int) : Int :=
   roundUp100 (baseN p.pbb f + (if old then (if p.year = 2026 then extraN2026 p.pbb f else extraN p.pbb f) else 0))
 

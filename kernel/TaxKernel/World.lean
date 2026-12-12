@@ -77,10 +77,12 @@ def Schedule.ofUnits (l : List (Int × Int)) (m : Round) (scale unitValue : Int)
 /-- A tax the statute computes in units (income converted with `mIn`, the result converted back with `mOut`). -/
 def viaUnits (f : Int → Int) (mIn mOut : Round) (scale unitValue x : Int) : Int :=
   unitsToMoney mOut scale unitValue (f (moneyToUnits mIn scale unitValue x))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofUnits_rates (l : List (Int × Int)) (m : Round) (scale unitValue : Int) :
     (Schedule.ofUnits l m scale unitValue).bands.map Band.rate = l.map Prod.snd := by
   simp [Schedule.ofUnits, Schedule.ofList, List.map_map, Function.comp_def]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unitsToMoney_mono (m : Round) (hm : m.isMonotoneMode) {scale unitValue : Int} (hs : 0 < scale)
     (hv : 0 ≤ unitValue) {a b : Int} (h : a ≤ b) : unitsToMoney m scale unitValue a ≤ unitsToMoney m scale unitValue b := by
@@ -111,18 +113,21 @@ def cedularDetail (cs : List Cedula) : List (String × Int) := cs.map fun c => (
 (never below zero). -/
 def overlayTax (f : Int → Int) (cs : List Cedula) (credit : Bool) : Int :=
   if credit then pos (f (cedularBase cs) - cedularTotal cs) else f (cedularBase cs)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cedularTotal_append (a b : List Cedula) : cedularTotal (a ++ b) = cedularTotal a + cedularTotal b := by
   induction a with
   | nil => simp [cedularTotal]
   | cons c cs ih => simp only [List.cons_append, cedularTotal, ih]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With the credit, categories + overlay = the larger of the category taxes and the global tax. -/
 theorem overlay_credit_total (f : Int → Int) (cs : List Cedula) :
     cedularTotal cs + overlayTax f cs true = max (cedularTotal cs) (f (cedularBase cs)) := by
   unfold overlayTax pos
   simp only [ite_true]
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem overlay_credit_nonneg (f : Int → Int) (cs : List Cedula) : 0 ≤ overlayTax f cs true := by
   unfold overlayTax; simp only [ite_true]; exact pos_nonneg _
@@ -131,6 +136,7 @@ theorem overlay_credit_nonneg (f : Int → Int) (cs : List Cedula) : 0 ≤ overl
 
 def zakat (nisab rate : Int) : Contribution := { name := "zakat", sched := Schedule.flat rate, floor := nisab }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Crossing the nisab by one unit costs the levy on the whole nisab. -/
 theorem zakat_notch (nisab rate : Int) :
     (zakat nisab rate).ticks nisab - (zakat nisab rate).ticks (nisab - 1) = (Schedule.flat rate).ticks nisab := by
@@ -144,6 +150,7 @@ def sourceBase (territorial : Bool) (domestic foreign : Int) : Int :=
 
 /-- Optional household field `"foreignIncome"` (whole local units; 0 when absent). -/
 def Canon.foreignIncome (c : Canon) : Int := (c.int? "foreignIncome").getD 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sourceBase_territorial_le {domestic foreign : Int} (h : 0 ≤ foreign) (t : Bool) :
     sourceBase true domestic foreign ≤ sourceBase t domestic foreign := by
@@ -152,11 +159,13 @@ theorem sourceBase_territorial_le {domestic foreign : Int} (h : 0 ≤ foreign) (
 /-! ## An exemption written as the tax on an amount -/
 
 def exemptTaxOf (f : Int → Int) (exempt x : Int) : Int := pos (f x - f (min x exempt))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem exemptTaxOf_below (f : Int → Int) {exempt x : Int} (h : x ≤ exempt) : exemptTaxOf f exempt x = 0 := by
   unfold exemptTaxOf
   rw [show min x exempt = x by omega]
   simp [pos]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem exemptTaxOf_le (f : Int → Int) (hf : ∀ y, 0 ≤ f y) (exempt x : Int) : exemptTaxOf f exempt x ≤ f x := by
   unfold exemptTaxOf pos
@@ -179,6 +188,7 @@ def listSum : List Int → Int
   | [] => 0
   | x :: xs => x + listSum xs
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The instalments telescope: their sum is the tax on the last cumulative base less the tax on `prev`. -/
 theorem cumWithholdings_sum (f : Int → Int) : ∀ (p : Int) (cs : List Int),
     listSum (cumWithholdings f p cs) = f (lastOr p cs) - f p

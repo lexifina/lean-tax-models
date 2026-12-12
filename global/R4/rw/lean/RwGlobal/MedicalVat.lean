@@ -1,20 +1,22 @@
 import TaxKernel.Global2
 import Std.Time.Date.PlainDate
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.MedicalVat
 open Lean TaxKernel TaxKernel.Global
 
 private def medical (raw : Json) : Bool :=
-  strField raw "supplyCategory" == "healthService" &&
-    ["other", "health"].contains (strField raw "good" "other") &&
-    !(raw.getObjVal? "hs").isOk &&
-    ((raw.getObjVal? "sub").toOption.all fun value => value.getStr?.toOption == some "") &&
-    ((raw.getObjVal? "good").toOption.all fun value => value.getStr?.isOk)
+  TaxKernel.K.«supplyCategory».str raw == "healthService" &&
+    ["other", "health"].contains (TaxKernel.K.«good».str raw "other") &&
+    !(raw.getObjVal? TaxKernel.K.«hs».name).isOk &&
+    ((raw.getObjVal? TaxKernel.K.«sub».name).toOption.all fun value => value.getStr?.toOption == some "") &&
+    ((raw.getObjVal? TaxKernel.K.«good».name).toOption.all fun value => value.getStr?.isOk)
 
 private def grain (raw : Json) : Bool :=
-  let code := strField raw "hs"
-  let compatible := (raw.getObjVal? "good").toOption.all fun value =>
+  let code := TaxKernel.K.«hs».str raw
+  let compatible := (raw.getObjVal? TaxKernel.K.«good».name).toOption.all fun value =>
     value.getStr?.toOption.any fun good => ["food", "other"].contains good
   compatible && ["sub", "supplyCategory"].all (fun key =>
     (raw.getObjVal? key).toOption.all fun value => value.getStr?.toOption == some "") &&
@@ -57,12 +59,12 @@ private def basket (vat : Vat) (entity : CanonGlobal) (statute : String) : Charg
 
 private def business (vat : Vat) (entity : CanonGlobal) (statute : String) : Charge :=
   let company := entity.company
-  let raw := (entity.raw.getObjVal? "company").toOption.getD Json.null
+  let raw := (entity.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
   let sales := lines raw "sales" company.sales
   let inputs := lines raw "inputs" company.inputs
   let medicalLines := sales.any (fun item => item.2 == .medicalService) || inputs.any (fun item => item.2 == .medicalService)
   let cerealLines := sales.any (fun item => item.2 == .cereal) || inputs.any (fun item => item.2 == .cereal)
-  let registeredSupply := boolField raw "consumptionTaxRegistered" && company.sales.any (fun sale => sale.net > 0)
+  let registeredSupply := TaxKernel.K.«consumptionTaxRegistered».bool raw && company.sales.any (fun sale => sale.net > 0)
   let below := company.turnover ≤ vat.threshold
   if !medicalLines && !cerealLines && !(registeredSupply && below) then vat.businessCharge company statute else
     let authority := if registeredSupply && below then
@@ -97,16 +99,16 @@ private def inPeriod (months : List String) (date : String) : Bool :=
 
 private def periodMonths (year : String) (period : Json) : Except String (List String) := do
   let missing := "an ordinary VAT return period without adjustments is not established"
-  if (period.getObjVal? "quarter").isOk then
+  if (period.getObjVal? TaxKernel.K.«quarter».name).isOk then
     unless fieldsWithin period ["quarter", "filingFrequency", "outputTaxSettled", "filedOn"] &&
-        (period.getObjVal? "filingFrequency").toOption.all (· == Json.str "quarterly") do throw missing
-    let quarter := strField period "quarter"
+        (period.getObjVal? TaxKernel.K.«filingFrequency».name).toOption.all (· == Json.str "quarterly") do throw missing
+    let quarter := TaxKernel.K.«quarter».str period
     let months := if quarter == year ++ "-Q1" then ["01", "02", "03"] else if quarter == year ++ "-Q2" then ["04", "05", "06"]
       else if quarter == year ++ "-Q3" then ["07", "08", "09"] else if quarter == year ++ "-Q4" then ["10", "11", "12"] else []
     if months.isEmpty then throw "the declared calendar quarter is not in the dispatched rule year"
     return months.map (fun month => year ++ "-" ++ month)
-  unless fieldsWithin period ["month", "filingFrequency", "outputTaxSettled", "filedOn"] && strField period "filingFrequency" == "monthly" do throw missing
-  let month := strField period "month"
+  unless fieldsWithin period ["month", "filingFrequency", "outputTaxSettled", "filedOn"] && TaxKernel.K.«filingFrequency».str period == "monthly" do throw missing
+  let month := TaxKernel.K.«month».str period
   unless month.startsWith (year ++ "-") && validDate (month ++ "-01") do throw "the documented period is not in the dispatched rule year"
   return [month]
 
@@ -122,8 +124,8 @@ private def ordinaryFilingDay (key : Nat) : Nat :=
   if month != 8 then workday else if fifteenth.weekday == .friday then 18 else workday + 1
 
 private def returnFiling (months : List String) (period : Json) : Except String (Option Nat) := do
-  unless (period.getObjVal? "filedOn").isOk do return none
-  let date := strField period "filedOn"
+  unless (period.getObjVal? TaxKernel.K.«filedOn».name).isOk do return none
+  let date := TaxKernel.K.«filedOn».str period
   let lastMonth := dateKey (months.getLast?.getD "" ++ "-01")
   let filed := dateKey date
   unless validDate date && calendarMonth filed == calendarMonth lastMonth + 1 && filed % 100 ≤ ordinaryFilingDay filed do
@@ -131,11 +133,11 @@ private def returnFiling (months : List String) (period : Json) : Except String 
   return some filed
 
 private def heldAtFiling (months : List String) (filed : Option Nat) (invoice : Json) : Except String Bool := do
-  unless (invoice.getObjVal? "firstHeldOn").isOk || filed.isSome do return true
-  let heldDate := strField invoice "firstHeldOn"
+  unless (invoice.getObjVal? TaxKernel.K.«firstHeldOn».name).isOk || filed.isSome do return true
+  let heldDate := TaxKernel.K.«firstHeldOn».str invoice
   unless validDate heldDate do throw "the first-held date of the compliant invoice is missing or invalid"
   let held := dateKey heldDate
-  if held < dateKey (strField invoice "localInvoiceDate") then throw "the invoice cannot have been held before it was issued"
+  if held < dateKey (TaxKernel.K.«localInvoiceDate».str invoice) then throw "the invoice cannot have been held before it was issued"
   if let some filedKey := filed then
     if held == filedKey then throw "the order on the filing day of receipt and filing is not established"
     return held < filedKey
@@ -145,15 +147,15 @@ private def heldAtFiling (months : List String) (filed : Option Nat) (invoice : 
 private def firstFollowing (months : List String) (filed : Option Nat) (company : Json) (sales : Nat)
     (invoice history : Json) : Except String Unit := do
   unless fieldsWithin history ["period", "consumptionTaxRegistered", "standardDomesticSales", "annualTurnover", "creditTakenOnInvoice", "acquiredOn", "paidOn"] &&
-      (history.getObjVal? "consumptionTaxRegistered").toOption == some (Json.bool true) do
+      (history.getObjVal? TaxKernel.K.«consumptionTaxRegistered».name).toOption == some (Json.bool true) do
     throw "the original registered return and its ordinary scope are not established"
-  let some originalSales := (history.getObjVal? "standardDomesticSales").toOption.bind (·.getNat?.toOption) | throw "original taxable supplies are missing"
-  unless originalSales > 0 && (history.getObjVal? "creditTakenOnInvoice").toOption == some (toJson (0 : Nat)) do
+  let some originalSales := (history.getObjVal? TaxKernel.K.«standardDomesticSales».name).toOption.bind (·.getNat?.toOption) | throw "original taxable supplies are missing"
+  unless originalSales > 0 && (history.getObjVal? TaxKernel.K.«creditTakenOnInvoice».name).toOption == some (toJson (0 : Nat)) do
     throw "positive original taxable supplies and zero previously claimed on this invoice are required"
-  let issue := strField invoice "localInvoiceDate"
+  let issue := TaxKernel.K.«localInvoiceDate».str invoice
   let year := (issue.take 4).toString
   unless ["2025", "2026"].contains year do throw "the acquisition is outside the supported rule years"
-  let .ok period := history.getObjVal? "period" | throw "the original return period is missing"
+  let .ok period := history.getObjVal? TaxKernel.K.«period».name | throw "the original return period is missing"
   let previous ← periodMonths year period
   let last := calendarMonth (dateKey (previous.getLast?.getD "" ++ "-01"))
   let first := calendarMonth (dateKey (months.head?.getD "" ++ "-01"))
@@ -162,33 +164,33 @@ private def firstFollowing (months : List String) (filed : Option Nat) (company 
   unless inPeriod previous issue && ["acquiredOn", "paidOn"].all (fun key => inPeriod previous (strField history key)) do
     throw "invoice issue, acquisition and payment in the original period are not established"
   if previous.length == 3 then
-    let some annual := (history.getObjVal? "annualTurnover").toOption.bind (·.getNat?.toOption) | throw "original annual turnover is missing for a quarterly filing"
+    let some annual := (history.getObjVal? TaxKernel.K.«annualTurnover».name).toOption.bind (·.getNat?.toOption) | throw "original annual turnover is missing for a quarterly filing"
     unless originalSales ≤ annual && annual ≤ 200000000 do throw "original annual turnover does not support the stated quarter"
     if (months.head?.getD "").startsWith (year ++ "-") then
-      unless (company.getObjVal? "turnover").toOption == some (toJson annual) && originalSales + sales ≤ annual do
+      unless (company.getObjVal? TaxKernel.K.«turnover».name).toOption == some (toJson annual) && originalSales + sales ≤ annual do
         throw "the same year's annual turnover does not reconcile with both quarterly filings"
-  else if (history.getObjVal? "annualTurnover").isOk then throw "unexpected annual turnover on the original monthly record"
+  else if (history.getObjVal? TaxKernel.K.«annualTurnover».name).isOk then throw "unexpected annual turnover on the original monthly record"
   let some originalFiled ← returnFiling previous period | throw "the original filing date is missing"
   let some currentFiled := filed | throw "the current filing date is missing"
-  let held := strField invoice "firstHeldOn"
+  let held := TaxKernel.K.«firstHeldOn».str invoice
   unless inPeriod months held && originalFiled < dateKey held && dateKey held < currentFiled do
     throw "first possession after the original filing and during the immediately following period is not established"
 
 private def invoiceCredit (months : List String) (filed : Option Nat) (company : Json) (sales : Nat) (row : Json) : Except String Nat := do
-  unless fieldsWithin row ["net", "good", "export", "rwVatPurchase"] && strField row "good" == "other" &&
-      (row.getObjVal? "export").toOption.all (· == Json.bool false) do
+  unless fieldsWithin row ["net", "good", "export", "rwVatPurchase"] && TaxKernel.K.«good».str row == "other" &&
+      (row.getObjVal? TaxKernel.K.«export».name).toOption.all (· == Json.bool false) do
     throw "the purchase has a separate supply classification, adjustment or import fact"
-  let some net := (row.getObjVal? "net").toOption.bind (·.getNat?.toOption) | throw "the local invoice net amount is missing or invalid"
-  let .ok invoice := row.getObjVal? "rwVatPurchase" | throw "a purchase has no invoice and use evidence"
-  unless fieldsWithin invoice ["item", "localInvoiceDate", "vatPaid", "use", "firstHeldOn", "priorReturn"] && strField invoice "item" == "officePens" do
+  let some net := (row.getObjVal? TaxKernel.K.«net».name).toOption.bind (·.getNat?.toOption) | throw "the local invoice net amount is missing or invalid"
+  let .ok invoice := row.getObjVal? TaxKernel.K.«rwVatPurchase».name | throw "a purchase has no invoice and use evidence"
+  unless fieldsWithin invoice ["item", "localInvoiceDate", "vatPaid", "use", "firstHeldOn", "priorReturn"] && TaxKernel.K.«item».str invoice == "officePens" do
     throw "only documented ordinary office pens, outside the special article 20(a–c) categories, are assessed here"
-  let history := (invoice.getObjVal? "priorReturn").toOption
+  let history := (invoice.getObjVal? TaxKernel.K.«priorReturn».name).toOption
   if let some original := history then firstFollowing months filed company sales invoice original
-  else unless inPeriod months (strField invoice "localInvoiceDate") do throw "the local VAT invoice is not established in the same documented period"
-  let some paid := (invoice.getObjVal? "vatPaid").toOption.bind (·.getNat?.toOption) | throw "the amount of VAT paid is missing or invalid"
+  else unless inPeriod months (TaxKernel.K.«localInvoiceDate».str invoice) do throw "the local VAT invoice is not established in the same documented period"
+  let some paid := (invoice.getObjVal? TaxKernel.K.«vatPaid».name).toOption.bind (·.getNat?.toOption) | throw "the amount of VAT paid is missing or invalid"
   unless 100 * paid == 18 * net do throw "paid invoice VAT does not reconcile exactly to the standard taxable amount"
   if history.isNone then unless ← heldAtFiling months filed invoice do return 0
-  match strField invoice "use" with
+  match TaxKernel.K.«use».str invoice with
   | "taxableBusiness" => return paid
   | "private" => return 0
   | "inseparableBusinessPersonal" =>
@@ -207,46 +209,46 @@ private structure InvoiceBalance where
 private def periodBalance (year : String) (company : Json) : Except String InvoiceBalance := do
   unless fieldsWithin company ["turnover", "profit", "sector", "sales", "inputs", "consumptionTaxRegistered", "rwLocalVatPeriod"] do
     throw "other company facts may require adjustments or a separate supply assessment"
-  unless (company.getObjVal? "consumptionTaxRegistered").toOption == some (Json.bool true) do
+  unless (company.getObjVal? TaxKernel.K.«consumptionTaxRegistered».name).toOption == some (Json.bool true) do
     throw "effective VAT registration has not been established"
-  let .ok period := company.getObjVal? "rwLocalVatPeriod" | throw "the domestic VAT return period is missing"
+  let .ok period := company.getObjVal? TaxKernel.K.«rwLocalVatPeriod».name | throw "the domestic VAT return period is missing"
   let months ← periodMonths year period
   let filed ← returnFiling months period
-  let isQuarter := (period.getObjVal? "quarter").isOk
-  let some sales := (company.getObjVal? "sales").toOption.bind (·.getArr?.toOption) | throw "the taxable supplies of the period are missing"
+  let isQuarter := (period.getObjVal? TaxKernel.K.«quarter».name).isOk
+  let some sales := (company.getObjVal? TaxKernel.K.«sales».name).toOption.bind (·.getArr?.toOption) | throw "the taxable supplies of the period are missing"
   let mut turnover := 0
   for sale in sales do
     unless fieldsWithin sale ["net", "good", "export", "supplyCategory", "date"] &&
-        ["other", "clothing"].contains (strField sale "good") && strField sale "supplyCategory" == "standardDomestic" &&
-        (sale.getObjVal? "export").toOption.all (· == Json.bool false) && inPeriod months (strField sale "date") do
+        ["other", "clothing"].contains (TaxKernel.K.«good».str sale) && TaxKernel.K.«supplyCategory».str sale == "standardDomestic" &&
+        (sale.getObjVal? TaxKernel.K.«export».name).toOption.all (· == Json.bool false) && inPeriod months (TaxKernel.K.«date».str sale) do
       throw "the sale is not an identified domestic standard-rate supply in the same period; exports and exempt/mixed outputs require separate assessment"
-    let some net := (sale.getObjVal? "net").toOption.bind (·.getNat?.toOption) | throw "the taxable sale amount is missing or invalid"
+    let some net := (sale.getObjVal? TaxKernel.K.«net».name).toOption.bind (·.getNat?.toOption) | throw "the taxable sale amount is missing or invalid"
     unless net * 18 % 100 == 0 do throw "output VAT is not a whole number of francs"
     turnover := turnover + net
-  let emptyLedgers := sales.isEmpty && (company.getObjVal? "inputs").toOption == some (Json.arr #[]) &&
-    (period.getObjVal? "outputTaxSettled").toOption.all (·.getBool?.isOk) &&
-    (company.getObjVal? "turnover").toOption.all (·.getNat?.isOk)
+  let emptyLedgers := sales.isEmpty && (company.getObjVal? TaxKernel.K.«inputs».name).toOption == some (Json.arr #[]) &&
+    (period.getObjVal? TaxKernel.K.«outputTaxSettled».name).toOption.all (·.getBool?.isOk) &&
+    (company.getObjVal? TaxKernel.K.«turnover».name).toOption.all (·.getNat?.isOk)
   unless turnover > 0 || emptyLedgers do throw "no positive taxable supplies were established for this period"
   if isQuarter then
-    let some annual := (company.getObjVal? "turnover").toOption.bind (·.getNat?.toOption) | throw "annual turnover is missing or invalid for the quarterly return"
+    let some annual := (company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption) | throw "annual turnover is missing or invalid for the quarterly return"
     if annual > 200000000 then throw "annual turnover exceeds RWF 200,000,000; article 28 requires monthly returns"
     if annual < turnover then throw "reported annual turnover is less than the quarter's documented taxable sales"
-  let some purchases := (company.getObjVal? "inputs").toOption.bind (·.getArr?.toOption) | throw "the input ledger is missing or malformed"
+  let some purchases := (company.getObjVal? TaxKernel.K.«inputs».name).toOption.bind (·.getArr?.toOption) | throw "the input ledger is missing or malformed"
   let mut credit := 0
-  let previous := purchases.filter fun row => ((row.getObjVal? "rwVatPurchase").bind (·.getObjVal? "priorReturn")).isOk
+  let previous := purchases.filter fun row => ((row.getObjVal? TaxKernel.K.«rwVatPurchase».name).bind (·.getObjVal? TaxKernel.K.«priorReturn».name)).isOk
   if previous.size > 1 then throw "reconciling multiple prior-period invoice records requires separate assessment"
   for purchase in purchases do credit := credit + (← invoiceCredit months filed company turnover purchase)
   let output := turnover * 18 / 100
-  let timed := filed.isSome || purchases.any (fun row => ((row.getObjVal? "rwVatPurchase").bind (·.getObjVal? "firstHeldOn")).isOk)
+  let timed := filed.isSome || purchases.any (fun row => ((row.getObjVal? TaxKernel.K.«rwVatPurchase».name).bind (·.getObjVal? TaxKernel.K.«firstHeldOn».name)).isOk)
   let shifted := filed.any (fun date => date % 100 > 15) || previous.any (fun row =>
-    ((row.getObjVal? "rwVatPurchase").bind (·.getObjVal? "priorReturn") |>.bind (·.getObjVal? "period")).toOption.any
-      (fun original => dateKey (strField original "filedOn") % 100 > 15))
+    ((row.getObjVal? TaxKernel.K.«rwVatPurchase».name).bind (·.getObjVal? TaxKernel.K.«priorReturn».name) |>.bind (·.getObjVal? TaxKernel.K.«period».name)).toOption.any
+      (fun original => dateKey (TaxKernel.K.«filedOn».str original) % 100 > 15))
   return ⟨output, credit, isQuarter, timed, !previous.isEmpty, shifted⟩
 
 private def invoiceCase (year : String) (entity : CanonGlobal) : Option (Except String InvoiceBalance) := Id.run do
   unless entity.entity == .company do return none
-  let raw := (entity.raw.getObjVal? "company").toOption.getD Json.null
-  unless supplied raw "rwLocalVatPeriod" || (arrField raw "inputs").any (fun row => supplied row "rwVatPurchase") do return none
+  let raw := (entity.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
+  unless supplied raw "rwLocalVatPeriod" || (TaxKernel.K.«inputs».arr raw).any (fun row => supplied row "rwVatPurchase") do return none
   return some (periodBalance year raw)
 
 private def inputRoute (year : String) (family : Family) : Family :=

@@ -1,7 +1,7 @@
 import JoGlobal.CxeConcepts
 
 /-!
-# Jordan: dividend recipient condition, generated
+# Jordan: dividend recipient condition, generated from owners/JO/generator/dividend_recipient.json
 Income Tax Law34/2014 amended38/2018 art4(a)(8), both2025/2026, national Jordanian law.
 Official Arabic: "أرباح الحصص والأسهم التي توزعها كل من الشركات ذات المسؤولية المحدودة وشركات التوصية البسيطة وشركات التضامن والشركات المساهمة العامة و الخاصة المقيمة في المملكة باستثناء التوزيعات المتأتية للبنوك وشركات الاتصالات الاساسية وشركات تعدين المواد الاساسية وشركات التأمين وشركات إعادة التأمين وشركات الوساطة المالية والشركات المالية والاشخاص الاعتباريين الذين يمارسون انشطة التأجير التمويلي".
 https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل; held page1 captured2026-11-20, footer2026-11-16.

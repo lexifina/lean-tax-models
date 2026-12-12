@@ -1,9 +1,13 @@
 import PwGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Palau 2025: business profits tax (1200) and non-resident tax (withholding)
 
-Source: RPPL 11-11 (Senate Bill 11-15, SD1; tax reform, commencement date 1 January 2023), text.
+Source: RPPL 11-11 (Senate Bill 11-15, SD1; tax reform, commencement date 1 January 2023), text copied by the 1.x PW
+builder (`world/B14-pacific/pw/law/RPPL-11-11.txt`, sha256 in `pw/law/SOURCES.tsv`).
 * **§ 1421**: every PGST-registered person "must pay business profits tax on the net income ... at the same rate as the
   highest rate of tax on wages and salary established in Section 1101"; **§ 1101**: 6 % to $8,000, 10 % to $40,000,
   "twelve percent (12%) upon the amount over the first forty thousand dollars": 12 %.
@@ -22,10 +26,13 @@ def cit : CorpRegime :=
   { name := "Business profits tax",
     sched := Schedule.flat 1200 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "RPPL 11-11 § 1421 (rate of § 1101 top band, 12 %)"
 
 def companyFact (g : CanonGlobal) (key : String) : Except String Json := do
-  (← g.raw.getObjVal? "company").getObjVal? key
+  (← g.raw.getObjVal? TaxKernel.K.«company».name).getObjVal? key
 
 def pgstRegistered (g : CanonGlobal) : Option Bool :=
   match companyFact g "pwPgstRegistered" with
@@ -80,11 +87,14 @@ def wht : Wht :=
       { kind := .services, rateBp := 1000, statute := "RPPL 11-11 §§ 1412(25), 1422 (a), (b)(2): technical fees 10 %" },
       { kind := .dividend, rateBp := 0, statute := "RPPL 11-11 § 1422 (a): interest, royalties, technical fees and insurance premiums only" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def technicalFee (g : CanonGlobal) (index : Nat) : Bool :=
-  let company := (g.raw.getObjVal? "company").toOption.getD Json.null
-  let payment := (arrField company "paymentsAbroad")[index]?.getD Json.null
+  let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
+  let payment := (TaxKernel.K.«paymentsAbroad».arr company)[index]?.getD Json.null
   ["management", "administrative", "technical", "professional", "consulting"].contains
-    (strField payment "serviceCategory")
+    (TaxKernel.K.«serviceCategory».str payment)
 
 def whtCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
@@ -115,6 +125,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       ["Non-resident technical fees (§§ 1412(25), 1422): serviceCategory missing or not classified as a technical fee; no charge computed"]
     else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 120000
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 

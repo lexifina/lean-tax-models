@@ -1,4 +1,6 @@
 import RsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # RS 2025 & 2026: 4100 Porez na imovinu (Grad Beograd) & 4400 Porez na prenos apsolutnih prava
@@ -7,7 +9,7 @@ import RsGlobal.Pit
 Sources:
 * National act: *Zakon o porezima na imovinu* ("Službeni glasnik RS", br. 26/2001 ... 94/2024; official Ministry of Finance
   consolidated DOCX `https://www.mfin.gov.rs/upload/media/bxqPJF_675ab24783517.docx`, SHA-256
-  `33faa12af1ea9b1ec02e46eec0018118470337c37651de51d9118bc4d3823a0d`,
+  `33faa12af1ea9b1ec02e46eec0018118470337c37651de51d9118bc4d3823a0d`, held in `owners/RS/law/mfin_zpi_94_2024.docx.gz`;
   unchanged in 2025 and 2026):
   - čl. 11 st. 1: statutory ceiling rates: (1) book-keeping taxpayers (companies) up to 0,40 %; (2) non-book-keeping
     taxpayers on land up to 0,30 %; (3) non-book-keeping taxpayers on non-land real estate: up to 0,40 % to 10.000.000 RSD,
@@ -25,7 +27,7 @@ Sources:
   - Other municipalities: not modelled (emit no charge and an `unsupported` line).
 
 ## 4400 Porez na prenos apsolutnih prava (2025 & 2026)
-Source: *Zakon o porezima na imovinu* (SG RS 26/2001 ... 94/2024; `mfin_zpi_94_2024.docx.gz`).
+Source: *Zakon o porezima na imovinu* (SG RS 26/2001 ... 94/2024; `mfin_zpi_94_2024.docx.gz`, `rs/law/zpi.txt`).
 * čl. 25 st. 1: "Obveznik poreza na prenos apsolutnih prava je prodavac, odnosno prenosilac prava"
 * čl. 27 st. 1: "Osnovica poreza na prenos apsolutnih prava je ugovorena cena u trenutku nastanka poreske obaveze, ukoliko nije niža od tržišne vrednosti"
 * čl. 30: "Stopa poreza na prenos apsolutnih prava iznosi 2,5%."
@@ -49,8 +51,8 @@ def assetRegion (g : CanonGlobal) (a : Asset) : String :=
     let r2 := g.company.region.trimAscii.toString
     if r2 != "" then r2
     else
-      let r3 := (strField g.raw "region").trimAscii.toString
-      if r3 != "" then r3 else (strField g.raw "municipality").trimAscii.toString
+      let r3 := (TaxKernel.K.«region».str g.raw).trimAscii.toString
+      if r3 != "" then r3 else (TaxKernel.K.«municipality».str g.raw).trimAscii.toString
 
 /-- City of Belgrade (Grad Beograd) is the modelled reference municipality; empty region defaults to Belgrade. -/
 def isBelgrade (r : String) : Bool :=
@@ -112,7 +114,7 @@ def absent : List Absent :=
   []
 
 def notes : List String :=
-  ["RS 4400: Zakon o porezima na imovinu čl. 25, 27, 30, consolidated to Sl. glasnik 94/2024",
+  ["RS 4400: Zakon o porezima na imovinu čl. 25, 27, 30, consolidated to Sl. glasnik 94/2024 (A)",
    "RS 4100: Zakon o porezima na imovinu čl. 11–13 (mfin.gov.rs 94/2024, unchanged 2025–2026) + City of Belgrade Odluka o visini stope poreza na imovinu (Sl. list grada Beograda 56/2013–96/2022, čl. 1) (A)"]
 
 set_option linter.unusedVariables false in
@@ -139,15 +141,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["4400 prenos: the base is the contract price unless below market value (čl. 27: proceeds stand in); exemptions of čl. 31 (contribution to capital, life-maintenance contracts) and the first-home buyer refund not modelled"] else [])
   ++ (if !g.purchases.isEmpty then ["4400 prenos: the buyer pays nothing (čl. 25 st. 1: the seller is the taxpayer, charged on the household's disposals); used motor vehicles (čl. 23 st. 1 tač. 4a, buyer) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p7prenos { kind := .realEstate, proceeds := 200000, cost := 0 } == 5000
 #guard p7prenos { kind := .home, proceeds := 1000000, cost := 900000 } == 25000
 #guard p7prenos { kind := .listedShares, proceeds := 200000, cost := 0 } == 0
 -- 4100 City of Belgrade guards (ZPI arts. 11–13; Sl. list grada Beograda 56/2013–96/2022)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nonBookBuildingTax 10000000 == 40000
 #guard nonBookBuildingTax 25000000 == 130000
 #guard nonBookBuildingTax 50000000 == 380000
 #guard nonBookBuildingTax 60000000 == 580000
 -- Home credit 50 % capped at 20 000 RSD
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (prop4100Charges { id := "p1", household := { id := "p1" }, assets := [{ kind := .home, value := 5000000, assessed := 5000000 }] }).map (·.due) == [10000]
 #guard (prop4100Charges { id := "p2", household := { id := "p2" }, assets := [{ kind := .home, value := 20000000, assessed := 20000000 }] }).map (·.due) == [80000]
 -- Non-home real estate, land, company, small-base exemption <= 400 000, unmodelled municipality
@@ -158,6 +163,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (prop4100Charges { id := "p7", household := { id := "p7" }, assets := [{ kind := .home, value := 5000000, assessed := 5000000, region := "Novi Sad" }] }).map (·.due) == []
 
 -- Multi-home guard (ZPI art. 13(1)): only the first home receives the 50 % (max 20 000 RSD) primary-residence credit
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (prop4100Charges { id := "p8", household := { id := "p8" }, assets := [{ kind := .home, value := 5000000, assessed := 5000000 }, { kind := .home, value := 5000000, assessed := 5000000 }] }).map (·.due) == [10000, 20000]
 
 end RsGlobal.Property

@@ -1,30 +1,32 @@
 import TaxKernel.Global
 import TaxKernel.Global2.Basket
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Algeria 2025: impôt sur les bénéfices des sociétés (1200)
 
 Code des impôts directs et taxes assimilées, art. 150-1, DGI 2025 Arabic edition (mfdgi.gov.dz dropfiles category 776,
-file 2523, copy of 2025-02-22, p. 46 read on the page image; the edition already carries
-LF 2025 amendments, e.g. art. 149 bis by LF 2025 art. 12) and the 2023 French edition (
+file 2523, an archived copy 2025-02-22, `law/dgi_cidta_2025_ar.pdf`, p. 46 read on the page image; the edition already carries
+LF 2025 amendments, e.g. art. 149 bis by LF 2025 art. 12) and the 2023 French edition (`law/dgi_cidta_2023_fr.pdf`,
 art. 150): "يحدد معدل الضريبة على أرباح الشركات كما يأتي: 19% بالنسبة لأنشطة إنتاج السلع؛ 23% بالنسبة لأنشطة البناء
 والأشغال العمومية والري، وكذا الأنشطة السياحية والحمامات، باستثناء وكالات الأسفار؛ 26% بالنسبة للأنشطة الأخرى".
 Footnote: last amended by LF 2022 art. 46. Mixed activities are split by turnover share (not computed: one rate).
 Flags: `production` (19 %; extraction, manufacture, processing, not packaging for resale, not mining/hydrocarbons),
 `construction` or `tourism` (23 %); otherwise 26 %.
 Corporate share-disposal gains (`company.shareGain` included in accounting profit, CIDTA arts. 172 and 173-1, DGI 2023
-French edition pp. 77-78 and DGI 2025 Arabic edition p. 53;
+French edition `law/dgi_cidta_2023_fr.pdf` pp. 77-78 and DGI 2025 Arabic edition `law/dgi_cidta_2025_ar.pdf` p. 53;
 unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17): shares assimilate to fixed assets when acquiring full ownership
 of at least 10 % of a third-party enterprise's capital (art. 172-3, `participationBp >= 1000`) or when held in the
 enterprise's portfolio for at least 2 years before disposal (art. 172-4, `participationHeldDays` compared with the calendar anniversary when `date` is supplied); short-term
 gains (3 years or less, art. 172-2) count in taxable profit for 70 % (30 % excluded, art. 173-1) and long-term gains
 (over 3 years, `participationHeldDays` beyond the three-year calendar anniversary) count for 35 % (65 % excluded, art. 173-1). Reinvestment deferral
 (art. 173-2), 90 %-group transfers (art. 173-3), lease-back (art. 173-4/5) and Islamic-finance transfers (art. 173-6)
-are not modelled. Not computed: losses (art. 147), art. 150 bis tobacco surtax.
+are not modelled. **Grade A**. Not computed: losses (art. 147), art. 150 bis tobacco surtax.
 
 Interest deduction limitation for shareholder loans (CIDTA art. 141-1, DGI 2023 French edition
-pp. 59-60; DGI 2025 Arabic edition pp. 46-47;
+`law/dgi_cidta_2023_fr.pdf` pp. 59-60; DGI 2025 Arabic edition `law/dgi_cidta_2025_ar.pdf` pp. 46-47;
 unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17): "Les intérêts servis aux associés à raison des sommes
 qu'ils laissent ou mettent à la disposition de la société en sus de leurs parts de capital … sont déductibles …
 Toutefois, cette déduction est subordonnée à la double condition que le capital ait été entièrement libéré et que
@@ -43,7 +45,7 @@ def ibsRate (co : Company) : Int :=
   if co.flags.contains "production" then 1900
   else if co.flags.contains "construction" || co.flags.contains "tourism" then 2300 else 2600
 
-def coRaw (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coRaw (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hasCoField (g : CanonGlobal) (k : String) : Bool :=
   match (coRaw g).getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 def coInt (g : CanonGlobal) (k : String) : Int := intField (coRaw g) k
@@ -89,7 +91,7 @@ def dzDomIntercoDiv (g : CanonGlobal) (co : Company) : Int :=
   pos (pos co.dividendsReceived - pos (coInt g "foreignDividendsReceived") - pos (coInt g "dividendsDeductibleAtSource"))
 
 /-- CIDTA art. 141-1: interest on shareholder loans in excess of 50 % of capital is not deductible.
-    Statute (DGI 2023 French p. 59): "les sommes mises à la disposition de la
+    Statute (DGI 2023 French `law/dgi_cidta_2023_fr.pdf` p. 59): "les sommes mises à la disposition de la
     société, n'excèdent pas 50% du capital". Computed only when `debt > 0`, `equity > 0`, `debt > equity / 2`
     and `interestExpense > 0`; the loan-is-from-shareholder and capital-paid-up conditions are not flagged.
     Unchanged by LF 2025 (Loi 24-08) and LF 2026 (Loi 25-17). -/
@@ -124,6 +126,9 @@ def dzWht : Wht :=
               { kind := .royalty, toCompany := some false, rateBp := 2400, statute := "CIDTA art. 33-2°, 104-III (24 %)" },
               { kind := .services, toCompany := some false, rateBp := 2400, statute := "CIDTA art. 33-1°/3°, 104-III (24 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem dzWht_valid : TaxKernel.Global.Wht.wf dzWht = true := by decide
+
 def corporate : Family :=
   { name := "1200 الضريبة على أرباح الشركات", covers := [.cit],
     run := fun _ g _ =>
@@ -151,27 +156,32 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && (g.company.debt ≠ 0 || g.company.interestExpense ≠ 0) then
        ["IBS interest limitation (art. 141): shareholder-loan condition and capital-paid-up condition not separately flagged; rate cap (Banque d'Algérie effective average rate) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibs { profit := 1000000 } == 260000
 #guard dzWht.amount { kind := .services, amount := 100000 } == 30000
 #guard dzWht.amount { kind := .services, amount := 100000, toCompany := false } == 24000
 #guard ibs { profit := 1000000, flags := ["production"] } == 190000
 #guard ibs { profit := 1000000, flags := ["tourism"] } == 230000
 -- CIDTA art. 141: debt=190m, equity=190m -> 50% of equity=95m; excess=95m; i=9.5m; disallowed=9.5m*95/190=4.75m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dzInterestDisallowed { interestExpense := 9500000, debt := 190000000, equity := 190000000 } == 4750000
 -- debt = equity/2 exactly: no excess -> 0 disallowed
 #guard dzInterestDisallowed { interestExpense := 9500000, debt := 95000000, equity := 190000000 } == 0
 -- debt <= 0: 0 disallowed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dzInterestDisallowed { interestExpense := 9500000, debt := 0, equity := 190000000 } == 0
 private def coProbe (sg bp : Int) (days? : Option Int) : CanonGlobal :=
   let base := Json.mkObj [("profit", toJson (60000000 : Int)), ("shareGain", toJson sg), ("participationBp", toJson bp)]
-  let coj := match days? with | some d => base.setObjVal! "participationHeldDays" (toJson d) | none => base
+  let coj := match days? with | some d => base.setObjVal! TaxKernel.K.«participationHeldDays».name (toJson d) | none => base
   let j := Json.mkObj [("id", toJson "c"), ("year", toJson (2025 : Int)), ("entity", toJson "company"), ("company", coj)]
   match parseGlobal j with | .ok g => g | .error _ => default
 -- CIDTA arts. 172-173: 100% stake held 1824 days (> 3 yrs): 65% of 10m shareGain excluded -> base 53.5m -> IBS 13.91m (26%)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibsG (coProbe 10000000 10000 (some 1824)) { profit := 60000000, participationBp := 10000 } == 13910000
 -- Short-term (<= 3 yrs, 15% stake >= 10%): 30% of 10m shareGain excluded -> base 57m -> IBS 14.82m
 #guard ibsG (coProbe 10000000 1500 (some 700)) { profit := 60000000, participationBp := 1500 } == 14820000
 -- Below 10% stake (5%) and held < 2 yrs (365 days): not actif immobilise -> 0 excluded -> base 60m -> IBS 15.6m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibsG (coProbe 10000000 500 (some 365)) { profit := 60000000, participationBp := 500 } == 15600000
 -- CIDTA arts. 150-2 & 154: 10m domestic dividends included in 60m profit -> ordinary IBS on 50m (13m) + 5% final on 10m (0.5m) = 13.5m
 #guard isum ((corporate.run [] { (coProbe 0 10000 none) with company := { profit := 60000000, dividendsReceived := 10000000, participationBp := 10000 } } []).map (·.due)) == 13500000

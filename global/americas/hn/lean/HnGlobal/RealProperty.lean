@@ -5,14 +5,14 @@ import TaxKernel.Global2
 
 Official SAR Decreto 17-2010 art. 46 (La Gaceta 32,193, 22 April 2010),
 https://www.sar.gob.hn/download/decreto-17-2010-no-32193-del-22-de-abril-de-2010-contentivo-de-la-ley-de-fortalecimiento-de-los-ingresos-equidad-social-y-racionalizacion-del-gasto-publico-mediante-la-cual-se-reforman-los-articu/
-SHA256
+held `americas/hn/law/sar_decreto17-2010.pdf`, SHA256
 cf241bdeefb08e49debedaff387b1d3abef8a79cba236e830125fe9626b93b59:
 "Este impuesto se debe pagar sobre el valor de mercado o valor catastral, el que sea
 mayor. Cuando no exista valor catastral, se debe pagar sobre el valor declarado."
 
 Official SAR Código 152 filing aid, PDF created 29 June 2026,
 https://www.sar.gob.hn/download/ayuda-declaracion-de-impuesto-sobre-tradicion-de-bienes-inmuebles-codigo-152-2/
-SHA256
+held `owners/HN/sources/sar_152_help_2026.pdf`, SHA256
 956a93e1a671ff802e0b5627cdf26138ea30a020cba21915f2556c6a23149d35:
 "El monto del Impuesto de Tradición de Bienes Inmuebles será de uno y medio por
 ciento (1.5%) del valor de la transacción" and "El tradente del inmueble, a cuyo cargo

@@ -1,4 +1,5 @@
 import CaTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # Canada (federal) and Ontario personal income tax, CPP/EI and benefits, 2025
@@ -114,10 +115,16 @@ is never below the statute's). -/
 def bpaTaper : Taper :=
   { full := bpaMax, start := bpaTaperStart, num := bpaMax - bpaMin, den := bpaTaperEnd - bpaTaperStart,
     floor := bpaMin, round := .down }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bpaTaper_valid : TaxKernel.Taper.wf bpaTaper = true := by decide
 def bpa (netIncome : Int) : Int := bpaTaper.amount netIncome
 
 /-- ITA s. 118(2): age amount, withdrawn at 15 % above the threshold (kernel `Taper`). -/
 def ageTaper : Taper := { full := ageAmount, start := ageThreshold, num := 15, den := 100, round := .down }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ageTaper_valid : TaxKernel.Taper.wf ageTaper = true := by decide
 
 /-- The year's basic personal amount, age amount (federal and Ontario) as kernel `Taper`s (the 2025 ones above are
 `bpaTaper`, `ageTaper`, `onAgeTaper`, about which `Theorems` proves the bounds). -/
@@ -197,6 +204,9 @@ structure OnResult where
   deriving Repr, Inhabited
 
 def onAgeTaper : Taper := { full := onAgeAmount, start := onAgeThreshold, num := 15, den := 100, round := .down }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem onAgeTaper_valid : TaxKernel.Taper.wf onAgeTaper = true := by decide
 
 def onAgeTaperY (y : YP) : Taper :=
   { full := y.onAgeAmount, start := y.onAgeThreshold, num := 15, den := 100, round := .down }

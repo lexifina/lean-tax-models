@@ -1332,54 +1332,71 @@ def beppyo5Chunks : List (List (Int × Int × Int)) := [
 def beppyo5Rows : List (Int × Int × Int) := beppyo5Chunks.flatten
 
 /-! Each chunk checked in the kernel against the closed form `kyuyoShotoku` at both ends of every row. -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem beppyo5Chunk0_ok : beppyo5Chunk0.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk1_ok : beppyo5Chunk1.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk2_ok : beppyo5Chunk2.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk3_ok : beppyo5Chunk3.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk4_ok : beppyo5Chunk4.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk5_ok : beppyo5Chunk5.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk6_ok : beppyo5Chunk6.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk7_ok : beppyo5Chunk7.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk8_ok : beppyo5Chunk8.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk9_ok : beppyo5Chunk9.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk10_ok : beppyo5Chunk10.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk11_ok : beppyo5Chunk11.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk12_ok : beppyo5Chunk12.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk13_ok : beppyo5Chunk13.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk14_ok : beppyo5Chunk14.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk15_ok : beppyo5Chunk15.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk16_ok : beppyo5Chunk16.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk17_ok : beppyo5Chunk17.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk18_ok : beppyo5Chunk18.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk19_ok : beppyo5Chunk19.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk20_ok : beppyo5Chunk20.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk21_ok : beppyo5Chunk21.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk22_ok : beppyo5Chunk22.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk23_ok : beppyo5Chunk23.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk24_ok : beppyo5Chunk24.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk25_ok : beppyo5Chunk25.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk26_ok : beppyo5Chunk26.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk27_ok : beppyo5Chunk27.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk28_ok : beppyo5Chunk28.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk29_ok : beppyo5Chunk29.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk30_ok : beppyo5Chunk30.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk31_ok : beppyo5Chunk31.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk32_ok : beppyo5Chunk32.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk33_ok : beppyo5Chunk33.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk34_ok : beppyo5Chunk34.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk35_ok : beppyo5Chunk35.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk36_ok : beppyo5Chunk36.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk37_ok : beppyo5Chunk37.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk38_ok : beppyo5Chunk38.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk39_ok : beppyo5Chunk39.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk40_ok : beppyo5Chunk40.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk41_ok : beppyo5Chunk41.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk42_ok : beppyo5Chunk42.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk43_ok : beppyo5Chunk43.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem beppyo5Chunk44_ok : beppyo5Chunk44.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk45_ok : beppyo5Chunk45.all beppyo5RowOk = true := by decide
 theorem beppyo5Chunk46_ok : beppyo5Chunk46.all beppyo5RowOk = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem beppyo5Rows_ok : beppyo5Rows.all beppyo5RowOk = true := by
   simp only [beppyo5Rows, beppyo5Chunks, List.all_flatten, List.all_cons, List.all_nil, Bool.and_true,

@@ -1,13 +1,15 @@
 import TdGlobal.Capital
 import TdGlobal.EventYear
 import TdTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.PublicInterest
 open Lean TaxKernel TaxKernel.Global
 
 private def identified (row : Json) :=
-  ["treasuryBill", "treasuryBond"].contains (strField row "interestInstrument") ||
-    strField row "issuerKind" == "nationalTreasury"
+  ["treasuryBill", "treasuryBond"].contains (TaxKernel.K.«interestInstrument».str row) ||
+    TaxKernel.K.«issuerKind».str row == "nationalTreasury"
 
 private def classify (year : Nat) (g : CanonGlobal) (row : Json) : Except String Unit := do
   let field := fun key => (row.getObjVal? key).toOption
@@ -18,22 +20,22 @@ private def classify (year : Nat) (g : CanonGlobal) (row : Json) : Except String
   unless ((field "amount").bind (·.getNat?.toOption)).isSome do throw "gross interest amount not established"
   let some person := (match field "person" with | none => some 0 | some value => value.getNat?.toOption)
     | throw "recipient index not established"
-  let some adult := (arrField g.household.raw "adults")[person]? | throw "recipient outside household"
+  let some adult := (TaxKernel.K.«adults».arr g.household.raw)[person]? | throw "recipient outside household"
   unless TdTax.ordinaryResident g.raw && TdTax.ordinaryResident g.household.raw && TdTax.ordinaryResident adult &&
       agrees "beneficialOwner" (.bool true) && agrees "businessAsset" (.bool false) && agrees "includedInBusinessReceipts" (.bool false) do
     throw "ordinary resident holder of a personal receipt not established"
   unless agrees "foreign" (.bool false) && country "paymentCountry" == "TD" &&
       ((field "sourceCountry").isNone || country "sourceCountry" == "TD") do throw "domestic payment or source not established"
-  unless strField row "issuerKind" == "nationalTreasury" && country "issuerCountry" == "TD" do
+  unless TaxKernel.K.«issuerKind».str row == "nationalTreasury" && country "issuerCountry" == "TD" do
     throw "Chadian State issuer not established"
-  let instrument := strField row "interestInstrument"
-  let receipt := strField row "receiptKind"
+  let instrument := TaxKernel.K.«interestInstrument».str row
+  let receipt := TaxKernel.K.«receiptKind».str row
   if instrument == "treasuryBond" && ["interestCoupon", "interestPayment"].contains receipt then return ()
   if instrument == "treasuryBill" then
     if receipt == "interestPayment" then return ()
     if receipt == "issuanceDiscount" && agrees "acquisitionKind" (.str "subscription") then
       let term := (field "originalTermWeeks").bind (·.getNat?.toOption)
-      if (field "originalTermWeeks").isNone && strField row "issueType" == "BTA" then return ()
+      if (field "originalTermWeeks").isNone && TaxKernel.K.«issueType».str row == "BTA" then return ()
       if term.any ([13, 26, 52].contains ·) && agrees "issueType" (.str "BTA") then return ()
   throw "instrument or nature of the interest not established; sale proceeds and redemption premiums are not ordinary issue interest"
 
@@ -44,12 +46,12 @@ private structure Receipt where
 
 private def receipts (year : Nat) (g : CanonGlobal) : List Receipt :=
   if g.entity != .household then [] else
-    (arrField g.raw "incomes").toList.zipIdx.filterMap fun (row, index) =>
+    (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.filterMap fun (row, index) =>
       if (parseIncome row).kind != .interest || (parseIncome row).foreign || !identified row then none else
         some {
           event := s!"income {index + 1} (interest)"
           decision := classify year g row
-          reported := (row.getObjVal? "withheld").toOption.any (fun value => value.getNat?.toOption != some 0) }
+          reported := (row.getObjVal? TaxKernel.K.«withheld».name).toOption.any (fun value => value.getNat?.toOption != some 0) }
 
 private def family (year : Nat) (original : Family) : Family :=
   { original with run := fun args g previous =>

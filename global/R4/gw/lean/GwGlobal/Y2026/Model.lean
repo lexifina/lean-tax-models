@@ -5,28 +5,29 @@ import GwGlobal.Y2026.Ci2026
 /-!
 # GW: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/gw.json` (unchanged rows) by the bulk builder. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/gw_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C624) read --year 2026 (cache customs/ |
+| 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C624) read with research_m/idb5.py --year 2026 (cache customs/ |
 -/
 
 namespace GwGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((GwGlobal.model.families.filter fun f => ["5123 customs import duties"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5123 customs import duties" => .replace ((GwGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C624) read --year 2026 (cache customs/cache/idb/C624_2026, 73 requests) for the 22 HS6 of customs/packs/gw.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C624): 50 ..." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C624) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C624_2026, 73 requests) for the 22 HS6 of customs/packs/gw.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C624): 50 ... (Reviewer R6; builder B7, B)" } })
   | "5111 Imposto sobre o Valor Acrescentado (IVA)" =>
     .same "carried forward, 2026 unverified: current official MEF OGE2026 PDF downloaded26Nov2026 still leaves law number/date blank; no enacted amendment identified. 2025 computation retained pending enacted text; source Y26/work/y26b/sources/GW_fresh165.txt."
   | _ => .unknown
@@ -38,7 +39,7 @@ def plan : YearPlan :=
     families := familyYear,
     extra := [GwGlobal.Y2026.Ci.family],  -- rc 1 Dec 2026: contribuição industrial 25 %, 1 % minimum, derrama 2 % (Y2026/Ci2026.lean)
     absent := [],
-    notes := ["GW 2026: kernel 2.10.0 dated model; family statuses in GwGlobal/Y2026/Model.lean"],
+    notes := ["GW 2026: kernel 2.10.0 dated model; family statuses in GwGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => ["1100 IDPC 2026: not computed; new tax appears in official budget copy with blank law number/date, enacted provision not read. The predecessor2025 Imposto de Democracia was unpriced, so no amount can be carried. Other budget-amendment classifications/exemptions remain unverified."] ++ [] ++ droppedNotes args g ++ ((if g.consumption.any (fun s => s.good == .food || s.good == .transport) then ["5111 IVA: 2025 classification carried forward, 2026 unverified; current MEF budget PDF law number/date blank, enactment not read."] else [])) }
 
@@ -71,6 +72,7 @@ def sisa26 : Family :=
          flatCharge .transactions "Imposto de Selo Especial (7 % da SISA)" (max 4000 (divR .down (7 * sisa) 100)) (event := s!"purchase {i + 1}") (base := sisa)
           (statute := "Código do Imposto do Selo, tabela art. 50º (DGCI, folha de cálculo da SISA): 7 % of the SISA, minimum 4.000 FCFA, on the acquirer")] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((sisa26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 30000000 }] } []).map (·.due)) == [1500000, 105000]
 
 /-- Contribuição Predial Urbana: the rule and its source are set out above `sisa26`. How the rates of art. 27º
@@ -96,12 +98,13 @@ def cpuNotes26 (g : CanonGlobal) : List String :=
     ["4100 Contribuição Predial Urbana: a building without annualValue (the rendimento colectável fixed by valuation) is not computed"] else []) ++
   []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cpu26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 30000000, annualValue := 1000000 }] } []).map (·.due)) == [60000]
 
 /-- INSS employer social security contribution (2200, national level, tax year 2026).
 Sources:
 * Decreto-Lei n.º 5/86, de 29 de Março (Regulamento do Regime Geral de Previdência Social;
-  https://storage-api.inss.gw/cms-prod/Dec_Lei_5_86_70ca628ce4.pdf;
+  https://storage-api.inss.gw/cms-prod/Dec_Lei_5_86_70ca628ce4.pdf; held `owners/GW/sources/inss_decree.pdf`,
   SHA-256 `8b261fbae8eaeb85fea9f1c0e55615231a924c06e3ba6b1099e66e7273187a75`):
   - Artigo 81.º n.º 1: «As entidades empregadoras e trabalhadores abrangidos pelo regime de Previdência Social ficam
     sujeitos ao pagamento das contribuições, fixadas em percentagens das remunerações pagas e recebidas.»
@@ -115,10 +118,10 @@ Sources:
     o risco de doenças profissionais e acidentes de trabalho.» (Separate work-injury scheme under Decretos n.º 4/80 e
     6/80, 2%–10% by risk class; not modelled.)
 * INSS Declaração de Remunerações 2025 (https://storage-api.inss.gw/cms-prod/MAPA_FOS_2025_1_660518b5b0.pdf; held
-  SHA-256 `00550bea7a0edad266d61717156b1fbd75661fa93ef12a75289b3dce721a1e11`):
+  `owners/GW/sources/inss_form2025.pdf`, SHA-256 `00550bea7a0edad266d61717156b1fbd75661fa93ef12a75289b3dce721a1e11`):
   «REFERENTE AO MÊS/ANO 2025», «TAXA CONTRIBUTIVA», «RG (8% + 14%)», «8%- Trabalhador», «14% Patronato».
 * INSS official revision notice (https://www.inss.gw/inss-apresenta-proposta-de-revisao-das-leis-aos-trabalhadores-e-empregadores;
-  fetched 26 Nov 2026;
+  fetched 26 Nov 2026; held `owners/GW/sources/inss_2026_revision_full.html`,
   SHA-256 `95f7cbaa5245f617b91e3e9400dd3d060385d909915f167c8993deed22f8db6b`): confirms Lei n.º 4/2007 (Lei de
   Enquadramento da Proteção Social) and Decreto-Lei n.º 5/86 remained in force in 2026 while revision proposals were
   under consultation.
@@ -138,6 +141,7 @@ def inssEmployerNotes26 (g : CanonGlobal) : List String :=
     ["2200 INSS employer contributions: 14 % general scheme modelled (Decreto-Lei n.º 5/86 art. 84.º n.º 1); not modelled: separate occupational-risk tariff (art. 84.º n.º 3, Decretos n.º 4/80 e 6/80, 2 %–10 % by risk class), public-sector statutory exclusion (art. 2.º), art. 82.º n.º 2 remuneration exclusions, and art. 81.º n.º 4 monthly rounding"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((inssEmployer26.run [] { id := "h", household := { id := "h", adults := [{ wages := 3600000 }] } } []).map (·.due)) == [504000]
 #guard ((inssEmployer26.run [] { id := "h2", household := { id := "h2", adults := [{ wages := 3600000 }, { wages := 1800000 }] } } []).map (·.due)) == [504000, 252000]
 #guard ((inssEmployer26.run [] { id := "h0", household := { id := "h0", adults := [{ wages := 0 }] } } []).map (·.due)) == []
@@ -148,6 +152,7 @@ def model : GlobalModel :=
     families := (GwGlobal.model.forYear plan).families ++ [sisa26, cpu26, inssEmployer26],
     unsupported := fun args g => (GwGlobal.model.forYear plan).unsupported args g ++ cpuNotes26 g ++ inssEmployerNotes26 g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -158,14 +163,17 @@ open TaxKernel TaxKernel.Global
 
 /-- GW with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end GwGlobal

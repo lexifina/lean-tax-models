@@ -1,5 +1,7 @@
 import ArGlobal.Pit
 import ArGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Argentina: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -28,22 +30,22 @@ open TaxKernel TaxKernel.Global ArGlobal Lean
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-def adultsOf (c : Canon) : List Json := arr (c.raw.getObjValD "adults")
+def adultsOf (c : Canon) : List Json := arr (c.raw.getObjValD TaxKernel.K.«adults».name)
 
 /-- The household with adult `i`'s wages lowered by `x` (Canon and raw line). -/
 def lessWages (c : Canon) (i : Nat) (x : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages - x } else ad),
-           raw := match c.raw.getObjValD "adults" with
-             | .arr xs => c.raw.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
-                 if k == i then aj.setObjVal! "wages" (toJson (intField aj "wages" - x)) else aj)).toArray)
+           raw := match c.raw.getObjValD TaxKernel.K.«adults».name with
+             | .arr xs => c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
+                 if k == i then aj.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int aj - x)) else aj)).toArray)
              | _ => c.raw }
 
 def exemptSalary (c : Canon) (i : Nat) : Int :=
   let a := (adultsOf c).getD i Json.null
-  if !has a "judgeAppointedYear" || intField a "judgeAppointedYear" ≥ 2017 then 0 else
+  if !TaxKernel.K.«judgeAppointedYear».has a || TaxKernel.K.«judgeAppointedYear».int a ≥ 2017 then 0 else
   -- LIG art.82(a), Ley27.346 art.5: remove only judicial remuneration included in the wage base.
   if (a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false then 0 else
-  min (pos (c.adults.getD i default).wages) (pos (intField a "judicialSalary" (c.adults.getD i default).wages))
+  min (pos (c.adults.getD i default).wages) (pos (TaxKernel.K.«judicialSalary».int a (c.adults.getD i default).wages))
 
 def keyed (g : CanonGlobal) : Bool := (adultsOf g.household).any (has · "judgeAppointedYear")
 
@@ -61,7 +63,7 @@ def judgeF (pitOf : List String → Canon → Int) : Family :=
 /- National level, 2025 and 2026: Ley 24.018 arts. 8 and 31, substituted by
 Ley 27.546 arts. 1 and 6, enacted text (2020), Senate PDF pp. 1 and 4:
 https://www.senado.gob.ar/parlamentario/parlamentaria/73706/ley%20%20%28texto%20sancionado%29%20-%20ley%20nro.%2027546/descargarpdfparla
-Held
+Held: exchange/law/AR/senate_27546_enacted.pdf
 SHA256 8733073a53da08a4b19c81d478189e8fbf511724343162a08215adf96d3ee4c9.
 Art. 8: "comprende exclusivamente a los magistrados y funcionarios del Poder Judicial de
 la Nación y del Ministerio Público de la Nación que desempeñen los cargos comprendidos
@@ -72,7 +74,7 @@ percibida en el desempeño de sus funciones" (700 basis points; total remunerati
 Ley 24.241 art. 11: "El aporte personal de los trabajadores en relación de dependencia
 será del once por ciento (11 %)" (1100 basis points), held consolidated official text:
 https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
-
+exchange/law/AR/ley24241.html
 SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
 Both year keys use the statutory 11 + 7 = 18 percent, without indexed figures.
 Adult arJudicialSalaryAdditional=true declares remuneration outside wages. Otherwise
@@ -86,7 +88,7 @@ Private capital gains, pensions and independent receipts are outside this contri
 def judicialPensionSalary (c : Canon) (i : Nat) : Int :=
   let a := (adultsOf c).getD i Json.null
   if !(a.getObjValAs? Bool "arLaw24018").toOption.getD false then 0 else
-  let salary := pos (intField a "judicialSalary")
+  let salary := pos (TaxKernel.K.«judicialSalary».int a)
   if (a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false then salary
   else min salary (pos (c.adults.getD i default).wages)
 
@@ -163,7 +165,7 @@ https://www.arca.gob.ar/autonomos/documentos/Valores-autonomos-desde-enero-2025.
 Fetched2026-11-27; SHA256 c206fa138fb14b513d01acdca801bd567ea49a55592655cb779798d201f69d1d.
 2026: "Valores vigentes a partir de enero 2026", "15/01/2026", same table A heading.
 https://www.arca.gob.ar/autonomos/documentos/Valores-autonomos-desde-enero-2026.pdf
-Held, fetched2026-11-27;
+Held exchange/law/AR/arca_autonomos_enero_2026.pdf, fetched2026-11-27;
 SHA256 e106c8fef4d6fe7dc7c2893982683537bab1d6c8ec89b1e1abf2ecbd8358d15f.
 Adult arAutonomosJanuaryOrdinary declares one full mandatory monthly obligation under
 that year's published January table A, concurrent independent activity and wage employment,
@@ -203,7 +205,7 @@ def januaryAutonomosF : Family :=
         let concurrentDefault := !optedOut && adult.age >= 18 && adult.wages > 0 && adult.selfEmployment > 0
         let explicitJan := explicit == some true && adult.age >= 21 && adult.wages > 0
         if !(concurrentDefault || explicitJan) then none else
-        let rawCat := intField a "arAutonomosJanuaryCategory"
+        let rawCat := TaxKernel.K.«arAutonomosJanuaryCategory».int a
         let cat := if adult.age < 21 then 1 else if rawCat >= 1 && rawCat <= 5 then rawCat else if concurrentDefault && rawCat == 0 then 1 else 0
         let cents := januaryAutonomosCents g.year cat
         if cents == 0 then none else
@@ -216,9 +218,9 @@ def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : Global
            notes := m.notes ++ ["OECD2300: the January autonomous family computes the published January monthly autonomous contribution for concurrent wage+self-employment (defaulting to category I, or table D for ages 18-20, opt-out via arAutonomosOrdinary=false) or explicit arAutonomosJanuaryOrdinary; its coverage marker does not establish a complete annual contribution total."],
            unsupported := fun a g => m.unsupported a g ++
              (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
-             (if (adultsOf g.household).any (fun j => has j "judicialSalary") then
+             (if (adultsOf g.household).any (fun j => TaxKernel.K.«judicialSalary».has j) then
                ["Federal judicial pension: 18% personal contribution is included in employeeSocial (Ley 24.018 arts. 8, 31; Ley 27.546 arts. 1, 6; opt out via arLaw24018=false); arJudicialSalaryAdditional overrides additional vs wage-subset classification. National employer 16% contribution applies when employerSsc is active and arLaw24018 is set; provincial regimes, health/INSSJP differences and PIT interaction are not modelled."] else []) ++
-             (if (adultsOf g.household).any (fun a => has a "arAutonomosJanuaryOrdinary") ||
+             (if (adultsOf g.household).any (fun a => TaxKernel.K.«arAutonomosJanuaryOrdinary».has a) ||
                  g.household.adults.any (fun ad => ad.age >= 18 && ad.wages > 0 && ad.selfEmployment > 0) then
                ["Ordinary autonomous contribution concurrent with wages (Ley 24.241 arts. 2(b), 5, 8): January published schedule applied by default for adults age >= 18 with wages > 0 and selfEmployment > 0 (defaults to category I / table D if age 18-20; arAutonomosJanuaryCategory sets I-V as 1-5; opt out via arAutonomosOrdinary=false or arAutonomosJanuaryOrdinary=false for Monotributo or exempt cases). Only the published January monthly amount is computed (not x12); differential/retired/voluntary/reduced regimes are not modelled."] else []) }
 

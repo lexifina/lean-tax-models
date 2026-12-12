@@ -1,6 +1,6 @@
 import SmGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `SmTax/Basic.lean` (namespace SmTax26); only the
+-- Copied from the vendored 1.x `SmTax/Basic.lean` by y2026/tools/pit_copy.py (namespace SmTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # San Marino 2025: IGR on employment and pension income (Titolo II), 2025 wording
@@ -46,7 +46,7 @@ def person (wageE pensionE contribE spendE : Int) (credits : Int) : Person :=
   let cr := credits + low
   { empInc := y, taxable, gross, credits := cr, tax := pos (gross - cr) }
 
--- Y2026
+-- Y2026 (builder 2)
 /-- Allegato E art. E3 Tabella 1 (Legge 141/2025), per band of reddito imponibile (upper bound, cents): "Quota detrazione
 no SMaC", "Limite spese SMaC", "Percentuale quota detrazione SMaC su limite spese" (1/100 %), "Quota detrazione SMaC"
 (cents): "0,00 8.360,00 752,40", "8.360,01 10.450,00 925,00 564,30 360,70 500,00/1.125,00 32,06%*", ..., "42.500,01
@@ -121,7 +121,7 @@ def out (c : Canon) : Out :=
       else kids * childCreditC
     up i (kidC + (if spouseDep i then spouseCreditC else 0))
   let options := [0, 1, 2].map fun s => (as.zipIdx).map fun (a, i) =>
-    -- Y2026: the 2026 person
+    -- Y2026 (builder 2): the 2026 person
     (if c.year = 2026 then person26 else person) a.wages a.pension (contribFor a i) (if i == 0 then spend else 0) (credFor s i)
   let ps := options.foldl (fun b o => if sumInts (o.map (·.tax)) < sumInts (b.map (·.tax)) then o else b) (options.headD [])
   -- Legge 166/2013 art. 13 c. 1 a) and c. 2 a) as replaced by Legge 141/2025 art. 4 (from periodo d'imposta 2026,
@@ -144,7 +144,7 @@ def out (c : Canon) : Out :=
     (if c.capitalGains != 0 then ["capitalGains: separate taxation art. 13 c) not modelled"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: not modelled"] else []) ++
     (if as.any (·.selfEmployment != 0) then [if c.year = 2026 then "selfEmployment: taken as the net income of an economic operator after deductible charges and compulsory contributions, taxed separately at 17 % (art. 13 c. 1 a), c. 2 a), Legge 141/2025); the person's other income stacked on it (art. 17 c. 1 bis)" else "selfEmployment: separate taxation (art. 13) not modelled"] else []) ++
-    -- Y2026: the 2026 wording
+    -- Y2026 (builder 2): the 2026 wording
     (if c.year = 2026 then ["periodo d'imposta 2026 (Legge 141/2025): no C1 c. 3 deduction, art. 14 spending deduction or art. 16 c. 9 credit; "
       ++ "art.16c.8bis credit byAllegatoE art.E3(2): proportionalno-SMaCquota, Legge141/2025art54 appliesfrom2026; documentedSMaCpart usesexistingtablebandrates/caps pendingofficialpoint-incomeverification,2026unverified; inputsm_smacSpending, "
       ++ "the 'art. 14 c. 1 a)' note above reads art. 16 c. 8 bis); art. 16 c. 7 bis credits (dental 18 %, rent 15 %) not modelled"] else [])

@@ -2,7 +2,7 @@ import json, os
 C = os.path.expanduser("global/loopholes/cover/CXV")
 V = json.load(open(f"{C}/cxe_verdicts.json"))
 V.update({
- "KR:grp": ["fixed", "text", "법인세법 2조 10호의2: 연결지배 is 90 % or more of the shares (2025 and 2026 texts); the rule required 100 %: minStakeBp 10000 -> 9000, both years", "held:, 법인세법_20260701.txt"],
+ "KR:grp": ["fixed", "text", "법인세법 2조 10호의2: 연결지배 is 90 % or more of the shares (2025 and 2026 texts); the rule required 100 %: minStakeBp 10000 -> 9000, both years", "held:asiapac/kr/law/lawgo/법인세법_20250701_267551.txt, 법인세법_20260701.txt"],
  "UA:don": ["fixed", "text", "the 4 % of the prior year's taxable profit is in pp. 140.5.9 (140.5.10 is financial aid to non-payers): citation corrected; rate matches"],
  "CN:hol": ["match", "text", "Regulations art. 87: years 1-3 exempt, 4-6 halved, from the first operating income"],
  "CO:don": ["match", "text", "ET art. 257 (25 % discount) and art. 258 (discounts at most 25 % of the income tax)"],

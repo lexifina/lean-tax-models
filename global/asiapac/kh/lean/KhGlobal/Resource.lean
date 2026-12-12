@@ -1,5 +1,6 @@
 import KhGlobal.Corporate
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # Cambodia: petroleum and mineral operation income, 2025 and 2026
@@ -27,7 +28,7 @@ namespace KhGlobal.Resource
 open TaxKernel TaxKernel.Global Lean
 
 def companyJson (g : CanonGlobal) : Json :=
-  (g.raw.getObjVal? "company").toOption.getD Json.null
+  (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
 
 def number? (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -66,9 +67,9 @@ def charges (g : CanonGlobal) : Except String (List Charge) := do
   let mineral := co.flags.contains "mineralOperations"
   if petroleum == mineral || co.flags.contains "forestryOperations" then
     throw "exactly one petroleum agreement or mineral licence classification is required; other resource classes are not computed"
-  let areas ← if (j.getObjVal? "resourceAreaCount").isOk then
+  let areas ← if (j.getObjVal? TaxKernel.K.«resourceAreaCount».name).isOk then
     required j "resourceAreaCount" else pure 1
-  let otherIncome ← if (j.getObjVal? "resourceOtherIncome").isOk then
+  let otherIncome ← if (j.getObjVal? TaxKernel.K.«resourceOtherIncome».name).isOk then
     required j "resourceOtherIncome" else pure 0
   if areas != 1 || otherIncome != 0 then
     throw "mixed areas or other activities: separate area accounts are required by articles 10–11"

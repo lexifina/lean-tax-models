@@ -1,13 +1,13 @@
 import FiGlobal.Y2026.Pit.Assess
 
--- Copied from the vendored 1.x `FiTax/Years.lean` (namespace FiTax26); only the
+-- Copied from the vendored 1.x `FiTax/Years.lean` by y2026/tools/pit_copy.py (namespace FiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # FiTax26.Years: tax years 2022, 2023 and 2024 (round 8, 2026-11-19)
 
 The 2025 model keeps its constants and proofs; an earlier year goes through the per-year record `YP` and `stageY`,
 which follows `Assess.stage` step by step with that year's parameters and the earned-income deduction (TVL 105 a §,
-2023-2024 wording). Sources (saved in `refs/years/`):
+2023-2024 wording). Sources (saved in `refs/years/`, `refs/tvl_current.txt`, `refs/yle_484_2012.dec.txt`):
 * State scale: Laki vuoden 2024 tuloveroasteikosta 1193/2023: 0 -> 12,64 %; 20 500 -> 19 %; 30 500 -> 30,25 %;
   50 400 -> 34 %; 88 200 -> 42 %; 150 000 -> 44 %.
 * TVL 105 a § [L 20.12.2022/1123] (in force 2023-2024, repealed by 702/2024): "Vähennys on 51 prosenttia ...
@@ -122,8 +122,8 @@ plus its rate on the excess (half up to the cent). -/
 def tabTax (tab : List (Int × Int × Int)) (ti : Int) : Int :=
   tab.foldl (fun acc (lo, base, r) => if lo ≤ ti then base + pctOf r (ti - lo) else acc) 0
 
--- Y2026
-/-- 2026 (y2026 S3; RESEARCH_ERRATA 2026-11-22 fi pit, from finland-law): Asteikkolaki 1140/2025: 0 -> 12,64 %;
+-- Y2026 (builder 2)
+/-- 2026 (y2026 S3; RESEARCH_ERRATA 2026-11-22 fi pit, reviewer C3, from finland-law): Asteikkolaki 1140/2025: 0 -> 12,64 %;
 22 000 -> 19 %; 32 600 -> 30,25 %; 40 100 -> 33,25 %; 52 100 -> 37,5 % (no higher band). TVL as amended by 1141/2025:
 106 § perusvahennys 4 265; 125 § tyotulovahennys 18 %, max 3 430, reduced by 2 % of net earned income from 35 000 to
 50 550 and not above ("Vahennyksen maara ei pienene puhtaan ansiotulon 50 550 euroa ylittavalta osalta"; finland-law
@@ -131,7 +131,7 @@ HEAD read), +1 200 from 65, +105 per minor child (doubled for a sole guardian); 
 threshold 60 000. VNA 1026/2025: sairaanhoitomaksu 1,10 % (+0,39 on other income: 1,49 %), paivarahamaksu 0,88 % from
 17 255. ETK 2026: TyEL employee 7,30 % (single rate; 53-62 B), unemployment 0,89 %. Kela 2026: kansanelake 787,07 a
 month -> elaketulovahennys full amount 11 080 (TVL 100 §, derived as for 2025). Helsinki 5,30 %, average 7,57 %.
-Kept at 2025 values (not re-read): Yle (research), lapsilisa (unchanged per research), the 100 §
+Kept at 2025 values (not re-read; builder query): Yle (B, research), lapsilisa (unchanged per research), the 100 §
 22 500 / 19,6 % reduction, lisavero rate 5,85 %, capital income tax. -/
 def pensionDed26Full : Int := toMultiple .up 1000 (divR .up (78707 * 12 * 1173) 1000)
 def pensionDed26 (p : Person) : Int :=
@@ -150,7 +150,7 @@ def yp2026 : YP :=
     helsinki := 530, average := 757, cbSingle := childBenefitSingle, under3Months := 12 }
 
 def ypFor (y : Nat) : Option YP := if y = 2022 then some yp2022 else if y = 2023 then some yp2023 else if y = 2024 then some yp2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if y = 2026 then some yp2026 else none
 
 def tyelY (q : YP) (p : Person) : Int :=
@@ -201,7 +201,7 @@ def pensionSurtaxY (q : YP) (p : Person) : Int :=
   else if q.year = 2026 then pensionSurtax26 p else pensionSurtax p
 
 def beforeBasicY (q : YP) (p : Person) : Int :=
-  -- Y2026
+  -- Y2026 (builder 2)
   pos (netEarned p - contributionsY q p - pensionDedMunicipalY q p - ansioDed q p)
 def basicDedY (q : YP) (inc : Int) : Int :=
   min (pos inc) (({ full := q.basicFull, start := q.basicFull, num := 18, den := 100 } : Taper).amount inc)
@@ -210,7 +210,7 @@ def medicalY (q : YP) (p : Person) (ti : Int) : Int := pctOf q.medR ti + pctOf q
 def workCreditY (q : YP) (p : Person) : Int :=
   -- `age` is the age at the end of the year: "täyttänyt N vuotta ennen verovuoden alkua" ⇔ age ≥ N + 1
   let mx := q.wcMax + (if p.age ≥ 66 then q.wcAge65 else if p.age ≥ 63 then q.wcAge62 else if p.age ≥ 61 then q.wcAge60 else 0)
-    -- Y2026: TVL 125 § 4 mom +105 per minor child, doubled for a sole guardian
+    -- Y2026 (builder 2): TVL 125 § 4 mom +105 per minor child, doubled for a sole guardian
     + (if q.year = 2026 then eur 105 * p.kids * (if p.sole then 2 else 1) else 0)
   pos (min (pctOf q.wcRate (pos (p.work - q.wcBase))) mx - q.wcTaper.tax Rule.unitHalfUp (netEarned p))
 def yleY (q : YP) (p : Person) : Int :=
@@ -222,7 +222,7 @@ def stageY (q : YP) (r : Rates) (p : Person) : Stage :=
   -- 2022: the state base has no ansiotulo- or perusvähennys (both "kunnallisverotuksen")
   let tiS := if q.split then pos (netEarned p - contributionsY q p - pensionDedY q p) else ti
   let s0 := (if q.tab.isEmpty then q.sched.tax Rule.unitHalfUp tiS else tabTax q.tab tiS)
-    -- Y2026
+    -- Y2026 (builder 2)
     + pensionSurtaxY q p
   let t0 : Taxes := { state := s0, municipal := municipalTax r ti, medical := medicalY q p ti,
                       church := if ti < municipalMinIncome then 0 else pctOf r.church ti }
@@ -230,7 +230,7 @@ def stageY (q : YP) (r : Rates) (p : Person) : Stage :=
   { netEarned := netEarned p, contributions := contributionsY q p, tyel := tyelY q p,
     unemployment := unemploymentY q p, daily := dailyY q p, pensionDed := pensionDedY q p,
     basicDed := basicDedY q (beforeBasicY q p) + ansioDed q p, taxable := tiS, stateBefore := s0,
-    -- Y2026: the 2026 pension deduction and lisavero (two lines up too)
+    -- Y2026 (builder 2): the 2026 pension deduction and lisavero (two lines up too)
     pensionSurtax := pensionSurtaxY q p, workCredit := w, afterWork := applyWorkCredit t0 w,
     capitalTax := capitalTax p, yle := yleY q p }
 

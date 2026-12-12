@@ -242,18 +242,22 @@ def modulationRate (due paid : Int) : Int :=
 def modulationMajo (due paid : Int) : Int := rnd (modulationRate due paid * pos (due - paid)) 10000
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem months_mono {start stop stop' : Date} (h : stop.mi ≤ stop'.mi) :
     months start stop ≤ months start stop' := by
   unfold months; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rateSum_mono {start stop stop' : Date} (h : stop.mi ≤ stop'.mi) :
     rateSum start stop ≤ rateSum start stop' := by
   unfold rateSum monthsOld monthsNew; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rateSum_nonneg (start stop : Date) : 0 ≤ rateSum start stop := by
   unfold rateSum monthsOld monthsNew; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The interest grows with the delay**: for a non-negative base and any relief, a later stop never gives less. -/
 theorem interest_mono_delay {base : Int} {start stop stop' : Date} (r : Relief) (hb : 0 ≤ base)
     (h : stop.mi ≤ stop'.mi) : interest base start stop r ≤ interest base start stop' r := by
@@ -264,6 +268,7 @@ theorem interest_mono_delay {base : Int} {start stop stop' : Date} (r : Relief) 
   apply Int.mul_le_mul_of_nonneg_right _ hn
   exact Int.mul_le_mul_of_nonneg_left (rateSum_mono h) hb
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The interest grows with the base.** -/
 theorem interest_mono_base {base base' : Int} (start stop : Date) (r : Relief) (h : base ≤ base') :
     interest base start stop r ≤ interest base' start stop r := by
@@ -274,31 +279,37 @@ theorem interest_mono_base {base base' : Int} (start stop : Date) (r : Relief) (
   apply Int.mul_le_mul_of_nonneg_right _ hn
   exact Int.mul_le_mul_of_nonneg_right h (rateSum_nonneg start stop)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **0,20 % a month from 2018**: a period that starts in or after January 2018 costs 20 hundredths of a per cent
 per month counted. -/
 theorem rateSum_from2018 (start stop : Date) (h : cut ≤ start.mi) :
     rateSum start stop = 20 * months start stop := by
   unfold rateSum monthsOld monthsNew months; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **0,40 % a month before 2018.** -/
 theorem rateSum_before2018 (start stop : Date) (h : stop.mi < cut) :
     rateSum start stop = 40 * months start stop := by
   unfold rateSum monthsOld monthsNew months; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The two periods add up to the whole period. -/
 theorem months_split (start stop : Date) :
     monthsOld start stop + monthsNew start stop = months start stop := by
   unfold monthsOld monthsNew months; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Before rounding, the interest of an income-tax assessment for income `n ≥ 2017` is exactly
 `base × 0,20 % × months`, counted from July `n + 1`. -/
 theorem ir_interest_rate (n : Int) (stop : Date) (h : 2017 ≤ n) :
     rateSum (irStart n) stop = 20 * months (irStart n) stop := by
   apply rateSum_from2018; simp only [irStart, Date.mi, cut]; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- One month of interest on 10 000 € from July 2025: 20 €. -/
 example : interest 10000 (irStart 2024) ⟨2025, 7, 31⟩ = 20 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The reliefs never cost more**: the halved interest (art. 1727, V) and the 70 % of L. 62 are at most the
 full interest. -/
 theorem relief_le {base : Int} (start stop : Date) (r : Relief) (hb : 0 ≤ base) :
@@ -308,6 +319,7 @@ theorem relief_le {base : Int} (start stop : Date) (r : Relief) (hb : 0 ≤ base
   generalize base * rateSum start stop = x at hx
   unfold rnd
   cases r <;> simp only [Int.mul_one] <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rate1728_cases (dl : Date) (f n : Option Date) (o : Bool) :
     rate1728 dl f n o = 0 ∨ rate1728 dl f n o = 10 ∨ rate1728 dl f n o = 40 ∨ rate1728 dl f n o = 80 := by
@@ -315,25 +327,30 @@ theorem rate1728_cases (dl : Date) (f n : Option Date) (o : Bool) :
   repeat' split
   all_goals simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Majoration rates of art. 1728 are 10, 40 or 80 %** (whenever a majoration is due). -/
 theorem rate1728_mem (dl : Date) (f n : Option Date) (o : Bool) (h : rate1728 dl f n o ≠ 0) :
     rate1728 dl f n o = 10 ∨ rate1728 dl f n o = 40 ∨ rate1728 dl f n o = 80 := by
   have := rate1728_cases dl f n o; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Rates of art. 1728 and 1729 are 10, 40 or 80 %.** -/
 theorem rate_1728_1729_mem (f : Failure) (h : f.is1728 = true ∨ f.is1729 = true) :
     f.rate = 10 ∨ f.rate = 40 ∨ f.rate = 80 := by
   cases f <;> simp_all [Failure.is1728, Failure.is1729, Failure.rate] <;> rename_i b <;> cases b <;> simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Art. 1729 rates are 40 or 80 %.** -/
 theorem rate_1729_mem (f : Failure) (h : f.is1729 = true) : f.rate = 40 ∨ f.rate = 80 := by
   cases f <;> simp_all [Failure.is1729, Failure.rate] <;> rename_i b <;> cases b <;> simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every income-tax majoration rate is 0, 10, 20, 40, 80 or 100 %.** -/
 theorem rate_mem (f : Failure) :
     f.rate ∈ ([0, 10, 20, 40, 80, 100] : List Int) := by
   cases f <;> simp [Failure.rate] <;> rename_i b <;> cases b <;> simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A higher failure never costs less: the majoration is monotone in the rate. -/
 theorem majo_mono_rate {r r' x : Int} (hx : 0 ≤ x) (h : r ≤ r') : majo r x ≤ majo r' x := by
   unfold majo
@@ -344,6 +361,7 @@ declared tax (art. 1729 A, 1 splits the extra tax, it does not change it). -/
 def lastTax (t0 : Int) : List (Int × Int) → Int
   | [] => t0
   | (_, t) :: rest => lastTax t rest
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem strata_sum (t0 : Int) (layers : List (Int × Int)) :
     (strata t0 layers).foldl (fun a x => a + x.1) 0 = lastTax t0 layers - t0 := by
@@ -359,6 +377,7 @@ theorem strata_sum (t0 : Int) (layers : List (Int × Int)) :
     rw [ih]
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Art. 1729 G: the modulation rate never exceeds 50 %** (half of a shortfall of at most 100 %). -/
 theorem modulationRate_le (due paid : Int) (hd : 0 < due) (hp : 0 ≤ paid) : modulationRate due paid ≤ 5000 := by
   unfold modulationRate rnd
@@ -375,13 +394,16 @@ theorem modulationRate_le (due paid : Int) (hd : 0 < due) (hp : 0 ≤ paid) : mo
 
 /-! ## Checks against the BOFiP's worked examples (each by `decide`) -/
 
+-- provenance: official-example (cited, unverified)
 /-- BOI-CF-INF-10-20-30-20 § 10, exemple 1: tax 5 372 declared, 12 142 after the deliberate layer, 13 298 after the
 good-faith layer: majorations 2 708 and 0 (total 2 708). -/
 example : strataTotal 5372 [(40, 12142), (0, 13298)] = 2708 := by decide
+-- provenance: official-example (cited, unverified)
 /-- Exemple 2: 80 % layer to 15 996, 40 % layer to 19 880: 8 499 + 1 554 = 10 053. -/
 example : strataTotal 5372 [(80, 15996), (40, 19880)] = 10053 := by decide
 /-- BOI-CF-INF-10-20-10 § 80: tax 9 830, BNC 16 000 at 40 %, rest at 10 %, total income 51 000: 1 909. -/
 example : lateSplit 9830 10 51000 [(40, 16000)] = 1909 := by decide
+-- provenance: official-example (cited, unverified)
 /-- BOI-CF-INF-10-20-30-10 § 30, exemples 1 and 2: 537 + 2 708 = 3 245; good faith: 1 214. -/
 example : lateWithReassessment 10 5372 6770 40 = 3245 := by decide
 example : lateWithReassessment 10 5372 6770 0 = 1214 := by decide

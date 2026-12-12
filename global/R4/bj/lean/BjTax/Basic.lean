@@ -1,4 +1,6 @@
 import BjTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Benin 2025: impôt sur les traitements et salaires (ITS) with the ORTB levy, IRCM, IRF
@@ -37,6 +39,7 @@ def cnssSalBp : Int := 360
     Pay is monthly here; downward whole-franc rounding is a model convention. -/
 def cnssYear (w : Int) : Int :=
   sumInts (months.map fun month => divR .down (pos (monthOf w month) * cnssSalBp) BP)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 640 + cnssSalBp = 1000 ∧ cnssYear 1000000 = 35992
 def ortbYear (w : Int) : Int := sumInts (months.map fun m => ortb m (monthOf w m))
 
@@ -47,11 +50,12 @@ def monthOfN (annual : Int) (n : Int) (m : Int) : Int := if m > n then 0 else an
 def itsYearN (w n : Int) : Int := sumInts (months.map fun m => monthTax (monthOfN w n m))
 def cnssYearN (w n : Int) : Int := sumInts (months.map fun month => divR .down (pos (monthOfN w n month) * cnssSalBp) BP)
 def ortbYearN (w n : Int) : Int := sumInts (months.map fun m => ortb m (monthOfN w n m))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard itsYearN 3000000 12 = itsYear 3000000 ∧ ortbYearN 3000000 12 = ortbYear 3000000 ∧ cnssYearN 3000000 12 = cnssYear 3000000
 
 def out (c : Canon) : Out :=
   let ws : List (Int × Int) := c.adults.zipIdx.map fun (a, i) =>
-    let n := intField ((arrField c.raw "adults")[i]?.getD Lean.Json.null) "monthsPaid" 12
+    let n := intField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null) "monthsPaid" 12
     (a.wages, if n < 1 || n > 12 then 12 else n)
   let w5 := (c.bool? "w5Contrib").getD true
   let es := if w5 then sumInts (ws.map fun (w, n) => cnssYearN w n) else 0

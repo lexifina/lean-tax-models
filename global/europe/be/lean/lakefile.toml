@@ -1,6 +1,6 @@
 name = "BeGlobal"
 version = "0.1.0"
-defaultTargets = ["BeGlobal", "beglobal"]
+defaultTargets = ["BeGlobal", "beglobal", "BETax"]  # BETax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); BETax = the 1.x model, vendored from germanic/be/lean
 [[require]]

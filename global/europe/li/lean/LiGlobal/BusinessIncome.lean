@@ -1,4 +1,6 @@
 import LiGlobal.Pension
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.BusinessIncome
 open TaxKernel TaxKernel.Global Lean
@@ -21,26 +23,26 @@ private def soleLimitedTrade (entity : CanonGlobal) : Bool :=
     adult.selfEmployment > 0 && adult.wages == 0 && adult.pension == 0 &&
     [household.interest, household.dividends, household.rentalIncome, household.capitalGains].all (· == 0) &&
     entity.incomes.isEmpty && entity.assets.isEmpty && entity.disposals.isEmpty && entity.transfers.isEmpty &&
-    entity.raw.getObjValD "netWealth" == .null && (Municipal.limitedResidence entity household ||
-      [entity.raw, household.raw].any fun raw => strField raw "municipalAssessment" == "limited")
+    entity.raw.getObjValD TaxKernel.K.«netWealth».name == .null && (Municipal.limitedResidence entity household ||
+      [entity.raw, household.raw].any fun raw => TaxKernel.K.«municipalAssessment».str raw == "limited")
   | _ => false
 
 private def allocate (entity : CanonGlobal) : Except String (List (Nat × Nat)) := do
   if entity.entity != .household then return []
   if soleLimitedTrade entity then throw limitedReason
   let mut allocations := []
-  for (item, raw) in entity.incomes.zip (arrField entity.raw "incomes").toList do
-    if item.kind != .selfEmployment || raw.getObjValD "amount" == toJson (0 : Nat) then continue
+  for (item, raw) in entity.incomes.zip (TaxKernel.K.«incomes».arr entity.raw).toList do
+    if item.kind != .selfEmployment || raw.getObjValD TaxKernel.K.«amount».name == toJson (0 : Nat) then continue
     if !domestic entity.raw || !domestic entity.household.raw || !domestic raw ||
-        ![Json.null, .str "ordinary"].contains (entity.household.raw.getObjValD "municipalAssessment") then
+        ![Json.null, .str "ordinary"].contains (entity.household.raw.getObjValD TaxKernel.K.«municipalAssessment».name) then
       throw "ordinary domestic resident assessment not established"
-    if ![Json.null, toJson (0 : Nat)].contains (raw.getObjValD "withheld") then throw "withholding or credit requires separate facts"
-    let some amount := (raw.getObjValD "amount").getNat?.toOption | throw "positive net income not established; loss or invalid amount requires separate assessment"
-    let some index := (match raw.getObjVal? "person" with | .ok value => value.getNat?.toOption | .error _ => some 0) | throw "recipient not established"
-    let some adult := (arrField entity.household.raw "adults")[index]? | throw "recipient outside the household"
+    if ![Json.null, toJson (0 : Nat)].contains (raw.getObjValD TaxKernel.K.«withheld».name) then throw "withholding or credit requires separate facts"
+    let some amount := (raw.getObjValD TaxKernel.K.«amount».name).getNat?.toOption | throw "positive net income not established; loss or invalid amount requires separate assessment"
+    let some index := (match raw.getObjVal? TaxKernel.K.«person».name with | .ok value => value.getNat?.toOption | .error _ => some 0) | throw "recipient not established"
+    let some adult := (TaxKernel.K.«adults».arr entity.household.raw)[index]? | throw "recipient outside the household"
     if !domestic adult then throw "recipient's domestic assessment not established"
-    if strField raw "businessIncomeBasis" != "liOrdinaryTaxableNet" ||
-        ![Json.null, .str "trade", .str "profession", .str "industry", .str "commerce"].contains (raw.getObjValD "businessActivity") then
+    if TaxKernel.K.«businessIncomeBasis».str raw != "liOrdinaryTaxableNet" ||
+        ![Json.null, .str "trade", .str "profession", .str "industry", .str "commerce"].contains (raw.getObjValD TaxKernel.K.«businessActivity».name) then
       throw "ordinary taxable net trade or professional profit after deductions required; receipts, farm yield and business losses are not interchangeable"
     allocations := (index, amount) :: allocations
   return allocations
@@ -68,17 +70,17 @@ def wrap (model : GlobalModel) : GlobalModel :=
       let status := household.raw.getObjValD marker
       if status == .null then return result
       let source := if status == .str limitedReason then limitedProvision else provision
-      let detail := (result.getObjValD "detail").setObjVal! "businessIncomeSource" (.str source)
-      if status == .bool true then return result.setObjVal! "detail" detail
-      let detail := (detail.setObjVal! "businessIncomeUnpriced" (.bool true)).setObjVal! "taxableIncome" .null
+      let detail := (result.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«businessIncomeSource».name (.str source)
+      if status == .bool true then return result.setObjVal! TaxKernel.K.«detail».name detail
+      let detail := (detail.setObjVal! TaxKernel.K.«businessIncomeUnpriced».name (.bool true)).setObjVal! TaxKernel.K.«taxableIncome».name .null
       let reason := diagnostic (status.getStr?.toOption.getD "income basis not established")
-      let result := result.setObjVal! "unsupported" (.arr ((arrField result "unsupported").push (.str reason)))
-      return (((result.setObjVal! "incomeTax" .null).setObjVal! "localIncomeTax" .null).setObjVal! "detail" detail)
+      let result := result.setObjVal! TaxKernel.K.«unsupported».name (.arr ((TaxKernel.K.«unsupported».arr result).push (.str reason)))
+      return (((result.setObjVal! TaxKernel.K.«incomeTax».name .null).setObjVal! TaxKernel.K.«localIncomeTax».name .null).setObjVal! TaxKernel.K.«detail».name detail)
     pitCharges := fun result =>
-      let detail := result.getObjValD "detail"
+      let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
-        if !["incomeTax", "localIncomeTax"].contains item.tax || detail.getObjValD "businessIncomeSource" == .null then some item
-        else if boolField detail "businessIncomeUnpriced" then none
+        if !["incomeTax", "localIncomeTax"].contains item.tax || detail.getObjValD TaxKernel.K.«businessIncomeSource».name == .null then some item
+        else if TaxKernel.K.«businessIncomeUnpriced».bool detail then none
         else some { item with statute := item.statute ++ "; " ++ provision }
     unsupported := fun args entity => model.unsupported args entity ++ (match allocate entity with
       | .error reason => [diagnostic reason, social] | .ok [] => [] | .ok _ => [social]) }

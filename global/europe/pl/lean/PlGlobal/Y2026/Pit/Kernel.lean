@@ -1,6 +1,6 @@
 
 
--- Copied from the vendored 1.x `PlTax/Kernel.lean` (namespace PlTax26); only the
+-- Copied from the vendored 1.x `PlTax/Kernel.lean` by y2026/tools/pit_copy.py (namespace PlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Generic parts (local stand-in for the shared `TaxKernel`)
@@ -54,23 +54,29 @@ def Band.width (bd : Band) (b : Int) : Int :=
 def schedRaw : List Band → Int → Int
   | [], _ => 0
   | bd :: rest, b => bd.rate * bd.width b + schedRaw rest b
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rhu_mono {a b : Int} (d : Int) (hd : 0 < d) (h : a ≤ b) : rhu a d ≤ rhu b d := by
   unfold rhu; exact Int.ediv_le_ediv (by omega) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rhu_nonneg {a : Int} (d : Int) (hd : 0 < d) (h : 0 ≤ a) : 0 ≤ rhu a d := by
   unfold rhu; exact Int.ediv_nonneg (by omega) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pctGr_mono {a b : Int} (bp : Int) (hbp : 0 ≤ bp) (h : a ≤ b) : pctGr a bp ≤ pctGr b bp := by
   unfold pctGr
   apply rhu_mono 10000 (by decide)
   exact Int.mul_le_mul_of_nonneg_right h hbp
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem zl_mono {a b : Int} (h : a ≤ b) : zl a ≤ zl b := by
   unfold zl rhu; split <;> split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem width_mono (bd : Band) {a b : Int} (h : a ≤ b) : bd.width a ≤ bd.width b := by
   rcases bd with ⟨lo, hi, r⟩
@@ -78,6 +84,7 @@ theorem width_mono (bd : Band) {a b : Int} (h : a ≤ b) : bd.width a ≤ bd.wid
   | none => simp only [Band.width, pos]; omega
   | some x => simp only [Band.width, pos]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Any schedule with non-negative rates is monotone.** -/
 theorem schedRaw_mono (bs : List Band) (hr : ∀ bd ∈ bs, 0 ≤ bd.rate) {a b : Int} (h : a ≤ b) :
     schedRaw bs a ≤ schedRaw bs b := by

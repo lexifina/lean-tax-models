@@ -1,5 +1,6 @@
 import CzTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
 
 /-! # Czechia: the 1.x `main` is custom (it prints its own line), so the PIT is `GlobalModel.ofLine` with the exe's own
 per-line function (finding K2.0-1; DE pilot pattern). -/
@@ -24,8 +25,8 @@ def householdWithIncomeRecords (input : CanonGlobal) (household : Canon) : Canon
     interest := household.interest + interest
     dividends := household.dividends + dividends
     rentalIncome := household.rentalIncome + rent
-    raw := ((household.raw.setObjVal! "interest" (toJson (household.interest + interest))).setObjVal!
-      "dividends" (toJson (household.dividends + dividends))).setObjVal! "rentalIncome" (toJson (household.rentalIncome + rent)) }
+    raw := ((household.raw.setObjVal! TaxKernel.K.«interest».name (toJson (household.interest + interest))).setObjVal!
+      TaxKernel.K.«dividends».name (toJson (household.dividends + dividends))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (household.rentalIncome + rent)) }
 
 /-- The 1.x income tax of a household (for stacking). -/
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)

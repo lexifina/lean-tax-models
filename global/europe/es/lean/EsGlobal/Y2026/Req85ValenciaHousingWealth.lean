@@ -1,10 +1,11 @@
 import TaxKernel.Global.Master
 import EsGlobal.Y2026.PitLine
+import TaxKernel.Keys
 
 /-!
 # Spain (Comunitat Valenciana) 2026 — IRPF regional housing/energy deductions and net-wealth growth test (Ley 13/1997 arts. 4.Uno.j, k, l, m, o, 4.Dos, 4.Cuatro, 4.Cinco.1, DA 16.ª)
 
-
+Worker: 4 Neon (job mfx85).
 Sub-national jurisdiction: Comunitat Valenciana (region `ES-VC` / `VC` / `Valencia` / `Comunitat Valenciana`).
 Tax year in force: 2026.
 
@@ -251,10 +252,10 @@ private def getStr? (objs : List Json) (keys : List String) : Option String :=
 
 def parseConfig? (g : CanonGlobal) : Option Config :=
   if g.entity == .company then none else
-  let sub := match g.household.raw.getObjVal? "valenciaDeductions" with
+  let sub := match g.household.raw.getObjVal? TaxKernel.K.«valenciaDeductions».name with
     | .ok j => [j]
     | .error _ => []
-  let subTop := match g.raw.getObjVal? "valenciaDeductions" with
+  let subTop := match g.raw.getObjVal? TaxKernel.K.«valenciaDeductions».name with
     | .ok j => [j]
     | .error _ => []
   let objs := sub ++ subTop ++ [g.household.raw, g.raw]
@@ -327,7 +328,7 @@ structure TaxCtx where
   deriving Repr, Inhabited
 
 def extractTaxCtx (args : List String) (g : CanonGlobal) : TaxCtx :=
-  let rawAdults := ((g.household.raw.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  let rawAdults := ((g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   let residentRaw := rawAdults.filter (fun a => !EsGlobal.Y2026.adultNonresident a)
   if rawAdults.isEmpty || residentRaw.isEmpty then
     { hasResidentAdult := false }
@@ -647,41 +648,50 @@ private def ctxJointMid : TaxCtx :=
   { isJoint := true, blCents := 4550000, blgCents := 4550000, ciaGeneralCents := 420000, minResidentAge := 34 }
 
 -- 1. Art. 4.Uno.j: 5 % of 3,300 EUR = 165 EUR (capped at 3,300 EUR base; no art. 4.Cuatro income cap at BL=35,400)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 6000 } ctxVc4 3332).appliedEur == 165
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 2000 } ctxVc4 3332).appliedEur == 100
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, depositWithGeneralitat := false } ctxVc4 3332).appliedEur == 0
 
 -- 2. Art. 4.Dos drafting fault on letra j: purposive allows 165 EUR even with flat/negative wealth; literal denies 165 EUR unless wealth strictly grows
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 100000, strictArt4DosLiteral := false } ctxVc4 3332).appliedEur == 165
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 100000, strictArt4DosLiteral := true } ctxVc4 3332).appliedEur == 0
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 100000, strictArt4DosLiteral := true } ctxVc4 3332).jDeniedByLiteralArt4Dos == true
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 100001, strictArt4DosLiteral := true } ctxVc4 3332).appliedEur == 165
 
 -- 3. Combined j + o when net-wealth growth is below investment o: o denied under both readings; j survives purposive (165) but fails literal (0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, energyInstallO := 5000, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 103000, strictArt4DosLiteral := false } ctxVc4 3332).appliedEur == 165
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, energyInstallO := 5000, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 103000, strictArt4DosLiteral := true } ctxVc4 3332).appliedEur == 0
 
 -- 4. Art. 4.Uno.k: 5 % first home (age <= 35) + art. 4.Cuatro/4.Cinco.1 phase-out (27k..30k indiv, 44k..47k joint)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 500
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungMid 2500).appliedEur == 250
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxJointMid 4200).appliedEur == 250
 -- Age 38 (> 35) and BL 35,400 (> 30,000) both disqualify k
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxVc4 3332).appliedEur == 0
 
 -- 5. Art. 4.Uno.l (Ley 3/2026 art. 82.1): disability >= 65 % general OR >= 33 % permanent intellectual/mental
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", disabledHomeL := 10000, disabilityPct := some 65, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 500
 #guard (evaluate { region := "ES-VC", disabledHomeL := 10000, disabilityPct := some 50, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 0
 #guard (evaluate { region := "ES-VC", disabledHomeL := 10000, intellectualMentalDisabilityPct := some 33, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 500
 -- Compatibility of j, k, l (165 + 500 + 500 = 1,165 EUR)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 3300, firstHomeYoungK := 10000, disabledHomeL := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 70000 } ctxYoungLow 2000).appliedEur == 1165
 
 -- 6. Art. 4.Uno.m: 112 EUR prorated + urbanRegen avg rate + incompatibility with k/l
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", housingGrantM := 3000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 53000 } ctxVc4 3332).appliedEur == 112
 #guard (evaluate { region := "ES-VC", housingGrantM := 3000, grantImputationYears := 4, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 53000 } ctxVc4 3332).appliedEur == 28
 #guard (evaluate { region := "ES-VC", housingGrantM := 5000, grantKind := "urbanRegen", hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 55000 } ctxYoungLow 2000).appliedEur == 400 -- avg rate 2000/25000 = 8 % -> 400 EUR
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 5000, housingGrantM := 5000, grantAlsoClaimedKL := true, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 250 -- k=250, m=0
 
 -- 7. Art. 4.Uno.o: 40 % habitual (max 3,520), 20 % second home (max 1,760), 8,800 EUR base cap, public grant exclusion, CTE exclusion, DA 16.ª
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", energyInstallO := 10000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxVc4 4000).appliedEur == 3520
 #guard (evaluate { region := "ES-VC", energyInstallO := 10000, energyIsSecondHome := true, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxVc4 4000).appliedEur == 1760
 #guard (evaluate { region := "ES-VC", energyInstallO := 10000, energyPublicGrant := 3000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 57000 } ctxVc4 4000).appliedEur == 2800
@@ -689,14 +699,17 @@ private def ctxJointMid : TaxCtx :=
 #guard (evaluate { region := "ES-VC", energyInstallO := 5000, paidViaDa16 := false, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 55000 } ctxVc4 4000).appliedEur == 0
 
 -- 8. Art. 4.Dos sentence 2: unrealized appreciation excluded (blocks o); unrealized depreciation excluded (allows o)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", energyInstallO := 5000, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 108000, unrealizedValuationChange := 4000 } ctxVc4 3332).appliedEur == 0
 #guard (evaluate { region := "ES-VC", energyInstallO := 5000, hasWealthFigures := true, netWealthStart := 100000, netWealthEnd := 103000, unrealizedValuationChange := -2000 } ctxVc4 3332).appliedEur == 2000
 
 -- 9. LIRPF art. 77.1 b) autonomic cuota cap & art. 4.Uno.o 4-year carryforward
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", energyInstallO := 8800, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 58800 } ctxVc4 3332).appliedEur == 3332
 #guard (evaluate { region := "ES-VC", energyInstallO := 8800, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 58800 } ctxVc4 3332).energyCarryforwardEur == 188
 
 -- 10. Region matching
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isValenciaRegion "ES-VC" == true
 #guard isValenciaRegion "Comunitat Valenciana" == true
 #guard isValenciaRegion "ES-MD" == false

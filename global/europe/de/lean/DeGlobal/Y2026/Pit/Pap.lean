@@ -1,12 +1,12 @@
 import DeGlobal.Y2026.Pit.Tariff
 
--- Copied from the vendored 1.x `DeTax/Pap.lean` (namespace DeTax26); only the
+-- Copied from the vendored 1.x `DeTax/Pap.lean` by y2026/tools/pit_copy.py (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The BMF's Programmablaufplan (PAP) for the Lohnsteuer 2025, as executable Lean
 
 Source: the BMF's XML pseudo-code `Lohnsteuer2025.xml` (bmf-steuerrechner.de, "XML-Pseudocodes", file header
-"Stand: 2025-09-17", ITZBund Berlin; local copy), which the BMF publishes so that
+"Stand: 2025-09-17", ITZBund Berlin; local copy `refs/bmf/Lohnsteuer2025.xml`), which the BMF publishes so that
 programs reproduce its calculator exactly: "Um Rundungsfehlern beim Einsatz von Gleitkommazahlen ... zu vermeiden, wird
 der Einsatz einer Klasse für numerisches Rechnen empfohlen (BigDecimal)".
 

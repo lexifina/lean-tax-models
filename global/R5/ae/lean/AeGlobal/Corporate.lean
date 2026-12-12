@@ -1,5 +1,8 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United Arab Emirates 2025 and 2026: Corporate Tax (1200)
@@ -9,7 +12,7 @@ Level: federal (United Arab Emirates).
 
 Sources:
 * Ministry of Finance consolidated Arabic text of Federal Decree-Law No. 47 of 2022 and its amendments
-  (URL
+  (`law/fdl47-2022-mof-ar-consolidated-mof-2026-01-12.pdf`, URL
   `https://mof.gov.ae/wp-content/uploads/2026/01/federal-decree-law-no.-47-of-2022-and-its-amendments-ar-v13.1.26.pdf`,
   version date 2026-01-12, SHA-256 `a23da0e5b164157adc4e646337327a893162a35da9186d32570e8b43b65e4725`), in force for
   2025 and 2026:
@@ -26,8 +29,8 @@ Sources:
     resident vs foreign juridical payer modelled via `dividendsReceived` less `foreignDividendsReceived`; ownership
     share, acquisition cost, holding days and foreign tax rate modelled on `foreignDividendsReceived` in `CxeConcepts`;
     art. 23(2)(c)-(d) liquidation-entitlement and asset-composition sub-conditions not modelled.
-* Federal Decree-Law No. 47 of 2022:
-  - art. 3(1): 0 % up to Cabinet threshold (AED 375,000, Cabinet Decision 116/2022, not read), 9 % above.
+* Federal Decree-Law No. 47 of 2022 (`law/fdl47-2022_ct_en.pdf`):
+  - art. 3(1): 0 % up to Cabinet threshold (AED 375,000, Cabinet Decision 116/2022, not read: grade B), 9 % above.
   - art. 37(2): losses used cannot exceed 75 % of Taxable Income before Tax Loss relief.
   - art. 45(1) (as replaced by FDL 40/2024) and art. 13(2): 0 % withholding tax on non-resident State Sourced Income.
 -/
@@ -42,12 +45,18 @@ def ct : CorpRegime :=
     -- interest expenditure deductible up to 30 % of EBITDA), art. 30 (3) with Ministerial Decision No. 126 of 2023
     -- art. 8 (the limitation does not bite below AED 12,000,000: the higher of the two is deductible). Carry-forward
     -- of disallowed interest (art. 30 (4)), banks and insurers (art. 30 (6)) and the related-party rule of art. 31 are
-    -- not modelled. Written from the provisions' terms; not read against tax.gov.ae.
+    -- not modelled. Written from the provisions' terms; not read against tax.gov.ae in this session (grade B).
     interestCapBp := 3000, interestSafe := 12000000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ct_valid : TaxKernel.Global.CorpRegime.wf ct = true := by decide
 
 def aeWht : Wht :=
   { name := "Withholding Tax", rules := Wht.zeroOn [.dividend, .interest, .royalty, .services]
       "FDL 47/2022 art. 45(1) (by FDL 40/2024): State Sourced Income of a non-resident 0 %; art. 13" }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem aeWht_valid : TaxKernel.Global.Wht.wf aeWht = true := by decide
 
 /-! Ministerial Decision No. 115 of 2023, art. 5(1)-(2), applies to tax periods in 2025 and 2026. Operative Arabic:
 `يجوز لصاحب العمل الخاضع للضريبة خصم القيمة الإجمالية للاشتراكات التي يدفعها إلى صندوق المعاشات الخاص عن العاملين لديه من أعضاء نظام المعاشات في الفترة الضريبية التي يتم فيها دفع هذه الاشتراكات.`
@@ -67,19 +76,19 @@ reported as unsupported. Decision art. 7 says it takes effect the day after publ
 catalogue search on 2026-11-26 returned Decision 115 as the pension-related entry, with no amendment surfaced.
 No fund-level exemption condition is inferred from arts. 2-4 for this employer deduction in art. 5.
 Official sources: MoF, MD 115/2023 Arabic PDF, created 2023-05-18,
-SHA-256
+`../law/md115-2023-mof-ar-pension-funds-2023-05-18.pdf`, SHA-256
 `93ad0e922ae26848b6c12c357f2b3a7d122a10b355b0f59f6f17f8349f5213f7`; and MoF's current Arabic FDL 47/2022
-consolidation modified 2026-01-12, SHA-256
+consolidation modified 2026-01-12, `../law/fdl47-2022-mof-ar-consolidated-mof-2026-01-12.pdf`, SHA-256
 `a23da0e5b164157adc4e646337327a893162a35da9186d32570e8b43b65e4725`. FDL 47/2022 art. 28(1) requires expenditure to be wholly and exclusively for the taxable person's business and
 not capital in nature; arts. 28 and 36 conditions are input flags. The rule stores whole AED and floors the 15%
 calculation to the kernel's whole-unit precision; no sub-dirham rounding rule was established. Decision URL: https://mof.gov.ae/wp-content/uploads/2023/05/قرار-وزاري-رقم-115-لسنة-2023-في-شأن-صناديق-المعاشات-الخاصة-وصناديق-التأمينات-الاجتماعية-الخاصة-لأغراض-ضريبة-الشركات.pdf .
 -/
 
 def pensionCompanyRaw (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Json.null
+  match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | .error _ => Json.null
 
 def pensionRows (g : CanonGlobal) : List Json :=
-  (arrField (pensionCompanyRaw g) "employerPensionContributions").toList
+  (TaxKernel.K.«employerPensionContributions».arr (pensionCompanyRaw g)).toList
 
 def pensionStringField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok (.str _) => true | _ => false
@@ -91,40 +100,40 @@ def pensionNumberField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok (.num _) => true | _ => false
 
 def pensionRowValid (j : Json) : Bool :=
-  pensionStringField j "memberKey" && strField j "memberKey" != "" &&
+  pensionStringField j "memberKey" && TaxKernel.K.«memberKey».str j != "" &&
   pensionBoolField j "privateFund" && pensionBoolField j "employee" && pensionBoolField j "pensionMember" &&
   pensionBoolField j "businessPurpose" && pensionBoolField j "nonCapital" && pensionBoolField j "relatedPartyConditionMet" &&
   pensionNumberField j "paid" && pensionNumberField j "bookedExpense" && pensionNumberField j "deductibleRemuneration" &&
-  0 ≤ intField j "paid" && 0 ≤ intField j "bookedExpense" && 0 ≤ intField j "deductibleRemuneration"
+  0 ≤ TaxKernel.K.«paid».int j && 0 ≤ TaxKernel.K.«bookedExpense».int j && 0 ≤ TaxKernel.K.«deductibleRemuneration».int j
 
 def pensionKeyCount (key : String) : List Json → Nat
   | [] => 0
-  | j :: js => (if strField j "memberKey" == key then 1 else 0) + pensionKeyCount key js
+  | j :: js => (if TaxKernel.K.«memberKey».str j == key then 1 else 0) + pensionKeyCount key js
 
 def pensionRowUnique (rows : List Json) (j : Json) : Bool :=
-  pensionRowValid j && pensionKeyCount (strField j "memberKey") rows == 1
+  pensionRowValid j && pensionKeyCount (TaxKernel.K.«memberKey».str j) rows == 1
 
 def pensionRowAdjustment (j : Json) : Int :=
-  let cap := divR .down (1500 * pos (intField j "deductibleRemuneration")) BP
-  pos (intField j "bookedExpense") - min (pos (intField j "paid")) cap
+  let cap := divR .down (1500 * pos (TaxKernel.K.«deductibleRemuneration».int j)) BP
+  pos (TaxKernel.K.«bookedExpense».int j) - min (pos (TaxKernel.K.«paid».int j)) cap
 
 def pensionAdjustment (g : CanonGlobal) : Int :=
   let rows := pensionRows g
   rows.foldl (fun total j =>
-    if pensionRowUnique rows j && boolField j "privateFund" && boolField j "employee" && boolField j "pensionMember"
+    if pensionRowUnique rows j && TaxKernel.K.«privateFund».bool j && TaxKernel.K.«employee».bool j && TaxKernel.K.«pensionMember».bool j
     then
-      let delta := if boolField j "businessPurpose" && boolField j "nonCapital" && boolField j "relatedPartyConditionMet"
-        then pensionRowAdjustment j else pos (intField j "bookedExpense")
+      let delta := if TaxKernel.K.«businessPurpose».bool j && TaxKernel.K.«nonCapital».bool j && TaxKernel.K.«relatedPartyConditionMet».bool j
+        then pensionRowAdjustment j else pos (TaxKernel.K.«bookedExpense».int j)
       total + delta
     else total) 0
 
 def pensionInputIncomplete (g : CanonGlobal) : Bool :=
   let company := pensionCompanyRaw g
-  match company.getObjVal? "employerPensionContributions" with
+  match company.getObjVal? TaxKernel.K.«employerPensionContributions».name with
   | .error _ => false
   | .ok (.arr _) => (pensionRows g).any fun j =>
-      !pensionRowValid j || pensionKeyCount (strField j "memberKey") (pensionRows g) != 1 ||
-      (0 < intField j "paid" && !(boolField j "privateFund" && boolField j "employee" && boolField j "pensionMember"))
+      !pensionRowValid j || pensionKeyCount (TaxKernel.K.«memberKey».str j) (pensionRows g) != 1 ||
+      (0 < TaxKernel.K.«paid».int j && !(TaxKernel.K.«privateFund».bool j && TaxKernel.K.«employee».bool j && TaxKernel.K.«pensionMember».bool j))
   | .ok _ => true
 
 -- Federal Decree-Law No. 47/2022 art. 1 and art. 3(3) (as amended by FDL 60/2023) and Cabinet Decision No. 142/2024
@@ -133,10 +142,10 @@ def pensionInputIncomplete (g : CanonGlobal) : Bool :=
 -- consolidated global revenues >= EUR 750m in at least two of the four preceding financial years.
 def dmttCharge (g : CanonGlobal) (co : Company) : List Charge :=
   let rawCo := pensionCompanyRaw g
-  if !boolField rawCo "aeDmttInScope" then [] else
+  if !TaxKernel.K.«aeDmttInScope».bool rawCo then [] else
   let base := ct.taxableProfit co
   let citDue := ct.citTax co
-  let sbie := pos (intField rawCo "aeDmttSubstanceExclusion")
+  let sbie := pos (TaxKernel.K.«aeDmttSubstanceExclusion».int rawCo)
   let excess := pos (base - sbie)
   let topUp :=
     if base ≤ 0 || excess ≤ 0 then 0
@@ -166,11 +175,12 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false false
   ++ corporatePensionUnsupported g
   ++ (if g.entity == .company then
-        [if boolField (pensionCompanyRaw g) "aeDmttInScope"
+        [if TaxKernel.K.«aeDmttInScope».bool (pensionCompanyRaw g)
          then "small business relief (Ministerial Decision 73/2023) and free-zone 0 % not modelled"
          else "small business relief (Ministerial Decision 73/2023), free-zone 0 % and DMTT not modelled"]
       else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ct.citTax { profit := 375000 } == 0
 #guard aeWht.amount { kind := .royalty, amount := 100000 } == 0
 #guard ct.citTax { profit := 1000000, dividendsReceived := 1000000, participationBp := 100 } == 0
@@ -178,6 +188,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard (aeWht.ruleFor { kind := .dividend, amount := 1, toCompany := false }).isSome
 #guard ct.citTax { profit := 1375000 } == 90000
 -- 75 % cap: 1 000 000 profit, 2 000 000 losses: 250 000 remain taxable
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ct.taxableProfit { profit := 1000000, lossesForward := 2000000 } == 250000
 
 end AeGlobal

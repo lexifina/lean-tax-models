@@ -1,14 +1,15 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `ByTax/Basic.lean` (namespace ByTax26); only the
+-- Copied from the vendored 1.x `ByTax/Basic.lean` by y2026/tools/pit_copy.py (namespace ByTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Belarus: income tax of individuals (Tax Code, Special Part, ch. 16), tax year 2025
 
 Statute read: Tax Code of the Republic of Belarus (Special Part), 29.12.2009 No. 71-З, the official consolidated text
-on pravo.by (National Legal Internet Portal) as archived by copy of 2025-06-14 (it lists Law 47-З of
+on pravo.by (National Legal Internet Portal) as archived by the Internet Archive on 2025-06-14 (it lists Law 47-З of
 13.12.2024 among the amendments and not Law 127-З of 30.12.2025; the live page now shows the 2026 text). Global law
-holds no Belarusian text (empty corpus). Files.
+holds no Belarusian text (empty corpus). Files in `by/law/`.
 * art. 214(1): "Ставка ... устанавливается в размере тринадцать (13) процентов"; 214(8): "двадцати пяти (25) процентов
   в отношении совокупности начисленных доходов ... в виде дивидендов, в рамках трудовых отношений, а также по
   гражданско-правовым договорам ... в размере, превысившем за налоговый период 220 000 белорусских рублей", computed
@@ -32,6 +33,9 @@ def highFrom : Int := 220000
 def ipRate : Int := 2000         -- art. 214(3)
 /-- The rate schedule of art. 214(1),(8) on the aggregate of wages and dividends. -/
 def sched : Schedule := Schedule.ofList [(0, rate), (highFrom, highRate)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def stdMonth : Int := 192        -- art. 209(1)(1.1)
 def stdLimit : Int := 1164
 def childMonth : Int := 56       -- art. 209(1)(1.2)
@@ -151,10 +155,12 @@ def out26 (c : Canon) : Out :=
 def out (c : Canon) : Out := if c.year == 2026 then out26 c else out25 c
 
 def country : Country := { code := "BY", name := "Belarus (income tax)", currency := "BYN", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- 1 100 a month: 192 a month off, 13 % of 12 x 908 = 1 416.48 -> 1 416. 1 200 a month: no deduction, 1 872. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "b", adults := [{ wages := 13200 }] }).incomeTax = 1416
 #guard (out { id := "b", adults := [{ wages := 14400 }] }).incomeTax = 1872
 

@@ -1,9 +1,11 @@
 import AtGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Austria 2025: gains of individuals (1100): Kapitalvermögen (§ 27 (3), 27,5 %) and private land sales (§§ 30, 30a)
 
-Source: EStG 1988, RIS "Fassung vom 01.07.2025".
+Source: EStG 1988, RIS "Fassung vom 01.07.2025" (`at/law/estg_2025-07-01.html`, sha256 in `law/SHA256SUMS`).
 * **§ 27a (1) Z 2**: capital income (including gains on shares and bonds, § 27 (3)) "in allen anderen Fällen einem
   besonderen Steuersatz von 27,5%".
 * **§ 30a (1)**: "Einkünfte aus der Veräußerung von Grundstücken im Sinne des § 30 unterliegen einem besonderen
@@ -41,14 +43,14 @@ Kryptowährungen gehören Einkünfte aus der Veräußerung sowie dem Tausch gege
 28. Februar 2021 angeschafft wurden": a disposal record of kind "crypto" with an acquisition year before 2021 stays
 outside (old stock); 2021 or no year is taken as new stock. -/
 def cryptoNew (g : CanonGlobal) : List Disposal :=
-  ((g.disposals.zip (arrField g.raw "disposals").toList).filter fun (d, j) =>
-    strField j "kind" == "crypto" && !(decide (0 < d.acquiredYear) && decide (d.acquiredYear < 2021))).map (·.1)
+  ((g.disposals.zip (TaxKernel.K.«disposals».arr g.raw).toList).filter fun (d, j) =>
+    TaxKernel.K.«kind».str j == "crypto" && !(decide (0 < d.acquiredYear) && decide (d.acquiredYear < 2021))).map (·.1)
 
 def kapitalList (g : CanonGlobal) : List Disposal := g.disposals.filter isKapital ++ cryptoNew g
 
 /-- § 27b (2): "laufende Einkünfte aus Kryptowährungen" (consideration for lending cryptocurrencies, and acquisition
 by providing transaction processing other than staking), 27,5 % (§ 27a (1) Z 2): `household.atCryptoYield`. -/
-def cryptoYield (g : CanonGlobal) : Int := pos (intField g.household.raw "atCryptoYield")
+def cryptoYield (g : CanonGlobal) : Int := pos (TaxKernel.K.«atCryptoYield».int g.household.raw)
 
 def kest (x : Int) : Int := divR .down (2750 * pos x) BP
 def immoESt (x : Int) : Int := divR .down (3000 * pos x) BP
@@ -82,11 +84,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate) then ["§ 30 (3) costs and inflation, § 30 (4) Z 1 (Umwidmung, 40 %) and the § 30a (2) option for the tariff not modelled"] else [])
   ++ (if g.disposals.any (fun d => d.kind.isShares && decide (d.acquiredYear < 2011) && decide (0 < d.acquiredYear)) then ["shares acquired before 2011 (old law, tax-free after one year) not separated"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kest 10000 == 2750
 #guard immoESt 100000 == 30000
 #guard immoGain { kind := .home, proceeds := 300000, cost := 200000, heldMonths := 36, mainHome := true } == 0
 #guard immoGain { kind := .home, proceeds := 300000, cost := 200000, heldMonths := 12, mainHome := true } == 100000
 -- Altvermögen: 14 % of the proceeds, 4,2 % in tax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard immoESt (immoGain { kind := .realEstate, proceeds := 100000, cost := 20000, acquiredYear := 1990 }) == 4200
 #guard kapitalGains [{ kind := .listedShares, proceeds := 1000, cost := 3000 }, { kind := .bonds, proceeds := 5000, cost := 1000 }] == 2000
 

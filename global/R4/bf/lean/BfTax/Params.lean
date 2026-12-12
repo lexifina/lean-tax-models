@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Burkina Faso 2025: parameters, each with its dated source (whole francs CFA)
@@ -6,13 +7,13 @@ import TaxKernel.World
 Sources (copies in `../src/`):
 * Code général des impôts, "Edition officielle 2023 (à jour des dispositions de la loi de finances 2023)", DGI
   (archived official copy of `dgi.bf/wp-content/uploads/2023/08/Code-general-des-impots-a-jour-avec-la-LF-2023.pdf`,
-  copy of 2024-07-14; newer official DGI copies now held in owners/BF). Arts. 105-119 (IUTS), 120-128 (IRF), 129-149 (IRCM).
+  an archived copy 20240714173657; newer official DGI copies now held in owners/BF). Arts. 105-119 (IUTS), 120-128 (IRF), 129-149 (IRCM).
 * Loi de finances 2024 and loi de finances rectificative 2024 (archived official copies of dgi.bf, scanned; OCR in
   `LF-2024.ocr.txt`, `LFR-2024.ocr.txt`) and the DGI booklet "nouvelles mesures fiscales de la loi de finances exercice
   2024": none amends arts. 105-149.
 * Décret n° 2023-0129, art. 3: employee 5,5 %; order 2022-067 art. 2: monthly ceiling (SOURCES.md).
 * Official CGI 2024/2026 and LF 2025/LFR 2025 tax-amendment sections now read for IUTS/IRF/IRCM;
-  figures below unchanged except the sourced IRF exemption. URLs, versions and hashes
+  figures below unchanged except the sourced IRF exemption. URLs, versions and hashes: owners/BF/RENTAL_REVIEW.md
   and SOURCE_REVIEW_RESUME.md. Later target-year CNSS revisions remain unverified (SOURCES.md).
 -/
 
@@ -25,6 +26,9 @@ au-dessus: 25 %. Rates in hundredths of a basis point would be exact; 12,10 % = 
 ("30.000" / "30.100") are read as continuous bands with limits at 30 000, 50 000, ... (no rounding rule is printed). -/
 def monthly : Schedule :=
   Schedule.ofList [(0, 0), (30000, 1210), (50000, 1390), (80000, 1570), (120000, 1840), (170000, 2170), (250000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 /-- Art. 111: deductions from gross pay: pension contributions "dans la limite de 8 % du salaire de base"; "un
 abattement forfaitaire de 25 % du salaire de base pour frais et charges professionnels. Cet abattement est réduit à
@@ -47,7 +51,7 @@ def childAgeLimit : Nat := 18
 "La participation du travailleur salarié est fixée à 5,5 % au titre de la branche des pensions."
 Art. 6: effective 30 August 2022. Applied to the 2025 and 2026 keys; later revisions not verified.
 Held official CNSS PDF, SHA256 0587907ea32a7f3e71da4f118545dbc8e868e25f4b784a6937dfb0702c36e372;
-source URL and year limitations-/
+source URL and year limitations: global/owners/BF/SOURCES.md. -/
 def cnssEmployee : Int := 550
 
 /-- Arrêté n°2022-067/MFPTPS/SG/DGPS du 30 août 2022 art. 2:
@@ -69,6 +73,9 @@ def rentMonthlyExemption : Int := 20000
 monthly). -/
 def rentAbat : Int := 5000
 def irfMonthly : Schedule := Schedule.ofList [(0, 1800), (100000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem irfMonthly_valid : TaxKernel.Schedule.wf irfMonthly = true := by decide
 
 /-- Art. 140: IRCM 25 % on income from claims, "réduit de moitié pour les intérêts ... des comptes de dépôt ... d'une
 banque" (12,5 %); "12,5 % pour tous autres produits" of securities (dividends). -/

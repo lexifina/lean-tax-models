@@ -4,6 +4,8 @@ import UsGlobal.Y2026.Model
 import UsGlobal.HouseholdConcepts
 import UsGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # US: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -23,14 +25,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -50,9 +52,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -87,7 +89,7 @@ def exemptDivs (m : GlobalModel) (g : CanonGlobal) (federalLimit : Bool := true)
   -- 26 U.S.C. §§ 243(a), 671, 701, 1363(a): § 243 applies only to corporations, not trusts or pass-through entities
   if UsGlobal.CorpX.isTrust g || UsGlobal.CorpX.isS g || UsGlobal.CorpX.isPass g then 0 else
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   let rate := if co.participationBp ≥ 8000 then 10000 else if co.participationBp ≥ 2000 then 6500 else 5000
   if federalLimit then DividendDeduction.allowed dom rate (co.profit + co.addBacks - co.exemptIncome - DividendDeduction.stateTax co 0)
   else pct rate dom
@@ -106,8 +108,8 @@ def adjust (m : GlobalModel) (g : CanonGlobal) (isCa : Bool := false) : CanonGlo
   let co' : Company := { co with profit := co.profit - ex + ga, dividendsReceived := co.dividendsReceived - ex }
   let full := if isCa then 0 else exemptDivs m g false
   let raw := if !isCa && ex > 0 then
-    let j := g.raw.getObjValD "company"
-    g.raw.setObjVal! "company" (j.setObjVal! "federalDividendStateTax" (toJson (DividendDeduction.stateTax { co with profit := co.profit + ga } 0)))
+    let j := g.raw.getObjValD TaxKernel.K.«company».name
+    g.raw.setObjVal! TaxKernel.K.«company».name (j.setObjVal! TaxKernel.K.«federalDividendStateTax».name (toJson (DividendDeduction.stateTax { co with profit := co.profit + ga } 0)))
     else g.raw
   { g with company := co', raw }
 
@@ -134,17 +136,17 @@ def nonHouseholdTopKeys : List String :=
 
 def mergeTopHousehold (g : CanonGlobal) (c : Canon) : Canon :=
   if g.entity == .company then c else
-  match g.raw, g.raw.getObjVal? "household", c.raw with
+  match g.raw, g.raw.getObjVal? TaxKernel.K.«household».name, c.raw with
   | .obj topKvs, .ok (.obj _), .obj _ =>
     let raw' := topKvs.toList.foldl (fun acc (k, v) =>
       if !(nonHouseholdTopKeys.contains k) then match acc.getObjVal? k with | .ok _ => acc | .error _ => acc.setObjVal! k v else acc) c.raw
     { c with
-      interest := if c.interest != 0 then c.interest else intField raw' "interest",
-      dividends := if c.dividends != 0 then c.dividends else intField raw' "dividends",
-      capitalGains := if c.capitalGains != 0 then c.capitalGains else intField raw' "capitalGains",
-      rentalIncome := if c.rentalIncome != 0 then c.rentalIncome else intField raw' "rentalIncome",
-      charitable := if c.charitable != 0 then c.charitable else intField raw' "charitable",
-      pensionContributions := if c.pensionContributions != 0 then c.pensionContributions else intField raw' "pensionContributions",
+      interest := if c.interest != 0 then c.interest else TaxKernel.K.«interest».int raw',
+      dividends := if c.dividends != 0 then c.dividends else TaxKernel.K.«dividends».int raw',
+      capitalGains := if c.capitalGains != 0 then c.capitalGains else TaxKernel.K.«capitalGains».int raw',
+      rentalIncome := if c.rentalIncome != 0 then c.rentalIncome else TaxKernel.K.«rentalIncome».int raw',
+      charitable := if c.charitable != 0 then c.charitable else TaxKernel.K.«charitable».int raw',
+      pensionContributions := if c.pensionContributions != 0 then c.pensionContributions else TaxKernel.K.«pensionContributions».int raw',
       raw := raw' }
   | _, _, _ => c
 

@@ -28,7 +28,7 @@ partial def loop (dm : DatedModel) (ps : Periods) (args : List String) (lawDate 
   let t := line.trimAscii.toString
   if !t.isEmpty then
     let selected := select dm ps lawDate t
-    o.putStrLn (guardLine lawDate (periodsLine selected.base selected.forYear ps args lawDate) (← inputUseLine t))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (guardLine lawDate (periodsLine selected.base selected.forYear ps args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine t))))
   loop dm ps args lawDate h o
 
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (ps : Periods) (args : List String) : IO UInt32 := do

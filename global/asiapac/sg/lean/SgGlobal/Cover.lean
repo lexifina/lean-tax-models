@@ -1,5 +1,7 @@
 import SgGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Singapore: optional statutory inputs (absent by default)
@@ -23,26 +25,27 @@ open TaxKernel TaxKernel.Global Lean
 
 def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
 def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
-def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null
 def ci (g : CanonGlobal) (k : String) (d : Int := 0) : Int := intField (coRaw g) k d
 def cb (g : CanonGlobal) (k : String) : Bool := boolField (coRaw g) k
-def flag (g : CanonGlobal) (k : String) : Bool := g.company.flags.contains k
+def flag (g : CanonGlobal) (k : TaxKernel.InputKey) (_h : k.kind ∈ TaxKernel.boolKinds := by decide) : Bool :=
+  g.company.flags.contains k.name
 def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes").filter (strField · "kind" == k)
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
 def withSrsFacts (c : Canon) (i : Nat) (relief taxableWithdrawal : Int) : Canon :=
-  { c with raw := let as := arrField c.raw "adults"
+  { c with raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then
-                    c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a =>
-                      (a.setObjVal! "srsRelief" (toJson relief)).setObjVal! "srsTaxableWithdrawal" (toJson taxableWithdrawal)))
+                    c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a =>
+                      (a.setObjVal! TaxKernel.K.«srsRelief».name (toJson relief)).setObjVal! TaxKernel.K.«srsTaxableWithdrawal».name (toJson taxableWithdrawal)))
                   else c.raw }
-def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
+def adultsJ (g : CanonGlobal) : List Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 def isCit (f : Family) : Bool := f.covers.any (· == .cit)
 
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
 def lawDate (g : CanonGlobal) : String :=
-  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+  TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))
 def keyed (_ : CanonGlobal) : Bool := false
 def adjust (g : CanonGlobal) : CanonGlobal := g
 def absdRate (p : String) : Int :=
@@ -53,9 +56,9 @@ def absdCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "purchases"
   g.purchases.zipIdx.filterMap fun (p, i) =>
     let j := rs.getD i Json.null
-    if p.kind != .home || !(has j "buyerProfile") then none else
-    let prof0 := strField j "buyerProfile"
-    let prof := if prof0 == "trust" && lawDate g < "2022-05-09" then strField j "beneficiaryProfile" "citizen1" else prof0
+    if p.kind != .home || !(TaxKernel.K.«buyerProfile».hasEntry j) then none else
+    let prof0 := TaxKernel.K.«buyerProfile».str j
+    let prof := if prof0 == "trust" && lawDate g < "2022-05-09" then TaxKernel.K.«beneficiaryProfile».str j "citizen1" else prof0
     some (flatCharge .transactions s!"Additional buyer's stamp duty (purchase {i + 1}, {prof})" (mulBp (max p.price p.assessed) (absdRate prof))
       (base := max p.price p.assessed) (statute := "Stamp Duties Act 1929 First Schedule Art. 3 (bi) (rates from 27 April 2023; trustees 65 % from 9 May 2022)"))
 -- ITA 1947 s. 39(2)(o): "there is to be allowed a deduction of the amount of such contribution up to"
@@ -69,14 +72,14 @@ def absdCharges (g : CanonGlobal) : List Charge :=
 -- befc8ec9d5752a7f18a87d648f96dd3d0f20d53d5dcc04f06a8cb1d21d603690.
 def srsFacts (g : CanonGlobal) : List (Nat × Int × Int) :=
   (adultsJ g).zipIdx.map fun (a, i) =>
-    let ordinaryCap := if boolField a "foreigner" then 35700 else 15300
-    let cap := pos (intField a "srsContributionCap" ordinaryCap)
-    let returnedSameYear := pos (intField a "srsContributionWithdrawnSameYear")
-    let contribution := pos (intField a "srsContribution")
-    let relief0 := if boolField a "srsAccountSuspended" then 0 else min cap (pos (contribution - returnedSameYear))
-    let relief := if boolField a "srsNorElection" then min relief0 (pos (intField a "srsNorApportionedContribution")) else relief0
-    let withdrawal := pos (intField a "srsWithdrawal" - returnedSameYear)
-    let taxable := if boolField a "srsConcessionEligible" then withdrawal / 2 else withdrawal
+    let ordinaryCap := if TaxKernel.K.«foreigner».bool a then 35700 else 15300
+    let cap := pos (TaxKernel.K.«srsContributionCap».int a ordinaryCap)
+    let returnedSameYear := pos (TaxKernel.K.«srsContributionWithdrawnSameYear».int a)
+    let contribution := pos (TaxKernel.K.«srsContribution».int a)
+    let relief0 := if TaxKernel.K.«srsAccountSuspended».bool a then 0 else min cap (pos (contribution - returnedSameYear))
+    let relief := if TaxKernel.K.«srsNorElection».bool a then min relief0 (pos (TaxKernel.K.«srsNorApportionedContribution».int a)) else relief0
+    let withdrawal := pos (TaxKernel.K.«srsWithdrawal».int a - returnedSameYear)
+    let taxable := if TaxKernel.K.«srsConcessionEligible».bool a then withdrawal / 2 else withdrawal
     (i, relief, taxable)
 def srsCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let facts := srsFacts g
@@ -88,7 +91,7 @@ def srsCharge (pit : List String → Canon → Json) (args : List String) (g : C
 def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   absdCharges g
   ++ srsCharge pit args g
-  ++ (if g.entity == .company && has (coRaw g) "picQualifyingSpend" && lawDate g < "2018-12-31" then
+  ++ (if g.entity == .company && TaxKernel.K.«picQualifyingSpend».hasEntry (coRaw g) && lawDate g < "2018-12-31" then
         [flatCharge .cit "Productivity and Innovation Credit cash payout" (-(mulBp (min (pos (ci g "picQualifyingSpend")) 100000) 4000))
           (statute := "Income Tax Act s. 37I (YA 2013-2018: 40 % of up to 100,000)")] else [])
 
@@ -100,7 +103,7 @@ def knownBuyerProfile (s : String) : Bool :=
 def buyerDutyInput (g : CanonGlobal) : CanonGlobal :=
   let raws := jArr g.raw "purchases"
   { g with purchases := g.purchases.zipIdx.map fun (p, i) =>
-      let profile := strField (raws.getD i Json.null) "buyerProfile"
+      let profile := TaxKernel.K.«buyerProfile».str (raws.getD i Json.null)
       if p.kind == .home && knownBuyerProfile profile then
         { p with additionalHome := false, nonResident := false }
       else p }
@@ -127,31 +130,31 @@ def srsWarnings (g : CanonGlobal) : List String :=
   let share (x : Int) (i : Nat) : Int :=
     if g.household.adults.length == 1 then x else if i == 0 then half1 x else half2 x
   let facts := (adultsJ g).zipIdx.map fun (a, i) =>
-    let withdrawn := pos (intField a "srsWithdrawal" (intField a "retirementLumpSum"))
-    let contributed := pos (intField a "srsContribution" (intField a "retirementSavingsContribution"))
+    let withdrawn := pos (TaxKernel.K.«srsWithdrawal».int a (TaxKernel.K.«retirementLumpSum».int a))
+    let contributed := pos (TaxKernel.K.«srsContribution».int a (TaxKernel.K.«retirementSavingsContribution».int a))
     let excess := pos (withdrawn - contributed)
-    let nonResident := match a.getObjVal? "taxResident" with
+    let nonResident := match a.getObjVal? TaxKernel.K.«taxResident».name with
       | .ok (.bool false) => true
       | _ => false
-    let pension := pos (intField a "pension")
+    let pension := pos (TaxKernel.K.«pension».int a)
     -- CPF and qualified pre1993 fund portions remain exemptions for nonresidents.
-    let exempt := if boolField a "pensionCpf" then pension
-      else if boolField a "pensionApprovedPre1993Qualified" then
-        min pension (pos (intField a "pensionExemptPre1993Portion")) else 0
-    let interestClass := strField g.household.raw "interestSource"
+    let exempt := if TaxKernel.K.«pensionCpf».bool a then pension
+      else if TaxKernel.K.«pensionApprovedPre1993Qualified».bool a then
+        min pension (pos (TaxKernel.K.«pensionExemptPre1993Portion».int a)) else 0
+    let interestClass := TaxKernel.K.«interestSource».str g.household.raw
     let loanInterest := if ["domesticLoan", "nonApprovedBankSingapore", "unlicensedFinanceCompanySingapore",
         "pawnshopSingapore"].contains interestClass then share g.household.interest i else 0
     -- A loss also needs the mixed-source calculation; a positive-income-only check misses it.
-    let otherSources := [intField a "wages", intField a "selfEmployment", pension - exempt,
+    let otherSources := [TaxKernel.K.«wages».int a, TaxKernel.K.«selfEmployment».int a, pension - exempt,
       -- s.37(3)(a): an excluded passive rental deficit is not a mixed taxable source.
       share (pos g.household.rentalIncome) i, loanInterest,
-      pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue")),
-      pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit")),
+      pos (TaxKernel.K.«housingTaxableBenefit».int a (TaxKernel.K.«employerHousingValue».int a)),
+      pos (TaxKernel.K.«employeeShareTaxableBenefit».int a (TaxKernel.K.«employeeShareBenefit».int a)),
       -- ITA s.10B(1)(a): current nonobligatory employer CPF is another income source.
-      pos (intField a "employerPensionContribution")]
+      pos (TaxKernel.K.«employerPensionContribution».int a)]
     let hasOther := otherSources.any fun amount => decide (amount != 0)
     (nonResident && decide (excess > 0) && hasOther,
-      decide (excess > 0) && !boolField a "srsConcessionEligible")
+      decide (excess > 0) && !TaxKernel.K.«srsConcessionEligible».bool a)
   (if facts.any (fun f => f.1) then
     ["Nonresident SRS with other income or losses: sections 40C/40D allocation is not computed; the reported tax is incomplete"] else []) ++
   (if facts.any (fun f => f.2) then
@@ -164,6 +167,20 @@ def withCover (m : GlobalModel) : GlobalModel :=
 
 def dated : DatedModel := { SgGlobal.dated with base := withCover SgGlobal.dated.base, years := SgGlobal.dated.years.map withCover }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absdRate "trust" == 6500
 
 end SgGlobal.Cover
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : SgGlobal.Cover.mulBp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : SgGlobal.Cover.mulBp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : SgGlobal.Cover.mulBp 10000 1 = 1 := by decide
+-- provenance: property (independent expected value: rounding to the nearest unit, 1 x 0.4999 = 0.4999 -> 0 and 1 x 0.5001 = 0.5001 -> 1)
+example : SgGlobal.Cover.mulBp 1 4999 = 0 := by decide
+example : SgGlobal.Cover.mulBp 1 5001 = 1 := by decide
+-- B1 helper tests: end

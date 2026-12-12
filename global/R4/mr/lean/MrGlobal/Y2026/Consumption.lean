@@ -1,9 +1,9 @@
 import MrGlobal.Model
 import MrGlobal.Y2026.Climate
 
-/-! # Mauritania 2026: the petroleum taxe de consommation of LF 2026
+/-! # Mauritania 2026: the petroleum taxe de consommation of LF 2026 (builder B9)
 
-(research/mr.json entry 1; JO n° 1597 bis of 15.1.2026, Loi n° 2026-001 portant loi de finances pour 2026):
+Reviewer R8 (research/mr.json entry 1; JO n° 1597 bis of 15.1.2026, Loi n° 2026-001 portant loi de finances pour 2026):
 art. 3.2.1 a) rewrites the per-litre amounts of CGI art. 263 as set by the LFR 2025 (Loi 2025-040): "2710124000 Super
 Carburant 9,45" and "2710192100 Gasoil 5,89" MRU per litre; alcohol and tobacco (art. 263 2-3) not amended. No
 commencement clause but the JO publication (15.1.2026): the new amounts apply from 15.1.2026; from 1 to 14.1.2026
@@ -47,6 +47,7 @@ def notes26 (g : CanonGlobal) : List String :=
     Family.datedUnknown "CGI art. 263 petroleum excise:1-14Januarycarried forward,2026unverified; existing2025amountsretained" fuelVersions g else [])
 
 -- 100 litres of gas-oil for 100 000 MRU: 5,89 x 100 = 589 (2025: 3,67 x 100 = 367); 100 l of super: 945 (580)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accFuel26 [{ good := .diesel, amount := 100000, quantity := 100000 }]).map (·.due) == [589]
 #guard (R4.exciseCharges MrGlobal.accises [{ good := .diesel, amount := 100000, quantity := 100000 }]).map (·.due) == [367]
 #guard (R4.exciseCharges accFuel26 [{ good := .petrol, amount := 100000, quantity := 100000 }]).map (·.due) == [945]

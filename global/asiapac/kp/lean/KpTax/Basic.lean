@@ -15,7 +15,7 @@ inputs. It retains zero PIT as the present baseline and marks foreign-person PIT
 and Social Security Law arts. 7, 9-12 gives a historical contribution rule: `로동자, 사무원은 월마다 받는 로동보수의 1%`.
 Its force in 2025 and 2026, foreign-person scope, wage-amount mapping and a separate ordinary employer rate are unverified,
 so no contribution rate is wired. Source URLs, hashes, operative words and conditions are in the held law notes under
-
+global/asiapac/kp/law/.
 -/
 
 namespace KpTax
@@ -34,6 +34,7 @@ def country : Country :=
   { code := "KP", name := "Democratic People's Republic of Korea", currency := "KPW", year := "2025", compute := out }
 
 -- The model never charges income tax.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g", adults := [{ wages := 1000000 }] }).incomeTax = 0
 
 end KpTax

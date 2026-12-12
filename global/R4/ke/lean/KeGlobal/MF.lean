@@ -2,11 +2,13 @@ import KeGlobal.Model
 import KeGlobal.Y2026.Model
 import KeGlobal.Cover
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # KE: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Kenya, Income Tax Act (Cap. 470), consolidation of 2025-07-01, unchanged for these rules in the 2026 key (KRA Finance Act 2026 summary).
+Kenya, Income Tax Act (Cap. 470), consolidation of 2025-07-01 (`world/B10-anglophone-africa/ke/law/ita_2025-07-01.txt`), unchanged for these rules in the 2026 key (KRA Finance Act 2026 summary).
 
 * Household `interest` and `dividends`: resident withholding tax, Third Schedule Head B para 5 (a) dividends 15 %, (b) (ii) interest from other sources 15 %, final (the rates the model's `incomes` families already apply).
 * Household `rentalIncome`: s. 6A residential rental income tax, 7.5 % of gross receipts (Head B para 10) when the year's rent is above KES 288,000 and not above KES 15,000,000; outside that band rent is income under s. 3 (2) (b), taxed at the Head B para 1 bands with the person's other income.
@@ -26,8 +28,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -71,7 +73,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) ((if (m.year == "2025" || m.year == "2026") && decide (1250 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=

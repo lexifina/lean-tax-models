@@ -258,7 +258,7 @@ def boxes (y : Nat) (f : Foyer) (opt : Bool) : List (String × Int) :=
   status ++ t ++ births ++ kidBoxes ++ pay ++ inv ++ rent ++ gift ++ per
 
 def decl (y : Nat) (f : Foyer) (opt : Bool) : Decl :=
-  { year := y, boxes := (boxes y f opt).foldl (fun m (kv : String × Int) => m.insert kv.1 kv.2) {} }
+  Decl.ofPairs y (boxes y f opt)
 
 /-- **CSS art. L136-7 and L136-8, I, 2°; ordonnance n° 96-50, art. 16 and 19; CGI art. 235 ter.** The social levies
 the paying bank withholds on interest and dividends paid in 2025: CSG 9,2 %, CRDS 0,5 %, prélèvement de solidarité
@@ -354,19 +354,23 @@ def out (c : Canon) (args : List String := []) : Out :=
 
 -- Average wage 45 964 €: employee SSC 5 198,39 € in the OECD table (11,31 % gives 5 198,53 € here); CSG + CRDS
 -- 4 380,52 € (the OECD's income tax of the one-earner couple, whose impôt sur le revenu is nil, is exactly this).
+-- provenance: official-example (cited, unverified)
 #guard (contrib 45964).ssc = 5199
 #guard (contrib 45964).csgCrds = 4380
 -- 167 % of the average wage, 76 761 €: OECD 8 434,74 €.
 #guard (contrib 76761).ssc = 8436
 -- The CET starts with a jump at the PASS: one euro of pay above 47 100 € costs 65,94 € of CET.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (contrib 47100).cet = 0 && (contrib 47101).cet = 6594
 -- The allocations familiales of a couple on the average wage with two children: OECD 1 813,97 €, CRDS 9,07 €.
 #guard allocations 40000 [6, 11] = 1814 && crdsOnBenefits 1814 = 9
 -- Earlier years (round 1): 32 % of each month's BMAF before the 0,5 % CRDS.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allocationsY 2022 40000 [6, 11] = 1647 && allocationsY 2023 40000 [6, 11] = 1706
 #guard allocationsY 2024 40000 [6, 11] = 1771
 #guard (contribY 2022 41136).cet = 0 && (contribY 2022 41137).cet > 0
 -- `--june30`: 2022 = six months at 422,28 € and six at 439,17 €; 2024 = twelve months at 466,44 €.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bmafMonthsJune30 2022 = List.replicate 6 42228 ++ List.replicate 6 43917
 #guard bmafMonthsJune30 2024 = List.replicate 12 46644
 

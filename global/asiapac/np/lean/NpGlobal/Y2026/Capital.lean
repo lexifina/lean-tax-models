@@ -1,5 +1,7 @@
 import NpGlobal.Capital
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Nepal: selected dated individual gains under read Finance Act2083.
 Actualgazette pp208-210: art58(20) adds ITA92(1) final treatment where the
@@ -22,11 +24,11 @@ def ordinalDay? (s : String) : Option Nat := do
   pure (365 * prev + prev / 4 - prev / 100 + prev / 400 + day)
 
 def saleDate (g : CanonGlobal) (j : Lean.Json) : String :=
-  strField j "date" ((g.str? "date").getD "")
+  TaxKernel.K.«date».str j ((g.str? "date").getD "")
 
 def heldDays? (g : CanonGlobal) (j : Lean.Json) : Option Nat :=
-  if intField j "heldDays" (-1) >= 0 then some (natField j "heldDays") else do
-    let a <- ordinalDay? (strField j "acquired")
+  if TaxKernel.K.«heldDays».int j (-1) >= 0 then some (TaxKernel.K.«heldDays».nat j) else do
+    let a <- ordinalDay? (TaxKernel.K.«acquired».str j)
     let b <- ordinalDay? (saleDate g j)
     if b < a then none else some (b - a)
 
@@ -39,7 +41,7 @@ def longShares (g : CanonGlobal) (d : Disposal) (j : Lean.Json) : Bool :=
   | none => decide (d.heldMonths >= 12)
 
 def fiveYears (g : CanonGlobal) (d : Disposal) (j : Lean.Json) : Bool :=
-  match dateKey? (strField j "acquired"), dateKey? (saleDate g j) with
+  match dateKey? (TaxKernel.K.«acquired».str j), dateKey? (saleDate g j) with
   | some a, some b => decide (b >= a + 50000)
   | _, _ => decide (d.heldMonths >= 60)
 
@@ -51,8 +53,8 @@ def family : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       NpGlobal.Capital.aggregateGains g ++
       g.disposals.zipIdx.filterMap fun (d, i) =>
-        let j := (arrField g.raw "disposals").toList.getD i Lean.Json.null
-        let resident := boolField g.raw "npResidentNatural" true
+        let j := (TaxKernel.K.«disposals».arr g.raw).toList.getD i Lean.Json.null
+        let resident := TaxKernel.K.«npResidentNatural».bool g.raw true
         let post := later g j && resident
         let long := longShares g d j
         if d.kind == .listedShares then
@@ -67,9 +69,9 @@ def family : Family :=
           -- above (art. 58 (21)) are to the listed-share and property rates; this clause is as in the 2025 model.
           some (charge .pit "Advance tax on unlisted-share gains (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP)
             (event := s!"disposal {i + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(kha): interest in an entity not listed, resident natural person, 10 % of the gain"))
-        else if post && d.kind.isRealEstate && boolField j "npNonBusinessTaxable" false then
-          let bp := if boolField j "npGovernmentGift" false then 0 else
-            if boolField j "npCompulsoryAcquisition" false then 250 else if fiveYears g d j then 750 else 1000
+        else if post && d.kind.isRealEstate && TaxKernel.K.«npNonBusinessTaxable».bool j false then
+          let bp := if TaxKernel.K.«npGovernmentGift».bool j false then 0 else
+            if TaxKernel.K.«npCompulsoryAcquisition».bool j false then 250 else if fiveYears g d j then 750 else 1000
           some (charge .pit "Advance tax on declared nonbusiness taxable property gains" d.gain pos
             (fun b => divR .down (bp * b) BP) (event := s!"disposal {i + 1}") (statute := statute))
         else none }

@@ -1,4 +1,7 @@
 import BgGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # BG 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -13,9 +16,15 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Осигурителни вноски (работодател)", sched := Schedule.flat 1892, ceiling := 48420 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 -- ЗБДОО 2025 чл. 9, т. 2, б. „в“: „максимален месечен размер на осигурителния доход – 4 130 лв.“;
 -- чл. 14, т. 2, прил. № 2А: „10 Производство на хранителни продукти 0,7“.
 def c0June : Contribution := { c0 with sched := Schedule.flat 1922, ceiling := 12 * 4130 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0June_valid : TaxKernel.Contribution.wf c0June = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14: 18,92 % assuming the 0,4 % work-accident group; ceiling 48 420 лв. (3 × 3 750 + 9 × 4 130)")]
@@ -28,13 +37,13 @@ def contribsJune : List (Contribution × Oecd × String) :=
 
 def riskInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   guard (g.year == 2025 || g.year == 2026)
-  let adult ← (arrField g.household.raw "adults")[index]?
-  (adult.getObjVal? "bgWorkAccidentBp").toOption
+  let adult ← (TaxKernel.K.«adults».arr g.household.raw)[index]?
+  (adult.getObjVal? TaxKernel.K.«bgWorkAccidentBp».name).toOption
 
 def activityInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   guard (g.year == 2025 || g.year == 2026)
-  let adult ← (arrField g.household.raw "adults")[index]?
-  (adult.getObjVal? "bgEconomicActivityCode").toOption
+  let adult ← (TaxKernel.K.«adults».arr g.household.raw)[index]?
+  (adult.getObjVal? TaxKernel.K.«bgEconomicActivityCode».name).toOption
 
 def activityTariff (year : Nat) (code : Lean.Json) : Option (String × (Nat → Int)) :=
   -- ЗБДОО 2025 и 2026 чл. 14, прил. № 2 и 2А: „62 Дейности в областта на информационните технологии“:
@@ -149,6 +158,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["2200: declared full-year risk rate conflicts with the activity's dated rates; no employer charge for that employee"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 9161
 #guard c0June.amount 50000 == 9525
 #guard c0June.amount 200000 == 9525

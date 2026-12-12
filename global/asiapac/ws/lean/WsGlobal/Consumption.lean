@@ -1,13 +1,16 @@
 import WsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Samoa 2025: value added goods and services tax (5111); excise not modelled
 
 Source: Value Added Goods and Services Tax Act 2015, "official version of this Act as at 31 December 2018" (revision
-notes 2016-2018; Ministry for Revenue copy, copy of 2025-11-30 of
-`revenue.gov.ws/wp-content/uploads/2022/08/Value-Added-Goods-and-Services-Tax-Act-2015.pdf`;
-).
+notes 2016-2018; Ministry for Revenue copy, an archived copy 20251130151308 of
+`revenue.gov.ws/wp-content/uploads/2022/08/Value-Added-Goods-and-Services-Tax-Act-2015.pdf`; `ws/law/ws_vagst2015.pdf`,
+sha256 in `SHA256SUMS`).
 * **s. 8 (3)**: "The rate of GST is: (a) for a taxable supply that is a zero-rated supply, zero percent; or (b) in any
   other case, 15%."
 * **s. 9 (1) (b), (2)**: registration where taxable supplies in a 12 month period exceed the registration threshold;
@@ -17,7 +20,7 @@ notes 2016-2018; Ministry for Revenue copy, copy of 2025-11-30 of
 * **Schedule 3 Part 1 cl. 1** zero-rated: (j) "a supply of educational services"; (k) "a supply of medical goods or
   services provided in hospitals"; (l) "a supply of water"; (o) electricity supplied under the Electric Power
   Corporation Act 1980.
-The 2018 revised text is the latest official version reached; the 15 % rate is taken as in force in 2025.
+The 2018 revised text is the latest official version reached; the 15 % rate is taken as in force in 2025 (grade B).
 -/
 
 namespace WsGlobal.Consumption
@@ -29,6 +32,9 @@ def vat : Vat :=
       | .financial | .transport => .exempt
       | .education | .health | .water | .electricity => .zero
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "VAGST Act 2015 s. 8 (3) (15 %), s. 9 (2) ($130,000), Schedule 2 cl. 1, Schedule 3 Part 1 cl. 1"
 
@@ -94,24 +100,26 @@ def absent : List Absent :=
 def notes : List String := ["WS 5111: VAGST Act 2015 (official version as at 31 December 2018)"]
 
 def unsupportedExcise (g : CanonGlobal) : List String :=
-  let classes := (arrField g.raw "consumption").toList.filterMap fun line => Id.run do
-    if boolField line "exciseExempt" then return none
-    let override := strField line "exciseGood"
-    let good := Good.ofString (if override.isEmpty then strField line "good" else override)
-    let sub := if !override.isEmpty && good == .other && override != "other" then override else strField line "sub"
+  let classes := (TaxKernel.K.«consumption».arr g.raw).toList.filterMap fun line => Id.run do
+    if TaxKernel.K.«exciseExempt».bool line then return none
+    let override := TaxKernel.K.«exciseGood».str line
+    let good := Good.ofString (if override.isEmpty then TaxKernel.K.«good».str line else override)
+    let sub := if !override.isEmpty && good == .other && override != "other" then override else TaxKernel.K.«sub».str line
     return some (good, sub)
   (if classes.any (fun (good, sub) => sub == otherCigaretteItem && [Good.cigarettes, .other, .tobaccoOther].contains good)
-    then ["5121 Excise Tax Rate Act 1984 Schedule item 51 (2402.9000): excise amount not computed for this year (incomplete)"] else [])
+    then ["5121 Excise Tax Rate Act 1984 Schedule item 51 (2402.9000): excise amount not computed for this year (grade C)"] else [])
   ++ (if classes.any (fun entry => [Good.spirits, .wine, .beer, .petrol, .diesel, .nonAlcoholic].contains entry.1)
-    then ["5121 excise (Excise Tax Rates Act 1984 Schedule, as amended to 2019 and later) on alcohol, fuel and soft drinks not modelled (incomplete)"] else [])
+    then ["5121 excise (Excise Tax Rates Act 1984 Schedule, as amended to 2019 and later) on alcohol, fuel and soft drinks not modelled (grade C)"] else [])
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   unsupportedExcise g
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .transport) then ["zero-rating of medical supplies covers hospitals only (Schedule 3 cl. 1 (k)); transport exemption covers buses, taxis and domestic ships only; applied to the whole class"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150
 def dx (y : Nat) (s : Spend) (x : SpendX) : List Int := (exciseRules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 1000 cigarettes: $282.82 to 30.6.2025, $296.96 from 1.7.2025 (the kernel rounds down to whole tala)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dx 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-06-30" } == [282]
 #guard dx 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-01" } == [296]
 #guard dx 2025 { good := .cigarettes, amount := 0, quantity := 100000000 } { date := "2025-06-30" } == [28282]

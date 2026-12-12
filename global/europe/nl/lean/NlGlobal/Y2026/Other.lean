@@ -2,10 +2,10 @@ import NlGlobal.Other
 import NlGlobal.Y2026.MrbAuthority
 
 /-!
-# NL 2026: Motorrijtuigenbelasting (5200), personenauto (y2026 S3)
+# NL 2026: Motorrijtuigenbelasting (5200), personenauto (builder 2, y2026 S3)
 
 Source: Wet op de motorrijtuigenbelasting 1994 (BWBR0006324), wetten.overheid.nl, geldend van 01-01-2026 t/m 30-06-2026
-and geldend van 01-07-2026.
+(`y2026/research/src/nl/mrb-2026.html`) and geldend van 01-07-2026 (`y2026/build/b2/nl_s3/law/mrb-2026-07-01.html`).
 * art. 23 lid 1 (per three months): "500 of minder € 21,46 600 € 29,12 700 € 37,00 800 € 48,30 900 tot en met 3200
   € 64,24 € 17,27 ... 3300 en meer € 474,12 € 12,00";
 * lid 2 a (diesel): 84,14 / 99,59 / 115,03 / 130,76 / 153,00 + 16,57 per 100 kg; b (other fuels): 98,71 / 118,32 /
@@ -45,10 +45,10 @@ def veh26 : List VehicleTax :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Motorrijtuigenbelasting (10)", covers := [.useOfGoods],
+  [{ name := "5200 Motorrijtuigenbelasting (pass 10)", covers := [.useOfGoods],
      run := fun args g prev => vehicleTaxCharges (NlGlobal.Y2026.MrbAuthority.rules ++ veh26) g (firstOnly := true) }]
 
-/-- 2026 (entry 8): Wet BPM 1992 art. 9 lid 1 (BWBR0005806 version 2026-01-01_0):
+/-- 2026 (builder 5, research I c2025/nl.json entry 8): Wet BPM 1992 art. 9 lid 1 (BWBR0005806 version 2026-01-01_0):
 € 687 / 841 / 2 727 / 9 786 / 14 538 plus € 2 / 82 / 181 / 297 / 594 per g/km above 0 / 77 / 100 / 139 / 155 g/km;
 diesel € 114,83 per g/km above 69 g/km. -/
 def bpm26 : QtyTable := { steps := [(0, 200), (77, 8200), (100, 18100), (139, 29700), (155, 59400)], den := 100 }
@@ -67,8 +67,8 @@ def bpmF26 : Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Motorrijtuigenbelasting" veh26 g).isEmpty then ["5200 Motorrijtuigenbelasting: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Motorrijtuigenbelasting" veh26 g).isEmpty then ["5200 Motorrijtuigenbelasting: a vehicle no rule reaches: LPG cars (art. 23 lid 2 b or 3 by installation type), bestelauto, motorrijwiel, vrachtauto, autobus (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Motorrijtuigenbelasting" veh26 g).isEmpty then ["5200 Motorrijtuigenbelasting: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Motorrijtuigenbelasting" veh26 g).isEmpty then ["5200 Motorrijtuigenbelasting: a vehicle no rule reaches: LPG cars (art. 23 lid 2 b or 3 by installation type), bestelauto, motorrijwiel, vrachtauto, autobus (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .diesel && 2009 ≤ v.firstRegYear) then ["5200 Motorrijtuigenbelasting: a diesel car first admitted from 2009 is taken as emitting at most 5 mg/km of particulates (no fijnstoftoeslag, art. 23 lid 4); 2009 is read as from 1 September"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .hybrid || v.fuel == .pluginHybrid) then ["5200 Motorrijtuigenbelasting: a hybrid is taken as petrol-electric (no brandstoftoeslag, art. 23 lid 2)"] else [])
   -- Provinciewet art.222; the 2026 authority tables include provincial opcenten.
@@ -79,13 +79,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   -- GR Groningen, GL Gelderland, ZH Zuid-Holland; province is an input.
   ++ (if g.vehicles.any (fun v => !(NlGlobal.Y2026.MrbAuthority.rules.any
         (fun t => t.computes g.year v))) then
-        ["5200 Motorrijtuigenbelasting: provincial opcenten not modelled for vehicles outside the complete 2026 authority-table rules (Provinciewet art. 222, incomplete)"] else [])
+        ["5200 Motorrijtuigenbelasting: provincial opcenten not modelled for vehicles outside the complete 2026 authority-table rules (Provinciewet art. 222, grade C)"] else [])
   ++ (if !g.vehicles.isEmpty then
         ["5200 Motorrijtuigenbelasting 2026: the input mass is read as the eigen massa (from 1 July 2026 the act reads massa rijklaar = eigen massa + 100 kg, bands moved by 100 kg: same tax)"] else [])
-  ++ ["6000 Other taxes (6000): not modelled (incomplete:, OECD Revenue Statistics book revenue under 6000)"]
+  ++ ["6000 Other taxes (6000): not modelled (grade C: gap pass 2, OECD Revenue Statistics book revenue under 6000)"]
   ++ NlGlobal.Other.bpmNotes bpmVeh26 g
 
 -- 2026 values (cents per year, then euros through the rule) and the same cases through the 2025 definitions
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (p10nlYear base26).amount 1320 == 53328
 #guard (p10nlYear p10nlBase).amount 1320 == 51820
 #guard (p10nlYear base26).amount 550 == 8584
@@ -102,11 +103,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (veh26[0]!).amount 2026 { kind := "car", massKg := 1800, fuel := .electric, firstRegYear := 2023 } == 615
 #guard (p10nlVeh[0]!).amount 2025 { kind := "car", massKg := 1800, fuel := .electric, firstRegYear := 2023 } == 213
 -- plug-in hybrid, CO2 30 g/km: full tax in 2026 (art. 23b no longer reaches it), three quarters in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((veh26.filter (·.selects 2026 { kind := "car", massKg := 1320, fuel := .pluginHybrid, co2GKm := 30, firstRegYear := 2022 })).head!).multiplierBp == 100
 #guard ((p10nlVeh.filter (·.selects 2025 { kind := "car", massKg := 1320, fuel := .pluginHybrid, co2GKm := 30, firstRegYear := 2022 })).head!).multiplierBp == 75
 
---: BPM 2026 and the year boundary (100 g/km: 2 484 in 2025, 2 727 in 2026; diesel 70 g/km: no surcharge in
+-- builder 5: BPM 2026 and the year boundary (100 g/km: 2 484 in 2025, 2 727 in 2026; diesel 70 g/km: no surcharge in
 -- 2025, 114 in 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (bpmVeh26[0]!).amount 2026 { kind := "car", co2GKm := 0, fuel := .electric, firstRegYear := 2026, newReg := true } == 687
 #guard (bpmVeh26[0]!).amount 2026 { kind := "car", co2GKm := 100, fuel := .petrol, firstRegYear := 2026, newReg := true } == 2727
 #guard (bpmVeh26[0]!).amount 2026 { kind := "car", co2GKm := 160, fuel := .petrol, firstRegYear := 2026, newReg := true } == 14538 + 594 * 5

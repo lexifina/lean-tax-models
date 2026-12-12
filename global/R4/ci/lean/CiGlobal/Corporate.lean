@@ -4,7 +4,7 @@ import TaxKernel.Global2
 /-!
 # Côte d'Ivoire 2025: corporate income tax (1200) and withholding (generated from `R4/specs/ci.json`)
 
-CGI 2025, DGI online edition (`https://cgici.com/V2025/page-N.html`, 711 pages fetched 2026-11-21 at 2 req/s; the dgi.gouv.ci menu entry 'Le code général des Impôts' points to cgici.com), concatenated text (+ v2025.tgz). The online pages also show superseded versions of some articles; the version headed by the latest year marker is used.
+CGI 2025, DGI online edition (`https://cgici.com/V2025/page-N.html`, 711 pages fetched 2026-11-21 at 2 req/s; the dgi.gouv.ci menu entry 'Le code général des Impôts' points to cgici.com), concatenated text `global/R4/fetch/ci8/cgi2025_cgici.txt` (+ v2025.tgz, SHA256SUMS). The online pages also show superseded versions of some articles; the version headed by the latest year marker is used.
 
 art. 51 (version 2024): "Le taux de l'impôt est fixé à 25 % pour les personnes morales et les personnes physiques. Ce taux est porté à 30 % pour les entreprises du secteur des télécommunications, des technologies de l'information et de la communication, ainsi que les entreprises du secteur des jeux de hasard. Pour le calcul de l'impôt, le bénéfice net est arrondi à la centaine de francs inférieure." art. 39: "Un impôt minimum forfaitaire frappe les personnes physiques ou morales soumises au régime du bénéfice réel normal. Il est exigible ... a) le montant de l'impôt sur les bénéfices de l'exercice est inférieur à l'impôt minimum forfaitaire ... 1° La cotisation ... est égale à 0,5% du chiffre d'affaires, toutes taxes comprises ... ne peut être inférieure à un minimum de perception de 3 000 000 de francs ... Le maximum de perception de l'impôt minimum forfaitaire est fixé à 35 000 000 de francs."
 
@@ -18,6 +18,7 @@ def citR : CorpRegime :=
   { name := "Impôt sur les bénéfices industriels et commerciaux (sociétés)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
 def minT : R4.MinTax := { bp := 50, fixed := 0, floor := 3000000, cap := 35000000, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 100 == 3000000
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 100 == 5000000
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 100 == 3000000
@@ -26,6 +27,7 @@ def citS0 : CorpRegime :=
   { name := "Impôt sur les bénéfices industriels et commerciaux (sociétés)", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
 def minS0 : R4.MinTax := { bp := 50, fixed := 0, floor := 3000000, cap := 35000000, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS0 minS0 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 100 == 3000270
 #guard R4.corpTax citS0 minS0 { profit := 0, turnover := 1000000000, lossesForward := 0 } 100 == 5000000
 #guard R4.corpTax citS0 minS0 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 100 == 3000000
@@ -34,6 +36,7 @@ def citS1 : CorpRegime :=
   { name := "Impôt sur les bénéfices industriels et commerciaux (sociétés)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
 def minS1 : R4.MinTax := { bp := 15, fixed := 0, floor := 3000000, cap := 35000000, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS1 minS1 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 100 == 3000000
 #guard R4.corpTax citS1 minS1 { profit := 0, turnover := 1000000000, lossesForward := 0 } 100 == 3000000
 #guard R4.corpTax citS1 minS1 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 100 == 3000000
@@ -42,6 +45,7 @@ def citS2 : CorpRegime :=
   { name := "Impôt sur les bénéfices industriels et commerciaux (sociétés)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
 def minS2 : R4.MinTax := { bp := 10, fixed := 0, floor := 500000, cap := 35000000, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS2 minS2 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 100 == 2500225
 #guard R4.corpTax citS2 minS2 { profit := 0, turnover := 1000000000, lossesForward := 0 } 100 == 1000000
 #guard R4.corpTax citS2 minS2 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 100 == 500000
@@ -50,6 +54,7 @@ def citS3 : CorpRegime :=
   { name := "Impôt sur les bénéfices industriels et commerciaux (sociétés)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
 def minS3 : R4.MinTax := { bp := 10, fixed := 0, floor := 3000000, cap := 35000000, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS3 minS3 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 100 == 3000000
 #guard R4.corpTax citS3 minS3 { profit := 0, turnover := 1000000000, lossesForward := 0 } 100 == 3000000
 #guard R4.corpTax citS3 minS3 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 100 == 3000000
@@ -75,26 +80,31 @@ def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ci-tel\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 2000000000, \"profit\": 100000050, \"lossesForward\": 0, \"sector\": \"telecom\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT0).map (·.due)) == [30000000]
 def citSecT1 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ci-bank\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 2000000000, \"profit\": 0, \"lossesForward\": 0, \"sector\": \"bank\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT1).map (·.due)) == [3000000]
 def citSecT2 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ci-stn\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 2000000000, \"profit\": 0, \"lossesForward\": 0, \"sector\": \"serviceStation\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT2).map (·.due)) == [2000000]
 def citSecT3 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ci-pet\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 2000000000, \"profit\": 0, \"lossesForward\": 0, \"sector\": \"petroleum\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT3).map (·.due)) == [3000000]
 def citSecT4 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ci-none\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 2000000000, \"profit\": 0, \"lossesForward\": 0}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT4).map (·.due)) == [10000000]
 def whtR : Wht :=
   { name := "Retenues sur paiements à l'étranger",
@@ -102,6 +112,7 @@ def whtR : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 92 1° b (25 % x 80 % = 20 %)" },
               { kind := .dividend, rateBp := 1500, statute := "CGI art. 182 3 (IRVM 15 %)" },
               { kind := .interest, rateBp := 1800, statute := "CGI art. 193 1° (IRC 18 %)" }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000

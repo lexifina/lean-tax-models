@@ -1,11 +1,13 @@
 import DoGlobal.Model
 import DoGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # DO: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-Dominican Republic, Código Tributario Título II (Ley 11-92 as amended by Ley 253-12, text ``; and Ley 30-26 promulgated 18.6.2026, text).
+Dominican Republic, Código Tributario Título II (Ley 11-92 as amended by Ley 253-12, held text `ct_titulo2_wb20250404.txt`; and Ley 30-26 promulgated 18.6.2026, held text `y2026/research/src/do/r3/l3026.txt`).
 
 * Household domestic `interest`: art. 306 bis: interest paid or credited to resident individuals bears 10 % withheld as a single and definitive payment (2025 and 2026).
 * Household domestic `dividends`: arts. 299 lit. ñ), 308: 10 % withheld on Dominican-source dividends as a single and definitive payment (2025 and 2026).
@@ -25,14 +27,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -52,9 +54,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 

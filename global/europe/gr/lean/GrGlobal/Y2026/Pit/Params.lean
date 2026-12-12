@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `GRTax/Params.lean` (namespace GRTax26); only the
+-- Copied from the vendored 1.x `GRTax/Params.lean` by y2026/tools/pit_copy.py (namespace GRTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Greece 2025: parameters, each with its source
@@ -9,7 +10,7 @@ Money is in **euro cents** (Int): the Greek return (εκκαθαριστικό) 
 
 Statute: Κώδικας Φορολογίας Εισοδήματος (ΚΦΕ), ν. 4172/2013, read in the official administrative codification of
 the Ministry of National Economy and Finance (ΥΠΕΘΟΟ, ΑΔΑ Ε7ΔΠΗ-Φ32, 06.04.2026,
-https://diavgeia.gov.gr/doc/Ε7ΔΠΗ-Φ32; local copy). That codification prints the text as in
+https://diavgeia.gov.gr/doc/Ε7ΔΠΗ-Φ32; local copy `law/src/kfe_codif.txt`). That codification prints the text as in
 force after ν. 5246/2025 (tax year 2026) and gives every earlier wording, with the years it applied to, in its
 footnotes; the 2025 wordings used below are those footnotes (cited "codif. fn N", with the page). Global law holds
 only the 2013 text and this codification, so its "as in force on 2025-06-30" answer is the 2013 text (FINDINGS F9).
@@ -28,6 +29,9 @@ def eur (x : Int) : Int := 100 * x
 20.001-30.000 28% / 30.001-40.000 36% / 40.001 44%". Thresholds in cents. -/
 def scale2020 : Schedule :=
   Schedule.ofList [(0, 900), (eur 10000, 2200), (eur 20000, 2800), (eur 30000, 3600), (eur 40000, 4400)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem scale2020_valid : TaxKernel.Schedule.wf scale2020 = true := by decide
 
 /-- ΚΦΕ art. 15 par. 1(α) as replaced by ν. 5246/2025 art. 3 par. 1, for income "από το φορολογικό έτος 2026"
 (codif. fn 78): "0-10.000 9% 10.000,01 - 20.000 20% 20.000,01 - 30.000 26% 30.000,01 - 40.000 34%
@@ -77,11 +81,29 @@ def credit2020 (kids : Nat) : Int :=
   | 0 => eur 777 | 1 => eur 810 | 2 => eur 900 | 3 => eur 1120
   | n + 4 => eur 1340 + eur 220 * (n : Int)
 
-def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
+/-- ΚΦΕ art. 16 par. 1 from tax year 2024: the second sentence lists 1,780 € for five children, the unchanged third
+sentence adds 220 € "Για κάθε επιπλέον εξαρτώμενο τέκνο μετά το τέταρτο" (for each child after the fourth), which
+for five children gives 1,580 + 220 = 1,800 €. Two readings, both computable (readings.json GR-1):
+* `listed` (default): the listed amounts govern, + 220 € per child after the fifth (`credit2024`);
+* `literal`: the third sentence as written, 1,580 + 220 € per child after the fourth (`credit2024literal`).
+They differ by 20 € for every family with five or more children. Resolved for `listed` by the tax administration:
+AADE circular Ο.3047/04.08.2023 (κοινοποίηση of ν. 5045/2023 art. 43; copy `gr/law/aade_O3047_2023_taxheaven_20261211`,
+sha256 bd463bec…, as reproduced by Taxheaven because aade.gr refuses scripted fetches) prints par. 1 as amended with
+"... και σε χίλια επτακόσια ογδόντα (1.780) ευρώ για πέντε (5) εξαρτώμενα τέκνα. Για κάθε επιπλέον εξαρτώμενο τέκνο
+μετά το πέμπτο, η μείωση του φόρου αυξάνεται κατά διακόσια είκοσι (220) ευρώ για κάθε επόμενο τέκνο", while the
+official codification (ΑΔΑ Ε7ΔΠΗ-Φ32, 06.04.2026) keeps "μετά το τέταρτο" in the third sentence (readings.json GR-1). -/
+inductive Art16Reading where
+  | listed
+  | literal
+  deriving Repr, DecidableEq
+
+def creditFull (year : Nat) (kids : Nat) (em : Bool := false) (r : Art16Reading := .listed) : Int :=
   -- ν. 5045/2023 art. 43, ΦΕΚ Α' 136/29.7.2023; commencement is art. 72(5):
   -- «Η ισχύς του άρθρου 43 αρχίζει από το φορολογικό έτος 2024».
   -- The existing em input selects credit2024 for 2023 as a dataset convention.
-  if year ≥ 2024 || (em && year = 2023) then credit2024 kids else credit2020 kids
+  if year ≥ 2024 || (em && year = 2023) then
+    (match r with | .listed => credit2024 kids | .literal => credit2024literal kids)
+  else credit2020 kids
 
 /-- ΚΦΕ art. 16 par. 2 (ν. 4646/2019 art. 9, unchanged in 2024-2025): "Για φορολογητέο εισόδημα από μισθωτές
 υπηρεσίες και συντάξεις, το οποίο υπερβαίνει το ποσό των δώδεκα χιλιάδων (12.000) ευρώ, το ποσό της μείωσης
@@ -111,9 +133,15 @@ def interestRate : Int := 1500
 /-- ΚΦΕ art. 40 par. 4 as in force for 2020-2025 (ν. 4646/2019 art. 7 par. 2; codif. fn 269, p. 251): "0 -
 12.000 15% / 12.001 – 35.000 35% / 35.001 - 45%" (rents taxed separately, "αυτοτελώς"). -/
 def rentScale2020 : Schedule := Schedule.ofList [(0, 1500), (eur 12000, 3500), (eur 35000, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem rentScale2020_valid : TaxKernel.Schedule.wf rentScale2020 = true := by decide
 /-- ΚΦΕ art. 40 par. 4 from the tax year 2026 (ν. 5246/2025 art. 8): "0 - 12.000 15% / 12.000,01 – 24.000 25% /
 24.000,01 – 36.000 35% / >36.000 45%". -/
 def rentScale2026 : Schedule := Schedule.ofList [(0, 1500), (eur 12000, 2500), (eur 24000, 3500), (eur 36000, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem rentScale2026_valid : TaxKernel.Schedule.wf rentScale2026 = true := by decide
 def rentScale (year : Nat) : Schedule := if year ≥ 2026 then rentScale2026 else rentScale2020
 /-- ΚΦΕ art. 39 (as codified, par. on deductions): gross rent is reduced by "πέντε τοις εκατό (5%) για δαπάνες
 επισκευής, συντήρησης, ανακαίνισης". -/
@@ -176,7 +204,7 @@ quoted in e-ΕΦΚΑ Εγκύκλιος 8/13.02.2024 (ΑΔΑ 68Φ346ΜΑΠΣ-Θ�
 καταναλωτή του προηγούμενου έτους": 2022 €6.500; 2023 €7.126,94 (Δ.15/Δ'/9801/30.01.2023, ΦΕΚ Β' 1063/24.02.2023, as
 cited in e-ΕΦΚΑ Εγκύκλιος 5/2024, `egk5_2024.pdf`); 2024 €7.373,53 (Δ.15/Δ'/3201/16.1.2024, ΦΕΚ Β' 410/22.1.2024:
 "προσαυξάνεται κατά 3,46% και διαμορφώνεται στο ποσό των 7.373,53 ευρώ", Εγκύκλιος 8/2024); 2025 as above. -/
--- Y2026: monthly ceiling from 1.1.2026 7.761,94 (ν. 4387/2016 art. 38 par. 2 as adjusted, ΦΕΚ Β' 318/2026; A)
+-- Y2026: monthly ceiling from 1.1.2026 7.761,94 (ν. 4387/2016 art. 38 par. 2 as adjusted, ΦΕΚ Β' 318/2026; reviewer R2 gr 9, A; builder B3)
 def monthlyCeilingFor (year : Nat) : Int :=
   if year ≤ 2022 then 650000 else if year = 2023 then 712694 else if year = 2024 then 737353 else if year = 2026 then 776194 else monthlyCeiling
 
@@ -202,10 +230,16 @@ def oldRateDen : Int := 12
 def efka2022H1 : Contribution :=
   { name := "EFKA 2022 Jan-May", sched := Schedule.flat employeeRate2022H1,
     ceiling := divR .down (payments * monthlyCeilingFor 2022 * oldRateNum) oldRateDen, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem efka2022H1_valid : TaxKernel.Contribution.wf efka2022H1 = true := by decide
 def efka2022H2 : Contribution :=
   { name := "EFKA 2022 Jun-Dec", sched := Schedule.flat 1387,
     ceiling := payments * monthlyCeilingFor 2022 - divR .down (payments * monthlyCeilingFor 2022 * oldRateNum) oldRateDen,
     round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem efka2022H2_valid : TaxKernel.Contribution.wf efka2022H2 = true := by decide
 
 /-- Convention (`--oecd`, not statute): the OECD spreads the year's pay evenly over 12 months, so 5/12 of it is
 at the January-May rate (OECD Taxing Wages 2022 convention; the bonuses are not dated). -/
@@ -220,6 +254,9 @@ def efka2022Jan : Contribution :=
   { name := "EFKA 2022 (rate of 1 January)", sched := Schedule.flat employeeRate2022H1,
     ceiling := payments * monthlyCeilingFor 2022, round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem efka2022Jan_valid : TaxKernel.Contribution.wf efka2022Jan = true := by decide
+
 /-- Convention (`--euromod`, NOT statute; round 15): EUROMOD's legislative parameters are those in force on 30 June of
 the policy year ("Legislative parameters of the tax system are referred in EM to 30 June": EUROMOD "Nowcasting prices"
 note, Feb 2025, sections 1.3-1.4, software/euromod/model/Documentation, sha256 64eb954e350abd1c...;
@@ -229,6 +266,9 @@ pension share, e-ΕΦΚΑ 226245/17.05.2022) for the whole of 2022. 2023-2025 ha
 def efka2022Jun : Contribution :=
   { name := "EFKA 2022 (rate of 30 June)", sched := Schedule.flat 1387,
     ceiling := payments * monthlyCeilingFor 2022, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem efka2022Jun_valid : TaxKernel.Contribution.wf efka2022Jun = true := by decide
 
 /-- The employee contribution of the year on annual wages `w` (cents). -/
 def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Int :=
@@ -248,7 +288,7 @@ Official FEK A211/20.12.2023 pp.6520-6521: https://api.et.gr/apilaw/1/2023/5078/
 National-pension amounts: e-ΕΦΚΑ old-age amount FAQ, updated30.01.2026,
 «Από 1/1/2024 ... 426,17€», «Από 1/1/2025 έως 31/12/2025 ... 436,40€»,
 «Από 1/1/2026 ... 446,87€». Held URL, hashes and conditions:
-Amounts below are cents.
+jobs/owngr/X-e3049874_LAW.md. Amounts below are cents.
 Ordinary full-year insured wages; exceptions are supplied under art.20(5)-(6). -/
 def pensionResource (year : Nat) (w pension : Int) (exempt noSupplementary : Bool) : Int :=
   let national : Int := if year = 2024 then 42617 else if year = 2025 then 43640 else if year = 2026 then 44687 else 0
@@ -263,6 +303,9 @@ def pensionResource (year : Nat) (w pension : Int) (exempt noSupplementary : Boo
 def solidarityScale : Schedule :=
   Schedule.ofList [(0, 0), (eur 12000, 220), (eur 20000, 500), (eur 30000, 650), (eur 40000, 750),
     (eur 65000, 900), (eur 220000, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem solidarityScale_valid : TaxKernel.Schedule.wf solidarityScale = true := by decide
 
 /-- ΚΦΕ art. 72 par. 74 (codif. fn 308): "Για το φορολογικό έτος 2022 απαλλάσσονται από την ειδική εισφορά
 αλληλεγγύης του άρθρου 43Α τα εισοδήματα που προβλέπονται στο άρθρο αυτό, με εξαίρεση τα εισοδήματα από μισθωτή

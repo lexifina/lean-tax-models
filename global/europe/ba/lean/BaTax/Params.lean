@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Bosnia and Herzegovina 2025, default entity: the Federation of BiH (whole KM)
@@ -20,6 +21,9 @@ open TaxKernel
 /-- Zakon o porezu na dohodak član 9: "Porez na dohodak plaća se po stopi od 10%." -/
 def rate : Int := 1000
 def schedule : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule_valid : TaxKernel.Schedule.wf schedule = true := by decide
 
 /-- Član 24 (1): "osnovni lični odbitak u visini od 3.600,00 KM za porezni period". -/
 def basicDeduction : Int := 3600

@@ -1,11 +1,13 @@
 import MhGlobal.Pit
 import TaxKernel.Global2.Customs
 import MhGlobal.FoodEntry
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Marshall Islands 2025: import duties (5120); consumption tax and excise tax not yet applicable
 
-Sources (rmiparliament.org consolidations, archived copies):
+Sources (rmiparliament.org consolidations, Internet Archive captures; `mh/law/`):
 * **Import Duties Act 1989** (48 MIRC Ch. 2), consolidation `1989-0049_9` (captured 2024-11-26) and `1989-0049_10`
   (captured 2026-02-27, adds P.L. 2025-31, which amends § 227 only): Schedule 1 is the same in both, so it is the 2025 text.
   **§ 204**: import duty at the rates of Schedule 1. **Schedule 1 (5)**: a uniform tax on all imports at 8 % of the
@@ -45,7 +47,7 @@ def dutyIn (s : Spend) : Int :=
   divR .down (s.quantity * n) (d * 1000)
 
 def importStatus (line : Lean.Json) (declaredGoods : List String) (good : Good) : Option Bool :=
-  match line.getObjVal? "imported" with
+  match line.getObjVal? TaxKernel.K.«imported».name with
   | .ok (.bool imported) => some imported
   | .ok _ => none
   | .error _ =>
@@ -56,7 +58,7 @@ def importStatus (line : Lean.Json) (declaredGoods : List String) (good : Good) 
     else none
 
 def specificLines (g : CanonGlobal) : List (Spend × Option Bool) :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   let declared := strList g.raw "importedGoods"
   (g.consumption.zip raw).filterMap fun (spend, line) =>
     if (dutySpecific spend.good).1 > 0 then some (spend, importStatus line declared spend.good) else none
@@ -83,13 +85,14 @@ def importNotes (g : CanonGlobal) : List String :=
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   importNotes g ++ (if !g.consumption.isEmpty then
-    (if !(FoodEntry.entryList g).isEmpty || (arrField g.raw "consumption").any (fun line => (line.getObjVal? "customsValue").isOk) then
+    (if !(FoodEntry.entryList g).isEmpty || (TaxKernel.K.«consumption».arr g.raw).any (fun line => (line.getObjVal? TaxKernel.K.«customsValue».name).isOk) then
       ["Import duty: a retail price is not the declared CIF value (air: FOB). Ordinary sugar consignments are assessed separately; the general duty and remaining food classifications are not computed from retail purchases."]
     else ["import duty: the uniform 8 % and the 5 % on foodstuffs are levied on the C.I.F. value (Schedule 1 (4)-(5)): not in the basket, not modelled"]) else [])
   ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .tobaccoOther) then ["carbonated soft drinks 0.01666 per oz and other tobacco $2.75 per 34.2 g (Schedule 1 items 10, 15): the basket's classes mix taxed and other goods: not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["fuel duties read as printed (gasoline 0.25 and diesel 0.08 cents per gallon)"] else [])
 
 -- 20 sticks: $1.00
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyIn { good := .cigarettes, amount := 10, quantity := 20000 } == 1
 -- 10 US gallons of spirits: $150
 #guard dutyIn { good := .spirits, amount := 400, quantity := 37854 } == 149

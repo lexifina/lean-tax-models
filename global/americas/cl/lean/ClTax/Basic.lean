@@ -1,4 +1,6 @@
 import ClTax.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Chile 2025: impuesto único de segunda categoría (monthly) with the global complementario overlay (annual)
@@ -45,11 +47,11 @@ is declared (`clDl3500OldAgePension = false` for partial invalidity or voluntary
 `clAfcEmploymentKind = "domestic"` for domestic service, or `clAfcExempt = false`).
 `clPensionPaidFirstOfMonth` declares that the twelve pension instalments are paid on day one. -/
 def pensionPayroll (raw : Lean.Json) (index : Nat) (pension : Int) : PensionPayroll :=
-  let record := (arrField raw "adults").getD index .null
+  let record := (TaxKernel.K.«adults».arr raw).getD index .null
   -- DL 3.500 art. 69 inc. 1 (LeyChile 1 Jul 2025 and 1 Jan 2026): «El afiliado mayor de sesenta y cinco años de edad si es hombre o mayor de sesenta, si es mujer, o aquél que estuviere acogido en este Sistema a pensión de vejez o invalidez total, y continuare trabajando como trabajador dependiente, deberá efectuar la cotización para salud que establece el artículo 84 y estará exento de la obligación de cotizar establecida en el artículo 17. Asimismo, el empleador estará exento de pagar la cotización destinada al financiamiento del seguro a que se refiere el artículo 59.»
   -- No sex input: age >= 66 covers both age limbs; a woman aged 61 to 65 without pension is not modelled.
-  let overAge := natField record "age" 40 ≥ 66
-  let pensioner := pension > 0 && boolField record "clDl3500OldAgePension" true
+  let overAge := TaxKernel.K.«age».nat record 40 ≥ 66
+  let pensioner := pension > 0 && TaxKernel.K.«clDl3500OldAgePension».bool record true
   let oldAge := pensioner || overAge
   let empKind := (record.getObjValAs? String "clAfcEmploymentKind").toOption.getD
     ((raw.getObjValAs? String "clAfcEmploymentKind").toOption.getD "")
@@ -57,9 +59,9 @@ def pensionPayroll (raw : Lean.Json) (index : Nat) (pension : Int) : PensionPayr
     -- Ley 19.728 art. 2 inc. 2: «Lo dispuesto en esta ley no regirá respecto de ... los pensionados, salvo que, en el caso de estos últimos, la pensión se hubiere otorgado por invalidez parcial o se trate de trabajadores de casa particular.»
     -- A pensioner (`pensioner`) is exempt unless domestic service or an explicit `clAfcExempt = false`. Age alone does not exempt.
     afcExempt := (pensioner && empKind != "domestic" &&
-         boolField record "clAfcExempt" (boolField raw "clAfcExempt" true)) ||
-      (oldAge && boolField record "clAfcExempt" (boolField raw "clAfcExempt")),
-    firstOfMonth := boolField record "clPensionPaidFirstOfMonth" }
+         TaxKernel.K.«clAfcExempt».bool record (TaxKernel.K.«clAfcExempt».bool raw true)) ||
+      (oldAge && TaxKernel.K.«clAfcExempt».bool record (TaxKernel.K.«clAfcExempt».bool raw)),
+    firstOfMonth := TaxKernel.K.«clPensionPaidFirstOfMonth».bool record }
 
 /-- Employee contributions on a monthly wage in month `i`: (AFP incl. the AFP's commission `cm` in basis points of the
 capped wage, health, cesantía), half-up to the peso. The commission (DL 3.500 art. 17 inc. 2: "cotización adicional",
@@ -198,7 +200,7 @@ def out (args : List String) (c : Canon) : Out :=
   let unsup :=
     (if c.dividends != 0 then ["dividends: global complementario with the art. 56 N° 3 first-category credit depends on the company's regime and registers (LIR art. 14); not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: listed shares (LIR art. 107 / art. 17 N° 8) not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: honorarios under LIR art. 42 N° 2 with art. 50 presumed expenses; the independent contributions (DL 3.500 art. 89-92) are not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: honorarios under LIR art. 42 N° 2 with art. 50 presumed expenses; the independent worker's contributions (DL 3.500 art. 89-92) are not modelled"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: taken as net renta efectiva in global complementario; DFL 2 exemptions and expenses not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: LIR art. 42 bis (APV) and donation credits not modelled"] else []) ++
     (if (c.int? "clAfpCommission").isNone && !oecd then ["AFP commission (DL 3.500 art. 17 inc. 2, fixed by each AFP, not by statute): pass clAfpCommission (basis points) to deduct it"] else []) ++

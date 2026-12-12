@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Thailand: personal income tax, tax year 2025 (B.E. 2568)
 
 Access tier A for the income tax (Revenue Code as published by the Revenue Department, rd.go.th, pages saved in
-fetched 2026-11-20). Provisions used (Thai text quoted):
+`th/law/`, fetched 2026-11-20; sha256 in `SHA256SUMS`). Provisions used (Thai text quoted):
 * s. 42 bis (rd_5937): income under s. 40 (1) and (2) "ยอมให้หักค่าใช้จ่ายเป็นการเหมาได้ร้อยละ 50 แต่รวมกันต้องไม่เกิน
   100,000 บาท" (Revenue Code Amendment Act No. 44, B.E. 2560); each spouse deducts separately.
 * s. 47 (1): (ก) taxpayer 60,000; (ข) spouse 60,000; (ค) (1) legitimate child "คนละ 30,000 บาท" and for the second and
@@ -16,15 +19,16 @@ fetched 2026-11-20). Provisions used (Thai text quoted):
   500,000-750,000 15 %; 750,000-1,000,000 20 %; 1,000,000-2,000,000 25 %; 2,000,000-5,000,000 30 %; above 35 %.
 * Royal Decree No. 470 (B.E. 2551) s. 4 (rd_37669): net income "เฉพาะส่วนที่ไม่เกินหนึ่งแสนห้าหมื่นบาทแรก" is exempt.
 * s. 48 (2): with assessable income of 120,000 or more (not counting s. 40 (1) income) tax is not less than 0.5 % of that
-  income. Royal Decree No. 480 (B.E. 2552) s. 3 (read 2026-11-20 by L1-S):
+  income. Royal Decree No. 480 (B.E. 2552) s. 3 (law/rd_40923_rd480.html, law/dc480.pdf; read 2026-11-20 by L1-S):
   "ให้ยกเว้นภาษีเงินได้ ... สำหรับภาษีที่ต้องเสียตามมาตรา 48(2) เฉพาะกรณีผู้มีเงินได้มีภาษีที่ต้องเสียทั้งสิ้นจำนวนไม่เกินห้าพันบาท
   ในปีภาษีนั้น" (the s. 48 (2) tax is exempt when it is 5,000 baht or less; the s. 48 (1) tax stays due). So the 0.5 % floor
   applies only when it exceeds 5,000, i.e. above 1,000,000 of such income. s. 48 (3) (ก): bank and bond interest may be taxed separately at 15 % (the taxpayer's election; the cheaper of
   inclusion and 15 % is taken).
-Not reached: the ministerial regulations fixing the social security rate and wage base, so employee social security and its s. 47 (1) (ฌ) deduction are `unsupported`.
+Not reached: the ministerial regulations fixing the social security rate and wage base (sso.go.th lists them but its
+download links answer 404 to scripts), so employee social security and its s. 47 (1) (ฌ) deduction are `unsupported`.
 W5 pattern A (2026-11-20): employee social security (s. 33 insured) added, input `"w5Contrib": false` drops it and
-restores the earlier outputs. Ministerial regulations from the SSO's own copies (copy of 2021-06-21 of
-sso.go.th files_storage PDFs), read from the page images; 
+restores the earlier outputs. Ministerial regulations from the SSO's own copies (an archived copy captures of 2021-06-21 of
+sso.go.th files_storage PDFs; the live download links answer 404), read from the page images; files in `th/law/w5/`:
 * กฎกระทรวงกำหนดอัตราเงินสมทบกองทุนประกันสังคม พ.ศ. 2545 (R.G. 119/125 ก, 27 Dec 2002) ข้อ 2 (2), บัญชี ข: insured
   1.5 % (injury, sickness, invalidity, death, maternity) from 1 Jan 2004; ข้อ 3, บัญชี ค: insured 3 % (child allowance,
   old age).
@@ -49,6 +53,9 @@ open TaxKernel
 /-- s. 48 (1) schedule with the first 150,000 exempt (Royal Decree 470). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (150000, 500), (300000, 1000), (500000, 1500), (750000, 2000),
   (1000000, 2500), (2000000, 3000), (5000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- s. 48 (2) minimum tax on assessable income other than s. 40 (1) salary (0.5 % from 120,000), exempt by Royal Decree
 No. 480 s. 3 when it is not more than 5,000 baht: due only when 0.5 % of that income exceeds 5,000 (income above 1,000,000). -/
@@ -88,7 +95,7 @@ decimal exactly so an amount below30000 is not rounded across the eligibility li
 Source/hash and remaining conditions: owners/TH/FIXES.md TH08. -/
 def childIncomeExclusions (c : Canon) : List Bool :=
   -- OWN4 2026-11-29 (inbox ad989fad_TH_20261129T0429Z_lh24_0). Revenue Code s. 47 (1) (ค), last paragraph, as amended
-  -- by Act No. 44 B.E. 2560 (rd.go.th/5937.html, updated 17-11-2026
+  -- by Act No. 44 B.E. 2560 (rd.go.th/5937.html, updated 17-11-2026; held exchange/law/TH/
   -- adj39_th_revenue_code_5937.html, sha256 36ca86ae05fded89...): «แต่มิให้หักลดหย่อนสำหรับบุตรดังกล่าวที่มีเงินได้พึงประเมินใน
   -- ปีภาษีที่ล่วงมาแล้วตั้งแต่ 30,000 บาทขึ้นไป โดยเงินได้พึงประเมินนั้นไม่เข้าลักษณะตามมาตรา 42». In force for 2025 and 2026
   -- (both keys call this: ThTax/Basic.lean 2025, ThGlobal/Y2026/Pit.lean 2026). Without the TH figure
@@ -100,8 +107,8 @@ def childIncomeExclusions (c : Canon) : List Bool :=
     match j.getObjVal? k with
     | .ok (.num n) => n.mantissa * (10 : Int) ^ 6 / (10 : Int) ^ n.exponent
     | _ => 0
-  (arrField c.raw "children").toList.map fun j =>
-    match j.getObjVal? "thChildNonExemptAssessableIncome" with
+  (TaxKernel.K.«children».arr c.raw).toList.map fun j =>
+    match j.getObjVal? TaxKernel.K.«thChildNonExemptAssessableIncome».name with
     | .ok (.num n) => decide (n.mantissa ≥ 30000 * (10 : Int) ^ n.exponent)
     | _ => decide (micro j "childInvestmentIncome" + micro j "childEarnings" ≥ 30000 * (10 : Int) ^ 6)
 
@@ -109,23 +116,23 @@ def childIncomeExclusions (c : Canon) : List Bool :=
 Qualifying supported legitimate child still in university/higher education this year;
 exception input contract: owners/TH/TH12_SOURCE_REVIEW.md. Age/income checked separately. -/
 def childHigherEducation (c : Canon) : List Bool :=
-  (arrField c.raw "children").toList.map (fun j => boolField j "thChildHigherEducation")
+  (TaxKernel.K.«children».arr c.raw).toList.map (fun j => TaxKernel.K.«thChildHigherEducation».bool j)
 
 /- Section47(1)(ค): "ศาลสั่งให้เป็นคนไร้ความสามารถหรือเสมือนไร้ความสามารถอันอยู่ในความอุปการะเลี้ยงดู".
 Both2025/2026, RD5937 updated17November2026; no age ceiling in this alternative.
 Qualifying child/order/maintenance facts: owners/TH/TH13_SOURCE_REVIEW.md. -/
 def childCourtCapacity (c : Canon) : List Bool :=
-  (arrField c.raw "children").toList.map fun j =>
+  (TaxKernel.K.«children».arr c.raw).toList.map fun j =>
     ["incapable", "quasiIncapable"].contains
-      ((j.getObjVal? "thChildCourtCapacityStatus").toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
+      ((j.getObjVal? TaxKernel.K.«thChildCourtCapacityStatus».name).toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
 
 /- RevenueCode47(1)(ค): "ให้นับเฉพาะบุตรที่มีชีวิตอยู่"; the allowance is full-year
 when eligibility existed during the year. Birth order separately includes deceased children.
 Both2025/2026, official RD5937 updated17November2026. Exact positive Gregorian death year;
 child age remains age in the selected year, not age at death. owners/TH/TH18_SOURCE_REVIEW.md. -/
 def childDeductionExclusions (c : Canon) (year : Nat) : List Bool :=
-  let priorDeath := (arrField c.raw "children").toList.map fun j =>
-    match j.getObjVal? "thChildDeathYear" with
+  let priorDeath := (TaxKernel.K.«children».arr c.raw).toList.map fun j =>
+    match j.getObjVal? TaxKernel.K.«thChildDeathYear».name with
     | .ok (.num n) =>
         let scale : Int := (10 : Int) ^ n.exponent
         decide (n.mantissa > 0 ∧ n.mantissa % scale = 0 ∧ n.mantissa < Int.ofNat year * scale)
@@ -139,7 +146,7 @@ The separate-interest alternative excludes that interest from both calculations,
 while the remaining income still bears its own48(2) minimum. Compute complete
 alternatives; Code48(3)(a) requires an election for the separate treatment.
 Both2025/2026; official https://www.rd.go.th/5937.html updated17November2026;
-Decree480s3 leaves48(1) tax due. Sources/conditions-/
+Decree480s3 leaves48(1) tax due. Sources/conditions: owners/TH/TH24_SOURCE_REVIEW.md. -/
 def incomeTaxWithInterest (net otherNonEmployment intr : Int) (election : Option Bool := none) : Int :=
   let incl := max (progressive (net + intr)) (minTax (pos otherNonEmployment + pos intr))
   let sep := max (progressive net) (minTax (pos otherNonEmployment))
@@ -150,6 +157,7 @@ def incomeTaxWithInterest (net otherNonEmployment intr : Int) (election : Option
   | some true => sep
   | none => incl
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard incomeTaxWithInterest 0 999999 1000 (some true) = 150
 #guard incomeTaxWithInterest 0 1000000 100 (some true) = 15
 #guard incomeTaxWithInterest 0 1000001 1000 = 5005
@@ -162,11 +170,12 @@ def ssMonthly (m : Int) : Int := divR .halfUp (500 * max 1650 (min m 15000)) BP
 def socialSecurity (a : Adult) : Int :=
   if a.wages ≤ 0 ∨ a.age < 15 then 0 else 12 * ssMonthly (a.wages / 12)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssMonthly 15000 = 750 ∧ ssMonthly 100000 = 750 ∧ ssMonthly 1000 = 83 ∧ ssMonthly 10010 = 501
 
 /-- Social Security Act s.4(1)-(3), Act4 B.E.2558: "พระราชบัญญัตินี้ไม่ใช้บังคับแก่".
 Final status of every represented employee, not inferred from employer sector.
-Held OCS text/current SSO index: TH05; both2025/2026. -/
+Held OCS text/current SSO index: owners/TH/FIXES.md TH05; both2025/2026. -/
 def section4CategoryExcluded (category : String) : Bool :=
   ["publicPermanent", "studentOwnInstitution", "foreignGovernmentOrInternationalOrganisation"].contains category
 
@@ -180,14 +189,14 @@ Optional confirmation: pension is the final non-exempt Thai-assessable40(1) amou
 before expenses/personal deductions; not current-work pay. Ordinary tax does not depend on it.
 No exemption, source/treaty or gross-to-assessable calculation is inferred here. -/
 def pensionClassified (c : Canon) (i : Nat) : Bool :=
-  boolField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thPensionTaxable40_1"
+  boolField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thPensionTaxable40_1"
 
 /- Revenue Code42(12),(13),(25), unchanged2025/2026; RD5937 official source.
 Final exception category of the whole pension receipt; unknown classes do not exempt.
 Source/conditions: owners/TH/TH11_SOURCE_REVIEW.md. -/
 def pensionExempt (c : Canon) (i : Nat) : Bool :=
   ["section42_12", "section42_13", "section42_25"].contains
-    (((((arrField c.raw "adults")[i]?).getD Lean.Json.null).getObjVal? "thPensionExemption").toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
+    (((((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null).getObjVal? TaxKernel.K.«thPensionExemption».name).toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
 
 def pension40_1 (c : Canon) (a : Adult) (i : Nat) : Int :=
   if pensionExempt c i then 0 else pos a.pension
@@ -198,14 +207,14 @@ Internal taxable separation amount supplied by the household rule after its exem
 It shares employment expenses but does not change wages or paid contribution relief.
 Official source/hash and conditions: owners/TH/FIXES.md X-4bc4b78e. -/
 def separation40_1 (c : Canon) (i : Nat) : Int :=
-  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thTaxableSeparationPay")
+  pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thTaxableSeparationPay")
 
 /-- Code47(1)(ช), MR1262(35),(61), DG194 require scheme-specific personal payments.
 The existing household amount alone does not compute this relief in either year.
 Source/conditions: owners/TH/TH27_SOURCE_REVIEW.md. No monetary rule is changed. -/
 def pensionContributionReliefUnsupported (c : Canon) : List String :=
-  if (c.year == 2025 || c.year == 2026) && intField c.raw "pensionContributions" != 0 then
-    ["1100 incomplete: personal pension/provident contribution relief is not computed from pensionContributions; scheme qualification, paying taxpayer and shared retirement limits are required (Revenue Code47(1)(ช); MR1262(35),(61); DG194)."]
+  if (c.year == 2025 || c.year == 2026) && TaxKernel.K.«pensionContributions».int c.raw != 0 then
+    ["1100 grade C: personal pension/provident contribution relief is not computed from pensionContributions; scheme qualification, paying taxpayer and shared retirement limits are required (Revenue Code47(1)(ช); MR1262(35),(61); DG194)."]
   else []
 
 /- Decree11s5(1)(ก): "ในกรณีเจ้าของเป็นผู้ให้เช่าให้หักค่าใช้จ่ายเป็นการเหมาร้อยละ 30".
@@ -310,20 +319,20 @@ def dividendAssessmentCreditFor (c : Canon) (i : Nat) : Int :=
 original wages and paid contributions are preserved. Both2025/2026;
 RD5937 version17-11-2026, source/hash/operative words in owners/TH/FIXES.md. -/
 def assessedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
-  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thAssessedHomeLoanInterest")
+  pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thAssessedHomeLoanInterest")
 
 /-- Revenue Code s. 41 para 2, RD Orders P.161/2566 (Clause 1, 3: eff. 1 Jan 2024) and P.162/2566;
 s. 47(2), s. 48(1)-(2), s. 57 ฉ. Both 2025 and 2026 (RD 5937 updated 17-11-2026,
-dn161A.pdf, dn162A.pdf; sources/hashes/operative words X-7e6de037).
+dn161A.pdf, dn162A.pdf; sources/hashes/operative words in owners/TH/FIXES.md X-7e6de037).
 Per-adult remitted foreign assessable income populated by `ThGlobal.ForeignRemitted`:
 included in s. 48(1) progressive net income (never s. 48(3)(a) separate interest tax),
 attributed to the recipient adult under s. 57 ฉ, and non-s. 40(1) amounts join the
 s. 48(2) minimum-tax basis. -/
 def foreignRemittedFor (c : Canon) (i : Nat) : Int :=
-  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thForeignRemitted")
+  pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thForeignRemitted")
 
 def foreignRemittedNonEmpFor (c : Canon) (i : Nat) : Int :=
-  pos (intField (((arrField c.raw "adults")[i]?).getD Lean.Json.null) "thForeignRemittedNonEmp")
+  pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thForeignRemittedNonEmp")
 
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
@@ -372,14 +381,17 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.selfEmployment > 0) then ["s. 48 (2) minimum tax: assessable (gross) non-salary income is taken as the self-employment input, which the model also treats as net of expenses"] else []))
 
 def country : Country := { code := "TH", name := "Thailand", currency := "THB", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The exemption of the first 150,000: no tax at 150,000 of net income, 5 % of the excess to 300,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard progressive 150000 = 0 ∧ progressive 300000 = 7500 ∧ progressive 500000 = 27500
 /- RD 480 s. 3: no s. 48 (2) tax at 120,000 or at 1,000,000 (600 and 5,000 are "ไม่เกินห้าพันบาท"); due from 1,000,001. -/
 #guard minTax 119999 = 0 ∧ minTax 120000 = 0 ∧ minTax 1000000 = 0 ∧ minTax 1000001 = 5000 ∧ minTax 2000000 = 10000
 /- s. 42 bis cap reached at 200,000 of salary. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard expenseDeduction 200000 = 100000 ∧ expenseDeduction 300000 = 100000
 
 end ThTax

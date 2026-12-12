@@ -13,11 +13,11 @@ Usage and examples: cover/bin/README.md. Library use:
     outs = compose.compose_all([scenario, ...], year=2026)
 """
 import os, sys, json, subprocess, copy, argparse, re, fcntl
-import collections, threading, select, atexit      #: live executables (off unless asked for)
+import collections, threading, select, atexit      # ENG40: live executables (off unless asked for)
 import concurrent.futures as cf
 
 VERSION = "cover-compose 2.2"
-H = os.path.abspath(".")
+H = os.path.expanduser("~/cmp20")
 G = f"{H}/global"
 COVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = f"{COVER}/data"
@@ -43,10 +43,10 @@ SOURCE_SET = {"wages", "selfEmployment", "pension", "resident", "taxResident", "
 
 
 # ---------------------------------------------------------------------------------------------- input registry
-ENG44_EXTRA = {}     #: record -> {key: {"type", "readers"}} for the typed facts stated in this call
+ENG44_EXTRA = {}     # ENG44: record -> {key: {"type", "readers"}} for the typed facts stated in this call
 
 
-# ----------------------------------------------------------------------------------------------: no waste
+# ---------------------------------------------------------------------------------------------- ENG48: no waste
 import pickle as _pickle
 _ATOMS = frozenset((str, int, float, bool, type(None)))
 
@@ -78,7 +78,7 @@ def _dc_tree(v, seen):
 
 
 def _dc(v):
-    """copy.deepcopy for a tree of dicts (string keys) and lists with atomic leaves; anything else (another
+    """ENG48: copy.deepcopy for a tree of dicts (string keys) and lists with atomic leaves; anything else (another
     type, an object reached twice, a cycle) is handed to copy.deepcopy, so the result is always deepcopy's"""
     if type(v) in _ATOMS:
         return v
@@ -92,7 +92,7 @@ _REG_C = {}
 
 
 def _reg_cached(path):
-    """the registry parsed once per state of the file (path, mtime, size, inode). Reg is only read."""
+    """ENG48: the registry parsed once per state of the file (path, mtime, size, inode). Reg is only read."""
     try:
         st = os.stat(path)
         k = (path, st.st_mtime_ns, st.st_size, st.st_ino)
@@ -122,7 +122,7 @@ def _data_sig():
 
 
 def data():
-    """the tables parsed once per state of the table files and of PASS_OFF; every call still gets its own
+    """ENG48: the tables parsed once per state of the table files and of PASS_OFF; every call still gets its own
     objects (the parsed result is kept pickled and unpickled per call)"""
     try:
         k = _data_sig()
@@ -141,7 +141,7 @@ def data():
     return _pickle.loads(b)
 
 
-_MM = None      #: meta() entries of the _compose_core call in progress (None outside a call)
+_MM = None      # ENG48: meta() entries of the _compose_core call in progress (None outside a call)
 
 
 def meta(cc):
@@ -164,9 +164,9 @@ class Reg:
 
     def __init__(self, path):
         self.rec = {}            # record -> {top-level key: {"types", "read_by", "by", "subsumes"}}
-        self._subs = {}          #: record -> [(concept key, old key, value)]
+        self._subs = {}          # ENG48: record -> [(concept key, old key, value)]
         self.flow_asset = set()  # keys of a flow's `asset` read by the composer
-        self.readers = {}        #: key -> models that read it (also rows that extend a key, which name no record)
+        self.readers = {}        # ENG3: key -> models that read it (also rows that extend a key, which name no record)
         for r in _jsonl(path):
             rec, key = r.get("record"), str(r.get("key") or "")
             if key:
@@ -200,7 +200,7 @@ class Reg:
                 res.add(k)
                 res |= set(e["subsumes"])
         self.residence_keys = res
-        #: the typed facts of the scenarios being composed (empty unless a scenario states `typedFacts`)
+        # ENG44: the typed facts of the scenarios being composed (empty unless a scenario states `typedFacts`)
         for rec44, keys44 in ENG44_EXTRA.items():
             for k44, e44 in keys44.items():
                 if k44 not in self.rec.get(rec44, {}):
@@ -242,7 +242,7 @@ class Reg:
 
 REG = None          # the registry of the current compose_all call
 PASS_OFF = {x13.strip() for x13 in os.environ.get("COVER_PASS_OFF", "").split(",") if x13.strip()}
-# ^: read at import too (was set() until main ran).  COVER_PASS_OFF: pass-through groups switched off (compat checks only; "all" = composer 2.1)
+# ^ ENG13: read at import too (was set() until main ran).  COVER_PASS_OFF: pass-through groups switched off (compat checks only; "all" = composer 2.1)
 
 
 def off(group):
@@ -306,8 +306,8 @@ def _data_full():
     d = {k: _load(f"{DATA}/{f}.json", {}) for k, f in
          [("treat", "entity_treatment"), ("rules", "flow_rules"), ("wht", "wht"), ("relief", "relief"),
           ("res", "residence"), ("nocit", "no_cit"), ("vatp", "vat_place"), ("x", "xrules")]}
-    d["twht"] = _load(f"{DATA}/treaty_wht.json", {})     # patch 1: per-pair treaty caps
-    if off("eng8t") and os.path.exists(f"{DATA}/treaty_wht.preENG8.json"):      #: the table before its rebuild
+    d["twht"] = _load(f"{DATA}/treaty_wht.json", {})     # ENG2 patch 1: per-pair treaty caps
+    if off("eng8t") and os.path.exists(f"{DATA}/treaty_wht.preENG8.json"):      # ENG8: the table before its rebuild
         d["twht"] = _load(f"{DATA}/treaty_wht.preENG8.json", {})
         for v8 in d["wht"].values():
             for e8 in ((v8.get("treaties") or {}).values() if isinstance(v8, dict) else []):
@@ -319,13 +319,13 @@ def _data_full():
                             else:
                                 x8[k8] = b8
     d["epc"] = _load(f"{DATA}/employer_pension_caps.json", {})
-    d["ilr"] = _load(f"{DATA}/interest_limits.json", {})  # patch 2: interest limitation parameters
-    d["cfc2"] = _load(f"{DATA}/cfc_rules.json", {})       # patch 3: CFC parameters
-    d["cx"] = _load(f"{DATA}/company_exit.json", {})      # patch 5: company exit charge
-    d["grp"] = _load(f"{DATA}/group_relief.json", {})     # patch 6: group and consortium relief
-    d["loss"] = _load(f"{DATA}/loss_rules.json", {})      # patch 1: losses across years
-    d["imp"] = _load(f"{DATA}/imputation.json", {})       # patch 1: imputation and franking credits
-    if off("eng3v"):      #: the rows as they were before the statute verifiers' corrections
+    d["ilr"] = _load(f"{DATA}/interest_limits.json", {})  # ENG2 patch 2: interest limitation parameters
+    d["cfc2"] = _load(f"{DATA}/cfc_rules.json", {})       # ENG2 patch 3: CFC parameters
+    d["cx"] = _load(f"{DATA}/company_exit.json", {})      # ENG2 patch 5: company exit charge
+    d["grp"] = _load(f"{DATA}/group_relief.json", {})     # ENG3 patch 6: group and consortium relief
+    d["loss"] = _load(f"{DATA}/loss_rules.json", {})      # ENG4 patch 1: losses across years
+    d["imp"] = _load(f"{DATA}/imputation.json", {})       # ENG4 patch 1: imputation and franking credits
+    if off("eng3v"):      # ENG3: the rows as they were before the statute verifiers' corrections
         for tab in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["cx"].get("rules") or {},
                     d["x"].get("cfc") or {}):
             for rs in tab.values():
@@ -336,7 +336,7 @@ def _data_full():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
-    if off("eng4v"):      # patch 3: xrules.json individual sections before the verifiers' corrections
+    if off("eng4v"):      # ENG4 patch 3: xrules.json individual sections before the verifiers' corrections
         for sec in ("exitOnMove", "inheritanceNexus", "successorBasis", "donationInKind", "royaltyIndividual"):
             for rs in (d["x"].get(sec) or {}).values():
                 for r in (rs if isinstance(rs, list) else [rs]):
@@ -346,7 +346,7 @@ def _data_full():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
-    if off("eng7v"):      #: the tables as they were before applied the statute verifiers' verdicts
+    if off("eng7v"):      # ENG7: the tables as they were before ENG7 applied the statute verifiers' verdicts
         tabs7 = [d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["cx"].get("rules") or {},
                  d["x"].get("cfc") or {}]
         tabs7 += [d["x"].get(sec) or {} for sec in ("exitOnMove", "inheritanceNexus", "successorBasis",
@@ -364,7 +364,7 @@ def _data_full():
                                 r[k] = v
         for cc7 in [c7 for c7, rs in (d["ilr"].get("rules") or {}).items() if rs == []]:
             d["ilr"]["rules"].pop(cc7)
-    for sw8 in ("eng8p", "eng8v"):      #: rows added or changed (pension limits; statute verdicts)
+    for sw8 in ("eng8p", "eng8v"):      # ENG8: rows added or changed by ENG8 (pension limits; statute verdicts)
         if not off(sw8):
             continue
         if sw8 == "eng8p":
@@ -390,7 +390,7 @@ def _data_full():
                             else:
                                 r[k] = v
     for sw9, tabs9 in (("eng9p", [d["epc"].get("generalLimits") or {}]), ("eng9t", [d["twht"].get("rows") or {}]),
-                       ("eng9o", [d["ilr"].get("rules") or {}])):      #: rows added or changed
+                       ("eng9o", [d["ilr"].get("rules") or {}])):      # ENG9: rows added or changed by ENG9
         if not off(sw9):
             continue
         for tab in tabs9:
@@ -416,14 +416,14 @@ def _data_full():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
-    if off("eng14r"):      #: corrections of treaty rows of earlier builders (/treaty_corrections.jsonl)
+    if off("eng14r"):      # ENG14: corrections of treaty rows of earlier builders (ENG14/treaty_corrections.jsonl)
         for r14 in (d["twht"].get("rows") or {}).values():
             for q14, v14 in (r14.get("eng14Corrected") or {}).items():
                 if v14 is None:
                     r14.pop(q14, None)
                 else:
                     r14[q14] = v14
-    if off("eng14e") or off("eng14l"):      #: rows tabled; rows that need the ledger key exceptLocal
+    if off("eng14e") or off("eng14l"):      # ENG14: rows tabled by ENG14; rows that need the ledger key exceptLocal
         xe14 = d["x"].get("exitOnMove") or {}
         for k14 in [k for k, r in xe14.items() if isinstance(r, dict) and (
                 (off("eng14e") and r.get("addedBy") == "eng14") or
@@ -438,7 +438,7 @@ def _data_full():
         pd14 = d["x"].get("privilegedDividend") or {}
         for k14 in [k for k, r in pd14.items() if isinstance(r, dict) and r.get("addedBy") == "eng14"]:
             pd14.pop(k14)
-    if off("eng20r"):      #: rows tabled (addedBy "eng20": relief.json dividendExcludedCredit)
+    if off("eng20r"):      # ENG20: rows tabled by ENG20 (addedBy "eng20": relief.json dividendExcludedCredit)
         rl20 = d.get("relief") or {}
         for k20 in list(rl20):
             e20 = rl20[k20].get("dividendExcludedCredit") if isinstance(rl20[k20], dict) else None
@@ -446,49 +446,49 @@ def _data_full():
                 rl20[k20] = {a20: b20 for a20, b20 in rl20[k20].items() if a20 != "dividendExcludedCredit"}
                 if not rl20[k20]:
                     rl20.pop(k20)
-    if off("eng22r"):      #: rows tabled (addedBy "eng22": interest_limits, cfc_rules, group_relief)
+    if off("eng22r"):      # ENG22: rows tabled by ENG22 (addedBy "eng22": interest_limits, cfc_rules, group_relief)
         for tab22 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc22 in list(tab22):
                 if isinstance(tab22[cc22], list):
                     tab22[cc22][:] = [r for r in tab22[cc22] if not (isinstance(r, dict) and r.get("addedBy") == "eng22")]
                     if not tab22[cc22]:
                         tab22.pop(cc22)
-    if off("eng23r"):      #: rows tabled (addedBy "eng23": interest_limits, cfc_rules, group_relief)
+    if off("eng23r"):      # ENG23: rows tabled by ENG23 (addedBy "eng23": interest_limits, cfc_rules, group_relief)
         for tab23 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc23 in list(tab23):
                 if isinstance(tab23[cc23], list):
                     tab23[cc23][:] = [r for r in tab23[cc23] if not (isinstance(r, dict) and r.get("addedBy") == "eng23")]
                     if not tab23[cc23]:
                         tab23.pop(cc23)
-    if off("eng24r"):      #: rows tabled (addedBy "eng24": cfc_rules, group_relief)
+    if off("eng24r"):      # ENG24: rows tabled by ENG24 (addedBy "eng24": cfc_rules, group_relief)
         for tab24 in (d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc24 in list(tab24):
                 if isinstance(tab24[cc24], list):
                     tab24[cc24][:] = [r for r in tab24[cc24] if not (isinstance(r, dict) and r.get("addedBy") == "eng24")]
                     if not tab24[cc24]:
                         tab24.pop(cc24)
-    if off("eng44r"):      #: rows tabled (addedBy "eng44": interest_limits GT; cfc_rules AD, EC, MU)
+    if off("eng44r"):      # ENG44: rows tabled by ENG44 (addedBy "eng44": interest_limits GT; cfc_rules AD, EC, MU)
         for tab44 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc44 in list(tab44):
                 if isinstance(tab44[cc44], list):
                     tab44[cc44][:] = [r for r in tab44[cc44] if not (isinstance(r, dict) and r.get("addedBy") == "eng44")]
                     if not tab44[cc44]:
                         tab44.pop(cc44)
-    if off("eng45r"):      #: rows tabled (addedBy "eng45": loss_rules SL, ZW, GD, BN, PY, TO, MC, SM)
+    if off("eng45r"):      # ENG45: rows tabled by ENG45 (addedBy "eng45": loss_rules SL, ZW, GD, BN, PY, TO, MC, SM)
         tab45 = d["loss"].get("rules") or {}
         for cc45 in list(tab45):
             if isinstance(tab45[cc45], list):
                 tab45[cc45][:] = [r for r in tab45[cc45] if not (isinstance(r, dict) and r.get("addedBy") == "eng45")]
                 if not tab45[cc45]:
                     tab45.pop(cc45)
-    if off("eng26r"):      #: rows tabled (addedBy "eng26": interest_limits BF, cfc_rules SK)
+    if off("eng26r"):      # ENG26: rows tabled by ENG26 (addedBy "eng26": interest_limits BF, cfc_rules SK)
         for tab26 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc26 in list(tab26):
                 if isinstance(tab26[cc26], list):
                     tab26[cc26][:] = [r for r in tab26[cc26] if not (isinstance(r, dict) and r.get("addedBy") == "eng26")]
                     if not tab26[cc26]:
                         tab26.pop(cc26)
-    if off("eng33c"):      #: a row whose only sanction is the charge (deductionKept) is not read as a denial
+    if off("eng33c"):      # ENG33: a row whose only sanction is the charge (deductionKept) is not read as a denial
         tab33c = d["ilr"].get("rules") or {}
         for cc33 in list(tab33c):
             if isinstance(tab33c[cc33], list):
@@ -496,35 +496,35 @@ def _data_full():
                     r.get("chargeOnDenied"), dict) and r["chargeOnDenied"].get("deductionKept"))]
                 if not tab33c[cc33]:
                     tab33c.pop(cc33)
-    if off("eng34r"):      #: rows tabled (addedBy "eng34": company_exit SE; group_relief PT, TW)
+    if off("eng34r"):      # ENG34: rows tabled by ENG34 (addedBy "eng34": company_exit SE; group_relief PT, TW)
         for tab34 in ((d.get("cx") or {}).get("rules") or {}, d["grp"].get("rules") or {}):
             for cc34 in list(tab34):
                 if isinstance(tab34[cc34], list):
                     tab34[cc34][:] = [r for r in tab34[cc34] if not (isinstance(r, dict) and r.get("addedBy") == "eng34")]
                     if not tab34[cc34]:
                         tab34.pop(cc34)
-    if off("eng33r"):      #: rows tabled (addedBy "eng33": interest_limits, company_exit, group_relief)
+    if off("eng33r"):      # ENG33: rows tabled by ENG33 (addedBy "eng33": interest_limits, company_exit, group_relief)
         for tab33 in (d["ilr"].get("rules") or {}, (d.get("cx") or {}).get("rules") or {}, d["grp"].get("rules") or {}):
             for cc33 in list(tab33):
                 if isinstance(tab33[cc33], list):
                     tab33[cc33][:] = [r for r in tab33[cc33] if not (isinstance(r, dict) and r.get("addedBy") == "eng33")]
                     if not tab33[cc33]:
                         tab33.pop(cc33)
-    if off("eng31r"):      #: rows tabled (addedBy "eng31": group_relief IS, BB, AD, MX)
+    if off("eng31r"):      # ENG31: rows tabled by ENG31 (addedBy "eng31": group_relief IS, BB, AD, MX)
         tab31 = d["grp"].get("rules") or {}
         for cc31 in list(tab31):
             if isinstance(tab31[cc31], list):
                 tab31[cc31][:] = [r for r in tab31[cc31] if not (isinstance(r, dict) and r.get("addedBy") == "eng31")]
                 if not tab31[cc31]:
                     tab31.pop(cc31)
-    if off("eng25r"):      #: rows tabled (addedBy "eng25": interest_limits, cfc_rules, group_relief)
+    if off("eng25r"):      # ENG25: rows tabled by ENG25 (addedBy "eng25": interest_limits, cfc_rules, group_relief)
         for tab25 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc25 in list(tab25):
                 if isinstance(tab25[cc25], list):
                     tab25[cc25][:] = [r for r in tab25[cc25] if not (isinstance(r, dict) and r.get("addedBy") == "eng25")]
                     if not tab25[cc25]:
                         tab25.pop(cc25)
-    if off("eng13e"):      #: exit rows tabled (xrules exitOnMove, company_exit.json)
+    if off("eng13e"):      # ENG13: exit rows tabled by ENG13 (xrules exitOnMove, company_exit.json)
         xe13 = d["x"].get("exitOnMove") or {}
         for k13 in [k for k, r in xe13.items() if isinstance(r, dict) and r.get("addedBy") == "eng13"]:
             xe13.pop(k13)
@@ -533,7 +533,7 @@ def _data_full():
             cx13[k13] = [r for r in cx13[k13] if not (isinstance(r, dict) and r.get("addedBy") == "eng13")]
             if not cx13[k13]:
                 cx13.pop(k13)
-    if off("eng10t"):      #: treaty rows and kinds loaded from the collectors' xt6+ records (load_treaty10.py)
+    if off("eng10t"):      # ENG10: treaty rows and kinds loaded from the collectors' xt6+ records (load_treaty10.py)
         tw10 = d["twht"].get("rows") or {}
         for k10, r10 in list(tw10.items()):
             if isinstance(r10, dict):
@@ -542,7 +542,7 @@ def _data_full():
                 else:
                     for q10 in r10.get("eng10tAdded") or []:
                         r10.pop(q10, None)
-    if off("eng43t"):      #: reload 52, new pairs (eng43Added) and new kinds (eng43Kinds) from quoted records
+    if off("eng43t"):      # ENG43: reload 52, new pairs (eng43Added) and new kinds (eng43Kinds) from quoted records
         tw43 = d["twht"].get("rows") or {}
         for k43, r43 in list(tw43.items()):
             if isinstance(r43, dict):
@@ -581,7 +581,7 @@ _META = None
 META_FILE = f"{DATA}/meta.json"
 PROBE_FILE = f"{DATA}/probes.json"
 LOCK = f"{DATA}/.cache.lock"
-_CD = os.environ.get("COVER_CACHE_DIR")      # patch 4: a private cache folder for this run
+_CD = os.environ.get("COVER_CACHE_DIR")      # ENG4 patch 4: a private cache folder for this run
 if _CD:
     _CD = os.path.abspath(os.path.expanduser(_CD))
     os.makedirs(_CD, exist_ok=True)
@@ -593,8 +593,8 @@ if _CD:
 
 
 def _save_merge(path, upd):
-    """merge `upd` into a shared JSON cache under a lock (run the composer at once)"""
-    if os.environ.get("COVER_CACHE_READONLY"):      # patch 6: comparisons with scratch exes leave the caches alone
+    """merge `upd` into a shared JSON cache under a lock (several reviewers run the composer at once)"""
+    if os.environ.get("COVER_CACHE_READONLY"):      # ENG2 patch 6: comparisons with scratch exes leave the caches alone
         return
     try:
         with open(LOCK, "a") as lk:
@@ -644,7 +644,7 @@ def _meta_full(cc):
     if m and m.get("exe") == exe and m.get("mtime") == mt and m.get("currency") and \
             m.get("currency") == LINE_CURRENCY.get(cc, m.get("currency")):
         return m
-    #: the same executable under another path (a frozen tree, a bundle: same file name, same mtime) is not
+    # ENG40: the same executable under another path (a frozen tree, a bundle: same file name, same mtime) is not
     # probed again; the entry is what the probe would give: this path, the cached years and currency, and the rate
     # of the currency table now loaded. Kept in memory only (the cache file keeps its own path).
     if m and m.get("mtime") == mt and m.get("currency") and "yearsError" not in m and m.get("years") and \
@@ -822,11 +822,11 @@ def run_exe(exe, lines, timeout=1800):
     return run_exe_plain(exe, lines, timeout)
 
 
-_EXE_HANDLE = None      #: callable(exe, [line dict]) -> [output dict] in order, or None (= start the exe as before)
+_EXE_HANDLE = None      # ENG40: callable(exe, [line dict]) -> [output dict] in order, or None (= start the exe as before)
 
 
 def set_exe_handle(fn):
-    """give the composer a persistent executable handle: fn(exe, lines) -> one output dict per line, in order,
+    """ENG40: give the composer a persistent executable handle: fn(exe, lines) -> one output dict per line, in order,
     or None when it cannot answer (the composer then starts the executable as it always did). None switches it off.
     Returns the handle that was set before."""
     global _EXE_HANDLE
@@ -835,7 +835,7 @@ def set_exe_handle(fn):
 
 
 class LivePool:
-    """up to `cap` model executables kept alive (`stdbuf -oL exe --global`), fed all lines of a call in one
+    """ENG40: up to `cap` model executables kept alive (`stdbuf -oL exe --global`), fed all lines of a call in one
     write, one reply read per line. Anything unusual (a missing or split reply, an idle wait over `idle` seconds, a
     dead process) gives None, and the caller starts the executable the old way, so outputs are those of the old path."""
 
@@ -935,7 +935,7 @@ class LivePool:
 
 
 def live(cap=16, idle=30.0):
-    """keep up to `cap` executables alive in this process (also: environment COVER_LIVE=<cap>)"""
+    """ENG40: keep up to `cap` executables alive in this process (also: environment COVER_LIVE=<cap>)"""
     pool = LivePool(cap, idle)
     set_exe_handle(pool)
     return pool
@@ -973,7 +973,7 @@ def run_exe_plain(exe, lines, timeout=1800):
 
 
 def run_batches(batches, jobs=4):
-    """batches: {exe: [line]} -> {line id: output}; at most `jobs` exes at once"""
+    """batches: {exe: [line]} -> {line id: output}; at most `jobs` exes at once (the build server is shared)"""
     res = {}
 
     def one(item):
@@ -987,7 +987,7 @@ def run_batches(batches, jobs=4):
 
 
 # ---------------------------------------------------------------------------------------------- probes
-if os.environ.get("COVER_LIVE", "").isdigit() and int(os.environ["COVER_LIVE"]) > 0:      #
+if os.environ.get("COVER_LIVE", "").isdigit() and int(os.environ["COVER_LIVE"]) > 0:      # ENG40
     live(int(os.environ["COVER_LIVE"]))
 
 _PROBES = None
@@ -1099,7 +1099,7 @@ PARTNER_WORK = {"salary", "bonus", "commission", "managementFee", "services", "p
 PARTNER_ALL = {"DE": PARTNER_WORK | {"interest", "rent", "royalty"}, "AT": PARTNER_WORK | {"interest", "rent", "royalty"}}
 
 
-# ----: an instrument two states classify differently (flow field `kindIn`: {"<CC>": "interest"|"dividend"}).
+# ---- ENG41: an instrument two states classify differently (flow field `kindIn`: {"<CC>": "interest"|"dividend"}).
 # The payer's state reads its own label (deduction, withholding), the recipient's state its own (character of the
 # income). A state's label is honoured only if data/classification.json has a row for that state that allows it;
 # without the field, or with PASS_OFF "eng41", the old path runs. Anti-hybrid rules: data/xrules.json `antihybrid`
@@ -1122,12 +1122,12 @@ def _eng41_table():
 def _eng41_ah(cc, date=None):
     r = (_eng41_table().get(cc) or {}).get("antiHybrid") or {}
     if date and r.get("from") and str(date)[:10] < str(r["from"]) and not off("eng42"):
-        return None                             #: the row's rule had not commenced
+        return None                             # ENG42: the row's rule had not commenced
     return r if r.get("statute") and not r.get("notModelled") else None
 
 
 def _eng42_test_ok(row, lab, base, f):
-    """would the state give label `lab` to an instrument whose legal form is `base`? True unless the row
+    """ENG42: would the state give label `lab` to an instrument whose legal form is `base`? True unless the row
     states a test (`test.form` = "legal": the legal form only; `test.<label>If`: facts the flow must carry)"""
     t = row.get("test") or {}
     if t.get("form") == "legal":
@@ -1152,7 +1152,7 @@ def _eng41_labels(f, P, R, kind, i, notes):
         return None, None
     T, out = _eng41_table(), []
     if not off("eng42"):
-        #: the field is refused whole unless the payer's state, the recipient's state and every state it names
+        # ENG42: the field is refused whole unless the payer's state, the recipient's state and every state it names
         # have a row; and a label is refused where the state's row states a test the instrument does not meet
         base = "dividend" if kind == "distribution" else kind
         norow = sorted({c for c in [cc_norm(k) for k in kx] + [P.cc, R.cc] if not (T.get(c) or {}).get("instrument")})
@@ -1244,7 +1244,7 @@ def directive_cap(src, res, kind, to_company, stake_bp, date):
 
 
 def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, date=None):
-    """patch 1/1b: the cap of data/treaty_wht.json for the ordered pair or the reverse pair (reciprocal
+    """ENG2 patch 1/1b: the cap of data/treaty_wht.json for the ordered pair or the reverse pair (reciprocal
     reading), a row from an authority's consolidated table before one from an unconsolidated treaty text; or the
     business-profits default for services; (None, None) when the table says nothing"""
     T = D.get("twht") or {}
@@ -1255,7 +1255,7 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
         rev and (r.get("oneWay") is True or (isinstance(r.get("oneWay"), list) and k in r["oneWay"] and
                                              not off("eng3t"))))]
     if date and not off("eng15y"):
-        # (eng15y): a row with a year split (eng10YearSplit) is read with the values of the payment's year
+        # ENG15 (eng15y): a row with a year split (eng10YearSplit) is read with the values of the payment's year
         y15, c15 = str(date)[:4], []
         for r15, rev15 in cands:
             sp15 = r15.get("eng10YearSplit")
@@ -1274,14 +1274,14 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
     if (recip or {}).get("beneficialOwner") is False:
         return None, f"treaty {src}-{res} not available: recipient is not the beneficial owner"
     if not off("eng15p") and (recip or {}).get("principalPurpose"):
-        # (eng15p): a row that records the treaty's principal-purpose article denies the cap, as treaty_benefit_ok does
+        # ENG15 (eng15p): a row that records the treaty's principal-purpose article denies the cap, as treaty_benefit_ok does
         pp15 = [r.get("ppt") for r, _ in cands if r.get("ppt")]
         if pp15:
             return None, (f"treaty {src}-{res} not available: principal purpose test "
                           f"({pp15[0] if isinstance(pp15[0], str) else 'treaty'})")
     cls16 = None
     if not off("eng16c"):
-        # (eng16c): a class of payment stated by the case selects the pair's class cap (rows' key `classes`)
+        # ENG16 (eng16c): a class of payment stated by the case selects the pair's class cap (rows' key `classes`)
         tf16 = (recip or {}).get("treatyFacts")
         cls16 = tf16.get("treatyClass") if isinstance(tf16, dict) else None
         if isinstance(cls16, str) and cls16:
@@ -1298,7 +1298,7 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
     have = [(r, rev) for r, rev in cands if r.get(k) is not None]
     have.sort(key=lambda x: (bool(x[0].get("uncons")), x[1]))
     if not have and k == "services" and cls16 == "technicalServiceRoyalty" and not off("eng17t"):
-        # (eng17t): the case states that the treaty's royalty article covers the fees: the row's royalty cap
+        # ENG17 (eng17t): the case states that the treaty's royalty article covers the fees: the row's royalty cap
         hv17 = [(r, rev) for r, rev in cands if isinstance(r.get("royalty"), int)]
         hv17.sort(key=lambda x: (bool(x[0].get("uncons")), x[1]))
         if hv17:
@@ -1323,7 +1323,7 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
                 st, bp = t13[0], t13[1]
                 cd13 = t13[2] if len(t13) > 2 and isinstance(t13[2], dict) else None
                 if cd13 and not off("eng13c"):
-                    # (eng13c): a tier with a holding period or a strictly-above test; a holding period
+                    # ENG13 (eng13c): a tier with a holding period or a strictly-above test; a holding period
                     # that the payment does not state is taken as met
                     if cd13.get("strictlyAbove") and stake_bp <= int(st):
                         continue
@@ -1332,7 +1332,7 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
                 elif cd13 and cd13.get("eng13new"):
                     continue
                 if cd13 and (cd13.get("requires") or cd13.get("eng14new") or cd13.get("requiresStated")):
-                    # (eng14t): a tier with a condition that is not a holding period (subject to tax, the
+                    # ENG14 (eng14t): a tier with a condition that is not a holding period (subject to tax, the
                     # profits' own taxation, who owns the recipient ...): a fact of `treatyFacts` on the payment or
                     # the recipient; not stated = met, stated false = the tier is not granted
                     if off("eng14t"):
@@ -1348,7 +1348,7 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None, 
                 if stake_bp >= int(st) and (c is None or int(bp) < c):
                     c = int(bp)
             if (recip or {}).get("treatyConditionsMet") is True and not off("eng3t"):
-                #: tiers with a requirement beyond the holding (e.g. an amount invested), stated as met
+                # ENG3: tiers with a requirement beyond the holding (e.g. an amount invested), stated as met
                 for t_ in cap.get("conditionalTiers") or []:
                     if stake_bp >= int(t_[0]) and (c is None or int(t_[1]) < c):
                         c = int(t_[1])
@@ -1396,7 +1396,7 @@ def _eng5_fee_cap(D, src, res, kind, to_company, date, recip, facts):
 def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, directives=True, fee_facts=None,
                held=None):
     """the treaty (or EU directive) cap in bp on source tax, None when none applies
-    (patch 4: directives=False leaves the EU directives and the EU-CH agreement out)"""
+    (ENG2 patch 4: directives=False leaves the EU directives and the EU-CH agreement out)"""
     c, why = directive_cap(src, res, kind, to_company, stake_bp, date) if directives else (None, None)
     if c is not None:
         return c, why
@@ -1405,7 +1405,7 @@ def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, direct
         return scoped
     t = treaty(D, src, res, date, rate_kind=kind)
     if t is not None and not off("eng19c") and not off("eng16c") and not off("eng2t"):
-        # (eng19c): a class of payment stated by the case (treatyFacts.treatyClass) selects the pair's class cap
+        # ENG19 (eng19c): a class of payment stated by the case (treatyFacts.treatyClass) selects the pair's class cap
         # (treaty_wht.json rows' key `classes`) ALSO when the base table (wht.json) holds a general rate for the pair.
         # Before, twht_cap was asked only when the base table had no rate of the kind, so the class caps of every pair
         # of the base table (all United States pairs among them) were never read. No class stated: unchanged.
@@ -1420,7 +1420,7 @@ def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, direct
                     return None, f"treaty {src}-{res} not available: {why19}"
                 return c19, w19
     if not off("eng2t"):
-        # patch 1: a pair or a kind that wht.json does not table is read from data/treaty_wht.json
+        # ENG2 patch 1: a pair or a kind that wht.json does not table is read from data/treaty_wht.json
         tk = None if t is None else (t.get(kind) if t.get(kind) is not None else
                                      (t.get("other") if kind in ("services", "other") else None))
         if tk is None:
@@ -1506,21 +1506,21 @@ def relief_method(D, res, who, kind, fr, date):
         if not in_window(c, date):
             ok = False
         if ok and c.get("minHeldDays") is not None and not off("eng11d"):
-            hd11 = (fr.get("pf") or {}).get("days")      #: a stated holding shorter than the statute's period
+            hd11 = (fr.get("pf") or {}).get("days")      # ENG11: a stated holding shorter than the statute's period
             if hd11 is not None and int(hd11) < int(c["minHeldDays"]):
                 ok = False
         m = c.get("method", "credit") if ok else c.get("else", "credit")
         if not ok and isinstance(c.get("elseExemptRatio"), list) and not off("eng4d"):
-            fr["_partExempt"] = c["elseExemptRatio"]      # patch 6: part of the item is exempt
+            fr["_partExempt"] = c["elseExemptRatio"]      # ENG4 patch 6: part of the item is exempt
         elif ok and m == "exemption" and isinstance(c.get("exemptRatio"), list) and not off("eng11d"):
-            #: the statute exempts a share of the item only (e.g. 95 %): the item stays on the line, the rest
+            # ENG11: the statute exempts a share of the item only (e.g. 95 %): the item stays on the line, the rest
             # is taxed as income (company_line, as for elseExemptRatio)
             fr["_partExempt"] = c["exemptRatio"]
             m = c.get("taxedPartMethod", "none")
         else:
             fr.pop("_partExempt", None)
         if m == "exemption" and c.get("modelDecides") and not off("eng3m") and fr.get("_modelTrigger"):
-            #: the country model applies the statute's conditions to the item itself (holding period, tax at
+            # ENG3: the country model applies the statute's conditions to the item itself (holding period, tax at
             # source ...): the item stays on the line and the foreign tax is credited against what the model leaves
             m = "credit"
         return m, c.get("statute")
@@ -1559,7 +1559,7 @@ def tie_breaker(D, a, b, date):
 
 
 def _eng11_tie(D, a, r, date, p, notes):
-    """(eng11tb): an adult resident in two states under their own tests. Where a treaty between the two is
+    """ENG11 (eng11tb): an adult resident in two states under their own tests. Where a treaty between the two is
     tabled (wht.json treaties or a treaty_wht.json row), the order of art. 4 (2) of the OECD Model is applied with
     the facts the scenario has: permanent home (`home`), habitual abode (more `days`), nationality. The centre of
     vital interests cannot be stated in a scenario. Undecided, more than two states, or no treaty tabled: the adult
@@ -1684,7 +1684,7 @@ def pe_test(D, home, host, pres, date):
         if both("art14") and sum(months) >= lim:
             return True, f"split contracts aggregated (MLI art. 14): {sum(months)} months"
         return False, f"each site under {lim} months"
-    return False, "no fixed place and no dependent"
+    return False, "no fixed place and no dependent agent"
 
 
 def estate_tax(D, cc, value, date):
@@ -1722,7 +1722,7 @@ class Node:
         self.cattrs = {}          # company keys given on flows this entity realises (amounts summed)
         self.fattrs = {}          # person -> adult keys given on flows to that adult (amounts summed)
         self.payers = []          # (aggregate, payer, payerResident) of each amount landed on interest/dividends
-        self.pf = []              #: holding facts of inflows landed on a company (part_facts)
+        self.pf = []              # ENG3: holding facts of inflows landed on a company (part_facts)
 
     def addv(self, k, v):
         self.add[k] = self.add.get(k, 0) + v
@@ -1842,7 +1842,7 @@ def build_nodes(D, sc, Y, notes):
                     n2.twin = nid
                     nodes[nid2] = n2
         if not off("eng11fx"):
-            #: a household's stated amounts are in the currency of the scenario's country (as an entity's are
+            # ENG11: a household's stated amounts are in the currency of the scenario's country (as an entity's are
             # in its declared country's); a line in another state gets them converted, as flows already are
             home_ = cc_norm(sc.get("country"))
             a_ = cur_of(home_) if home_ else None
@@ -2045,7 +2045,7 @@ def payer_kind(P, f):
 
 
 def _eng6_se_flag(D, n, cc, Y, amount, f):
-    """(eng6n): a flow that lands on adult.selfEmployment in a country whose model was measured to leave
+    """ENG6 (eng6n): a flow that lands on adult.selfEmployment in a country whose model was measured to leave
     self-employment income wholly untaxed while it taxes wages (xrules.json householdFieldNotRead) is flagged"""
     if off("eng6n") or not f or not f.get("kind") or amount <= 0:
         return
@@ -2071,7 +2071,7 @@ def land_household(D, n, p, char, amount, f, Y, notes):
         r11 = (D["x"].get("interestFromCompany") or {}).get(cc)
         if isinstance(r11, dict) and f.get("_payer") in (r11.get("payerKinds") or ["company"]) and \
                 not f.get("listedBond") and reads(cc, r11["key"]):
-            #: the model's own rule for interest on an individual's loan to a company reads this household key
+            # ENG11: the model's own rule for interest on an individual's loan to a company reads this household key
             n.addv(r11["key"], amount)
             notes.append(f"{n.id}: interest {amount} from a company also stated as {r11['key']} "
                          f"({r11.get('statute', '')[:110]})")
@@ -2102,7 +2102,7 @@ def land_household(D, n, p, char, amount, f, Y, notes):
         if char == "royalty" and amount and not (exe_of(cc) and probe(cc, Y, "inc:royalty")):
             if off("eng11roy"):
                 raise ValueError(f"{cc}: royalty income needs supported property-rights treatment or an explicit business-income character")
-            #: no exception (it lost the whole batch): booked as the other untabled characters are, and FLAGGED
+            # ENG11: no exception (it lost the whole batch): booked as the other untabled characters are, and FLAGGED
             n.se[p] = n.se.get(p, 0) + amount
             notes.append(f"FLAG royaltyCharacterNotTabled: {n.id}: royalty {amount}: the {cc} model reads no royalty "
                          f"record and no character is tabled (xrules royaltyIndividual): taken as self-employment "
@@ -2135,7 +2135,7 @@ def land_household(D, n, p, char, amount, f, Y, notes):
 
 
 def _kind11(a):
-    """(eng11sk): the kernel's asset kind of a sold asset: the composer's share kinds are listedShares or
+    """ENG11 (eng11sk): the kernel's asset kind of a sold asset: the composer's share kinds are listedShares or
     unlistedShares by the asset's `listed` (the kernel parses no kind "shares": it fell to other)"""
     k = (a or {}).get("kind", "other")
     if k in ("shares", "share", "stock", "participation", "equity") and not off("eng11sk"):
@@ -2179,12 +2179,12 @@ SHARE_KINDS = ("shares", "share", "stock", "participation", "equity")
 
 
 def reads(cc, key):
-    """does the model of `cc` read the registered key?"""
+    """ENG3: does the model of `cc` read the registered key?"""
     return REG is not None and cc in REG.readers.get(key, ())
 
 
 def held_days(f):
-    """the holding period a flow or its asset gives, in days (heldDays, else heldMonths x 30.4); None: not given"""
+    """ENG3: the holding period a flow or its asset gives, in days (heldDays, else heldMonths x 30.4); None: not given"""
     a = f.get("asset") if isinstance(f.get("asset"), dict) else {}
     if f.get("heldDays", a.get("heldDays")) is not None:
         return int(f.get("heldDays", a.get("heldDays")))
@@ -2193,7 +2193,7 @@ def held_days(f):
 
 
 def cit_rate_bp(D, cc, Y, date):
-    """the rate of the tax on company profits in `cc`, for company.dividendSourceTaxRateBp: 1 where there is no
+    """ENG3: the rate of the tax on company profits in `cc`, for company.dividendSourceTaxRateBp: 1 where there is no
     such tax (no_cit.json, or a model that charges none), the model's marginal rate on a large profit otherwise;
     0: not known (no model). Cached per exe build with the probes."""
     global _PROBES
@@ -2225,7 +2225,7 @@ def cit_rate_bp(D, cc, Y, date):
 
 
 def part_facts(what, amount, stake, f, **kw):
-    """(switch eng3f): the facts of one inflow from a holding that a company owner's line carries
+    """ENG3 (switch eng3f): the facts of one inflow from a holding that a company owner's line carries
     (company_line): what = dividend | shareGain | liquidationGain"""
     a = f.get("asset") if isinstance(f.get("asset"), dict) else {}
     pf = {"what": what, "amount": int(amount), "stake": int(stake or 0), "days": held_days(f)}
@@ -2238,7 +2238,7 @@ def part_facts(what, amount, stake, f, **kw):
 
 
 def apply_part_facts(co, pfs):
-    """write the holding facts on the company record; a value the entity gives itself wins"""
+    """ENG3: write the holding facts on the company record; a value the entity gives itself wins"""
     sums = {}
     for pf in pfs:
         if pf["what"] in ("shareGain", "liquidationGain"):
@@ -2264,7 +2264,7 @@ def apply_part_facts(co, pfs):
 
 
 def priv14(D, n, Y, amount, facts):
-    """(eng14p): the part of a dividend from abroad that is booked as a dividend when its payer is stated to be
+    """ENG14 (eng14p): the part of a dividend from abroad that is booked as a dividend when its payer is stated to be
     resident in a privileged regime (xrules `privilegedDividend` of the recipient's country: the share the statute
     excludes over the share the model excludes on every foreign dividend); the rest stays in the profit as income"""
     if off("eng14p") or D is None or not isinstance(facts, dict) or facts.get("payerPrivilegedRegime") is not True:
@@ -2282,7 +2282,7 @@ def priv14(D, n, Y, amount, facts):
 
 
 def cw14(fr):
-    """(eng14c): the foreign tax of an inflow that counts for the credit"""
+    """ENG14 (eng14c): the foreign tax of an inflow that counts for the credit"""
     w = int(fr.get("withheld", 0))
     cs = fr.get("_credShare14")
     return w * int(cs[0]) // 10000 if cs else w
@@ -2407,7 +2407,7 @@ def supply_flow(D, sc, i, f, P, R, Y, date, notes, fcc=None):
     if P is not None and P.treat in ("opaque", "model", "pe", "nowhere"):
         P.addv("profit", -ap)
         if not cross:
-            # SHIP1 29 Nov 2026 (part 1): the purchase's use goes onto the input; a flow without a use gives the
+            # SHIP1 29 Nov 2026 (ENG56b part 1): the purchase's use goes onto the input; a flow without a use gives the
             # untagged (mixed) input of before, byte for byte
             P.inputs.append({"good": good, "net": ap, **({"use": f["use"]} if f.get("use") in ("taxable", "exempt") else {})})
         else:
@@ -2425,7 +2425,7 @@ def _eng5_pension_prepass(D, sc, nodes, alias, notes, Y, date):
         if f.get("kind") != "pensionContribution" or int(f.get("amount", 0)) <= 0:
             continue
         if f.get("_eng7p"):
-            continue          #: decided by the country's general limit
+            continue          # ENG7: decided by the country's general limit
         src, dst = alias.get(f.get("from")), alias.get(f.get("to"))
         P, R = (nodes.get(src[0]) if src else None), (nodes.get(dst[0]) if dst else None)
         if P is None or P.treat not in ("opaque", "model", "pe", "transparent"):
@@ -2510,9 +2510,9 @@ def _eng5_pension_prepass(D, sc, nodes, alias, notes, Y, date):
 
 
 def _eng7_pension_general(D, sc, nodes, alias, notes, Y, date):
-    """(eng7p; data/employer_pension_caps.json `generalLimits`): the country's general statutory limit on an
+    """ENG7 (eng7p; data/employer_pension_caps.json `generalLimits`): the country's general statutory limit on an
     employer's pension contributions, applied to a `pensionContribution` flow that names no `pensionPlan` (a flow
-    with a plan stays's plan rules). The limit is a share of pay (`payBp` of the pay the payer pays the
+    with a plan stays with ENG5's plan rules). The limit is a share of pay (`payBp` of the pay the payer pays the
     person, or of the payer's whole payroll when `payBase` is "employer"; `payCap`, `payFloor`, a `supplement`
     band), an amount (`capAmount`, `floorAmount` when there is pay) or a fraction of the contribution
     (`deductibleBp`). The part above it follows `excessTreatment`: notDeductible (the payer gets no deduction),
@@ -2688,7 +2688,7 @@ def _eng6_pension_rule_read(D, P, f, d):
 
 
 def _eng7_household_interest(D, sc, nodes, alias, notes, Y, date):
-    """(eng7h; xrules.json `householdLoanInterest`), before the flows are booked.
+    """ENG7 (eng7h; xrules.json `householdLoanInterest`), before the flows are booked.
     * an `interest` flow paid BY a household with `purpose` "home" or "investment" is added to the household's
       line under the registry key of that purpose (homeLoanInterest, investmentLoanInterest) when the model of the
       household's country reads the key (registry read_by): the model applies its own statute. Where it does not,
@@ -2733,7 +2733,7 @@ def _eng7_household_interest(D, sc, nodes, alias, notes, Y, date):
 
 
 def _eng7_capital_portion(D, sc, nodes, alias, notes, Y, date):
-    """(eng7c; xrules.json `capitalPortion`): a distribution, buy-back or liquidation payment of a company of
+    """ENG7 (eng7c; xrules.json `capitalPortion`): a distribution, buy-back or liquidation payment of a company of
     which the flow states the part taken from contributed capital (`capitalPortion`): that part is a return of
     capital (untaxed up to the holder's `basis`, a gain above it), the rest a dividend. With the company's
     `contributedCapital` account given, the part cannot exceed what is left of the account nor, for an ordinary
@@ -2823,7 +2823,7 @@ def _eng8_personal_tax(items, tt):
 
 
 def _eng9_rec(n, alias, d, mode, inc, credit, st, char=None, name=None):
-    """what a part of `detail` hands to the engine's own routes (Plan._eng9_join)"""
+    """ENG9: what a part of `detail` hands to the engine's own routes (Plan._eng9_join)"""
     if off("eng9j") or d.get("memoOnly"):
         return
     a = alias.get(d.get("holder") or d.get("person") or "adult1")
@@ -2835,7 +2835,7 @@ def _eng9_rec(n, alias, d, mode, inc, credit, st, char=None, name=None):
 
 
 def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
-    """the scenario section `detail` (workings an official example states item by item). Each part is computed
+    """ENG8: the scenario section `detail` (workings an official example states item by item). Each part is computed
     by the tabled rule of the holder's country and written as memo lines on the holder's entity; the amounts do NOT
     enter the model's line (FLAG detailMemoOnly).
     * `cfc` (eng8c; xrules.json cfcDetail): a controlled foreign company's net income by item (exempt ratio, excluded
@@ -2932,7 +2932,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 put(n, "foreignTaxCreditLimit", cap, st, ev)
                 put(n, "foreignTaxCreditAllowed", min(tot, cap), st, ev)
         elif r.get("mode") == "testedIncome":
-            ig = r.get("incomeGroups") if not off("eng9k") else None      #: s. 960 (a), 26 CFR 1.960-2 (b)
+            ig = r.get("incomeGroups") if not off("eng9k") else None      # ENG9: s. 960 (a), 26 CFR 1.960-2 (b)
             if isinstance(ig, dict) and d.get("incomeGroups"):
                 tot_dp = 0.0
                 for g_ in d["incomeGroups"]:
@@ -3094,7 +3094,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 put(n, f"postponedGainAccruing {i_ + 1}", part, st, ev)
             put(n, "postponedGainRemaining", left_, st, ev)
         elif what == "participationExclusion" and not off("eng9k"):
-            #: the interest held directly by the person and its group companies immediately before the disposal,
+            # ENG9: the interest held directly by the person and its group companies immediately before the disposal,
             # the part of it held for the minimum period, the buyer (not a resident, not a CFC, not connected) and
             # the consideration against market value; a company ceasing to be a CFC through such a disposal
             hs = d.get("holdings") if isinstance(d.get("holdings"), list) else \
@@ -3181,7 +3181,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
 
 
 def _eng6_prepass(D, sc, nodes, alias, notes, Y, date):
-    """(2026-11-26), before the flows are booked.
+    """ENG6 (2026-11-26), before the flows are booked.
     * eng6p (data/employer_pension_caps.json `default.aboveOrdinaryPay: "flag"`): employer pension contributions
       to one person from one payer in the year, for which no read statutory rule was applied (no row of the
       pension table, no cap of xrules employerPensionCap), that exceed the person's ordinary pay (salary and bonus
@@ -3265,7 +3265,7 @@ def _eng6_prepass(D, sc, nodes, alias, notes, Y, date):
 
 
 def _eng6_nowhere_wages(D, sc, n, one, Y, notes):
-    """(eng6w; xrules.json `wagesWhereWorked`): the wages on the line of a person resident nowhere are taxed
+    """ENG6 (eng6w; xrules.json `wagesWhereWorked`): the wages on the line of a person resident nowhere are taxed
     where the work is done, on a non-resident's return (the rule the flow loop already applies to salary flows):
     the adult's `workCountry`, else the scenario's country when the adult has days of presence there. With no
     place of work the wages stay untaxed and the result is FLAGGED."""
@@ -3305,8 +3305,8 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         dst = alias.get(f.get("to"))
         P = nodes.get(src[0]) if src else None
         R = nodes.get(dst[0]) if dst else None
-        ded_src = bool(f.get("deductible"))     #: the payer deducted the payment (dividendsDeductibleAtSource)
-        kx_p = kx_r = None                      #: the instrument's label in each state (flow field kindIn)
+        ded_src = bool(f.get("deductible"))     # ENG3: the payer deducted the payment (dividendsDeductibleAtSource)
+        kx_p = kx_r = None                      # ENG41: the instrument's label in each state (flow field kindIn)
         if f.get("kindIn") is not None:
             kx_p, kx_r = _eng41_labels(f, P, R, kind, i, notes)
         if src is None and f.get("from") not in (None, "outside", "third"):
@@ -3341,7 +3341,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         amt_p = cv(amt, fcc, pay_cc)
         basis_p = cv(basis, fcc, pay_cc)
         if kx_r:
-            kind = kx_r                         #: the recipient's state reads its own label
+            kind = kx_r                         # ENG41: the recipient's state reads its own label
         char = (f.get("character") or char_of(D, R.cc, kind, P.treat if P else None)) if R is not None else None
         if P is not None and P.cc == "AU" and P.kind == "trust" and kind in ("dividend", "distribution"):
             if not P.owners:
@@ -3359,7 +3359,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                             {"oecd": "4300", "tax": "estate tax on a non-resident's local assets", "event": f"flow {i}",
                              "bearer": "estate", "due": due, "statute": st, "by": "composer"})
         if kx_p:
-            kind = kx_p                         #: the payer's state reads its own label (also withholding)
+            kind = kx_p                         # ENG41: the payer's state reads its own label (also withholding)
         # ---- payer side
         if P is not None:
             pc = P.cc
@@ -3451,7 +3451,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         pcc = P.cc if P is not None else cc_norm(f.get("fromCountry") or (R.cc if R else sc.get("country")))
         if f.get("sourceCountry"):
             pcc = cc_norm(f["sourceCountry"])
-        # (eng3c): the scenario states the foreign tax on an inflow from outside (flow `foreignTax`, an amount,
+        # ENG3 (eng3c): the scenario states the foreign tax on an inflow from outside (flow `foreignTax`, an amount,
         # or `foreignTaxRateBp`); a source state that is not named is "XX" (no treaty, no model, no withholding run)
         stated = not off("eng3c") and P is None and R is not None and \
             (f.get("foreignTax") is not None or f.get("foreignTaxRateBp") is not None)
@@ -3479,7 +3479,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         pk = PAYKIND.get(kind)
         recip = R.spec if R is not None and R.kind != "household" else (f.get("recipient") or {})
         if isinstance(f.get("treatyFacts"), dict) and not off("eng14t"):
-            # (eng14t): facts a treaty tier asks for, stated on the payment (they win over the recipient's)
+            # ENG14 (eng14t): facts a treaty tier asks for, stated on the payment (they win over the recipient's)
             recip = dict(recip or {}, treatyFacts={**(((recip or {}).get("treatyFacts")) or {}), **f["treatyFacts"]})
             if f["treatyFacts"].get("beneficialOwner") is False:
                 recip["beneficialOwner"] = False
@@ -3559,9 +3559,9 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         amt, basis = amt_r, basis_r
         g_amt = amt - basis if char == "gain" else amt
         if kx_r:
-            kind = kx_r                         #: recipient side again
+            kind = kx_r                         # ENG41: recipient side again
         if char == "dividend" and kind in ("liquidation", "buyback") and not off("eng6l"):
-            #: a liquidation or buy-back booked as a dividend is a dividend only above the capital repaid
+            # ENG6: a liquidation or buy-back booked as a dividend is a dividend only above the capital repaid
             # (flow_rules.json countries.<CC>.<kind>.capitalKeys: the first of these flow keys that is given)
             capk = next((k_ for k_ in (rule(D, R.cc, kind, "capitalKeys") or []) if f.get(k_) is not None), None)
             if capk:
@@ -3589,7 +3589,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         parts = [(char, g_amt)]
         if kind == "liquidation" and R.treat in ("opaque", "model", "pe") and not off("eng3l") and \
                 (rule(D, R.cc, kind, "companySplit") or None):
-            #: a liquidation distribution at a company owner is a dividend up to the owner's part of the
+            # ENG3: a liquidation distribution at a company owner is a dividend up to the owner's part of the
             # liquidated company's accumulated undistributed profits and reserves, and a disposal for the rest
             # (flow_rules.json countries.<CC>.liquidation.companySplit; CN: CIT Implementation Regulations art. 11).
             # The fact: flow `retainedProfits` (the owner's part), else the liquidated company's own
@@ -3607,7 +3607,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                 R.notes.append(f"flow {i}: liquidation: retainedProfits not given, no part booked as a dividend")
         if share_ev and R.treat == "household" and not cross and not off("eng3f") and issuer and \
                 stake_of(nodes, alias, f.get("to"), issuer) > 0:
-            #: the individual sells, or is bought out or paid out on the liquidation of, a company the person
+            # ENG3: the individual sells, or is bought out or paid out on the liquidation of, a company the person
             # holds: the gain (amount less basis) and the stake reach the adult's line beside the booking above
             t = R.fattrs.setdefault(dst[1], {})
             k_ = "ownCompanyLiquidationGain" if kind == "liquidation" else "ownCompanyShareGain"
@@ -3683,7 +3683,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                 land_company(R, c_, a_, stake)
                 if c_ == "dividend" and P is not None and P.cc == R.cc and P.treat in ("opaque", "model") \
                         and not off("eng6c"):
-                    #: the class of the paying company, where the recipient's statute asks for it
+                    # ENG6: the class of the paying company, where the recipient's statute asks for it
                     pc_ = xrule(D, "dividendPayerClass", R.cc, date)
                     if pc_:
                         if not hasattr(R, "strs"):
@@ -3703,7 +3703,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
 
 
 def group_relief(D, sc, nodes, alias, notes, Y):
-    """patch 6 (switch eng3g): a loss of the year surrendered by one company to another of the same group or
+    """ENG3 patch 6 (switch eng3g): a loss of the year surrendered by one company to another of the same group or
     consortium, as the scenario claims it: `groupRelief: [{"from": id, "to": id, "amount": n, "consortium": bool}]`
     (amount absent: as much as the rule allows). Rules per country in data/group_relief.json: minStakeBp (one
     company holds the other, or a third holds both, directly), maxShareOfLossBp, consortium. The relief is the
@@ -3744,7 +3744,7 @@ def group_relief(D, sc, nodes, alias, notes, Y):
         loss0, via = loss, ""
         if c.get("consortium") and r.get("consortium") and not grouped and r.get("consortiumVia90Bp") and \
                 not off("eng7g"):
-            #: the ownership proportion is taken of the whole surrenderable loss (what is left after earlier
+            # ENG7: the ownership proportion is taken of the whole surrenderable loss (what is left after earlier
             # claims is a separate limit), and a company that is a 90 % subsidiary of a holding company owned by
             # the consortium is owned by the consortium too: the member's share in the holding company counts
             loss0 = sc.setdefault("_eng7_loss0", {}).setdefault(f"{Y}|{S.id}", loss)
@@ -3770,7 +3770,7 @@ def group_relief(D, sc, nodes, alias, notes, Y):
         if r.get("maxShareOfLossBp"):
             x = min(x, loss * int(r["maxShareOfLossBp"]) // 10000)
         if r.get("holdingShareOfLossCap") and not off("eng24g"):
-            #: the relief is the holding company's percentage of the subsidiary's share capital times the
+            # ENG24: the relief is the holding company's percentage of the subsidiary's share capital times the
             # subsidiary's loss: the claimant's holding in the surrendering company, the surrendering company's in
             # the claimant, or the common holding company's in the surrendering company
             hp24 = ht or hs or max([0] + [
@@ -4051,7 +4051,7 @@ def household_line(sc, n, Y, lid, foreign_mode=None, drop_foreign=()):
     # payers of the aggregates: the same decision for every line of the household (a foreign item left out of one
     # line, e.g. to limit a credit, still counts), so the lines differ only by the items they hold
     def fdsub(j, fr):
-        #: a dividend from a company abroad that the adult does not control lands in adult.foreignDividends
+        # ENG3: a dividend from a company abroad that the adult does not control lands in adult.foreignDividends
         # where the model reads that key (it stands for the amount in `dividends`: registry substitutes_for)
         return fr["char"] == "dividend" and not off("eng3f") and reads(n.cc, "foreignDividends") and \
             int(fr.get("stakeBp", 0)) <= 5000 and (foreign_mode or {}).get(j) != "incomes"
@@ -4105,7 +4105,7 @@ ILR_KEYS = ("relatedPartyInterest", "relatedPartyDebt", "groupRatioBp", "standal
 
 
 def _interest_limit_pre_eng5(D, cc, Y, co):
-    """patch 2: the interest not deductible under the country's rules of data/interest_limits.json:
+    """ENG2 patch 2: the interest not deductible under the country's rules of data/interest_limits.json:
     (denied, statute), (0, None) when a rule is tabled and nothing is denied, None when the country is not tabled"""
     rules = [r for r in (((D.get("ilr") or {}).get("rules") or {}).get(cc) or []) if in_window(r, f"{Y}-12-31")]
     rules = [r for r in rules if r.get("enginePass") != "eng5i"]
@@ -4117,11 +4117,11 @@ def _interest_limit_pre_eng5(D, cc, Y, co):
     ebitda = int(co["ebitda"]) if co.get("ebitda") is not None else max(0, profit + net)
     debt, eq = int(co.get("debt", 0) or 0), co.get("equity")
     rdebt = int(co["relatedPartyDebt"]) if co.get("relatedPartyDebt") is not None else None
-    # (eng3i): interest not deducted in earlier years (company.interestCarriedForward) and unused capacity of
+    # ENG3 (eng3i): interest not deducted in earlier years (company.interestCarriedForward) and unused capacity of
     # earlier years (company.unusedInterestCapacity), where the row says the country carries them forward
     icf = 0 if off("eng3i") else max(0, int(co.get("interestCarriedForward", 0) or 0))
     ucf = 0 if off("eng3i") else max(0, int(co.get("unusedInterestCapacity", 0) or 0))
-    vint = co.get("unusedInterestCapacityByYear") if not off("eng7i") else None     #: oldest year first
+    vint = co.get("unusedInterestCapacityByYear") if not off("eng7i") else None     # ENG7: oldest year first
     if isinstance(vint, list) and co.get("unusedInterestCapacity") is None and not off("eng3i"):
         ucf = sum(max(0, int(v_)) for v_ in vint)
     best, why, memo, react = 0, None, None, None
@@ -4138,7 +4138,7 @@ def _interest_limit_pre_eng5(D, cc, Y, co):
                 continue                    # the lenders are not known to be related: the rule is not applied
             d = rdebt if rdebt is not None else debt
             if r.get("ratioOnAllDebt") and not off("eng9o"):
-                d = debt        #: the ratio counts all interest-bearing debt; only related-party interest is denied
+                d = debt        # ENG9: the ratio counts all interest-bearing debt; only related-party interest is denied
         if r.get("needsRelatedParty") and not (int(co.get("relatedPartyInterest") or 0) > 0 or
                                                int(co.get("relatedPartyDebt") or 0) > 0 or
                                                co.get("relatedPartyTransactions")):
@@ -4185,7 +4185,7 @@ def _interest_limit_pre_eng5(D, cc, Y, co):
                 allowed = max(th, cap)
             if r.get("outsideGroupFloor") is not None and not off("eng7i") and \
                     not (kind == "cliff" and net + bf <= th):
-                # (FI EVL 18 a (4)): interest on loans taken before the statutory date is outside the limit
+                # ENG7 (FI EVL 18 a (4)): interest on loans taken before the statutory date is outside the limit
                 # (`interestGrandfathered`), and net interest paid outside the group is deductible up to the floor
                 # whatever the percentage gives: the larger of the two routes, never more than the interest
                 gf_ = max(0, int(co.get("interestGrandfathered", 0) or 0))
@@ -4236,8 +4236,8 @@ ENG5_INTEREST_KEYS = ("interestInGroup", "interestScopeConfirmed", "jurisdiction
                       "foreignFinancingDeduction", "taxableIncomeBeforeDepreciationAmortisation",
                       "bankingCompany", "insuranceCompany", "domesticPublicInfrastructure")
 ILR_KEYS += ENG5_INTEREST_KEYS
-ILR_KEYS += ("scopedInterest", "scopedDebt", "scopedEquity")    #: amounts of a scoped debt-to-equity rule
-ILR_KEYS += ("interestOutsideGroup", "interestGrandfathered", "unusedInterestCapacityByYear",   # patch 3
+ILR_KEYS += ("scopedInterest", "scopedDebt", "scopedEquity")    # ENG7: amounts of a scoped debt-to-equity rule
+ILR_KEYS += ("interestOutsideGroup", "interestGrandfathered", "unusedInterestCapacityByYear",   # ENG7 patch 3
              "contributedCapital")
 
 
@@ -4332,13 +4332,13 @@ def _imp_rule(D, cc, Y):
 
 
 def _note1(n, m):
-    """patch 5: a note of the entity, once"""
+    """ENG4 patch 5: a note of the entity, once"""
     if m not in n.notes:
         n.notes.append(m)
 
 
 def loss_use(D, n, Y, co, apply=True):
-    """patch 1 (switch eng4l): losses across years, as the scenario states them on the company:
+    """ENG4 patch 1 (switch eng4l): losses across years, as the scenario states them on the company:
     `lossBroughtForward` (set against this year's profit within the country's yearly restriction, data/loss_rules.json:
     forwardCapBp of the profit above forwardAllowance, or the greater of the two with forwardCapMode 'greaterOf'),
     `lossSetAgainst` (the part of the profit the loss may be set against, when narrower than the whole),
@@ -4361,7 +4361,7 @@ def loss_use(D, n, Y, co, apply=True):
     bf = max(0, num(v["lossBroughtForward"]))
     lby, expired = v["lossBroughtForwardByYear"], 0
     if isinstance(lby, dict) and lby and not off("eng30v"):
-        # (eng30v): the loss brought forward stated by the year it arose. Only a row that tables
+        # ENG30 (eng30v): the loss brought forward stated by the year it arose. Only a row that tables
         # `forwardYears` (statute) uses the years: a loss of a year before Y - forwardYears has lapsed.
         if v["lossBroughtForward"] is None:
             bf = sum(max(0, num(x)) for x in lby.values())
@@ -4422,7 +4422,7 @@ def loss_use(D, n, Y, co, apply=True):
 
 
 def imputation_max(D, sc, nodes, alias, notes, Y):
-    """patch 1 (switch eng4m): the most imputation (franking) credit a dividend may carry: the dividend times
+    """ENG4 patch 1 (switch eng4m): the most imputation (franking) credit a dividend may carry: the dividend times
     rate / (1 - rate) (data/imputation.json rateBp). Only for flows that state `imputationCredit`, or with scenario
     `memo: true`: memo charge 'memo: imputationCreditMax' on the payer."""
     for f in sc.get("flows") or []:
@@ -4447,7 +4447,7 @@ def imputation_max(D, sc, nodes, alias, notes, Y):
 
 
 def prop_limit(clp, n, js, T, W):
-    """patch 1 (switch eng4c): a credit limit that is a proportion of the whole tax: tax T times the net foreign
+    """ENG4 patch 1 (switch eng4c): a credit limit that is a proportion of the whole tax: tax T times the net foreign
     income of a group of items over the entire income W (relief.json creditLimit mode 'proportional'; pool
     'overall', 'perCountry' or 'perItem'; `baskets`: items also apart by the flow's `basket`; `poolingElection`: one
     pool when the entity states `creditPooling`). Returns (limit, credit, number of groups)."""
@@ -4483,21 +4483,21 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             co[k] = max(int(co.get(k, 0)), v)
         else:
             co[k] = int(co.get(k, 0)) + v
-    for k, v in (getattr(n, "strs", None) or {}).items():     #: stated classes (not amounts)
+    for k, v in (getattr(n, "strs", None) or {}).items():     # ENG6: stated classes (not amounts)
         co.setdefault(k, v)
     eng2 = None
     if D is not None and not off("f4") and not off("eng2i") and (int(co.get("interestExpense", 0)) > 0 or (
             not off("eng11icf") and int(co.get("interestCarriedForward", 0) or 0) > 0)):
-        # (eng11icf): also in a year with no interest expense of its own when interest is brought forward
+        # ENG11 (eng11icf): also in a year with no interest expense of its own when interest is brought forward
         co.setdefault("interestExpense", 0)
-        eng2 = interest_limit(D, n.cc, Y, co)     # patch 2: (denied, statute) or None when not tabled
+        eng2 = interest_limit(D, n.cc, Y, co)     # ENG2 patch 2: (denied, statute) or None when not tabled
         if eng2 and eng2[2] and not off("eng11icf"):
-            #: the amounts carried on as fields of the entity (a chain over years reads them, not the notes)
+            # ENG11: the amounts carried on as fields of the entity (a chain over years reads them, not the notes)
             n.ilr_out = {k_: int(eng2[2].get(k_, 0)) for k_ in ("interestDisallowed", "interestReactivated",
                                                                 "interestCarriedForward", "capacityCarriedForward")}
         chg33 = None
         if eng2 and eng2[0] > 0 and not off("eng33c"):
-            # (eng33c): the country's row says the interest above the limit is itself charged to tax (EE § 54^2,
+            # ENG33 (eng33c): the country's row says the interest above the limit is itself charged to tax (EE § 54^2,
             # LV art. 10 with art. 4 (2) 2) c), CL art. 41 F): row field chargeOnDenied {rateBp, divisorBp, lessLoss,
             # deductionKept, statute}
             chg33 = next((r33["chargeOnDenied"] for r33 in (((D.get("ilr") or {}).get("rules") or {}).get(n.cc) or [])
@@ -4514,7 +4514,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             n.notes.append(f"interest above the limit charged to tax: {b33} at {chg33['rateBp']}/"
                            f"{chg33.get('divisorBp') or 10000}: {d33} ({str(chg33.get('statute') or eng2[1])[:100]})")
         if eng2 and eng2[0] > 0 and chg33 and chg33.get("deductionKept"):
-            pass        #: the charge is the only sanction; the interest stays deducted
+            pass        # ENG33: the charge is the only sanction; the interest stays deducted
         elif eng2 and eng2[0] > 0:
             ie = int(co["interestExpense"])
             co["profit"] = int(co.get("profit", 0)) + eng2[0]
@@ -4532,7 +4532,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
                       for k_ in ("interestDisallowed", "interestReactivated", "interestCarriedForward",
                                  "capacityCarriedForward")]
             if "interestDisallowedBeforeCapacity" in eng2[2] and \
-                    co.get("unusedInterestCapacityByYear") is not None:       # (eng7i)
+                    co.get("unusedInterestCapacityByYear") is not None:       # ENG7 (eng7i)
                 n.memo.append({"oecd": "1200", "tax": "memo: interestDisallowedBeforeCapacity", "event": "year",
                                "bearer": "memo", "base": eng2[2]["interestDisallowedBeforeCapacity"], "due": 0,
                                "statute": eng2[2]["statute"], "by": "composer"})
@@ -4544,21 +4544,21 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
         co.pop(k, None)
     mg = e.get("migration") if isinstance(e.get("migration"), dict) else None
     if D is not None and mg and not off("eng2x") and int(mg.get("latentGain", 0)) > 0:
-        # patch 5: the company moves its tax residence: the state left taxes the latent gain (company_exit.json)
+        # ENG2 patch 5: the company moves its tax residence: the state left taxes the latent gain (company_exit.json)
         rs = ((D.get("cx") or {}).get("rules") or {})
         xr = next((r for key in ([n.cc] + (["EU"] if n.cc in EU else [])) for r in (rs.get(key) or [])
                    if in_window(r, f"{Y}-12-31") and not (r.get("charge") == "none" and off("eng13x"))), None)
         if xr and xr.get("charge") == "none":
-            # (eng13x): the row says the state left has no charge on a company's change of residence
+            # ENG13 (eng13x): the row says the state left has no charge on a company's change of residence
             n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} "
                            f"({xr['statute'][:100]})")
         elif xr and xr.get("exceptToEEA") and not off("eng14n") and iso(str(mg.get("to") or "")) in EEA and \
                 mg.get("lowTaxWithoutRealActivity") is not True:
-            # (eng14n): the row charges a move out of the EEA only (or into a low-tax EEA state without real activity)
+            # ENG14 (eng14n): the row charges a move out of the EEA only (or into a low-tax EEA state without real activity)
             n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} on a move within the EEA "
                            f"({xr['statute'][:100]})")
         elif xr and isinstance(xr.get("chargeOnGain"), dict) and not off("eng33c"):
-            # (eng33c): the state left charges the gain itself (a state that taxes profit only on distribution)
+            # ENG33 (eng33c): the state left charges the gain itself (a state that taxes profit only on distribution)
             cg33 = xr["chargeOnGain"]
             g33 = int(mg["latentGain"])
             d33 = g33 * int(cg33["rateBp"]) // int(cg33.get("divisorBp") or 10000)
@@ -4593,7 +4593,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
         if ic > 0 and k in ("dividend", "dividends") and D is not None and not off("eng4m"):
             ir = _imp_rule(D, n.cc, Y)
             if ir and ir.get("companyGrossUp"):
-                #: the dividend is income with the credit attached (grossed up); the credit is set against the
+                # ENG4: the dividend is income with the credit attached (grossed up); the credit is set against the
                 # tax in the result. Not booked as dividendsReceived: the model would exempt or deduct it
                 imp_c, imp_r = imp_c + ic, ir
                 co["profit"] = int(co.get("profit", 0)) + a + ic
@@ -4623,7 +4623,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
         if fr.get("pf"):
             pfs.append(fr["pf"])
         if fr["char"] == "dividend" and fr.get("_partExempt") and not off("eng4d"):
-            # patch 6: below the participation threshold a fraction of the dividend is exempt and the rest is
+            # ENG4 patch 6: below the participation threshold a fraction of the dividend is exempt and the rest is
             # taxed as income (not booked as dividendsReceived: the model would treat it as a local dividend)
             nu_, de_ = (int(x) for x in fr["_partExempt"][:2])
             tx_ = (2 * int(fr["amount"]) * (de_ - nu_) + de_) // (2 * de_)
@@ -4674,7 +4674,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
                 rec["lowTax"] = True
             if p.get("nonCooperative"):
                 rec["nonCooperative"] = True
-            for k14, v14 in (p.get("payAttrs14") or {}).items():      # (eng14f): registered payment facts
+            for k14, v14 in (p.get("payAttrs14") or {}).items():      # ENG14 (eng14f): registered payment facts
                 rec.setdefault(k14, v14)
             pays.append(rec)
     if pays:
@@ -4684,8 +4684,8 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             co[k] = int(co.get(k, 0)) + v
         else:
             co.setdefault(k, _dc(v))
-    co.pop("entireIncome", None)                              # patch 2: read by the credit limit only
-    lm_ = loss_use(D, n, Y, co, apply=(lid != "dry"))        # patch 1: losses across years
+    co.pop("entireIncome", None)                              # ENG4 patch 2: read by the credit limit only
+    lm_ = loss_use(D, n, Y, co, apply=(lid != "dry"))        # ENG4 patch 1: losses across years
     if lm_ is not None and "nocredit" not in str(lid):
         n.lmemo = lm_
     line = {k: v for k, v in e.items() if k not in ENTITY_SKIP and k != "foreignTaxCreditBroughtForward"}
@@ -4709,7 +4709,7 @@ def heads(ts):
     return d
 
 
-GRADEC = re.compile(r"^(\d{4})\b.*incomplete")
+GRADEC = re.compile(r"^(\d{4})\b.*grade C")
 
 
 def gradec(o):
@@ -4893,7 +4893,7 @@ class Plan:
                         why += f"; {cw}"
                 bypair[p["i"]] = (w, why)
                 if w_model_ and w != w_model_ and not off("eng11wl"):
-                    #: what is left of the model's withheld lines of this payment after the composer's relief
+                    # ENG11: what is left of the model's withheld lines of this payment after the composer's relief
                     if not hasattr(self, "wl11"):
                         self.wl11 = {}
                     self.wl11.setdefault(n.id, []).append((ev_model_, w_model_, w))
@@ -5010,7 +5010,7 @@ class Plan:
         """controlled foreign company: the controlling owner's country includes the entity's (passive) income when
         it is taxed below the rule's threshold, with credit for the entity's tax (data/xrules.json cfc)"""
         D, X = self.D, dict(self.D["x"].get("cfc") or {})
-        if not off("eng2c"):        # patch 3: countries tabled in data/cfc_rules.json (xrules.json wins)
+        if not off("eng2c"):        # ENG2 patch 3: countries tabled in data/cfc_rules.json (xrules.json wins)
             for k2, v2 in ((self.D.get("cfc2") or {}).get("rules") or {}).items():
                 X.setdefault(k2, v2)
         for s in list(self.nodes.values()):
@@ -5031,7 +5031,7 @@ class Plan:
                 tax = _itax(o) if "error" not in o else 0
             etr = tax * 10000 // prof
             if s.spec.get("statedTaxRateBp") is not None and not off("eng18r"):
-                etr = int(s.spec["statedTaxRateBp"])      #: the case states the company's own tax rate
+                etr = int(s.spec["statedTaxRateBp"])      # ENG18: the case states the company's own tax rate
             passive = int(s.spec.get("passiveIncome", -1))
             if passive < 0:
                 passive = sum(int(x.get("amount", 0)) for x in s.spec.get("incomes") or []
@@ -5076,7 +5076,7 @@ class Plan:
                 r = next((x for x in (X.get(key) or []) if in_window(x, self.date)), None)
                 if not r:
                     continue
-                # (switch eng24c): `income: "spf"`: the rule of ATAD art. 7 (2) (b) and 8 (2). Only the
+                # ENG24 (switch eng24c): `income: "spf"`: the rule of ATAD art. 7 (2) (b) and 8 (2). Only the
                 # undistributed income that arises from assets and risks run by the controlling company's people is
                 # attributed, by the owner's share, and only when the scenario states that amount on the controlled
                 # company (`controllerFunctionsIncome`); the low-tax test is the row's own
@@ -5087,7 +5087,7 @@ class Plan:
                 if spf24 and off("eng24c"):
                     continue
                 if "ownerMinBp" in r and not off("eng4o"):
-                    # patch 7: control by the residents of the owner's state together, and a lower threshold
+                    # ENG4 patch 7: control by the residents of the owner's state together, and a lower threshold
                     # for the owner's own share
                     def _cc(o_):
                         a_ = self.alias.get(o_)
@@ -5112,7 +5112,7 @@ class Plan:
                     low = True
                 if not low:
                     continue
-                # patch 3: a minimum share of passive income; states whose companies are not attributed
+                # ENG2 patch 3: a minimum share of passive income; states whose companies are not attributed
                 if "passiveShareMinBp" in r and passive * 10000 < prof * int(r["passiveShareMinBp"]) and                         ("passiveShareMaxAmount" not in r or
                          cv(passive, s.cc, O.cc) <= int(r["passiveShareMaxAmount"])):
                     continue
@@ -5182,7 +5182,7 @@ class Plan:
                 s.notes.append(f"controlled foreign company of {O.id}: {inc} attributed (ETR {etr / 100:.1f} %)")
 
     def _eng9_ptep(self):
-        """(switch eng9d): IRC s. 960 (d) (4) (P.L. 119-21 s. 70312 (b)): no credit for 10 % of the foreign income
+        """ENG9 (switch eng9d): IRC s. 960 (d) (4) (P.L. 119-21 s. 70312 (b)): no credit for 10 % of the foreign income
         taxes on an amount excluded under s. 959 (a) by reason of a s. 951A inclusion. A flow to a US company with
         `previouslyTaxedTestedIncome: true`: the tax withheld on it that the credit route would credit is cut."""
         if off("eng9d"):
@@ -5205,7 +5205,7 @@ class Plan:
                                    f"tested income is not creditable ({str(r9.get('ptepStatute', ''))[:90]})")
 
     def _eng9_join(self):
-        """(switch eng9j; parts eng9jc, eng9jf; a scenario's `detail.memoOnly` or a part's `memoOnly`): the
+        """ENG9 (switch eng9j; parts eng9jc, eng9jf; a scenario's `detail.memoOnly` or a part's `memoOnly`): the
         figures of the scenario section `detail` enter the holder's line through the engine's own routes.
         * A CFC inclusion becomes the foreign item Plan.cfc itself makes (kind cfc, relief credit; the foreign tax
           attributable to the holder is the tax to credit, and phase 2 limits the credit to the tax the item bears).
@@ -5371,7 +5371,7 @@ class Plan:
                     fr["reliefStatute"] = st
                 fr.pop("_credShare14", None)
                 if who == "company" and fr["char"] == "dividend" and meth == "credit" and not off("eng14c"):
-                    # (eng14c): a dividend the model excludes in part: the foreign tax counts in the share the
+                    # ENG14 (eng14c): a dividend the model excludes in part: the foreign tax counts in the share the
                     # statute allows (relief.json <CC>.dividendExcludedCredit)
                     dc14 = (self.D["relief"].get(n.cc) or {}).get("dividendExcludedCredit")
                     while isinstance(dc14, list):
@@ -5406,7 +5406,7 @@ class Plan:
             cl = (self.D["relief"].get(n.cc) or {}).get("creditLimit") if not off("eng3c") else None
             if credit and isinstance(cl, dict) and cl.get("mode") in ("perItem", "perCountry") and \
                     in_window(cl, self.date):
-                #: the credit is limited item by item, or source state by source state (relief.json creditLimit)
+                # ENG3: the credit is limited item by item, or source state by source state (relief.json creditLimit)
                 gs = {}
                 for j in credit:
                     gs.setdefault(str(n.foreign[j]["src"]) if cl["mode"] == "perCountry" else f"{j:04d}", []).append(j)
@@ -5578,7 +5578,7 @@ class Plan:
                             notes.append(f"{n.id}: social contributions on foreign wages left to the state of work "
                                          f"(Reg. (EC) 883/2004 art. 11 (3) (a))")
                         else:
-                            #: outside the EU/EEA/CH the regulation does not apply; no agreement is tabled
+                            # ENG11: outside the EU/EEA/CH the regulation does not apply; no agreement is tabled
                             notes.append(f"FLAG socialSecurityAgreementNotTabled: {n.id}: social contributions on "
                                          f"foreign wages left to the state of work ({', '.join(ws_) or '?'}) as under "
                                          f"a social security agreement; none is tabled for {n.cc}: {n.cc} may charge "
@@ -5613,7 +5613,7 @@ class Plan:
                                     clp.get("mode") == "proportional" and in_window(clp, self.date) and \
                                     ("household" if n.treat == "household" else "company") in \
                                     (clp.get("appliesTo") or ["company"]):
-                                # patch 1: the limit is a proportion of the whole tax
+                                # ENG4 patch 1: the limit is a proportion of the whole tax
                                 T_ = max(0, _itax(o, names))
                                 W_ = 0
                                 if n.treat == "household" or clp.get("denominator") == "taxBase":
@@ -5622,7 +5622,7 @@ class Plan:
                                               int(t.get("due", 0) or 0) > 0 and
                                               (not names or any(str(t.get("tax", "")).startswith(x) for x in names))]
                                              or [0])
-                                # patch 2: the entire income as the scenario states it (before donations ...)
+                                # ENG4 patch 2: the entire income as the scenario states it (before donations ...)
                                 W_ = int((n.spec.get("company") or {}).get("entireIncome", 0) or 0) or W_
                                 if W_ <= 0 and n.treat != "household":
                                     W_ = int((self.line(n, "full", rl["mode"], drop=rl["exempt"]).get("company")
@@ -5661,7 +5661,7 @@ class Plan:
                         comp += memo
                 imp_ = getattr(n, "imp", None)
                 if imp_ and "error" not in o and not off("eng4m"):
-                    # patch 1: the credit attached to dividends received is set against the company's tax
+                    # ENG4 patch 1: the credit attached to dividends received is set against the company's tax
                     ic_, ir_ = imp_
                     left = max(0, _itax(o) + sum(int(t.get("due", 0)) for t in comp
                                                  if t.get("tax") == "foreign tax credit"))
@@ -5776,7 +5776,7 @@ class Plan:
             ents.append(e)
             book(e, e["country"], e["currency"])
         out = {"entities": ents, "byCountry": {}, "notes": notes}
-        fl_ = [x for x in notes if isinstance(x, str) and "FLAG " in x]       #: see _eng6_prepass
+        fl_ = [x for x in notes if isinstance(x, str) and "FLAG " in x]       # ENG6: see _eng6_prepass
         if fl_ and not off("eng6f"):
             out["flags"] = fl_
         tu = nu = bu = 0.0
@@ -5848,7 +5848,7 @@ def _scen_years(sc, year):
     return [s]
 
 
-# ----: typed scenario facts (new optional field `typedFacts` on any record; table data/facts.json; switch
+# ---- ENG44: typed scenario facts (new optional field `typedFacts` on any record; table data/facts.json; switch
 # eng44f). Each stated fact is checked against its type and, when a country of the scenario declares it in
 # owners/<CC>/facts_schema.json, written on the record under its input key, which the registry pass-through then
 # carries to the kernel line of that record. Anything else is dropped with a note. Without the field: old path.
@@ -5926,14 +5926,14 @@ def _eng44_facts(scenarios):
             for name, v in tf.items():
                 spec = table.get(name)
                 if not spec:
-                    ns.append(f"typedFacts.{name} is not a fact of data/facts.json: not passed")
+                    ns.append(f"ENG44: typedFacts.{name} is not a fact of data/facts.json: not passed")
                     continue
                 if not _eng44_ok(spec, v):
-                    ns.append(f"typedFacts.{name} = {v!r} is not of type {spec.get('type')}: not passed")
+                    ns.append(f"ENG44: typedFacts.{name} = {v!r} is not of type {spec.get('type')}: not passed")
                     continue
                 readers = sorted(c for c in ccs if name in _eng44_reads(c))
                 if not readers:
-                    ns.append(f"typedFacts.{name} stated but no model of this scenario ({', '.join(sorted(ccs))}) "
+                    ns.append(f"ENG44: typedFacts.{name} stated but no model of this scenario ({', '.join(sorted(ccs))}) "
                               f"declares it in owners/<CC>/facts_schema.json: not passed")
                     continue
                 rec.setdefault(spec["key"], v)
@@ -5946,7 +5946,7 @@ def _eng44_facts(scenarios):
 
 
 def compose_all(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
-    """resolve `typedFacts` first; scenarios without them go to the earlier compose_all unchanged"""
+    """ENG44: resolve `typedFacts` first; scenarios without them go to the earlier compose_all unchanged"""
     sc44, notes44 = _eng44_facts(scenarios)
     if notes44 is None:
         return _compose_all44(scenarios, year, jobs, explain, lines, treaties)
@@ -5971,7 +5971,7 @@ def _compose_all44(scenarios, year=2026, jobs=4, explain=False, lines=False, tre
     return ledger.run(sys.modules[__name__], scenarios, year, jobs, explain, lines, treaties)
 
 
-# ----: an entity two states classify differently (entity field `viewedAs`: {"<CC>": "opaque"|"transparent"}).
+# ---- ENG42: an entity two states classify differently (entity field `viewedAs`: {"<CC>": "opaque"|"transparent"}).
 # Each state computes its tax on its own view: the scenario is composed once per differing view ("world") and each
 # state's lines are taken from its own world. Transparent in a state: the existing pass-through path runs there
 # (income is the owners' in the year earned) and payments between the entity and its owners are removed from that
@@ -6158,7 +6158,7 @@ def _eng42_merge(sc, worlds, outs, notes, views):
 
 
 def _compose_core(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
-    """scenarios with an entity `viewedAs` are composed once per state view; all others take the old path"""
+    """ENG42: scenarios with an entity `viewedAs` are composed once per state view; all others take the old path"""
     global _MM
     prev, _MM = _MM, {}
     try:
@@ -6168,7 +6168,7 @@ def _compose_core(scenarios, year=2026, jobs=4, explain=False, lines=False, trea
 
 
 def _compose_core_inner(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
-    """the body of _compose_core, with _MM already set"""
+    """ENG48: the body of _compose_core, with _MM already set"""
     if "eng42" in {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",")} or \
             not any(_eng42_on(s) for s in scenarios):
         return _compose_core0(scenarios, year, jobs, explain, lines, treaties)
@@ -6243,7 +6243,7 @@ def _compose_core0(scenarios, year=2026, jobs=4, explain=False, lines=False, tre
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--year", type=int, default=2026, help="year of scenarios that give none (default 2026)")
-    ap.add_argument("--jobs", type=int, default=4, help="exes run at once (at most 4)")
+    ap.add_argument("--jobs", type=int, default=4, help="exes run at once (at most 4 on the build server)")
     ap.add_argument("--explain", action="store_true", help="list each entity's charges and unsupported notes")
     ap.add_argument("--lines", action="store_true", help="include the kernel lines that were run")
     ap.add_argument("--no-treaties", action="store_true", help="domestic withholding only (no treaty caps)")

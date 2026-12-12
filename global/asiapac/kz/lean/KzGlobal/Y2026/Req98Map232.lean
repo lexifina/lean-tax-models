@@ -11,14 +11,14 @@ Model fix for job `mfx98` (Tax year 2026 only: wired into
    official Russian text (Adilet — Information and Legal System of Regulatory Legal Acts of the Republic of Kazakhstan):
    - URL: `https://old.adilet.zan.kz/rus/docs/K2500000214`
    - Live fetched text date: `2026-12-04T16:25Z`, SHA-256: `e2cfb1af0167cfc5f64bf495c8b7e05184941a31b75b6c1f61e3aa27ef92e161`
-   - Held official copy
+   - Held official copy: `global/y2026/workB/fetch/kz/tc2025.html.txt`
    - Held copy SHA-256: `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`
 2. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01),
    official Kazakh text (Adilet):
    - URL: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
    - Live fetched text date: `2026-12-04T16:25Z`, SHA-256: `4f900f295a2694cc8fb1eb1733deb2d9076a76eb1c8dc62dc8c49094f59f6b5e`
-3. **Predecessor Tax Code of the Republic of Kazakhstan of 25 December 2017 No. 120-VI** (art. 221, as amended by Law No. 382-VI of 10 December 2020; repealed upon entry into force of Tax Code 2025 on 1 January 2026), official copy:
-   - Held file
+3. **Predecessor Tax Code of the Republic of Kazakhstan of 25 December 2017 No. 120-VI** (art. 221, as amended by Law No. 382-VI of 10 December 2020; repealed upon entry into force of Tax Code 2025 on 1 January 2026), held official copy:
+   - Held file: `exchange/law/KZ/tc_wb20250611.txt`
    - Structural provenance: former art. 221 points 2, 3, and 4 were consolidated into art. 232 point 2 of Tax Code 2025; former point 5 (request for additional documents) became art. 232 point 3; former point 6(2) (5-working-day intake refusal for missing mandatory attachments) became art. 232 point 4(2) while retaining the cross-reference to point 3.
 
 ## Year in Force and Territorial Scope
@@ -85,7 +85,7 @@ Looked up on `company`, `household`, or top-level JSON:
   - `id` : String (optional label for event identification)
   - `purpose` : `"treaty_application"` (default, art. 232(1)(1)) | `"residency"` (art. 232(1)(2))
   - `applicantType` : `"legal_entity"` (default for `entity == "company"`) | `"individual"` (default for `entity == "household"`)
-  - `treatyInForce` : Bool (default `true`; `false` triggers art. 232(4)(1)
+  - `treatyInForce` : Bool (default `true`; `false` triggers art. 232(4)(1) refusal)
   - `hasPoint2Docs` : Bool (optional override; if omitted, computed from the granular art. 232(2) flags below)
   - `hasAccountingDocs` : Bool (default `true`; required for `treaty_application` only)
   - `hasContracts` : Bool (default `true`; required for `treaty_application` only)
@@ -413,6 +413,7 @@ def makeCharge (inp : MapInput) (dec : MapDecision) : Charge :=
       (level := .central)
       (bearer := .entity)
       (statute := dec.statuteCite)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem makeCharge_wf (inp : MapInput) (dec : MapDecision) :
     (makeCharge inp dec).WF := by
@@ -594,6 +595,7 @@ def unsupported (g : CanonGlobal) : List String :=
 -- 1. Enacted literal_pt3: missing point 2 initial docs is NOT refused at intake under art. 232(4)(2)
 private def exMissingPt2Literal : MapInput :=
   { hasPoint2DocsOverride := some false, disputedTax := 5000000, stage := .intake, crossRefMode := .literalPt3 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exMissingPt2Literal).outcome == .intakeAccepted
 #guard (evaluateMap exMissingPt2Literal).acceptedAtIntake == true
 #guard (evaluateMap exMissingPt2Literal).crossRefDiverges == true
@@ -603,6 +605,7 @@ private def exMissingPt2Literal : MapInput :=
 -- 2. Purposive_pt2: same missing point 2 initial docs IS refused at intake (5 working days, refile = true)
 private def exMissingPt2Purposive : MapInput :=
   { exMissingPt2Literal with crossRefMode := .purposivePt2 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exMissingPt2Purposive).outcome == .refusedIntakeMissingPt2
 #guard (evaluateMap exMissingPt2Purposive).acceptedAtIntake == false
 #guard (evaluateMap exMissingPt2Purposive).refileRight == true
@@ -614,6 +617,7 @@ private def exMissingPt2Purposive : MapInput :=
 -- 3. Enacted literal_pt3: missing point 3 additional docs at intake triggers 5-working-day refusal with refile right
 private def exMissingPt3Literal : MapInput :=
   { point3DocsRequested := true, hasPoint3Docs := false, disputedTax := 5000000, stage := .intake, crossRefMode := .literalPt3 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exMissingPt3Literal).outcome == .refusedIntakeMissingPt3
 #guard (evaluateMap exMissingPt3Literal).acceptedAtIntake == false
 #guard (evaluateMap exMissingPt3Literal).refileRight == true
@@ -624,11 +628,13 @@ private def exMissingPt3Literal : MapInput :=
 -- 4. Purposive_pt2: missing point 3 additional docs passes intake and is refused in 45-day review under art. 232(7)(3) (2 working days, no art. 232(4) pt. 2 refile)
 private def exMissingPt3PurposiveIntake : MapInput :=
   { exMissingPt3Literal with crossRefMode := .purposivePt2, stage := .intake }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exMissingPt3PurposiveIntake).outcome == .intakeAccepted
 #guard (evaluateMap exMissingPt3PurposiveIntake).crossRefDiverges == true
 
 private def exMissingPt3PurposiveFull : MapInput :=
   { exMissingPt3Literal with crossRefMode := .purposivePt2, stage := .full }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exMissingPt3PurposiveFull).outcome == .refusedConductMissingPt3
 #guard (evaluateMap exMissingPt3PurposiveFull).acceptedAtIntake == true
 #guard (evaluateMap exMissingPt3PurposiveFull).refileRight == false
@@ -639,6 +645,7 @@ private def exMissingPt3PurposiveFull : MapInput :=
 -- 5. Art. 232(4)(1): no tax treaty with foreign state -> intake refusal in both modes, no refile right
 private def exNoTreaty : MapInput :=
   { treatyInForce := false, disputedTax := 3000000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exNoTreaty).outcome == .refusedIntakeNoTreaty
 #guard (evaluateMap exNoTreaty).refileRight == false
 #guard (evaluateMap exNoTreaty).noticeWorkingDays == 5
@@ -648,24 +655,29 @@ private def exNoTreaty : MapInput :=
 -- 6. Granular art. 232(2) docs: residency application does NOT require accounting docs or contracts
 private def exResidencyNoContracts : MapInput :=
   { purpose := .residency, hasAccountingDocs := false, hasContracts := false, crossRefMode := .purposivePt2 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard checkPoint2Docs exResidencyNoContracts == true
 #guard (evaluateMap exResidencyNoContracts).outcome == .grantedBinding
 
 -- 7. Granular art. 232(2) docs: treaty_application DOES require contracts (purposive_pt2 refuses)
 private def exTreatyNoContracts : MapInput :=
   { purpose := .treatyApplication, hasContracts := false, crossRefMode := .purposivePt2 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard checkPoint2Docs exTreatyNoContracts == false
 #guard (evaluateMap exTreatyNoContracts).outcome == .refusedIntakeMissingPt2
 
 -- 8. Granular art. 232(2) docs: court decision only required if courtDecisionExists = true
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard checkPoint2Docs { courtDecisionExists := false, hasCourtDecision := false } == true
 #guard checkPoint2Docs { courtDecisionExists := true, hasCourtDecision := false } == false
 
 -- 9. Art. 232(7)(1) carve-out: non-conformity ground applies to treaty_application, NOT residency
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap { purpose := .treatyApplication, groundsConformTreaty := false }).outcome == .refusedConductNonConform
 #guard (evaluateMap { purpose := .residency, groundsConformTreaty := false }).outcome == .grantedBinding
 
 -- 10. Art. 232(7)(2) false info refusal (2 working days) & art. 232(9)(1)/(3) conduct terminations
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap { falseInfo := true }).outcome == .refusedConductFalseInfo
 #guard (evaluateMap { falseInfo := true }).noticeWorkingDays == 2
 #guard (evaluateMap { applicantWithdrew := true }).outcome == .terminatedWithdrawal
@@ -674,6 +686,7 @@ private def exTreatyNoContracts : MapInput :=
 -- 11. Successful MAP binding decision (art. 232(10)-(11), art. 65(8)(4)): 7 working days, partial relief, alreadyInKzTax = true
 private def exPartialRelief : MapInput :=
   { disputedTax := 10000000, agreedReliefOverride := some 4000000, alreadyInKzTax := true }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluateMap exPartialRelief).outcome == .grantedBinding
 #guard (evaluateMap exPartialRelief).noticeWorkingDays == 7
 #guard (evaluateMap exPartialRelief).limitationExtendedArt65 == true

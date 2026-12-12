@@ -4,8 +4,8 @@ import TaxKernel.Global2
 /-!
 # Germany 2025: tobacco and spirits duties (5121), added to the pilot's Umsatzsteuer and Energiesteuer
 
-Sources: gesetze-im-internet.de as archived in 2025 (capture
-2025-05-30, `alkstg_2.html` 2025-02-15, `bierstg_2.html` 2025-01-23).
+Sources: gesetze-im-internet.de as archived by the Internet Archive in 2025 (`de/law/tabstg_2.html` capture
+2025-05-30, `alkstg_2.html` 2025-02-15, `bierstg_2.html` 2025-01-23; sha256 in `law/SHA256SUMS`).
 * **TabStG § 2 (1) Nr. 1 lit. d**: cigarettes "für den Zeitraum vom 1. Januar 2025 bis zum 31. Dezember 2025 11,71 Cent
   je Stück und 19,84 Prozent des Kleinverkaufspreises, mindestens jedoch 24,163 Cent je Stück abzüglich der
   Umsatzsteuer des Kleinverkaufspreises der zu versteuernden Zigarette".
@@ -43,7 +43,7 @@ def charges (xs : List Spend) : List Charge :=
 
 /-- BierStG §2(1), national rule in force in 2025 and 2026; consolidated text last amended
 2 December 2024, fetched 26 November 2026 from
-https://www.gesetze-im-internet.de/bierstg_2009/__2.html (source hash).
+https://www.gesetze-im-internet.de/bierstg_2009/__2.html (source hash in owners/DE/BEER_INPUT.json).
 "Die Biersteuer beträgt für einen Hektoliter (hl) Bier 0,787 Euro je Grad Plato";
 "Bruchteile eines Grades (Nachkommastellen) bleiben außer Betracht."
 The ordinary tariff applies without an election. A stated other tariff requires its own producer facts.
@@ -70,7 +70,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["DE 5121: TabStG § 2 and AlkStG § 2 as archived 2025"]
+def notes : List String := ["DE 5121 (Europe builder): TabStG § 2 and AlkStG § 2 as archived 2025"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -82,6 +82,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["still wine bears no excise; Schaumweinsteuer and Zwischenerzeugnisse not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["cigars, fine-cut and other tobacco not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigaretteDuty { good := .cigarettes, amount := 400, quantity := 1000000 } == 117 + 79
 -- At0.30EUR/stick the minimum binds: floor(241.63-300*19/119)=193; TabStG2(1)1d.
 #guard cigaretteDuty { good := .cigarettes, amount := 300, quantity := 1000000 } == 193

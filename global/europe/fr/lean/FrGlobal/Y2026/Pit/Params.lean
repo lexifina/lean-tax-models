@@ -1,6 +1,6 @@
 import FrGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `FrTax/Params.lean` (namespace FrTax26); only the
+-- Copied from the vendored 1.x `FrTax/Params.lean` by y2026/tools/pit_copy.py (namespace FrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The amounts the Code général des impôts fixes for each income year
@@ -9,7 +9,7 @@ Two income years are modelled: **2024** (taxed in 2025; text as amended by loi n
 2025, de finances pour 2025) and **2025** (taxed in 2026; text as amended by loi n° 2026-103 du 19 février
 2026, de finances pour 2026). Each amount is copied from the article that fixes it, in its version in force
 for that year (france-law history, files `codes/code-general-des-impots-cgi/<art>.md` at the commit named
-).
+in `law/<year>/<art>.md.src`).
 
 Where an article prints last year's amount and an indexation rule instead of this year's amount
 (art. 83, 3° for the salary allowance; art. 158, 5, a for the pension allowance), the amount here is the
@@ -236,7 +236,7 @@ def p2023 : Params where
 -- Y2026
 /- Income 2026: CGI art. 197 as written by loi 2026-103 art. 4 applies "à l'impôt sur le revenu dû au titre de l'année
 2025 et des années suivantes"; the finance law for 2027 (barème of 2026 income) is not enacted by 2026-11-22 (research
-fr.json pit): the 2025 amounts with `year := 2026`. -/
+fr.json pit, A): the 2025 amounts with `year := 2026`. -/
 def p2026 : Params := { p2025 with
   year := 2026 }
 

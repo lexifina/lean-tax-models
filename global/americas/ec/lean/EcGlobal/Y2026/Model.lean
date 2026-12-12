@@ -3,15 +3,18 @@ import TaxKernel.Global2
 import EcGlobal.Y2026.Consumption
 import EcGlobal.Y2026.PitLine
 import EcGlobal.Y2026.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Ecuador: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/ec.json`. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ec_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT | changed | copy |
+| PIT | changed (B) | copy |
 -/
 
 namespace EcGlobal.Y2026
@@ -23,28 +26,28 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 ICE (tarifas especificas: cigarrillos, alcohol, cerveza)" => .replace EcGlobal.Y2026.Consumption.families
   | "Impuesto al Valor Agregado" =>
-    .same "art. 65 text unchanged (13 %, President may set 13-15 %; quoted in D.E. 465 recitals, R.O. 5S 341 of 5.8.2026)."
+    .same "art. 65 text unchanged (13 %, President may set 13-15 %; quoted in D.E. 465 recitals, R.O. 5S 341 of 5.8.2026). (Reviewer R3; builder B3, A)"
   | "1200 Impuesto a la renta (sociedades)" =>
-    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the ...; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) re ..."
+    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the ...; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) re ... (Reviewer R3; builder B3, A)"
   | "1100 impuesto a la renta único: utilidad en la enajenación de acciones (LRTI)" =>
-    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) read in the R.O."
+    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) read in the R.O. (Reviewer R3; builder B3, A)"
   | "2200 IESS employer contribution" =>
-    .same "Laws 19-44 of 2026: no amendment of the Ley de Seguridad Social rates (law 25 amends the ISSPOL/ISSFA laws only)."
+    .same "Laws 19-44 of 2026: no amendment of the Ley de Seguridad Social rates (law 25 amends the ISSPOL/ISSFA laws only). (Reviewer R3; builder B3, B)"
   | "1100 capital income and gains stacked on the 1.x model" => .replace [EcGlobal.Y2026.Capital.capF26]
-  | "4300 Impuesto a la renta sobre herencias, legados y donaciones (F2)" => .replace [EcGlobal.F2Gifts15.family26]
-  | "2300 Aporte al IESS de afiliados voluntarios y autónomos (F3)" => .replace [EcGlobal.F3Wages7.family26]
-  | "5200 Impuesto a la propiedad de vehiculos motorizados (X4)" => .same "unchanged in 2026: the same SRI table for the 2026 fiscal year; the legal base was last reformed on 14.7.2025, before it"
-  | "5200 Impuesto a la compra de vehiculos usados (1 %) (K3)" => .same "unchanged in 2026: the same SRI page and law"
+  | "4300 Impuesto a la renta sobre herencias, legados y donaciones (reviewer F2)" => .replace [EcGlobal.F2Gifts15.family26]
+  | "2300 Aporte al IESS de afiliados voluntarios y autónomos (reviewer F3)" => .replace [EcGlobal.F3Wages7.family26]
+  | "5200 Impuesto a la propiedad de vehiculos motorizados (reviewer X4)" => .same "unchanged in 2026: the same SRI table for the 2026 fiscal year; the legal base was last reformed on 14.7.2025, before it (reviewer RC2, A) (reviewer X4)"
+  | "5200 Impuesto a la compra de vehiculos usados (1 %) (reviewer K3)" => .same "unchanged in 2026: the same SRI page and law (reviewer RC2, A) (reviewer K3)"
   | "1100 utilidad en la enajenación de bonos (LRTI art. 8 num. 3, tarifa del art. 36)" => .replace [EcGlobal.Capital.bondFOf EcGlobal.Y2026.Capital.pitOf26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043, R.O. 2.º Supl. 194, 30.12.2025; pit), fracción básica column derived (B); 2026-only copy EcGlobal/Y2026/Pit, 4 guards + 3 copied",
+    pit := .line (fun args c => pitLine26 args c.raw) "LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043, R.O. 2.º Supl. 194, 30.12.2025; research ec.json pit, A), fracción básica column derived (B); 2026-only copy EcGlobal/Y2026/Pit (build/b2/ec_patch26.py), 4 guards + 3 copied",
     families := familyYear,
-    absent := [{ oecd := .salesTax, why := "bulk-touches: repo ecuador-law constitucion: the only version in the window (2025-11-16, commit 9c8a33a3cdb6, 'CRE: 4 provisions, wording unchanged', referéndum) changes no file, so art. 301 reads ..." }],
-    notes := ["Ecuador 2026: kernel 2.10.0 dated model; family statuses in EcGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .salesTax, why := "bulk-touches: repo ecuador-law constitucion: the only version in the window (2025-11-16, commit 9c8a33a3cdb6, 'CRE: 4 provisions, wording unchanged', referéndum) changes no file, so art. 301 reads ... (builder B3)" }],
+    notes := ["Ecuador 2026: kernel 2.10.0 dated model; family statuses in EcGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     -- LRTI arts. 9 num. 24 and 51.1-51.4 stay applicable in 2026: SRI official consolidation (PDF metadata 2025-10-31; SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf); no amendment in the 2026 screen above. Corporate carries the statutory conditions and rule-presence records.
     unsupported := fun args g => EcGlobal.Corporate.unsupported args g ++ EcGlobal.K3UsedVehicles13.notes26 g ++ EcGlobal.X4Vehicles13.notes26 g ++ EcGlobal.F3Wages7.notes26 g ++ EcGlobal.F2Gifts15.notes26 g ++ EcGlobal.Consumption.iceNotes g ++ EcGlobal.Y2026.Capital.unsupported26 args g }
@@ -69,6 +72,7 @@ def alcabala26 : Family :=
         some (flatCharge .transactions "Impuesto de alcabala (1 %, mitad del comprador)" due (event := s!"purchase {i + 1}") (level := .local) (base := v)
           (statute := "COOTAD arts. 527 a), 531, 532, 535: 1 % of the contract value or the cadastral value if higher; borne by both contracting parties, presumed mutual: half booked on the buyer")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((alcabala26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [500]
 
 /-- Impuesto predial urbano (2 Dec 2026; texts read again 3 Dec 2026). COOTAD (consolidated text with last
@@ -110,7 +114,7 @@ def quitoPredial (v : Int) : Int :=
   let (lo, basic, excess) := quitoBands.foldl (fun acc b => if b.1 < v then b else acc) (0, 0, 25)
   min (divR .down (500 * v) 100000) (divR .down (lo * basic + (v - lo) * excess) 100000)
 
-def ecAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+def ecAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
 def ecNoRate (g : CanonGlobal) (i : Nat) : Bool :=
   (localEntry? (localRatesJson g) "propertyTax").isNone && (localEntry? (localRatesOf (ecAssetJson g i)) "propertyTax").isNone
@@ -128,6 +132,7 @@ def quitoPredial26 : Family :=
 def ecPredialNotes (g : CanonGlobal) : List String :=
   if (g.assets.zipIdx.all fun (a, i) => !a.kind.isRealEstate || ecNoRate g i) then [] else predialUrbano.unknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard quitoPredial 475000 == 336
 #guard quitoPredial 40000 == 10
 #guard quitoPredial 100000 == 27
@@ -144,7 +149,7 @@ can be set against dividend withholding or income tax when the profits are distr
 non-deductible cost after two further years: that later credit is not modelled. Investment funds and the other
 exempt entities of the article are not distinguished. -/
 def ecCompanyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.null
 
@@ -152,7 +157,7 @@ def pagoUtilidadesNoDistribuidas26 : Family :=
   { name := "1200 Pago a cuenta sobre las utilidades no distribuidas", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let b := intField (ecCompanyJson g) "retainedProfits"
+      let b := TaxKernel.K.«retainedProfits».int (ecCompanyJson g)
       let bp : Int := if b ≤ 100000 then 0 else if b ≤ 1000000 then 75 else if b ≤ 10000000 then 125
         else if b ≤ 100000000 then 175 else if b ≤ 500000000 then 225 else 250
       let due := divR .down (b * bp) 10000
@@ -165,6 +170,7 @@ def model : GlobalModel :=
     families := (EcGlobal.model.forYear plan).families ++ [EcGlobal.Y2026.Capital.dividendFamily26, alcabala26, predialUrbano26, quitoPredial26, pagoUtilidadesNoDistribuidas26],
     unsupported := fun args g => (EcGlobal.model.forYear plan).unsupported args g ++ ecPredialNotes g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
 
@@ -175,14 +181,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Ecuador with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end EcGlobal

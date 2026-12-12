@@ -1,6 +1,6 @@
 """Isolated composer validation, with an atomic locked publication."""
 import copy, fcntl, gzip, hashlib, importlib.util, json, os, pathlib, sys, time
-C = pathlib.Path(".") / 'global/loopholes/cover'
+C = pathlib.Path.home() / 'cmp20/global/loopholes/cover'
 W = C / 'MF7/work/comp'
 W.mkdir(parents=True, exist_ok=True)
 

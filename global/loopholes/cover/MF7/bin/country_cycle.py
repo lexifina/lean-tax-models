@@ -1,6 +1,6 @@
 """Country edit/build/test transaction. Inputs and old outputs are captured BEFORE any edit."""
 import fcntl,gzip,hashlib,json,os,pathlib,shutil,subprocess,sys,time
-C=pathlib.Path(".") / 'global/loopholes/cover'
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover'
 W=C/'MF7/work'
 sys.path.insert(0,str(C/'MF3/bin'))
 import relayer as R

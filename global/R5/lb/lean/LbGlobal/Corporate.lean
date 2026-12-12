@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Lebanon 2025 & 2026: tax on the profits of industrial, commercial and non-commercial professions (1200)
 
 Decree-Law No 144 of 12/06/1959 (قانون ضريبة الدخل):
 * **Art. 32** as replaced by **Budget Law No 324 of 12/02/2024 art. 46** (OG No 7 of 15/02/2024; held
-  sha256 `57f2017ac55d...`; no 2025 amendment in Decree 56/2025):
+  `law/legiliban_budget324_2024_art46-50.txt`, sha256 `57f2017ac55d...`; no 2025 amendment in Decree 56/2025):
   - "أما أرباح شركات الأموال (الشركات المغفلة- الشركات المحدودة المسؤولية- شركات التوصية بالأسهم بالنسبة للشركاء
     الموصين) فتخضع لضريبة نسبية قدرها 17% (سبعة عشرة بالمئة)": capital companies (SAL, SARL, partnerships limited by
     shares for the limited partners) **17 %** flat.
@@ -14,7 +16,7 @@ Decree-Law No 144 of 12/06/1959 (قانون ضريبة الدخل):
     12 % to 3,240 m, 16 % to 6,240 m, 21 % to 13,500 m, 25 % above. Art. 31 personal allowance (Law 324/2024 art. 49:
     LBP 450 m per natural person, one allowance per de facto company) deducted first for `personsCompany`.
   - "يترك من الربح الخاضع لها ما كان دون العشرة الاف ليرة": taxable profit stepped down to whole LBP 10,000.
-* **Art. 9** as amended by Law 27 of 19/07/1980 (held MoF consolidated Income Tax Law):
+* **Art. 9** as amended by Law 27 of 19/07/1980 (held MoF consolidated Income Tax Law `world/B06-mena/lb/law/itl.nfkc.txt`):
   "إن أنصبة الأرباح التي تحصل عليها شركات أموال لبنانية نتيجة حيازتها أسهماً وحصصاً في شركات أموال لبنانية أخرى، تنزل في كامل
   قيمتها من وارداتها الخاضعة للضريبة المنصوص عليها في هذا الباب لكنها تبقى خاضعة عند إعادة توزيعها للضريبة المنصوص عليها في
   المادة 72 مكررة جديدة": **100 % deduction** of domestic intercompany dividends received (`dividendsReceived`) for Lebanese
@@ -28,22 +30,22 @@ Decree-Law No 144 of 12/06/1959 (قانون ضريبة الدخل):
   بقدر ما يستعمل منه في اطفاء الخسائر اللاحقة بالمؤسسة": capital gains on disposal of fixed assets (`g.disposals` on company
   lines) taxed at **15 %** flat, after offsetting any unused current-year operating loss or excess art. 16 carried-forward
   losses of the enterprise. Reinvestment relief (employee housing within 2 years) is not modelled.
-* **Foreign capital company branch deemed distribution tax — Art. 72 bis** (
+* **Foreign capital company branch deemed distribution tax — Art. 72 bis** (held `law/legiliban_itl_art41_72.txt`,
   sha256 `c1268918...`): "اما شركات الاموال الاجنبية العاملة في لبنان فتعتبر ارباحها موزعة بكاملها وتخضع للضريبة المنصوص
   عنها في هذه المادة بعد ان ينزل منها ما يلي: - ضريبة الباب الاول المترتبة على الارباح. - الاحتياطي البالغ 10% المنصوص
   عنه في المادة 133 من قانون النقد والتسليف": when `co.flags` carries `"branch"` or `"foreignBranch"` (and `!personsCompany`),
   after-CIT profit (`pos (base - cit)`) is deemed distributed in full and taxed at **10 %** (bank 10 % statutory reserve
   under Code of Money and Credit art. 133 noted in `unsupported`).
-* **Withholding on payments abroad** (arts. 41-43, 70, 72, 72 bis;
-  arts. 17, 54; sha256 `c9425d70...`;
-  sha256 `92986a8d...`):
+* **Withholding on payments abroad** (arts. 41-43, 70, 72, 72 bis; held `law/legiliban_itl_art41_72.txt`,
+  `law/legiliban_budget324_2024_sections.html` arts. 17, 54; `owners/LB/law/mof_decree3692_2016_art41_43.pdf` sha256 `c9425d70...`;
+  `owners/LB/law/legiliban_dec646_2024_art42.html` sha256 `92986a8d...`):
   - Services: **8.5 %** (50 % deemed net profit x 17 %, DL 144/1959 arts. 41-42, Law 324/2024 art. 54).
   - Royalties: **8.5 %** (50 % deemed net profit x 17 %; Decree 3692/2016 art. 3(b) "الإتاوات لقاء استعمال براءة اختراع أو
     ملكية فكرية أو صناعية أو تجارية أو لقاء حق نسخ وتوزيع البرامج المعلوماتية أو لقاء الحقوق المماثلة لها" & MoF Decision
     646/2024 arts. 3-4 applying 50 % x 17 % to art. 3(a)-(c) from 01/04/2024 through 2025 & 2026).
   - Dividends: **10 %** (art. 72 bis, Law 64/2017).
   - Interest: **10 %** (arts. 70, 72; bank-deposit & bond interest at 7 % under art. 69 noted).
-(dated primary statute & decree texts read).
+**Grade A** (dated primary statute & decree texts read).
 -/
 
 namespace LbGlobal
@@ -56,6 +58,9 @@ def art32Scale : Schedule :=
   Schedule.ofUpper [(540000000, 400), (1440000000, 700), (3240000000, 1200), (6240000000, 1600),
     (13500000000, 2100)] 2500
 
+-- provenance: property (well-formedness of the parameter record)
+theorem art32Scale_valid : TaxKernel.Schedule.wf art32Scale = true := by decide
+
 /-- art. 31 allowance for persons (Law 324/2024 art. 49): LBP 450 m, one per de facto company. -/
 def art31Allowance : Int := 450000000
 
@@ -63,7 +68,7 @@ def stepDown (x : Int) : Int := divR .down (pos x) 10000 * 10000
 
 /-- Read optional `company.charitableDonations` from raw JSON (DL 144/1959 art. 7(9); Decree 14913/1970 as amended by Decree 1785/1979). -/
 def corpCharitable (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok co =>
     match co.getObjValAs? Int "charitableDonations" with
     | .ok n => pos n
@@ -155,12 +160,15 @@ def lbWht : Wht :=
               { kind := .dividend, rateBp := 1000, statute := "DL 144/1959 art. 72 bis (Law 64/2017: distributions 10 % in all cases)" },
               { kind := .interest, rateBp := 1000, statute := "DL 144/1959 arts. 70, 72 (movable-capital income, 10 % of gross)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem lbWht_valid : TaxKernel.Global.Wht.wf lbWht = true := by decide
+
 /-- DL 144/1959 arts. 70, 72, 77, 82 (MoF consolidated itl.nfkc.txt): foreign shares and foreign private/public debt
 securities owned by Lebanese resident legal persons ("أشخاص حقيقيون أو معنويون يقيمون في لبنان") bear 10 % Title III tax. -/
 def corpForeignCapitalCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
   let incs := if !g.incomes.isEmpty then g.incomes else
-    match g.raw.getObjVal? "incomes" with
+    match g.raw.getObjVal? TaxKernel.K.«incomes».name with
     | .ok (.arr a) => a.toList.map parseIncome
     | _ => []
   incs.zipIdx.filterMap fun (inc, i) =>
@@ -187,7 +195,7 @@ The composer includes company.shareGain in company.profit. Price that investment
 other fixed-asset disposals (15%, including the existing enterprise/capital-loss relief), after removing
 it from the ordinary profit base. Explicit disposals and shareGain describe separate amounts. -/
 def companyShareGainsToDisposals (g : CanonGlobal) : CanonGlobal :=
-  let gain := match g.raw.getObjVal? "company" with
+  let gain := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok co => match co.getObjValAs? Int "shareGain" with
       | .ok n => pos n
       | .error _ => 0
@@ -227,29 +235,35 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
        ["art. 72 bis branch deemed distribution tax (10 % after CIT): 10 % statutory bank reserve deduction (Code of Money & Credit art. 133) not applied for non-bank branches"] else [])
 
 -- capital company: profit 1,000,000,005 -> 1,000,000,000 x 17 % = 170,000,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard profitsTax { profit := 1000000005 } == 170000000
 -- art. 9 + art. 16: profit 1,000 m, dividendsReceived 300 m, lossesForward 200 m -> base 500 m x 17 % = 85 m
 #guard profitsTax { profit := 1000000000, dividendsReceived := 300000000, lossesForward := 200000000 } == 85000000
 -- personsCompany does not take art. 9 capital-company dividend deduction, but takes art. 16 lossesForward
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard profitsTax { profit := 1650000000, lossesForward := 200000000, flags := ["personsCompany"] } == 53800000
 #guard lbWht.amount { kind := .services, amount := 1000000 } == 85000
 #guard lbWht.amount { kind := .royalty, amount := 1000000 } == 85000
 #guard lbWht.amount { kind := .dividend, amount := 1000000 } == 100000
 -- persons company: 1,450 m - 450 m = 1,000 m: 540 m x 4 % + 460 m x 7 % = 21.6 m + 32.2 m = 53.8 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard profitsTax { profit := 1450000000, flags := ["personsCompany"] } == 53800000
 -- art. 7(9) & Decree 1785/1979: profit 1,000 m, donations 150 m -> capped at 10 % (100 m) -> base 900 m x 17 % = 153 m
 #guard profitsTaxWith { profit := 1000000000 } 150000000 == 153000000
 #guard profitsTaxWith { profit := 1000000000 } 50000000 == 161500000
 #guard profitsTax { profit := 0 } == 0
 -- Art. 72 bis foreign branch: profit 1,000 m -> CIT 170 m, after-CIT 830 m x 10 % = 83 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (branchProfitsCharges { profit := 1000000000, flags := ["branch"] }).map (·.due) == [83000000]
 -- Art. 45(3) loss offset: operating loss -300 m absorbs 300 m of a 500 m disposal gain -> 200 m x 15 % = 30 m
 #guard (corpDisposalCharges { id := "c1", household := { id := "c1" }, entity := .company, company := { profit := -300000000 }, disposals := [{ kind := .realEstate, proceeds := 800000000, cost := 300000000 }] }).map (·.due) == [30000000]
 -- Non-resident WHT .selfEmployment (8.5 %) & .other (3.4 % = 20 % x 17 %, Decision 646/2024)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lbWht.amount { kind := .selfEmployment, amount := 1000000 } == 85000
 #guard lbWht.amount { kind := .other, amount := 1000000 } == 34000
 -- Arts. 77 & 82 corporate foreign movable capital income: 10 % on foreign dividend/interest, 0 on domestic
 -- MoF Decision 517/2018 art. 13: same-year capital loss -200 m offsets +500 m capital gain -> 300 m x 15 % = 45 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (corpDisposalCharges { id := "c2", household := { id := "c2" }, entity := .company, company := { profit := 1000000000 }, disposals := [{ kind := .realEstate, proceeds := 800000000, cost := 300000000 }, { kind := .realEstate, proceeds := 100000000, cost := 300000000 }] }).map (·.due) == [45000000]
 -- Excess same-year capital loss -300 m offsets operating profit 1,000 m -> 700 m x 17 % = 119 m
 #guard (corporate.run [] { id := "c3", household := { id := "c3" }, entity := .company, company := { profit := 1000000000 }, disposals := [{ kind := .realEstate, proceeds := 100000000, cost := 400000000 }] } []).map (·.due) == [119000000]

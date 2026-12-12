@@ -1,4 +1,6 @@
 import UsGlobal.StatePitUsb2b
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # West Virginia State Taxes (Tax Years 2025 and 2026)
@@ -79,32 +81,32 @@ def wvReciprocalStates : List String := ["KY", "MD", "OH", "PA", "VA"]
 
 /-- `W. Va. Code §§ 11-13A-3, 11-13A-3a, 11-13A-3d, 11-13EE-3`: Severance tax and coal severance tax rebate. -/
 def wvSeveranceCharges (y : Nat) (obj : Json) : List Charge :=
-  let coal := pos (intField obj "coalGrossProceeds")
-  let gas := pos (intField obj "gasGrossProceeds")
-  let oil := pos (intField obj "oilGrossProceeds")
-  let cbm := pos (intField obj "cbmGrossProceeds")
+  let coal := pos (TaxKernel.K.«coalGrossProceeds».int obj)
+  let gas := pos (TaxKernel.K.«gasGrossProceeds».int obj)
+  let oil := pos (TaxKernel.K.«oilGrossProceeds».int obj)
+  let cbm := pos (TaxKernel.K.«cbmGrossProceeds».int obj)
   let coalBp : Int :=
-    if boolField obj "thinSeamUnder37" then 100
-    else if boolField obj "thinSeam37To45" then 200
-    else if boolField obj "thermalCoal" then 300
+    if TaxKernel.K.«thinSeamUnder37».bool obj then 100
+    else if TaxKernel.K.«thinSeam37To45».bool obj then 200
+    else if TaxKernel.K.«thermalCoal».bool obj then 300
     else 500
   let gasBp : Int :=
-    if boolField obj "exemptLowProducingWell" then 0
-    else if boolField obj "lowProducingWell" then 250
+    if TaxKernel.K.«exemptLowProducingWell».bool obj then 0
+    else if TaxKernel.K.«lowProducingWell».bool obj then 250
     else 500
   let oilBp : Int :=
-    if boolField obj "exemptLowProducingWell" then 0
-    else if boolField obj "lowProducingWell" then 250
+    if TaxKernel.K.«exemptLowProducingWell».bool obj then 0
+    else if TaxKernel.K.«lowProducingWell».bool obj then 250
     else 500
   let coalGross := divR .halfUp (coal * coalBp) BP
   let gasGross := divR .halfUp (gas * gasBp) BP
   let oilGross := divR .halfUp (oil * oilBp) BP
   let cbmGross := divR .halfUp (cbm * 500) BP
-  let qInv := pos (intField obj "coalRebateQualifiedInvestment")
+  let qInv := pos (TaxKernel.K.«coalRebateQualifiedInvestment».int obj)
   -- W. Va. Code § 11-13EE-3: 35% of qualified capital investment, capped at 80% of state-share severance tax
   -- attributable to increased coal production (or state-portion coal severance tax when increase not separately supplied).
   let rebateCapBase :=
-    if hasKey obj "coalSeveranceTaxIncrease" then pos (intField obj "coalSeveranceTaxIncrease")
+    if TaxKernel.K.«coalSeveranceTaxIncrease».hasEntry obj then pos (TaxKernel.K.«coalSeveranceTaxIncrease».int obj)
     else divR .halfUp (coalGross * 93) 100
   let coalRebate :=
     if coal > 0 && qInv > 0 then min (divR .halfUp (qInv * 35) 100) (divR .halfUp (rebateCapBase * 80) 100) else 0
@@ -134,7 +136,7 @@ def wvSeveranceCharges (y : Nat) (obj : Json) : List Charge :=
 /-- `W. Va. Code §§ 11-10-17, 11-10-17a`: Annual statutory interest on tax underpayments.
 Admin Notice 2024-10 (2025): 12.25% (1225 bp). Admin Notice 2025-14 (2026): 11.50% (1150 bp). -/
 def wvUnderpaymentCharges (y : Nat) (obj : Json) : List Charge :=
-  let u := pos (intField obj "taxUnderpayment")
+  let u := pos (TaxKernel.K.«taxUnderpayment».int obj)
   if u <= 0 then [] else
   let bp : Int := if y == 2025 then 1225 else 1150
   let amt := divR .halfUp (u * bp) BP
@@ -145,10 +147,10 @@ def wvUnderpaymentCharges (y : Nat) (obj : Json) : List Charge :=
 /-- `W. Va. Code § 11-10-19a`: Late/missing information return / K-1 / PTE-100 / NRW-4 filing penalty.
 $50 per failure up to $100,000; intentional disregard: greater of $100 per failure or 10% of aggregate reportable items (uncapped). -/
 def wvK1PenaltyCharges (y : Nat) (obj : Json) : List Charge :=
-  let cnt := pos (intField obj "missingK1Count") + pos (intField obj "latePteReturnCount") + pos (intField obj "missingNrw4Count")
+  let cnt := pos (TaxKernel.K.«missingK1Count».int obj) + pos (TaxKernel.K.«latePteReturnCount».int obj) + pos (TaxKernel.K.«missingNrw4Count».int obj)
   if cnt <= 0 then [] else
-  let intentional := boolField obj "intentionalDisregard"
-  let agg := pos (intField obj "aggregateReportableItems")
+  let intentional := TaxKernel.K.«intentionalDisregard».bool obj
+  let agg := pos (TaxKernel.K.«aggregateReportableItems».int obj)
   let pen :=
     if intentional then max (100 * cnt) (divR .halfUp (agg * 10) 100)
     else min 100000 (50 * cnt)
@@ -157,19 +159,19 @@ def wvK1PenaltyCharges (y : Nat) (obj : Json) : List Charge :=
 
 /-- `W. Va. Code §§ 11-21-37a, 11-24-7` (single sales factor apportionment) and `W. Va. Code § 11-21-3a` (elective PTET). -/
 def wvPteApportionAndPtetCharges (y : Nat) (obj : Json) : List Charge :=
-  let wvSales := pos (intField obj "wvSales")
-  let totSales := pos (intField obj "totalSales")
-  let hasApport := hasKey obj "wvSales" && totSales > 0
+  let wvSales := pos (TaxKernel.K.«wvSales».int obj)
+  let totSales := pos (TaxKernel.K.«totalSales».int obj)
+  let hasApport := TaxKernel.K.«wvSales».hasEntry obj && totSales > 0
   let pctBp := if hasApport then divR .halfUp (min wvSales totSales * BP) totSales else 0
-  let pteElect := boolField obj "ptetElection"
+  let pteElect := TaxKernel.K.«ptetElection».bool obj
   let inc0 :=
-    if hasKey obj "wvTaxableIncome" then pos (intField obj "wvTaxableIncome")
-    else if hasKey obj "ptetIncome" then pos (intField obj "ptetIncome")
-    else if y == 2026 && hasKey obj "wvIncome" then pos (intField obj "wvIncome")
-    else if hasKey obj "netIncome" then pos (intField obj "netIncome")
-    else pos (intField obj "taxableIncome")
+    if TaxKernel.K.«wvTaxableIncome».hasEntry obj then pos (TaxKernel.K.«wvTaxableIncome».int obj)
+    else if TaxKernel.K.«ptetIncome».hasEntry obj then pos (TaxKernel.K.«ptetIncome».int obj)
+    else if y == 2026 && TaxKernel.K.«wvIncome».hasEntry obj then pos (TaxKernel.K.«wvIncome».int obj)
+    else if TaxKernel.K.«netIncome».hasEntry obj then pos (TaxKernel.K.«netIncome».int obj)
+    else pos (TaxKernel.K.«taxableIncome».int obj)
   let wvInc :=
-    if hasApport && !hasKey obj "wvTaxableIncome" && !(y == 2026 && hasKey obj "wvIncome") then
+    if hasApport && !TaxKernel.K.«wvTaxableIncome».hasEntry obj && !(y == 2026 && TaxKernel.K.«wvIncome».hasEntry obj) then
       divR .halfUp (inc0 * min wvSales totSales) totSales
     else inc0
   let rateBp := wvTopRateBp y
@@ -189,9 +191,9 @@ def wvPteApportionAndPtetCharges (y : Nat) (obj : Json) : List Charge :=
 /-- `W. Va. Code § 11-13MM-5`: Small Business Property Tax Adjustment Credit (SB-1), refundable 50% of timely-paid
 personal property tax if appraised value of personal property does not exceed $1,000,000. -/
 def wvSb1Charges (y : Nat) (obj : Json) : List Charge :=
-  let ppt := pos (intField obj "personalPropertyTaxPaid")
-  let eligible := boolField obj "smallBusiness" && ppt > 0
-    && (!hasKey obj "personalPropertyAppraisedValue" || pos (intField obj "personalPropertyAppraisedValue") ≤ 1000000)
+  let ppt := pos (TaxKernel.K.«personalPropertyTaxPaid».int obj)
+  let eligible := TaxKernel.K.«smallBusiness».bool obj && ppt > 0
+    && (!TaxKernel.K.«personalPropertyAppraisedValue».hasEntry obj || pos (TaxKernel.K.«personalPropertyAppraisedValue».int obj) ≤ 1000000)
   if !eligible then [] else
   let cr := divR .halfUp (ppt * 50) 100
   [charge .pit "West Virginia Small Business Property Tax Adjustment Credit (SB-1)" ppt id (fun _ => 0)
@@ -200,9 +202,9 @@ def wvSb1Charges (y : Nat) (obj : Json) : List Charge :=
 
 /-- `W. Va. Code §§ 11-24-12, 21A-2C-4`: Schedule J Military Incentive Credit (employer hiring credit). -/
 def wvScheduleJCharges (y : Nat) (obj : Json) : List Charge :=
-  let wStd := pos (intField obj "militaryIncentiveWages")
-  let wDis := pos (intField obj "disabledVetWages")
-  let wNg := pos (intField obj "nationalGuardWages")
+  let wStd := pos (TaxKernel.K.«militaryIncentiveWages».int obj)
+  let wDis := pos (TaxKernel.K.«disabledVetWages».int obj)
+  let wNg := pos (TaxKernel.K.«nationalGuardWages».int obj)
   if wStd + wDis + wNg <= 0 then [] else
   let cStd := min 5000 (divR .halfUp (wStd * 25) 100)
   let cDis := min 7000 (divR .halfUp (wDis * 35) 100)
@@ -215,15 +217,15 @@ def wvScheduleJCharges (y : Nat) (obj : Json) : List Charge :=
 /-- `W. Va. Code §§ 11-13MM-3, 11-13MM-4`: Refundable Disabled Veteran Real Property Tax Credit (DV-1, 100%)
 and Motor Vehicle Property Tax Adjustment Credit (MV-1, 100%). -/
 def wvDvMvCharges (y : Nat) (h : Json) : List Charge :=
-  let dvTax := pos (intField h "realPropertyTaxPaid")
-  let dvElig := (boolField h "disabledVeteran" || boolField h "eligibleWidowedSpouse") && dvTax > 0
+  let dvTax := pos (TaxKernel.K.«realPropertyTaxPaid».int h)
+  let dvElig := (TaxKernel.K.«disabledVeteran».bool h || TaxKernel.K.«eligibleWidowedSpouse».bool h) && dvTax > 0
   let cDv :=
     if dvElig then
       [charge .pit "West Virginia Disabled Veteran Real Property Tax Credit (DV-1)" dvTax id (fun _ => 0)
         (credit := dvTax) (refundable := true) (level := .state)
         (statute := s!"W. Va. Code § 11-13MM-4: 100% refundable disabled veteran real property tax credit ({dvTax}); {y}")]
     else []
-  let mvTax := pos (intField h "motorVehiclePropertyTaxPaid")
+  let mvTax := pos (TaxKernel.K.«motorVehiclePropertyTaxPaid».int h)
   let cMv :=
     if mvTax > 0 then
       [charge .pit "West Virginia Motor Vehicle Property Tax Adjustment Credit (MV-1)" mvTax id (fun _ => 0)
@@ -241,18 +243,18 @@ def wvDvMvCharges (y : Nat) (h : Json) : List Charge :=
   electricity sold to WV consumers $0.0019/kWh ($0.0005/kWh for large manufacturing >200,000 kWh/yr). -/
 def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
   if y != 2026 then [] else
-  let gross := pos (intField obj "wvUtilityGrossIncome")
-  let dth := pos (intField obj "wvGasStorageDekatherms")
-  let kw := pos (intField obj "wvElectricCapacityKw")
-  let kwh := pos (intField obj "wvElectricOutOfStateKwh")
+  let gross := pos (TaxKernel.K.«wvUtilityGrossIncome».int obj)
+  let dth := pos (TaxKernel.K.«wvGasStorageDekatherms».int obj)
+  let kw := pos (TaxKernel.K.«wvElectricCapacityKw».int obj)
+  let kwh := pos (TaxKernel.K.«wvElectricOutOfStateKwh».int obj)
   let cGross :=
-    if !hasKey obj "wvUtilityGrossIncome" then [] else
-    let ut := (strField obj "wvUtilityType").toLower
+    if !TaxKernel.K.«wvUtilityGrossIncome».hasEntry obj then [] else
+    let ut := (TaxKernel.K.«wvUtilityType».str obj).toLower
     let rateBp : Int :=
       if ut == "streetrailway" || ut == "street_railway" || ut == "electricrailway" then 140
       else if ut == "water" then 440
       else if ut == "naturalgas" || ut == "natural_gas" || ut == "gas" then
-        if boolField obj "chemicalMfgExemptGas" then 0 else 429
+        if TaxKernel.K.«chemicalMfgExemptGas».bool obj then 0 else 429
       else if ut == "tollbridge" || ut == "toll_bridge" then 429
       else if ["railroad", "railroadcar", "express", "pipeline", "telephone", "telegraph",
                "watercarrier", "water_carrier", "motorcarrier", "motor_carrier",
@@ -264,20 +266,20 @@ def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
   let cStorage :=
     if dth <= 0 then [] else
     let due :=
-      if hasKey obj "wvStorageUtilIndexBp" && pos (intField obj "wvStorageUtilIndexBp") > 0 then
-        divR .halfUp (dth * 5 * pos (intField obj "wvStorageUtilIndexBp")) (100 * BP)
+      if TaxKernel.K.«wvStorageUtilIndexBp».hasEntry obj && pos (TaxKernel.K.«wvStorageUtilIndexBp».int obj) > 0 then
+        divR .halfUp (dth * 5 * pos (TaxKernel.K.«wvStorageUtilIndexBp».int obj)) (100 * BP)
       else divR .halfUp (dth * 5) 100
     [charge .excise "West Virginia public utility business and occupation tax (gas storage)" dth id (fun _ => due) (level := .state)
       (statute := s!"W. Va. Code § 11-13-2e(a): gas storage B&O tax $0.05/dekatherm on {dth} net dekatherms: {due}; {y}")]
   let cCap :=
     if kw <= 0 then [] else
-    let centsPerKw : Int := if boolField obj "flueGasDesulfurization" then 2070 else 2278
+    let centsPerKw : Int := if TaxKernel.K.«flueGasDesulfurization».bool obj then 2070 else 2278
     let due := divR .halfUp (kw * centsPerKw) 100
     [charge .excise "West Virginia public utility business and occupation tax (electric capacity)" kw id (fun _ => due) (level := .state)
       (statute := s!"W. Va. Code § 11-13-2o(b)(1): electric generating capacity B&O tax {centsPerKw} cents/kW on {kw} kW: {due}; {y}")]
   let cKwh :=
     if kwh <= 0 then [] else
-    let tenThousandths : Int := if boolField obj "largeManufacturing200kKwh" then 5 else 19
+    let tenThousandths : Int := if TaxKernel.K.«largeManufacturing200kKwh».bool obj then 5 else 19
     let due := divR .halfUp (kwh * tenThousandths) 10000
     [charge .excise "West Virginia public utility business and occupation tax (electric sales)" kwh id (fun _ => due) (level := .state)
       (statute := s!"W. Va. Code § 11-13-2o(b)(2): out-of-state electric sales B&O tax {tenThousandths}/10000 $/kWh on {kwh} kWh: {due}; {y}")]
@@ -287,7 +289,7 @@ def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
 12% (1200 bp) on retail sales of consumer fireworks in West Virginia, in addition to consumers sales tax. -/
 def wvFireworksFeeCharges (y : Nat) (obj : Json) : List Charge :=
   if y != 2026 then [] else
-  let sales := pos (intField obj "wvFireworksRetailSales")
+  let sales := pos (TaxKernel.K.«wvFireworksRetailSales».int obj)
   if sales <= 0 then [] else
   let fee := divR .halfUp (sales * 1200) BP
   [charge .excise "West Virginia fireworks safety fee" sales id (fun _ => fee) (level := .state)
@@ -303,43 +305,43 @@ def wvFireworksFeeCharges (y : Nat) (obj : Json) : List Charge :=
   starting TY 2021; pre-2018 NOL carryforwards up to 100%, post-2017 NOL carryforwards capped at 80% of remaining WV income. -/
 def wvCorporateIncomeCharges (y : Nat) (obj : Json) : List Charge :=
   if y != 2026 then [] else
-  let isUnitary := hasKey obj "wvUnitaryUsIncome" || hasKey obj "wvCombinedGroupIncome"
-  if !isUnitary && !hasKey obj "wvCorpIncome" then [] else
-  let worldwide := boolField obj "wvWorldwideElection"
+  let isUnitary := TaxKernel.K.«wvUnitaryUsIncome».hasEntry obj || TaxKernel.K.«wvCombinedGroupIncome».hasEntry obj
+  if !isUnitary && !TaxKernel.K.«wvCorpIncome».hasEntry obj then [] else
+  let worldwide := TaxKernel.K.«wvWorldwideElection».bool obj
   let bizInc : Int :=
     if isUnitary then
-      let usInc := intField obj "wvUnitaryUsIncome" + intField obj "wvCombinedGroupIncome"
-      let weAdd := intField obj "wvUs20PctForeignIncome" + intField obj "wvForeignEciIncome" + intField obj "wvCfcSubpartFIncome"
-      let nonUs := intField obj "wvNonUsForeignIncome"
+      let usInc := TaxKernel.K.«wvUnitaryUsIncome».int obj + TaxKernel.K.«wvCombinedGroupIncome».int obj
+      let weAdd := TaxKernel.K.«wvUs20PctForeignIncome».int obj + TaxKernel.K.«wvForeignEciIncome».int obj + TaxKernel.K.«wvCfcSubpartFIncome».int obj
+      let nonUs := TaxKernel.K.«wvNonUsForeignIncome».int obj
       pos (usInc + weAdd + (if worldwide then nonUs else 0))
     else
-      pos (intField obj "wvCorpIncome")
+      pos (TaxKernel.K.«wvCorpIncome».int obj)
   -- Single sales factor numerator (market-based sourcing; wvThrowbackSales excluded per § 11-24-7(e)(11)(B))
   let hasDetailSales :=
-    hasKey obj "wvTangibleSales" || hasKey obj "wvMarketServiceSales" || hasKey obj "wvMarketIntangibleSales"
+    TaxKernel.K.«wvTangibleSales».hasEntry obj || TaxKernel.K.«wvMarketServiceSales».hasEntry obj || TaxKernel.K.«wvMarketIntangibleSales».hasEntry obj
   let wvNum : Int :=
     if hasDetailSales then
-      pos (intField obj "wvTangibleSales") + pos (intField obj "wvMarketServiceSales") + pos (intField obj "wvMarketIntangibleSales")
-    else if hasKey obj "wvCorpSales" then pos (intField obj "wvCorpSales")
-    else pos (intField obj "wvSales")
+      pos (TaxKernel.K.«wvTangibleSales».int obj) + pos (TaxKernel.K.«wvMarketServiceSales».int obj) + pos (TaxKernel.K.«wvMarketIntangibleSales».int obj)
+    else if TaxKernel.K.«wvCorpSales».hasEntry obj then pos (TaxKernel.K.«wvCorpSales».int obj)
+    else pos (TaxKernel.K.«wvSales».int obj)
   let totSales : Int :=
     if isUnitary && worldwide then
-      if hasKey obj "wvWorldwideTotalSales" then pos (intField obj "wvWorldwideTotalSales")
-      else if hasKey obj "wvWaterEdgeTotalSales" then pos (intField obj "wvWaterEdgeTotalSales") + pos (intField obj "wvNonUsForeignSales")
-      else pos (intField obj "totalSales") + pos (intField obj "wvNonUsForeignSales")
+      if TaxKernel.K.«wvWorldwideTotalSales».hasEntry obj then pos (TaxKernel.K.«wvWorldwideTotalSales».int obj)
+      else if TaxKernel.K.«wvWaterEdgeTotalSales».hasEntry obj then pos (TaxKernel.K.«wvWaterEdgeTotalSales».int obj) + pos (TaxKernel.K.«wvNonUsForeignSales».int obj)
+      else pos (TaxKernel.K.«totalSales».int obj) + pos (TaxKernel.K.«wvNonUsForeignSales».int obj)
     else
-      if hasKey obj "wvWaterEdgeTotalSales" then pos (intField obj "wvWaterEdgeTotalSales")
-      else pos (intField obj "totalSales")
+      if TaxKernel.K.«wvWaterEdgeTotalSales».hasEntry obj then pos (TaxKernel.K.«wvWaterEdgeTotalSales».int obj)
+      else pos (TaxKernel.K.«totalSales».int obj)
   let apportInc : Int :=
     if totSales > 0 then divR .halfUp (bizInc * min wvNum totSales) totSales else bizInc
   let sfBp : Int :=
     if totSales > 0 then divR .halfUp (min wvNum totSales * BP) totSales else BP
-  let preNol : Int := apportInc + pos (intField obj "wvAllocatedIncome")
+  let preNol : Int := apportInc + pos (TaxKernel.K.«wvAllocatedIncome».int obj)
   -- Post-apportionment NOL deduction (§ 11-24-6(d), § 11-24-3(a), IRC § 172): carryback disallowed
-  let pre18Ded := min preNol (pos (intField obj "wvPre2018NolCarryforward"))
+  let pre18Ded := min preNol (pos (TaxKernel.K.«wvPre2018NolCarryforward».int obj))
   let remAfterPre18 := pos (preNol - pre18Ded)
   let post17Cap := divR .halfUp (remAfterPre18 * 80) 100
-  let post17Ded := min post17Cap (pos (intField obj "wvNolCarryforward"))
+  let post17Ded := min post17Cap (pos (TaxKernel.K.«wvNolCarryforward».int obj))
   let nolDed := pre18Ded + post17Ded
   let taxable := pos (preNol - nolDed)
   let taxDue := divR .halfUp (taxable * 650) BP
@@ -354,16 +356,16 @@ def wvCorporateIncomeCharges (y : Nat) (obj : Json) : List Charge :=
   Class I = $0.50 (50 bp), Class II = $1.00 (100 bp), Class III = $1.50 (150 bp), Class IV = $2.00 (200 bp). -/
 def wvPropertyTaxCharges (y : Nat) (obj : Json) (defaultClass : Int) : List Charge :=
   if y != 2026 then [] else
-  let hasAssessed := hasKey obj "wvPropertyAssessedValue" || hasKey obj "assessedValue"
-  let hasMarket := hasKey obj "wvPropertyMarketValue" || hasKey obj "marketValue"
+  let hasAssessed := TaxKernel.K.«wvPropertyAssessedValue».hasEntry obj || TaxKernel.K.«assessedValue».hasEntry obj
+  let hasMarket := TaxKernel.K.«wvPropertyMarketValue».hasEntry obj || TaxKernel.K.«marketValue».hasEntry obj
   if !hasAssessed && !hasMarket then [] else
   let assessed : Int :=
-    if hasKey obj "wvPropertyAssessedValue" then pos (intField obj "wvPropertyAssessedValue")
-    else if hasKey obj "assessedValue" then pos (intField obj "assessedValue")
-    else if hasKey obj "wvPropertyMarketValue" then divR .halfUp (pos (intField obj "wvPropertyMarketValue") * 60) 100
-    else divR .halfUp (pos (intField obj "marketValue") * 60) 100
+    if TaxKernel.K.«wvPropertyAssessedValue».hasEntry obj then pos (TaxKernel.K.«wvPropertyAssessedValue».int obj)
+    else if TaxKernel.K.«assessedValue».hasEntry obj then pos (TaxKernel.K.«assessedValue».int obj)
+    else if TaxKernel.K.«wvPropertyMarketValue».hasEntry obj then divR .halfUp (pos (TaxKernel.K.«wvPropertyMarketValue».int obj) * 60) 100
+    else divR .halfUp (pos (TaxKernel.K.«marketValue».int obj) * 60) 100
   if assessed <= 0 then [] else
-  let clsKey := if hasKey obj "wvPropertyClass" then "wvPropertyClass" else "propertyClass"
+  let clsKey := if TaxKernel.K.«wvPropertyClass».hasEntry obj then "wvPropertyClass" else "propertyClass"
   let clsStr := (strField obj clsKey).toUpper
   let clsNum : Int :=
     if clsStr == "I" || clsStr == "1" then 1
@@ -379,7 +381,7 @@ def wvPropertyTaxCharges (y : Nat) (obj : Json) (defaultClass : Int) : List Char
     else if clsNum == 3 then 150
     else 200
   let rateBp : Int :=
-    if hasKey obj "wvLevyRateBp" && pos (intField obj "wvLevyRateBp") > 0 then pos (intField obj "wvLevyRateBp")
+    if TaxKernel.K.«wvLevyRateBp».hasEntry obj && pos (TaxKernel.K.«wvLevyRateBp».int obj) > 0 then pos (TaxKernel.K.«wvLevyRateBp».int obj)
     else stdRateBp
   let taxDue := divR .halfUp (assessed * rateBp) BP
   [charge .propertyRecurrent "West Virginia local property tax" assessed id (fun _ => taxDue) (level := .local)
@@ -395,12 +397,12 @@ West Virginia employer income tax withholding (2026).
   - Two Earner / Two or More Jobs (`twoEarner` or `twoJobs`): thresholds $7,500 / $18,750 / $30,000 / $45,000. -/
 def wvEmployerWithholdingCharges (y : Nat) (obj : Json) : List Charge :=
   if y != 2026 then [] else
-  if !hasKey obj "employerWithholdingWages" then [] else
-  let wages := pos (intField obj "employerWithholdingWages")
+  if !TaxKernel.K.«employerWithholdingWages».hasEntry obj then [] else
+  let wages := pos (TaxKernel.K.«employerWithholdingWages».int obj)
   if wages <= 0 then [] else
-  let exemptions := pos (intField obj "withholdingExemptions")
+  let exemptions := pos (TaxKernel.K.«withholdingExemptions».int obj)
   let taxable := pos (wages - 2000 * exemptions)
-  let twoEarner := boolField obj "twoEarner" || boolField obj "twoJobs"
+  let twoEarner := TaxKernel.K.«twoEarner».bool obj || TaxKernel.K.«twoJobs».bool obj
   let due :=
     if twoEarner then
       let t1 := min taxable 7500
@@ -420,11 +422,11 @@ def wvEmployerWithholdingCharges (y : Nat) (obj : Json) : List Charge :=
 - SB 615 (eff. April 7, 2025; `§§ 11-15-16(h), 11-15A-10(g)`): June accelerated payment repealed ($0 prepayment). -/
 def wvSalesTaxCharges (y : Nat) (obj : Json) : List Charge :=
   if y != 2026 then [] else
-  if !hasKey obj "wvTaxableSales" && !hasKey obj "wvFuelSales" && !hasKey obj "wvJuneAcceleratedSales" then [] else
-  let genSales := pos (intField obj "wvTaxableSales")
-  let fuelSales := pos (intField obj "wvFuelSales")
+  if !TaxKernel.K.«wvTaxableSales».hasEntry obj && !TaxKernel.K.«wvFuelSales».hasEntry obj && !TaxKernel.K.«wvJuneAcceleratedSales».hasEntry obj then [] else
+  let genSales := pos (TaxKernel.K.«wvTaxableSales».int obj)
+  let fuelSales := pos (TaxKernel.K.«wvFuelSales».int obj)
   let stateTax := divR .halfUp (genSales * 600 + fuelSales * 500) BP
-  let muniBp := min 100 (pos (intField obj "wvMunicipalSalesRateBp"))
+  let muniBp := min 100 (pos (TaxKernel.K.«wvMunicipalSalesRateBp».int obj))
   let muniTax := if muniBp > 0 && genSales > 0 then divR .halfUp (genSales * muniBp) BP else 0
   let cState :=
     [charge .salesTax "West Virginia consumers sales and use tax" (genSales + fuelSales) id (fun _ => stateTax) (level := .state)
@@ -441,8 +443,8 @@ def wvSalesTaxCharges (y : Nat) (obj : Json) : List Charge :=
 def wvCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let y := g.year
-  if strField h "usState" != "WV" || (y != 2025 && y != 2026) then [] else
-  let et := (strField h "entityType").toLower
+  if TaxKernel.K.«usState».str h != "WV" || (y != 2025 && y != 2026) then [] else
+  let et := (TaxKernel.K.«entityType».str h).toLower
   -- 1. Standalone excise/interest/penalty/apportionment/property-tax-credit charges applicable on household wrapper too
   let sev := wvSeveranceCharges y h
   let uInt := wvUnderpaymentCharges y h
@@ -460,56 +462,56 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   -- 2. Fiduciary income tax IT-141 (`W. Va. Code § 11-21-18`)
   if et == "trust" || et == "estate" then
     let ti :=
-      if hasKey h "taxableIncome" then pos (intField h "taxableIncome")
-      else pos (pos (intField h "agi") - 600)
+      if TaxKernel.K.«taxableIncome».hasEntry h then pos (TaxKernel.K.«taxableIncome».int h)
+      else pos (pos (TaxKernel.K.«agi».int h) - 600)
     let tax := wvTax y false ti
     extra ++ [charge .pit "West Virginia fiduciary income tax" ti id (fun _ => tax) (level := .state)
       (statute := s!"W. Va. Code §§ 11-21-18, {if y == 2025 then "11-21-4i" else "11-21-4j"}: fiduciary IT-141 ({et}) on WV taxable income {ti}; {y}")]
   else if et == "partnership" || et == "s_corp" || et == "s-corp" || et == "scorp" || et == "llc" || et == "pte" then
     extra
   else
-  let nonres := nonresidentAny h || boolField h "nonresident"
+  let nonres := nonresidentAny h || TaxKernel.K.«nonresident».bool h
   let topBp := wvTopRateBp y
   -- 3. Reciprocal state wage exemption (`W. Va. Code §§ 11-21-40, 11-21-41`)
-  let resSt := (strField h "residentState").toUpper
-  let wvW := pos (intField h "wvWages") + (if hasKey h "wvWages" then 0 else pos (intField h "wages"))
-  if wvReciprocalStates.contains resSt && !hasKey h "wvSourceIncome" && !hasKey h "wvSourcePassThroughIncome" then
+  let resSt := (TaxKernel.K.«residentState».str h).toUpper
+  let wvW := pos (TaxKernel.K.«wvWages».int h) + (if TaxKernel.K.«wvWages».hasEntry h then 0 else pos (TaxKernel.K.«wages».int h))
+  if wvReciprocalStates.contains resSt && !TaxKernel.K.«wvSourceIncome».hasEntry h && !TaxKernel.K.«wvSourcePassThroughIncome».hasEntry h then
     extra ++ [charge .pit "West Virginia income tax (reciprocal state wage exemption)" wvW (fun _ => 0) (fun _ => 0) (level := .state)
       (statute := s!"W. Va. Code §§ 11-21-40, 11-21-41: full-year resident of reciprocal state {resSt} exempt from WV PIT on WV wages {wvW}; {y}")]
   -- 4. Nonresident composite return IT-140NRC (`W. Va. Code § 11-21-51a`)
-  else if nonres && boolField h "compositeReturn" && pos (intField h "wvSourceIncome") > 0 then
-    let src := pos (intField h "wvSourceIncome")
+  else if nonres && TaxKernel.K.«compositeReturn».bool h && pos (TaxKernel.K.«wvSourceIncome».int h) > 0 then
+    let src := pos (TaxKernel.K.«wvSourceIncome».int h)
     let tax := divR .halfUp (src * topBp) BP
     let fee : Int := 50
     extra ++ [charge .pit "West Virginia nonresident composite income tax (IT-140NRC)" src id (fun _ => tax + fee) (level := .state)
       (statute := s!"W. Va. Code §§ 11-21-51a, {if y == 2025 then "11-21-4i(d)" else "11-21-4j(d)"}: composite tax {tax} ({topBp} bp on {src}) plus $50 processing fee; {y}")]
   -- 5. Nonresident pass-through entity withholding (`W. Va. Code § 11-21-71a`)
-  else if nonres && pos (intField h "wvSourcePassThroughIncome") > 0 then
-    let src := pos (intField h "wvSourcePassThroughIncome")
-    let wh := if boolField h "nrw4Exemption" then 0 else divR .halfUp (src * topBp) BP
+  else if nonres && pos (TaxKernel.K.«wvSourcePassThroughIncome».int h) > 0 then
+    let src := pos (TaxKernel.K.«wvSourcePassThroughIncome».int h)
+    let wh := if TaxKernel.K.«nrw4Exemption».bool h then 0 else divR .halfUp (src * topBp) BP
     extra ++ [charge .pit "West Virginia nonresident pass-through entity withholding" src id (fun _ => wh) (level := .state)
-      (statute := s!"W. Va. Code §§ 11-21-71a, {if y == 2025 then "11-21-4i(d)" else "11-21-4j(d)"}: nonresident partner/shareholder withholding at {topBp} bp on {src} (NRW-4 exempt={boolField h "nrw4Exemption"}); {y}")]
+      (statute := s!"W. Va. Code §§ 11-21-71a, {if y == 2025 then "11-21-4i(d)" else "11-21-4j(d)"}: nonresident partner/shareholder withholding at {topBp} bp on {src} (NRW-4 exempt={TaxKernel.K.«nrw4Exemption».bool h}); {y}")]
   else
   -- 6. Regular WV Individual PIT (`W. Va. Code §§ 11-21-4i / 4j, 11-21-11, 11-21-12, 11-21-16, 11-21-20, 11-21-22, 11-21-23`)
-  let fs := (strField h "filingStatus").toLower
-  let mfs := fs == "married_filing_separately" || fs == "mfs" || (g.household.married && boolField h "filingSeparately")
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
+  let mfs := fs == "married_filing_separately" || fs == "mfs" || (g.household.married && TaxKernel.K.«filingSeparately».bool h)
   let mfj := !mfs && (g.household.married || fs == "married_filing_jointly" || fs == "mfj")
   let f1040 := fedAgiEitc? g g.raw
   let fedAgi0 := (f1040.map Prod.fst).getD 0
   let fallbackAgi :=
-    if hasKey h "agi" then pos (intField h "agi")
-    else if hasKey h "wages" then pos (intField h "wages")
+    if TaxKernel.K.«agi».hasEntry h then pos (TaxKernel.K.«agi».int h)
+    else if TaxKernel.K.«wages».hasEntry h then pos (TaxKernel.K.«wages».int h)
     else 0
   let hasAdultsIncome := g.household.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0)
     || g.household.interest != 0 || g.household.dividends != 0 || g.household.capitalGains != 0 || g.household.rentalIncome != 0
     || !g.incomes.isEmpty
   let usedFallbackAgi := fedAgi0 == 0 && !hasAdultsIncome && fallbackAgi > 0
   let fedAgi := if usedFallbackAgi then fallbackAgi else fedAgi0
-  let hasPitCreditInputs := boolField h "volunteerFirefighter" || boolField h "spouseVolunteerFirefighter"
-    || pos (intField h "adoptionExpenses") > 0 || pos (intField h "nonfamilyAdoptions") > 0
-    || pos (intField h "concealedCarryTrainingCost") > 0 || pos (intField h "concealedCarryPermitFee") > 0
-    || pos (intField h "propertyTaxPaid") > 0 || pos (intField h "ptetCreditEK1") > 0
-    || pos (intField h "otherStateTaxPaid") > 0 || boolField h "permanentlyDisabled"
+  let hasPitCreditInputs := TaxKernel.K.«volunteerFirefighter».bool h || TaxKernel.K.«spouseVolunteerFirefighter».bool h
+    || pos (TaxKernel.K.«adoptionExpenses».int h) > 0 || pos (TaxKernel.K.«nonfamilyAdoptions».int h) > 0
+    || pos (TaxKernel.K.«concealedCarryTrainingCost».int h) > 0 || pos (TaxKernel.K.«concealedCarryPermitFee».int h) > 0
+    || pos (TaxKernel.K.«propertyTaxPaid».int h) > 0 || pos (TaxKernel.K.«ptetCreditEK1».int h) > 0
+    || pos (TaxKernel.K.«otherStateTaxPaid».int h) > 0 || TaxKernel.K.«permanentlyDisabled».bool h
   -- If there is no individual income and no individual PIT credit inputs, and standalone charges fired, emit only standalone charges.
   if fedAgi == 0 && !hasAdultsIncome && !hasPitCreditInputs && !extra.isEmpty then
     extra
@@ -522,7 +524,7 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   let fedAgiNoSs := (fedAgiEitc? g (zeroKeys ["socialSecurity"] g.raw)).map Prod.fst |>.getD fedAgi
   let ssIncl :=
     if y >= 2026 && usedFallbackAgi then
-      let topSs := pos (intField h "socialSecurity")
+      let topSs := pos (TaxKernel.K.«socialSecurity».int h)
       if topSs <= 0 then 0 else
       let (b1, b2) : Int × Int :=
         if mfs then (0, 0) else if mfj then (32000, 44000) else (25000, 34000)
@@ -544,24 +546,24 @@ def wvCharges (g : CanonGlobal) : List Charge :=
     else if fedAgi ≤ (if mfj then 100000 else 50000) then ssIncl
     else divR .halfUp (ssIncl * 65) 100
   -- US government obligation interest subtraction (`W. Va. Code § 11-21-12(c)(1)`)
-  let usOblig := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) (pos g.household.interest)
+  let usOblig := min (pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)) (pos g.household.interest)
   -- Schedule H Senior (65+) / Permanently & Totally Disabled Modification (`W. Va. Code § 11-21-12(c)(9)`):
   -- Up to $8,000 per qualifying individual, offset dollar-for-dollar by other § 11-21-12(c) subtractions (e.g. SS, US interest).
   let filers := g.household.adults.take (if mfj then 2 else 1)
   let qualCount : Int :=
     let fromAdults := (filers.filter (fun a => a.age >= 65)).length
     let fromTopAge : Int :=
-      if y >= 2026 && fromAdults == 0 && hasKey h "age" && intField h "age" >= 65 then 1 else 0
-    let disFlag := if boolField h "permanentlyDisabled" then 1 else 0
-    let spDisFlag := if mfj && boolField h "spousePermanentlyDisabled" then 1 else 0
+      if y >= 2026 && fromAdults == 0 && TaxKernel.K.«age».hasEntry h && TaxKernel.K.«age».int h >= 65 then 1 else 0
+    let disFlag := if TaxKernel.K.«permanentlyDisabled».bool h then 1 else 0
+    let spDisFlag := if mfj && TaxKernel.K.«spousePermanentlyDisabled».bool h then 1 else 0
     max (max fromAdults fromTopAge) (disFlag + spDisFlag)
   let seniorMod := min (pos (fedAgi - ssEx - usOblig)) (pos (8000 * qualCount - (ssEx + usOblig)))
   let wvAgi := pos (fedAgi - ssEx - usOblig - seniorMod)
   -- Personal exemptions (`W. Va. Code § 11-21-16`): $2,000 per exemption, or $500 if claimed as a dependent on another return.
   let filerCount : Int := if mfj then 2 else 1
-  let depCount : Int := max g.household.children.length (pos (intField h "dependents"))
+  let depCount : Int := max g.household.children.length (pos (TaxKernel.K.«dependents».int h))
   let exCount : Int := filerCount + depCount
-  let claimedDep := boolField h "claimedAsDependent"
+  let claimedDep := TaxKernel.K.«claimedAsDependent».bool h
   let exAmt : Int := if claimedDep then 500 else 2000 * exCount
   let taxable := pos (wvAgi - exAmt)
   let grossTax := wvTax y mfs taxable
@@ -569,15 +571,15 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   -- Nonrefundable credits against WV PIT:
   -- (a) Family Tax Credit FTC-1 (`W. Va. Code §§ 11-21-22, 11-21-22b`):
   --     Applies when not subject to federal AMT; based on modified FAGI (FAGI + tax-exempt interest) and family size.
-  let fedAmt := boolField h "federalAmt"
-  let modFagiFtc := fedAgi + pos (intField h "taxExemptInterest")
+  let fedAmt := TaxKernel.K.«federalAmt».bool h
+  let modFagiFtc := fedAgi + pos (TaxKernel.K.«taxExemptInterest».int h)
   let ftcPct := if fedAmt || claimedDep then 0 else wvFtcPct y mfs exCount modFagiFtc
   let ftcCr := divR .halfUp (grossTax * ftcPct) 100
   let afterFtc := pos (grossTax - ftcCr)
 
   -- (b) Schedule E credit for income tax paid to another state (`W. Va. Code § 11-21-20`):
-  let otherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateTax")
-  let otherInc := if hasKey h "otherStateIncome" then pos (intField h "otherStateIncome") else wvAgi
+  let otherTax := pos (TaxKernel.K.«otherStateTaxPaid».int h) + pos (TaxKernel.K.«otherStateTax».int h)
+  let otherInc := if TaxKernel.K.«otherStateIncome».hasEntry h then pos (TaxKernel.K.«otherStateIncome».int h) else wvAgi
   let schECr :=
     if !nonres && otherTax > 0 && wvAgi > 0 then
       min afterFtc (min otherTax (divR .halfUp (grossTax * min otherInc wvAgi) wvAgi))
@@ -587,17 +589,17 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   -- (c) Nonfamily Adoption NFA-1 (`§ 11-21-10a`: $5,000/child), Volunteer Firefighter VFTC-1 (`§ 11-13JJ-3`: $1,000/filer),
   --     Concealed Carry Training CCGP-1 (`§ 61-7-4(s)`: up to $50).
   let nfaCount : Int :=
-    if pos (intField h "nonfamilyAdoptions") > 0 then pos (intField h "nonfamilyAdoptions")
-    else if pos (intField h "adoptionExpenses") > 0 then 1 else 0
+    if pos (TaxKernel.K.«nonfamilyAdoptions».int h) > 0 then pos (TaxKernel.K.«nonfamilyAdoptions».int h)
+    else if pos (TaxKernel.K.«adoptionExpenses».int h) > 0 then 1 else 0
   let nfaEnt := 5000 * nfaCount
-  let vftcEnt : Int := (if boolField h "volunteerFirefighter" then 1000 else 0) + (if mfj && boolField h "spouseVolunteerFirefighter" then 1000 else 0)
-  let ccgpEnt : Int := min 50 (pos (intField h "concealedCarryTrainingCost") + pos (intField h "concealedCarryPermitFee"))
+  let vftcEnt : Int := (if TaxKernel.K.«volunteerFirefighter».bool h then 1000 else 0) + (if mfj && TaxKernel.K.«spouseVolunteerFirefighter».bool h then 1000 else 0)
+  let ccgpEnt : Int := min 50 (pos (TaxKernel.K.«concealedCarryTrainingCost».int h) + pos (TaxKernel.K.«concealedCarryPermitFee».int h))
   let specEnt := nfaEnt + vftcEnt + ccgpEnt
   let specCr := min afterSchE specEnt
   let afterSpec := pos (afterSchE - specCr)
 
   -- (d) Elective Pass-Through Entity Credit EK-1 (`W. Va. Code § 11-21-3a(q)`): nonrefundable, 5-year carryforward.
-  let ek1Ent := pos (intField h "ptetCreditEK1")
+  let ek1Ent := pos (TaxKernel.K.«ptetCreditEK1».int h)
   let ek1Cr := min afterSpec ek1Ent
   let ek1Carry := pos (ek1Ent - ek1Cr)
 
@@ -610,8 +612,8 @@ def wvCharges (g : CanonGlobal) : List Charge :=
   -- (e) Homestead Excess Property Tax Credit HEPTC-1 (`W. Va. Code § 11-21-23`):
   --     Refundable credit = excess of real property tax paid over 4% of gross household income, min $10, max $1,000,
   --     when gross household income ≤ 300% FPL and not subject to federal AMT.
-  let propTax := pos (intField h "propertyTaxPaid")
-  let ghi := if hasKey h "grossHouseholdIncome" then pos (intField h "grossHouseholdIncome") else fedAgi
+  let propTax := pos (TaxKernel.K.«propertyTaxPaid».int h)
+  let ghi := if TaxKernel.K.«grossHouseholdIncome».hasEntry h then pos (TaxKernel.K.«grossHouseholdIncome».int h) else fedAgi
   let heptcLim := 3 * wvFpl y exCount
   let heptcRaw := pos (propTax - divR .halfUp (ghi * 4) 100)
   let heptcCr := if propTax > 0 && !fedAmt && ghi ≤ heptcLim && heptcRaw ≥ 10 then min 1000 heptcRaw else 0
@@ -629,8 +631,8 @@ underpayment interest, K-1/PTE-100/NRW-4 penalties) for tax years 2025 and 2026.
 def wvCompanyCharges (g : CanonGlobal) : List Charge :=
   let y := g.year
   if g.entity != .company || (y != 2025 && y != 2026) then [] else
-  let c := g.raw.getObjValD "company"
-  if strField c "usState" != "WV" then [] else
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«usState».str c != "WV" then [] else
   wvSeveranceCharges y c
     ++ wvPteApportionAndPtetCharges y c
     ++ wvSb1Charges y c
@@ -646,10 +648,10 @@ def wvCompanyCharges (g : CanonGlobal) : List Charge :=
 
 def wvNotes (g : CanonGlobal) : List String :=
   let h := hr g
-  if strField h "usState" != "WV" then [] else
+  if TaxKernel.K.«usState».str h != "WV" then [] else
   partYearNoteFor h "West Virginia" "wvSourceIncome" ++
   if g.year != 2025 && g.year != 2026 then
-    ["1100 incomplete: West Virginia income tax is modelled only for tax years 2025 and 2026"]
+    ["1100 grade C: West Virginia income tax is modelled only for tax years 2025 and 2026"]
   else []
 
 end UsGlobal.WvPit

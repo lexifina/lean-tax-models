@@ -5,6 +5,8 @@ import JpGlobal.Cover
 import JpGlobal.HouseholdConcepts
 import JpGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # JP: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -28,14 +30,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -55,9 +57,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -80,10 +82,10 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
 private def householdJson (g : CanonGlobal) : Json :=
-  (g.raw.getObjVal? "household").toOption.getD g.raw
+  (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.raw
 
 private def adultJson (g : CanonGlobal) (i : Nat) : Json :=
-  (arrField (householdJson g) "adults")[i]?.getD Json.null
+  (TaxKernel.K.«adults».arr (householdJson g))[i]?.getD Json.null
 
 private def boolFieldDefault (j : Json) (k : String) (d : Bool) : Bool :=
   (j.getObjValAs? Bool k).toOption.getD d
@@ -105,11 +107,11 @@ private def hasRetirementReceipt (g : CanonGlobal) (i : Nat) : Bool :=
 
 private def hasInKindShareEmployeeProfile (g : CanonGlobal) (i : Nat) : Bool :=
   let aj := adultJson g i
-  (aj.getObjVal? "jpMonthlySharePay").isOk ||
-    (aj.getObjVal? "jpPensionShareBonus").isOk ||
-    intField aj "employeeShareBenefit" 0 > 0 ||
-    (g.raw.getObjVal? "jpMonthlySharePay").isOk ||
-    (g.raw.getObjVal? "jpPensionShareBonus").isOk
+  (aj.getObjVal? TaxKernel.K.«jpMonthlySharePay».name).isOk ||
+    (aj.getObjVal? TaxKernel.K.«jpPensionShareBonus».name).isOk ||
+    TaxKernel.K.«employeeShareBenefit».int aj 0 > 0 ||
+    (g.raw.getObjVal? TaxKernel.K.«jpMonthlySharePay».name).isOk ||
+    (g.raw.getObjVal? TaxKernel.K.«jpPensionShareBonus».name).isOk
 
 /-- 国民年金法 第7条第1項第1号: 日本国内に住所を有する20歳以上60歳未満の者であつて
 第2号被保険者及び第3号被保険者のいずれにも該当しないもの（第1号被保険者）.
@@ -137,7 +139,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly || g.entity == .company then [] else
   let h := g.household
   let hj := householdJson g
-  let ni := (hj.getObjVal? "nationalInsurance").isOk
+  let ni := (hj.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk
   let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g
   (if ni || explicitPeriod then [] else
     h.adults.zipIdx.filterMap fun (a, i) =>
@@ -166,7 +168,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 2000 dom else 0) + (if true && decide (501 ≤ g.company.participationBp) then pct 3000 dom else 0) + (if true && decide (3334 ≤ g.company.participationBp) then pct 5000 dom else 0))
 
 set_option linter.unusedVariables false in
@@ -205,10 +207,10 @@ private def rentalRecipient (g : CanonGlobal) (record : Json) (key : String) : O
 
 private def rentalAmounts (g : CanonGlobal) : List (Option Nat × Int) :=
   if g.companyOnly || !(g.year == 2025 || g.year == 2026) then [] else
-  let receipts := (arrField g.raw "incomes").toList.filter fun record =>
-    IncomeKind.ofString (strField record "kind") == .rent
+  let receipts := (TaxKernel.K.«incomes».arr g.raw).toList.filter fun record =>
+    IncomeKind.ofString (TaxKernel.K.«kind».str record) == .rent
   (rentalRecipient g g.household.raw "jpRentalIncomePerson", g.household.rentalIncome) ::
-    receipts.map (fun record => (rentalRecipient g record "person", intField record "amount"))
+    receipts.map (fun record => (rentalRecipient g record "person", TaxKernel.K.«amount».int record))
 
 private def rentalAllocationNotes (g : CanonGlobal) : List String :=
   if g.household.adults.length > 1 && (rentalAmounts g).any (fun (owner, amount) => owner.isNone && amount != 0) then
@@ -224,13 +226,13 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent - isum (named.map (·.2))
   if i == 0 && d == 0 && r == 0 && named.all (·.2 == 0) then c else
   let raw := if named.all (·.2 == 0) then c.raw else
-    let people := (arrField c.raw "adults").toList.zipIdx.map fun (adult, index) =>
+    let people := (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.map fun (adult, index) =>
       let amount := named.foldl (fun (total : Int) (entry : Nat × Int) => if entry.1 == index then total + entry.2 else total) 0
-      if amount == 0 then adult else adult.setObjVal! "rentalIncome" (toJson (intField adult "rentalIncome" + amount))
-    c.raw.setObjVal! "adults" (toJson people)
+      if amount == 0 then adult else adult.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (TaxKernel.K.«rentalIncome».int adult + amount))
+    c.raw.setObjVal! TaxKernel.K.«adults».name (toJson people)
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 /-- Default Category I national-pension population under 国民年金法 第7条第1項第1号
 (residents aged 20–59 neither Category II nor Category III, regardless of self-employment income).
@@ -249,14 +251,14 @@ def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
   if g.companyOnly || g.entity == .company || !pensionDeductionYear g then c else
   let hj := householdJson g
   -- 所得税法74条・地方税法34条/314条の2: route actual paid amounts, not assessed liabilities.
-  if (hj.getObjVal? "nationalInsurance").isOk then
-    if (c.raw.getObjVal? "jpNationalPensionPaidAmounts").isOk then c else
-    match g.raw.getObjVal? "jpNationalPensionPaidAmounts" with
-    | .ok (.arr paid) => { c with raw := c.raw.setObjVal! "jpNationalPensionPaidAmounts" (.arr paid) }
+  if (hj.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk then
+    if (c.raw.getObjVal? TaxKernel.K.«jpNationalPensionPaidAmounts».name).isOk then c else
+    match g.raw.getObjVal? TaxKernel.K.«jpNationalPensionPaidAmounts».name with
+    | .ok (.arr paid) => { c with raw := c.raw.setObjVal! TaxKernel.K.«jpNationalPensionPaidAmounts».name (.arr paid) }
     | _ => c
   else
   let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g
-  let paid := arrField g.raw "jpNationalPensionPaidAmounts"
+  let paid := TaxKernel.K.«jpNationalPensionPaidAmounts».arr g.raw
   let annual := JpGlobal.Cover.npPremium g.year
   let amounts := g.household.adults.zipIdx.map fun (a, i) =>
     if explicitPeriod then
@@ -265,12 +267,12 @@ def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
       else 0
     else if defaultPensionParticipant g a i then annual else 0
   if !explicitPeriod && amounts.all (· == 0) then c else
-  { c with raw := c.raw.setObjVal! "jpNationalPensionPaidAmounts" (toJson amounts) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«jpNationalPensionPaidAmounts».name (toJson amounts) }
 
 def pensionPaymentNotes (g : CanonGlobal) : List String :=
   if !g.companyOnly && g.entity != .company && pensionDeductionYear g &&
       !JpGlobal.Social.nationalPeriodEnabled g &&
-      !(householdJson g |>.getObjVal? "nationalInsurance").isOk &&
+      !(householdJson g |>.getObjVal? TaxKernel.K.«nationalInsurance».name).isOk &&
       g.household.adults.zipIdx.any (fun (a, i) => defaultPensionParticipant g a i) then
     ["Default national-pension calculation applies 国民年金法 第7条第1項第1号・第87条 assuming resident Category I status throughout twelve months and the normal assessed premiums paid by each participant in this income year. Category II/III coverage, old-age exclusions, application-based exemptions under 第90条・第90条の2, changing coverage and actual payment histories require further facts. Use the explicit Category I period/payment profile (`jpNationalPensionCategoryI`, `jpNationalPensionPaymentClass`) when final status, exemptions or payment amounts are supplied. The annual payment enters social-insurance deductions without reducing business or total income."]
   else []

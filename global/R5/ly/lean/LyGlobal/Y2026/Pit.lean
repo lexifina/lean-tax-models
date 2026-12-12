@@ -30,10 +30,10 @@ def out26 (c : Canon) : Out :=
   Out.make c "LY" "LYD" (workT + profT + intTax) (employeeSocial := ss)
     (detail := [Out.d "workIncomeTax" workT, Out.d "professionalIncomeTax" profT, Out.d "interestTax" intTax])
     (unsupported := ["selfEmployment is taxed as income of an independent profession (Law 7/2010 arts. 53-54, 15 %); trade and craft income (art. 35 أ) and partners (art. 35 ب) are not told apart; dividends: Law 7/2010 art. 34 (Tax Authority 2016 compilation, p. 20): the personal tax does not apply to income subject to the company tax nor to what is distributed of it to the shareholders (لا تسري على ما يوزع من هذه الدخول على المساهمين في الشركة): no tax on dividends of companies; rents not modelled",
-      "2026: official Parliament Gazette Law 1/2025 art. 1 amended Law 7/2010 art. 25 only (23.1.2025; published 28.4.2025); no later tax-titled act was found in the public 2025-26 Gazette issue index through 25.11.2026 (not a full consolidated statute); arts. 36, 58 as in the Tax Authority's 2016 encyclopaedia",
+      "2026: official Parliament Gazette Law 1/2025 art. 1 amended Law 7/2010 art. 25 only (23.1.2025; published 28.4.2025); no later tax-titled act was found in the public 2025-26 Gazette issue index through 25.11.2026 (grade B, not a full consolidated statute); arts. 36, 58 as in the Tax Authority's 2016 encyclopaedia",
       "Law 44/1970 arts. 1–2 wage/pension charge not computed: primary cancellation instrument, transition and 2026 status unread",
       "2026: Fund table (ssf.gov.ly/?page_id=654, read 26.11.2026) prints المضمون 3.750% from 1.6.1991 until now; Decision 182/1991 art. 1(b) allocates 25% of the total to the insured; Decision 270/2014 art. 29 prints a historical 22% pension component whose 2026 implementation is unresolved; the 1% Social Solidarity Fund charge is carried from Law 20/1428, with 2026 status unread",
-      "pension input: ordinary income tax not charged; Law 7/2010 art. 33(12) exempts basic and retirement pensions (Tax Authority official 2016 compilation, PDF p. 19); 2026 carried forward; other pension kinds not classified"] ++
+      "pension input: ordinary income tax not charged; Law 7/2010 art. 33(12) exempts basic and retirement pensions (Tax Authority official 2016 compilation, PDF p. 19); 2026 carried forward at grade B; other pension kinds not classified"] ++
       (if !c.married && decide (kids > 0) && !(c.bool? "lyWidowedOrDivorcedSoleParent").getD false then
          ["Law 7/2010 art. 36: widow/divorce and sole support not stated; single-person exemption plus minor-child amounts applied (2026 version B: official Gazette Law 1/2025 amended art. 25 only; later tax-titled issues not found in the scanned Parliament index)"] else []) ++ LyGlobal.bankDepositInterestNotes c)
 
@@ -44,10 +44,11 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "Law 7/2010 arts. 36, 58 as in Tax Authority official 2016 compilation; Parliament Gazette Law 1/2025 art. 1 amends art. 25 only (issued 23.1.2025, published 28.4.2025; public 2025-26 Gazette issue index through 25.11.2026 has no later tax-titled act); Law 44/1970 charge uncomputed: primary cancellation instrument and 2026 status unread; Fund live table read 26.11.2026, Decision 270/2014 conflict unresolved; solidarity 2026 status unread; Y2026/Pit.lean"
+  "Law 7/2010 arts. 36, 58 as in Tax Authority official 2016 compilation; Parliament Gazette Law 1/2025 art. 1 amends art. 25 only (issued 23.1.2025, published 28.4.2025; public 2025-26 Gazette issue index through 25.11.2026 has no later tax-titled act, grade B); Law 44/1970 charge uncomputed: primary cancellation instrument and 2026 status unread; Fund live table read 26.11.2026, Decision 270/2014 conflict unresolved; solidarity 2026 status unread; Y2026/Pit.lean"
 
 /- Guards: ordinary income tax and employee social contribution retain their dated computation. -/
 def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hJ).incomeTax == (LyGlobal.country25.computeWith [] hJ).incomeTax
 #guard (k26.computeWith [] hJ).incomeTax == (LyTax.country.computeWith [] hJ).incomeTax
 #guard (k26.computeWith [] hJ).employeeSocial == (LyTax.country.computeWith [] hJ).employeeSocial
@@ -59,10 +60,12 @@ def hC : Canon :=
     married := true
     children := [{ age := 5 }, { age := 8 }]
     interest := 2000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hC).incomeTax == (LyGlobal.country25.computeWith [] hC).incomeTax
 #guard (k26.computeWith [] hC).surtaxes == [] ∧ (LyGlobal.country25.computeWith [] hC).surtaxes == []
 #guard k26.year == "2026"
 -- Law 7/2010 art. 36: minor-child exemption is symmetric under swapping the two adults in 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] LyGlobal.hSwapA).incomeTax == 45 ∧
        (k26.computeWith [] LyGlobal.hSwapB).incomeTax == 45
 #guard (k26.computeWith [] LyGlobal.hOrdA).incomeTax == 5332 ∧

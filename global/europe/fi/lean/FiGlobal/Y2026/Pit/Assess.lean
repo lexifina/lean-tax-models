@@ -1,6 +1,7 @@
 import FiGlobal.Y2026.Pit.Params
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `FiTax/Assess.lean` (namespace FiTax26); only the
+-- Copied from the vendored 1.x `FiTax/Assess.lean` by y2026/tools/pit_copy.py (namespace FiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Finland 2025: one person's assessment, provision by provision (cents)
@@ -118,6 +119,9 @@ def dailyContribution : Contribution :=
   { name := "päivärahamaksu", sched := Schedule.flat dailyAllowanceRate, floor := dailyAllowanceLimit,
     round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem dailyContribution_valid : TaxKernel.Contribution.wf dailyContribution = true := by decide
+
 /-- SVL 1224/2004 18:15 and 11:4: "Yrittäjätulona huomioidaan ... vahvistettu työtulo."
 The covered full-year proprietor uses confirmed work income, independently of trading profit.
 Keep dailyBase for the existing medical assessment; that separate base is outside this rule. -/
@@ -197,10 +201,13 @@ def capitalTax (p : Person) : Int := capitalSchedule.tax Rule.unitHalfUp (pos p.
 def yleLevy : Surcharge :=
   { rate := yleRate, exempt := yleThreshold, deduct := yleThreshold, round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem yleLevy_valid : TaxKernel.Surcharge.wf yleLevy = true := by decide
+
 /-- 1341/1990 §3: "Korkotulo, josta on peritty ... lähdevero, ei ole ...
 tuloverotuksessa veronalaista tuloa"; 484/2012 §2(1) uses income-tax net income.
 Official texts fetched2026-11-27, hashes5a292f0546ae7505/4ffb7aff043ad904;
-full URLs/hashes/scope
+full URLs/hashes/scope: jobs/ownfi/X4e_conditions.md.
 Both2025/2026 year policies call this base. Separate source-tax cash accounting
 is outside this base correction. -/
 def yleBase (p : Person) : Int :=

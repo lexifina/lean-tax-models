@@ -1,5 +1,7 @@
 import SzGlobal.Consumption
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SzGlobal.ExciseClassScope
 open TaxKernel TaxKernel.Global
@@ -13,12 +15,12 @@ def coveredHs : Good → String
 
 def outsideClass (line : Spend) (raw : Lean.Json) : Bool :=
   let covered := coveredHs line.good
-  match hsNormalize (strField raw "hs") with
+  match hsNormalize (TaxKernel.K.«hs».str raw) with
   | some hs => covered != "" && hs.length ≥ 8 && !hs.startsWith covered && (line.quantity > 0 || line.amount > 0)
   | none => false
 
 def basket (entity : CanonGlobal) : List (Spend × Bool) :=
-  let raw := arrField entity.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr entity.raw
   entity.consumption.zipIdx.map fun (line, index) =>
     (line, outsideClass line (raw[index]?.getD Lean.Json.null))
 

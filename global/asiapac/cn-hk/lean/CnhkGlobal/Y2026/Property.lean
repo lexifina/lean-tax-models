@@ -1,14 +1,14 @@
 import CnhkGlobal.Property
 
 /-!
-# Hong Kong, China 2026: ad valorem stamp duty (4400; cn-hk 7)
+# Hong Kong, China 2026: ad valorem stamp duty (4400; builder 6, errata reviewer M cn-hk 7, grade A)
 
 Stamp Duty (Amendment) Ordinance 2026 (No. 3 of 2026) s. 14, SDO Cap. 117 Sch. 1 head 1 (1)/(1A) Scale 2 (l), (m) (HKLII
 version 2026-02-26): for instruments executed on or after 26 February 2026, residential property: 4.25 % up to $100,000,000,
 $4,250,000 + 30 % of the excess over $100,000,000 up to $109,574,470, 6.5 % above; the bands up to $21,739,120 unchanged.
 Non-residential property moves to a new Scale 3 with the bands of the former Scale 2 (top 4.25 %). Model: a `home` purchase is
 residential; a `realEstate` or `land` purchase above $100,000,000 executed from 26.2.2026 is not booked (residential or not
-unknown: listed, incomplete); an undated purchase is booked only where both scales agree. s. 79 transitional additional duty
+unknown: listed, grade C); an undated purchase is booked only where both scales agree. s. 79 transitional additional duty
 (26.2.2026 to gazettal) not modelled.
 Historical execution dates retain the earlier schedule on both year keys: official IRD
 https://www.ird.gov.hk/eng/pdf/sd_pty_rates.pdf (Last-Modified 29 May 2026), Part A(8):
@@ -46,9 +46,10 @@ def avdNotes26 (g : CanonGlobal) : List String :=
   (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).filterMap fun (p, i) =>
     let v := max p.price p.assessed
     if (avdOn26 p.kind (purDay g i) v).isSome then none
-    else some s!"4400 Ad valorem stamp duty: purchase {i + 1} above $100,000,000 (undated, or not marked as a home) from 26.2.2026: Scale 2 (residential, 6.5 %) or Scale 3 (4.25 %) not decided (incomplete)"
+    else some s!"4400 Ad valorem stamp duty: purchase {i + 1} above $100,000,000 (undated, or not marked as a home) from 26.2.2026: Scale 2 (residential, 6.5 %) or Scale 3 (4.25 %) not decided (grade C)"
 
 -- both sides of $100,000,000 and $109,574,470; the 2025 scale up to $100,000,000 and before 26.2.2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard avd26 100000000 == 4250000
 #guard avd26 100000010 == 4250003
 #guard avd26 109574470 == 7122341

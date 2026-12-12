@@ -1,11 +1,12 @@
 import PeGlobal.Transfers
+import TaxKernel.WellFormed
 
 /-!
-# PE 2026: impuesto predial (4100) and alcabala (4400) with the UIT 2026
+# PE 2026: impuesto predial (4100) and alcabala (4400) with the UIT 2026 (builder 5, errata reviewer L2 pe 18, 19)
 
 D.S. 301-2025-EF: UIT 2026 = S/ 5,500 (SUNAT UIT table: "2026 5,500 D.S. N° 301-2025-EF"; 2025: S/ 5,350, D.S.
 260-2024-EF). TUO LTM (D.S. 156-2004-EF) art. 13 (predial bands 15 / 60 UIT: 0.2 / 0.6 / 1.0 %) and art. 25
-(alcabala 3 % above 10 UIT) are kept as read for 2025: not re-read in a 2026 text (B).
+(alcabala 3 % above 10 UIT) are kept as read for 2025: not re-read in a 2026 text (research pe 18, 19: B).
 -/
 
 namespace PeGlobal.Y2026.Transfers
@@ -16,6 +17,9 @@ def uit26 : Int := 5500
 
 /-- TUO LTM art. 13 with the UIT 2026: to 82 500 0.2 %, 82 500-330 000 0.6 %, above 1.0 %. -/
 def predialSched26 : Schedule := Schedule.ofList [(0, 20), (15 * uit26, 60), (60 * uit26, 100)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem predialSched26_valid : TaxKernel.Schedule.wf predialSched26 = true := by decide
 def predialTax26 (v : Int) : Int := predialSched26.tax {} (pos v)
 
 /-- TUO LTM art. 25 with the UIT 2026: 3 % of the transfer value above 55 000. -/
@@ -41,12 +45,14 @@ def alcabalaF26 : Family :=
 def families : List Family := [predialF26, alcabalaF26]
 
 -- predial: the band edges moved from 80 250 / 321 000 (2025) to 82 500 / 330 000 (2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard predialTax26 82500 == 165
 #guard predialTax26 330000 == 1650
 #guard predialTax26 1000000 == 8350
 #guard predialTax 1000000 == 8395
 #guard predialTax 321000 == 1605
 -- alcabala: 55 000 untaxed in 2026, 45 due on it in 2025 (3 % of 1 500)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard alcabala26 55000 == 0
 #guard alcabala 55000 == 45
 #guard alcabala26 555000 == 15000

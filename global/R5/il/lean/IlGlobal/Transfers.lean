@@ -1,11 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Israel 2025: purchase tax on dwellings (מס רכישה, 4400)
 
 Real Estate Taxation Law (Appreciation and Purchase), 5723-1963 (חוק מיסוי מקרקעין (שבח ורכישה)), Hebrew Wikisource
-consolidation with the amounts "נקוב לשנת 2025", art. 9:
+consolidation with the amounts "נקוב לשנת 2025" (`law/il_ret.txt`), art. 9:
 * (ג1ג)(2)-(3): an Israeli-resident individual buying his only dwelling (דירה יחידה; also when the previous one is
   sold within 24 months): nil up to 1,978,745 NIS, 3.5 % to 2,347,040, 5 % to 6,055,070, 8 % to 20,183,565, 10 % above;
 * (ג1ו)(1) (temporary order, extended to 31.12.2026): any other dwelling: 8 % up to 6,055,070 NIS, 10 % above;
@@ -20,7 +21,13 @@ open TaxKernel TaxKernel.Global R5Common
 def singleDwelling : Schedule :=
   Schedule.ofList [(0, 0), (1978745, 350), (2347040, 500), (6055070, 800), (20183565, 1000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem singleDwelling_valid : TaxKernel.Schedule.wf singleDwelling = true := by decide
+
 def otherDwelling : Schedule := Schedule.ofUpper [(6055070, 800)] 1000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem otherDwelling_valid : TaxKernel.Schedule.wf otherDwelling = true := by decide
 
 def purchaseTax (p : Purchase) : Int :=
   (if p.additionalHome || p.nonResident then otherDwelling else singleDwelling).tax {} (pos p.price)
@@ -35,6 +42,7 @@ def transfers : Family :=
 def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind != .home) then ["purchase tax on land and non-residential property (regulations under art. 9(א)) not read: not computed"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard purchaseTax { kind := .home, price := 1978745 } == 0
 #guard purchaseTax { kind := .home, price := 2347040 } == 12890
 #guard purchaseTax { kind := .home, price := 3000000, additionalHome := true } == 240000

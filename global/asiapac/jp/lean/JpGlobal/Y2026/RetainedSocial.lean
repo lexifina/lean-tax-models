@@ -1,5 +1,7 @@
 import JpGlobal.Social
 import JpGlobal.Y2026.Pit.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Japan2026 retained employer components. 厚生年金保険法 arts20-22,81(3)-(4),82(1);
 CabinetOrder2020No246 art1; JapanPensionService FY2026 pension table R08ryougaku.pdf.
@@ -35,18 +37,18 @@ def companyEmployment (g : CanonGlobal) : List Charge :=
 /-- Months insured as an employee (JpTax26.coverMonths) from an adult's inputs: weeklyWorkHours (default 40),
 employerInsuredStaff (default 51), student (default false). -/
 def coverOfJson (yr w : Int) (a : Lean.Json) : Nat :=
-  JpTax26.coverMonths yr w (intField a "weeklyWorkHours" 40) (intField a "employerInsuredStaff" 51)
-    (boolField a "student")
+  JpTax26.coverMonths yr w (TaxKernel.K.«weeklyWorkHours».int a 40) (TaxKernel.K.«employerInsuredStaff».int a 51)
+    (TaxKernel.K.«student».bool a)
 
 def coverOf (g : CanonGlobal) (k : Nat) : Nat :=
   coverOfJson (g.year : Int) ((g.household.adults[k]?.map (·.wages)).getD 0) (adultJson g k)
 
 /-- Employment insurance (雇用保険法 6条 1号, 4号): 20 hours a week or more and not a day student. -/
 def koyoOf (g : CanonGlobal) (k : Nat) : Bool :=
-  decide (intField (adultJson g k) "weeklyWorkHours" 40 ≥ 20) && !boolField (adultJson g k) "student"
+  decide (TaxKernel.K.«weeklyWorkHours».int (adultJson g k) 40 ≥ 20) && !TaxKernel.K.«student».bool (adultJson g k)
 
 def charges (g : CanonGlobal) : List Charge :=
-  -- (2026-11-26, audit CODE3 row 22): the company pension of an ordinary insured workforce also on the 2026 key
+  -- ENG9 (2026-11-26, audit CODE3 row 22): the company pension of an ordinary insured workforce also on the 2026 key
   if g.entity == .company then companyEmployment g ++ JpGlobal.Social.companyPension2025 g else
   let adults := g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && coverOf g k > 0
   -- Employees Pension Insurance Act arts. 9, 14(5), supp. 4-3(1),(7):

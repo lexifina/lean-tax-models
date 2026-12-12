@@ -1,4 +1,6 @@
 import CaGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Canada (2026): Quebec federal tax abatement and ITA s. 118.7 credit adjustment (`provinceDec31 = "QC"`)
@@ -14,7 +16,7 @@ Input keys read: existing household key `provinceDec31` (`"QC"`), plus existing 
 
 1. **Income Tax Act (R.S.C., 1985, c. 1, 5th Supp.)**,
    `https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html`, current 2026-10-29, last amended 2026-06-18,
-   copy
+   held copy `global/americas/ca/law/I-3.3.txt`
    (SHA256 `23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e`):
    - **s. 120(2)** (3 % youth allowances abatement):
      "Each individual is deemed to have paid, in prescribed manner and on prescribed dates, on account of the
@@ -38,12 +40,12 @@ Input keys read: existing household key `provinceDec31` (`"QC"`), plus existing 
    **16.5 %** (3 % + 8.5 % + 5 %) of basic federal tax (`tax otherwise payable under this Part`).
 
 3. **Income Tax Regulations (C.R.C., c. 945), s. 2601(1)**,
-
+   held `exchange/law/CA/itr2601.html`
    (SHA256 `5ba02ab0528dd4a545edb1b5b1a3047b6a99289c2e108ff7d9124cf9801c3569`):
    allocates an individual's non-business income to the province of residence on December 31 (`provinceDec31`).
 
 4. **CRA T4127 — Payroll Deductions Formulas (122nd Edition, effective January 1, 2026; rev. May 2026)**,
-
+   held `exchange/law/CA/adj39_ca_t4127_01_26e.pdf`
    (SHA256 `c715b8e6d33e0887119e0462b9a4cf8915370c56381932f1d7ba3a32385ddd8c`):
    - Formula `K2Q`: `[(0.14 × (0.0530 × (I1 – $3,500.00)*, maximum $3,768.30 × (PM/12))) + (0.14 × (0.0130 × I1, maximum $895.70)) + (0.14 × (0.0043 × I1, maximum $442.90))]`
    - Formula `T1` (Quebec): `T1 = [(T3 – (P × LCF))* – (0.165 × T3)]*`
@@ -53,7 +55,7 @@ Input keys read: existing household key `provinceDec31` (`"QC"`), plus existing 
      QPIP MIE $103,000, employee **0.430 %** (max $442.90).
 
 5. **Ontario Taxation Act, 2007 (S.O. 2007, c. 11, Sched. A), ss. 4(1), 24(1)**,
-
+   held `global/americas/ca/law/on_07t11.json`
    (SHA256 `45e0fd05eb21d2a984c40255e8cf61245c745f1b15db915757472673edb79cb1`):
    an individual resident in Quebec on December 31 without Ontario permanent-establishment business income owes
    $0 Ontario provincial income tax and $0 Ontario Health Premium.
@@ -89,7 +91,7 @@ def qpipMie26 : Int := CaTax26.dol 103000
 def quebecAbatementRate : Int := 1650
 
 def isQuebecHousehold (g : CanonGlobal) : Bool :=
-  g.entity == .household && strField g.household.raw "provinceDec31" == "QC"
+  g.entity == .household && TaxKernel.K.«provinceDec31».str g.household.raw == "QC"
 
 /-- 2026 Quebec employee/self-employed QPP, Quebec EI, and employee QPIP amounts for ITA ss. 60(e)/(e.1) and 118.7.
     `creditBase` = QPP base + self-employed QPP base employee-equivalent half + Quebec EI + employee QPIP;
@@ -237,6 +239,7 @@ private def sampleQcSummary (wages : Int) : QcFedSummary :=
 --   QPP base 5.30%*(55728-3500) = 2768.08, QPP enh 1% = 522.28, QC EI 1.30%*55728 = 724.46, QPIP 0.43%*55728 = 239.63
 --   net = taxable = 55205.72; gross fed = 7728.80; credits = 14%*(16452+1501+3732.17) = 3035.92; basic fed = 4692.88
 --   16.5% abatement = 774.33; net fed = 3918.55 -> $3,919 (CRA T4032-QC 2026 table: $3,919.80/yr)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleQcSummary 55728).basicFedCents == 469288
 #guard (sampleQcSummary 55728).abatementCents == 77433
 #guard (sampleQcSummary 55728).netFedDollars == 3919
@@ -245,10 +248,12 @@ private def sampleQcSummary (wages : Int) : QcFedSummary :=
 #guard (sampleQcSummary 55728).oldOhpDollars == 600
 
 -- Boundary: $0 wages -> $0 federal tax, $0 Ontario tax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sampleQcSummary 0).basicFedCents == 0
 #guard (sampleQcSummary 0).netFedDollars == 0
 
 -- Boundary: $120,000 wages -> QPP base capped at $3,768.30, QC EI at $895.70, QPIP at $442.90 (sum = $5,106.90)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (socialQc26 40 (CaTax26.dol 120000) 0 CaTax26.y2026 false).creditBase == 510690
 
 -- Non-QC household is untouched
@@ -257,6 +262,7 @@ private def nonQcGlobal : CanonGlobal :=
     ("adults", Json.arr #[Json.mkObj [("age", toJson (40 : Nat)), ("wages", toJson (55728 : Int))]])]) with
   | .ok c => { id := "CA_ON", entity := .household, year := 2026, household := c, raw := Json.mkObj [("household", c.raw)] }
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] nonQcGlobal).isEmpty
 
 end CaGlobal.Y2026.Req03QuebecAbatement

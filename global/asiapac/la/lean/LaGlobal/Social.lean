@@ -24,8 +24,10 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [60000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 120000000 }] } } []).map (·.due) == [3240000]
 
 end LaGlobal.Social

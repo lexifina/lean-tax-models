@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Lebanon: personal income tax (Decree-Law 144 of 12 June 1959, Title I & Title II), 2025 & 2026
 
-Sources (copies):
+Sources (held copies in `global/R5/lb/law/` and `world/B06-mena/lb/law/`):
 * **Decree-Law No. 144 of 12 June 1959** (قانون ضريبة الدخل), Ministry of Finance consolidated text (`itl.nfkc.txt`,
   sha256 `2f5fe07a...`) and Lebanese University Legal Informatics Centre (`legiliban.ul.edu.lb`, lawId=185603):
   - **Title II (salaries and wages, arts. 47-59)**:
@@ -28,7 +29,7 @@ Sources (copies):
       21 % to 13,500,000,000; 25 % above; "عند حساب الضريبة يترك من الربح الخاضع لها ما كان دون العشرة الاف ليرة"
       (taxable profit stepped down to whole LBP 10,000).
 * **Title I charitable donations (art. 7(9) & Decree 14913/1970 as amended by Decree 1785/1979, held OCR**
-  sha256 `b3177d3e...`): "يرفع الحد الأقصى للهبات والمساعدات التي يمكن
+  `owners/LB/law/mof_decree14913_1970_donations.pdf`, sha256 `b3177d3e...`): "يرفع الحد الأقصى للهبات والمساعدات التي يمكن
   تنزيلها من الأرباح الخاضعة لضريبة الدخل إلى عشرة بالمئة من قيمة الأرباح السنوية الصافية للمكلف المتبرع عندما تكون هذه المبالغ
   مدفوعة إلى مؤسسات ذات منفعة عامة": charitable donations (`c.charitable`) deductible up to **10 %** of net annual Title I
   profit (`selfEmployment`), not deductible against Title II wages (art. 50).
@@ -36,7 +37,7 @@ Sources (copies):
   shop or processed); art. 47(4) statutory retirement pensions; art. 47(9) statutory severance / end-of-service indemnities
   (`تعويض الصرف من الخدمة المدفوع وفقا للقوانين النافذة في لبنان`).
 * **2025 & 2026**: Decree 56/2025 (`legiliban_budget2025_decree56.txt`) and primary 2026 Budget Law No. 40 of 10/02/2026
-  (sha256 `3b476a22...`, & MoF Citizen Budget 2026 `cb2026.pdf`) do not amend
+  (`owners/LB/law/mof_budget2026_law40.pdf`, sha256 `3b476a22...`, & MoF Citizen Budget 2026 `cb2026.pdf`) do not amend
   arts. 7(9), 31, 32, 50, 56, 57 or 58.
 * Title III (movable capital income), Built Property Tax (rental income), and NSSF employee 2 % sickness/maternity
   contributions are modelled in the kernel 2.0 families (`LbGlobal.CapitalIncome`, `LbGlobal.Property`, `LbGlobal.Social`).
@@ -50,10 +51,16 @@ def sched : Schedule :=
   Schedule.ofList [(0, 200), (360000000, 400), (900000000, 700), (1800000000, 1100), (3600000000, 1500),
     (7200000000, 2000), (13500000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- Art. 32 (Title I natural-person business & professional profits) as rewritten by Law 324/2024 art. 46 (bp). -/
 def title1Sched : Schedule :=
   Schedule.ofList [(0, 400), (540000000, 700), (1440000000, 1200), (3240000000, 1600), (6240000000, 2100),
     (13500000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem title1Sched_valid : TaxKernel.Schedule.wf title1Sched = true := by decide
 
 def single : Int := 450000000
 def married : Int := 225000000
@@ -119,22 +126,27 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "LB", name := "Lebanon (Decree-Law 144/1959, Title I & II; Budget Law 324/2024)", currency := "LBP", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 theorem title1Sched_progressive : title1Sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 360000000 = 7200000 ∧ taxOn 900000000 = 28800000 ∧ taxOn 13500000000 = 2089800000
 -- Title I art. 32: 1,450 m - 450 m = 1,000 m -> 540 m x 4 % + 460 m x 7 % = 21.6 m + 32.2 m = 53.8 m
 #guard title1TaxOn 1000000000 = 53800000
 -- Art. 57 combined wages 500 m + selfEmployment 1,000 m, single deduction 450 m -> Title I on 550 m (22.3 m) + Title II on 500 m (12.8 m) = 35.1 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personTax 500000000 1000000000 450000000).1 = 35100000
 -- Art. 50(1) pension deduction: wages 1,000 m, pensionContributions 190 m -> net wages 810 m - 450 m = 360 m -> 7.2 m
 #guard (out { id := "p", adults := [{ age := 40, wages := 1000000000 }], pensionContributions := 190000000 }).incomeTax == 7200000
 -- Art. 7(9) & Decree 1785/1979: selfEmployment 2,000 m, charitable 300 m -> capped at 10 % (200 m) -> netSe 1,800 m - 450 m = 1,350 m -> 540 m x 4 % + 810 m x 7 % = 78.3 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "ch1", adults := [{ age := 40, wages := 0, selfEmployment := 2000000000 }], charitable := 300000000 }).incomeTax == 78300000
 -- Art. 31: single-adult married household receives LBP 225 m married supplement (1,800 m - 675 m = 1,125 m -> 44.55 m)
 #guard (out { id := "m1", adults := [{ age := 40, wages := 1800000000 }], married := true }).incomeTax == 44550000
 -- Wages-only household: charitable not deductible under art. 50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "ch2", adults := [{ age := 40, wages := 810000000 }], charitable := 100000000 }).incomeTax == 7200000
 
 end LbTax

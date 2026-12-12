@@ -1,4 +1,6 @@
 import KhGlobal.HealthRisk
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: employer-provided accommodation, 2025 and 2026
@@ -48,7 +50,7 @@ def amount (g : CanonGlobal) (j : Json) : Except String Int := do
   if value == 0 then return 0
   if g.entity == .company then throw "company payroll accommodation requires employee-level reporting"
   if g.household.year != 2025 && g.household.year != 2026 then throw "housing rule year is not read"
-  if intField j "wages" <= 0 then
+  if TaxKernel.K.«wages».int j <= 0 then
     throw "housing-only or negative cash remuneration requires family and salary-base reconciliation"
   let employment ← KhTax.salaryClass j "employmentType"
   if employment != "" && employment != "ordinary" then
@@ -76,10 +78,10 @@ def amount (g : CanonGlobal) (j : Json) : Except String Int := do
   return value / 5
 
 def adults (g : CanonGlobal) : List Json :=
-  (arrField g.household.raw "adults").toList
+  (TaxKernel.K.«adults».arr g.household.raw).toList
 
 def statute : String :=
-  "Law on Taxation 2023 arts42,48,51; Prakas575(19September2024) arts12,15(2)(c),16-18,24: 20% of tax-inclusive market rental value of employer accommodation; collective reasonable work provision independent of position excluded; resident ordinary domestic employment, separate cash wages; fixed rule in2025/2026. Source quotations/URLs/hashes"
+  "Law on Taxation 2023 arts42,48,51; Prakas575(19September2024) arts12,15(2)(c),16-18,24: 20% of tax-inclusive market rental value of employer accommodation; collective reasonable work provision independent of position excluded; resident ordinary domestic employment, separate cash wages; fixed rule in2025/2026. Source quotations/URLs/hashes: owners/KH/HOUSING_LAW.md."
 
 def family : Family :=
   { name := "1100 salary tax on employer accommodation", covers := [.pit],
@@ -89,7 +91,7 @@ def family : Family :=
       | .error _ => []
       | .ok tax =>
         if tax == 0 then [] else
-        [charge .pit "Salary tax on employer-provided housing" (intField j "employerHousingValue") id
+        [charge .pit "Salary tax on employer-provided housing" (TaxKernel.K.«employerHousingValue».int j) id
           (fun _ => tax) (event := s!"adult {k + 1}") (statute := statute)] }
 
 def unsupported (g : CanonGlobal) : List String :=

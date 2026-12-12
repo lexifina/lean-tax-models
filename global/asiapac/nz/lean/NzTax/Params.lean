@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # New Zealand: the numbers for the income years 2025-26 (main) and 2024-25 (composite year)
@@ -14,7 +15,8 @@ composite rates, IETC composite formula and part-year Working for Families rates
 findings (`year: 2024` in the household).
 
 **Sources.** The Income Tax Act 2007 is not in the Global law corpus (its New Zealand record holds 50 acts, not the
-tax Acts), HTTP 202/403). Every number below is therefore cited to Inland Revenue's own
+tax Acts), and legislation.govt.nz and NZLII refuse automated fetches (AWS WAF challenge, HTTP 202/403; Cloudflare
+challenge), which this project does not bypass. Every number below is therefore cited to Inland Revenue's own
 publications, saved in `anglo/nz/refs/` with their URLs in `refs/SOURCES.md`, and to the section of the Act
 those publications name. The Accident Compensation Act 2001 (ss. 219-221) is read in Global law.
 
@@ -79,6 +81,9 @@ $78,101 - $180,000 33% ... $180,001 and over 39%"). Thresholds in cents. -/
 def sched2025 : Schedule :=
   Schedule.ofUpper [(nzd 15600, 1050), (nzd 53500, 1750), (nzd 78100, 3000), (nzd 180000, 3300)] 3900
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2025_valid : TaxKernel.Schedule.wf sched2025 = true := by decide
+
 /-- 2024-25: the composite rates for the year of the 31 July 2024 change (Special report, Taxation (Budget Measures)
 Act 2024, p. 8: "0 – $14,000 10.5% ... $14,001 – $15,600 12.82% ... $15,601 – $48,000 17.5% ... $48,001 – $53,500
 21.64% ... $53,501 – $70,000 30% ... $70,001 – $78,100 30.99% ... $78,101 – $180,000 33% ... $180,001+ 39%"). -/
@@ -86,9 +91,15 @@ def sched2024 : Schedule :=
   Schedule.ofUpper [(nzd 14000, 1050), (nzd 15600, 1282), (nzd 48000, 1750), (nzd 53500, 2164),
     (nzd 70000, 3000), (nzd 78100, 3099), (nzd 180000, 3300)] 3900
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2024_valid : TaxKernel.Schedule.wf sched2024 = true := by decide
+
 /-- The schedule before 31 July 2024 (2021-22 to the old part of 2024-25; Special report p. 6 "Previous threshold"). -/
 def schedOld : Schedule :=
   Schedule.ofUpper [(nzd 14000, 1050), (nzd 48000, 1750), (nzd 70000, 3000), (nzd 180000, 3300)] 3900
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedOld_valid : TaxKernel.Schedule.wf schedOld = true := by decide
 
 def p2025 : Params :=
   { year := "2025-26", sched := sched2025,
@@ -159,7 +170,7 @@ whole year ($520 from $24,000, abated 13 cents above $44,000, nil above $48,000:
 * minimum family tax credit: IR271 (April 2022) "If your family income is below $32,864 a year, after tax"; IR271
   (April 2023) "below $34,216 a year, after tax";
 * Best Start abatement from $79,000 at 21 cents (IR271 both years).
-ACC earners' levy: IRD "ACC earners' levy rates": 1 April 2022 - 31 March 2023 "$1.46
+ACC earners' levy: IRD "ACC earners' levy rates" (`nz/refs/ird_acc_rates.txt`): 1 April 2022 - 31 March 2023 "$1.46
 per $100", maximum earnings $136,544; 1 April 2023 - 31 March 2024 "$1.53", $139,384. The student loan threshold of
 these years is not set (the 2025-26 one is kept; the output says so). -/
 
@@ -195,7 +206,7 @@ Order 2025 (SL2025/260), made 17 November 2025, IRD TIB38/1 p2: 2026-27 "Eldest 
 "Subsequent children" "6,454", "Minimum Family Tax Credit threshold" "36,604".
 ITA2007 MD13 and schedule31, Budget Measures Act2025 commentary p24: "to $44,900", "27.5%",
 "take effect on 1 April 2026, applying for the 2026-27 and later tax years".
-Source URLs, versions, SHA256 and remaining conditions: and sources/.
+Source URLs, versions, SHA256 and remaining conditions: owners/NZ/FIXES.md and sources/SHA256SUMS.
 Best Start: ITA2007 MG2(2)(a), MF7(1)(db); Income Tax (Tax Credit) Order2025 (SL2025/260),
 made17November2025, IRD TIB38/1 February2026 p2: "Best Start Tax Credit rate" current "3,838", new "4,041";
 "a higher rate of payment from 1 April 2026", "for the 2026–27 tax year and later tax years".

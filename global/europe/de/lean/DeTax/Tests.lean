@@ -5,7 +5,7 @@ import DeTax.Theorems
 
 Every number below is printed by the BMF; the source and page are named at each block. No value is invented.
 
-* **BMF, Datensammlung zur Steuerpolitik, Ausgabe 2026**:
+* **BMF, Datensammlung zur Steuerpolitik, Ausgabe 2026** (`refs/bmfde/datensammlung_2026.pdf`):
   - Tabelle 2.6, "Grenz- und Durchschnittssteuerbelastung bei der Einkommensteuer in Prozent", column T2025
     (44 values: marginal and average rates at 10 000 … 150 000 € of taxable income, single and splitting);
   - Tabelle 2.4.1, "Beginn der Steuerbelastung bei Einkünften aus nichtselbstständiger Arbeit", 2025: the first
@@ -16,7 +16,7 @@ Every number below is printed by the BMF; the source and page are named at each 
     with one and two children (Berechnungen des Fraunhofer FIT).
 * **BMF Tarifhistorie** (bmf-steuerrechner.de, 2025-10-14) and the Datensammlung, Tabelle 2.5.2: the 2025 formula
   (identical to the statute; `boundaries`).
-* The BMF's external interface (PAP 2025) answers: `PapBmf.lean`, generated.
+* The BMF's external interface (PAP 2025) answers: `PapBmf.lean`, generated from `runs/bmf_pap/*.xml`.
 -/
 
 namespace DeTax.Tests
@@ -44,12 +44,14 @@ def tab26split : List (Int × Int × Int) :=
    (70000, 302, 165), (80000, 319, 183), (90000, 337, 199), (100000, 355, 214), (150000, 420, 275)]
 
 -- 22 marginal and 22 average rates, all equal to the BMF's
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tab26single.all fun (x, g, d) => marg10 x == g && avg10 (t2025.est x) x == d
 #guard tab26split.all fun (x, g, d) => marg10 (x / 2) == g && avg10 (t2025.estSplit x) x == d
 
 /-- Tabelle 2.4.1, 2025: the first annual gross wage that bears Lohnsteuer: 16 836 € (Steuerklasse I, no child),
 21 860 € (II, 0,5 Kinderfreibetrag), 31 586 € (III, no child) — the Lean PAP gives exactly these. -/
 def lst (stkl : Nat) (zkf10 w : Int) : Int := (Pap.run { RE4 := 100 * w, STKL := stkl, ZKF10 := zkf10 }).LSTJAHR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lst 1 0 16835 == 0 && lst 1 0 16836 > 0
 #guard lst 2 5 21859 == 0 && lst 2 5 21860 > 0
 #guard lst 3 0 31585 == 0 && lst 3 0 31586 > 0
@@ -64,6 +66,7 @@ def household (wage : Int) (married : Bool) (kids : Nat) : Household :=
 def einkommenAndFB (h : Household) : List (Int × Int) :=
   (assess {} h).units.map fun (_, r) => (euroDown r.einkommen, r.kidsFB)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard einkommenAndFB (household 101455 true 1) == [(84548, 1)]
 #guard einkommenAndFB (household 101454 true 1) == [(84547, 0)]
 #guard einkommenAndFB (household 110889 true 2) == [(94148, 2)]
@@ -76,6 +79,7 @@ def modelBurden (w : Int) : Int :=
   let r := assess {} { adults := [{ age := 40, wages := w }] }
   r.incomeTax + r.soli + r.employeeSocial
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (List.range 16572).all fun (i : Nat) => let w : Int := 24001 + 7 * (i : Int); burdenSingle w == modelBurden w
 
 end DeTax.Tests
@@ -86,7 +90,7 @@ open DeTax
 /-! ## OECD, Taxing Wages 2026 (year 2025), Germany
 
 The OECD's member-country table (SDMX dataflow `OECD.CTP.TPS,DSD_TAX_WAGES_COU@DF_TW_COU,2.1`, fetched 2026-11-18,
-): average wage (AW) 66 700,04 €; for each household the employees' compulsory social
+`refs/oecd/tw_cou_2025.csv`): average wage (AW) 66 700,04 €; for each household the employees' compulsory social
 security contributions (EECSSC), the central-government income tax liability before tax credits (CGITLETC, which for
 Germany includes the Soli) and the Kindergeld, which the OECD books as a tax credit (TC). Wages here are the OECD's
 rounded to the euro; children aged 6 and 11. -/
@@ -105,6 +109,7 @@ def oecd2025 : List (Household × Int × Int × Int) :=
     (oecdHousehold [66700, 44689] true [], 2394412, 1683400, 0) ]      -- couple, 100 % + 67 %, no children
 
 -- contributions within one cent; income tax with Soli and the Kindergeld to the cent
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oecd2025.all fun (h, ssc, tax, tc) =>
   let r := assess {} h
   (r.employeeSocial - ssc).natAbs ≤ 1 && r.incomeTax + r.soli == tax && r.kindergeldKept == tc
@@ -115,6 +120,7 @@ Kindergeld at once gives; the child-by-child comparison (FINDINGS G7, O1) deduct
 (Einkommen 87 682 € is above the 84 548 € threshold, below 94 148 €): tax 14 032 €, Kindergeld kept 3 060 €, 54 € less
 in all. -/
 def oecdCouple2 : Household := oecdHousehold [66700, 44689] true [6, 11]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard let r := assess { perChild := false } oecdCouple2
   (r.employeeSocial - 2300198).natAbs ≤ 1 && r.incomeTax + r.soli == 1714600 && r.kindergeldKept == 612000
 #guard let r := assess {} oecdCouple2
@@ -141,6 +147,7 @@ def tab26split2026 : List (Int × Int × Int) :=
   [(10000, 0, 0), (20000, 0, 0), (30000, 189, 29), (40000, 247, 79), (50000, 265, 114), (60000, 282, 141),
    (70000, 299, 162), (80000, 317, 180), (90000, 334, 196), (100000, 351, 211), (150000, 420, 272)]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tab26single2026.all fun (x, g, d) => margT10 t2026 x == g && avg10 (t2026.est x) x == d
 #guard tab26split2026.all fun (x, g, d) => margT10 t2026 (x / 2) == g && avg10 (t2026.estSplit x) x == d
 -- and the generic marginal rate agrees with the 2025 one

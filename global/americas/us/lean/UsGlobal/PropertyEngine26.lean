@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: 2026 recurrent property tax on a household's real estate, parameter engine (nix plan, 30 Nov 2026)
@@ -87,7 +89,7 @@ def lookup (table : List (String × PropertyParams)) (st : String) : Option Prop
 
 def deferred (p : PropertyParams) (h j : Json) : Bool :=
   let pre := "us" ++ (p.state.take 1).toString ++ ((p.state.drop 1).toString.toLower)
-  hasKey j "propertyState" || (keysOf j).any (fun k => k.startsWith pre)
+  TaxKernel.K.«propertyState».has j || (keysOf j).any (fun k => k.startsWith pre)
     || p.deferKeys.any (fun k => hasKey j k || hasKey h k)
 
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
@@ -101,24 +103,24 @@ structure Prop26 where
 /-- The household's main home: the first `assets` record of kind `home` in the household's state (`usState`; any state
 when none is given). Only it is a homestead unless a record says `homestead` itself. -/
 def mainHome (g : CanonGlobal) : Option Nat :=
-  let hst := strField g.household.raw "usState"
-  ((arr (g.raw.getObjValD "assets")).zipIdx.find? (fun (j, _) =>
-    strField j "kind" == "home" && (hst == "" || strField j "region" == hst))).map (·.2)
+  let hst := TaxKernel.K.«usState».str g.household.raw
+  ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.find? (fun (j, _) =>
+    TaxKernel.K.«kind».str j == "home" && (hst == "" || TaxKernel.K.«region».str j == hst))).map (·.2)
 
 def compute (p : PropertyParams) (g : CanonGlobal) (j : Json) (isMain : Bool := true) : Prop26 :=
-  let k := strField j "kind"
-  let v := pos (intField j "value")
-  let assessed := if hasKey j "assessed" then pos (intField j "assessed")
+  let k := TaxKernel.K.«kind».str j
+  let v := pos (TaxKernel.K.«value».int j)
+  let assessed := if TaxKernel.K.«assessed».has j then pos (TaxKernel.K.«assessed».int j)
     else divR .halfUp (v * (if k == "land" then p.ratioLand else p.ratioRes)) 10000
-  let hs := boolField j "homestead" (k == "home" && isMain)
-  let age : Int := if hasKey j "ownerAge" then intField j "ownerAge"
+  let hs := TaxKernel.K.«homestead».bool j (k == "home" && isMain)
+  let age : Int := if TaxKernel.K.«ownerAge».has j then TaxKernel.K.«ownerAge».int j
     else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 40)
   let hsEx0 := p.hsAmount + divR .halfUp (assessed * p.hsPctBp) 10000
   let hsEx0 := if p.hsMin > 0 then max hsEx0 p.hsMin else hsEx0
   let hsEx := if p.hsMax > 0 then min hsEx0 p.hsMax else hsEx0
   let ex := if !hs then 0 else
     hsEx + (if p.senAge > 0 && age >= p.senAge then p.senAmount else 0)
-      + (if boolField j "disabled" then p.disAmount else 0)
+      + (if TaxKernel.K.«disabled».bool j then p.disAmount else 0)
   let ex := min ex assessed
   { assessed, exempt := ex, taxable := pos (assessed - ex) }
 
@@ -142,26 +144,26 @@ Guarded strictly to tax year 2026, household entity, usState = "SD", no `assets`
 def sdPropertyClassCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := g.household.raw
-  if strField h "usState" != "SD" then [] else
-  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (h.getObjValD "assets")).isEmpty
+  if TaxKernel.K.«usState».str h != "SD" then [] else
+  let hasAssets := !(arr (g.raw.getObjValD TaxKernel.K.«assets».name)).isEmpty || !(arr (h.getObjValD TaxKernel.K.«assets».name)).isEmpty
   if hasAssets then [] else
-  let o := match h.getObjVal? "sdProperty" with | .ok j@(.obj _) => j | _ => h
-  if !(hasKey o "propertyValue" || hasKey o "agProductivityValue" || hasKey o "agAcres") then [] else
-  let pClass := (strField o "propertyClass").toLower
-  let agQual := boolField o "agQualified" true
-  let isAg := agQual && (pClass == "agricultural" || pClass == "ag" || hasKey o "agProductivityValue" || pos (intField o "agAcres") > 0)
-  let isOO := !isAg && boolField o "ownerOccupied"
+  let o := match h.getObjVal? TaxKernel.K.«sdProperty».name with | .ok j@(.obj _) => j | _ => h
+  if !(TaxKernel.K.«propertyValue».has o || TaxKernel.K.«agProductivityValue».has o || TaxKernel.K.«agAcres».has o) then [] else
+  let pClass := (TaxKernel.K.«propertyClass».str o).toLower
+  let agQual := TaxKernel.K.«agQualified».bool o true
+  let isAg := agQual && (pClass == "agricultural" || pClass == "ag" || TaxKernel.K.«agProductivityValue».has o || pos (TaxKernel.K.«agAcres».int o) > 0)
+  let isOO := !isAg && TaxKernel.K.«ownerOccupied».bool o
   let assessed : Int :=
     if isAg then
-      let prodExplicit := pos (intField o "agProductivityValue")
-      let acres := pos (intField o "agAcres")
-      let grossPerAcre := pos (intField o "agGrossReturnPerAcre")
-      let isNonCrop := (strField o "agLandType").toLower == "noncropland"
+      let prodExplicit := pos (TaxKernel.K.«agProductivityValue».int o)
+      let acres := pos (TaxKernel.K.«agAcres».int o)
+      let grossPerAcre := pos (TaxKernel.K.«agGrossReturnPerAcre».int o)
+      let isNonCrop := (TaxKernel.K.«agLandType».str o).toLower == "noncropland"
       if prodExplicit > 0 then prodExplicit
       else if acres > 0 && grossPerAcre > 0 then
         divR .halfUp (acres * grossPerAcre * (if isNonCrop then 1000 else 350)) 66
-      else pos (intField o "propertyValue")
-    else pos (intField o "propertyValue")
+      else pos (TaxKernel.K.«propertyValue».int o)
+    else pos (TaxKernel.K.«propertyValue».int o)
   if assessed <= 0 then [] else
   let taxable := divR .halfUp (assessed * 85) 100
   let schoolE8 : Int := if isAg then 112500 else if isOO then 251800 else 521100
@@ -200,24 +202,24 @@ Sources (fetched 2026-12-04):
 def miPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := g.household.raw
-  if strField h "usState" != "MI" then [] else
-  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (h.getObjValD "assets")).isEmpty
+  if TaxKernel.K.«usState».str h != "MI" then [] else
+  let hasAssets := !(arr (g.raw.getObjValD TaxKernel.K.«assets».name)).isEmpty || !(arr (h.getObjValD TaxKernel.K.«assets».name)).isEmpty
   if hasAssets then [] else
-  let o := match h.getObjVal? "miProperty" with | .ok j@(.obj _) => j | _ => h
-  let hasReal := hasKey o "homeValue" || hasKey o "assessedValue" || hasKey o "priorTaxableValue"
-  let hasPpt := hasKey o "personalPropertyValue"
+  let o := match h.getObjVal? TaxKernel.K.«miProperty».name with | .ok j@(.obj _) => j | _ => h
+  let hasReal := TaxKernel.K.«homeValue».has o || TaxKernel.K.«assessedValue».has o || TaxKernel.K.«priorTaxableValue».has o
+  let hasPpt := TaxKernel.K.«personalPropertyValue».has o
   if !hasReal && !hasPpt then [] else
   let realCharges : List Charge :=
     if !hasReal then [] else
     let sev : Int :=
-      if hasKey o "assessedValue" then pos (intField o "assessedValue")
-      else divR .halfUp (pos (intField o "homeValue") * 50) 100
-    let priorTV := pos (intField o "priorTaxableValue")
-    let transferred := boolField o "transferred"
+      if TaxKernel.K.«assessedValue».has o then pos (TaxKernel.K.«assessedValue».int o)
+      else divR .halfUp (pos (TaxKernel.K.«homeValue».int o) * 50) 100
+    let priorTV := pos (TaxKernel.K.«priorTaxableValue».int o)
+    let transferred := TaxKernel.K.«transferred».bool o
     let taxable : Int :=
       if priorTV > 0 && !transferred then
-        let losses := pos (intField o "losses")
-        let additions := pos (intField o "additions")
+        let losses := pos (TaxKernel.K.«losses».int o)
+        let additions := pos (TaxKernel.K.«additions».int o)
         -- Proposal A cap: lesser of CPI inflation rate or 5.0%; 2026 CPI = 2.70% (IRM = 1.027)
         let cpiE8 : Int :=
           match pctE8? o "inflationRatePct" with
@@ -239,11 +241,11 @@ def miPropertyCharges (g : CanonGlobal) : List Charge :=
       | some v => divR .halfUp (pos v) 10
       | none => 1800000
     let schoolDueE8 : Int :=
-      if hasKey o "principalResidence" then
-        let isPRE := boolField o "principalResidence"
+      if TaxKernel.K.«principalResidence».has o then
+        let isPRE := TaxKernel.K.«principalResidence».bool o
         let prePct : Int :=
           if !isPRE then 0
-          else if hasKey o "prePct" then min 100 (pos (intField o "prePct"))
+          else if TaxKernel.K.«prePct».has o then min 100 (pos (TaxKernel.K.«prePct».int o))
           else 100
         divR .halfUp (schoolE8 * (100 - prePct)) 100
       else 0
@@ -265,10 +267,10 @@ def miPropertyCharges (g : CanonGlobal) : List Charge :=
     setCharge ++ localCharge
   let pptCharges : List Charge :=
     if !hasPpt then [] else
-    let pptTcv := pos (intField o "personalPropertyValue")
+    let pptTcv := pos (TaxKernel.K.«personalPropertyValue».int o)
     if pptTcv <= 0 then [] else
-    let pptEligible := boolField o "pptEligible" true
-    let pptClaimed := boolField o "pptExemptionClaimed" true
+    let pptEligible := TaxKernel.K.«pptEligible».bool o true
+    let pptClaimed := TaxKernel.K.«pptExemptionClaimed».bool o true
     let pptCite :=
       "MCL 211.9o (PA 206 of 1893); MI Treasury Form 5076 (2026 Small Business Property Tax Exemption, < $180,000 TCV); tax year 2026"
     if pptEligible && pptClaimed && pptTcv < 180000 then
@@ -277,7 +279,7 @@ def miPropertyCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"{pptCite}; TCV {pptTcv} < 180000 exempt")]
     else
       let pptTV : Int :=
-        if hasKey o "personalPropertyTaxableValue" then pos (intField o "personalPropertyTaxableValue")
+        if TaxKernel.K.«personalPropertyTaxableValue».has o then pos (TaxKernel.K.«personalPropertyTaxableValue».int o)
         else divR .halfUp (pptTcv * 50) 100
       let pptSet :=
         [charge .propertyRecurrent "Michigan State Education personal property tax" pptTV id
@@ -357,16 +359,16 @@ Official sources (NV Dept. of Taxation, fetched 2026-12-04):
   NRS 361.265; Elements p. 42 & tax.nv.gov/tax-types/property-tax/). -/
 def nvPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let baseObj := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
-  let st := strField baseObj "usState"
-  let stOk := st == "NV" || (st == "" && strField g.household.raw "usState" == "NV")
+  let baseObj := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
+  let st := TaxKernel.K.«usState».str baseObj
+  let stOk := st == "NV" || (st == "" && TaxKernel.K.«usState».str g.household.raw == "NV")
   if !stOk then [] else
-  let hasAssets := !(arr (g.raw.getObjValD "assets")).isEmpty || !(arr (baseObj.getObjValD "assets")).isEmpty
+  let hasAssets := !(arr (g.raw.getObjValD TaxKernel.K.«assets».name)).isEmpty || !(arr (baseObj.getObjValD TaxKernel.K.«assets».name)).isEmpty
   if hasAssets then [] else
-  match baseObj.getObjVal? "nvProperty" with
+  match baseObj.getObjVal? TaxKernel.K.«nvProperty».name with
   | .ok o@(.obj _) =>
-    let propClass := (strField o "propertyClass").toLower
-    let county := strField o "county"
+    let propClass := (TaxKernel.K.«propertyClass».str o).toLower
+    let county := TaxKernel.K.«county».str o
     let stateE8 : Int := 170000  -- $0.17 / $100 AV (FY 2026-27 Redbook, incl. $0.02 SB 502)
     let capE8 : Int := 3660000   -- $3.64 statutory cap (NRS 361.453) + $0.02 SB 502 outside cap
     let capExemptE8 : Int :=
@@ -387,40 +389,40 @@ def nvPropertyCharges (g : CanonGlobal) : List Charge :=
       let remPctBps := 10000 - yrs * 150  -- 1.5% = 150 bps/yr, min 2500 bps (25%)
       divR .halfUp (pos rcn * remPctBps) 10000
     -- Compute taxable value based on propertyClass
-    let ageYears := pos (intField o "ageYears")
-    let landVal := pos (intField o "landValue")
-    let rcn := pos (intField o "replacementCostNew")
-    let acqCost := pos (intField o "acquisitionCost")
-    let fcv := pos (intField o "fullCashValue")
-    let mktVal := pos (intField o "marketValue")
+    let ageYears := pos (TaxKernel.K.«ageYears».int o)
+    let landVal := pos (TaxKernel.K.«landValue».int o)
+    let rcn := pos (TaxKernel.K.«replacementCostNew».int o)
+    let acqCost := pos (TaxKernel.K.«acquisitionCost».int o)
+    let fcv := pos (TaxKernel.K.«fullCashValue».int o)
+    let mktVal := pos (TaxKernel.K.«marketValue».int o)
     let (taxableVal, classLabel, classCite) : Int × String × String :=
       if propClass == "agricultural" || propClass == "ag" then
-        let agUse := pos (intField o "agUseValue")
-        let homesite := pos (intField o "homesiteValue")
-        let tv := if agUse > 0 || homesite > 0 then agUse + homesite else pos (intField o "taxableValue")
+        let agUse := pos (TaxKernel.K.«agUseValue».int o)
+        let homesite := pos (TaxKernel.K.«homesiteValue».int o)
+        let tv := if agUse > 0 || homesite > 0 then agUse + homesite else pos (TaxKernel.K.«taxableValue».int o)
         (tv, "agricultural (NRS 361A.140)",
          "NRS 361A.140; NRS 361A.090; NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 34-36; tax year 2026")
       else if propClass == "openspace" || propClass == "open_space" || propClass == "open-space" then
         let tv :=
-          if hasKey o "openSpaceTaxableValue" then pos (intField o "openSpaceTaxableValue")
+          if TaxKernel.K.«openSpaceTaxableValue».has o then pos (TaxKernel.K.«openSpaceTaxableValue».int o)
           else divR .halfUp (mktVal * 74) 100
         (tv, "open-space (NRS 361A.230)",
          "NRS 361A.230 (0.74 open-space discount factor); NRS 361.225 (35% AV); NV Dept. of Taxation Elements p. 38; tax year 2026")
       else if propClass == "personalproperty" || propClass == "personal" || propClass == "personal_property" then
         let tv :=
-          if hasKey o "taxableValue" then pos (intField o "taxableValue")
-          else if hasKey o "netPercentGoodPct" then
+          if TaxKernel.K.«taxableValue».has o then pos (TaxKernel.K.«taxableValue».int o)
+          else if TaxKernel.K.«netPercentGoodPct».has o then
             let pctE8 := match pctE8? o "netPercentGoodPct" with | some v => max 5000000 (min 100000000 v) | none => 100000000
             divR .halfUp (acqCost * pctE8) 100000000
           else
-            let life := pos (intField o "lifeYears")
+            let life := pos (TaxKernel.K.«lifeYears».int o)
             nvDdbDepreciate acqCost life ageYears
         (tv, "personal property (NRS 361.227)",
          "NRS 361.227(4); NAC 361.1371-361.1375 (200% DDB, 5% residual); NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 31, 39; tax year 2026")
       else if propClass == "mobilehome" || propClass == "mobile_home" || propClass == "manufactured" then
         let tv :=
-          if hasKey o "taxableValue" then pos (intField o "taxableValue")
-          else if hasKey o "netPercentGoodPct" then
+          if TaxKernel.K.«taxableValue».has o then pos (TaxKernel.K.«taxableValue».int o)
+          else if TaxKernel.K.«netPercentGoodPct».has o then
             let baseCost := if acqCost > 0 then acqCost else rcn
             let pctE8 := match pctE8? o "netPercentGoodPct" with | some v => max 5000000 (min 100000000 v) | none => 100000000
             divR .halfUp (baseCost * pctE8) 100000000
@@ -428,28 +430,28 @@ def nvPropertyCharges (g : CanonGlobal) : List Charge :=
             let depVal := landVal + deprReal rcn ageYears
             if fcv > 0 then min depVal fcv else depVal
           else
-            let life := pos (intField o "lifeYears")
+            let life := pos (TaxKernel.K.«lifeYears».int o)
             nvDdbDepreciate acqCost life ageYears
         (tv, "mobile home (NRS 361.325)",
          "NRS 361.325; NRS 361.227 (1.5%/yr depreciation up to 50 yrs, 25% residual); NRS 361.225 (35% AV); NV Dept. of Taxation Elements pp. 31, 39; tax year 2026")
       else if propClass == "mining" then
         let tv :=
-          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          if TaxKernel.K.«taxableValue».has o then pos (TaxKernel.K.«taxableValue».int o)
           else
             let realPart :=
-              if hasKey o "realTaxableValue" then pos (intField o "realTaxableValue")
+              if TaxKernel.K.«realTaxableValue».has o then pos (TaxKernel.K.«realTaxableValue».int o)
               else if rcn > 0 || landVal > 0 then landVal + deprReal rcn ageYears
               else 0
             let persPart :=
-              if hasKey o "personalTaxableValue" then pos (intField o "personalTaxableValue")
-              else if acqCost > 0 then nvDdbDepreciate acqCost (pos (intField o "lifeYears")) ageYears
+              if TaxKernel.K.«personalTaxableValue».has o then pos (TaxKernel.K.«personalTaxableValue».int o)
+              else if acqCost > 0 then nvDdbDepreciate acqCost (pos (TaxKernel.K.«lifeYears».int o)) ageYears
               else 0
             realPart + persPart
         (tv, "centrally assessed mining property (NRS 362.100(1)(b))",
          "NRS 362.100(1)(b); NRS 361.265; NRS 361.225 (35% AV); NV Dept. of Taxation Elements p. 42 & tax.nv.gov/tax-types/property-tax/; tax year 2026")
       else
         let tv :=
-          if hasKey o "taxableValue" then pos (intField o "taxableValue")
+          if TaxKernel.K.«taxableValue».has o then pos (TaxKernel.K.«taxableValue».int o)
           else if rcn > 0 || landVal > 0 then
             let depVal := landVal + deprReal rcn ageYears
             if fcv > 0 then min depVal fcv else depVal
@@ -458,21 +460,21 @@ def nvPropertyCharges (g : CanonGlobal) : List Charge :=
          "NRS 361.0445; NRS 361.225 (35% AV); NRS 361.453 ($3.64 cap + $0.02 SB 502); FY 2026-27 Redbook; tax year 2026")
     -- Assessed value = 35% of taxable value (NRS 361.225) unless explicit assessedValue given
     let existingAV : Int :=
-      if hasKey o "assessedValue" then pos (intField o "assessedValue")
+      if TaxKernel.K.«assessedValue».has o then pos (TaxKernel.K.«assessedValue».int o)
       else divR .halfUp (taxableVal * 35) 100
     let newAV : Int :=
-      if hasKey o "newAssessedValue" then pos (intField o "newAssessedValue")
-      else divR .halfUp (pos (intField o "newTaxableValue") * 35) 100
-    let exemptAV := pos (intField o "exemptAssessedValue")
+      if TaxKernel.K.«newAssessedValue».has o then pos (TaxKernel.K.«newAssessedValue».int o)
+      else divR .halfUp (pos (TaxKernel.K.«newTaxableValue».int o) * 35) 100
+    let exemptAV := pos (TaxKernel.K.«exemptAssessedValue».int o)
     let netExistingAV := max 0 (existingAV - exemptAV)
     let totalAV := netExistingAV + newAV
     if totalAV <= 0 then [] else
     -- Nominal tax & AB 489 partial abatement (NRS 361.471–361.4735)
     let nominalExisting := divR .halfUp (netExistingAV * combinedBaseE8) 100000000
-    let priorTax := pos (intField o "priorYearTax")
-    let firstYear := boolField o "firstYearOnRoll"
-    let changeInUse := boolField o "changeInUse"
-    let isPrimary := boolField o "primaryResidence" || boolField o "qualifyingRental"
+    let priorTax := pos (TaxKernel.K.«priorYearTax».int o)
+    let firstYear := TaxKernel.K.«firstYearOnRoll».bool o
+    let changeInUse := TaxKernel.K.«changeInUse».bool o
+    let isPrimary := TaxKernel.K.«primaryResidence».bool o || TaxKernel.K.«qualifyingRental».bool o
     let generalCapE8 : Int :=
       match pctE8? o "generalCapPct" with
       | some v => min 8000000 (max 0 v)
@@ -506,18 +508,18 @@ def nvPropertyCharges (g : CanonGlobal) : List Charge :=
           (fun _ => localDue) (level := .local)
           (statute := s!"{cite}; taxable {taxableVal}, AV {totalAV}, abatement {abatementAmt}")])
     -- Deferred tax recapture upon conversion of agricultural / open-space land (NRS 361A.280, up to 7 years)
-    let converted := boolField o "convertedToHigherUse"
+    let converted := TaxKernel.K.«convertedToHigherUse».bool o
     let isAgOrOpen := propClass == "agricultural" || propClass == "ag" ||
                       propClass == "openspace" || propClass == "open_space" || propClass == "open-space"
     let recaptureCharges : List Charge :=
       if isAgOrOpen && converted && mktVal > taxableVal then
-        let yrs := if hasKey o "deferredYears" then min 7 (max 0 (pos (intField o "deferredYears"))) else 7
+        let yrs := if TaxKernel.K.«deferredYears».has o then min 7 (max 0 (pos (TaxKernel.K.«deferredYears».int o))) else 7
         let mktAV := divR .halfUp (mktVal * 35) 100
         let mktAnnualTax := divR .halfUp (mktAV * totalRateE8) 100000000
         let useAnnualTax := divR .halfUp (existingAV * totalRateE8) 100000000
         let annualDiff := max 0 (mktAnnualTax - useAnnualTax)
         let recaptureTotal :=
-          if hasKey o "deferredTaxOverride" then pos (intField o "deferredTaxOverride")
+          if TaxKernel.K.«deferredTaxOverride».has o then pos (TaxKernel.K.«deferredTaxOverride».int o)
           else yrs * annualDiff
         if recaptureTotal <= 0 then [] else
         [charge .propertyRecurrent "Nevada deferred property tax recapture (NRS 361A.280)" (mktAV - existingAV) id
@@ -530,19 +532,19 @@ def nvPropertyCharges (g : CanonGlobal) : List Charge :=
 def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let assetCharges := (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+  let assetCharges := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
     -- model review, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
     -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
-    let r0 := strField j "region"
-    let hst0 := strField g.household.raw "usState"
+    let r0 := TaxKernel.K.«region».str j
+    let hst0 := TaxKernel.K.«usState».str g.household.raw
     let r := if r0 == "" && isStateCode hst0 && hst0 != "CA" then hst0 else r0
-    if !isRealty (strField j "kind") || !isStateCode r then [] else
+    if !isRealty (TaxKernel.K.«kind».str j) || !isStateCode r then [] else
     match lookup table r with
     | none => []
     | some p =>
       if deferred p h j then [] else
       let c := compute p g j (mainHome g == some i)
-      let v := pos (intField j "value")
+      let v := pos (TaxKernel.K.«value».int j)
       let detail := s!"value {v}, assessed {c.assessed}, exemptions {c.exempt}, taxable {c.taxable}"
       (if p.stateE8 <= 0 then [] else
         [charge .propertyRecurrent s!"{p.stateName} state property tax levy" c.taxable id
@@ -563,19 +565,19 @@ def engineCharges (table : List (String × PropertyParams)) (g : CanonGlobal) : 
 def engineNotes (table : List (String × PropertyParams)) (g : CanonGlobal) : List String :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let ps := (arr (g.raw.getObjValD "assets")).filterMap fun j =>
+  let ps := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).filterMap fun j =>
     -- model review, 2 Dec 2026 (CALC-US-1): a record without a region lies in the state the household states (not California:
     -- that stays with the Los Angeles default of UsGlobal/Transfers.lean)
-    let r0 := strField j "region"
-    let hst0 := strField g.household.raw "usState"
+    let r0 := TaxKernel.K.«region».str j
+    let hst0 := TaxKernel.K.«usState».str g.household.raw
     let r := if r0 == "" && isStateCode hst0 && hst0 != "CA" then hst0 else r0
-    if !isRealty (strField j "kind") || !isStateCode r then none else
+    if !isRealty (TaxKernel.K.«kind».str j) || !isStateCode r then none else
     match lookup table r with
-    | some p => if deferred p h j then none else some (p, hasKey j "localRatePct")
+    | some p => if deferred p h j then none else some (p, TaxKernel.K.«localRatePct».has j)
     | none => none
   let uniq := ps.foldl (fun acc q => if acc.any (·.1.state == q.1.state) then acc else acc ++ [q]) []
   uniq.map fun (p, given) =>
-    s!"4100 incomplete: {p.stateName} 2026 property tax by the parameter engine (UsGlobal/PropertyEngine26.lean): " ++
+    s!"4100 grade C: {p.stateName} 2026 property tax by the parameter engine (UsGlobal/PropertyEngine26.lean): " ++
       (if given then "local levies at the localRatePct given for the parcel; "
        else if p.defaultEffE8 > 0 then "no localRatePct given: local levies at the published state average effective rate on market value (the county, city and school rates of the parcel decide the real figure); "
        else "no localRatePct given and no published state average rate: local levies not charged (this is not a zero liability); ") ++

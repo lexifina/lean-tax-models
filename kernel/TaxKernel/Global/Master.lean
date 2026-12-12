@@ -1,4 +1,5 @@
 import TaxKernel.Global.Types
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global.Master (2.0.0): the master equation every jurisdiction implements
@@ -52,11 +53,13 @@ open Lean TaxKernel
 def isum : List Int → Int
   | [] => 0
   | x :: xs => x + isum xs
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem isum_append (a b : List Int) : isum (a ++ b) = isum a + isum b := by
   induction a with
   | nil => simp [isum]
   | cons x xs ih => simp [isum, ih]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem isum_nonneg (l : List Int) (h : ∀ x ∈ l, 0 ≤ x) : 0 ≤ isum l := by
   induction l with
@@ -128,20 +131,24 @@ gross = due, no credit. -/
 def flatCharge (oecd : Oecd) (tax : String) (amount : Int) (event : String := "year") (level : Level := .central)
     (bearer : Bearer := .entity) (statute : String := "") (base : Int := amount) : Charge :=
   { oecd, tax, event, level, bearer, base, relieved := base, gross := amount, credit := 0, due := amount, statute }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charge_wf (oecd tax base relief schedule credit refundable event level bearer statute) :
     (charge oecd tax base relief schedule credit refundable event level bearer statute).WF := by
   simp [charge, Charge.WF]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flatCharge_wf (oecd tax amount event level bearer statute base) :
     (flatCharge oecd tax amount event level bearer statute base).WF := by
   simp [flatCharge, Charge.WF]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The master equation term by term: the due amount is the schedule of the relieved base less the applied credit. -/
 theorem charge_due (oecd tax base relief schedule credit refundable event level bearer statute) :
     (charge oecd tax base relief schedule credit refundable event level bearer statute).due
       = schedule (relief base) - appliedCredit refundable credit (schedule (relief base)) := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A non-refundable credit never makes a non-negative schedule's charge negative. -/
 theorem charge_nonneg (oecd tax base relief schedule credit event level bearer statute)
     (h : 0 ≤ schedule (relief base)) :
@@ -169,19 +176,21 @@ def jInt (j : Json) (k : String) : Int := intField j k
 /-- The charges the 1.x output line already holds: income tax, each surtax and the local income tax under 1100,
 employee contributions under 2100. -/
 def legacyCharges (j : Json) : List Charge :=
-  let surt : List (String × Int) := match j.getObjVal? "surtaxes" with
+  let surt : List (String × Int) := match j.getObjVal? TaxKernel.K.«surtaxes».name with
     | .ok (.obj kvs) => kvs.toList.map fun (k, v) => (k, match v with | .num n => numToInt n | _ => 0)
     | _ => []
-  [flatCharge .pit "incomeTax" (jInt j "incomeTax") (statute := "1.x model")]
+  [flatCharge .pit "incomeTax" (jInt j TaxKernel.K.«incomeTax».name) (statute := "1.x model")]
   ++ surt.map (fun (k, v) => flatCharge .pit k v (statute := "1.x model"))
-  ++ [flatCharge .pit "localIncomeTax" (jInt j "localIncomeTax") (level := .local) (statute := "1.x model"),
-      flatCharge .sscEmployee "employeeSocial" (jInt j "employeeSocial") (level := .social) (statute := "1.x model")]
+  ++ [flatCharge .pit "localIncomeTax" (jInt j TaxKernel.K.«localIncomeTax».name) (level := .local) (statute := "1.x model"),
+      flatCharge .sscEmployee "employeeSocial" (jInt j TaxKernel.K.«employeeSocial».name) (level := .social) (statute := "1.x model")]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem legacyCharges_wf (j : Json) : ∀ c ∈ legacyCharges j, c.WF := by
   intro c hc
   simp only [legacyCharges, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil] at hc
   rcases hc with ((h | h) | ⟨⟨k, v⟩, _, h⟩) | (h | h | h) <;> (try subst h) <;> (try (rw [← h])) <;>
     first | exact flatCharge_wf .. | (simp at h)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem legacyCharges_bearer (j : Json) : ∀ c ∈ legacyCharges j, c.bearer = .entity := by
   intro c hc
@@ -242,6 +251,7 @@ prices the entity pays; employer charges are on top of its wages). -/
 def net (o : OutGlobal) (gross : Int) : Int := gross + o.benefits - o.borneBy .entity
 end OutGlobal
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The master equation for the whole entity: with every charge well formed, the total is the sum over charges of
 `gross − credit`, i.e. of `schedule(relief(base)) − credit`. -/
 theorem total_eq_master (o : OutGlobal) (h : ∀ c ∈ o.charges, c.WF) :
@@ -252,6 +262,7 @@ theorem total_eq_master (o : OutGlobal) (h : ∀ c ∈ o.charges, c.WF) :
   intro c hc
   exact h c hc
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The headings' totals add up to the total when every charge is under one of `Oecd.all` (always). -/
 theorem isum_filter_split (l : List Charge) (p : Charge → Bool) :
     isum (l.map (·.due)) = isum ((l.filter p).map (·.due)) + isum ((l.filter (fun c => !p c)).map (·.due)) := by
@@ -267,7 +278,8 @@ one-adult household, or a company built in Lean without `raw`). The 1.x PIT mode
 is not booked (kernel 2.2.0: before, a 1.x minimum tax such as CH's 24 CHF was charged to companies). A household
 entity is never company-only (`ofCanon_companyOnly`); a company line that gives a household keeps its PIT. -/
 def CanonGlobal.companyOnly (g : CanonGlobal) : Bool :=
-  g.entity == .company && (match g.raw.getObjVal? "household" with | .ok _ => false | .error _ => true)
+  g.entity == .company && (match g.raw.getObjVal? TaxKernel.K.«household».name with | .ok _ => false | .error _ => true)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CanonGlobal.ofCanon_companyOnly (c : Canon) : (CanonGlobal.ofCanon c).companyOnly = false := rfl
 
@@ -279,9 +291,9 @@ Both read as a computed 0, because heading 1200 is computed by the CIT. From 2.3
 entity:
 * drops those placeholders (`Charge.unreadWht`: bearer withheld, statute `noWhtRule`, due 0; `WhtRead.kept`), and
 * lists every payment abroad that no withheld charge computes (`WhtRead.unreadPayments`) in `unsupported`, after the
-  model's own entries, as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (incomplete)"` (`1100` when the
+  model's own entries, as `"1200 withholding on payment <i> (<kind>) abroad: no rule read (grade C)"` (`1100` when the
   recipient is an individual: the heading its charge would have). That is the form the FT scorer reads as
-  "not reached (incomplete)".
+  "not reached (grade C)" (`tests/tools/ft_common.ft_charge`).
 A payment counts as computed when a withheld charge other than a placeholder carries its event `payment <i> (<kind>)`,
 or when the withheld charges carry at least as many distinct events of its kind as there are payments of that kind (a
 model that hands a filtered payment list to `Wht.charges` renumbers the events: CL). **A statutory zero is a rule**:
@@ -320,7 +332,7 @@ def unreadPayments (co : Company) (cs : List Charge) : List (Payment × Nat) :=
 
 /-- The `unsupported` entry of an unread payment (the scorer's grade-C form). -/
 def line (p : Payment) (i : Nat) : String :=
-  s!"{(if p.toCompany then Oecd.cit else Oecd.pit).code} withholding on payment {i + 1} ({p.kind.name}) abroad: no rule read (incomplete)"
+  s!"{(if p.toCompany then Oecd.cit else Oecd.pit).code} withholding on payment {i + 1} ({p.kind.name}) abroad: no rule read (grade C)"
 
 /-- The charges booked: a company entity's placeholders dropped. -/
 def kept (g : CanonGlobal) (cs : List Charge) : List Charge :=
@@ -329,20 +341,24 @@ def kept (g : CanonGlobal) (cs : List Charge) : List Charge :=
 /-- The entries added to `unsupported`: one per unread payment of a company entity. -/
 def unread (g : CanonGlobal) (cs : List Charge) : List String :=
   if g.entity == .company then (unreadPayments g.company cs).map (fun (p, i) => line p i) else []
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem kept_household (g : CanonGlobal) (cs : List Charge) (h : (g.entity == .company) = false) :
     kept g cs = cs := by
   simp [kept, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unread_household (g : CanonGlobal) (cs : List Charge) (h : (g.entity == .company) = false) :
     unread g cs = [] := by
   simp [unread, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unread_noPayments (g : CanonGlobal) (cs : List Charge) (h : g.company.paymentsAbroad = []) :
     unread g cs = [] := by
   unfold unread unreadPayments
   split <;> simp [h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With no placeholder among the charges nothing is dropped. -/
 theorem kept_of_none (g : CanonGlobal) (cs : List Charge) (h : ∀ c ∈ cs, c.unreadWht = false) : kept g cs = cs := by
   unfold kept
@@ -350,6 +366,7 @@ theorem kept_of_none (g : CanonGlobal) (cs : List Charge) (h : ∀ c ∈ cs, c.u
   · exact List.filter_eq_self.mpr (fun c hc => by simp [h c hc])
   · rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Only placeholders are dropped: every other charge is kept. -/
 theorem mem_kept (g : CanonGlobal) (cs : List Charge) (c : Charge) (hc : c ∈ cs) (hu : c.unreadWht = false) :
     c ∈ kept g cs := by
@@ -357,11 +374,13 @@ theorem mem_kept (g : CanonGlobal) (cs : List Charge) (c : Charge) (hc : c ∈ c
   split
   · exact List.mem_filter.mpr ⟨hc, by simp [hu]⟩
   · exact hc
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem placeholder_due (c : Charge) (h : c.unreadWht = true) : c.due = 0 := by
   simp only [Charge.unreadWht, Bool.and_eq_true, beq_iff_eq] at h
   exact h.2
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Dropping placeholders never changes a total**: each of them is 0. -/
 theorem kept_total (g : CanonGlobal) (cs : List Charge) :
     isum ((kept g cs).map (·.due)) = isum (cs.map (·.due)) := by
@@ -376,6 +395,7 @@ theorem kept_total (g : CanonGlobal) (cs : List Charge) :
         simp [List.filter, hc, isum, ih]
   · rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A payment is listed only when no withheld charge other than a placeholder carries its event.** -/
 theorem unread_sound (co : Company) (cs : List Charge) (p : Payment) (i : Nat)
     (h : (p, i) ∈ unreadPayments co cs) :
@@ -387,6 +407,7 @@ theorem unread_sound (co : Company) (cs : List Charge) (p : Payment) (i : Nat)
   have := hn.1
   simp [hm] at this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every listed payment is one of the entity's payments abroad. -/
 theorem unread_mem (co : Company) (cs : List Charge) (p : Payment) (i : Nat) (h : (p, i) ∈ unreadPayments co cs) :
     (p, i) ∈ co.paymentsAbroad.zipIdx :=
@@ -394,6 +415,7 @@ theorem unread_mem (co : Company) (cs : List Charge) (p : Payment) (i : Nat) (h 
 
 end WhtRead
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 1.x lines are never withholding placeholders. -/
 theorem legacyCharges_unreadWht (j : Json) (c : Charge) (hc : c ∈ legacyCharges j) : c.unreadWht = false := by
   unfold Charge.unreadWht
@@ -416,19 +438,21 @@ def rawCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List C
 
 /-- **The master function**: the PIT line on the routed household, its lines as charges (not for a company-only
 entity), then every family; for a company entity, withholding placeholders are dropped and the payments abroad no
-charge computes are listed in `unsupported` as incomplete (2.3.0, `WhtRead`). -/
+charge computes are listed in `unsupported` as grade C (2.3.0, `WhtRead`). -/
 def computeGlobal (m : GlobalModel) (args : List String) (g : CanonGlobal) : OutGlobal :=
   let pj := m.pit args (m.route g)
   let cs := runFamilies m.families args g (m.pitChargesFor g pj)
   { id := g.id, country := m.code, currency := m.currency, pit := pj,
     charges := WhtRead.kept g cs,
-    benefits := if g.companyOnly then 0 else jInt pj "benefits",
+    benefits := if g.companyOnly then 0 else jInt pj TaxKernel.K.«benefits».name,
     covered := [.pit, .sscEmployee] ++ m.families.flatMap (·.covers),
     absent := m.absent, notes := m.notes, gross := g.grossResources,
     unsupported := m.unsupported args g ++ WhtRead.unread g cs }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_charges (m : GlobalModel) (args : List String) (g : CanonGlobal) :
     (m.computeGlobal args g).charges = WhtRead.kept g (m.rawCharges args g) := rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_unsupported (m : GlobalModel) (args : List String) (g : CanonGlobal) :
     (m.computeGlobal args g).unsupported = m.unsupported args g ++ WhtRead.unread g (m.rawCharges args g) := rfl
@@ -458,15 +482,18 @@ end GlobalModel
 
 open GlobalModel
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The adapter passes the household to the 1.x model untouched, for every entity. -/
 theorem ofCountry_pit (k : Country) (args : List String) (g : CanonGlobal) :
     ((ofCountry k).computeGlobal args g).pit = (k.computeWith args g.household).toJson := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every 1.x output is unchanged by the adapter**: on a 1.x household the global model's PIT line is the line the
 1.x model prints. -/
 theorem adapter_unchanged (k : Country) (args : List String) (c : Canon) :
     ((ofCountry k).computeGlobal args (CanonGlobal.ofCanon c)).pit = (k.computeWith args c).toJson := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The adapter adds no charge beyond the 1.x lines (for an entity with a household; kernel 2.2.0 added the
 hypothesis: a company-only entity gets none, `computeGlobal_companyOnly`). -/
 theorem adapter_charges (k : Country) (args : List String) (g : CanonGlobal) (h : g.companyOnly = false) :
@@ -476,11 +503,13 @@ theorem adapter_charges (k : Country) (args : List String) (g : CanonGlobal) (h 
   rw [computeGlobal_charges, e]
   exact WhtRead.kept_of_none _ _ (fun c hc => legacyCharges_unreadWht _ c hc)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The total is the total of the charges before the 2.3.0 withholding check** (only zero placeholders dropped). -/
 theorem computeGlobal_total (m : GlobalModel) (args : List String) (g : CanonGlobal) :
     (m.computeGlobal args g).total = isum ((m.rawCharges args g).map (·.due)) :=
   WhtRead.kept_total g _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- On every household entity the charges are the 1.x lines' charges, then the families (unchanged by 2.2.0 and
 2.3.0; 2.3.0 narrowed the hypothesis from `companyOnly = false` to a household entity: a company line that gives a
 household has its withholding placeholders dropped, `computeGlobal_withHousehold_charges`). -/
@@ -490,21 +519,25 @@ theorem computeGlobal_household_charges (m : GlobalModel) (args : List String) (
   have hc : g.companyOnly = false := by simp [CanonGlobal.companyOnly, h]
   rw [computeGlobal_charges, WhtRead.kept_household _ _ h]
   simp [rawCharges, pitChargesFor, hc]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_household_unsupported (m : GlobalModel) (args : List String) (g : CanonGlobal)
     (h : (g.entity == .company) = false) : (m.computeGlobal args g).unsupported = m.unsupported args g := by
   rw [computeGlobal_unsupported, WhtRead.unread_household _ _ h, List.append_nil]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_withHousehold_charges (m : GlobalModel) (args : List String) (g : CanonGlobal)
     (h : g.companyOnly = false) :
     (m.computeGlobal args g).charges
       = WhtRead.kept g (runFamilies m.families args g (m.pitCharges (m.pit args (m.route g)))) := by
   simp [computeGlobal_charges, rawCharges, pitChargesFor, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_household_benefits (m : GlobalModel) (args : List String) (g : CanonGlobal)
     (h : g.companyOnly = false) : (m.computeGlobal args g).benefits = jInt (m.pit args (m.route g)) "benefits" := by
   simp [computeGlobal, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A company-only entity bears no PIT charge**: only its families' charges, and no 1.x benefits. -/
 theorem computeGlobal_companyOnly (m : GlobalModel) (args : List String) (g : CanonGlobal) (h : g.companyOnly = true) :
     (m.computeGlobal args g).charges = WhtRead.kept g (runFamilies m.families args g [])
@@ -512,41 +545,49 @@ theorem computeGlobal_companyOnly (m : GlobalModel) (args : List String) (g : Ca
   constructor
   · simp [computeGlobal_charges, rawCharges, pitChargesFor, h]
   · simp [computeGlobal, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofCanon_charges (m : GlobalModel) (args : List String) (c : Canon) :
     (m.computeGlobal args (CanonGlobal.ofCanon c)).charges
       = runFamilies m.families args (CanonGlobal.ofCanon c) (m.pitCharges (m.pit args (m.route (CanonGlobal.ofCanon c)))) :=
   computeGlobal_household_charges m args _ rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The line adapter reproduces the 1.x exe's line for every 1.x household. -/
 theorem ofLine_unchanged (code name currency year : String) (line : List String → Json → Json) (args : List String)
     (c : Canon) : ((ofLine code name currency year line).computeGlobal args (CanonGlobal.ofCanon c)).pit
       = line args c.raw := rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ofCountry_routeConservative (k : Country) : (ofCountry k).RouteConservative := fun _ => rfl
 theorem ofCountry_pitIs (k : Country) : (ofCountry k).PitIs k := fun _ _ => rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Any model that keeps the 1.x PIT and a conservative route leaves every 1.x output unchanged. -/
 theorem conservative_pit (m : GlobalModel) (k : Country) (hp : m.PitIs k) (hr : m.RouteConservative)
     (args : List String) (c : Canon) :
     (m.computeGlobal args (CanonGlobal.ofCanon c)).pit = (k.computeWith args c).toJson := by
   simp [computeGlobal, hr c, hp args c]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem runFamilies_append (fs : List Family) (f : Family) (args : List String) (g : CanonGlobal) (init : List Charge) :
     runFamilies (fs ++ [f]) args g init
       = runFamilies fs args g init ++ f.run args g (runFamilies fs args g init) := by
   simp [runFamilies, List.foldl_append]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Adding a family changes nothing computed before it**: the PIT line is the same, and the old charges are a prefix
 of the new ones. -/
 theorem withFamily_pit (m : GlobalModel) (f : Family) (args : List String) (g : CanonGlobal) :
     ((m.withFamily f).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Before the 2.3.0 withholding check, a new family appends its charges and changes nothing computed before it. -/
 theorem withFamily_rawCharges (m : GlobalModel) (f : Family) (args : List String) (g : CanonGlobal) :
     (m.withFamily f).rawCharges args g = m.rawCharges args g ++ f.run args g (m.rawCharges args g) := by
   simp [rawCharges, withFamily, runFamilies_append, pitChargesFor]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- On a household entity the booked charges are those (2.3.0 added the hypothesis; on a company entity the same
 holds for `rawCharges`, and the booked charges are `WhtRead.kept` of them). -/
 theorem withFamily_charges (m : GlobalModel) (f : Family) (args : List String) (g : CanonGlobal)
@@ -554,12 +595,15 @@ theorem withFamily_charges (m : GlobalModel) (f : Family) (args : List String) (
     ((m.withFamily f).computeGlobal args g).charges
       = (m.computeGlobal args g).charges ++ f.run args g (m.computeGlobal args g).charges := by
   simp only [computeGlobal_charges, WhtRead.kept_household _ _ h, withFamily_rawCharges]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withFamily_routeConservative (m : GlobalModel) (f : Family) (h : m.RouteConservative) :
     (m.withFamily f).RouteConservative := h
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withFamily_pitIs (m : GlobalModel) (f : Family) (k : Country) (h : m.PitIs k) : (m.withFamily f).PitIs k := h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Total of a model with one more family = old total + the new family's charges. -/
 theorem withFamily_total (m : GlobalModel) (f : Family) (args : List String) (g : CanonGlobal) :
     ((m.withFamily f).computeGlobal args g).total
@@ -583,6 +627,7 @@ structure HouseholdAdd where
 def addToHousehold (c : Canon) (a : HouseholdAdd) : Canon :=
   { c with interest := c.interest + a.interest, dividends := c.dividends + a.dividends,
            capitalGains := c.capitalGains + a.capitalGains, rentalIncome := c.rentalIncome + a.rentalIncome }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem route_add_zero (c : Canon) : addToHousehold c {} = c := by
   cases c; simp [addToHousehold]
@@ -596,6 +641,7 @@ def addToRaw (c : Canon) (a : HouseholdAdd) : Canon :=
   let r3 := set r2 "capitalGains" c.capitalGains a.capitalGains
   let r4 := set r3 "rentalIncome" c.rentalIncome a.rentalIncome
   { addToHousehold c a with raw := r4 }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem addToRaw_zero (c : Canon) : addToRaw c {} = c := by
   cases c; simp [addToRaw, addToHousehold]
@@ -606,6 +652,7 @@ def jsonIncomeTax (j : Json) : Int := isum (((legacyCharges j).filter (·.oecd =
 /-- **Stacking a detail item on the 1.x PIT**: the tax on amounts routed into the household (a gain taxed at the
 scale, an election's alternative) is the 1.x income tax with them less the 1.x income tax without them. -/
 def stackedTax (pit : Canon → Int) (c : Canon) (add : HouseholdAdd) : Int := pit (addToRaw c add) - pit c
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackedTax_zero (pit : Canon → Int) (c : Canon) : stackedTax pit c {} = 0 := by
   simp [stackedTax, addToRaw_zero]

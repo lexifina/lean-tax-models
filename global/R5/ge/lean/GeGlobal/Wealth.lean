@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Georgia 2025: income tax on gifts and inheritances (4300)
@@ -22,7 +24,7 @@ of an inheritance tax); it is collected through the income tax, which is why the
 Model: per year, third/fourth-order receipts above GEL 150 000, gifts from others above GEL 1 000 and inheritances from
 others are taxed at 20 %. Relations: spouse, child, grandchild, parent first order; sibling, niece or nephew second;
 `otherRelative` read as a third/fourth-order heir (grandparent, uncle, aunt); everyone else outside the heir orders.
-(statute text read).
+Grade A (statute text read).
 -/
 
 namespace GeGlobal
@@ -42,10 +44,10 @@ def wealth : Family :=
   { name := "4300 საშემოსავლო გადასახადი (ჩუქება, მემკვიდრეობა)", covers := [.estate],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let rawTs := (arrField g.raw "transfers").toList
+      let rawTs := (TaxKernel.K.«transfers».arr g.raw).toList
       let ts := (g.transfers.zipIdx.filter fun (_, i) =>
         let tJ := rawTs.getD i Lean.Json.null
-        !boolField tJ "estateTaxExempt" false && !boolField tJ "foreign" false).map (·.1)
+        !TaxKernel.K.«estateTaxExempt».bool tJ false && !TaxKernel.K.«foreign».bool tJ false).map (·.1)
       let o34 := ts.filter fun t => heirOrder34 t.relation
       let og := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.relation != .charity && t.kind == .gift
       let oi := ts.filter fun t => !heirOrder12 t.relation && !heirOrder34 t.relation && t.relation != .charity && t.kind == .inheritance
@@ -67,6 +69,7 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
   (if g.transfers.any (fun t => t.relation == .charity) then
     ["income tax on gifts: transfer involving a charity not taxed as natural-person PIT (art. 81(1), art. 82(1)(ბ¹)-(ბ²))"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard giftRateBp * (250000 - order34Free) / 10000 == 20000
 #guard heirOrder12 .nieceNephew && !heirOrder12 .otherRelative
 

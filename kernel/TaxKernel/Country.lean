@@ -1,4 +1,5 @@
 import TaxKernel.Canon
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Country: the interface every country implements, and the contract's runner
@@ -11,7 +12,7 @@ line (e.g. `--separate`, `--region=QC`) reach `computeWith`, which defaults to `
     def main (args : List String) : IO UInt32 := TaxKernel.countryMain country args
 
 `countryMain` reads one canonical household per line from stdin (`cmp/shared/CONTRACT.md`) and writes one
-output line per household, in order; a line that cannot be read gives `{"id":…, "error":…}` (the test set treats it
+output line per household, in order; a line that cannot be read gives `{"id":…, "error":…}` (the harness treats it
 as a failure). `--version` prints the code, year and kernel version; `--help` the usage.
 
 `Out.make` builds an output with every contract field; `Out.d` / `Out.dStr` make `detail` entries.
@@ -56,7 +57,7 @@ def runLine (k : Country) (args : List String) (line : String) : String :=
   | .ok j =>
     match parseCanon j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok c => Json.compress (k.computeWith args c).toJson
 

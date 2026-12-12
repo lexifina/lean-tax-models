@@ -1,14 +1,17 @@
 import TaxKernel.Global2
 import MvGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # MV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/mv.json` (rows of build/bB15/gap_snapshot.json) by builder B15. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/mv_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| 5111 Goods and services tax (two periods) | same: Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/20 |
+| 5111 Goods and services tax (two periods) | same (A): Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/20 |
 -/
 
 namespace MvGlobal.Y2026
@@ -18,8 +21,8 @@ open TaxKernel TaxKernel.Global
 The public consolidation ends in2000, so intervening valuation amendments remain qualified. -/
 def tobaccoCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
-    let j := (arrField g.raw "consumption").toList.getD i Lean.Json.null
-    let declared := intField j "customsValue" (-1)
+    let j := (TaxKernel.K.«consumption».arr g.raw).toList.getD i Lean.Json.null
+    let declared := TaxKernel.K.«customsValue».int j (-1)
     let priced : Spend := { s with amount := if declared >= 0 then declared else s.amount }
     ((MvGlobal.Z2Excise1.sel MvGlobal.Z2Excise1.rules26 g priced x).filter fun e =>
       (MvGlobal.Z2Excise1.lacks e priced x).isNone).map fun e =>
@@ -36,33 +39,33 @@ def tobaccoNotes26 (g : CanonGlobal) : List String :=
     ["2026tobaccoimportduty: Law5/2026chapter24rates/from2Julyread; declaredconsumption.customsValue isinsuredCIF or uninsuredC-and-F perheldarticle6. Withoutthatvalue, retailproxy carried forward, 2026 unverified. Publicprincipalconsolidationends2000; laterbaseamendments, original2024rate andHSclassification/reliefs unread. Bidi/heatedsticks/nicotinereplacementseparatescopeuncomputed."] else [])
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((MvGlobal.model.families.filter fun f => ["5111 Goods and services tax (two periods)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Goods and services tax (two periods)" => .replace ((MvGlobal.model.families.filter (·.name == "5111 Goods and services tax (two periods)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27 ..." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27 ... (builder B15, A)" } })
   | "1200 corporate income tax and withholding" =>
-    .same "Maldives Government Gazette laws list (gazette.gov.mv, Law 1/2025-29/2025 and 1/2026-20/2026, numbering complete): company rates not amended; Law 11/2026 (31.8.2026) adds art. 27 (n), (r) (s. 55 (b) final for a non-resident with a PE), Law 18/2026 (interest limitation) applies from 1.1.2027; Income Tax Act s. 55 (a) rates (rent, royalty, interest, dividends, technical fees 10 %) unchanged in 2026 (Law 11/2026 amends s. 55 (b) only); s. 55 (b) withholding on payments to non-resident contractors 5 -> 10 % from 31.8.2026 (Law 11/2026 s. 2): not modelled, no payment kind for contracts"
-  | "5121 Import duty on tobacco (Z2)" => .replace [tobaccoFamily26]
+    .same "Maldives Government Gazette laws list (gazette.gov.mv, Law 1/2025-29/2025 and 1/2026-20/2026, numbering complete): company rates not amended; Law 11/2026 (31.8.2026) adds art. 27 (n), (r) (s. 55 (b) final for a non-resident with a PE), Law 18/2026 (interest limitation) applies from 1.1.2027 (research mv 2, reviewer R18, A); Income Tax Act s. 55 (a) rates (rent, royalty, interest, dividends, technical fees 10 %) unchanged in 2026 (Law 11/2026 amends s. 55 (b) only); s. 55 (b) withholding on payments to non-resident contractors 5 -> 10 % from 31.8.2026 (Law 11/2026 s. 2): not modelled, no payment kind for contracts (research mv 3, reviewer R18, A) (builder B15)"
+  | "5121 Import duty on tobacco (reviewer Z2)" => .replace [tobaccoFamily26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27/2025, Tourism Act amendments 2/2025 and 26/2025; none creates a payroll, property, wealth, inherita ...",
+    pit := .same "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27/2025, Tourism Act amendments 2/2025 and 26/2025; none creates a payroll, property, wealth, inherita ... (research A; builder B15)",
     families := familyYear,
-    absent := [{ oecd := .payroll, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .propertyRecurrent, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .wealth, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .estate, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." },
-               { oecd := .transactions, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ..." }],
-    notes := ["MV 2026: kernel 2.10.0 dated model; family statuses in MvGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .payroll, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ... (builder B15)" },
+               { oecd := .propertyRecurrent, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ... (builder B15)" },
+               { oecd := .wealth, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ... (builder B15)" },
+               { oecd := .estate, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ... (builder B15)" },
+               { oecd := .transactions, why := "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (admin ... (builder B15)" }],
+    notes := ["MV 2026: kernel 2.10.0 dated model; family statuses in MvGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => tobaccoNotes26 g ++ [] ++ droppedNotes args g ++
       (if g.entity == .company then ["1200 ITA s. 55 (b): withholding on payments to non-resident contractors is charged on company.paymentsAbroad records of kind contractor (5 % to 30.8.2026, 10 % from 31.8.2026 by the record's date; no date: 10 %); s. 27 (the withheld amount as the final tax of a non-resident with a permanent establishment) not modelled"] else []) ++
@@ -75,12 +78,12 @@ def contractorFamily26 : Family :=
   { name := "1200 withholding on payments to non-resident contractors (ITA s. 55 (b))", covers := [],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let company := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
-      ((arrField company "paymentsAbroad").toList.zipIdx.filter fun (r, _) => strField r "kind" == "contractor").map
+      let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
+      ((TaxKernel.K.«paymentsAbroad».arr company).toList.zipIdx.filter fun (r, _) => TaxKernel.K.«kind».str r == "contractor").map
         fun (r, i) =>
-          let d := strField r "date"
+          let d := TaxKernel.K.«date».str r
           let bp : Int := if d != "" && d < "2026-08-31" then 500 else 1000
-          charge .cit "Withholding tax on payments to non-resident contractors" (intField r "amount") id
+          charge .cit "Withholding tax on payments to non-resident contractors" (TaxKernel.K.«amount».int r) id
             (fun b => (if b > 0 then b else 0) * bp / 10000)
             (event := s!"payment {i + 1} (contractor)") (bearer := .withheld)
             (statute := "Income Tax Act (Law 25/2019) s. 55 (b): 5 % of the gross payment; Law 11/2026 s. 2: 10 % from 31.8.2026") }
@@ -110,6 +113,7 @@ def model : GlobalModel :=
   { MvGlobal.model.forYear plan with
     families := (MvGlobal.model.forYear plan).families ++ [contractorFamily26, employerPensionFamily26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -120,14 +124,17 @@ open TaxKernel TaxKernel.Global
 
 /-- MV with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end MvGlobal

@@ -1,6 +1,6 @@
 name = "NlGlobal"
 version = "0.1.0"
-defaultTargets = ["NlGlobal", "nlglobal"]
+defaultTargets = ["NlGlobal", "nlglobal", "NLTax"]  # NLTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); NLTax = the 1.x model, vendored from continental/nl/lean
 [[require]]

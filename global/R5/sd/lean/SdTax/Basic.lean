@@ -1,14 +1,15 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Sudan: personal income tax, Income Tax Act 1986 as amended, assessment year 2025 (law of the Government of Sudan)
 
 Authority: the model is the law administered by the Taxation Chamber of the Government of the Republic of the Sudan
 (tax.gov.sd), the only authority with published tax law; territory under other control during the conflict is not
-distinguished. the Act is accessible but its amounts may have been changed by later finance laws not reached.
+distinguished. Grade B: the Act is accessible but its amounts may have been changed by later finance laws not reached.
 
-Sources (Taxation Chamber, tax.gov.sd/laws/ "القوانين و اللوائح", uploads of February 2025;
-):
+Sources (Taxation Chamber, tax.gov.sd/laws/ "القوانين و اللوائح", uploads of February 2025, fetched from the laptop;
+files in `sd/law/`):
 * "The Income Tax Act, 1986" (Ministry of Justice English consolidation, Sudan Currency Printing Press;
   `Income-tax.pdf`, 140 pages).
   - s. 29(1): "Tax shall be paid, on business profits, and on estates leases income ... at the rates set forth in
@@ -28,7 +29,7 @@ Sources (Taxation Chamber, tax.gov.sd/laws/ "القوانين و اللوائح"
     annual; the model applies them to annual personal income and annual business profits (the assessment is
     annual; employers withhold monthly, s. 41).
 * The Arabic text (`income1.pdf`) and the Income Tax Regulations 2021/2022 were downloaded; their text layer is not
-  searchable (no Arabic OCR): not used.
+  searchable (no Arabic OCR on the build server): not used.
 Not reached: finance laws after 2013 that may change Sector (A) or Sector (B); social insurance (National Social
 Insurance Fund law); Sector A sub-paragraphs (b) estates leases income, (c)(1)–(7) company rates; Sector B
 non-resident denial of threshold.
@@ -46,10 +47,16 @@ open TaxKernel
 /-- Schedule III Sector (B): personal income tax on wages and salaries, applied annually. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (9090, 500), (9210, 1000), (9450, 1500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- Schedule III Sector (A)(A): business profits tax on individuals and professionals, applied annually.
     ITA 1986 s.29(1) and Schedule III Sector (A): 0% on first SDG 3,000; 5% on next 3,000;
     10% on next 4,000; 15% above. Amendment note: Act No. 10, 2003 / 15, 2006 / 25, 2007 / 30, 2008 / 34, 2011. -/
 def schedA : Schedule := Schedule.ofList [(0, 0), (3000, 500), (6000, 1000), (10000, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedA_valid : TaxKernel.Schedule.wf schedA = true := by decide
 
 def out (c : Canon) : Out :=
   let ps := c.adults.map fun a => sched.tax Rule.unitDown (pos a.wages)
@@ -59,8 +66,8 @@ def out (c : Canon) : Out :=
       ["estates leases income and other income not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   /- Social Insurance Act 1990 art. 25(2) (Act No. 14 of 1997; Ministry of Justice Sudan Laws portal, held
-): «بنسبة 25% من الأجر الشهري ... بنسبة 17% على صاحب العمل و8% على
-  المؤمن عليه»: the insured 8 % of the wages, no ceiling (the employer's 17 % is in SdGlobal/Social.lean).
+  owners/SD/evidence/moj-social-insurance-1990-ar.html): «بنسبة 25% من الأجر الشهري ... بنسبة 17% على صاحب العمل و8% على
+  المؤمن عليه»: the insured worker's 8 % of the wages, no ceiling (the employer's 17 % is in SdGlobal/Social.lean).
   Not deducted from the wage tax here (Schedule II not modelled). -/
   let insured := sumInts (c.adults.map fun a => pos a.wages * 8 / 100)
   Out.make c "SD" "SDG" (sumInts ps + sumInts bps) (employeeSocial := insured)
@@ -72,15 +79,18 @@ def out (c : Canon) : Out :=
       "unit of the Sector amounts (monthly or annual) not stated in the table: annual assumed"])
 
 def country : Country := { code := "SD", name := "Sudan (Income Tax Act 1986)", currency := "SDG", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 theorem schedA_progressive : schedA.progressive = true := by decide
 
 /- Hand-computed Sector B: tax on first 9,450 pounds = 6 + 24 = 30; every pound above bears 15 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 9450 = 30
 #guard sched.tax Rule.unitDown 19450 = 30 + 1500
 
 /- Hand-computed Sector A: tax at 3,000 = 0; at 6,000 = 150; at 10,000 = 550; at 20,000 = 2050. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard schedA.tax Rule.unitDown 3000 = 0
 #guard schedA.tax Rule.unitDown 6000 = 150
 #guard schedA.tax Rule.unitDown 10000 = 550

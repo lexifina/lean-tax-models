@@ -19,20 +19,25 @@ namespace NzTax
 open TaxKernel
 
 /-! ## 1. Schedules -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched2025_progressive : sched2025.progressive = true := by decide
 theorem sched2024_progressive : sched2024.progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem schedOld_progressive : schedOld.progressive = true := by decide
 
 theorem sched2025_mono : Monotone' sched2025.ticks :=
   Schedule.ticks_mono_of_progressive sched2025 sched2025_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched2024_mono : Monotone' sched2024.ticks :=
   Schedule.ticks_mono_of_progressive sched2024 sched2024_progressive
 theorem sched2025_convex : Convex sched2025.ticks := Schedule.ticks_convex sched2025 sched2025_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched2024_convex : Convex sched2024.ticks := Schedule.ticks_convex sched2024 sched2024_progressive
 theorem sched2025_marginal (x : Int) : sched2025.ticks (x + 1) - sched2025.ticks x = sched2025.rate x :=
   Schedule.ticks_succ sched2025 x
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Individual assessment with a convex schedule: two partners with incomes `a`, `b` never pay less than they
 would under income splitting (the generic splitting theorem), i.e. New Zealand's lack of splitting costs couples
 with unequal incomes, never benefits them. -/
@@ -53,12 +58,15 @@ def specTicks (a : Int) : Int :=
   else if a ≤ 78100 then 3000 * (100 * a) - 777950 * 10000
   else if a ≤ 180000 then 3300 * (100 * a) - 1012250 * 10000
   else 3900 * (100 * a) - 2092250 * 10000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched2025_eq : sched2025 =
     ⟨[⟨0, 1050⟩, ⟨1560000, 1750⟩, ⟨5350000, 3000⟩, ⟨7810000, 3300⟩, ⟨18000000, 3900⟩]⟩ := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched2024_eq : sched2024 =
     ⟨[⟨0, 1050⟩, ⟨1400000, 1282⟩, ⟨1560000, 1750⟩, ⟨4800000, 2164⟩, ⟨5350000, 3000⟩, ⟨7000000, 3099⟩,
       ⟨7810000, 3300⟩, ⟨18000000, 3900⟩]⟩ := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem schedOld_eq : schedOld =
     ⟨[⟨0, 1050⟩, ⟨1400000, 1750⟩, ⟨4800000, 3000⟩, ⟨7000000, 3300⟩, ⟨18000000, 3900⟩]⟩ := by decide
 
@@ -69,9 +77,11 @@ theorem spec_eq_statute (a : Int) : specTicks a = sched2025.ticks (nzd a) := by
 
 /-! ## 3. Composite rates of 2024-25 -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The day weights (Special report p. 13: 121 days to 30 July 2024, 244 days after). -/
 theorem days_total : daysOld + daysNew = daysYear := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Each composite rate is the day-weighted average rounded down to a whole basis point:
 `365 × composite ≤ 121 × old + 244 × new < 365 × (composite + 1)`. -/
 theorem composite_rates_round_down :
@@ -79,6 +89,7 @@ theorem composite_rates_round_down :
     (365 * 2164 ≤ 121 * 3000 + 244 * 1750 ∧ 121 * 3000 + 244 * 1750 < 365 * 2165) ∧
     (365 * 3099 ≤ 121 * 3300 + 244 * 3000 ∧ 121 * 3300 + 244 * 3000 < 365 * 3100) := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every income, the composite tax is at most the day-weighted tax of the old and new schedules (the
 rounding of the composite rates always favours the taxpayer), and less than 1 bp of income below it. -/
 theorem composite_le_dayweighted (x : Int) :
@@ -89,18 +100,22 @@ theorem composite_le_dayweighted (x : Int) :
   omega
 
 /-! ## 4. Independent earner tax credit (2025-26) -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ietc25_eq (ni : Int) : ietc p2025 ni = ietcSetting 520 24000 66000 70000 1300 ni := rfl
 
 theorem ietc_le_max (ni : Int) : ietc p2025 ni ≤ 52000 := by
   rw [ietc25_eq]; unfold ietcSetting; split <;> (try simp only [nzd, pos, BP]) <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ietc_nonneg (ni : Int) : 0 ≤ ietc p2025 ni := by
   rw [ietc25_eq]; unfold ietcSetting; split <;> (try simp only [nzd, pos, BP]) <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The $520 notch at $24,000: one cent of net income more takes the credit from nil to $520. -/
 theorem ietc_notch : ietc p2025 2400000 - ietc p2025 2399999 = 52000 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In the abatement band ($66,000 to $70,000) every extra dollar removes exactly 13 cents. -/
 theorem ietc_abatement_step (ni : Int) (h1 : 6600000 ≤ ni) (h2 : ni + 100 ≤ 7000000) :
     ietc p2025 ni - ietc p2025 (ni + 100) = 13 := by
@@ -108,16 +123,19 @@ theorem ietc_abatement_step (ni : Int) (h1 : 6600000 ≤ ni) (h2 : ni + 100 ≤ 
   rw [if_neg (by simp only [nzd]; omega), if_neg (by simp only [nzd]; omega)]
   simp only [nzd, pos, BP]; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- No jump at the top: the credit is already nil at $70,000 (520 − 13 % × 4,000 = 0) and stays nil above. -/
 theorem ietc_top_continuous : ietc p2025 7000000 = 0 ∧ ietc p2025 7000001 = 0 := by decide
 
 /-! ## 5. Working for Families -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The FTC-then-IWTC abatement equals one abatement of the combined credit (for non-negative amounts). -/
 theorem shared_abatement (F I a : Int) (_hF : 0 ≤ F) (hI : 0 ≤ I) (ha : 0 ≤ a) :
     pos (F - a) + pos (I - pos (a - F)) = pos (F + I - a) := by
   unfold pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The MFTC guarantees after-tax family income: below the threshold, income after tax + MFTC = threshold. -/
 theorem mftc_tops_up (p : Params) (n nb0 nb12 : Nat) (fsi tax : Int) (hn : n ≠ 0)
     (h : fsi - tax ≤ nzd p.mftcThreshold) :

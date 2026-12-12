@@ -1,7 +1,9 @@
 import CaGlobal.Y2026.Pit.Model
 import CaTax.CwbStatus
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `CaTax/Household.lean` (namespace CaTax26); only the
+-- Copied from the vendored 1.x `CaTax/Household.lean` by y2026/tools/pit_copy.py (namespace CaTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The canonical household under Canadian (federal + Ontario) law, 2025
@@ -129,7 +131,7 @@ structure HouseholdOut where
 /-- Optional extra input `wagesCents` (one number per adult): wages in cents, for the OECD check whose average wage
 is not a whole number of dollars. -/
 def wagesCents (c : Canon) : List (Option Int) :=
-  match c.raw.getObjVal? "wagesCents" with
+  match c.raw.getObjVal? TaxKernel.K.«wagesCents».name with
   | .ok (.arr a) => a.toList.map fun j => match j with
     | .num n => some (n.mantissa / ((10 : Int) ^ n.exponent))
     | _ => none
@@ -150,7 +152,7 @@ def isSpouses (c : Canon) : Bool :=
 Official held C-8 FullText, current 2026-10-29, last amended 2024-12-17:
 https://laws-lois.justice.gc.ca/eng/acts/C-8/FullText.html
 SHA256 19976e7918bd111887e5262ccffe238064a282a93d5d742d5836238d572411c4.
-Both dated provisions/hashes
+Both dated provisions/hashes: jobs/owncab/cpp_election_sources.json.
 `cppElectionValidFullYear` declares age at least 65 throughout the year, a valid
 prescribed election supplied to every relevant employer, effective by January 1,
 no effective revocation, compliance with the once-per-year restrictions, and no
@@ -239,11 +241,13 @@ def household (c : Canon) (o : Options := {}) : HouseholdOut :=
   -- ITA s.122.5(3)(c), 2022-2026: the adult amount for a dependant requires
   -- entitlement to the s.118(1)(b) deduction; s.118(1)(b)(ii) requires actual
   -- support in a shared self-contained home and wholly dependent status.
-  -- Without those facts the child amount in s.122.5(3)(d) applies.
+  -- Declared false, the child amount in s.122.5(3)(d) applies.
   -- Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
-  -- current 2026-10-29, SHA256
+  -- current 2026-10-29, held ca/law/I-3.3.txt SHA256
   -- 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
-  let entitled1181b := boolField c.raw "gstEligibleDependant1181b"
+  -- Undeclared, the s. 118(1)(b) entitlement is the one this model already grants in the credit above
+  -- (`eligibleDependant`), so s. 122.5(3)(c) / (3.005)(c) read the same fact.
+  let entitled1181b := (TaxKernel.K.«gstEligibleDependant1181b».optBool c.raw).getD (!spouses && nk > 0)
   let gstV := if spouses then gstCredit false nk 0 afni yb
     else sumInts ((List.range ps.length).map fun i =>
       gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb (i == 0 && entitled1181b))
@@ -310,7 +314,7 @@ def out (o : Options) (c : Canon) : Out :=
       "provinces other than Ontario"] ++ cppElectionNotes c
       ++ (if c.year < 2025 then ["RRSP dollar limit: the 2025 amount ($32,490) is used for this year"] else [])
       ++ (if c.year < 2022 || c.year > 2026 then [s!"tax year {c.year} not modelled: computed with the {(ypFor c.year).year} parameters"] else [])
-      -- Y2026
+      -- Y2026 (builder 2)
       ++ (if c.year = 2026 then ["tax year 2026: OCB/OSTC payment-year limitations remain"] else []))
 
 def country : Country :=

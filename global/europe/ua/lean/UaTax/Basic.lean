@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Ukraine: personal income tax (Tax Code 2755-VI, Section IV), military levy (Section XX subsection 10 item 16-1) and
 the single social contribution (Law 2464-VI), tax year 2025
 
-the texts were read from the
-archived copies of the official pages:
+zakon.rada.gov.ua did not answer from the build server or the laptop (time-outs, not a refusal); the texts were read from the
+Internet Archive's copies of the official pages (files in `ua/law/`):
 * Tax Code, edition of 15.06.2025 (basis 4474-IX), archived 2025-06-20: art. 167.1 "Ставка податку становить 18
   відсотків бази оподаткування" for wages; 167.5.1 passive income 18 %; 167.5.2 "5 відсотків - для доходів у вигляді
   дивідендів" from resident profit-tax payers; art. 169.1.1 tax social benefit "50 відсоткам розміру прожиткового
@@ -29,6 +31,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 def rate : Int := 1800          -- art. 167.1
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def divRate : Int := 500        -- art. 167.5.2
 def levyRate : Int := 500       -- XX/10/16-1 item 1.3(1)
 def esvRate : Int := 2200       -- Law 2464-VI art. 8(5)
@@ -43,6 +48,7 @@ def pmAble : Int := 3028
 def pspBase : Int := divR .halfUp pmAble 2
 /-- art. 169.4.1: subsistence minimum x 1.4 rounded to the nearest 10 hryvnias. -/
 def pspLimit : Int := 10 * divR .halfUp (pmAble * 14) 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pspBase = 1514 ∧ pspLimit = 4240
 
 /-- Annual PSP for wages paid evenly over twelve months. ПКУ 169.1.1-169.1.2:
@@ -51,7 +57,7 @@ for a taxpayer supporting at least two children under 18. Under 169.4.1 only the
 extended income limit is elected by "одному з батьків"; both eligible parents may
 receive the per-child amount, the other within the ordinary limit.
 Official editions 15.06.2025 / 17.09.2026 and yearly amount evidence:
--/
+`global/owners/UA/law/sources.json`, `global/owners/UA/LAW_PSP.md`. -/
 def psp (w : Int) (kids : Nat) (extended : Bool := true) : Int :=
   let general := if w ≤ 12 * pspLimit then 12 * pspBase else 0
   let limit := 12 * pspLimit * (if extended then (kids : Int) else 1)
@@ -62,7 +68,7 @@ def psp (w : Int) (kids : Nat) (extended : Bool := true) : Int :=
 The `uaPsp` input declares employer receipt of the application and documents (default false).
 ПКУ 169.2.2: "з дня отримання роботодавцем заяви платника податку про застосування
 пільги та документів, що підтверджують таке право". Held official editions
-2025-06-15 and 2026-09-17
+2025-06-15 and 2026-09-17: global/owners/UA/law/sources.json.
 Compare the exact evenly paid wage with the monthly limit before rounding tax. -/
 def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) : Int × Int :=
   let b := if w > 0 && claim then min w (psp w kids extended) else 0
@@ -97,7 +103,7 @@ def out (c : Canon) : Out :=
   let rebateTax := pct rate rebate
   -- Law 2464-VI arts. 4(6), 7(1)(2)-(3): per-person status and twelve equal months.
   -- Budget 4059-IX art. 8 / 4695-IX art. 8 supply the year's minimum wage.
-  let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawAdults := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let esvBase := sumInts (c.adults.zipIdx.map fun (a, i) =>
     let ac : Canon := { c with raw := rawAdults.toList.getD i Lean.Json.null }
     -- Law 2464-VI art. 4(6), art. 8(5): under twelve equal months of primary employment,
@@ -144,15 +150,18 @@ def out (c : Canon) : Out :=
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 
 def country : Country := { code := "UA", name := "Ukraine (PIT + military levy)", currency := "UAH", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- ПКУ 169.2.2: employer has received the application and documents in these guards. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "u", adults := [{ wages := 48000 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5370
 /- Annual wages tested against the applicable year’s monthly income limit, with an explicit claim. -/
 #guard (out { id := "u", adults := [{ wages := 50892 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 9161
 
 /- Law 2464-VI art. 4(6), art. 8(5): ordinary primary wages carry employer ESV >= minimum, exempting own ESV. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }] }).employeeSocial = 0
 #guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 271528 }] }).employeeSocial = 59736
 #guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaPrimaryEmployerPaidMinimum", Lean.Json.bool false)]])] }).employeeSocial = 59736

@@ -1,4 +1,6 @@
 import AdGlobal.PropertyGains
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Resident equity and regulated collective-investment units, national Andorra 2025/2026.
 IRPF 4, 5(k), 9, 24-26, 32, 37 and 43. The substantial-holding exemption
@@ -15,13 +17,13 @@ namespace AdGlobal.SecuritiesGains
 open Lean TaxKernel TaxKernel.Global
 
 def supportedClass (j : Json) : Bool :=
-  match j.getObjVal? "adShareGainClass" with
+  match j.getObjVal? TaxKernel.K.«adShareGainClass».name with
   | .error _ => true
   | .ok (.str s) => s == "ordinaryEquity" || s == "regulatedFund"
   | _ => false
 
 def historyPresent (j : Json) : Bool :=
-  match j.getObjVal? "adShareMaxRelatedStakeBp" with
+  match j.getObjVal? TaxKernel.K.«adShareMaxRelatedStakeBp».name with
   | .error _ => false
   | _ => true
 
@@ -29,27 +31,27 @@ def ownershipValid (x : Disposal) (j : Json) : Bool :=
   PropertyGains.optionalWhole j "stakeBp" && 0 <= x.stakeBp && x.stakeBp <= 10000 &&
   (!historyPresent j ||
     (AdTax.relativeWhole j "adShareMaxRelatedStakeBp" true &&
-     x.stakeBp <= intField j "adShareMaxRelatedStakeBp" &&
-     intField j "adShareMaxRelatedStakeBp" <= 10000))
+     x.stakeBp <= TaxKernel.K.«adShareMaxRelatedStakeBp».int j &&
+     TaxKernel.K.«adShareMaxRelatedStakeBp».int j <= 10000))
 
 def longHolding (g : CanonGlobal) (j : Json) : Bool :=
-  let a := (PropertyGains.dateOf (strField j "acquired")).getD default
+  let a := (PropertyGains.dateOf (TaxKernel.K.«acquired».str j)).getD default
   let d := (PropertyGains.saleDate g j).getD default
   !PropertyGains.beforeYears a d 10
 
 def exempt (g : CanonGlobal) (j : Json) : Bool :=
-  longHolding g j || (historyPresent j && intField j "adShareMaxRelatedStakeBp" <= 2500)
+  longHolding g j || (historyPresent j && TaxKernel.K.«adShareMaxRelatedStakeBp».int j <= 2500)
 
 /-- Article 26(3): the ordinary declared price is the market-value input unless
 a different actual market value is stated; the statutory floor cannot lower it. -/
 def gain (x : Disposal) (j : Json) : Int :=
-  max x.proceeds (intField j "marketValue" x.proceeds) - x.cost - x.costs
+  max x.proceeds (TaxKernel.K.«marketValue».int j x.proceeds) - x.cost - x.costs
 
 def basisKnown (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
   x.kind.isShares && supportedClass j && PropertyGains.nativeFactsKnown j &&
   PropertyGains.datesKnown g j && FamilyReceipts.personKnown c j &&
   SavingsRecords.resident c j &&
-  SavingsRecords.optionalBool ((arrField c.raw "adults").getD x.person Json.null) "taxResident" &&
+  SavingsRecords.optionalBool ((TaxKernel.K.«adults».arr c.raw).getD x.person Json.null) "taxResident" &&
   ["foreign", "mainHome"].all (SavingsRecords.optionalBool j) && !x.mainHome &&
   AdTax.relativeWhole j "proceeds" true && AdTax.relativeWhole j "cost" true &&
   ["costs", "marketValue", "indexBp"].all (PropertyGains.optionalWhole j) &&
@@ -61,7 +63,7 @@ window; unresolved history must be stated. This field is an exception, not a
 positive confirmation required for the general32(1) current-loss rule.
 Later release and inter-period balances are not computed here. -/
 def currentLoss (j : Json) (amount : Int) : Option Int :=
-  match j.getObjVal? "adShareLossTiming" with
+  match j.getObjVal? TaxKernel.K.«adShareLossTiming».name with
   | .error _ => some amount
   | .ok (.str s) =>
     if s == "ordinary" then some amount else if s == "deferred" then some 0 else none
@@ -75,7 +77,7 @@ def taxable (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Option Int
   if exempt g j then some 0 else
   let amount := gain x j
   if amount == 0 then some 0 else
-  if x.stakeBp > 2500 || (historyPresent j && intField j "adShareMaxRelatedStakeBp" > 2500)
+  if x.stakeBp > 2500 || (historyPresent j && TaxKernel.K.«adShareMaxRelatedStakeBp».int j > 2500)
   then (if amount < 0 then currentLoss j amount else some amount) else none
 
 /-- Debt securities (3 Dec 2026). Llei 5/2014 de l'impost sobre la renda de les persones físiques art. 22 (2)
@@ -92,11 +94,11 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
   if !SavingsRecords.current g || g.entity == .company || !(g.disposals.any (fun x => x.kind.isShares || x.kind == .bonds))
   then c else
   let projected := c.adults.zipIdx.map fun (_,i) =>
-    let before := intField ((arrField c.raw "_adSavingsByAdult").getD i Json.null) "amount"
+    let before := intField ((TaxKernel.K.«_adSavingsByAdult».arr c.raw).getD i Json.null) "amount"
     let extra := isum ((PropertyGains.items g).map fun (x,j) =>
       if x.person == i then (if x.kind == .bonds then debtIncome x else (taxable g c x j).getD 0) else 0)
     Json.mkObj [("amount", toJson (before + extra))]
-  { c with raw := c.raw.setObjVal! "_adSavingsByAdult" (Json.arr projected.toArray) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«_adSavingsByAdult».name (Json.arr projected.toArray) }
 
 def replaces (g : CanonGlobal) (s : String) : Bool :=
   g.disposals.zipIdx.any fun (x,i) => (x.kind.isShares || x.kind == .bonds) &&
@@ -109,11 +111,11 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
     match taxable g c x j with
     | none => [s!"1100 IRPF equity disposal {i+1}: class, ownership history, lot basis/valuation, recipient/residence, dates or loss timing unresolved; not computed. Unresolved regulated-fund facts, AD property-related entities/rights, business and special transfers need separate treatment"]
     | some _ =>
-      let kind := if strField j "adShareGainClass" == "regulatedFund" then "regulated collective-investment" else "ordinary equity"
+      let kind := if TaxKernel.K.«adShareGainClass».str j == "regulatedFund" then "regulated collective-investment" else "ordinary equity"
       [if exempt g j then s!"IRPF equity disposal {i+1}: article 5(k) exempts the {kind} gain/loss; original nominal resources retained"
        else s!"IRPF equity disposal {i+1}: articles 25-26 use declared statutory lot basis and eligible incidental costs; original nominal resources retained"] ++
       (if gain x j < 0 && !exempt g j then
-        [if strField j "adShareLossTiming" == "deferred" then
+        [if TaxKernel.K.«adShareLossTiming».str j == "deferred" then
           s!"IRPF equity disposal {i+1}: article24(4) qualifying reacquisition defers this loss; no current offset; later recognition is not computed"
          else s!"IRPF equity disposal {i+1}: article32(1) current loss offsets only this owner's savings income; ordinary documented-sale facts include no article24(4) exception; inter-period balances are not computed"]
        else []) ++

@@ -1,4 +1,6 @@
 import UyGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Uruguay 2025: employer special social security contributions (2200)
@@ -8,19 +10,28 @@ Source: BPS, "Tributación y recaudación de Contribuciones Especiales de Seguri
 patronal 7,5 %"; Fonasa "Los aportes patronales se componen de un aporte básico del 5 % y el complemento de cuota mutual
 ... El aguinaldo se encuentra exonerado del aporte patronal (5 %)"; Fondo de Reconversión Laboral "Desde el 1 de enero
 de 2019 ... Aporte patronal 0,10 %"; Fondo de Garantía de Créditos Laborales "una tasa de 0,025 % de carácter
-patronal" (ley 19.690). (official guide, 2026 edition; the rates date from 2019 or earlier). Not applied: the
+patronal" (ley 19.690). Grade B (official guide, 2026 edition; the rates date from 2019 or earlier). Not applied: the
 tope de cotización of the jubilatorio contribution ($ 288.836 a month at 2/2026; 2025 value not reached, as in the 1.x
 model), the aguinaldo exoneration from the Fonasa 5 %, and the complemento de cuota mutual.
 
-**Revision of 2026-11-21:** Ley 16.713 (IMPO text, archived) art. 14 A): the régimen de solidaridad intergeneracional receives "Los aportes patronales jubilatorios sobre el total de asignaciones computables hasta $ 15.000 (quince mil pesos uruguayos) mensuales" (May 1995 values, adjusted under art. 12): the employer jubilatorio is capped; its 2025 value was not found (BPS pages, archive, one search), so the cap is still not applied (upper bound for wages above it).
+**Pass 9 (2026-11-21):** Ley 16.713 (IMPO text, archived `uy/law/impo_ley16713.*`) art. 14 A): the régimen de solidaridad intergeneracional receives "Los aportes patronales jubilatorios sobre el total de asignaciones computables hasta $ 15.000 (quince mil pesos uruguayos) mensuales" (May 1995 values, adjusted under art. 12): the employer jubilatorio is capped; its 2025 value was not found (BPS pages, an archived copy, one search), so the cap is still not applied (upper bound for wages above it).
 -/
 
 namespace UyGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon UyGlobal
 
 def jub : Contribution := { name := "Aporte jubilatorio patronal", sched := Schedule.flat 750 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem jub_valid : TaxKernel.Contribution.wf jub = true := by decide
 def fonasa : Contribution := { name := "Fonasa aporte patronal básico", sched := Schedule.flat 500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fonasa_valid : TaxKernel.Contribution.wf fonasa = true := by decide
 def frl : Contribution := { name := "Fondo de Reconversión Laboral (patronal)", sched := Schedule.flat 10 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem frl_valid : TaxKernel.Contribution.wf frl = true := by decide
 def fam1Base : Family := employerFamily "2200 BPS employer contributions" [jub, fonasa, frl] "BPS guide 2026: jubilatorio patronal 7.5 %; Fonasa 5 %; FRL 0.10 %" (inBp := 10000) (oecd := .sscEmployer) (level := .social)
 -- Ley 16.713 arts. 7 C, 12 and 14 A; BPS, Tributación y recaudación de CESS, edición 2026, p. 26: "A los efectos de
 -- determinar el monto imponible para la aplicación de las tasas del aporte jubilatorio personal y patronal, se debe
@@ -30,11 +41,11 @@ def fam1Base : Family := employerFamily "2200 BPS employer contributions" [jub, 
 -- capped for an adult stated to belong to the mixed regime or the Sistema Previsional Común
 -- (`adults[].uyMixedOrCommonPensionSystem`); twelve equal monthly wages assumed. Fonasa and FRL are not capped.
 def jubMember (raw : Lean.Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     match xs[i]? with
     | some aj =>
-      match aj.getObjVal? "uyMixedOrCommonPensionSystem" with
+      match aj.getObjVal? TaxKernel.K.«uyMixedOrCommonPensionSystem».name with
       | .ok (.bool true) => true
       | _ => false
     | none => false
@@ -68,11 +79,11 @@ def fgclAmount (w : Int) : Int := divR .down (pos w * 25) 100000
 -- en la actividad privada". The ordinary wage input denotes covered private-sector work;
 -- adults[i].uyPublicSectorEmployment records the excluded public-sector case.
 def fgclCovered (raw : Lean.Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     match xs[i]? with
     | some aj =>
-      match aj.getObjVal? "uyPublicSectorEmployment" with
+      match aj.getObjVal? TaxKernel.K.«uyPublicSectorEmployment».name with
       | .ok (.bool true) => false
       | _ => true
     | none => true
@@ -128,6 +139,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "BPS employer 7.5 % + 5 % + 0.1 % + 0.025 % without the jubilatorio cap (Ley 16.713 art. 14 A): employer jubilatorio on asignaciones up to $ 15,000 of May 1995, indexed (art. 12); 2025 value not reached: upper bound above it); aguinaldo exoneration from Fonasa and the complemento de cuota mutual not applied; FGCL 0.025 % charged at its statutory rate"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jub.amount 1000000 == 75000
 #guard fonasa.amount 1000000 == 50000
 #guard frl.amount 1000000 == 1000
@@ -135,6 +147,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard fgclAmount 1359072 == 339
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (11 * 12 * UyTax.bfcCents 2025 * 750) (100 * BP) == 17270
 #guard divR .halfUp (11 * 12 * UyTax.bfcCents 2026 * 750) (100 * BP) == 18295
 

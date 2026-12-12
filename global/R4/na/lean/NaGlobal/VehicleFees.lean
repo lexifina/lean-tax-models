@@ -1,5 +1,7 @@
 import NaGlobal.Vehicle
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.VehicleFees
 open Lean TaxKernel TaxKernel.Global
@@ -29,10 +31,10 @@ def band (rows : List (Int × Int)) (mass : Int) (increment : Int) : Except Stri
 
 def records (input : CanonGlobal) : List Json :=
   (input.assets.zipIdx.filterMap fun (asset, index) => if asset.kind == .vehicle then some (assetJson input index) else none) ++
-    (if input.entity == .company then (arrField (input.raw.getObjValD "company") "vehicles").toList else [])
+    (if input.entity == .company then (TaxKernel.K.«vehicles».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList else [])
 
 def newerTariff (input : CanonGlobal) (record : Json) : Except String Bool := do
-  let date := strField record "licenceRenewalDate" (strField input.raw "date")
+  let date := TaxKernel.K.«licenceRenewalDate».str record (TaxKernel.K.«date».str input.raw)
   if date == "" then
     if input.year == 2025 then return false
     throw "renewal date not given for a year with two schedules"
@@ -41,12 +43,12 @@ def newerTariff (input : CanonGlobal) (record : Json) : Except String Bool := do
   return year == 2026 && month ≥ 8
 
 def rate (input : CanonGlobal) (vehicle : Vehicle) (record : Json) : Except String (Int × String) := do
-  if !["", "NA"].contains (strField record "registrationCountry") then throw "not a vehicle registered in Namibia; foreign entry is a separate event"
+  if !["", "NA"].contains (TaxKernel.K.«registrationCountry».str record) then throw "not a vehicle registered in Namibia; foreign entry is a separate event"
   let recent ← newerTariff input record
   let statute := if recent then "GN 557/2026 (GG 8985), from 1 August 2026" else "GN 191/2023 (GG 8074), from 1 May 2023"
-  let kind := strField record "vehicleKind" (strField record "kind")
+  let kind := TaxKernel.K.«vehicleKind».str record (TaxKernel.K.«kind».str record)
   let kind ← if kind == "caravan" then
-    match (record.getObjValD "selfPropelled").getBool? with
+    match (record.getObjValD TaxKernel.K.«selfPropelled».name).getBool? with
     | .ok true => pure "selfPropelledCaravan"
     | .ok false => pure "towedCaravan"
     | _ => throw "self-propelled or towed caravan not stated"

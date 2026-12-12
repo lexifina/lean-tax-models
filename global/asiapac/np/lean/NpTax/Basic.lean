@@ -1,4 +1,6 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Nepal: income tax of a resident natural person, income year 2081/82 (16 July 2024 - 16 July 2025)
@@ -8,14 +10,14 @@ Access tier A. CONTRACTWORLD: the fiscal year that holds most of calendar 2025 i
 
 Statute: आयकर ऐन, २०५८ (Income Tax Act 2058) "आर्थिक ऐन, २०८२ ले गरेको संशोधन सहित" (consolidated with the
 amendments up to the Finance Act 2082), published by the Government of Nepal on its document CDN
-(giwmscdnone.gov.np/media/pdf_upload/...; so read, archived copy of
-2026-04-20, sha256 8a1ca760...; text layer in Devanagari, checked against the page
+(giwmscdnone.gov.np/media/pdf_upload/...; the CDN refuses scripted GETs, so read from the Internet Archive copy of
+2026-04-20, `np/law/ita2058_fa2082.pdf`, sha256 8a1ca760...; text layer in Devanagari, checked against the page
 text). Schedule 1 para 1 (1), (2), (9क), (11); s. 12; s. 50; s. 63; s. 88 (2)(क), (3); s. 92 (1)(क), (ङ).
 Income Tax Rules 2059 r. 21: official IRD 15th amendment (2081/02/15) for the 2025 key, held as
-official IRD 16th amendment (2082/02/15) for the 2026
-key. Global law holds only the 2018 Law Commission
+`np/law/ird_income_tax_rules2059_15th_amendment_2081.pdf`; official IRD 16th amendment (2082/02/15) for the 2026
+key, held as `np/law/ird_income_tax_rules2059_16th_amendment.pdf`. Global law holds only the 2018 Law Commission
 compilation (outdated).
-The Finance Act 2081 itself is on mof.gov.np as a flip-book whose PDF the CDN does not serve.
+The Finance Act 2081 itself is on mof.gov.np as a flip-book whose PDF the CDN does not serve to scripts.
 -/
 
 namespace NpTax
@@ -30,14 +32,21 @@ lakh: "खण्ड (घ) बमोजिम लागेको करको द
 def single : Schedule :=
   Schedule.ofList [(0, 0), (500000, 1000), (700000, 2000), (1000000, 3000), (2000000, 3600), (5000000, 3900)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem single_valid : TaxKernel.Schedule.wf single = true := by decide
+
 /-- Para 1 (2): a couple that elects under s. 50: (क) 6 lakh 1 %; (ख) 6-8 lakh 6,000 + 10 %; (ग) 8-11 lakh 26,000 +
 20 %; (घ) 11-20 lakh 86,000 + 30 %; (ङ) as (1). -/
 def couple : Schedule :=
   Schedule.ofList [(0, 0), (600000, 1000), (800000, 2000), (1100000, 3000), (2000000, 3600), (5000000, 3900)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem couple_valid : TaxKernel.Schedule.wf couple = true := by decide
+
 def firstBand (isCouple : Bool) : Int := if isCouple then 600000 else 500000
 
 /- The printed amounts (5,000 / 25,000 / 85,000; couple 6,000 / 26,000 / 86,000) are the 1 % band plus the band sums. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (single.ticks 700000) / BP + 5000 = 25000 ∧ (single.ticks 1000000) / BP + 5000 = 85000
 #guard (couple.ticks 800000) / BP + 6000 = 26000 ∧ (couple.ticks 1100000) / BP + 6000 = 86000
 
@@ -53,6 +62,7 @@ pension income: “ऐनको अनुसूची-१ को दफा १ �
 The same rule is in the 15th amendment (FY2081/82) and 16th amendment (FY2082/83). -/
 def pensionDeduction (isCouple : Bool) (pension : Int) : Int := if pension > 0 then min pension (firstBand isCouple / 4) else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionDeduction false 100000 = 100000 ∧ pensionDeduction false 200000 = 125000
 #guard pensionDeduction true 100000 = 100000 ∧ pensionDeduction true 200000 = 150000
 
@@ -62,6 +72,7 @@ FY2082/83): an approved-fund beneficiary may deduct a contribution up to "पा
 relief in Schedule 1 para. 1 (9क). -/
 def retirementCap (assessable : Int) : Int := min 500000 (pos assessable / 3)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard retirementCap 900000 = 300000 ∧ retirementCap 1500000 = 500000 ∧ retirementCap 3000000 = 500000
 
 /-- s. 12 (2): donations deductible up to "एक लाख रुपैयाँ वा ... समायोजित करयोग्य आयको पाँच प्रतिशत" whichever is less. -/
@@ -90,7 +101,7 @@ structure ReturnOut where
 
 /-- Head-loss ring-fencing, FY 2081/82 (year key 2025) and FY 2082/83 (year key 2026):
 Income Tax Act 2058 (consolidated through Finance Act 2082, IRD official PDF
-https://ird.gov.np/content/13405/income-tax-act--2058--as-amended-by/, copy
+https://ird.gov.np/content/13405/income-tax-act--2058--as-amended-by/, held copy
 ird_ita2058_fa2082.pdf SHA256 8a1ca760b1a0bd02de293edeb31c2ab111c9c1f151841e27164cf55081d4a7b0),
 s. 5 & s. 6 (p. 19: separate heads "(क) व्यवसाय, (ख) रोजगारी, (ग) लगानी, र (घ) आकस्मिक लाभ") and
 s. 20(1) (pp. 40–41: "२०. व्यवसाय वा लगानीबाट नोक्सानीः (१) कुनै व्यक्तिले कुनै आय वर्षमा कुनै व्यवसाय वा
@@ -152,7 +163,7 @@ def ssfContributionWith (defaultSsf : Bool) (rateBp : Int) (c : Canon) (i : Nat)
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
     | some basic => divR .down (rateBp * min (pos basic) (pos a.wages)) BP
     | none =>
-      match c.raw.getObjVal? "npBasicShare" with
+      match c.raw.getObjVal? TaxKernel.K.«npBasicShare».name with
       | .ok (.num share) =>
         let den : Int := (10 : Int) ^ share.exponent
         let num := min den (pos share.mantissa)
@@ -229,7 +240,7 @@ def computeWithSsfDefault (defaultSsf : Bool) (c : Canon) : Out :=
       [ssfDesc] ++
       -- Act 2074 s.2(छ) and Procedure 2075 s.25 retain basic remuneration as the base.
       -- Household convention applies only when neither basic salary nor a basic share is stated.
-      (if ssf && (match c.raw.getObjVal? "npBasicShare" with | .ok (.num _) => false | _ => true) && (c.adults.zipIdx.any fun (a, i) =>
+      (if ssf && (match c.raw.getObjVal? TaxKernel.K.«npBasicShare».name with | .ok (.num _) => false | _ => true) && (c.adults.zipIdx.any fun (a, i) =>
             a.wages > 0 && (c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2")).isNone)
        then ["SSF input convention: without npBasicSalary1/npBasicSalary2, stated wages of an enrolled earner are treated as wholly basic remuneration"]
        else []))
@@ -246,21 +257,28 @@ def country : Country :=
 def country26 : Country :=
   { code := "NP", name := "Nepal (income year 2082/83)", currency := "NPR", year := "2082/83 (2025-26)",
     compute := compute26, computeWith := fun _ c => compute26 c }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : single.progressive = true := by decide
 abbrev sched : Schedule := single
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 -- ITA 2058 ss. 6, 20(1): business loss does not reduce employment assessable/taxable income.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let o := taxReturn { isCouple := false, emp := 7500000, bus := -5000000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (7500000, 2440000, 5000))
 #guard (let o := taxReturn { isCouple := false, emp := 750000, bus := -500000, pension := 0, retirement := 0, donation := 0, ssf := false, womanOnlyRemuneration := false }; (o.ti, o.tax, o.sstAmt) == (750000, 35000, 5000))
 
 -- FY 2082/83 (2026) SSF default vs opt-out and FY 2081/82 (2025) preservation guards (5,000,000 NPR wage).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let c : Canon := { id := "np26-ssf-default", adults := [{ wages := 5000000 }] }
         let o := country26.computeWith [] c
         (o.incomeTax, o.employeeSocial) == (1622435, 550000))
 #guard (let c : Canon := { id := "np26-ssf-optout", adults := [{ wages := 5000000 }], raw := Lean.Json.mkObj [("npSSF", Lean.toJson false)] }
         let o := compute26 c
         (o.incomeTax, o.employeeSocial) == (1460000, 0))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let c : Canon := { id := "np25-ssf-preserved", adults := [{ wages := 5000000 }] }
         let o := compute c
         (o.incomeTax, o.employeeSocial) == (1460000, 0))

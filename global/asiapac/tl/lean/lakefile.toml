@@ -1,8 +1,8 @@
 name = "TlGlobal"
 version = "0.1.0"
-defaultTargets = ["TlGlobal", "tlglobal"]
+defaultTargets = ["TlGlobal", "tlglobal", "TlTax"]  # TlTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); TlTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); TlTax = the 1.x model, vendored from world/B03-asia-east-se/tl/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

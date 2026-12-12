@@ -1,12 +1,13 @@
 import ChGlobal.Y2026.Pit.Params
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `ChTax/Years.lean` (namespace ChTax26); only the
+-- Copied from the vendored 1.x `ChTax/Years.lean` by y2026/tools/pit_copy.py (namespace ChTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Tax year 2024 (round 6, improve-continental)
 
 Federal (DBG) amounts for 2024, from the DBG consolidation "Stand am 16. Mai 2024" (fedlex filestore
-), every amount
+`.../eli/cc/1991/1184_1184_1184/20240516/de/html/...-de-html-2.html`, `../law/dbg_2024-05-16.txt`), every amount
 "Fassung gemäss Art. 4 der V des EFD vom 1. Sept. 2023 über die kalte Progression, in Kraft seit 1. Jan. 2024 (AS
 2023 493)":
 * Art. 36 Abs. 1: "bis 15 000 Franken Einkommen 0.00 und für je weitere 100 Franken Einkommen 0.77; für 32 800
@@ -23,10 +24,10 @@ Federal (DBG) amounts for 2024, from the DBG consolidation "Stand am 16. Mai 202
   minderjährige ... Kind", c "2800 Franken für Ehepaare"; Art. 33 Abs. 1 g "1. 3600 Franken für Ehepaare ... 2. 1800
   Franken für die übrigen", Abs. 1bis b "um 700 Franken für jedes Kind"; Art. 33 Abs. 2 "50 Prozent, jedoch mindestens
   8500 Franken und höchstens 13 900 Franken".
-* BVV 2 Art. 5 (Stand 1 Jan 2024, fedlex,
-): "Neue Beträge Franken ... 22 050 ... 25 725 ... 88 200 ... 3 675" (in force since
+* BVV 2 Art. 5 (Stand 1 Jan 2024, fedlex `.../eli/cc/1984/543_543_543/20240101/...-de-html-4.html`,
+  `../law/hist/bvv2_20240101.html`): "Neue Beträge Franken ... 22 050 ... 25 725 ... 88 200 ... 3 675" (in force since
   1 Jan 2023, AS 2022 609).
-* FamZG Art. 5 (Stand 1 Jan 2024): "Die Kinderzulage beträgt mindestens 200
+* FamZG Art. 5 (Stand 1 Jan 2024, `../law/hist/famzg_20240101.html`): "Die Kinderzulage beträgt mindestens 200
   Franken pro Monat. Die Ausbildungszulage beträgt mindestens 250 Franken pro Monat." The EG FamZG ZH version in force
   in 2024 was not obtained: for children aged 12-15 the federal minimum 200 is used and flagged in `unsupported`.
 * StG ZH tariff and deductions 2024 = 2025 (the 2025 amounts are the "Fassung gemäss V über den Ausgleich der kalten
@@ -105,10 +106,16 @@ carries 12.50). -/
 def fedSingleSched2024 : Schedule :=
   Schedule.ofList [(0, 0), (15000, 77), (32800, 88), (42900, 264), (57200, 297), (75200, 594), (81000, 660),
     (107400, 880), (139600, 1100), (182600, 1320), (783200, 1180), (783300, 1150)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fedSingleSched2024_valid : TaxKernel.Schedule.wf fedSingleSched2024 = true := by decide
 def fedMarriedSched2024 : Schedule :=
   Schedule.ofList [(0, 0), (29300, 100), (52700, 200), (60500, 300), (78100, 400), (93600, 500), (107200, 600),
     (119000, 700), (128800, 800), (136600, 900), (142300, 1000), (146300, 1100), (148300, 1200), (150300, 1300),
     (928600, 1250), (928700, 1150)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fedMarriedSched2024_valid : TaxKernel.Schedule.wf fedMarriedSched2024 = true := by decide
 
 def fed2024 : FedYear :=
   { fed2025 with
@@ -137,8 +144,8 @@ def fed2024 : FedYear :=
 
 /-! ## Tax years 2022 and 2023 (round 7)
 
-* DBG Stand 1 Jan 2022 (fedlex filestore,
-  amounts "Fassung gemäss Art. 2 Abs. 1 der V des EFD vom 2. Sept. 2021 über die kalte
+* DBG Stand 1 Jan 2022 (fedlex filestore `.../eli/cc/1991/1184_1184_1184/20220101/de/html/...-de-html-7.html`,
+  `../law/hist/dbg_20220101.txt`; amounts "Fassung gemäss Art. 2 Abs. 1 der V des EFD vom 2. Sept. 2021 über die kalte
   Progression"): Art. 36 Abs. 1 "bis 14 500 ... 0.77; für 31 600 ... 131.65 ... 0.88; 41 400 ... 217.90 ... 2.64;
   55 200 ... 582.20 ... 2.97; 72 500 ... 1096.00 ... 5.94; 78 100 ... 1428.60 ... 6.60; 103 600 ... 3111.60 ... 8.80;
   134 600 ... 5839.60 ... 11.00; 176 000 ... 10 393.60 ... 13.20; für 755 200 Franken Einkommen 86 848.00 und ...
@@ -147,7 +154,7 @@ def fed2024 : FedYear :=
   137 300 ... 4585 ... 10; 141 200 ... 4975 ... 11; 143 100 ... 5184 ... 12; 145 000 ... 5412 ... 13; für 895 800
   ... 103 016.00 für 895 900 ... 103 028.50 und ... 11.50"; Abs. 2bis 251; Art. 35 Abs. 1 a 6500, c 2600; Art. 33
   Abs. 1 g 3500 / 1700, Abs. 1bis b 700; Abs. 2 8100 / 13 400.
-* DBG Stand 1 Jan 2023 ("V des EFD vom 16. Sept. 2022 über die kalte Progression"):
+* DBG Stand 1 Jan 2023 (`../law/dbg_2023-01-01.txt`; "V des EFD vom 16. Sept. 2022 über die kalte Progression"):
   Abs. 1 "bis 14 800 ... 0.77; 32 200 ... 133.95 ... 0.88; 42 200 ... 221.95 ... 2.64; 56 200 ... 591.55 ... 2.97;
   73 900 ... 1117.20 ... 5.94; 79 600 ... 1455.75 ... 6.60; 105 500 ... 3165.15 ... 8.80; 137 200 ... 5954.75 ...
   11.00; 179 400 ... 10 596.75 ... 13.20; für 769 600 ... 88 503.15 für 769 700 ... 88 515.50 und ... 11.50"; Abs. 2
@@ -155,9 +162,9 @@ def fed2024 : FedYear :=
   105 400 ... 2183 ... 6; 116 900 ... 2873 ... 7; 126 500 ... 3545 ... 8; 134 200 ... 4161 ... 9; 139 900 ... 4674
   ... 10; 143 800 ... 5064 ... 11; 145 800 ... 5284 ... 12; 147 700 ... 5512 ... 13; für 912 600 ... 104 949.00 und
   ... 11.50"; Abs. 2bis 255; Art. 35 6600 / 2700; Art. 33 3600 / 1800 / 700; 8300 / 13 600.
-* BVV 2 Art. 5: "Bisherige Beträge 21 510 ... 25 095 ... 86 040 ... 3 585" (2022),
+* BVV 2 Art. 5 (`../law/hist/bvv2_20240101.html`): "Bisherige Beträge 21 510 ... 25 095 ... 86 040 ... 3 585" (2022),
   "Neue Beträge 22 050 ... 25 725 ... 88 200 ... 3 675" in force since 1 Jan 2023 (AS 2022 609).
-* FamZG Art. 5 minima 200 / 250, the same wording 2022-2024; Zürich's own rate for
+* FamZG Art. 5 minima 200 / 250 (`../law/hist/famzg_20240101.html`), the same wording 2022-2024; Zürich's own rate for
   ages 12-15 not sourced (federal minimum, flagged).
 * StG ZH Nachtrag 115 (published 1 Jan 2022, repealed 1 Jul 2023) and Nachtrag 121 (1 Jul 2023 - 1 Jan 2024), zhlex
   (notes.zh.ch WebView PDFs saved in `../law/hist/zh/`): the same amounts in §§ 31-35 (compared line by line): § 35 Abs. 1
@@ -175,9 +182,15 @@ def fed2024 : FedYear :=
 def zhSingle2022 : Schedule :=
   Schedule.ofList [(0, 0), (6700, 200), (11400, 300), (16100, 400), (23700, 500), (33000, 600), (43700, 700),
     (56100, 800), (73000, 900), (105500, 1000), (137700, 1100), (188700, 1200), (254900, 1300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhSingle2022_valid : TaxKernel.Schedule.wf zhSingle2022 = true := by decide
 def zhMarried2022 : Schedule :=
   Schedule.ofList [(0, 0), (13500, 200), (19600, 300), (27300, 400), (36700, 500), (47400, 600), (61300, 700),
     (92100, 800), (122900, 900), (169300, 1000), (224700, 1100), (284800, 1200), (354100, 1300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhMarried2022_valid : TaxKernel.Schedule.wf zhMarried2022 = true := by decide
 
 def fed2023 : FedYear :=
   { fed2024 with
@@ -243,24 +256,25 @@ def fed2022 : FedYear :=
 /-! ## Round 8: family allowances 2022-2024 and Säule 3a caps 2022-2024
 
 * EG FamZG ZH (LS 836.1) Nachtrag 111, in force 1 Jan 2021 - 1 Jan 2025 (zhlex version list
-  `erlass-836_1-2009_01_19-2009_07_01-111.html`; PDF), § 4 Abs. 1: "Die Mindesthöhe
+  `erlass-836_1-2009_01_19-2009_07_01-111.html`; PDF `../law/hist/zh/egfamzg_111.pdf`), § 4 Abs. 1: "Die Mindesthöhe
   der Kinderzulage beträgt monatlich Fr. 200 bis zum Ende des Monates, in welchem das Kind das zwölfte Altersjahr
   vollendet, danach monatlich Fr. 250." Abs. 2: Ausbildungszulage "monatlich Fr. 250". So 2022-2024: 200 / 250 / 250
   (`kzYoung`, `kzOld`, `az`; the round-6 federal-minimum stand-in for ages 12-15 is replaced).
-* BVV 3 Art. 7 Abs. 1: "a. jährlich bis 8 Prozent des oberen Grenzbetrages nach Artikel 8
+* BVV 3 Art. 7 Abs. 1 (`../law/bvv3_2025-01-01.txt`): "a. jährlich bis 8 Prozent des oberen Grenzbetrages nach Artikel 8
   Absatz 1 BVG ...; b. jährlich bis 20 Prozent des Erwerbseinkommens, jedoch höchstens bis 40 Prozent des oberen
   Grenzbetrages". With the year's oberer Grenzbetrag (BVV 2 Art. 5: 86 040 in 2022, 88 200 in 2023-2024, 90 720 in 2025)
   and rounding to the franc as for 2025 (8 % x 90 720 = 7 257.60 -> 7 258, the model's cited value): 2022 6 883 / 34 416,
   2023-2024 7 056 / 35 280.
 -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (8 * 90720 + 50) / 100 = p3aCapWithBvg && 40 * 90720 / 100 = p3aCapWithout
 #guard (8 * 88200 + 50) / 100 = 7056 && 40 * 88200 / 100 = 35280
 #guard (8 * 86040 + 50) / 100 = 6883 && 40 * 86040 / 100 = 34416
 
--- Y2026
-/-- Steuerperiode 2026 (y2026 S3; pit and RESEARCH_ERRATA 2026-11-22 ch pit):
+-- Y2026 (builder 2)
+/-- Steuerperiode 2026 (y2026 S3; research ch.json pit and RESEARCH_ERRATA 2026-11-22 ch pit, reviewer C2):
 * DBG Art. 36 Abs. 1 (version 1.1.2026, AS 2025 579): limits 15 200 / 33 200 / 43 500 / 58 000 / 76 200 / 82 100 /
-  108 900 / 141 500 / 185 100, 11,5 % flat from 794 000, rates unchanged; the base amounts are derived by the
+  108 900 / 141 500 / 185 100, 11,5 % flat from 794 000, rates unchanged (A); the base amounts are derived by the
   table's rule (previous base + band x rate, down to 5 Rp), which gives every 2025 row exactly (B for the bases).
   The step 793 900 - 794 000 carries 11.85.
 * StG ZH § 35 (VO über den Ausgleich der kalten Progression ab 1.1.2026, OS 80 273): Grundtarif 0 % first 7 000 ...
@@ -278,15 +292,24 @@ def fedSingleRows2026 : List TRow :=
 def fedSingleSched2026 : Schedule :=
   Schedule.ofList [(0, 0), (15200, 77), (33200, 88), (43500, 264), (58000, 297), (76200, 594), (82100, 660), (108900, 880), (141500, 1100), (185100, 1320), (793900, 1185), (794000, 1150)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem fedSingleSched2026_valid : TaxKernel.Schedule.wf fedSingleSched2026 = true := by decide
+
 def zhSingle2026 : Schedule :=
   Schedule.ofList [(0, 0), (7000, 200), (12000, 300), (16800, 400), (24800, 500), (34500, 600), (45700, 700),
     (58800, 800), (76400, 900), (110400, 1000), (144100, 1100), (197400, 1200), (266700, 1300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhSingle2026_valid : TaxKernel.Schedule.wf zhSingle2026 = true := by decide
 
 def zhMarried2026 : Schedule :=
   Schedule.ofList [(0, 0), (14100, 200), (20500, 300), (28600, 400), (38400, 500), (49600, 600), (64100, 700),
     (96300, 800), (128700, 900), (177200, 1000), (235100, 1100), (298000, 1200), (370600, 1300)]
 
--- Y2026 (top-up)
+-- provenance: property (well-formedness of the parameter record)
+theorem zhMarried2026_valid : TaxKernel.Schedule.wf zhMarried2026 = true := by decide
+
+-- Y2026 (builder 2 top-up, build/b2/ch_patch26_married.py)
 /-- DBG Art. 36 Abs. 2 (Verheiratetentarif) 2026, as printed in switzerland-law 642.11/art-036.md at HEAD (version with
 Abs. 1 = the 2026 Grundtarif of AS 2025 579): "bis 29 700 Franken Einkommen 0.00 ... für 108 700 ... 2 251.00 ... für
 941 300 Franken Einkommen 108 249.00; für 941 400 Franken Einkommen 108 261.00" (11.50 per 100 above). Abs. 2bis
@@ -298,14 +321,20 @@ def fedMarriedRows2026 : List TRow :=
 def fedMarriedSched2026 : Schedule :=
   Schedule.ofList [(0, 0), (29700, 100), (53400, 200), (61300, 300), (79100, 400), (94900, 500), (108700, 600), (120600, 700), (130500, 800), (138400, 900), (144300, 1000), (148300, 1100), (150400, 1200), (152400, 1300), (941300, 1200), (941400, 1150)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem fedMarriedSched2026_valid : TaxKernel.Schedule.wf fedMarriedSched2026 = true := by decide
+
 -- Y2026 municipal input: Y26D/generator_inputs/ch_zh_city2026.json
 /-- City of Zürich, GR 2025/391, Beschluss des Gemeinderats vom 11. Dezember 2025,
 Ziffer 3 (Budget2026 PDF12/printed10): "Die ordentlichen Gemeindesteuern für das Jahr 2026 werden auf 119 Prozent der einfachen Staatssteuer festgesetzt."
 Year2026 only; ordinary municipal tax as a percentage of the simple Staatssteuer.
 Source SHA256 ed2ed2a6613e49867c8b6e246076f61235e98b16453499f62dbe8ab405e19689.
 https://www.stadt-zuerich.ch/content/dam/web/de/aktuell/publikationen/2025/budget/budget-2026-beschluss-gemeinderat.pdf
-Generated; other eligibility and rounding unchanged. -/
+Generated by Y26D/tools/ch_zh_city_generator.py; other eligibility and rounding unchanged. -/
 def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zhCity2026_valid : TaxKernel.Multiplier.wf zhCity2026 = true := by decide
 
 def fed2026 : FedYear :=
   { fed2025 with
@@ -352,11 +381,12 @@ def fed2026 : FedYear :=
 
 def fedFor (y : Nat) : FedYear :=
   if y = 2022 then fed2022 else if y = 2023 then fed2023 else if y = 2024 then fed2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if y = 2026 then fed2026 else fed2025
--- Y2026: 2026 has its own record (fed2026)
+-- Y2026 (builder 2): 2026 has its own record (fed2026)
 def yearSupported (y : Nat) : Bool := 2022 ≤ y && y ≤ 2026
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fed2023.single.zip fed2023.single.tail).all fun (a, b) =>
   b.lo = 769700 || (a.baseRp + (b.lo - a.lo) / 100 * a.per100Rp - b.baseRp).natAbs ≤ 5
 #guard (fed2022.married.zip fed2022.married.tail).all fun (a, b) =>
@@ -364,6 +394,7 @@ def yearSupported (y : Nat) : Bool := 2022 ≤ y && y ≤ 2026
 
 -- the printed rows continue each other to within 5 Rappen (the printed amounts are rounded: 15 000 -> 32 800 runs to
 -- 137.06, printed 137.05; the printed amounts are the law and are used as printed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fedSingleRows2024.zip fedSingleRows2024.tail |>.all fun (a, b) =>
   b.lo = 783300 || (a.baseRp + (b.lo - a.lo) / 100 * a.per100Rp - b.baseRp).natAbs ≤ 5
 #guard fedMarriedRows2024.zip fedMarriedRows2024.tail |>.all fun (a, b) =>

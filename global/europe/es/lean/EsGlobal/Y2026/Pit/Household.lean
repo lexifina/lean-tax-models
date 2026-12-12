@@ -1,7 +1,8 @@
 import EsGlobal.Y2026.Pit.Assess
 import ESTax.Household
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `ESTax/Household.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Household.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The contract household → Spanish declaraciones (Comunidad de Madrid resident, ejercicio 2025)
@@ -50,7 +51,7 @@ def optionalGroupField (j : Json) (k : String) : Option Nat :=
   | _ => none
 
 def rawAdults (c : Canon) : List Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -99,7 +100,7 @@ def toHH (c : Canon) : HH :=
   let fld (k : String) : List Int := (List.range n).map fun i => centsField (ra.getD i Json.null) k
   let hours := (List.range n).map fun i => optionalCentsField (ra.getD i Json.null) "hoursPerWeek"
   let groups := (List.range n).map fun i => optionalGroupField (ra.getD i Json.null) "contributionGroup"
-  let full := (List.range n).map fun i => (ra.getD i Json.null).getObjValD "esFullYearFullTime" == Json.bool true
+  let full := (List.range n).map fun i => (ra.getD i Json.null).getObjValD TaxKernel.K.«esFullYearFullTime».name == Json.bool true
   let pct := (c.int? "rentalReductionPct").getD 0
   let rental := centsField c.raw "rentalIncome"
   let rentalNet := if rental > 0 then rental - mulDiv rental pct 100 else rental
@@ -124,7 +125,7 @@ def toHH (c : Canon) : HH :=
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
-    hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
+    hasNonresidentAdult := ra.any (fun adult => adult.getObjValD TaxKernel.K.«taxResident».name == Json.bool false),
     memberFiledIndividually := ESTax.familyMemberFiledIndividually c,
     singleParentMonths := (c.raw.getObjValAs? Nat "esArt81bisSingleParentMonths").toOption.bind
       (fun months => if months ≤ 12 then some months else none),

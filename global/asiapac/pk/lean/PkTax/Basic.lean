@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Pakistan: income tax of a resident individual, tax year 2026 (1 July 2025 - 30 June 2026)
 
 Access tier A. Statute: Income Tax Ordinance, 2001 (XLIX of 2001) as amended by the Finance Act, 2025 (in force
-1 July 2025). Read with sha256:
+1 July 2025). Read and saved in `pk/law/` with sha256:
 * FBR, "Income Tax Ordinance, 2001 Amended upto 31.07.2025" (download1.fbr.gov.pk, linked from
   fbr.gov.pk/Categ/Income-Tax-Ordinance/326; `ito_fbr_20250731.pdf`, sha256 3eb83def...): the text that governs tax
   year 2026.
@@ -33,12 +36,18 @@ the income of an individual chargeable under the head "salary" exceeds seventy-f
 def salaried : Schedule :=
   Schedule.ofList [(0, 0), (600000, 100), (1200000, 1100), (2200000, 2300), (3200000, 3000), (4100000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem salaried_valid : TaxKernel.Schedule.wf salaried = true := by decide
+
 /-- Division I clause (1) Table as substituted by the Finance Act, 2024 (unchanged by the Finance Act, 2025; "every
 individual and association of persons except a salaried individual"): 0 to 600,000; "15% of the amount exceeding
 Rs. 600,000"; "Rs. 90,000 + 20% ... exceeding Rs. 1,200,000"; "Rs. 170,000 + 30% ... exceeding Rs. 1,600,000";
 "Rs. 650,000 + 40% ... exceeding Rs. 3,200,000"; "Rs. 1,610,000 + 45% ... exceeding Rs. 5,600,000". -/
 def general : Schedule :=
   Schedule.ofList [(0, 0), (600000, 1500), (1200000, 2000), (1600000, 3000), (3200000, 4000), (5600000, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem general_valid : TaxKernel.Schedule.wf general = true := by decide
 
 /-- Division I clause (2), proviso inserted by the Finance Act, 2025 (with the omission of Second Schedule Part I
 clause (8), the old pension exemption): "pension received by an individual from a former employer in a tax year":
@@ -56,13 +65,18 @@ The quoted s.12(2A)(i)-(ii) is retained for tax year 2027 in FBR30.06.2026,
 https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf,
 SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. -/
 def pensionSched : Schedule := Schedule.ofList [(0, 0), (10000000, 500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionSched_valid : TaxKernel.Schedule.wf pensionSched = true := by decide
 def pensionTax (age : Nat) (pension : Int) : Int :=
   if age < 70 then pensionSched.tax r219 pension else 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionTax 69 10000000 = 0 ∧ pensionTax 69 10000001 = 0 ∧
   pensionTax 69 11000000 = 50000 ∧ pensionTax 70 11000000 = 0
 
 /- The printed fixed amounts of both tables are the band sums (cumulative column checked). -/
 def cum (s : Schedule) (x : Int) : Int := s.ticks x / BP
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cum salaried 1200000 = 6000 ∧ cum salaried 2200000 = 116000 ∧ cum salaried 3200000 = 346000 ∧
   cum salaried 4100000 = 616000
 #guard cum general 1200000 = 90000 ∧ cum general 1600000 = 170000 ∧ cum general 3200000 = 650000 ∧
@@ -224,32 +238,32 @@ The explicit zero-based parent index controls. Absent that fact, higher earned i
 def childAttributedInterest (c : Canon) (i : Nat) : Int :=
   let ranked := (c.adults.zipIdx).foldl (fun best (a, n) =>
     if a.wages + a.selfEmployment + a.pension > best.2 then (n, a.wages + a.selfEmployment + a.pension) else best) (0, (0 : Int))
-  let kids := (TaxKernel.arrField c.raw "children").toList
+  let kids := (TaxKernel.K.«children».arr c.raw).toList
   sumInts (kids.map fun k =>
-    let idx := TaxKernel.intField k "transferorAdultIndex" (Int.ofNat ranked.1)
-    if TaxKernel.intField k "age" < 18 && idx == Int.ofNat i then
-      pos (TaxKernel.intField k "childInvestmentIncome") else 0)
+    let idx := TaxKernel.K.«transferorAdultIndex».int k (Int.ofNat ranked.1)
+    if TaxKernel.K.«age».int k < 18 && idx == Int.ofNat i then
+      pos (TaxKernel.K.«childInvestmentIncome».int k) else 0)
 
 /-- ITO ss.9-11: capitalGains declares the allocated nonexempt amount for 4AB;
  an adult pkTaxableCapitalGains supplies the actual nonexempt amount (including zero).
  Automatic asset exemption eligibility and allocation are not computed. -/
 def taxableGainsFor (c : Canon) (i : Nat) (fallback : Int) : Int :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   pos ((a.getObjValAs? Int "pkTaxableCapitalGains").toOption.getD fallback)
 
 /-- ITO s.12(2A)(ii): declaration covers all supplied pension from continued employment. -/
 def continuesFormerEmployerFor (c : Canon) (i : Nat) : Bool :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkContinuesFormerEmployer").toOption.getD false
 
 /-- ITO ss.2(19A)/63/149(1A): declaration of the pensioner and contribution conditions. -/
 def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkPensionFundEligible").toOption.getD false
 
@@ -257,8 +271,8 @@ def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
  The amount declares completed receipt, valuation, relationship/payment conditions,
  and no other-head duplication or exemption; those conditions are not inferred. -/
 def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   pos ((a.getObjValAs? Int "pkTaxableGiftReceipts").toOption.getD 0)
 
@@ -267,15 +281,15 @@ def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
  Current property losses are applied to positive Business and ordinary Other Sources in person/person26;
  capital-head adjustments and loss carry-forward are uncomputed. -/
 def netPropertyIncomeFor (c : Canon) (i : Nat) : Option Int :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Int "pkNetPropertyIncome").toOption
 
 /-- ITO s.58: supplied negative business income is speculation loss when this declaration is true. -/
 def speculationBusinessLossFor (c : Canon) (i : Nat) : Bool :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkSpeculationBusinessLoss").toOption.getD false
 
@@ -290,8 +304,8 @@ otherwise household.pkRentalOwner declares the sole owner's zero-based adult ind
 Ownership and ascertainable shares are input facts, not inferred from marital status.
 An explicit adult.pkNetPropertyIncome remains the complete net property head. -/
 def attributedRentalIncome? (c : Canon) (i : Nat) : Option Int :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let amounts := (List.range c.adults.length).map fun k =>
     ((rawAdults[k]?).getD Lean.Json.null).getObjValAs? Int "pkRentalIncome"
   if c.adults.length > 0 && rawAdults.size == c.adults.length && amounts.all (·.isOk) then
@@ -310,14 +324,14 @@ def rentalOwnershipNotes (c : Canon) : List String :=
 
 /-- ITO151(1)(a)-(c)/DivisionIIIA: source category of this individual's debt return. -/
 def profitOnDebtCategoryFor (c : Canon) (i : Nat) : String :=
-  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
-  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   -- ITO7B/151: a supplied malformed class does not establish bank-deposit status.
-  let householdCategory := match (rawHH.getObjVal? "pkProfitOnDebtCategory").toOption with
+  let householdCategory := match (rawHH.getObjVal? TaxKernel.K.«pkProfitOnDebtCategory».name).toOption with
     | none => "bankDeposit"
     | some _ => (rawHH.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD ""
-  match (a.getObjVal? "pkProfitOnDebtCategory").toOption with
+  match (a.getObjVal? TaxKernel.K.«pkProfitOnDebtCategory».name).toOption with
   | none => householdCategory
   | some _ => (a.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD ""
 
@@ -366,6 +380,7 @@ def compute (c : Canon) : Out :=
 def country : Country :=
   { code := "PK", name := "Pakistan (tax year 2026: July 2025 - June 2026)", currency := "PKR", year := "2026 (2025-26)",
     compute := compute }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : salaried.progressive = true := by decide
 theorem general_progressive : general.progressive = true := by decide
@@ -373,11 +388,15 @@ theorem general_progressive : general.progressive = true := by decide
 /-- The tax-year-2026 salaried table as a kernel `sched` (for the generic theorems). -/
 abbrev sched : Schedule := salaried
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- s. 4AB surcharge notch: at 10,000,000 of salaried taxable income the surcharge is nothing; one rupee more costs 9 %
 of the whole Division I tax (241,290 rupees). -/
 def salariedTotal (ti : Int) : Int :=
   let t := salaried.tax r219 ti
   t + (if ti > surchargeThreshold then divR .halfUp (surchargeRate true * t) BP else 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salariedTotal 10000001 - salariedTotal 10000000 = 241290
 
 /- s. 7B (3)(b) cliff: a single salaried earner of 2,400,000 whose bank profit rises from 5,000,000 to 5,000,001:
@@ -387,6 +406,7 @@ def podCase (pod : Int) : Int :=
   let r := person none { age := 40, salary := 2400000, pension := 0, business := 0, rent := 0, pod := pod, div := 0,
                          zakat := 0, donation := 0, vps := 0 }
   r.divI - r.credits + r.surcharge + r.superTax + r.s7B + r.s5
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard podCase 5000000 = 1162000 ∧ podCase 5000001 = 2420000
 
 /- Division I clause (2) 75 % test: a salaried individual (3,000,000 salary) with business income; when the business
@@ -395,9 +415,11 @@ def mixCase (bus : Int) : Int :=
   let r := person none { age := 40, salary := 3000000, pension := 0, business := bus, rent := 0, pod := 0, div := 0,
                          zakat := 0, donation := 0, vps := 0 }
   r.divI - r.credits + r.surcharge
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mixCase 999999 = 586000 ∧ mixCase 1000000 = 970000
 
 /- s. 4C super tax is a rate of the whole income: 1 % of 150,000,001 at the first rupee over 150 million. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard superTax 150000001 - superTax 150000000 = 1500000
 
 end PkTax

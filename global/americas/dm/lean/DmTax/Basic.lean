@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Dominica: income tax of a resident individual and the employee's Social Security contribution, 2025
 
-Sources (dominica.gov.dm "Laws of Dominica" search, the Inland Revenue Division's links):
+Sources (dominica.gov.dm "Laws of Dominica" search, the Inland Revenue Division's links; files in `dm/law/`):
 * Income Tax Act Chap. 67:01 (Revised Laws 1990, scanned PDF of 2008, OCR checked): s. 47 "A resident individual shall
   be entitled to an allowance of twelve thousand dollars irrespective of the nature of his income"; s. 61 and the Fifth
   Schedule (rates).
@@ -23,7 +24,7 @@ Sources (dominica.gov.dm "Laws of Dominica" search, the Inland Revenue Division'
   Fixed rates published December2024 for both2025/2026, not indexed annually.
   S.R.O.22/2019 reg.3(b), gazetted20June2019, effective1March2019:
   "by deleting the figure '$6000' and substituting the figure '$7000'".
-  Held official,
+  Held official americas/dm/law/ss_coll_amend_sro22_2019.pdf,
   SHA256a438d1b8973d2130fb12a6bc5e5e51ae12f8919d3d60b4c6b15d451b3edc107c.
   Rate and ceiling also published by DSS employee contribution page.
   Scope: national ordinary insured employment below pensionable age; special regimes not modelled.
@@ -36,6 +37,9 @@ open TaxKernel
 
 /-- Fifth Schedule para. 1 (Act 9 of 2008). -/
 def sched : Schedule := Schedule.ofList [(0, 1600), (20000, 2600), (50000, 3600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 def allowance : Int := 30000
 
@@ -68,9 +72,11 @@ def out (c : Canon) : Out :=
       "mortgage and other deductions (ss. 48-48C) need inputs"])
 
 def country : Country := { code := "DM", name := "Dominica (Income Tax Act Chap. 67:01)", currency := "XCD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 20000 = 3200
 #guard sched.tax Rule.unitDown 50000 = 11000
 #guard ssMonth 6000 = 405

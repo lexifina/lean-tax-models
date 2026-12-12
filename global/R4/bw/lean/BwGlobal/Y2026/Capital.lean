@@ -21,6 +21,7 @@ def divWht26 : Family :=
 def capitalFamilies26 : List Family := [divWht26]
 
 /- 1 000 000 of dividends: 100 000 in both 2026 periods. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((divWht26.run [] { BwGlobal.divWhtT with year := 2026 } []).map (·.due)) == [100000]
 #guard ((divWht26.run [] { BwGlobal.divWhtT with year := 2026, raw := Lean.Json.mkObj [("date", "2026-03-01")] } []).map (·.due)) == [100000]
 

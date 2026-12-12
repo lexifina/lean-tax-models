@@ -1,10 +1,11 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Ghana 2025: corporate income tax (1200) and withholding (generated from `R4/specs/gh.json`)
 
-Sources: VAT Act 2013 (Act 870) (registry fetch); Income Tax Act 2015 (Act 896).
+Sources: VAT Act 2013 (Act 870) (registry fetch `global/registry/afm_data/fetch/GH/gh_vat870.pdf.txt`); Income Tax Act 2015 (Act 896) OCR (`world/B10-anglophone-africa/gh/law/act896_ocr.txt`).
 
 First Schedule para 3 (1): "The chargeable income of a company other than a company principally engaged in the hotel industry … is taxed at the rate of twenty-five percent"; (2) hotels 22 %; (3) non-traditional exports 8 %.
 
@@ -17,7 +18,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2500249
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -25,7 +30,11 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 def citS0 : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 2200, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS0_valid : TaxKernel.Global.CorpRegime.wf citS0 = true := by decide
+
 def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS0 minS0 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2200219
 #guard R4.corpTax citS0 minS0 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS0 minS0 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -33,7 +42,11 @@ def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 def citS1 : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 3500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS1_valid : TaxKernel.Global.CorpRegime.wf citS1 = true := by decide
+
 def minS1 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS1 minS1 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3500349
 #guard R4.corpTax citS1 minS1 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS1 minS1 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -41,7 +54,11 @@ def minS1 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 def citS2 : CorpRegime :=
   { name := "Income tax (companies)", sched := Schedule.flat 3500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS2_valid : TaxKernel.Global.CorpRegime.wf citS2 = true := by decide
+
 def minS2 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS2 minS2 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3500349
 #guard R4.corpTax citS2 minS2 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS2 minS2 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -66,16 +83,19 @@ def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-gh-hot\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"hotel\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT0).map (·.due)) == [220000]
 def citSecT1 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-gh-min\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"mining\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT1).map (·.due)) == [350000]
 def citSecT2 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-gh-none\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT2).map (·.due)) == [250000]
 def whtR : Wht :=
   { name := "Withholding tax (non-residents)",
@@ -83,6 +103,10 @@ def whtR : Wht :=
               { kind := .interest, rateBp := 800, statute := "Act 896 First Schedule (other interest 8 %)" },
               { kind := .royalty, rateBp := 1500, statute := "Act 896 First Schedule (royalties 15 %)" },
               { kind := .services, rateBp := 2000, statute := "Act 896 First Schedule (management and technical fees 20 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 80000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 80000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000

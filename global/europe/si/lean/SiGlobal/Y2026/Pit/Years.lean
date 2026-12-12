@@ -1,21 +1,21 @@
 import TaxKernel
 import SiGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `SiTax/Years.lean` (namespace SiTax26); only the
+-- Copied from the vendored 1.x `SiTax/Years.lean` by y2026/tools/pit_copy.py (namespace SiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Slovenia: parameters by tax year (2022-2025) and the child-benefit tables by period (round 2, 2026-11-19)
 
 Copies of the dated texts are in `improve-central/refs/si/` (fetched 2026-11-19) and `central/si/refs/`:
 * FURS, "Obvestilo o lestvici za odmero dohodnine in olajšave za leto 2022" (24. 3. 2022; ZDoh-2 as amended by
-  Ur. l. RS 39/22 and the Pravilnik Ur. l. RS 41/22):;
+  Ur. l. RS 39/22 and the Pravilnik Ur. l. RS 41/22): `improve-central/refs/si/fu_Lestvica_2022.txt`;
   "... za leto 2023" (19. 12. 2022; ZDoh-2 incl. 158/22): `fu_Lestvica_2023.txt`;
-  "... za leto 2024" (11. 12. 2023; ZIPRS2425 čl. 77: no indexation for 2024).
+  "... za leto 2024" (11. 12. 2023; ZIPRS2425 čl. 77: no indexation for 2024): `central/si/refs/fu_Lestvica_2024.txt`.
 * Sklep o usklajenih višinah transferjev (ZUTPG čl. 3): Ur. l. RS 17/22 (SKLE12652, "od 1. marca 2022"),
   25/23 (SKLE13135, "od 1. marca 2023"), 15/24 (SKLE13562, "od 1. marca 2024"), 9/25 (SKLE13906, "od 1. marca
-  2025"): (PISRS API by sop).
+  2025"): `improve-central/refs/si/SKLE*_*.txt` (PISRS API by sop) and `central/si/refs/skle13906_transferji_2025.txt`.
 * FURS "Obvezni zdravstveni prispevek - OZP": "S 1. januarjem 2024 je bil uveden obvezni zdravstveni prispevek",
-  35,00 EUR from 1. 1. 2024: no OZP in 2022-2023.
+  35,00 EUR from 1. 1. 2024 (`central/si/refs/fu_Obvezni_zdravstveni_prispevek_-_OZP.txt`): no OZP in 2022-2023.
 * Employee contribution rates 15,50 + 6,36 + 0,10 + 0,14 = 22,10 % (FURS brošura 2.2); the 1 % long-term care
   contribution only "za obdobje od 1. julija 2025 dalje" (ZDOsk-1): 22,10 % in 2022-2024; s.p. 38,20 % before July
   2025 (brošura 3.1).
@@ -78,12 +78,12 @@ def yp2022 : YP :=
     child5 := [251003, 272872, 455110, 637348, 819586], childStep := 182238, otherDep := 251003,
     age70 := 150000, young := 0, eeRate := 2210, ozp := 0, pensionLtc := 0, seRate := 3820 }
 
--- Y2026
+-- Y2026 (builder 2)
 /-- 2026 (FURS Lestvica 2026, 15. 12. 2025): "9.721,43 ... 28.592,44 ... 57.184,88 ... 82.346,23", 16/26/33/39/50 %;
 general allowance "5.551,93 + (20.832,39 - 1,17259 x skupni dohodek)" up to 17.766,18, else 5.551,93; children
 "2.995,83 ... 3.256,77 ... 5.432,02 ... 7.607,27 ... 9.782,51", further "2.175,25"; other dependant "2.995,83"; 70+
 "1.665,58"; employee up to 29 "1.443,50". Employee 22,10 % + LTC 1 % all year (ZDOsk-1), pensioners' LTC 1 % all year
-OZP 2 x 37,17 + 10 x 39,36 = 467,94 EUR (ZZVZZ 48. člen (4), Ur. l. RS 12/2025 "37,17" 1.3.2025–28.2.2026 & Ur. l. RS 16/2026 z dne 27.2.2026 "39,36" od 1.3.2026; FURS Obvezni zdravstveni prispevek - OZP, SHA256 48c488fa7148...); s.p. rate 40,20 % all year ("Skupaj 24,10 % od zavarovalne osnove + mesečni pavšal OZP / 16,10 %", incl. 2,00 % ZDOsk-1 all of 2026; ZPIZ-2 NPB 27 SHA256 c3ac8795..., FURS Brošura o plačevanju prispevkov za socialno varnost 16. izdaja maj 2026 §3.1.4 SHA256 3dd0951d..., SZ_01_2026.xlsx SHA256 8b03b5eb... & SZ_7_2026.xlsx SHA256 b387e702...). -/
+(grade B); OZP 2 x 37,17 + 10 x 39,36 = 467,94 EUR (ZZVZZ 48. člen (4), Ur. l. RS 12/2025 "37,17" 1.3.2025–28.2.2026 & Ur. l. RS 16/2026 z dne 27.2.2026 "39,36" od 1.3.2026; FURS Obvezni zdravstveni prispevek - OZP, SHA256 48c488fa7148...); s.p. rate 40,20 % all year ("Skupaj 24,10 % od zavarovalne osnove + mesečni pavšal OZP / 16,10 %", incl. 2,00 % ZDOsk-1 all of 2026; ZPIZ-2 NPB 27 SHA256 c3ac8795..., FURS Brošura o plačevanju prispevkov za socialno varnost 16. izdaja maj 2026 §3.1.4 SHA256 3dd0951d..., SZ_01_2026.xlsx SHA256 8b03b5eb... & SZ_7_2026.xlsx SHA256 b387e702...). -/
 def yp2026 : YP :=
   { sched := Schedule.ofList [(0, 1600), (972143, 2600), (2859244, 3300), (5718488, 3900), (8234623, 5000)],
     edges := [0, 972143, 2859244, 5718488, 8234623],
@@ -93,7 +93,7 @@ def yp2026 : YP :=
 
 /-- The years implemented; any other year is computed as 2025. -/
 def yp (y : Nat) : YP :=
-  -- Y2026: the 2026 branch
+  -- Y2026 (builder 2): the 2026 branch
   if y = 2026 then yp2026 else
   if y = 2022 then yp2022 else if y = 2023 then yp2023 else if y = 2024 then yp2024 else yp2025
 
@@ -104,17 +104,45 @@ def childAmountY (y : Nat) (n : Nat) : Int :=
 
 def childTotalY (y : Nat) (n : Nat) : Int := ((List.range n).map (childAmountY y)).foldl (· + ·) 0
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The 2025 year parameters give the same child allowance as `Params.childAmount` for the 1st to 8th child (the five
+printed amounts and three steps of the further-child formula); checked for these eight ranks only. -/
 theorem yp_2025_child : (List.range 8).map (childAmountY 2025) = (List.range 8).map childAmount := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- FURS 2024 fixed amounts at the bracket edges: "1.400,80", "5.819,50", "14.317,00", "23.154,40". -/
 theorem furs_2024_fixed :
     yp2024.sched.tax Rule.unitHalfUp 875500 = 140080 ∧ yp2024.sched.tax Rule.unitHalfUp 2575000 = 581950 ∧
     yp2024.sched.tax Rule.unitHalfUp 5150000 = 1431700 ∧ yp2024.sched.tax Rule.unitHalfUp 7416000 = 2315440 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2022 general allowance is back to its floor at "13.716,33" (19.261,43 - 1,40427 x 13.716,33 = 0). -/
 theorem general_2022_limit : yp2022.generalTaper.amount 1371633 = 450000 ∧
     450000 < yp2022.generalTaper.amount 1371500 := by decide
+
+/-- SI-1 (readings.json, a reviewer 2026-12-11), 2026: "5.551,93 + (20.832,39 − 1,17259 × skupni dohodek)" up to
+17.766,18 is negative just below that limit. `.continuous` (the model, default) never lets the additional allowance
+fall below 0; `.literal` applies the printed formula up to the limit. No authority found: the reading stays explicit. -/
+inductive A111Reading where
+  | continuous
+  | literal
+  deriving Repr, DecidableEq, Inhabited
+
+def generalAmountAt (t : Taper) (limit : Int) (r : A111Reading := .continuous) (x : Int) : Int :=
+  match r with
+  | .continuous => t.amount x
+  | .literal => if x ≤ limit then t.full - t.reduction x else t.floor
+
+-- provenance: property (where the readings of ZDoh-2 čl. 111(3) differ in 2026, for every income)
+theorem a111_readings_2026 (x : Int) :
+    generalAmountAt yp2026.generalTaper 1776618 .literal x = generalAmountAt yp2026.generalTaper 1776618 .continuous x
+    ∨ (1776614 < x ∧ x ≤ 1776618) := by
+  simp only [generalAmountAt, Taper.amount, Taper.reduction, yp2026, divR, TaxKernel.pos]
+  split <;> omega
+-- provenance: property (the size of the difference at the printed limit: 5 cents)
+theorem a111_at_limit_2026 : generalAmountAt yp2026.generalTaper 1776618 .literal 1776618 = 555188
+    ∧ generalAmountAt yp2026.generalTaper 1776618 .continuous 1776618 = 555193 := by decide
 
 /-! ## Otroški dodatek tables (one per Sklep) -/
 
@@ -195,11 +223,14 @@ def CBT.amount (t : CBT) (cls : Int) (rank : Nat) (secondary : Bool) : Int :=
 
 def CBT.largeFamily (t : CBT) (n : Nat) : Int := if n ≥ 4 then t.lf4 else if n = 3 then t.lf3 else 0
 
-/-- The 2025 table reproduces `Params.classTable` at every class edge and `Params.childBenefitMonthly` for every
-class, rank and school level. -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The 2025 table reproduces `Params.classTable` at the eleven listed incomes (each class edge and the cent above it),
+and `Params.childBenefitMonthly` for classes 0-9, ranks 0-2 and both school levels. Both functions cap the rank at 2
+and give 0 outside classes 1-8 (by their definitions; not proved here for classes beyond 0-9). -/
 theorem cb2025_classes : [0, 23514, 23515, 39192, 39193, 54869, 54870, 107128, 107129, 129336, 129337].map
     cb2025.cls = [0, 23514, 23515, 39192, 39193, 54869, 54870, 107128, 107129, 129336, 129337].map
     (fun x => classTable.lookup x 0) := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem cb2025_amounts : (((List.range 10).map (fun c : Nat => (c : Int))).flatMap fun c => (List.range 3).flatMap fun r =>
     [cb2025.amount c r false, cb2025.amount c r true]) =
     (((List.range 10).map (fun c : Nat => (c : Int))).flatMap fun c => (List.range 3).flatMap fun r =>

@@ -1,5 +1,7 @@
 import BgGlobal.Y2026.Pit.Params
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace BgRentHealth
 open TaxKernel TaxKernel.Global Lean
@@ -7,10 +9,10 @@ open TaxKernel TaxKernel.Global Lean
 /-- ЗЗО чл. 33, ал. 1, т. 1 и 2: Bulgarian nationals permanently living in Bulgaria.
 An annual coverage history only determines the residual months for an inactive adult in this scope. -/
 private def inactiveHealthResident (adult : Json) : Bool :=
-  strField adult "nationality" == "BG" && strField adult "permanentResidence" == "BG" &&
-    (adult.getObjVal? "resident").toOption == some (.bool true) &&
-    ((adult.getObjVal? "national").toOption.all (· == .bool true)) &&
-    (((adult.getObjVal? "age").toOption.bind (fun age => age.getNat?.toOption)).any (· ≥ 18)) &&
+  TaxKernel.K.«nationality».str adult == "BG" && TaxKernel.K.«permanentResidence».str adult == "BG" &&
+    (adult.getObjVal? TaxKernel.K.«resident».name).toOption == some (.bool true) &&
+    ((adult.getObjVal? TaxKernel.K.«national».name).toOption.all (· == .bool true)) &&
+    (((adult.getObjVal? TaxKernel.K.«age».name).toOption.bind (fun age => age.getNat?.toOption)).any (· ≥ 18)) &&
     ["wages", "pension", "selfEmployment"].all (fun key => match adult.getObjVal? key with
       | .error _ => true
       | .ok (.num amount) => amount.mantissa == 0
@@ -21,7 +23,7 @@ with coverage abroad or another domestic basis under ал. 1–3. An absent list
 Explicit `bgSelfPaidHealthMonths` still selects individual months; no covered month is charged twice. -/
 def selfPaidMonths? (adult : Json) : Option (List Nat) := do
   let months := (List.range 12).map (· + 1)
-  let other := (adult.getObjVal? "bgOtherHealthCoverageMonths").toOption
+  let other := (adult.getObjVal? TaxKernel.K.«bgOtherHealthCoverageMonths».name).toOption
   let covered ← match other with
     | none => some #[]
     | some raw => do
@@ -29,7 +31,7 @@ def selfPaidMonths? (adult : Json) : Option (List Nat) := do
       guard (values.all fun value => months.any fun month => value == toJson month)
       pure values
   let remaining := months.filter fun month => !covered.contains (toJson month)
-  if let some raw := (adult.getObjVal? "bgSelfPaidHealthMonths").toOption then
+  if let some raw := (adult.getObjVal? TaxKernel.K.«bgSelfPaidHealthMonths».name).toOption then
     let declared ← raw.getArr?.toOption
     return remaining.filter fun month => declared.contains (toJson month)
   guard (other.isSome && inactiveHealthResident adult)
@@ -39,19 +41,19 @@ def selfPaidMonths? (adult : Json) : Option (List Nat) := do
 Canonical household inputs represent resident adults; explicit non-resident/non-national flags,
 sole-trader accounts (insured under чл. 40, ал. 1, т. 2), or `bgRentPaidEvenlyAllYear = false` opt out. -/
 private def rentLiableMonths? (adult : Json) : Option (List Nat) := do
-  guard ((adult.getObjVal? "bgRentPaidEvenlyAllYear").toOption != some (.bool false))
-  guard ((adult.getObjVal? "resident").toOption != some (.bool false))
-  guard ((adult.getObjVal? "national").toOption != some (.bool false))
-  guard ((adult.getObjVal? "soleTrader").toOption.isNone)
+  guard ((adult.getObjVal? TaxKernel.K.«bgRentPaidEvenlyAllYear».name).toOption != some (.bool false))
+  guard ((adult.getObjVal? TaxKernel.K.«resident».name).toOption != some (.bool false))
+  guard ((adult.getObjVal? TaxKernel.K.«national».name).toOption != some (.bool false))
+  guard ((adult.getObjVal? TaxKernel.K.«soleTrader».name).toOption.isNone)
   let months := (List.range 12).map (· + 1)
-  let covered ← match (adult.getObjVal? "bgOtherHealthCoverageMonths").toOption with
+  let covered ← match (adult.getObjVal? TaxKernel.K.«bgOtherHealthCoverageMonths».name).toOption with
     | none => some #[]
     | some raw => do
       let values ← raw.getArr?.toOption
       guard (values.all fun value => months.any fun month => value == toJson month)
       pure values
   let remaining := months.filter fun month => !covered.contains (toJson month)
-  if let some raw := (adult.getObjVal? "bgSelfPaidHealthMonths").toOption then
+  if let some raw := (adult.getObjVal? TaxKernel.K.«bgSelfPaidHealthMonths».name).toOption then
     let declared ← raw.getArr?.toOption
     return remaining.filter fun month => declared.contains (toJson month)
   return remaining
@@ -87,7 +89,7 @@ def rentShares (c : Canon) : List Int :=
   | [] => []
 
 def rentAssessmentsByAdult (c : Canon) : List (Option (Int × Int)) :=
-  let rawAdults := (arrField c.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   ((c.adults.take 2).zip (rentShares c)).zipIdx.map fun ((owner, rentWhole), index) =>
     rentAssessmentAdult? c.year owner (rawAdults[index]?.getD .null) rentWhole
 
@@ -99,7 +101,7 @@ def rentAssessment? (c : Canon) : Option (Int × Int) :=
 def selfPaidHealth (c : Canon) : Int × Int :=
   if c.year != 2025 && c.year != 2026 then (0, 0) else
   let assessments := rentAssessmentsByAdult c
-  (arrField c.raw "adults").toList.zipIdx.foldl (fun (base, due) (adult, index) =>
+  (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.foldl (fun (base, due) (adult, index) =>
     let part := (assessments[index]?.bind id).getD (minimumFor c.year ((selfPaidMonths? adult).getD []))
     (base + part.1, due + part.2)) (0, 0)
 

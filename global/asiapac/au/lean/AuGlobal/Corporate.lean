@@ -1,15 +1,18 @@
 import AuGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Australia 2024-25: company tax and withholding on non-residents (1200)
 
 Income Tax Rates Act 1986 and the Income Tax (Dividends, Interest and Royalties Withholding Tax) Act 1974: rates as read by the
-registry from legislation.gov.au (compilations not fetched in this package).
+registry from legislation.gov.au (B: compilations not fetched in this package).
 * **ITRA s. 23 (2)**: 30 %; **s. 23AA**: base rate entities (aggregated turnover < $50 m) 25 % (flag `baseRate`).
 * **DIRWT Act s. 7**: unfranked dividends 30 %, interest 10 %, royalties 30 %.
 
 FT review (2026-11-21): **Income Tax Rates Act 1986, Compilation No. 65 (28 March 2025, in force on 2025-07-01)**,
-legislation.gov.au C2004A03348 epub:
+legislation.gov.au C2004A03348 epub (`au/law/fedleg/itra_20250701.html`, sha256 in `SHA256SUMS`):
 * **s. 23 (2)**: "The rate of tax in respect of the taxable income of a company is: (a) if the company is a base rate
   entity for a year of income—25%; or (b) otherwise—30%".
 * **s. 23AA**: "An entity is a base rate entity for a year of income if: (a) no more than 80% of its assessable income
@@ -47,7 +50,7 @@ SHA256 4ca9a956bf58895e5b302d5c1086917e0e7e7ebf2cef83b1efdf87d806b5a3f6;
 2026 same path/date2026-07-01 SHA25613ed6c3b55ea15db64a6bc62041bca215a394016be55f554d566f9c7d1b70323.
 This status concerns the entity's income, not withholding from another person's payments. -/
 def declaredExempt (g : CanonGlobal) : Bool :=
-  g.company.flags.contains "exemptEntity" || boolField (g.raw.getObjValD "company") "exemptEntity"
+  g.company.flags.contains "exemptEntity" || TaxKernel.K.«exemptEntity».bool (g.raw.getObjValD TaxKernel.K.«company».name)
 
 def cit (co : Company) : CorpRegime :=
   { name := "Income tax on companies",
@@ -61,6 +64,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 1000, statute := "DIRWT Act 1974 s. 7 (b): 10 % on income to which ITAA 1936 s. 128B (5) applies (interest)" },
       { kind := .royalty, rateBp := 3000, statute := "DIRWT Act 1974 s. 7 (c): 30 % on income to which ITAA 1936 s. 128B (5A) applies (royalties)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 /-- France–Australia Convention2006 Art12(1)-(6), MLIArt7; both2025/2026.
 `frRoyaltyTreatyEligible` declares French treaty-resident beneficial ownership,
 Australian source under12(5), ordinary12(3) royalty, no effectively connected
@@ -70,13 +76,13 @@ Held DGFiP consolidated official copy: ownau/fr_au_treaty.pdf,
 https://www.impots.gouv.fr/sites/default/files/media/10_conventions/australie/version-consolidee-australie.pdf
 SHA2560af95092cfa00385a2ce6fda67c16ac896c1a1d8e21a39e0487c7962e1a34947. -/
 def paymentCharges (g : CanonGlobal) : List Charge :=
-  let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  let raw := TaxKernel.K.«paymentsAbroad».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   if raw.size != g.company.paymentsAbroad.length then wht.charges g.company else
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
     let r := raw[i]?.getD Lean.Json.null
     let qualified := (g.year == 2025 || g.year == 2026) && p.kind == .royalty &&
-      strField r "recipientState" == "FR" && boolField r "treaty" &&
-      boolField r "frRoyaltyTreatyEligible"
+      TaxKernel.K.«recipientState».str r == "FR" && TaxKernel.K.«treaty».bool r &&
+      TaxKernel.K.«frRoyaltyTreatyEligible».bool r
     let selected := if qualified then
       { wht with rules :=
         -- Art12(2): "ne peut excéder 5 pour cent du montant brut des redevances".
@@ -101,11 +107,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["franking credits, the global and domestic minimum tax and thin capitalisation not modelled"] else [])
   ++ (if true then ["base rate entity test on the entity's own turnover and portfolio dividends (no connected entities; interest, rent, royalties and gains received not in the entity)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { turnover := 60000000, profit := 1000000 }).citTax { turnover := 60000000, profit := 1000000 } == 300000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 300
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 #guard wht.amount { kind := .royalty, amount := 1000 } == 300
 -- s. 23 (2) (a), s. 23AA (b): the $50 million edge
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { turnover := 49999999, profit := 1000000 }).citTax { turnover := 49999999, profit := 1000000 } == 250000
 #guard (cit { turnover := 50000000, profit := 1000000 }).citTax { turnover := 50000000, profit := 1000000 } == 300000
 -- s. 23AA (a): more than 80 % portfolio dividends is not a base rate entity

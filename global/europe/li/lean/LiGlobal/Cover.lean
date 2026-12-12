@@ -8,6 +8,8 @@ import LiGlobal.PropertyGain
 import LiGlobal.Beer
 import LiGlobal.FuelScope
 import LiGlobal.DepositIncome
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Liechtenstein: optional input on top of the released model (2025 and 2026 keys)
@@ -20,16 +22,17 @@ equity (Eigenkapital less own shares, holdings and non-operating assets) times t
 namespace LiGlobal.Cover
 open TaxKernel TaxKernel.Global Lean
 
-def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 
-def nidOverride (g : CanonGlobal) : Bool := g.entity == .company && has (coJ g) "modifiedEquity"
-def nid (g : CanonGlobal) : Int := min (pos g.company.profit) (pos (intField (coJ g) "modifiedEquity") * 400 / 10000)
+def nidOverride (g : CanonGlobal) : Bool := g.entity == .company && TaxKernel.K.«modifiedEquity».has (coJ g)
+def nid (g : CanonGlobal) : Int := min (pos g.company.profit) (pos (TaxKernel.K.«modifiedEquity».int (coJ g)) * 400 / 10000)
 def nidG (g : CanonGlobal) : CanonGlobal := { g with company := { g.company with profit := g.company.profit - nid g } }
 
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
   { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
     (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
     (prev : List Charge) (h : p g = false) : (unlessF f p alt).run args g prev = f.run args g prev := by

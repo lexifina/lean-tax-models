@@ -1,5 +1,5 @@
 {
- "about": "How the composer books a flow between entities. kinds.<flow kind>: payer = deductible (reduces the payer's taxable profit) | nondeductible (an expense added back) | distribution (paid out of profit after tax; a company's dividendsPaid for dividend and distribution) | none; recipient = the character the amount keeps at the recipient: wages | selfEmployment | dividend | interest | rent | royalty | services | gain (amount less the flow's 'basis') | gift | inheritance | pension | none; householdPayer = pensionContributions | charitable | null (what an individual payer may deduct); payerGain = gain (the payer hands over an asset and realises amount less 'basis'); payerPurchase = true (the payer acquires the flow's 'asset': a purchase record for transfer and stamp duties). countries.<CC>.<kind> overrides any of these fields for that country (the recipient's country for 'recipient', the payer's for the others). A flow may also carry 'deductible': true/false and 'character' to override both for itself. profitShare = a share of profits paid under a profit-participation contract (deductible for the payer). companySplit = true: a liquidation distribution received by a company is a dividend up to the owner's part of the liquidated company's accumulated profits and reserves (flow 'retainedProfits', or the paying entity's company.retainedProfits times the stake) and a gain or loss for the rest less 'basis'. capitalKeys (switch eng6l): where a liquidation or buy-back is booked as a dividend, the dividend is the amount less the first of these flow keys that is given (the capital repaid); with none given the whole amount is booked as before.",
+ "about": "How the composer books a flow between entities. kinds.<flow kind>: payer = deductible (reduces the payer's taxable profit) | nondeductible (an expense added back) | distribution (paid out of profit after tax; a company's dividendsPaid for dividend and distribution) | none; recipient = the character the amount keeps at the recipient: wages | selfEmployment | dividend | interest | rent | royalty | services | gain (amount less the flow's 'basis') | gift | inheritance | pension | none; householdPayer = pensionContributions | charitable | null (what an individual payer may deduct); payerGain = gain (the payer hands over an asset and realises amount less 'basis'); payerPurchase = true (the payer acquires the flow's 'asset': a purchase record for transfer and stamp duties). countries.<CC>.<kind> overrides any of these fields for that country (the recipient's country for 'recipient', the payer's for the others). A flow may also carry 'deductible': true/false and 'character' to override both for itself. profitShare = a share of profits paid under a profit-participation contract (deductible for the payer). companySplit (ENG3) = true: a liquidation distribution received by a company is a dividend up to the owner's part of the liquidated company's accumulated profits and reserves (flow 'retainedProfits', or the paying entity's company.retainedProfits times the stake) and a gain or loss for the rest less 'basis'. capitalKeys (ENG6, switch eng6l): where a liquidation or buy-back is booked as a dividend, the dividend is the amount less the first of these flow keys that is given (the capital repaid); with none given the whole amount is booked as before.",
  "kinds": {
   "salary": {
    "payer": "deductible",
@@ -102,7 +102,7 @@
     "capitalKeys": [
      "paidInCapital"
     ],
-    "capitalNote": "the distribution is the part above the capital repaid on the shares (this row's own note, CTA 2010 s. 1000 (1) B; not re-read): only a stated `paidInCapital` is taken off, never the holder's `basis`"
+    "capitalNote": "ENG6: the distribution is the part above the capital repaid on the shares (this row's own note, CTA 2010 s. 1000 (1) B; not re-read): only a stated `paidInCapital` is taken off, never the holder's `basis`"
    }
   },
   "IE": {
@@ -112,7 +112,7 @@
     "capitalKeys": [
      "paidInCapital"
     ],
-    "capitalNote": "as UK: TCA 1997 s. 130 (2) (b), not re-read; only `paidInCapital`"
+    "capitalNote": "ENG6: as UK: TCA 1997 s. 130 (2) (b), not re-read; only `paidInCapital`"
    }
   },
   "US": {
@@ -141,7 +141,7 @@
      "paidInCapital",
      "basis"
     ],
-    "capitalNote": "DBG Art. 20 Abs. 1 lit. c taxes the Liquidationsüberschuss; Abs. 3: the repayment of Grund- oder Stammkapital and of Reserven aus Kapitaleinlagen is not income (read in the held dbg_20250101.txt). The amount taken off is `paidInCapital` (nominal capital and capital-contribution reserves on the shares); `basis` is its stand-in when paidInCapital is not given (they coincide for a founder)"
+    "capitalNote": "ENG6: DBG Art. 20 Abs. 1 lit. c taxes the Liquidationsüberschuss; Abs. 3: the repayment of Grund- oder Stammkapital and of Reserven aus Kapitaleinlagen is not income (read in the held dbg_20250101.txt). The amount taken off is `paidInCapital` (nominal capital and capital-contribution reserves on the shares); `basis` is its stand-in when paidInCapital is not given (they coincide for a founder)"
    },
    "buyback": {
     "recipient": "dividend",
@@ -159,7 +159,7 @@
     "capitalKeys": [
      "basis"
     ],
-    "capitalNote": "LIR art. 101 (1) (read in the held LIR_2025-01-01.txt): for a participation importante the proceeds are \"le produit d'une aliénation de la participation au sens de l'article 100\", so the income is the proceeds less the acquisition price (`basis`). The character stays 'dividend' as F4 installed it; whether it should be 'gain' is open (/OPEN.md)"
+    "capitalNote": "ENG6: LIR art. 101 (1) (read in the held LIR_2025-01-01.txt): for a participation importante the proceeds are \"le produit d'une aliénation de la participation au sens de l'article 100\", so the income is the proceeds less the acquisition price (`basis`). The character stays 'dividend' as F4 installed it; whether it should be 'gain' is open (ENG6/OPEN.md)"
    },
    "buyback": {
     "recipient": "dividend",
@@ -183,14 +183,14 @@
     "capitalKeys": [
      "basis"
     ],
-    "capitalNote": "소득세법 제17조 제2항 제3호: the deemed dividend is the amount above what was used to acquire the shares (\"해당 주식ㆍ출자지분 또는 자본을 취득하기 위하여 사용된 금액을 초과하는 금액\": read in the held 소득세법_20260701.txt); 제1호 for a buy-back or capital reduction: same measure, cited by F4, not re-read"
+    "capitalNote": "ENG6: 소득세법 제17조 제2항 제3호: the deemed dividend is the amount above what was used to acquire the shares (\"해당 주식ㆍ출자지분 또는 자본을 취득하기 위하여 사용된 금액을 초과하는 금액\": read in the held 소득세법_20260701.txt); 제1호 for a buy-back or capital reduction: same measure, cited by F4, not re-read"
    }
   },
   "CN": {
    "liquidation": {
     "recipient": "gain",
     "companySplit": true,
-    "note": "企业所得税法实施条例 第十一条 第二款: of what an investor company receives from a liquidated enterprise, the part corresponding to its share of accumulated undistributed profits and surplus reserves is dividend income; the rest above or below the investment cost is a gain or loss on the transfer (text, read by F17 on 26 Nov 2026). Applied to a company owner when the flow gives retainedProfits (switch eng3l)"
+    "note": "企业所得税法实施条例 第十一条 第二款: of what an investor company receives from a liquidated enterprise, the part corresponding to its share of accumulated undistributed profits and surplus reserves is dividend income; the rest above or below the investment cost is a gain or loss on the transfer (held text asiapac/cn/law/flk/cit_regs_2024.txt, read by F17 and by ENG3 on 26 Nov 2026). Applied to a company owner when the flow gives retainedProfits (switch eng3l)"
    }
   }
  }

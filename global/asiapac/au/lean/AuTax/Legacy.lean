@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import AuTax.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # `autax`: canonical households in, contract outputs out (JSON Lines)
@@ -27,7 +29,7 @@ def getI (j : Json) (k : String) (d : Int := 0) : Int :=
 
 /-- Declared statement credit in AUD, preserving cents (ITAA1997 s.207-20). -/
 def getCreditC (j : Json) : Option Int :=
-  match j.getObjVal? "frankingCredit" with
+  match j.getObjVal? TaxKernel.K.«frankingCredit».name with
   | .ok (.num n) =>
     let d : Int := (10 : Int) ^ n.exponent
     some ((2 * n.mantissa * 100 + d) / (2 * d))
@@ -56,16 +58,16 @@ The existing mealEntertainment input is the salary-packaged annual employee shar
 Derive only an ordinary employer's sole meal component; declared totals take priority.
 Held official PDF vol.2 C2024C00607 pp.35-36; source/hash in ownaub/report.md. -/
 def mealReportableC (h a : Json) : Option Int :=
-  let year := getI h "year" 2025
-  let meal := pos (getI a "mealEntertainment")
+  let year := TaxKernel.K.«year».int h 2025
+  let meal := pos (TaxKernel.K.«mealEntertainment».int a)
   let ordinary := getS a "employerKind" == "" || getS a "employerKind" == "other"
-  let declared := match a.getObjVal? "reportableFringeBenefitsTotal" with
+  let declared := match a.getObjVal? TaxKernel.K.«reportableFringeBenefitsTotal».name with
     | .ok (.num _) => true
     | _ => false
   if (year == 2025 || year == 2026) && !declared && ordinary && meal > 2000 &&
-      getI a "packagedBenefits" == 0 && getI a "carBaseValue" == 0 &&
-      getI a "companyCarListPrice" == 0 && getI a "employerHousingValue" == 0 &&
-      getI a "lafhaAllowance" == 0 then
+      TaxKernel.K.«packagedBenefits».int a == 0 && TaxKernel.K.«carBaseValue».int a == 0 &&
+      TaxKernel.K.«companyCarListPrice».int a == 0 && TaxKernel.K.«employerHousingValue».int a == 0 &&
+      TaxKernel.K.«lafhaAllowance».int a == 0 then
     some (meal * 10000 / 53)
   else none
 
@@ -78,11 +80,11 @@ benefit: employerHousingValue is the final annual non-remote taxable value.
 Mixed/special-employer benefits require the declared total, including zero.
 Official versions, hashes and conditions: ownaub/report.md X-e49713ee. -/
 def housingReportableC (h a : Json) : Option Int :=
-  let year := getI h "year" 2025
-  let housing := pos (getI a "employerHousingValue")
+  let year := TaxKernel.K.«year».int h 2025
+  let housing := pos (TaxKernel.K.«employerHousingValue».int a)
   let ordinary := getS a "employerKind" == "" || getS a "employerKind" == "other"
   let resident := getB a "taxResident" true || getB a "residentDuringIncomeYear"
-  let declared := match a.getObjVal? "reportableFringeBenefitsTotal" with
+  let declared := match a.getObjVal? TaxKernel.K.«reportableFringeBenefitsTotal».name with
     | .ok (.num _) => true
     | _ => false
   let mixed := ["packagedBenefits", "mealEntertainment", "companyCarListPrice", "carBaseValue", "lafhaAllowance"].any
@@ -101,89 +103,89 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let ads := (getArr j "adults").toList
   let n := ads.length
   let persons := ((List.range n).zip ads).map fun (k, a) =>
-    { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
+    { age := (TaxKernel.K.«age».nat a 40), wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
       -- ITAA1936s23L(1)/FBTAA1986s30: declared qualified allowance already in residentwages.
       -- lafhaEligible concerns employer valuation, not employee assessability; bothyears.
-      includedLivingAwayAllowance := if (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+      includedLivingAwayAllowance := if (TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026) &&
           getB a "taxResident" true && getB a "lafhaIncludedInWages" then
-        min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
-      pension := getI a "pension",
+        min (pos (TaxKernel.K.«wages».int a)) (pos (TaxKernel.K.«lafhaAllowance».int a)) else 0,
+      pension := TaxKernel.K.«pension».int a,
       -- ITAA 1997 s. 301-10: taxed-element super pension at age >= 60 is NANE; default true for 2025/2026 (explicit false opts out).
-      taxedAccountBasedPension := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+      taxedAccountBasedPension := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
         getB a "taxedAccountBasedPension" true else getB a "taxedAccountBasedPension",
       -- MLA 1986 ss. 3(1)(a), 7(1); ITAA 1936 s. 160AAAA(1)-(3); SSA 1991 s. 23(5A)-(5D): default true for resident age >= 67 in 2025/2026 (explicit false opts out).
-      seniorRebateEntitled := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-        getB a "seniorRebateEntitled" ((getI a "age" 40).toNat ≥ 67 && getB a "taxResident" true)
+      seniorRebateEntitled := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+        getB a "seniorRebateEntitled" ((TaxKernel.K.«age».nat a 40) ≥ 67 && getB a "taxResident" true)
         else getB a "seniorRebateEntitled",
       -- ITAA1936s102AC/ITRA1986s13: qualified resident prescribedperson, bothkeys.
-      prescribedMinor := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+      prescribedMinor := (TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026) &&
         getB a "taxResident" true && getB a "prescribedMinor",
       minorOrdinaryAssessment := getB a "minorOrdinaryAssessment",
       -- ITAA1936s102AD: declared net eligible annual component, not additional income.
-      minorEligibleTaxableIncome := pos (getI a "eligibleTaxableIncome"),
+      minorEligibleTaxableIncome := pos (TaxKernel.K.«eligibleTaxableIncome».int a),
       -- ITAA1997s61-110(1)(a): "Australian resident at any time during the income year".
       -- An affirmative annual/payment-time residence establishes that condition;
       -- full-year nonresidence needs an explicit anytime declaration for a different period.
-      residentDuringIncomeYear := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+      residentDuringIncomeYear := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
         getB a "taxResident" true || getB a "residentDuringIncomeYear" || getB a "frankingResidentAtPayment"
         else true,
       -- ITAA1997ss207-70/207-75: direct distribution residency at payment, years2025/2026.
-      frankingResidentAtPayment := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+      frankingResidentAtPayment := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
         getB a "frankingResidentAtPayment" (getB a "taxResident" true) else true,
       -- ITAA1997s207-75(2): qualified attributable Australian permanent-establishment distribution.
-      frankingAustralianPermanentEstablishment := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+      frankingAustralianPermanentEstablishment := (TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026) &&
         getB a "frankingAustralianPermanentEstablishment",
       -- ITAA 1997 Subdiv 328-F, ss. 328-355, 328-357 (< $5M), 328-360 (16%, cap $1,000), 328-365: default from selfEmployment (< $5M) for 2025/2026 (explicit 0 opts out).
-      netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
-        | .ok (.num _) => some (getI a "netSmallBusinessIncome")
+      netSmallBusinessIncome := match a.getObjVal? TaxKernel.K.«netSmallBusinessIncome».name with
+        | .ok (.num _) => some (TaxKernel.K.«netSmallBusinessIncome».int a)
         | _ =>
-          if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-            let se := getI a "selfEmployment"
+          if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+            let se := TaxKernel.K.«selfEmployment».int a
             if se > 0 && se < 5000000 then some se else none
           else none,
-      adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
-      exemptForeignIncome := share (getI j "exemptForeignIncome") n k + getI a "exemptForeignIncome",
-      targetForeignIncome := share (getI j "targetForeignIncome") n k + getI a "targetForeignIncome",
-      deductibleChildMaintenance := share (getI j "deductibleChildMaintenance") n k + getI a "deductibleChildMaintenance",
-      interest := share (getI j "interest") n k + getI a "interest",
-      dividends := share (getI j "dividends") n k + getI a "dividends",
+      adjustedFringeBenefitsTotal := TaxKernel.K.«adjustedFringeBenefitsTotal».int a,
+      exemptForeignIncome := share (TaxKernel.K.«exemptForeignIncome».int j) n k + TaxKernel.K.«exemptForeignIncome».int a,
+      targetForeignIncome := share (TaxKernel.K.«targetForeignIncome».int j) n k + TaxKernel.K.«targetForeignIncome».int a,
+      deductibleChildMaintenance := share (TaxKernel.K.«deductibleChildMaintenance».int j) n k + TaxKernel.K.«deductibleChildMaintenance».int a,
+      interest := share (TaxKernel.K.«interest».int j) n k + TaxKernel.K.«interest».int a,
+      dividends := share (TaxKernel.K.«dividends».int j) n k + TaxKernel.K.«dividends».int a,
       -- ITAA1936s128B(3)(ga)(i)/128D: qualified cash amount already in dividends;
       -- household amount follows the same ownership split. BothFY2024-25/FY2025-26.
-      nonResidentFrankedDividendCash := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-        share (pos (getI j "nonResidentFrankedDividendCash")) n k + pos (getI a "nonResidentFrankedDividendCash") else 0,
+      nonResidentFrankedDividendCash := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+        share (pos (TaxKernel.K.«nonResidentFrankedDividendCash».int j)) n k + pos (TaxKernel.K.«nonResidentFrankedDividendCash».int a) else 0,
       -- s.207-20 actual eligible distribution credit; household credit follows declared equal ownership.
-      declaredFrankingCredit := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+      declaredFrankingCredit := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
         if (getCreditC a).isSome || (getCreditC j).isSome then
           some ((getCreditC a).getD 0 + share ((getCreditC j).getD 0) n k) else none
         else none,
-      capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
-      rental := share (getI j "rentalIncome") n k + getI a "rentalIncome",
+      capitalGains := share (TaxKernel.K.«capitalGains».int j) n k + TaxKernel.K.«capitalGains».int a,
+      rental := share (TaxKernel.K.«rentalIncome».int j) n k + TaxKernel.K.«rentalIncome».int a,
       -- ITAA1997s8-1(1)(a)/s6-5(2): shared costs follow the same declared equal
       -- beneficial ownership as household interest; an adult amount is that adult's separate cost.
       -- FY2024-25/FY2025-26; qualified amount excludes private/capital/exempt-income portions.
-      investmentLoanDeduction := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-        share (pos (getI j "investmentLoanInterest")) n k + pos (getI a "investmentLoanInterest") else 0,
+      investmentLoanDeduction := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+        share (pos (TaxKernel.K.«investmentLoanInterest».int j)) n k + pos (TaxKernel.K.«investmentLoanInterest».int a) else 0,
       -- ITAA1997s995-1(a): declared complete annual financial deduction excess.
       -- Household amount follows the same equal-owner convention as other investment amounts.
-      financialInvestmentLoss := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-        share (pos (getI j "financialInvestmentLoss")) n k + pos (getI a "financialInvestmentLoss") else 0,
-      gifts := share (getI j "charitable") n k + getI a "charitable",
-      superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
+      financialInvestmentLoss := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+        share (pos (TaxKernel.K.«financialInvestmentLoss».int j)) n k + pos (TaxKernel.K.«financialInvestmentLoss».int a) else 0,
+      gifts := share (TaxKernel.K.«charitable».int j) n k + TaxKernel.K.«charitable».int a,
+      superContrib := share (TaxKernel.K.«pensionContributions».int j) n k + TaxKernel.K.«superContrib».int a,
       -- ITAA1997s295-160 item1: declared ordinary employer amount additional to cash wages.
-      employerSuperContrib := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
-        pos (getI a "employerSuperContrib") else 0,
+      employerSuperContrib := if TaxKernel.K.«year».int j 2025 = 2025 || TaxKernel.K.«year».int j 2025 = 2026 then
+        pos (TaxKernel.K.«employerSuperContrib».int a) else 0,
       sacrifice := getB a "salarySacrifice", privateCover := getB a "privateHospitalCover" true,
-      privateCoverDeclared := match a.getObjVal? "privateHospitalCover" with
+      privateCoverDeclared := match a.getObjVal? TaxKernel.K.«privateHospitalCover».name with
         | .ok (.bool _) => true
         | _ => false,
       medicarePrescribedPerson := getB a "medicarePrescribedPerson",
-      reportableFringeBenefitsTotal := getI a "reportableFringeBenefitsTotal",
+      reportableFringeBenefitsTotal := TaxKernel.K.«reportableFringeBenefitsTotal».int a,
       reportableFringeBenefitsC := match housingReportableC j a with
         | some total => some total
         | none => mealReportableC j a,
-      helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
-  { id := getS j "id", year := (getI j "year" 2025).toNat, persons := persons, married := getB j "married",
-    children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat,
+      helpDebt := getB a "helpDebt", frankingRate := TaxKernel.K.«frankingRate».int a (TaxKernel.K.«frankingRate».int j 3000) : Person }
+  { id := getS j "id", year := (TaxKernel.K.«year».nat j 2025), persons := persons, married := getB j "married",
+    children := (getArr j "children").toList.map fun c => (TaxKernel.K.«age».nat c 0),
     energySupplement := es || getB j "energySupplement",
     incomeSupport := incomeSupportFlag || getB j "incomeSupport",
     cohabiting := getB j "cohabiting" || getB j "deFacto" }

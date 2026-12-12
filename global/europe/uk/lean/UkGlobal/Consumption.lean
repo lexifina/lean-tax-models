@@ -1,11 +1,14 @@
 import UkGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United Kingdom 2025: VAT (5111), tobacco products duty and alcohol duty (5121)
 
-Sources: legislation.gov.uk point-in-time versions at 2025-07-01 (sha256 in
-): VATA 1994 s. 2, Sch. 1, 7A, 8, 9; Tobacco Products Duty Act 1979 Sch. 1; Finance (No. 2) Act 2023
+Sources: legislation.gov.uk point-in-time versions at 2025-07-01 (`uk/law/*_2025-07-01.html`, sha256 in
+`law/SHA256SUMS`): VATA 1994 s. 2, Sch. 1, 7A, 8, 9; Tobacco Products Duty Act 1979 Sch. 1; Finance (No. 2) Act 2023
 s. 48 and Sch. 7 (as substituted from 1.2.2025 by Finance Act 2025 s. 63); Hydrocarbon Oil Duties Act 1979 s. 6.
 * **VATA s. 2 (1)**: "VAT shall be charged at the rate of 20 per cent"; **Sch. 7A** reduced rate (5 %), Group 1
   "Supplies of domestic fuel or power"; **Sch. 8** zero rate: Group 1 Food, Group 2 Sewerage services and water, Group
@@ -33,6 +36,9 @@ def vat : Vat :=
       | .rent | .insurance | .financial | .education | .health => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "VATA 1994 s. 2 (1) 20 %; Sch. 7A Group 1 (5 %); Sch. 8 Groups 1, 2, 3, 8, 12 (zero); Sch. 9 Groups 1, 2, 5, 6, 7 (exempt); Sch. 1 para 1 (£90,000)"
 
 /-- VATRegulations1995,PartVIIA55B/D/G/H/JB/K/KA, point-in-time2025.
@@ -45,20 +51,20 @@ under55A(4)/55JB. Admission/withdrawal and mid-period status changes are not inf
 No ordinary input credit; capital/exceptional input claims and adjustments remain unpriced.
 The four categories below are unchanged by the temporary hospitality amendments. -/
 def flatActive (g : CanonGlobal) : Bool :=
-  strField (g.raw.getObjValD "company") "vatRegime" == "flatRate"
+  TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name) == "flatRate"
 
 def flatFact (g : CanonGlobal) (key : String) : Int :=
-  intField (g.raw.getObjValD "company") key (-1)
+  intField (g.raw.getObjValD TaxKernel.K.«company».name) key (-1)
 
 def flatCategoryBp (g : CanonGlobal) : Option Int :=
-  match strField (g.raw.getObjValD "company") "vatFlatRateCategory" with
+  match TaxKernel.K.«vatFlatRateCategory».str (g.raw.getObjValD TaxKernel.K.«company».name) with
   | "photography" => some 1100
   | "itConsultancy" | "accountancy" => some 1450
   | "transport" => some 1000
   | _ => none
 
 def flatReady (g : CanonGlobal) : Bool :=
-  let raw := g.raw.getObjValD "company"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
   g.year == 2025 && flatFact g "vatFlatRateTurnover" >= 0 && (flatCategoryBp g).isSome
   && (raw.getObjValAs? Bool "vatLimitedCost").isOk
   && (raw.getObjValAs? Bool "vatNewlyRegistered").isOk
@@ -66,9 +72,9 @@ def flatReady (g : CanonGlobal) : Bool :=
   && g.company.sales.all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
 
 def flatBp (g : CanonGlobal) : Int :=
-  let raw := g.raw.getObjValD "company"
-  (if boolField raw "vatLimitedCost" false then 1650 else (flatCategoryBp g).getD 0)
-  - (if boolField raw "vatNewlyRegistered" false then 100 else 0)
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
+  (if TaxKernel.K.«vatLimitedCost».bool raw false then 1650 else (flatCategoryBp g).getD 0)
+  - (if TaxKernel.K.«vatNewlyRegistered».bool raw false then 100 else 0)
 
 def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
@@ -81,6 +87,9 @@ def businessCharges (g : CanonGlobal) : List Charge :=
 def excise : Excise :=
   { rates := [
       { good := .cigarettes, name := "Tobacco products duty (cigarettes)", perUnitNum := 33458, perUnitDen := 100000, adValoremBp := 1650, minNum := 44667, minDen := 100000, statute := "TPDA 1979 Sch. 1: higher of 16.5 % of retail price + £334.58 / 1 000 and £446.67 / 1 000" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- F(No.2)A 2023 Sch. 7 (from 1.2.2025): pence per litre of alcohol by strength (and, at 3.5-8.5 %, by product). -/
 def alcoholPence (g : Good) (abvBp : Int) : Int :=
@@ -96,7 +105,7 @@ def alcoholCharges (xs : List Spend) : List Charge :=
       (statute := "F(No.2)A 2023 s. 48, Sch. 7 (rates from 1.2.2025)")
 
 set_option linter.unusedVariables false in
-/-- 2025 fix (I entry 4): hydrocarbon oil duty on unleaded petrol and heavy oil
+/-- 2025 fix (builder 5, research reviewer I c2025/uk.json entry 4): hydrocarbon oil duty on unleaded petrol and heavy oil
 (diesel), £0.5795 less the 8.63 % rebate of S.I. 2022/365 = £0.5295 a litre for all of 2025 and 2026. -/
 def hoRules : List ExciseRule :=
   [{ good := .petrol, name := "Hydrocarbon oil duty (unleaded petrol)", perUnitNum := 5295, perUnitDen := 10000, statute := "HODA 1979 s. 6 (1A) (a), (c) £0.5795 a litre less 8.63 % (S.I. 2022/365 art. 3 (1), Table A rows (a), (c)), in force all 2025 (S.I. 2025/228) and 2026 (S.I. 2026/164 art. 3 as amended by S.I. 2026/555): £0.5295 a litre" },
@@ -146,16 +155,18 @@ def notes : List String := ["UK 5111/5121: legislation.gov.uk point-in-time 2025
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && flatActive g && !g.company.sales.isEmpty && !flatReady g then
-    ["5111 incomplete:2025 authorised flatRate period requires statutory VAT-inclusive turnover, supported category and explicit limited-cost/new-registration status; input claims, exports and unresolved period changes unpriced"] else []) ++
+    ["5111 grade C:2025 authorised flatRate period requires statutory VAT-inclusive turnover, supported category and explicit limited-cost/new-registration status; input claims, exports and unresolved period changes unpriced"] else []) ++
   (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["alcohol duty at the rates from 1 February 2025 (Jan 2025: earlier Sch. 7); draught relief (s. 50) and small producer relief not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food || s.good == .restaurants) then ["food zero-rated as Sch. 8 Group 1 (catering, confectionery, soft drinks and other excepted items are standard-rated: give them as restaurants/other)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 120 } == 20
 #guard vat.embedded { good := .electricity, amount := 105 } == 5
 #guard vat.embedded { good := .food, amount := 100 } == 0
 #guard vat.net { turnover := 90000, sales := [{ good := .other, net := 90000 }] } == 0
 #guard vat.net { turnover := 90001, sales := [{ good := .other, net := 90001 }] } == 18000
 -- 1 000 cigarettes at £600: 99 + 334 < 446 (the minimum binds); at £1 000: 165 + 334
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 600, quantity := 1000000 } == 446
 #guard excise.duty { good := .cigarettes, amount := 1000, quantity := 1000000 } == 499
 #guard alcoholDuty { good := .beer, amount := 400, quantity := 100000, abvBp := 500 } == 108
@@ -163,14 +174,16 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard alcoholDuty { good := .spirits, amount := 2500, quantity := 100000, abvBp := 4000 } == 1311
 
 
--- 2025 fix guards: HODA s. 6 (1A) 57.95p less 8.63 % = 52.95p (unleaded petrol, heavy oil)
+-- 2025 fix guards (builder 5): HODA s. 6 (1A) 57.95p less 8.63 % = 52.95p (unleaded petrol, heavy oil)
 -- Preserve fractional pure-alcohol millilitres through the statutory per-litre calculation.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard alcoholDuty { good := .beer, amount := 79, quantity := 20637, abvBp := 690 } == 31
 #guard alcoholDuty { good := .wine, amount := 1177, quantity := 112444, abvBp := 1120 } == 372
 #guard alcoholDuty { good := .spirits, amount := 19, quantity := 743, abvBp := 3700 } == 9
 #guard alcoholDuty { good := .spirits, amount := 494, quantity := 20905, abvBp := 4260 } == 292
 #guard alcoholDuty { good := .spirits, amount := 642, quantity := 19455, abvBp := 4170 } == 266
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hoRules.map (·.perUnitNum) == [5295, 5295]
 #guard hoRules.map (·.perUnitDen) == [10000, 10000]
 #guard (5795 * (10000 - 863) + 5000) / 10000 == 5295

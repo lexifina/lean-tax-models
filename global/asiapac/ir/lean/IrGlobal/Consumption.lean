@@ -1,9 +1,10 @@
 import IrGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# Iran 2025: consumption taxes (P1)
+# Iran 2025: consumption taxes (P1, first pass)
 
-(R3, 2026-11-21): Value added tax (10 % in 1404) (incomplete); Taxes on cigarettes, fuel and soft drinks under the VAT Law (incomplete). Statutes, what was tried and what would unlock each are in results/taxes/Consumption.json.
+First pass (R3, 2026-11-21): Value added tax (10 % in 1404) (grade C); Taxes on cigarettes, fuel and soft drinks under the VAT Law (grade C). Statutes, what was tried and what would unlock each are in results/taxes/Consumption.json.
 -/
 
 namespace IrGlobal.Consumption
@@ -16,6 +17,9 @@ Only standard-rated clothing baskets are computed; other goods, exemptions, and 
 def vat1404 : Vat :=
   { name := "VAT", standard := 1000,
     classOf := fun good => if good == .clothing then .standard else .exempt }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat1404_valid : TaxKernel.Global.Vat.wf vat1404 = true := by decide
 
 def fam0 : Family :=
   { name := "5111 VAT", covers := [.vat],
@@ -36,6 +40,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else if g.entity == .household && g.consumption.all (fun s => s.good == .clothing) && g.company.sales.isEmpty then []
   else ["IR VAT outside the 1404 standard clothing basket not modelled"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 0
 
 end IrGlobal.Consumption

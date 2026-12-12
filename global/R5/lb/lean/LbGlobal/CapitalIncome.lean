@@ -1,12 +1,13 @@
 import TaxKernel.Global
 import LbTax.Basic
 import R5Common
+import TaxKernel.Keys
 
 /-!
 # Lebanon 2025 & 2026: Title III movable capital income & individual real-estate capital gains (1100)
 
 1. **Title III movable capital income** — Decree-Law No. 144 of 12/06/1959 arts. 69, 70, 72, 72 bis
-   (sha256 `c1268918f9e60eb8f1c98e1311d3f2c5af88ac40b012e84bfb27fa71bba585eb`):
+   (held `law/legiliban_itl_art41_72.txt`, sha256 `c1268918f9e60eb8f1c98e1311d3f2c5af88ac40b012e84bfb27fa71bba585eb`):
    * **Art. 70 & 72**: 10 % flat on gross movable capital income (`حدد معدل الضريبة على دخل رؤوس الاموال المنقولة بعشرة
      بالمائة (10%) من الواردات غير الصافية`), including foreign movable capital income (art. 82).
    * **Art. 72 bis** (Law 64/2017): 10 % flat on distributions of Lebanese capital companies in all cases.
@@ -14,7 +15,7 @@ import R5Common
      and Lebanese Treasury bill interest (`payer == "government"` and `payerResident != false` and not foreign).
 2. **Individual real-estate capital gains** — DL 144/1959 **art. 45 para. 3(c)** (Law 64/2017, fetched
    `http://legiliban.ul.edu.lb/LawArticles.aspx?LawArticleID=1082889&LawID=185603`) as modified by **Budget Law No. 324
-   of 12/02/2024 art. 86** (sha256 `fd6e7a81...`):
+   of 12/02/2024 art. 86** (held `law/legiliban_budget324_2024_sections.html`, sha256 `fd6e7a81...`):
    * Principal residence (`kind == .home` or `mainHome == true`): exempt (`تستثنى من الضريبة المذكورة اعلاه ارباح التفرغ عن
      امكنة السكن الاساسية للشخص الطبيعي على ان لا تتجاوز المسكنين`; cap of two residences not tracked across disposals).
    * Non-residential real estate / land (`kind == .realEstate || kind == .land`, `!mainHome`):
@@ -40,9 +41,9 @@ open TaxKernel TaxKernel.Global R5Common Lean
 
 /-- Read `incomePayers.interest.payer` and `payerResident` from the top-level JSON line. -/
 def interestPayer (g : CanonGlobal) : String × Bool :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok ip =>
-    match ip.getObjVal? "interest" with
+    match ip.getObjVal? TaxKernel.K.«interest».name with
     | .ok obj =>
       let payer := match obj.getObjValAs? String "payer" with | .ok s => s | .error _ => ""
       let resident := match obj.getObjValAs? Bool "payerResident" with | .ok b => b | .error _ => true
@@ -56,11 +57,11 @@ def interestRateBp (g : CanonGlobal) : Int :=
 
 /-- Read per-item `payer` and `payerResident` on `incomes[i]`, falling back to `incomePayers.interest`. -/
 def incomeInterestRateBp (g : CanonGlobal) (i : Nat) : Int :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .ok (.arr arr) =>
     match arr[i]? with
     | some obj =>
-      let hasPayer := match obj.getObjVal? "payer" with | .ok (.str _) => true | _ => false
+      let hasPayer := match obj.getObjVal? TaxKernel.K.«payer».name with | .ok (.str _) => true | _ => false
       if hasPayer then
         let payer := match obj.getObjValAs? String "payer" with | .ok s => s | .error _ => ""
         let pres := match obj.getObjValAs? Bool "payerResident" with | .ok b => b | .error _ => true
@@ -73,7 +74,7 @@ def incomeInterestRateBp (g : CanonGlobal) (i : Nat) : Int :=
 tax foreign securities only for persons resident in Lebanon: "المقيمين في لبنان"). -/
 def isResidentAdult (g : CanonGlobal) (person : Nat) : Bool :=
   let adultRes : Option Bool :=
-    match g.household.raw.getObjVal? "adults" with
+    match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr arr) =>
       match arr[person]? with
       | some a => match a.getObjValAs? Bool "resident" with | .ok b => some b | .error _ => none
@@ -183,15 +184,18 @@ def capitalIncome : Family :=
             (statute := "DL 144/1959 art. 45(3)(c) (Law 64/2017: 8 %/yr abatement, exempt >= 12 yrs & principal residence) & Budget Law 324/2024 art. 86 (1 % until 31/12/2026)"))
       intCharge ++ divCharge ++ incCharges ++ domesticEarnedIncomesCharges g ++ dispCharges }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (1000 * 1500000000) BP == 150000000
 #guard divR .down (700 * 1500000000) BP == 105000000
 -- non-residential real estate gain 1,000 m held 5 years (60 mo): 60 % x 1,000 m = 600 m x 1 % = 6 m
 #guard hhRealEstateGainTax { kind := .realEstate, proceeds := 1500000000, cost := 500000000, heldMonths := 60 } == 6000000
 -- held 12 years (144 mo) -> 0; principal residence (.home or mainHome := true) -> 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hhRealEstateGainTax { kind := .realEstate, proceeds := 1500000000, cost := 500000000, heldMonths := 144 } == 0
 #guard hhRealEstateGainTax { kind := .home, proceeds := 1500000000, cost := 500000000, heldMonths := 12 } == 0
 #guard hhRealEstateGainTax { kind := .realEstate, proceeds := 1500000000, cost := 500000000, heldMonths := 12, mainHome := true } == 0
 -- Domestic royalty 1,450 m (no other income): Title I art. 32 on (1,450 m - 450 m = 1,000 m) -> 53.8 m; foreign royalty -> 0 (territoriality)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (domesticEarnedIncomesCharges { id := "r1", household := { id := "r1", adults := [{ age := 40, wages := 0 }] }, incomes := [{ kind := .royalty, amount := 1450000000, foreign := false }] }).map (·.due) == [53800000]
 #guard (domesticEarnedIncomesCharges { id := "r2", household := { id := "r2", adults := [{ age := 40, wages := 0 }] }, incomes := [{ kind := .royalty, amount := 1450000000, foreign := true }] }).isEmpty
 

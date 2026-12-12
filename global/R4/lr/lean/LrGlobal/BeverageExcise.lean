@@ -1,4 +1,6 @@
 import LrGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LrGlobal.BeverageExcise
 open Lean TaxKernel TaxKernel.Global
@@ -21,7 +23,7 @@ def Kind.cents (kind : Kind) (newRates imported : Bool) : Int :=
   | .otherDrink => if imported then 30 else 2
 
 def kindFor (line : Json) : Except String (Option Kind) :=
-  let category := strField line "good"
+  let category := TaxKernel.K.«good».str line
   let hs := (hsNormalize (CustomsX.ofJson line).hsRaw).getD ""
   if hsCovers "2201" hs then .error "HS 2201: the scope in section 1106(a) and Schedule 1 differ"
   else
@@ -30,13 +32,13 @@ def kindFor (line : Json) : Except String (Option Kind) :=
     match kind with
     | some selected =>
       if (exciseUsdGoods.map Good.name).contains category || category == "cigarettes" ||
-          strField line "exciseGood" == "cigarettes" then .error "HS heading and excise category conflict"
+          TaxKernel.K.«exciseGood».str line == "cigarettes" then .error "HS heading and excise category conflict"
       else .ok (some selected)
     | none => if category == "nonAlcoholic" then .error "give the applicable HS 2009 or 2202 heading" else .ok none
 
 def imported (facts : CanonGlobal) (line : Json) : Bool :=
   let origin := (CustomsX.ofJson line).origin
-  let fromGoods := (strList facts.raw "importedGoods").contains (strField line "good")
+  let fromGoods := (strList facts.raw "importedGoods").contains (TaxKernel.K.«good».str line)
   let fromOrigin := if origin == "domestic" || origin == "LR" then false
     else if origin.length == 2 && origin.toList.all Char.isAlpha then true else fromGoods
   (SpendX.ofJson line "" fromOrigin).imported
@@ -48,22 +50,22 @@ structure RatedLine where
   newRates : Bool
 
 def assess (year : Nat) (facts : CanonGlobal) (line : Json) : Except String (Option RatedLine) := do
-  if boolField line "exciseExempt" then return none
+  if TaxKernel.K.«exciseExempt».bool line then return none
   let some kind ← kindFor line | return none
-  if boolField line "exciseTravellerPersonalUse" then throw "traveller treatment requires a whole-import assessment"
-  let quantity := intField line "quantity" (-1)
+  if TaxKernel.K.«exciseTravellerPersonalUse».bool line then throw "traveller treatment requires a whole-import assessment"
+  let quantity := TaxKernel.K.«quantity».int line (-1)
   if quantity < 0 then throw "beverage quantity missing or unreadable"
   if quantity == 0 then return none
-  let supplied := strField line "date"
+  let supplied := TaxKernel.K.«date».str line
   let date := if supplied.isEmpty then eventDate facts else supplied
   let some (dateYear, day) := parseIsoDate date | throw "beverage event date is unreadable"
   if dateYear != year then throw s!"beverage event date is outside the {year} key"
   let newRates := year == 2026 && decide (startDay year "2026-04-01" ≤ day)
-  let spend : Spend := { good := .nonAlcoholic, amount := intField line "amount", quantity := quantity }
+  let spend : Spend := { good := .nonAlcoholic, amount := TaxKernel.K.«amount».int line, quantity := quantity }
   return some { kind, spend, newRates, cents := kind.cents newRates (imported facts line) }
 
 def assessment (year : Nat) (facts : CanonGlobal) : List (Except String (Option RatedLine)) :=
-  (arrField facts.raw "consumption").toList.map (assess year facts)
+  (TaxKernel.K.«consumption».arr facts.raw).toList.map (assess year facts)
 
 def RatedLine.charges (rated : RatedLine) (rate : FxRate) : List Charge :=
   let text := if rated.newRates then "Tax Amendment Act of December 2025, Schedule 1 and Part 3 (1 April 2026)"

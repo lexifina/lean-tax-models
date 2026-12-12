@@ -1,23 +1,26 @@
 import FiGlobal.Pit
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# FI 2025: Wealth family not reached (incomplete)
+# FI 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (Perintö- ja lahjaverolaki 378/1940): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (Perintö- ja lahjaverolaki 378/1940): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (none recorded): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 
-* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy): net wealth tax: none (PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy))
+* **4200 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (an archived copy; `law/pwc_indother_wb2025.txt`): net wealth tax: none (PwC WWTS Individual - Other taxes, 2025-06-13 (an archived copy))
 
 
-## 4300 Perintövero (veroluokat I ja II)
-Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy).
+## 4300 Perintövero (veroluokat I ja II) (pass 6)
+Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (an archived copy; `law/pwc_indother_wb2025.txt`).
 * inheritance tax class I (spouse, parents, lineal descendants, spouse's descendants): EUR 20 000-40 000: 100 + 7 %; 40 000-60 000: 1 500 + 10 %; 60 000-200 000: 3 500 + 13 %; 200 000-1 000 000: 21 700 + 16 %; above: 149 700 + 19 %
 * the EUR 100 at 20 000 is written as a 1-euro band at 1 000 000 bp (19 999 to 20 000), so a value of exactly 20 000 bears 100 instead of 0
 
 
-## 4300 Lahjavero (veroluokat I ja II)
-Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy).
+## 4300 Lahjavero (veroluokat I ja II) (pass 6)
+Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (an archived copy; `law/pwc_indother_wb2025.txt`).
 * gift tax class I: EUR 5 000-25 000: 100 + 8 %; to 55 000: 10 %; to 200 000: 12 %; to 1 000 000: 15 %; above: 17 %; same-donor gifts aggregated over 3 years
 -/
 
@@ -41,17 +44,45 @@ additional facts, so the EUR 60 000 minor deduction remains explicitly unsupport
 def spouseDeduction (t : Transfer) : Int :=
   if t.kind == .inheritance && t.relation == .spouse then 90000 else 0
 
+/-- Perintö- ja lahjaverolaki 14 § / 19 § (2025), veroluokka I: no tax below 20,000 EUR; the tax at 20,000 EUR is a fixed 100 EUR. A kernel
+`Schedule` has rates of at most 100 % (`Schedule.wf`), so the 100 EUR is charged at 100 % on the 100 EUR below
+20,000; the taxable value is always a whole hundred (PerVL 31 § 4 mom: "vahvistetaan täysin sadoin euroin",
+`baseRound := Rule.downTo 100`), and at every whole hundred this is the former one-unit band at 1 000 000 bp
+(`p6perintI_hundreds`). Re-encoded by reviewer MQ, 2026-12-11 (audit D2, L054/L066). -/
+def p6perintI : Schedule := Schedule.ofList [(0, 0), (19900, 10000), (20000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)]
+
+/-- Perintö- ja lahjaverolaki 14 § / 19 § (2025), veroluokka II: no tax below 20,000 EUR; the tax at 20,000 EUR is a fixed 100 EUR. A kernel
+`Schedule` has rates of at most 100 % (`Schedule.wf`), so the 100 EUR is charged at 100 % on the 100 EUR below
+20,000; the taxable value is always a whole hundred (PerVL 31 § 4 mom: "vahvistetaan täysin sadoin euroin",
+`baseRound := Rule.downTo 100`), and at every whole hundred this is the former one-unit band at 1 000 000 bp
+(`p6perintII_hundreds`). Re-encoded by reviewer MQ, 2026-12-11 (audit D2, L054/L066). -/
+def p6perintII : Schedule := Schedule.ofList [(0, 0), (19900, 10000), (20000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)]
+
+/-- Perintö- ja lahjaverolaki 14 § / 19 § (2025), veroluokka I: no tax below 5,000 EUR; the tax at 5,000 EUR is a fixed 100 EUR. A kernel
+`Schedule` has rates of at most 100 % (`Schedule.wf`), so the 100 EUR is charged at 100 % on the 100 EUR below
+5,000; the taxable value is always a whole hundred (PerVL 31 § 4 mom: "vahvistetaan täysin sadoin euroin",
+`baseRound := Rule.downTo 100`), and at every whole hundred this is the former one-unit band at 1 000 000 bp
+(`p6lahjaI_hundreds`). Re-encoded by reviewer MQ, 2026-12-11 (audit D2, L054/L066). -/
+def p6lahjaI : Schedule := Schedule.ofList [(0, 0), (4900, 10000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)]
+
+/-- Perintö- ja lahjaverolaki 14 § / 19 § (2025), veroluokka II: no tax below 5,000 EUR; the tax at 5,000 EUR is a fixed 100 EUR. A kernel
+`Schedule` has rates of at most 100 % (`Schedule.wf`), so the 100 EUR is charged at 100 % on the 100 EUR below
+5,000; the taxable value is always a whole hundred (PerVL 31 § 4 mom: "vahvistetaan täysin sadoin euroin",
+`baseRound := Rule.downTo 100`), and at every whole hundred this is the former one-unit band at 1 000 000 bp
+(`p6lahjaII_hundreds`). Re-encoded by reviewer MQ, 2026-12-11 (audit D2, L054/L066). -/
+def p6lahjaII : Schedule := Schedule.ofList [(0, 0), (4900, 10000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)]
+
 def p6perintClass : Relation → Nat := successionClass
 def p6perint : InheritanceTax :=
-  { name := "Perintövero (veroluokat I ja II)", classOf := p6perintClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (19999, 1000000), (20000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)] },
-    { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (19999, 1000000), (20000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else spouseDeduction t }
+  { name := "Perintövero (veroluokat I ja II)", classOf := p6perintClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := p6perintI },
+    { allowance := 0, baseRound := Rule.downTo 100, sched := p6perintII }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else spouseDeduction t }
 
 /-- Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II) -/
 def p6lahjaClass : Relation → Nat := successionClass
 /- PerVL31(4), national Finland,2025 and2026: "Verotettavan perintöosuuden tai lahjan arvo vahvistetaan täysin sadoin euroin siten, että ylimenevät eurot jätetään ottamatta huomioon." Taxable value must be floored to EUR100 after deductions regardless of valuation flags. This change implements ordinary classII; the ordinary classI branch outside the declarednetprofile remains incomplete pending independent referee correction (REFEREE_NOTES.md). Official https://www.finlex.fi/fi/lainsaadanto/1940/378; held2025-08-04 SHA256c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a; fetched2026-11-28 current SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. No tariff rate changes. -/
 def p6lahja : InheritanceTax :=
-  { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] },
-    { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
+  { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := p6lahjaI },
+    { allowance := 0, baseRound := Rule.downTo 100, sched := p6lahjaII }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
 
 /- The declared net movable-acquisition flags describe valuation facts.
 PerVL31(4) whole-hundred assessment now applies to ordinary classII,
@@ -60,18 +91,56 @@ def netGiftFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
   g.year == 2025 && g.transfers.length == 1 && t.kind == .gift
     && decide (t.recipientAge >= 18) && t.prior.isEmpty
     && t.homeValue == 0 && t.businessValue == 0
-    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
-    && strField j "assetCountry" == "FI"
-    && ((strField j "assetKind" == "movable") || (strField j "assetKind" == "deposits"))
-    && (strField j "date").startsWith "2025-"
+    && TaxKernel.K.«fullOwnership».bool j && TaxKernel.K.«declaredValueIsNet».bool j
+    && TaxKernel.K.«assetCountry».str j == "FI"
+    && ((TaxKernel.K.«assetKind».str j == "movable") || (TaxKernel.K.«assetKind».str j == "deposits"))
+    && (TaxKernel.K.«date».str j).startsWith "2025-"
 
 def netGiftTax25 : InheritanceTax :=
   { p6lahja with classes := p6lahja.classes.map fun c => { c with baseRound := Rule.downTo 100 } }
 
+/-! ### The re-encoded tables (a reviewer, 2026-12-11): same tax at every whole hundred, now well formed -/
+
+-- provenance: property (the re-encoding charges, at every whole-hundred taxable value, exactly the former encoding's tax)
+theorem p6perintI_hundreds (k : Int) : p6perintI.ticks (100 * k) = (Schedule.ofList [(0, 0), (19999, 1000000), (20000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)]).ticks (100 * k) := by
+  simp only [p6perintI, Schedule.ticks, Schedule.ofList, List.map, TaxKernel.bandsTicks, TaxKernel.pos]
+  omega
+
+-- provenance: property (the re-encoding charges, at every whole-hundred taxable value, exactly the former encoding's tax)
+theorem p6perintII_hundreds (k : Int) : p6perintII.ticks (100 * k) = (Schedule.ofList [(0, 0), (19999, 1000000), (20000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)]).ticks (100 * k) := by
+  simp only [p6perintII, Schedule.ticks, Schedule.ofList, List.map, TaxKernel.bandsTicks, TaxKernel.pos]
+  omega
+
+-- provenance: property (the re-encoding charges, at every whole-hundred taxable value, exactly the former encoding's tax)
+theorem p6lahjaI_hundreds (k : Int) : p6lahjaI.ticks (100 * k) = (Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)]).ticks (100 * k) := by
+  simp only [p6lahjaI, Schedule.ticks, Schedule.ofList, List.map, TaxKernel.bandsTicks, TaxKernel.pos]
+  omega
+
+-- provenance: property (the re-encoding charges, at every whole-hundred taxable value, exactly the former encoding's tax)
+theorem p6lahjaII_hundreds (k : Int) : p6lahjaII.ticks (100 * k) = (Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)]).ticks (100 * k) := by
+  simp only [p6lahjaII, Schedule.ticks, Schedule.ofList, List.map, TaxKernel.bandsTicks, TaxKernel.pos]
+  omega
+
+-- provenance: property (every class rounds the taxable value down to a whole hundred, so `*_hundreds` covers every value charged)
+theorem p6perint_base_hundreds : p6perint.classes.all (fun c => c.baseRound == Rule.downTo 100) = true := by decide
+-- provenance: property (well-formedness of the parameter record)
+theorem p6perint_valid : TaxKernel.Global.InheritanceTax.wf p6perint = true := by decide
+
+-- provenance: property (every class rounds the taxable value down to a whole hundred, so `*_hundreds` covers every value charged)
+theorem p6lahja_base_hundreds : p6lahja.classes.all (fun c => c.baseRound == Rule.downTo 100) = true := by decide
+-- provenance: property (well-formedness of the parameter record)
+theorem p6lahja_valid : TaxKernel.Global.InheritanceTax.wf p6lahja = true := by decide
+
+-- provenance: property (every class rounds the taxable value down to a whole hundred, so `*_hundreds` covers every value charged)
+theorem netGiftTax25_base_hundreds : netGiftTax25.classes.all (fun c => c.baseRound == Rule.downTo 100) = true := by decide
+-- provenance: property (well-formedness of the parameter record)
+theorem netGiftTax25_valid : TaxKernel.Global.InheritanceTax.wf netGiftTax25 = true := by decide
+
+
 /-- National Finland, Perintö- ja lahjaverolaki 378/1940 section20(2)-(3):
 "Jos lahjansaaja on kolmen vuoden kuluessa ... saanut samalta antajalta ...
 lahjoja, on nekin veroa määrättäessä otettava lukuun"; "Eri antajilta saadut
-lahjat on erikseen verotettava". Official2025-08-04 copy SHA256
+lahjat on erikseen verotettava". Official2025-08-04 held copy SHA256
 c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a;
 current official https://www.finlex.fi/fi/lainsaadanto/1940/378, fetched
 2026-11-28, SHA2561f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed.
@@ -88,22 +157,22 @@ def giftReceiptEligible (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool 
         | some a => decide (18 <= a.age)
         | none => false)
     && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
-    && !(strField j "donorId").isEmpty
-    && (strField j "date").startsWith s!"{g.year}-"
-    && (dayOfYear? g.year (strField j "date")).isSome
+    && !(TaxKernel.K.«donorId».str j).isEmpty
+    && (TaxKernel.K.«date».str j).startsWith s!"{g.year}-"
+    && (dayOfYear? g.year (TaxKernel.K.«date».str j)).isSome
 
 def giftSameDonorRecipient (t u : Transfer) (j k : Lean.Json) : Bool :=
-  t.person == u.person && strField j "donorId" == strField k "donorId"
+  t.person == u.person && TaxKernel.K.«donorId».str j == TaxKernel.K.«donorId».str k
 
 def giftGroupEligible (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   giftReceiptEligible g t j && g.transfers.zipIdx.all (fun (u, k) =>
     let uj := js.getD k Lean.Json.null
     !(u.kind == .gift && giftSameDonorRecipient t u j uj) ||
       (giftReceiptEligible g u uj && t.relation == u.relation))
 
 def giftReceiptsCurrentYear (g : CanonGlobal) : List (Transfer × Nat) :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   g.transfers.zipIdx.filterMap fun (t, i) =>
     let j := js.getD i Lean.Json.null
     if !(giftGroupEligible g t j) then some (t, i) else
@@ -117,7 +186,7 @@ def giftReceiptsCurrentYear (g : CanonGlobal) : List (Transfer × Nat) :=
 def giftAggregationNotes (g : CanonGlobal) : List String :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) ||
       (g.transfers.filter fun t => t.kind == .gift).length <= 1 then [] else
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   if g.transfers.zipIdx.any (fun (t, i) => t.kind == .gift &&
       !(giftGroupEligible g t (js.getD i Lean.Json.null))) then
     ["PerVL20: the donor's cumulative liability is uncomputed for gift records without donorId, recipient, valid current-year dates and compatible history/valuation facts. Individual record amounts remain partial calculations; prior-year paid-tax credits need actual history."]
@@ -135,7 +204,7 @@ c5d628ef841912bcf0e71d894be00406d95f2ffe6bbd92f176d39a6601f2c16a;
 fetched2026-11-28 current SHA256
 1f9b61ad659baa3ff9bc70b4d64b4dc68a8aa0103b119cab83a7950ba39d7bed. -/
 def giftCharges25 (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   (giftReceiptsCurrentYear g).map fun (t, i) =>
     let netFacts := netGiftFacts25 g t (js.getD i Lean.Json.null)
     let it := if netFacts then netGiftTax25 else p6lahja
@@ -159,7 +228,7 @@ def families : List Family :=
 def absent : List Absent :=
   [{ oecd := .wealth, why := "net wealth tax: none" }]
 
-def notes : List String := ["FI 4300 Perintövero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy)", "FI 4300 Lahjavero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy)"]
+def notes : List String := ["FI 4300 Perintövero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (an archived copy) (grade B)", "FI 4300 Lahjavero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -172,6 +241,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
   ++ giftAggregationNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6perint.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 135300
 #guard p6perint.tax { kind := .inheritance, value := 100000, relation := .child } == 8700

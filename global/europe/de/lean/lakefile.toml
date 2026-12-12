@@ -1,6 +1,6 @@
 name = "DeGlobal"
 version = "0.1.0"
-defaultTargets = ["DeGlobal", "deglobal"]
+defaultTargets = ["DeGlobal", "deglobal", "DeTax"]  # DeTax: the 1.x model with its theorems and tests
 
 # Kernel-2.0 pilot for Germany (global/DESIGN.md §8). DeTax = the 1.x model (cmp/de/lean), vendored; its
 # Main.lean is DeTax/Legacy.lean with `main` renamed `legacyMain`.

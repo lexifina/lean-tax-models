@@ -2,16 +2,19 @@ import PaGlobal.Model
 import TaxKernel.Global2
 import PaGlobal.Y2026.Capital
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # PA: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/pa.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/pa_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| ITBMS, ISR PJ, CSS employer | unchanged | same |
-| PIT | unchanged (CIAT) | |
+| ITBMS, ISR PJ, CSS employer | unchanged (B) | same |
+| PIT | unchanged (B, CIAT) | |
 | others | unknown | |
 -/
 
@@ -39,6 +42,7 @@ def rpDues26 (g : CanonGlobal) : List Int := (realProperty26.run [] g []).map (�
 -- by hand (Ley 546 art. 1): new housing sold 1.10.2026 at 140 000: (140 000 - 120 000) x 1.0 % = 200; 125 000: 5 000 x 0.5 % = 25;
 -- 195 000: 75 000 x 1.8 % = 1 350; 250 000 (15.12.2026): 130 000 x 2 % = 2 600; sold 31.8.2026: exempt (art. 2);
 -- a resale (not new) of 200 000: 2 % = 4 000 (the 2025 levy, unchanged)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":140000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [200]
 #guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":125000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [25]
 #guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":195000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [1350]
@@ -48,38 +52,38 @@ def rpDues26 (g : CanonGlobal) : List Int := (realProperty26.run [] g []).map (�
 -- monitor:end (MB6 pa.real_estate_transfer_tax)
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((PaGlobal.model.families.filter fun f => ["Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)", "1200 Impuesto sobre la renta (personas jurídicas)", "2200 CSS employer quota"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ([] : List String).any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)" => .replace ((PaGlobal.model.families.filter (·.name == "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: ITBMS 7 % unchanged for 2026: no 2025-26 measure on the rate (CIAT tax-rate database: secondary)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: ITBMS 7 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT tax-rate database: secondary, B)" } })
   | "1200 Impuesto sobre la renta (personas jurídicas)" => .replace ((PaGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (personas jurídicas)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Código Fiscal (withholding on payments to non-residents) untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M))" else "; 2026: ISR personas juridicas 25 % unchanged for 2026: no 2025-26 measure on the rate (CIAT-led: secondary)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Código Fiscal (withholding on payments to non-residents) untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (errata reviewer L5 pa 6, B)" else "; 2026: ISR personas juridicas 25 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT-led: secondary, B)" } })
   | "2200 CSS employer quota" => .replace ((PaGlobal.model.families.filter (·.name == "2200 CSS employer quota")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029 (research pa.json, B)" } })
   | "2300 CSS pensioner quota" => .same "Texto Único Ley51 art.96(6),(11), G.O.30284-B of22May2025: continuing unindexed 6.75% monthly statutory-pension quota in2026"
   | "2300 CSS independent IVM quota" => .same "Texto Único Ley51 arts.1(23),71,76,96(3), G.O.30284-B22May2025: continuing 9.36% declared-income IVM quota throughout2026; voluntary health separate"
   | "3000 Seguro Educativo (independent)" => .same "DG168/1971 Artículo Primero numeral3, Ley13/1987 art1, G.O.20858: continuing unindexed2.75% of declared annual independent income subject to PIT in2026"
   | "5121 Impuesto Selectivo al Consumo (bebidas alcohólicas)" =>
-    .same "Ley 45 de 1995 untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (B; A in 2025)"
+    .same "Ley 45 de 1995 untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (errata reviewer L5 pa 3, B; A in 2025)"
   | "1100 capital income and gains stacked on the 1.x model" => .replace [PaGlobal.Y2026.Capital.capF26]
   | "4400 impuesto de transferencia de bienes inmuebles (2 %)" => .replace [realProperty26]  -- monitor MB6: Ley 546 de 2026 from 1.9.2026
-  | "3000 Seguro Educativo (employer) (Y2)" => .replace [PaGlobal.Y2Wages8.family26]
+  | "3000 Seguro Educativo (employer) (reviewer Y2)" => .replace [PaGlobal.Y2Wages8.family26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "ISR personas naturales (exempt to 11 000; 15 % to 50 000; 25 % above) unchanged for 2026 (CIAT-led: secondary); CSS employee quota not re-read",
+    pit := .same "ISR personas naturales (exempt to 11 000; 15 % to 50 000; 25 % above) unchanged for 2026 (research pa.json, CIAT-led: secondary, B); CSS employee quota not re-read",
     families := familyYear,
-    absent := [{ oecd := .salesTax, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }, { oecd := .estate, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, PAN, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribucion de valorizacion yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
-    notes := ["PA 2026: kernel 2.10.0 dated model; family statuses in PaGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .salesTax, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none). Grade B. (builder B13)" }, { oecd := .estate, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none). Grade B. (builder B13)" }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: reviewer RF 2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, PAN, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribucion de valorizacion yields no recorded revenue. Grade B (dataset, no tax guide reviewed in 2026 contradicts). (reviewer X3)" }],
+    notes := ["PA 2026: kernel 2.10.0 dated model; family statuses in PaGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => PaGlobal.Y2Wages8.notes26 g ++ realPropertyNotes26 g ++ PaGlobal.Social.pensionNotes g ++ PaGlobal.Social.independentNotes g ++ PaGlobal.Social.independentEducationNotes g ++ [] ++ droppedNotes args g }
 
@@ -104,7 +108,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -157,6 +161,7 @@ def impuestoInmuebles26 : Family :=
         some (flatCharge .propertyRecurrent "Impuesto de inmuebles" due (event := s!"asset {i + 1}") (base := a.statutoryValue)
           (statute := "Código Fiscal arts. 766 and 766-A (Ley 66 de 2017): main home 0.50 % above B/.120,000 and 0.70 % above B/.700,000; other property 0.60 % / 0.80 % / 1.00 % above B/.30,000")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard paInmuebles 150000 true == 150
 #guard paInmuebles 800000 true == 3600
 #guard paInmuebles 300000 false == 1720
@@ -164,10 +169,10 @@ def impuestoInmuebles26 : Family :=
 /-- Interest the line states as paid by a resident company on a loan (incomePayers.interest) is ordinary taxable
 income of the resident individual (Código Fiscal arts. 694, 700, 701 h)); bank-deposit interest stays outside. -/
 def paLoanRoute (g : CanonGlobal) (c : Canon) : Canon :=
-  let ip := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let isLoan := strField ip "payer" == "company" && strField ip "instrument" == "loan" && boolField ip "payerResident" true
+  let ip := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let isLoan := TaxKernel.K.«payer».str ip == "company" && TaxKernel.K.«instrument».str ip == "loan" && TaxKernel.K.«payerResident».bool ip true
   match c.raw with
-  | .obj _ => if !isLoan || c.interest <= 0 then c else { c with raw := c.raw.setObjVal! "paLoanInterest" (Lean.toJson c.interest) }
+  | .obj _ => if !isLoan || c.interest <= 0 then c else { c with raw := c.raw.setObjVal! TaxKernel.K.«paLoanInterest».name (Lean.toJson c.interest) }
   | _ => c
 
 /-- PASE-U (Programa de Asistencia Social Educativa Universal), national universal education cash transfer (tax year 2026).
@@ -215,6 +220,7 @@ def paPaseURule26 : BenefitRule :=
       let amt := paPaseUTotal g
       if amt > 0 then some amt else none }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard paPaseUChild 0 == 0
 #guard paPaseUChild 5 == 0
 #guard paPaseUChild 6 == 270
@@ -230,6 +236,7 @@ def model : GlobalModel :=
     families := modelBase26.families ++ [impuestoInmuebles26],
     route := fun g => paLoanRoute g (modelBase26.route g) }).withBenefits [paPaseURule26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
 
@@ -240,14 +247,17 @@ open TaxKernel TaxKernel.Global
 
 /-- PA with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end PaGlobal

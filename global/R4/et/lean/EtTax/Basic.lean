@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Ethiopia: employment income tax (Schedule "A"), business income tax of individuals (Schedule "C"), and private-sector
@@ -10,10 +13,10 @@ shall be applicable on income derived as of July 8, 2025"); the year beginning i
 Federal law: the model is federal income tax (Addis Ababa / federal taxpayers); the regions' own proclamations are not
 modelled.
 
-Sources (official copies):
+Sources (held official copies):
 * Income Tax (Amendment) Proclamation No. 1395/2025, Federal Negarit Gazette 31st Year No. 64, "1st SEPTEMBER, 2025"
-  (sha256 `aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5`,
-  archived from mor.gov.et 2026-10-22):
+  (`R4/et/law/et_proc1395_2025.pdf`, sha256 `aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5`,
+  archived from mor.gov.et 2026-10-22; `world/B10-anglophone-africa/et/law/mor_proc_1395.txt`):
   - art. 2(6) (new art. 11): "11. Employment Income Tax Rates. The monthly rate of employment income tax is: Monthly
     Income from Employment (in Birr) | 0 -2,000 0% | 2,001-4,000 15% | 4,001-7,000 20% | 7,001-10,000 25% | 10,001
     -14,000 30% | Over 14,000 35%".
@@ -23,7 +26,7 @@ Sources (official copies):
   - art. 4(3): "Subject to the provisions of Sub-Articles (1) and (2) of this Article all other provisions of this
     amendment shall be applicable on income derived as of July 8, 2025."
 * Federal Income Tax Proclamation No. 979/2016, Federal Negarit Gazette 22nd Year No. 104, 18 August 2016
-  (sha256
+  (`world/B10-anglophone-africa/et/law/mor_proc_979.pdf`, sha256
   `29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981`; `mor_proc_979.txt`):
   - art. 8(1)-(2): schedular taxation; sources within the same Schedule are aggregated, separate Schedules are taxed
     separately ("በአንድ ሠንጠረዥ ውስጥ ከሚወድቁ ከተለያዩ የገቢ ምንጮች ገቢ ያገኘ እንደሆነ ሁሉም ገቢዎች ተጣምረው በዚያው ሠንጠረዥ ሥር የዓመቱን ግብር ይከፍላል").
@@ -37,7 +40,7 @@ Sources (official copies):
     services, VAT-registered businesses, and Category B net-income filers under art. 3(1), art. 50(4) and art. 86(3) as
     amended by Proclamation 1395/2025).
 * Private Organization Employees' Pension Proclamation No. 1268/2022, Federal Negarit Gazette 28th Year No. 16, 18 March
-  2022 (sha256 `ef3cbe6c9f39dccbc03960b1fbd9e5360832024afc17378202738be666765794`;
+  2022 (`R4/fetch/et11/pr1268.pdf`, sha256 `ef3cbe6c9f39dccbc03960b1fbd9e5360832024afc17378202738be666765794`;
   `pr1268.txt`) art. 2(7) ("without the deduction of any amounts in respect of income tax and any other matter", no
   salary cap) and art. 10: "1/ by the employer, 11%; 2/ by the employee, 7%." Self-employed coverage is voluntary (art.
   4(3)).
@@ -54,20 +57,35 @@ open TaxKernel
 /-- Proclamation 1395/2025 art. 2(6) (new art. 11), monthly. -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (2000, 1500), (4000, 2000), (7000, 2500), (10000, 3000), (14000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- 12 × monthly Schedule A (for an annual wage paid evenly over 12 months without monthly Birr truncation) and annual
 Schedule C individual business income tax rates (Proclamation 1395/2025 art. 2(10), new art. 19(2)). -/
 def schedAnnual : Schedule :=
   Schedule.ofList [(0, 0), (24000, 1500), (48000, 2000), (84000, 2500), (120000, 3000), (168000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedAnnual_valid : TaxKernel.Schedule.wf schedAnnual = true := by decide
 /-- 2 × annual Schedule B bracket bounds for two equal co-owners (net taxable rent `N`: `2 × taxAnnual(N/2)`). -/
 def schedAnnual2 : Schedule :=
   Schedule.ofList [(0, 0), (48000, 1500), (96000, 2000), (168000, 2500), (240000, 3000), (336000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedAnnual2_valid : TaxKernel.Schedule.wf schedAnnual2 = true := by decide
 /-- 4 × annual Schedule B bracket bounds for two equal co-owners on gross rent with the 50 % deduction
 (gross rent `G` less fees `F`: `floor(2 × taxAnnual((G - 2F) / 4)) = floor(schedAnnual4(G - 2F) / 2)`). -/
 def schedAnnual4 : Schedule :=
   Schedule.ofList [(0, 0), (96000, 1500), (192000, 2000), (336000, 2500), (480000, 3000), (672000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedAnnual4_valid : TaxKernel.Schedule.wf schedAnnual4 = true := by decide
 /-- The replaced art. 11 of Proclamation 979/2016 (income derived before 8 July 2025; kept for comparison). -/
 def sched979 : Schedule :=
   Schedule.ofList [(0, 0), (600, 1000), (1650, 1500), (3200, 2000), (5250, 2500), (7800, 3000), (10900, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched979_valid : TaxKernel.Schedule.wf sched979 = true := by decide
 /-- Proclamation 1268/2022 art. 10(2). -/
 def pensionEmployee : Int := 700
 
@@ -78,12 +96,12 @@ def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
 
 /-- Ordinary building rental of one individual with no required or elected books: Proclamation 979/2016 art. 15(5)-(7)
     allows 50 % of gross building and furniture rent for maintenance/depreciation and qualifying government fees;
-    source: Federal Negarit Gazette 18 August 2016, SHA-256
+    source: Federal Negarit Gazette 18 August 2016, `world/B10-anglophone-africa/et/law/mor_proc_979.pdf`, SHA-256
     29e01d8decc53e3938c71070835c1a94b8abf53ebfff0995ffa839525b90e981, https://www.mor.gov.et/domestic-proclamations.
     Art. 15(5)(b): "ከመሳሪያ ኪራይ ከሚገኘው ጠቅላላ ገንዘብ ላይ ሃምሳ በመቶ". The annual individual rates in
     Proclamation 1395/2025 art. 2(8), new art. 14(2), apply from 8 July 2025 per art. 4(3), and are unchanged in 2026:
     "0-24,000 0%", "24,001-48,000 15%", "48,001-84,000 20%", "84,001-120,000 25%", "120,001-168,000 30%",
-    "Over 168,000 35%"; Federal Negarit Gazette 1 September 2025, SHA-256
+    "Over 168,000 35%"; Federal Negarit Gazette 1 September 2025, `R4/et/law/et_proc1395_2025.pdf`, SHA-256
     aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
     https://www.mor.gov.et/domestic-proclamations. Under Proclamation 1395/2025 art. 2(2), new art. 3(1)(a)-(b),
     and art. 2(30), new art. 86(3), an individual whose annual turnover is less than Birr 2,000,000
@@ -111,7 +129,7 @@ def out (c : Canon) : Out :=
   -- Other multi-trader attribution and conflicting household flags remain unsupported.
   -- Article 2(11), new art. 23(4), excludes this gross regime from the minimum tax.
   -- The rates apply from 8 July 2025 (art. 4(3)) and in 2026. Federal Negarit Gazette
-  -- 1 September 2025, sha256
+  -- 1 September 2025, R4/et/law/et_proc1395_2025.pdf, sha256
   -- aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
   -- https://www.mor.gov.et/domestic-proclamations. Art. 50(3) gross annual sales:
   -- "0 – 100,000 2%", "100,001 – 500,000 3%", "500,001 – 1,000,000 5%",
@@ -119,18 +137,18 @@ def out (c : Canon) : Out :=
   let hasKey (j : Lean.Json) (k : String) : Bool :=
     match j.getObjVal? k with | .ok _ => true | _ => false
   let hasAdultB (j : Lean.Json) : Bool :=
-    hasKey j "etCategoryBEligible" || hasKey j "etCategoryBFirstBandEligible" || hasKey j "etCategoryBGrossSales"
+    TaxKernel.K.«etCategoryBEligible».hasEntry j || TaxKernel.K.«etCategoryBFirstBandEligible».hasEntry j || TaxKernel.K.«etCategoryBGrossSales».hasEntry j
   let adultGross? (j : Lean.Json) : Option Int :=
-    if hasKey j "etCategoryBGrossSales" then some (intField j "etCategoryBGrossSales" (-1)) else none
+    if TaxKernel.K.«etCategoryBGrossSales».hasEntry j then some (TaxKernel.K.«etCategoryBGrossSales».int j (-1)) else none
   let adultElig? (j : Lean.Json) : Option Bool :=
-    if hasKey j "etCategoryBEligible" then some (boolField j "etCategoryBEligible") else none
+    if TaxKernel.K.«etCategoryBEligible».hasEntry j then some (TaxKernel.K.«etCategoryBEligible».bool j) else none
   let adultFirst? (j : Lean.Json) : Option Bool :=
-    if hasKey j "etCategoryBFirstBandEligible" then some (boolField j "etCategoryBFirstBandEligible") else none
+    if TaxKernel.K.«etCategoryBFirstBandEligible».hasEntry j then some (TaxKernel.K.«etCategoryBFirstBandEligible».bool j) else none
   let optAgree {α : Type} [BEq α] (a b : Option α) : Bool :=
     match a, b with
     | some x, some y => x == y
     | _, _ => true
-  let bRawAdults := (arrField c.raw "adults").toList
+  let bRawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   -- Article 50: individual taxpayer gross-sales regime (Proclamation 1395/2025 arts. 2(2), 2(15)).
   -- For a single adult or a two-adult household with a single trading adult, Category B facts may
   -- be supplied on the trading adult, on the household, or consistently on both. Any conflict
@@ -168,17 +186,17 @@ def out (c : Canon) : Out :=
   let bPairEligible := c.adults.length == 2 && bRawAdults.length == 2 &&
     (c.bool? "etCategoryBEligible").isNone && (c.bool? "etCategoryBFirstBandEligible").isNone &&
     (c.int? "etCategoryBGrossSales").isNone && bRawAdults.all (fun j =>
-      let gross := intField j "etCategoryBGrossSales" (-1)
-      boolField j "etCategoryBEligible" && decide (0 ≤ gross ∧ gross < 2000000))
+      let gross := TaxKernel.K.«etCategoryBGrossSales».int j (-1)
+      TaxKernel.K.«etCategoryBEligible».bool j && decide (0 ≤ gross ∧ gross < 2000000))
   let bPairTax := sumInts (bRawAdults.map fun j =>
-    let gross := intField j "etCategoryBGrossSales" (-1)
+    let gross := TaxKernel.K.«etCategoryBGrossSales».int j (-1)
     let rate := if gross ≤ 100000 then 200 else if gross ≤ 500000 then 300 else if gross ≤ 1000000 then 500 else if gross ≤ 1500000 then 700 else 900
     divR .down (rate * gross) BP)
   -- 1395/2025 art. 2(11), new art. 23(1)-(4),(6)-(8): “የማናቸውም ዴርጅት
   -- ወይም ሰው አመታዊ ጠቅሊሊ ገቢ 2.5% (ሁሇት ነጥብ አምስት በመቶ)” is the minimum;
   -- income tax paid is credited, and the gross-sales regime is excluded.
   -- 2025 from 8 July under art.4(3); 2026 unchanged per Ministry income-tax
-  -- register archived 22 October 2026. Gazette 1 September 2025
+  -- register archived 22 October 2026. Gazette 1 September 2025, R4/et/law/
   -- et_proc1395_2025.pdf, SHA-256 aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
   -- https://www.mor.gov.et/domestic-proclamations. etMinimumTaxEligible confirms
   -- one ordinary non-price-regulated individual, no gross-sales-regime election,
@@ -227,25 +245,30 @@ def out (c : Canon) : Out :=
       "wages paid evenly over 12 months (the tax is monthly and final)"])
 
 def country : Country := { code := "ET", name := "Ethiopia (Federal Income Tax Proclamation 979/2016 as amended)", currency := "ETB", year := "2025/26 (EFY 2018)", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 theorem schedAnnual_progressive : schedAnnual.progressive = true := by decide
 
 /- Hand-computed: 20,000 birr a month: 300 + 600 + 750 + 1,200 + 2,100 = 4,950 (59,400 a year). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxMonth 20000 = 4950 ∧ taxAnnual 240000 = 59400
 #guard taxMonth 2000 = 0 ∧ taxMonth 4000 = 300 ∧ taxMonth 14000 = 2850
 #guard taxAnnual 24000 = 0 ∧ taxAnnual 48000 = 3600 ∧ taxAnnual 168000 = 34200
 /- Fractional monthly Birr (no perPeriod 12 truncation): 25,220/yr = 2,101.67/mo -> 15 % of 1,220 = 183; pension on 10,260 = 718. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxAnnual 25220 = 183 ∧ pensionAnnual 10260 = 718
 /- The 2025 reform: 10,000 birr a month cost 2,045 under the old table and 1,650 under the new one. -/
 #guard sched979.tax Rule.unitDown 10000 = 2045 ∧ taxMonth 10000 = 1650
 /- Schedule B single-adult default building rent (< 2,000,000 Birr Cat B -> 50% allowance; >= 2,000,000 Cat A -> books required). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "r1", adults := [{ age := 40, wages := 0 }], rentalIncome := 618188 }).incomeTax == 83582
 #guard (out { id := "r2", adults := [{ age := 60, wages := 0 }], rentalIncome := 624094 }).incomeTax == 84616
 #guard (out { id := "r3", adults := [{ age := 40, wages := 0 }], rentalIncome := 2000000 }).incomeTax == 0
 /- Schedule B two equal resident co-owners (Proclamation 979/2016 arts. 13, 15(5)(b); 1395/2025 art. 2(8), new art. 14(2)):
    400,313 gross -> 200,156.50 each -> 100,078.25 taxable each -> 14,819.5625 each -> 29,639.125 -> 29,639.
    4,000,000 gross -> 2,000,000 each -> Category A (books required) -> 0 without net-income flag. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "r4", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400313 }).incomeTax == 29639
 #guard (out { id := "r5", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400000 }).incomeTax == 29600
 #guard (out { id := "r6", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 4000000 }).incomeTax == 0

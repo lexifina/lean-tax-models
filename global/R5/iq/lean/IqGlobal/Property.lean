@@ -5,7 +5,7 @@ import R5Common
 # Iraq 2025: real estate tax (ضريبة العقار, 4100)
 
 Real Estate Tax Law No. 162 of 1959 with its amendments, consolidated text of the General Commission for Taxes
-(`tax.mof.gov.iq/قانون-ضريبة-العقار-رقم-162-لسنة-1959-وتعديلا/`, copy of 2023-09-25):
+(`tax.mof.gov.iq/قانون-ضريبة-العقار-رقم-162-لسنة-1959-وتعديلا/`, an archived copy 2023-09-25; `law/iq_rett162.{html,txt}`):
 * art. 1(6)-(8): the taxpayer is the owner of the property (المالك أو واضع اليد أو متولي الوقف); (7) revenue = the
   actual or estimated annual rent;
 * art. 2(1): **10 %** of the annual revenue of all real property; art. 2(2): **10 %** of the annual revenue is deducted
@@ -13,8 +13,8 @@ Real Estate Tax Law No. 162 of 1959 with its amendments, consolidated text of th
 * art. 4(1): the dwelling house or flat (occupied by its owner) is exempt; art. 3(11): property used for the owner's
   own business subject to income tax is exempt; art. 32 bis: the rate may be changed by the annual budget law.
 Model: `realEstate` with `annualValue` (let property): 10 % × 90 % of `annualValue`; `home` (the owner's dwelling):
-exempt, no charge. Vacant land is taxed under the separate land (العرصات) tax law, not read: incomplete note.
-(statute text read; budget-law changes of the rate after 2023 not checked).
+exempt, no charge. Vacant land is taxed under the separate land (العرصات) tax law, not read: grade-C note.
+**Grade A** (statute text read; budget-law changes of the rate after 2023 not checked).
 -/
 
 namespace IqGlobal
@@ -38,12 +38,13 @@ def property : Family :=
 
 def propertyUnsupported (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .realEstate && a.annualValue < 0) then
-    ["4100 real estate tax: a let property without `annualValue` (annual rent) is not computed (incomplete)"] else [])
+    ["4100 real estate tax: a let property without `annualValue` (annual rent) is not computed (grade C)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then
-    ["4100 vacant land (العرصات) tax (Law 26/1962 arts. 1, 3(1)-(2), 4(1)(a), RCC decision 869/1984: 2 % of assessed value on urban vacant plots above the single-plot 800 m² exemption for up to 15 years of ownership): plot area in m², urban municipal status and years held not in Asset (incomplete)"] else [])
+    ["4100 vacant land (العرصات) tax (Law 26/1962 arts. 1, 3(1)-(2), 4(1)(a), RCC decision 869/1984: 2 % of assessed value on urban vacant plots above the single-plot 800 m² exemption for up to 15 years of ownership): plot area in m², urban municipal status and years held not in Asset (grade C)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home) then
     ["4100 real estate tax: `home` taken as the owner's dwelling, exempt (Law 162/1959 art. 4(1))"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard realEstateTax (netRevenue 12000000) == 1080000
 
 end IqGlobal

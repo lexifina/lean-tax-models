@@ -2,7 +2,7 @@ import TaxKernel
 
 /-! # Codul fiscal art. 77 alin. (2) as in force in 2022 (wording of OUG nr. 79/2017, in force 2018-01-01 until
 OG nr. 16/2022 took effect on 2023-01-01), transcribed row by row by `improve-central` round 2 from
-(Global law read_law, art. 77 as in force on 2022-06-30; official text
+`law/r2/a77_2022.txt` (Global law read_law, art. 77 as in force on 2022-06-30; official text
 https://legislatie.just.ro/Public/DetaliiDocument/194296). "Deducerea personală se acordă pentru persoanele fizice care
 au un venit lunar brut de până la 1.950 lei inclusiv, astfel: ... 510 lei; ... 670 lei; ... 830 lei; ... 990 lei; ...
 1.310 lei" and, for 1.951 to 3.600 lei, the table; "de peste 3.600 lei nu se acordă deducerea personală". Values
@@ -55,6 +55,7 @@ def deduction2022 (g : Int) (n : Nat) : Int :=
   | some (_, _, v) => v.getD (min n 4) 0
   | none => 0
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The table is the formula "base − 15 lei per started 50 lei above 1.950 lei" (checked at both ends of every row
 for every column). -/
 theorem rows2022_formula :

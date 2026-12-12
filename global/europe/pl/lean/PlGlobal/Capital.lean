@@ -4,7 +4,7 @@ import PlGlobal.Pit
 # Poland 2025: gains of individuals on securities and real estate (1100)
 
 Source: ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2025 poz. 163 (Sejm ELI API,
-).
+`pl/law/pit_tj2025.pdf`, sha256 in `law/SHA256SUMS`).
 * **art. 30b ust. 1**: from gains "z odpłatnego zbycia papierów wartościowych ... z odpłatnego zbycia udziałów (akcji)
   ... – podatek dochodowy wynosi 19 % uzyskanego dochodu".
 * **art. 30e ust. 1**: from the sale of real estate "określonych w art. 10 ust. 1 pkt 8 lit. a–c podatek dochodowy
@@ -72,6 +72,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun d => d.kind.isRealEstate && d.mainHome) then ["ulga mieszkaniowa (art. 21 ust. 1 pkt 131: reinvestment in housing) not modelled"] else [])
   ++ (if g.disposals.any (fun d => d.kind.isRealEstate) then ["art. 30e losses are not offset against other sales (each sale floored at zero)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax19 10000 == 1900
 #guard realEstateGain 2025 [{ kind := .home, proceeds := 500000, cost := 400000, acquiredYear := 2019 }] == 0
 #guard realEstateGain 2025 [{ kind := .home, proceeds := 500000, cost := 400000, acquiredYear := 2020 }] == 100000

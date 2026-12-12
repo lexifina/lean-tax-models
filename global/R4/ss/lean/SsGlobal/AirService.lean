@@ -1,12 +1,14 @@
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SsGlobal.AirService
 open Lean TaxKernel TaxKernel.Global
 
 private def serviceRate? (line : Json) : Option Int :=
-  if strField line "good" != "transport" then none else
-  match strField line "sub" with
+  if TaxKernel.K.«good».str line != "transport" then none else
+  match TaxKernel.K.«sub».str line with
   | "scheduledAir" => some 15
   | "charterAir" => some 20
   | _ => none
@@ -17,18 +19,18 @@ private def amount (line : Json) (field : String) : Except String Int :=
   | _ => .error s!"nonnegative {field} required"
 
 private def assessment (line : Json) (index : Nat) (rate : Int) : Except String Charge := do
-  let day := strField line "date"
+  let day := TaxKernel.K.«date».str line
   if (dateKey? day).isNone || (isoYmd? day).isNone then throw "valid boarding or loading date required"
   if day ≥ "2025-07-01" then throw "no enacted successor read from 1 July 2025"
   if day < "2025-01-01" then throw "event before the verified model window"
-  if !["passengerBoarding", "cargoLoading"].contains (strField line "event") then
+  if !["passengerBoarding", "cargoLoading"].contains (TaxKernel.K.«event».str line) then
     throw "passenger boarding or loading of cargo required"
-  let origin := strField line "originCountry"
+  let origin := TaxKernel.K.«originCountry».str line
   if origin.isEmpty then throw "originCountry required"
   if origin != "SS" then throw "origin outside modelled scope"
   let paid ← amount line "serviceConsideration"
   let market ← amount line "fairMarketValue"
-  let exempt ← match propVal line "agreementExempt" with
+  let exempt ← match TaxKernel.K.«agreementExempt».propVal line with
     | none => pure false
     | some (.bool applies) => pure applies
     | some _ => throw "agreementExempt must be a boolean"
@@ -37,7 +39,7 @@ private def assessment (line : Json) (index : Nat) (rate : Int) : Except String 
     (statute := "Financial Act 2024/25 ss. 16–18 and Schedule 1 replacement item 7: scheduled air transportation 15%, air charter 20%, on the higher of consideration and market value for services provided in South Sudan (January–June 2025)")
 
 private def assessments (g : CanonGlobal) : List (Nat × Except String Charge) :=
-  ((arrField g.raw "consumption").toList.zipIdx).filterMap fun (line, index) =>
+  ((TaxKernel.K.«consumption».arr g.raw).toList.zipIdx).filterMap fun (line, index) =>
     (serviceRate? line).map fun rate => (index + 1, assessment line (index + 1) rate)
 
 private def family : Family :=
@@ -50,7 +52,7 @@ private def withAirService (model : GlobalModel) : GlobalModel :=
     unsupported := fun args g => model.unsupported args g ++ (assessments g).filterMap fun (index, result) =>
       match result with
       | .ok _ => none
-      | .error reason => some s!"5121 Air service excise: consumption item {index}: {reason} (incomplete)" }
+      | .error reason => some s!"5121 Air service excise: consumption item {index}: {reason} (grade C)" }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withAirService model.base, years := model.years.map withAirService }

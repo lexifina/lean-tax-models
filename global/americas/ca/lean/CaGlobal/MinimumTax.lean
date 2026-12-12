@@ -1,7 +1,9 @@
 import CaGlobal.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Federal Canada, Ontario and Alberta, 2025/2026: minimum tax on a declared ordinary return.
-Owner generator input: Official URLs, version dates,
+Owner generator input: owners/CA/minimum_tax.json. Official URLs, version dates,
 hashes, operative English and complete profile conditions: CA34_MINIMUM_TAX_REVIEW.md.
 `caOrdinaryMinimumReturn = true` declares one living individual, resident throughout
 the year in the declared province (Ontario by default, or Alberta), with full provincial
@@ -36,52 +38,52 @@ def known (j : Json) (keys : List String) : Bool :=
   match j with
   | .obj kv => kv.toList.all (fun (k, v) => keys.contains k || neutral 20 v)
   | _ => false
-def declared (g : CanonGlobal) : Bool := !neutral 20 (field g.raw "caOrdinaryMinimumReturn")
+def declared (g : CanonGlobal) : Bool := !neutral 20 (field g.raw TaxKernel.K.«caOrdinaryMinimumReturn».name)
 
 def profile (g : CanonGlobal) : Bool :=
   let h := g.household
-  let hr := field g.raw "household"
-  let province := strField hr "provinceDec31"
-  let ar := (arrField hr "adults").toList.getD 0 .null
+  let hr := field g.raw TaxKernel.K.«household».name
+  let province := TaxKernel.K.«provinceDec31».str hr
+  let ar := (TaxKernel.K.«adults».arr hr).toList.getD 0 .null
   let zeroFields := ["selfEmployment", "pension"]
   -- interest received is in net income, hence in the adjusted taxable income of ITA 127.52 (1), with no adjustment;
   -- interest on a home mortgage is no deduction of the return (it changes neither tax).
   let zeroHouse := ["married", "cohabiting", "children", "dividends",
     "rentalIncome", "charitable", "pensionContributions"]
   -- ITA127.5: the minimum amount applies to every individual (127.55 aside); the declaration adds no fact.
-  (neutral 20 (field g.raw "caOrdinaryMinimumReturn") || boolField g.raw "caOrdinaryMinimumReturn") && g.entity == .household
+  (neutral 20 (field g.raw TaxKernel.K.«caOrdinaryMinimumReturn».name) || TaxKernel.K.«caOrdinaryMinimumReturn».bool g.raw) && g.entity == .household
     && (g.year == 2025 || g.year == 2026) && h.year == g.year
     && h.adults.length == 1 && h.adult1.age >= 25 && h.adult1.age <= 64
-    && (field ar "age").getInt?.toOption == some (Int.ofNat h.adult1.age)
+    && (field ar TaxKernel.K.«age».name).getInt?.toOption == some (Int.ofNat h.adult1.age)
     -- a line that states no wages states none (the same return as wages 0)
-    && ((field ar "wages").getInt?.toOption == some h.adult1.wages || (neutral 20 (field ar "wages") && h.adult1.wages == 0))
+    && ((field ar TaxKernel.K.«wages».name).getInt?.toOption == some h.adult1.wages || (neutral 20 (field ar TaxKernel.K.«wages».name) && h.adult1.wages == 0))
     && h.adult1.wages >= 0 && h.capitalGains >= 0
     && zeroFields.all (fun k => neutral 20 (field ar k))
     && zeroHouse.all (fun k => neutral 20 (field hr k))
-    && (neutral 20 (field hr "capitalGains") || (field hr "capitalGains").getInt?.toOption == some h.capitalGains)
+    && (neutral 20 (field hr TaxKernel.K.«capitalGains».name) || (field hr TaxKernel.K.«capitalGains».name).getInt?.toOption == some h.capitalGains)
     && known ar ["age", "wages", "selfEmployment", "pension", "taxResident", "yearsResident"]
     -- ITA2(1),127.5: residence facts; resident individual (taxResident true or absent, years resident >= 1 or absent).
-    && (neutral 20 (field ar "taxResident") || (field ar "taxResident").getBool?.toOption == some true)
-    && (neutral 20 (field ar "yearsResident") || ((field ar "yearsResident").getInt?.toOption.any (· >= 1)))
+    && (neutral 20 (field ar TaxKernel.K.«taxResident».name) || (field ar TaxKernel.K.«taxResident».name).getBool?.toOption == some true)
+    && (neutral 20 (field ar TaxKernel.K.«yearsResident».name) || ((field ar TaxKernel.K.«yearsResident».name).getInt?.toOption.any (· >= 1)))
     -- APITA48(1): full Alberta allocation; Ontario19.2 applies to full Ontario allocation.
-    && (neutral 20 (field hr "provinceDec31") || province == "ON" || province == "AB")
+    && (neutral 20 (field hr TaxKernel.K.«provinceDec31».name) || province == "ON" || province == "AB")
     -- ITA38(a): the legacy proposal flag has no tax effect, including under the declared minimum-tax profile.
-    && (neutral 20 (field hr "inclusionRateProposal2024") ||
-      (field hr "inclusionRateProposal2024").getBool?.toOption.isSome)
-    && (neutral 20 (field hr "country") || (field hr "country").getStr?.toOption == some "CA")
-    && (neutral 20 (field hr "kind") || (field hr "kind").getStr?.toOption == some "household")
-    && (neutral 20 (field hr "interest") || (field hr "interest").getInt?.toOption.any (· >= 0))
+    && (neutral 20 (field hr TaxKernel.K.«inclusionRateProposal2024».name) ||
+      (field hr TaxKernel.K.«inclusionRateProposal2024».name).getBool?.toOption.isSome)
+    && (neutral 20 (field hr TaxKernel.K.«country».name) || (field hr TaxKernel.K.«country».name).getStr?.toOption == some "CA")
+    && (neutral 20 (field hr TaxKernel.K.«kind».name) || (field hr TaxKernel.K.«kind».name).getStr?.toOption == some "household")
+    && (neutral 20 (field hr TaxKernel.K.«interest».name) || (field hr TaxKernel.K.«interest».name).getInt?.toOption.any (· >= 0))
     && known hr ["id", "year", "country", "kind", "adults", "capitalGains", "interest", "homeLoanInterest", "provinceDec31", "inclusionRateProposal2024"]
-    && (neutral 20 (field g.raw "country") || (field g.raw "country").getStr?.toOption == some "CA")
-    && (neutral 20 (field g.raw "kind") || (field g.raw "kind").getStr?.toOption == some "household")
+    && (neutral 20 (field g.raw TaxKernel.K.«country».name) || (field g.raw TaxKernel.K.«country».name).getStr?.toOption == some "CA")
+    && (neutral 20 (field g.raw TaxKernel.K.«kind».name) || (field g.raw TaxKernel.K.«kind».name).getStr?.toOption == some "household")
     && known g.raw ["id", "schema", "year", "date", "country", "kind", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
-    && ((field g.raw "entity").getStr?.toOption == some "household" || neutral 20 (field g.raw "entity"))
+    && ((field g.raw TaxKernel.K.«entity».name).getStr?.toOption == some "household" || neutral 20 (field g.raw TaxKernel.K.«entity».name))
     && g.incomes.isEmpty && g.disposals.all (fun d => !d.mainHome && d.gain >= 0)
-    && (arrField g.raw "disposals").all (fun d =>
+    && (TaxKernel.K.«disposals».arr g.raw).all (fun d =>
       known d ["kind", "proceeds", "cost", "costs", "heldMonths", "acquiredYear", "listed", "stakeBp"]
-      && neutral 20 (field d "mainHome")
+      && neutral 20 (field d TaxKernel.K.«mainHome».name)
       && ["proceeds", "cost"].all (fun k => (field d k).getInt?.toOption.any (· >= 0))
-      && (neutral 20 (field d "costs") || (field d "costs").getInt?.toOption.any (· >= 0)))
+      && (neutral 20 (field d TaxKernel.K.«costs».name) || (field d TaxKernel.K.«costs».name).getInt?.toOption.any (· >= 0)))
 
 /-- ITA127.51 C: first dollar amount117(2)(d); CRA annual row
 "Taxable income above which the 29% bracket begins":2025 $177,882;2026 $181,440. -/
@@ -117,7 +119,7 @@ Official https://kings-printer.alberta.ca/documents/Acts/A30.pdf, consolidation 
 SHA256 2a293bbb636247e4f52de4376357cbebb334a7da5c163c4032efa50554d9eb62.
 ITA120.2(3)/127.51: the ordinary declared profile excludes foreign tax and carryovers;
 APITA48(2)-(6) allocation adjustments do not apply to declared full Alberta income.
-Quotes/conditions and both annual federal exemptions-/
+Quotes/conditions and both annual federal exemptions: jobs/owncab/AMT_AB_REVIEW.md. -/
 def albertaSupplement (federal : Int) : Int := divR .halfUp (35 * pos federal) 100
 
 def family (pit : List String → Canon → Json) : Family :=
@@ -125,10 +127,10 @@ def family (pit : List String → Canon → Json) : Family :=
     run := fun args g _ =>
       if !profile g then [] else
       let total := addToRaw g.household (CaGlobal.Capital.addAll g)
-      let detail := field (pit args total) "detail"
-      let person := (arrField detail "persons").toList.getD 0 .null
+      let detail := field (pit args total) TaxKernel.K.«detail».name
+      let person := (TaxKernel.K.«persons».arr detail).toList.getD 0 .null
       let (fed, ontario) := amounts g.year person
-      let alberta := strField g.household.raw "provinceDec31" == "AB"
+      let alberta := TaxKernel.K.«provinceDec31».str g.household.raw == "AB"
       let provincial := if alberta then albertaSupplement fed else ontario
       if fed == 0 then [] else
       [flatCharge .pit "Federal minimum income tax supplement" (divR .halfUp fed 100)
@@ -141,9 +143,9 @@ def family (pit : List String → Canon → Json) : Family :=
 def unsupported (g : CanonGlobal) : List String :=
   if !(declared g || profile g) then [] else
   if profile g then
-    if strField g.household.raw "provinceDec31" == "AB" then
+    if TaxKernel.K.«provinceDec31».str g.household.raw == "AB" then
       ["minimum tax: declared ordinary individual Alberta return priced; full Alberta allocation; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
     else ["minimum tax: declared ordinary individual Ontario return priced; other returns, credits, deductions, losses, foreign tax and carryovers not modelled"]
-  else ["minimum tax: declared ordinary-return profile invalid or outside implemented conditions; unpriced (incomplete); ordinary tax continues"]
+  else ["minimum tax: declared ordinary-return profile invalid or outside implemented conditions; unpriced (grade C); ordinary tax continues"]
 
 end CaGlobal.MinimumTax

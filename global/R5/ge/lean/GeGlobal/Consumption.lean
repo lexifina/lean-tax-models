@@ -1,11 +1,14 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Georgia 2025: VAT (დღგ, 5111) and excise (აქციზი, 5121), Tax Code of Georgia (2010)
 
-Source: Global law `georgia/national/acts/code/2010/3591`, as in force on 2025-07-01 (
-official text matsne.gov.ge).
+Source: Global law `georgia/national/acts/code/2010/3591`, as in force on 2025-07-01 (`law/gl_vat_excise_2025-07-01.txt`,
+`law/gl_excise_alcohol_2025-07-01.txt`, `law/gl_vat_exempt_2025-07-01.txt`; official text matsne.gov.ge).
 * art. 166 (last changed №7204-Iს, in force 2020-10-05): "დღგ-ის განაკვეთია 18 პროცენტი".
 * art. 165(1) (in force 2023-04-18): registration when supplies in any continuous 12 calendar months exceed
   "100 000 ლარი".
@@ -43,6 +46,9 @@ def dgg : Vat :=
       | .financial | .insurance | .health | .education | .medicines | .books | .newspapers | .transport => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem dgg_valid : TaxKernel.Global.Vat.wf dgg = true := by decide
+
 def aqcizi : Excise :=
   { rates := [
       { good := .beer, name := "აქციზი", perUnitNum := 12, onPureAlcohol := true,
@@ -51,6 +57,9 @@ def aqcizi : Excise :=
         statute := "Tax Code art. 188¹(1) row 5 (22.5 ლარი per litre of pure alcohol)" },
       { good := .cigarettes, name := "აქციზი", perUnitNum := 19, perUnitDen := 200, adValoremBp := 3000,
         statute := "Tax Code art. 188(1) HS 2402 20 (1.9 ლარი per 20) + art. 188(1¹) ა) (30 % of the retail price)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem aqcizi_valid : TaxKernel.Global.Excise.wf aqcizi = true := by decide
 
 /-- art. 188(1): mass-based excise rules (`"massG"` in grams; the Code prints no fuel density):
 petrol (HS 2710 12) 500 ლარი/t, diesel & gasoil/heating oil (HS 2710 19 43-48 / 2710 20) 400 ლარი/t,
@@ -89,7 +98,7 @@ def aqciziCharges (e : Excise) (xs : List Spend) : List Charge :=
 
 /-- HS-aware excise charges for beer, spirits (rows 5–7 of art. 188¹(1)), and cigarettes (both 2025 and 2026). -/
 def aqciziChargesFor (e : Excise) (g : CanonGlobal) (evSuffix : String := "") : List Charge :=
-  let rawCs := (arrField g.raw "consumption").toList
+  let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
   g.consumption.zipIdx.filterMap fun (s, i) =>
     if s.good == .beer && !(s.abvBp > 50) then none
     else if s.good == .spirits && !(s.abvBp > 120) then none
@@ -97,7 +106,7 @@ def aqciziChargesFor (e : Excise) (g : CanonGlobal) (evSuffix : String := "") : 
       | none => none
       | some r0 =>
         let r := if s.good == .spirits then
-            spiritsRateForHs r0 (strField (rawCs.getD i Lean.Json.null) "hs") evSuffix
+            spiritsRateForHs r0 (TaxKernel.K.«hs».str (rawCs.getD i Lean.Json.null)) evSuffix
           else r0
         some (charge .excise r.name s.quantity id (fun _ => r.duty s) (event := s.good.name) (bearer := .consumer)
           (statute := r.statute))
@@ -105,16 +114,16 @@ def aqciziChargesFor (e : Excise) (g : CanonGlobal) (evSuffix : String := "") : 
 /-- True when a `wine` line represents an other fermented beverage (HS 2206 or sub cider/perry/mead/fermented)
 rather than natural grape wine (HS 2204, art. 188¹(2)). -/
 def isOtherFermentedJson (j : Lean.Json) : Bool :=
-  let hs := normHs (strField j "hs")
-  let sub := strField j "sub"
+  let hs := normHs (TaxKernel.K.«hs».str j)
+  let sub := TaxKernel.K.«sub».str j
   hs.startsWith "2206" || sub == "cider" || sub == "perry" || sub == "mead" || sub == "fermented"
 
 /-- True when a `tobaccoOther` line is cigars (HS 2402 10 000 01 / sub cigars) or cigarillos (HS 2402 10 000 02 / sub cigarillos). -/
 def isCigarJson (j : Lean.Json) : Bool :=
-  normHs (strField j "hs") == "24021000001" || strField j "sub" == "cigars"
+  normHs (TaxKernel.K.«hs».str j) == "24021000001" || TaxKernel.K.«sub».str j == "cigars"
 
 def isCigarilloJson (j : Lean.Json) : Bool :=
-  normHs (strField j "hs") == "24021000002" || strField j "sub" == "cigarillos"
+  normHs (TaxKernel.K.«hs».str j) == "24021000002" || TaxKernel.K.«sub».str j == "cigarillos"
 
 /-- Tax Code art. 188¹(2) & art. 188¹(1) rows 4–5, notes (გ) & (დ.ბ) (unchanged in 2025 and 2026):
 natural grape wine up to 18 % vol (`abvBp ≤ 1800`) has 0 excise; fortified/intermediate beverages
@@ -133,7 +142,7 @@ def fortifiedWineCharges (evSuffix : String := "") (xs : List Spend) : List Char
 handles both natural grape wine (0 ≤ 18 %, 5 GEL/l 18–22 %, 22.5/l pure > 22 %) and other fermented beverages
 (HS 2206 / cider / perry / mead: 0.6 GEL/l > 1.2 % to ≤ 5 %, 5 GEL/l > 5 % to ≤ 22 %, 22.5/l pure > 22 %). -/
 def wineAndFermentedCharges (evSuffix : String := "") (g : CanonGlobal) : List Charge :=
-  let rawCs := (arrField g.raw "consumption").toList
+  let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
   g.consumption.zipIdx.filterMap fun (s, i) =>
     if s.good != .wine || s.quantity ≤ 0 then none
     else if isOtherFermentedJson (rawCs.getD i Lean.Json.null) then
@@ -161,7 +170,7 @@ def wineAndFermentedCharges (evSuffix : String := "") (g : CanonGlobal) : List C
 cigars (HS 2402 10 000 01 / sub cigars: 2.1 ლარი per stick) and cigarillos (HS 2402 10 000 02 / sub cigarillos:
 2.4 ლარი per 20 sticks + 30 % of retail price), with `quantity` in thousandths of sticks. -/
 def cigarCharges (evSuffix : String := "") (g : CanonGlobal) : List Charge :=
-  let rawCs := (arrField g.raw "consumption").toList
+  let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
   g.consumption.zipIdx.filterMap fun (s, i) =>
     if s.good != .tobaccoOther then none else
     let j := rawCs.getD i Lean.Json.null
@@ -175,7 +184,7 @@ def cigarCharges (evSuffix : String := "") (g : CanonGlobal) : List Charge :=
 
 /-- Mass-based fuel & smoking-tobacco excise charges, skipping cigar/cigarillo lines handled by `cigarCharges`. -/
 def massExciseCharges (rs : List ExciseRule) (g : CanonGlobal) : List Charge :=
-  let rawCs := (arrField g.raw "consumption").toList
+  let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
   let filt := (consumptionX g).zipIdx.filter fun ((s, _), i) =>
     let j := rawCs.getD i Lean.Json.null
     !(s.good == .tobaccoOther && (isCigarJson j || isCigarilloJson j))
@@ -194,7 +203,7 @@ def dggExemptThresholdExcl (g : CanonGlobal) : Int :=
   let co := g.company
   let totSales := isum (co.sales.map (fun s => pos s.net))
   let finSales := isum ((co.sales.filter fun s => !s.exported && (s.good == .financial || s.good == .insurance)).map (fun s => pos s.net))
-  let sec := strField (g.raw.getObjValD "company") "sector"
+  let sec := TaxKernel.K.«sector».str (g.raw.getObjValD TaxKernel.K.«company».name)
   let finIsMain := sec == "bank" || sec == "insurer" || co.flags.contains "bank" || (totSales > 0 && finSales * 2 > totSales)
   isum ((co.sales.filter fun s =>
     !s.exported && dgg.classOf s.good == .exempt &&
@@ -204,11 +213,11 @@ def dggExemptThresholdExcl (g : CanonGlobal) : Int :=
 art. 165(7) (statutory threshold turnover excluding exempt supplies: `consumptionTaxThresholdTurnover` or derived
 from `company.sales`). -/
 def dggBusinessCharge (g : CanonGlobal) (st : String) : Charge :=
-  let coJ := g.raw.getObjValD "company"
-  if boolField coJ "consumptionTaxRegistered" false then
+  let coJ := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«consumptionTaxRegistered».bool coJ false then
     { dgg with threshold := -1 }.businessCharge g.company (st ++ "; art. 165(6) voluntary VAT registration")
   else
-    let thrTurn := intField coJ "consumptionTaxThresholdTurnover" 0
+    let thrTurn := TaxKernel.K.«consumptionTaxThresholdTurnover».int coJ 0
     if thrTurn > 0 then
       dgg.businessCharge { g.company with turnover := thrTurn } (st ++ "; art. 165(1), (7) statutory VAT threshold turnover")
     else
@@ -232,7 +241,7 @@ def consumption : Family :=
       ++ massExciseCharges fuel g }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
-  let rawCs := (arrField g.raw "consumption").toList
+  let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
   let isSmokingTob (s : Spend) (i : Nat) : Bool :=
     let j := rawCs.getD i Lean.Json.null
     s.good == .tobaccoOther && !isCigarJson j && !isCigarilloJson j
@@ -242,11 +251,12 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["excise on tobaccoOther (art. 188(1) row 3): HS 2403 smoking/other tobacco rate (30 ლარი/kg) applied; supply hs/sub for cigars (24021000001: 2.1/stick) or cigarillos (24021000002: 2.4/20 + 30 %); heated tobacco and e-liquids not separately computed"] else [])
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .medicines) then
     ["VAT exemptions (art. 170(1)(ა),(ბ),(ე),(ვ), art. 171(1)(ღ) + art. 173(ბ)): licensed medical/educational providers and HS Group 30 / ministerial-list medicines assumed"] else [])
-  ++ (let rawCs := (arrField g.raw "consumption").toList
-      if g.consumption.zipIdx.any (fun (s, i) => s.good == .spirits && normHs (strField (rawCs.getD i Lean.Json.null) "hs") == "") then
+  ++ (let rawCs := (TaxKernel.K.«consumption».arr g.raw).toList
+      if g.consumption.zipIdx.any (fun (s, i) => s.good == .spirits && normHs (TaxKernel.K.«hs».str (rawCs.getD i Lean.Json.null)) == "") then
         ["spirits without hs code taken at row-5 rate (22.5 ლარი per litre of pure alcohol); supply hs for row-7 (2208 20/60: 15) or row-6 (2207: 7.5)"]
       else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dgg.embedded { good := .food, amount := 11800 } == 1800
 #guard dgg.embedded { good := .financial, amount := 11800 } == 0
 #guard dgg.embedded { good := .insurance, amount := 11800 } == 0
@@ -255,12 +265,15 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard dgg.embedded { good := .medicines, amount := 11800 } == 0
 #guard dgg.net { turnover := 100000, sales := [{ good := .other, net := 100000 }] } == 0
 -- beer: 10 litres at 5 % = 0.5 l of pure alcohol × 12 = 6 ლარი
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aqcizi.duty { good := .beer, amount := 30, quantity := 10000, abvBp := 500 } == 6
 -- spirits: 2 litres at 40 % = 0.8 l pure × 22.5 = 18
 #guard aqcizi.duty { good := .spirits, amount := 60, quantity := 2000, abvBp := 4000 } == 18
 -- 200 cigarettes costing 80 ლარი: 10 × 1.9 + 30 % × 80 = 43
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aqcizi.duty { good := .cigarettes, amount := 80, quantity := 200000 } == 43
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fuel.getD 1 default).dutyOn { good := .diesel, amount := 3000, quantity := 1190000 } { massG := 1000000 } == 400
 #guard (fuel.getD 2 default).dutyOn { good := .heatingOil, amount := 3000, quantity := 1190000 } { massG := 1000000 } == 400
 #guard (fuel.getD 3 default).dutyOn { good := .tobaccoOther, amount := 200, quantity := 0 } { massG := 1000 } == 30

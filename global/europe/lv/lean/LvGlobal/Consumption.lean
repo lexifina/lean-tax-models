@@ -1,12 +1,15 @@
 import LvGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Latvia 2025: pievienotās vērtības nodoklis (5111) and akcīzes nodoklis (5121)
 
-Sources: likumi.lv (official publisher Latvijas Vēstnesis), "Redakcija uz" 01.07.2025 (
-the current versions `pvn.html`, `akcizes.html` saved beside them show the later
-rates, e.g. spirits 2276 instead of 2115 euro).
+Sources: likumi.lv (official publisher Latvijas Vēstnesis), "Redakcija uz" 01.07.2025 (`lv/law/pvn_2025-07-01.html`,
+`lv/law/akcizes_2025-07-01.html`; the current versions `pvn.html`, `akcizes.html` saved beside them show the later
+rates, e.g. spirits 2276 instead of 2115 euro; sha256 in `law/SHA256SUMS`).
 * **PVN likums 41. pants (1)**: "1) nodokļa standartlikmi 21 procenta apmērā ... 2) nodokļa samazināto likmi saskaņā ar
   šā likuma 42. pantu: a) 12 procentu apmērā, b) piecu procentu apmērā"; **42. pants**: 12 % (1) medicines, (4)
   "pasažieru un to bagāžas regulāro pārvadājumu pakalpojumiem iekšzemē", (10) "izmitināšanas pakalpojumiem tūristu
@@ -20,8 +23,8 @@ rates, e.g. spirits 2276 instead of 2115 euro).
   euro par 1000 cigaretēm". **14. pants (1)**: "1) svinu nesaturošam benzīnam ... (par 1000 litriem) — 555 euro";
   "4) dīzeļdegvielai (gāzeļļai) ... (par 1000 litriem) — 467 euro".
 
-## FT review (2026-11-21): fuel rates for 2025 (pārejas noteikumi)
-Same likumi.lv version at 2025-07-01. The 14. pants (1) rates the model used (555,
+## FT review (2026-11-21, second pass): fuel rates for 2025 (pārejas noteikumi)
+Same likumi.lv version at 2025-07-01 (`lv/law/akcizes_2025-07-01.txt`). The 14. pants (1) rates the model used (555,
 467 euro) apply from 2026-01-01; for 2025 the transitional provisions set lower rates:
 * **p. 174**: unleaded petrol "no 2025. gada 1. janvāra līdz 2025. gada 31. decembrim apliek ar nodokli — 532 euro par
   1000 litriem" (p. 173: the 14. pants (1) 1) rate applies from 2026-01-01).
@@ -45,6 +48,9 @@ def vat : Vat :=
       | .health | .education | .insurance | .financial | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "PVN likums 41. pants (1) (21 %, 12 %, 5 %), 42. pants (1), (4), (5), (7), (10); 52. pants (exempt); 59. pants (1) (50 000 euro)"
 
 def excise : Excise :=
@@ -57,6 +63,9 @@ def excise : Excise :=
       { good := .spirits, name := "Akcīzes nodoklis (pārējie alkoholiskie dzērieni)", perUnitNum := 1955, perUnitDen := 100, onPureAlcohol := true, statute := "Par akcīzes nodokli pārejas noteikumi 155 2) (1. 3. 2025 - 28. 2. 2026): 1955 euro / 100 l absolūtā spirta (12. pants (1) 5) 2115 euro from 1. 3. 2027, p. 154)" },
       { good := .heatingOil, name := "Akcīzes nodoklis (iezīmēta gāzeļļa apkurei)", perUnitNum := 236, perUnitDen := 1000, statute := "Par akcīzes nodokli 14. pants (2³); pārejas noteikumi 169. punkts 2) (2025): 236 euro / 1000 l" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 /-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md lv): the alcohol rates to 28. 2. 2025, pārejas noteikumi
 147 1) (beer 9 euro per % vol, at least 16,7 euro / 100 l), 149 1), 151 1) b) (wine 122 euro / 100 l), 155 1) (spirits
 1862 euro / 100 l absolūtā spirta), periods "no 2024. gada 1. marta līdz 2025. gada 28. februārim"; cigarettes and fuels
@@ -67,6 +76,9 @@ def exciseJanFeb : Excise :=
       | .wine => { r with perUnitNum := 122, perUnitDen := 100, statute := "Par akcīzes nodokli pārejas noteikumi 149 1), 151 1) b) (1. 3. 2024 - 28. 2. 2025): 122 euro / 100 l" }
       | .spirits => { r with perUnitNum := 1862, perUnitDen := 100, statute := "Par akcīzes nodokli pārejas noteikumi 155 1) (1. 3. 2024 - 28. 2. 2025): 1862 euro / 100 l absolūtā spirta" }
       | _ => r }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem exciseJanFeb_valid : TaxKernel.Global.Excise.wf exciseJanFeb = true := by decide
 
 /-- Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025
 https://likumi.lv/ta/id/81066-par-akcizes-nodokli
@@ -84,7 +96,7 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
 
 private def outsideAlcoholicBeer (g : CanonGlobal) (s : Spend) (index : Nat) : Bool :=
   if (g.year != 2025 && g.year != 2026) || s.good != .beer then false else
-  match ((arrField g.raw "consumption")[index]?.getD Lean.Json.null).getObjVal? "abvBp" with
+  match ((TaxKernel.K.«consumption».arr g.raw)[index]?.getD Lean.Json.null).getObjVal? TaxKernel.K.«abvBp».name with
   | .ok (.num strength) =>
     decide (0 ≤ strength.mantissa ∧ strength.mantissa ≤ 50 * (10 : Int) ^ strength.exponent)
   | _ => false
@@ -150,6 +162,7 @@ def families : List Family :=
   [{ name := "5111 PVN, 5121 akcīzes nodoklis", covers := [.vat, .excise],
      run := fun args g prev => (fam (exciseOn (eventDate g))).run args g prev }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseOn "2025-02-28").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 744
 #guard (exciseOn "2025-03-01").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
 #guard (exciseOn "2025-13-40").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
@@ -171,11 +184,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then
     ["other tobacco products: excise not calculated; product class and taxable unit are not determined"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 121 } == 21
 #guard vat.embedded { good := .hotels, amount := 112 } == 12
 #guard vat.embedded { good := .books, amount := 105 } == 5
 #guard vat.net { turnover := 50000, sales := [{ good := .other, net := 50000 }] } == 0
 -- 2025 fix (2026-11-22): pārejas noteikumi 2025 rates (were the 12., 13. pants main-text rates, in force from 2027)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 200, quantity := 1000000 } == 171
 #guard excise.duty { good := .cigarettes, amount := 400, quantity := 1000000 } == 131 + 60
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 49

@@ -1,9 +1,12 @@
 import CgGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 Republic of the Congo, national household income tax (IRPP 2025 and ITS 2026).
 2025 IRPP:
-- CGI Tome I (held:, SHA256 62cc3040ef966147eb91b65ab8751f96696481e342784036bdf65e76053b5f2b):
+- CGI Tome I (held: world/B08-central-africa-fr/cg/law/cgi_tome1.txt, SHA256 62cc3040ef966147eb91b65ab8751f96696481e342784036bdf65e76053b5f2b):
   - art. 4: chef de famille assessed on household income; wife separately assessed only on wages alone.
   - art. 11(2): global net annual income totals categories I–VII less art. 66-I deficits.
   - art. 38(7) (LF 2014, retained LF 2020): « Les pensions de retraite » exempt.
@@ -16,13 +19,16 @@ Republic of the Congo, national household income tax (IRPP 2025 and ITS 2026).
 - IRVM ordinary domestic dividend rate: 15% (CGI Tome II Livre III arts. 1(1), 3(1), 7–9, Loi n° 48-2014 art. 7, Loi n° 10-2015 art. 7; official SGG JO 2015-01-sp p. 13, 2015-05-sp p. 15).
 2026 ITS:
 - Loi n° 42-2025 du 31 décembre 2025 (LF 2026): CGI art. 114 A(d) exempts retirement pensions; arts. 116–116 G scale preserved; separate resident IRCM on dividends and interest is computed in CgGlobal.SecuritiesIncome.
-Official URLs, hashes, years and conditions:, SOURCES.json and AMENDMENT_READS.json.
+Official URLs, hashes, years and conditions: owners/CG/PIT2025_STATUTE.md, SOURCES.json and AMENDMENT_READS.json.
 -/
 namespace CgGlobal.Salary
 open TaxKernel TaxKernel.Global
 
 def schedule25 : Schedule :=
   Schedule.ofList [(0, 100), (464000, 1000), (1000000, 2500), (3000000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule25_valid : TaxKernel.Schedule.wf schedule25 = true := by decide
 
 def perPart25 (q : Int) : Int := schedule25.tax Rule.unitDown q
 
@@ -43,22 +49,22 @@ def pensionHealthNote : String :=
     The extra child flag asserts all statutory dependent/proof conditions.
     It is an extended-age exception; ordinary minor children need no new flag. -/
 def studentDependents26 (c : Canon) : Nat :=
-  ((arrField c.raw "children").toList.filter fun j =>
-    let age := intField j "age" 0
-    age >= 21 && age < 25 && boolField j "justifiedStudies" false && boolField j "noDistinctIncome" true).length
+  ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
+    let age := TaxKernel.K.«age».int j 0
+    age >= 21 && age < 25 && TaxKernel.K.«justifiedStudies».bool j false && TaxKernel.K.«noDistinctIncome».bool j true).length
 
 /-- CGI116C(2)/116D, national2026: adult infirm dependent child counts as one
     full part instead of half (two half-parts total). The child flag asserts all
     statutory infirmity and dependency conditions. -/
 def adultInfirmDependents26 (c : Canon) : Nat :=
-  ((arrField c.raw "children").toList.filter fun j =>
-    intField j "age" 0 >= 21 && boolField j "infirm" false && boolField j "noDistinctIncome" true).length
+  ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
+    TaxKernel.K.«age».int j 0 >= 21 && TaxKernel.K.«infirm».bool j false && TaxKernel.K.«noDistinctIncome».bool j true).length
 
 def additionalInfirmDependents26 (c : Canon) : Nat :=
-  ((arrField c.raw "children").toList.filter fun j =>
-    let age := intField j "age" 0
-    age >= 21 && boolField j "infirm" false && boolField j "noDistinctIncome" true &&
-      !(age < 25 && boolField j "justifiedStudies" false)).length
+  ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
+    let age := TaxKernel.K.«age».int j 0
+    age >= 21 && TaxKernel.K.«infirm».bool j false && TaxKernel.K.«noDistinctIncome».bool j true &&
+      !(age < 25 && TaxKernel.K.«justifiedStudies».bool j false)).length
 
 def dependents26 (c : Canon) : Nat :=
   c.childrenUnder 21 + studentDependents26 c + additionalInfirmDependents26 c
@@ -72,8 +78,8 @@ def parts26 (married : Bool) (kids : Nat) (extraHalfParts : Int := 0) : Int :=
   min 13 ((if married then 4 else if kids == 0 then 2 else 3) + Int.ofNat kids + extraHalfParts)
 
 def isResident (c : Canon) : Bool :=
-  boolField c.raw "taxResident" true &&
-    (arrField c.raw "adults").all (fun j => boolField j "taxResident" true)
+  TaxKernel.K.«taxResident».bool c.raw true &&
+    (TaxKernel.K.«adults».arr c.raw).all (fun j => TaxKernel.K.«taxResident».bool j true)
 
 def salaryOut (c : Canon) (previous : Out) (person : Int → Int → CgTax.Person)
     (assess : Int → Int → Int) (note : String) (kidsOverride : Option Nat := none) (extraHalfParts : Int := 0) : Out :=
@@ -110,13 +116,13 @@ def out25 (c : Canon) : Out :=
   let baseNote :=
     "IRPP2025: CGI95(LF2016/LFR2016)1/10/25/40%, thresholds464000/1000000/3000000F; CGI89 rounding to1000F and CGI91 family quotient; retirement pensions exempt underCGI38(7)(LF2014, retainedLF2020); existing employee deductions and20% allowance preserved"
   let div : Int :=
-    if c.dividends > 0 && !(boolField c.raw "cgDividendExempt" false) then c.dividends else 0
+    if c.dividends > 0 && !(TaxKernel.K.«cgDividendExempt».bool c.raw false) then c.dividends else 0
   let intInc : Int :=
-    if c.interest > 0 && !(boolField c.raw "cgSavingsBookInterest" false) && !(boolField c.raw "cgInterestExempt" false) then c.interest else 0
+    if c.interest > 0 && !(TaxKernel.K.«cgSavingsBookInterest».bool c.raw false) && !(TaxKernel.K.«cgInterestExempt».bool c.raw false) then c.interest else 0
   let rentalDeficit : Int :=
-    if c.rentalIncome < 0 && !(boolField c.raw "cgVacationProperty" false) then c.rentalIncome else 0
+    if c.rentalIncome < 0 && !(TaxKernel.K.«cgVacationProperty».bool c.raw false) then c.rentalIncome else 0
   let seLoss (a : Adult) : Int :=
-    if a.selfEmployment < 0 && !(boolField c.raw "cgBusinessLossNonQualifying" false) then a.selfEmployment else 0
+    if a.selfEmployment < 0 && !(TaxKernel.K.«cgBusinessLossNonQualifying».bool c.raw false) then a.selfEmployment else 0
   let seLossTotal : Int := sumInts (c.adults.map seLoss)
   let hasGlobalItems : Bool := div > 0 || intInc > 0 || rentalDeficit < 0 || seLossTotal < 0
   let wageOnly := salaryOut c (CgTax.out c) CgTax.person assessed25 baseNote
@@ -129,7 +135,7 @@ def out25 (c : Canon) : Out :=
     (match c.adults[1]? with | some a => a.wages > 0 && a.selfEmployment = 0 | none => false)
   let hhCapitalAndRental : Int := div + intInc + rentalDeficit
   let irvm : Int :=
-    if div > 0 && !(boolField c.raw "cgNoIrvmCredit" false) then divR .halfUp (15 * div) 100 else 0
+    if div > 0 && !(TaxKernel.K.«cgNoIrvmCredit».bool c.raw false) then divR .halfUp (15 * div) 100 else 0
   let (headBase, headGrossIrpp, otherTax, totalTaxable) :=
     if c.married && c.adults.length = 2 then
       if wifeSeparate then
@@ -183,7 +189,7 @@ def zeroSlice26 (n2 r : Int) (active : Bool) : Int :=
     CGI115 commentary p160: "1 200 000 FCFA le mois, soit14 400 000 FCFA l'année".
     CGI116: employee retirement share precedes "une déduction de20%".
     2025 commencement remains unread; source/conditions in
--/
+    owners/CG/CNSS_PENSION_CEILING_2026.md. -/
 def pensionCeiling26 : Int := 14400000
 
 def cnssPension26 (w : Int) : Int :=
@@ -221,7 +227,7 @@ def zeroSliceAdjustment26 (c : Canon) : Int :=
 def out26 (c : Canon) : Out :=
   let previous := CgGlobal.Y2026.Pit.out26 c
   let reduction := cnssReduction26 c
-  let ircmHandled := isResident c && !(boolField c.raw "cgIrcmExempt" false)
+  let ircmHandled := isResident c && !(TaxKernel.K.«cgIrcmExempt».bool c.raw false)
   let previous := { previous with
     employeeSocial := previous.employeeSocial - reduction
     unsupported := previous.unsupported.filter fun n =>
@@ -234,7 +240,7 @@ def out26 (c : Canon) : Out :=
   let note := "ITS2026: retirement pensions exempt underCGI114A(d)(LF2026 Loi42-2025); CGI116G scale and CAMU rate preserved; employee CNSS pension contribution capped" ++
     (if students > 0 then "; CGI116D(1): qualifying dependent students under25 with justified studies and no distinct income; owners/CG/ITS_STUDENT_DEPENDENTS.md" else "") ++
     (if infirm > 0 then "; CGI116C(2)/D: qualifying adult infirm dependent, one part instead of half, within6.5part cap; owners/CG/ITS_ADULT_INFIRM_DEPENDENTS.md" else "")
-  let note := note ++ "; CNSS pension branch ceiling14,400,000FCFA/year, DGIDInstruction0507,26March2026,CGI115commentaryp160; CGI116net deduction"
+  let note := note ++ "; CNSS pension branch ceiling14,400,000FCFA/year, DGIDInstruction0507,26March2026,CGI115commentaryp160; CGI116net deduction; owners/CG/CNSS_PENSION_CEILING_2026.md"
   let result := if (c.adults.map (·.pension)).all (· == 0) && students == 0 && infirm == 0 && reduction == 0 then previous else
     salaryOut c previous person26 CgGlobal.Y2026.Pit.its note (some (dependents26 c)) infirm
   let result := { result with detail := result.detail ++ [Out.d "cnssPensionCeiling" pensionCeiling26] }

@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 Bhutan property-transfer dates and land/building scope, both 2025 and 2026.
@@ -30,11 +31,11 @@ def calendarDate (s : String) : Bool :=
   | _ => false
 
 def dateOk (g : CanonGlobal) (t : Json) : Bool :=
-  match propVal t "date" with
+  match TaxKernel.K.«date».propVal t with
   | some (.str s) => calendarDate s
   | some _ => false
   | none =>
-    match propVal g.raw "date" with
+    match TaxKernel.K.«date».propVal g.raw with
     | none => true
     | some (.str s) => calendarDate s
     | _ => false
@@ -42,7 +43,7 @@ def dateOk (g : CanonGlobal) (t : Json) : Bool :=
 /-- The existing family computes land/buildings. An explicit different or unreadable
 asset class must not acquire that tariff. Absent/null retains the existing property contract. -/
 def kindNote (j : Json) (path : String) : Option String :=
-  match propVal j "assetKind" with
+  match TaxKernel.K.«assetKind».propVal j with
   | none => none
   | some (.str s) =>
     if ["land", "building", "realestate", "home", "apartment"].contains s.toLower then none

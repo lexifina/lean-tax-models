@@ -3,7 +3,7 @@ import TaxKernel.Global2
 /-! # AR: impuesto sobre los créditos y débitos en cuentas bancarias (Ley 25.413), kernel 2.14.0 payment flows
 
 Kernel maintainer K1, 2026-11-23 (AR 2025-FIX-2; research AR 13). Read on ARCA's Biblioteca Electrónica (official, the
-tax authority's consolidated texts, fetched 2026-11-23; arca_dec380.*):
+tax authority's consolidated texts, fetched 2026-11-23; y2026/research/src/k1/arca_ley25413.*, arca_dec380.*):
 
 * Ley 25.413 art. 1 (text per Ley 27.541): a tax "cuya alícuota será fijada por el Poder Ejecutivo nacional hasta un
   máximo del SEIS POR MIL (6 o/oo)" on "a) Los créditos y débitos efectuados en cuentas -cualquiera sea su naturaleza-
@@ -55,6 +55,7 @@ def hh (y : Nat) (flows : String) : CanonGlobal :=
      (if flows == "" then "" else ",\"flows\":" ++ flows) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 6 per mil of each, caja de ahorro movements exempt
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"bankCredits\":12000000,\"bankDebits\":10000000,\"savingsCredits\":12000000,\"savingsDebits\":4000000}") == [0, 36000]
 #guard dues (hh 2026 "{\"bankCredits\":100000000,\"bankDebits\":90000000}") == [600000, 540000]
 -- nothing given: nothing charged, both listed as not computed

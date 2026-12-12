@@ -2,6 +2,8 @@ import TaxKernel
 import EeTax.Params
 import EeTax.Model
 import EeTax.Withholding
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Estonia 2025: the household (canonical contract) and the exe's output
@@ -44,17 +46,17 @@ def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : L
   let sh (x : Int) (i : Nat) : Int := if n ≤ 1 then cents x else if i = 0 then cents (half1 x) else cents (half2 x)
   (c.adults.zipIdx).map fun (a, i) =>
     let p2r := match p2Opt with | some r => r | none => defaultP2For c.year a.age
-    let rawAdult := (arrField c.raw "adults")[i]?.getD Json.null
+    let rawAdult := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
     { pensionAge := a.age ≥ paYears, boardMember := board, wages := cents a.wages, business := cents a.selfEmployment,
-      fieFullYearStatePensioner := optBoolField rawAdult "fieFullYearStatePensioner",
-      fieReducedWorkAbility := boolField rawAdult "fieReducedWorkAbility",
+      fieFullYearStatePensioner := optBoolField rawAdult TaxKernel.K.«fieFullYearStatePensioner».name,
+      fieReducedWorkAbility := TaxKernel.K.«fieReducedWorkAbility».bool rawAdult,
       -- Sotsiaalmaksuseadus § 2 (7): the trader's yearly minimum is met as far as "tööandja ... poolt tema eest ja
       -- ettevõtlusest saadud tulu alusel makstav sotsiaalmaksu summa kokku on vähemalt võrdne sellelt summalt arvutatud
       -- maksusummaga". From the 2026 key, when the key is not stated, the social tax the line itself charges the
       -- employer on this person's wages (33 % of the pay, at least of 12 x the monthly rate of 886 euros) is counted.
       fieCreditableSocialTaxPaidCents :=
-        (if (rawAdult.getObjVal? "fieCreditableSocialTaxPaidCents").isOk || c.year < 2026 || a.wages ≤ 0
-          then intField rawAdult "fieCreditableSocialTaxPaidCents"
+        (if (rawAdult.getObjVal? TaxKernel.K.«fieCreditableSocialTaxPaidCents».name).isOk || c.year < 2026 || a.wages ≤ 0
+          then TaxKernel.K.«fieCreditableSocialTaxPaidCents».int rawAdult
           else 33 * max (cents a.wages) 1063200 / 100),
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
       rent := max 0 (sh c.rentalIncome i), -- TuMS § 16 (1): tax is charged on rent received; a negative figure is not a deduction from other income
@@ -100,7 +102,7 @@ def sumBy (l : List POut) (f : POut → Int) : Int := l.foldl (fun a o => a + f 
 the exemption application (§ 42(1)-(2)); the output then shows the withholding, the annual tax on those wages alone
 and the settlement on the return (refund > 0, bill < 0). -/
 def monthlyList (c : Canon) : Option (List Int) :=
-  match c.raw.getObjVal? "monthlyWages" with
+  match c.raw.getObjVal? TaxKernel.K.«monthlyWages».name with
   | .ok (.arr a) => some (a.toList.filterMap fun j => match j.getInt? with | .ok i => some i | _ => none)
   | _ => none
 

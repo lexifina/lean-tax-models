@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
-# Angola 2025: VAT (5111) and excises (5121) (generated from `R4/specs/ao.json`)
+# Angola 2025: VAT (5111) and excises (5121) (generated from `R4/specs/ao.json` by `R4/tools/gen_country.py`)
 
-No usable 2025 text for these headings: OCR excerpts (pages 1-30) of budget laws and a tax-code page are held; the IVA, Imposto Industrial and IEC codes are not. Diário da República scans from files.lex.ao (Lei 7/19, 17/19, 14/23, 16/21, 19/14, 26/20, 27/22) and the IAC code from ucm.minfin.gov.ao (minfin052583.pdf, AGT attachment list), OCR (tesseract por) (IEC Anexo I read on the page image). Amendments checked: the lex.ao list of Assembleia Nacional laws 2021-2025 (only Lei 16/21 touches the IEC, only Lei 32/21 and 14/23 the IVA code, only Lei 27/22 the CII) and the OGE laws 2022-2025 (first 30 pages); OGE 2026 (Lei 14/25) changes the IAC from 2026 only.
+No usable 2025 text for these headings: OCR excerpts (pages 1-30) of budget laws and a tax-code page are held; the IVA, Imposto Industrial and IEC codes are not. Pass 9: Diário da República scans from files.lex.ao (Lei 7/19, 17/19, 14/23, 16/21, 19/14, 26/20, 27/22) and the IAC code from ucm.minfin.gov.ao (minfin052583.pdf, AGT attachment list), OCR (tesseract por, `R4/tools/ocr9.sh`) in `R4/fetch/ao9/` (SHA256SUMS; IEC Anexo I read on the page image). Amendments checked: the lex.ao list of Assembleia Nacional laws 2021-2025 (`world/B09-southern-africa/ao/law/rescue2/an_desc.tsv`: only Lei 16/21 touches the IEC, only Lei 32/21 and 14/23 the IVA code, only Lei 27/22 the CII) and the OGE laws 2022-2025 (first 30 pages); OGE 2026 (Lei 14/25) changes the IAC from 2026 only.
 
 Código do IVA (republicação, Lei n.º 14/23) art. 19 (Taxas do imposto): "1. As taxas do imposto são as seguintes: a) 14%, como taxa geral, para as importações, transmissões de bens e prestações de serviços; b) 7% para o regime simplificado; c) 7% para as prestações de serviços de hotelaria e restauração; d) 5% para as importações e transmissões de bens alimentares de amplo consumo e insumos agrícolas constantes dos Anexos I e II do presente Código; e) 1%, para ... a Província de Cabinda"; art. 12 n.º 1: "Estão isentos do imposto: ... b) As transmissões de medicamentos destinados exclusivamente a fins terapêuticos e profiláticos; ... d) A transmissão de livros ... e) A locação de bens imóveis, com excepção das prestações de serviços de alojamento ... h) O serviço de transporte colectivo de passageiros; i) As operações de intermediação financeira ... k) As transmissões de produtos petrolíferos, conforme Anexo IV ... l) A prestação de serviços de ensino ... m) A prestação de serviço médico sanitário". The petroleum annex lists "Óleos de petróleo ou de minerais betuminosos, excepto óleos brutos".
 
@@ -21,9 +22,13 @@ def vatX : Vat :=
       | .restaurants | .hotels => .reduced
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
+
 def vat : Family := R4.vatFamily vatX "Código do IVA (Lei n.º 7/19, republished by Lei n.º 14/23 de 28 de Dezembro) art. 19 n.º 1 (14 % general; 7 % simplified regime and hotel/restaurant services; 5 % Anexo I basic foods and Anexo II farm inputs; 1 % Cabinda special regime) and art. 12 n.º 1 (exemptions)"
 
 -- the standard rate as printed: 14 % inside a tax-inclusive 11400
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11400 } == 1400
 #guard vatX.embedded { good := .medicines, amount := 10000 } == 0
 #guard vatX.embedded { good := .books, amount := 10000 } == 0
@@ -36,14 +41,17 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "IEC cigarros (2402.20)", advBp := 2500, vatBp := 1400, statute := "Lei 16/21 Anexo I 2402.20.00 (25 %)" } ]
 def excise : Family := R4.exciseFamily "Imposto Especial de Consumo" accises
 -- Lei 16/21 Anexo I 2202.10.00 (3 %): 10000 paid for 1 unit(s) at 0 % vol → 255
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .nonAlcoholic, name := "IEC águas adicionadas de açúcar (2202.10)", advBp := 300, vatBp := 1400, statute := "Lei 16/21 Anexo I 2202.10.00 (3 %)" }] [{ good := .nonAlcoholic, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [255]
 -- Lei 16/21 Anexo I 2203.00.00 (4 %): 10000 paid for 1 unit(s) at 5 % vol → 337
 #guard (R4.exciseCharges [{ good := .beer, name := "IEC cervejas de malte (2203)", advBp := 400, vatBp := 1400, statute := "Lei 16/21 Anexo I 2203.00.00 (4 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [337]
 -- Lei 16/21 Anexo I 22.04 (8 %): 10000 paid for 1 unit(s) at 12 % vol → 649
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .wine, name := "IEC vinhos (22.04)", advBp := 800, vatBp := 1400, statute := "Lei 16/21 Anexo I 22.04 (8 %)" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [649]
 -- Lei 16/21 Anexo I 22.08 (8 %): 10000 paid for 1 unit(s) at 40 % vol → 649
 #guard (R4.exciseCharges [{ good := .spirits, name := "IEC bebidas espirituosas (22.08)", advBp := 800, vatBp := 1400, statute := "Lei 16/21 Anexo I 22.08 (8 %)" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [649]
 -- Lei 16/21 Anexo I 2402.20.00 (25 %): 10000 paid for 1 unit(s) at 0 % vol → 1754
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "IEC cigarros (2402.20)", advBp := 2500, vatBp := 1400, statute := "Lei 16/21 Anexo I 2402.20.00 (25 %)" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1754]
 
 def consumptionNotes (g : CanonGlobal) : List String :=

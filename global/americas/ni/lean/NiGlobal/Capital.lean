@@ -1,5 +1,7 @@
 import NiGlobal.Pit
 import TaxKernel.Global2.Records
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NI 2025: capital income and gains of households (1100), stacked on the 1.x model
@@ -11,11 +13,11 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-Ley 822 (Ley de Concertación Tributaria) as reformed by Ley 891 (2014) and **Ley 987** (28 Feb 2019;
-): **art. 87 num. 2** 15 % for residents; **arts. 82-83** gain = transmission value less
-acquisition cost updated by the córdoba/dollar rate (`indexBp`). Registered property (num. 4 bands) stays incomplete.
+Ley 822 (Ley de Concertación Tributaria) as reformed by Ley 891 (2014) and **Ley 987** (28 Feb 2019; `world/B12-latin-america/ni/src/`,
+`americas/ni/law/ley987_leybook.txt`): **art. 87 num. 2** 15 % for residents; **arts. 82-83** gain = transmission value less
+acquisition cost updated by the córdoba/dollar rate (`indexBp`). Registered property (num. 4 bands) stays grade C.
 -/
 
 namespace NiGlobal.Capital
@@ -24,8 +26,8 @@ open TaxKernel TaxKernel.Global AmerCommon NiGlobal
 def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
 
 private def hasAcquisitionCost (g : CanonGlobal) (index : Nat) : Bool :=
-  let record := ((arrField g.raw "disposals")[index]?).getD .null
-  match record.getObjVal? "cost" with
+  let record := ((TaxKernel.K.«disposals».arr g.raw)[index]?).getD .null
+  match record.getObjVal? TaxKernel.K.«cost».name with
   | .ok (.num amount) => decide (0 ≤ amount.mantissa)
   | _ => false
 
@@ -74,12 +76,14 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := prizeNotes g ++ basisNotes g ++ (if g.entity == .company then [] else
-  when (g.disposals.any isReg) "registered property (real estate, vehicles): definitive withholding of 1-7 % of the value by band (art. 87 num. 4; columns of the text not read reliably): not charged (incomplete)"
+  when (g.disposals.any isReg) "registered property (real estate, vehicles): definitive withholding of 1-7 % of the value by band (art. 87 num. 4; columns of the held text not read reliably): not charged (grade C)"
   ++ when (g.disposals.any fun d => taxable g d) "ganancias de capital: the 60 % presumed gain without documented cost (art. 83.3) and the loss carry-forward (art. 86) not modelled")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard taxOf { kind := .unlistedShares, proceeds := 100000, cost := 50000, indexBp := 11000 } == 6750
 #guard taxable { id := "g", household := { id := "g" } } { kind := .realEstate, proceeds := 1, cost := 0 } == false

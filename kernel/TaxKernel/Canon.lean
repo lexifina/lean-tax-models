@@ -1,11 +1,14 @@
 import Lean.Data.Json
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Canon: the canonical household (copied from `cmp/compare/lean/Compare/Canon.lean`)
 
 Copied unchanged in substance from the five-country comparison (namespace `Compare` → `TaxKernel`); one field
-added: `raw`, the whole input object, so a country can read an extra field the test set sets (an election such as
-`"jpDividends": "declared"`, a region) with `Canon.str?` / `Canon.int?`.
+added: `raw`, the whole input object, so a country can read an extra field the harness sets (an election such as
+`"jpDividends": "declared"`, a region) with `Canon.str?` / `Canon.int?`. The JSON readers (`numToInt`, `intField`, ...)
+moved to `TaxKernel.JsonField` (2026-12-11); fields are read through the kind-checked `TaxKernel.KeyRead`.
 
 `cmp/shared/CONTRACT.md` fixes one input line per household (JSON) and one output line per household and
 country. This file reads the input into a Lean structure and writes the output object. Amounts are whole units of
@@ -16,6 +19,11 @@ fraction is rounded half up to the unit.
 namespace TaxKernel
 open Lean
 
+/-- One adult of the canonical household. Amounts are whole units of the local currency for the tax year (annual
+figures); a negative `selfEmployment` is a loss, a negative `wages` or `pension` is not checked (L054, audit D).
+**Defaults are modelling assumptions, not law** (L017/L061, audit D 2026-12-11): an absent `age` reads as 40 (a
+working-age adult: no age-based relief or pension rule applies), so a missing age cannot be told from a stated 40;
+an absent amount reads as 0 (none of it). -/
 structure Adult where
   age : Nat := 40
   wages : Int := 0
@@ -23,10 +31,16 @@ structure Adult where
   pension : Int := 0
   deriving Repr, Inhabited
 
+/-- One child of the household. **An absent `age` reads as 0** (a newborn: every under-N test holds), a modelling
+assumption, not law (L017, audit D 2026-12-11). -/
 structure Child where
   age : Nat := 0
   deriving Repr, Inhabited
 
+/-- The canonical household line. Amounts are annual, whole units of the local currency. Not enforced by the type
+(audit D 2026-12-11, L054/L066): `married` with one adult, and `raw` disagreeing with the parsed fields, are
+representable (`parseCanon` only rejects 0 or more than 2 adults); an absent `year` reads as 2025 (LineGuard
+answers a line with no year and no date as a 2025 line). -/
 structure Canon where
   id : String
   year : Nat := 2025
@@ -43,45 +57,22 @@ structure Canon where
   raw : Json := Json.null
   deriving Inhabited
 
-/-- A JSON number as a whole number of units, half up (`mantissa / 10^exponent`). -/
-def numToInt (n : JsonNumber) : Int :=
-  let d : Int := (10 : Int) ^ n.exponent
-  (2 * n.mantissa + d) / (2 * d)
-
-def intField (j : Json) (k : String) (dflt : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok (.num n) => numToInt n
-  | _ => dflt
-
-def natField (j : Json) (k : String) (dflt : Nat := 0) : Nat :=
-  (intField j k dflt).toNat
-
-def boolField (j : Json) (k : String) (dflt : Bool := false) : Bool :=
-  match j.getObjVal? k with
-  | .ok (.bool b) => b
-  | _ => dflt
-
-def arrField (j : Json) (k : String) : Array Json :=
-  match j.getObjVal? k with
-  | .ok (.arr a) => a
-  | _ => #[]
-
 def parseAdult (j : Json) : Adult :=
-  { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
-    pension := intField j "pension" }
+  { age := TaxKernel.K.«age».nat j 40, wages := TaxKernel.K.«wages».int j, selfEmployment := TaxKernel.K.«selfEmployment».int j,
+    pension := TaxKernel.K.«pension».int j }
 
 def parseCanon (j : Json) : Except String Canon := do
-  let id ← match j.getObjVal? "id" with
+  let id ← match j.getObjVal? TaxKernel.K.«id».name with
     | .ok (.str s) => pure s
     | .ok (.num n) => pure (toString (numToInt n))
     | _ => throw "missing id"
-  let adults := (arrField j "adults").toList.map parseAdult
+  let adults := (TaxKernel.K.«adults».arr j).toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
-  pure { id, year := natField j "year" 2025, adults, married := boolField j "married",
-         children := (arrField j "children").toList.map fun c => { age := natField c "age" },
-         interest := intField j "interest", dividends := intField j "dividends",
-         capitalGains := intField j "capitalGains", rentalIncome := intField j "rentalIncome",
-         charitable := intField j "charitable", pensionContributions := intField j "pensionContributions", raw := j }
+  pure { id, year := TaxKernel.K.«year».nat j 2025, adults, married := TaxKernel.K.«married».bool j,
+         children := (TaxKernel.K.«children».arr j).toList.map fun c => { age := TaxKernel.K.«age».nat c },
+         interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j,
+         capitalGains := TaxKernel.K.«capitalGains».int j, rentalIncome := TaxKernel.K.«rentalIncome».int j,
+         charitable := TaxKernel.K.«charitable».int j, pensionContributions := TaxKernel.K.«pensionContributions».int j, raw := j }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
 def Canon.gross (c : Canon) : Int :=

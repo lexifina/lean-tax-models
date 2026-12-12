@@ -27,7 +27,7 @@ def main():
         exe = R.META[cc]["exe"]
         if not os.path.exists(exe + ".preMF3"):
             print(cc, "no .preMF3"); continue
-        rel = "/".join(exe.split("/global/")[1].split("/")[:2])
+        rel = "/".join(exe.split("/cmp20/global/")[1].split("/")[:2])
         res = R.compare(rel, cc, exe + ".preMF3", exe)
         moved = res["moved_concept"]
         cls = {}

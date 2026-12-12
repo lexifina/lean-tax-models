@@ -1,5 +1,8 @@
 import PtGlobal.Pit
 import PtGlobal.ActivePension
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # PT 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -13,6 +16,9 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Taxa social única (entidade empregadora)", sched := Schedule.flat 2375, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
+
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Código dos Regimes Contributivos do Sistema Previdencial de Segurança Social (Lei 110/2009) art. 53.º: 23,75 % entidade empregadora")]
 
@@ -20,7 +26,7 @@ def contribs : List (Contribution × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.flatMap fun (a, i) =>
-    let adult := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+    let adult := (TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null
     let assessed := if g.year == 2025 || g.year == 2026 then ActivePension.assess adult (ActivePension.cash g.household i a.wages) else none
     match assessed with
     | some value => if value.base == 0 then [] else
@@ -73,14 +79,14 @@ private def clientAssessment (year : Nat) (row : Lean.Json) (index : Nat) : Opti
 
 private def clientAssessments (g : CanonGlobal) : List Charge × List String := Id.run do
   if g.entity != .company then return ([], [])
-  let .ok raw := (g.raw.getObjValD "company").getObjVal? "ptContractingEntityAssessments" | return ([], [])
+  let .ok raw := (g.raw.getObjValD TaxKernel.K.«company».name).getObjVal? TaxKernel.K.«ptContractingEntityAssessments».name | return ([], [])
   let .ok rows := raw.getArr? | return ([], ["CRC art. 150.º: ptContractingEntityAssessments must be a list of worker assessments."])
   let cases := rows.toList.zipIdx.map fun (row, index) => (index, clientAssessment g.year row index)
   return (cases.flatMap fun (_, value) => value.getD [], cases.filterMap fun (index, value) =>
     if value.isNone then some s!"CRC arts. 140.º, 150.º, 155.º, 167.º: client assessment {index + 1} not priced; check assessment status, worker liability, preceding service year and annual amounts in cents." else none)
 
 /-- CRC art. 140.º (entidades contratantes: the persons who in one civil year benefit from "mais de 50 %" of the
-value of the independent activity, where annual services income is "igual ou superior a seis
+value of the independent worker's activity, where the worker's annual services income is "igual ou superior a seis
 vezes" the IAS) and art. 168.º n.º 7 ("10 % ... superior a 80 %"; "7 % nas restantes situações"), on the value of
 the services supplied to that entity (art. 167.º), as the company-side assessment above prices them. Household
 side: `adults[].mainClientShare` (per cent of the year's services supplied to one contracting entity); the services
@@ -89,10 +95,10 @@ entity; it is assessed in the following year (art. 150.º n.º 3) and shown in t
 def contractingEntityCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.year < 2025 then [] else
   let ias : Int := if g.year == 2025 then 52250 else 53713
-  (arrField g.household.raw "adults").toList.zipIdx.flatMap fun (adult, i) =>
-    let share := intField adult "mainClientShare"
+  (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.flatMap fun (adult, i) =>
+    let share := TaxKernel.K.«mainClientShare».int adult
     -- the gross receipts: businessRevenue when given (selfEmployment then holds the taxable part derived from it)
-    let services := if intField adult "businessRevenue" > 0 then intField adult "businessRevenue" else max 0 (intField adult "selfEmployment")
+    let services := if TaxKernel.K.«businessRevenue».int adult > 0 then TaxKernel.K.«businessRevenue».int adult else max 0 (TaxKernel.K.«selfEmployment».int adult)
     if share ≤ 50 || share > 100 || services * 100 < 6 * ias then [] else
     let client := services * share / 100
     let rate : Int := if share > 80 then 10 else 7
@@ -114,12 +120,13 @@ def notes : List String := ["PT 2200/3000: Código dos Regimes Contributivos as 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (clientAssessments g).2 ++
-  (if (arrField g.household.raw "adults").any (fun adult => intField adult "pension" > 0 && (ActivePension.kind adult).isEmpty &&
+  (if (TaxKernel.K.«adults».arr g.household.raw).any (fun adult => TaxKernel.K.«pension».int adult > 0 && (ActivePension.kind adult).isEmpty &&
       ["wages", "selfEmployment", "businessRevenue", "companyCarListPrice", "companyCarAcquisitionCost"].any (fun key => intField adult key > 0)) then
     ["CRC arts. 89, 91 and 157: pension type not specified; ordinary contributions shown. Supply pt_pensionKind and, for the independent exemption, pt_independentWorkCompatibleWithPension."] else []) ++
   (if g.household.adults.any (fun a => 0 < a.wages) then ["reduced employer rates (art. 55 ff.: non-profit entities, first-job and long-term-unemployed exemptions) and the Fundo de Compensação do Trabalho not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 11875
 #guard c0.amount 200000 == 47500
 

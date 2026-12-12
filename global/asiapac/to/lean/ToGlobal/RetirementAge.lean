@@ -1,4 +1,6 @@
 import ToGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ToGlobal.RetirementAge
 open TaxKernel TaxKernel.Global Lean
@@ -6,7 +8,7 @@ open TaxKernel TaxKernel.Global Lean
 def eligible (adult : Adult) (facts : Json) (number : Nat) : Int × List String := Id.run do
   let wages := pos adult.wages
   if wages == 0 then return (0, [])
-  let notified := intField facts "toNrbfNotifiedRetirementAge"
+  let notified := TaxKernel.K.«toNrbfNotifiedRetirementAge».int facts
   let limit := if 60 < notified && notified ≤ 70 then notified.toNat else 60
   let age := adult.age
   let label := s!"NRBF Act ss 2, 19-20, adult {number}"
@@ -15,14 +17,14 @@ def eligible (adult : Adult) (facts : Json) (number : Nat) : Int × List String 
     return (0, [label ++ ": retirement-age notice outside statutory range; contribution not computed"])
   if age < 15 || limit < age then return (0, [])
   if age == 15 || age == limit then
-    let covered := intField facts "toNrbfAgeEligibleWages"
+    let covered := TaxKernel.K.«toNrbfAgeEligibleWages».int facts
     if 0 < covered && covered ≤ wages then return (covered, [])
     return (0, [label ++ ": year-end age crosses an eligibility boundary; age-eligible insurable wages not established"])
   return (wages, [])
 
 def adjustment (household : Canon) : Int × List String := Id.run do
   if household.str? "toSector" == some "public" then return (0, [])
-  let facts := arrField household.raw "adults"
+  let facts := TaxKernel.K.«adults».arr household.raw
   let mut reduction := 0
   let mut notes := []
   for (adult, idx) in household.adults.zipIdx do
@@ -36,10 +38,10 @@ def assess (pit : List String → Canon → Json) (args : List String) (househol
   let result := pit args household
   let (reduction, notes) := adjustment household
   if reduction == 0 && notes.isEmpty then return result
-  let detail := (result.getObjVal? "detail").toOption.getD (Json.mkObj [])
-  let changed := result.setObjVal! "employeeSocial" (toJson (intField result "employeeSocial" - reduction))
-  let changed := changed.setObjVal! "detail" (detail.setObjVal! "nrbfEmployee" (toJson (intField detail "nrbfEmployee" - reduction)))
-  return changed.setObjVal! "unsupported" (.arr (arrField result "unsupported" ++ notes.toArray.map Json.str))
+  let detail := (result.getObjVal? TaxKernel.K.«detail».name).toOption.getD (Json.mkObj [])
+  let changed := result.setObjVal! TaxKernel.K.«employeeSocial».name (toJson (TaxKernel.K.«employeeSocial».int result - reduction))
+  let changed := changed.setObjVal! TaxKernel.K.«detail».name (detail.setObjVal! TaxKernel.K.«nrbfEmployee».name (toJson (TaxKernel.K.«nrbfEmployee».int detail - reduction)))
+  return changed.setObjVal! TaxKernel.K.«unsupported».name (.arr (TaxKernel.K.«unsupported».arr result ++ notes.toArray.map Json.str))
 
 def withAge (model : GlobalModel) : GlobalModel :=
   { model with

@@ -1,14 +1,15 @@
 import JoTax.Basic
 import JoTax.InterestPayer
+import TaxKernel.WellFormed
 
 /-! # Jordan 2026: income tax of a resident individual and the employee social security contribution
 
 Income Tax Law 34/2014: ISTD's consolidated text served 2026-11-20 (last amending law noted 38/2018) gives art. 9 (a)
 9,000 + 9,000, art. 11 (a) brackets and the national contribution as the 1.x model; no amending income tax law of
-2025-26 found (pit, undated consolidation: B). Social Security Law 1/2014 art. 20 (ب):
+2025-26 found (research jo.json pit, reviewer D; undated consolidation: B). Social Security Law 1/2014 art. 20 (ب):
 the indexed wage ceiling is 3,733 JOD a month for 2026 (SSC announcement, A; 3,668 for 2025). `out26` is the 1.x
 `JoTax.out` with that ceiling (the employee SSC is not deducted from taxable income in the 1.x, so only
-`employeeSocial` moves). (fifth session). -/
+`employeeSocial` moves). Builder 3 (fifth session). -/
 
 /- Jordan owner ownjo: a household with one adult assigns all household rental income to that adult.
 ITL34/2014 amended38/2018 art3(a)(6): "الدخل من تأجير عقارات واقعة في المملكة والدخل من الخلو والمفتاحية".
@@ -21,6 +22,9 @@ open TaxKernel JoTax
 
 /-- The employee old-age + unemployment share (7.5 %) on wages up to the 2026 ceiling 3,733 a month. -/
 def ssc2026 : Contribution := Contribution.flatCapped "SSC old age + unemployment" 750 (12 * 3733)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ssc2026_valid : TaxKernel.Contribution.wf ssc2026 = true := by decide
 
 def out26 (c : Canon) : Out :=
   let rent := c.rentalIncome
@@ -53,12 +57,14 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "Income Tax Law 34/2014 arts. 9, 11 and national contribution as in ISTD's consolidated text served 2026-11-20, no 2025-26 amending law; SSL art. 20 (ب) ceiling 3,733 JOD a month for 2026 (SSC announcement); Y2026/Pit.lean"
+  "Income Tax Law 34/2014 arts. 9, 11 and national contribution as in ISTD's consolidated text served 2026-11-20, no 2025-26 amending law (B, reviewer D); SSL art. 20 (ب) ceiling 3,733 JOD a month for 2026 (SSC announcement, A); Y2026/Pit.lean (builder 3)"
 
 /- 100,000 of wages: 7.5 % x 44,796 = 3,359.70 in 2026; 7.5 % x 44,016 = 3,301.20 in 2025; below the ceiling equal. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssc2026.amount 100000 = 3359 ∧ ssc2025.amount 100000 = 3301
 #guard ssc2026.amount 30000 = ssc2025.amount 30000
 def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 100000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 3359 ∧ (JoTax.country.computeWith [] hHi).employeeSocial = 3301
 #guard (k26.computeWith [] hHi).incomeTax = (JoTax.country.computeWith [] hHi).incomeTax
 

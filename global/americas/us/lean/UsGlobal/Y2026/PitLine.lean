@@ -1,9 +1,11 @@
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # United States 2026: the PIT line (the 1.x Form 1040 model into
-under `TaxCode26`/`Compare26`, its 2025 proofs and guards dropped, 2026 parameters patched by
-every patch marked `-- Y2026`).
+/-! # United States 2026: the PIT line (the 1.x Form 1040 model copied by `y2026/build/b1/copy_tree.py` into
+`UsGlobal/Y2026/Pit/` under `TaxCode26`/`Compare26`, its 2025 proofs and guards dropped, 2026 parameters patched by
+`y2026/build/b1/us_patch26.py`, every patch marked `-- Y2026`).
 
 `copyRaw` reads the year from the line (before patching it printed the 1.x line for every year: copy check);
 `pitLine26` is the 2026 model's PIT: tax year 2026 whatever the line says. -/
@@ -24,7 +26,7 @@ def pitLine26Core (_ : List String) (j : Json) : Json :=
     -- 26 U.S.C. § 931(a),(c),(d); IRS Form 4563; IRS Pub. 570 (2025): bona fide resident of American Samoa
     -- excludes AS-source gross income from federal Subtitle A income tax (excl. U.S. government employee pay
     -- under § 931(d)); Chapter 2 SE tax (§ 1402, Form 1040-SS) and Chapter 21 FICA (§ 3121(e)) still apply.
-    let isAsBonaFide := (strField j "usState").toUpper == "AS" && boolField j "bonaFideResident"
+    let isAsBonaFide := (TaxKernel.K.«usState».str j).toUpper == "AS" && TaxKernel.K.«bonaFideResident».bool j
       && !c.adults.any (fun p => p.x.usGovernmentEmployee)
     let o' := if isAsBonaFide then
         { o with
@@ -67,25 +69,26 @@ def snapMonth (fy27 : Bool) (n : Nat) (earned unearned : Int) (elderly : Bool) :
   let b := maxA - (30 * net + 99) / 100
   max 0 (if n ≤ 2 then max b minA else b)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard snapMonth false 1 0 0 false == 298 ∧ snapMonth false 4 2000 0 false == 994 - (30 * (2000 - 400 - 223) + 99) / 100
 #guard snapMonth false 4 3500 0 false == 0 ∧ snapMonth true 1 1700 0 false == 25 ∧ snapMonth true 2 1900 0 false == 171
 
 def snapYear (j : Json) : Int :=
-  if !boolField j "usSnapClaimed" then 0 else
-  let st := (strField j "usState").toUpper
+  if !TaxKernel.K.«usSnapClaimed».bool j then 0 else
+  let st := (TaxKernel.K.«usState».str j).toUpper
   if st == "AK" || st == "HI" || st == "GU" || st == "VI" then 0 else
-  let adults := (arrField j "adults").toList
-  let n := adults.length + (arrField j "children").size
-  let earned := isum (adults.map fun a => max 0 (intField a "wages") + max 0 (intField a "selfEmployment")) / 12
-  let unearned := (isum (adults.map fun a => max 0 (intField a "pension") + max 0 (intField a "socialSecurity"))
-    + max 0 (intField j "interest") + max 0 (intField j "dividends") + max 0 (intField j "rentalIncome")) / 12
-  let elderly := adults.any fun a => intField a "age" 40 ≥ 60
+  let adults := (TaxKernel.K.«adults».arr j).toList
+  let n := adults.length + (TaxKernel.K.«children».arr j).size
+  let earned := isum (adults.map fun a => max 0 (TaxKernel.K.«wages».int a) + max 0 (TaxKernel.K.«selfEmployment».int a)) / 12
+  let unearned := (isum (adults.map fun a => max 0 (TaxKernel.K.«pension».int a) + max 0 (TaxKernel.K.«socialSecurity».int a))
+    + max 0 (TaxKernel.K.«interest».int j) + max 0 (TaxKernel.K.«dividends».int j) + max 0 (TaxKernel.K.«rentalIncome».int j)) / 12
+  let elderly := adults.any fun a => TaxKernel.K.«age».int a 40 ≥ 60
   9 * snapMonth false n earned unearned elderly + 3 * snapMonth true n earned unearned elderly
 
 def pitLine26 (args : List String) (j : Json) : Json :=
   let o := pitLine26Core args j
   let s := snapYear j
-  if s ≤ 0 then o else o.setObjVal! "benefits" (toJson (intField o "benefits" + s))
+  if s ≤ 0 then o else o.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int o + s))
 
 /-- The 2026 federal income tax of a household (for stacking). -/
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)

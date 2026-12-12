@@ -1,4 +1,7 @@
 import CuGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Cuba 2025 and 2026: Impuesto sobre Utilidades (1200)
@@ -7,9 +10,9 @@ Sources: Ley 113 (as modified to 2021) and Ley 174 (2025 budget, GOC-2024-O127).
 * **Ley 174 art. 69**: "Para el cálculo del Impuesto sobre Utilidades se aplica con carácter general el tipo
   impositivo del treinta y cinco por ciento (35 %)" (exceptions in Ley 113, Ley 118 and the Mariel regulations).
 
-**2026, Ley181 art53.1**: "con carácter general ... treinta y cinco por ciento (35 %), salvo las excepciones" in Ley113, Ley118 and Decree316. Official annual source and conditions
+**2026, Ley181 art53.1**: "con carácter general ... treinta y cinco por ciento (35 %), salvo las excepciones" in Ley113, Ley118 and Decree316. Official annual source and conditions: owners/CU/EMPLOYER_CORPORATE_EVIDENCE_REVIEW.md.
 
-**Revision of 2026-11-21, withholding on payments abroad:** Ley 113/2012 del Sistema Tributario: art. 73 párr. 2: the taxable profit of a foreign legal person without a permanent establishment is its gross income; art. 98: 4 %; art. 99: whoever pays it withholds. Individuals not permanently resident: art. 27 15 % of the total income generated in Cuba; art. 33 párr. 2: a final 15 % withholding.
+**Pass 7 (2026-11-21), withholding on payments abroad:** Ley 113/2012 del Sistema Tributario: art. 73 párr. 2: the taxable profit of a foreign legal person without a permanent establishment is its gross income; art. 98: 4 %; art. 99: whoever pays it withholds. Individuals not permanently resident: art. 27 15 % of the total income generated in Cuba; art. 33 párr. 2: a final 15 % withholding. Grade A.
 -/
 
 namespace CuGlobal.Corporate
@@ -18,10 +21,16 @@ open TaxKernel TaxKernel.Global AmerCommon CuGlobal
 def regime : CorpRegime :=
   { name := "Impuesto sobre Utilidades", sched := Schedule.flat 3500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "Ley 174 (2025) art. 69; Ley 113 art. 97"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .interest, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .royalty, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .services, rateBp := 400, toCompany := some true, statute := "Ley 113/2012 arts. 73 párr. 2, 98, 99: personas jurídicas extranjeras sin establecimiento permanente 4 % of gross income, retenido por el pagador" }, { kind := .dividend, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .interest, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .royalty, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }, { kind := .services, rateBp := 1500, toCompany := some false, statute := "Ley 113/2012 arts. 27, 33 párr. 2: personas naturales no residentes permanentes 15 % of the total income, retención definitiva" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- model review, 2 Dec 2026 (key request CU company.relatedLoanInterest; X-2a344ff6). Ley 113 art. 88 d): «los intereses de
 préstamos o comisiones y cualquier otro gasto financiero, siempre que se encuentren dentro de la práctica comercial
@@ -30,10 +39,10 @@ off `profit`), `relatedLoanPrincipal` and `marketInterestRateBp` (the prevailing
 interest above principal x market rate is not deductible and is added back. All three keys are needed; else no change. -/
 def interestAddBack (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
   let has (k : String) : Bool := match co.getObjVal? k with | .ok _ => true | _ => false
   if !(has "relatedLoanInterest" && has "relatedLoanPrincipal" && has "marketInterestRateBp") then 0 else
-  pos (intField co "relatedLoanInterest" - pos (intField co "relatedLoanPrincipal") * pos (intField co "marketInterestRateBp") / 10000)
+  pos (TaxKernel.K.«relatedLoanInterest».int co - pos (TaxKernel.K.«relatedLoanPrincipal».int co) * pos (TaxKernel.K.«marketInterestRateBp».int co) / 10000)
 
 def citF0 : Family :=
   corpFamily "1200 Impuesto sobre Utilidades" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
@@ -87,6 +96,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "dividend exemptions for foreign investment (Ley 118) and Mariel not modelled"
   ++ territorialUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 350000
 #guard ((territorialF.run [] { id := "x", household := { id := "x" }, entity := .company, company := { turnover := 240000000, profit := 24000000 } } []).map (·.due)) == [2400000]
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 40000

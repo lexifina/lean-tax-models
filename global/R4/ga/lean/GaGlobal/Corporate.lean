@@ -1,10 +1,13 @@
 import R4Common
 import TaxKernel.Global2.WhtState
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Gabon 2025: corporate income tax (1200) and withholding on payments abroad
 
-Source: CGI 2025.
+Source: CGI 2025 (`world/B08-central-africa-fr/ga/law/cgi2025.txt`).
 
 * **IS** art. 16 (LF 2022): "le bénéfice imposable est arrondi au millier FCFA inférieur. Le taux est fixé à 30 %. Ce
   taux est porté à 35 % pour les entreprises du secteur pétrolier et minier."
@@ -33,6 +36,9 @@ def retenues : Wht :=
               { kind := .royalty, rateBp := 2500, statute := "CGI art. 206 b) (25 % of the gross)" },
               { kind := .services, rateBp := 2500, statute := "CGI art. 206 a), c) (25 % of the gross)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem retenues_valid : TaxKernel.Global.Wht.wf retenues = true := by decide
+
 /-- CGI art. 25: « La base ainsi obtenue est arrondie au millier FCFA inférieur. »
 Only the IMF turnover base is rounded here; the original company remains available
 to every other family. Art. 24: « taux de 1 % » and « 500.000 FCFA » minimum.
@@ -47,26 +53,26 @@ facts must be explicit. `toCompany` alone establishes none of these conditions.
 2025 DGI CGI; 2026 professional-interest rate and scope require reconciliation; source hashes and conditions:
 global/owners/GA/REFEREE_NOTES.md. These are caller-supplied legal facts. -/
 def professionalInterest206 (g : CanonGlobal) (i : Nat) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
-  optBoolField pj "professionalReceipt" == some true &&
-    optBoolField pj "article102Bond" == some false &&
-    optBoolField pj "permanentEstablishmentInGabon" == some false
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  let pj := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
+  TaxKernel.K.«professionalReceipt».optBool pj == some true &&
+    TaxKernel.K.«article102Bond».optBool pj == some false &&
+    TaxKernel.K.«permanentEstablishmentInGabon».optBool pj == some false
 
 /-- The existing payment fact certifies an installation professionnelle permanente in Gabon. -/
 def professionalInstallation206 (g : CanonGlobal) (i : Nat) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
-  optBoolField pj "permanentEstablishmentInGabon" == some true
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  let pj := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
+  TaxKernel.K.«permanentEstablishmentInGabon».optBool pj == some true
 
 /-- Professional non-bond interest to a recipient with a Gabon installation:
 the applicable tax is not determined from these facts. -/
 def professionalInterestWithInstallation (g : CanonGlobal) (i : Nat) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
-  optBoolField pj "professionalReceipt" == some true &&
-    optBoolField pj "article102Bond" == some false &&
-    optBoolField pj "permanentEstablishmentInGabon" == some true
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  let pj := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
+  TaxKernel.K.«professionalReceipt».optBool pj == some true &&
+    TaxKernel.K.«article102Bond».optBool pj == some false &&
+    TaxKernel.K.«permanentEstablishmentInGabon».optBool pj == some true
 
 /-- Art. 206: « 25 % du montant brut des sommes versées hors taxe sur le chiffre d'affaires ».
 The ordinary capital-income branch remains unchanged when this scope is not established. -/
@@ -91,8 +97,8 @@ a deficit from taxable income clamped to zero, require a negative accounting
 result and a negative pre-loss tax result. CGI 2025; LF/LFR 2026 do not amend
 the provision. Broader article 26 exemptions remain unmodelled. -/
 def imfRegistrationLossExempt (g : CanonGlobal) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  let registeredPeriod := match cj.getObjVal? "gaRegisteredFiscalPeriod" with
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  let registeredPeriod := match cj.getObjVal? TaxKernel.K.«gaRegisteredFiscalPeriod».name with
     | .ok (.num n) => n.exponent == 0 && (n.mantissa == 1 || n.mantissa == 2)
     | _ => false
   registeredPeriod && g.company.profit < 0 && (isOf g.company).beforeLosses g.company < 0
@@ -130,6 +136,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
         s!"{(if p.toCompany then Oecd.cit else Oecd.pit).code} withholding on payment {i + 1} (interest): professional interest with Gabon installation; applicable taxation not computed"
    else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax (isOf {}) imf { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 #guard R4.corpTax (isOf { flags := ["petroleumMining"] }) imf { profit := 10000000, turnover := 1 } 1000 == 3500000
 #guard R4.corpTax (isOf {}) imf { profit := 0, turnover := 10000000 } 1000 == 500000

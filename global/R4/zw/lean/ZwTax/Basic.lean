@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Zimbabwe: income tax on individuals, year of assessment 1 January - 31 December 2025, income earned in ZiG (ZWG)
 
 Access tier B. Sources (Veritas, veritaszim.net, official Acts as published in the Government Gazette; sha256 in
-): Finance (No. 2) Act No. 7 of 2024 (node 7325), Finance Act No. 13 of 2023 (node 6808), Finance Act No. 7
-of 2025 (node 7806); Finance Act [Chapter 23:04] consolidated to 14 March 2018. The Income Tax Act [Chapter 23:06] itself was not reached.
+`zw/law/`): Finance (No. 2) Act No. 7 of 2024 (node 7325), Finance Act No. 13 of 2023 (node 6808), Finance Act No. 7
+of 2025 (node 7806); Finance Act [Chapter 23:04] consolidated to 14 March 2018 (ZimLII search excerpt only: ZimLII
+document pages answer a Cloudflare challenge). The Income Tax Act [Chapter 23:06] itself was not reached.
 * Finance (No. 2) Act 7/2024 s. 4: "With effect from the year of assessment beginning on the 1st January, 2025, section
   14 ... (2) ... (a) in the case of a person other than a company, a trust or a pension fund, at the specified
   percentage of each portion of his or her taxable income from employment earned in local currency — (i) so much as does
@@ -37,12 +39,16 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (33600, 2000), (100800, 2500), (336000, 3000), (672000, 3500), (1008000, 4000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def tradeRate : Int := 2500   -- 14(2)(b), Act 13/2023 s. 3 (b)
 def aidsLevy : Int := 300     -- Cap. 23:04 s. 14: three per centum of income tax
 
 def empTax (x : Int) : Int := sched.tax Rule.unitDown (pos x)
 def personTax (emp trade : Int) : Int := empTax emp + divR .down (tradeRate * pos trade) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empTax 33600 = 0 ∧ empTax 100800 = 13440 ∧ empTax 336000 = 13440 + 58800
 
 def out (c : Canon) : Out :=
@@ -64,6 +70,7 @@ def out (c : Canon) : Out :=
        "NSSA pension contributions: rates and insurable-earnings ceiling in SIs not reached"])
 
 def country : Country := { code := "ZW", name := "Zimbabwe (2025, income in ZiG)", currency := "ZWG", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

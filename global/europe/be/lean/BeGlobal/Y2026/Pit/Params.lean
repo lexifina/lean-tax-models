@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `BETax/Params.lean` (namespace BETax26); only the
+-- Copied from the vendored 1.x `BETax/Params.lean` by y2026/tools/pit_copy.py (namespace BETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Belgium, income year 2025 (exercice d'imposition / aanslagjaar 2026): parameters with their sources
@@ -13,15 +14,15 @@ Sources (copies in `germanic/be/law` and `refs`):
   `https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/<guid>` (guids in `refs/cir92_hist_guids.json`).
   Justel's CIR 92 text is marked "LA MISE A JOUR DE CE TEXTE EST SUSPENDUE DEPUIS 2002", so Fisconet is the consolidation.
 * Indexed amounts AI 2026: FisconetPlus "Indexation automatique - revenus 2025 - exercice d'imposition 2026"
-  (guid 934106e5-36bd-4f61-8928-ba9ca100727f) = ("IDX" below).
+  (guid 934106e5-36bd-4f61-8928-ba9ca100727f) = `law/fisconet_indexation_ai2026.txt` ("IDX" below).
 * LSF (loi spéciale de financement 16.01.1989) art. 5/1, 5/2; AR 19.12.2017 (facteur d'autonomie); Brussels ordinance
-  15.12.2014 art. 2 (as replaced by ord. 12.12.2016 art. 31).
+  15.12.2014 art. 2 (as replaced by ord. 12.12.2016 art. 31): `law/lsf/`.
 * Municipal rates: SPF Finances, `https://fin.belgium.be/sites/default/files/media/documents/taux-taxe-communale-2026.xlsx`.
-* ONSS administrative instructions 2025/1-2025/4, "Le bonus à l'emploi" (socialsecurity.be).
+* ONSS administrative instructions 2025/1-2025/4, "Le bonus à l'emploi" (socialsecurity.be): `refs/onss_workbonus_*.txt`.
 * CSSS: loi du 30 mars 1994 portant des dispositions sociales, art. 106-108 (Justel cn 1994033031, updated to
-  30-12-2025; art. 108 as replaced by L 28.03.2022 art. 3 and L 20.11.2022 art. 54).
+  30-12-2025; art. 108 as replaced by L 28.03.2022 art. 3 and L 20.11.2022 art. 54): `law/l_19940330.u.html.txt`.
 * Family allowances: Famiris barèmes "Applicable à partir du 01/01/2025" and "01/02/2025" (ordonnance 25.04.2019):
-
+  `refs/famiris_2025-01-01.txt`, `refs/famiris_2025-02-01.txt`.
 -/
 
 namespace BETax26
@@ -34,11 +35,17 @@ open TaxKernel
 coeff. 2,2793): 16.320 / 28.800 / 49.840 (cents). -/
 def art130 : Schedule := Schedule.ofList [(0, 2500), (1632000, 4000), (2880000, 4500), (4984000, 5000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem art130_valid : TaxKernel.Schedule.wf art130 = true := by decide
+
 /-- Art. 134 § 2 al. 2: "Cet impôt sur la quotité du revenu exemptée d'impôt est fixé à: 25 % ... 0,01 à 5.705 euros;
 30 % ... 5.705 à 8.120; 40 % ... 8.120 à 13.530; 45 % ... 13.530 à 24.800; 50 % ... supérieure à 24.800" (montants de
 base); IDX: 11.460 / 16.320 / 27.190 / 49.840. This is the pre-2017 art. 130 tariff, kept for the exempt sum only. -/
 def art134 : Schedule :=
   Schedule.ofList [(0, 2500), (1146000, 3000), (1632000, 4000), (2719000, 4500), (4984000, 5000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art134_valid : TaxKernel.Schedule.wf art134 = true := by decide
 
 /-- Art. 131 al. 1: "un montant de base de 4.785 euros (montant de base) est exempté d'impôt"; IDX: 10.910. -/
 def exemptBase : Int := 1091000

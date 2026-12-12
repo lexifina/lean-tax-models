@@ -1,17 +1,20 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Iraq 2025 & 2026: income tax on companies (1200)
 
 Sources:
-* Income Tax Law No. 113 of 1982 as amended:
-  - art. 13(2) ج-هـ: limited liability, private joint-stock and mixed joint-stock companies «بنسبة ثابتة مقدارها 15%» (confirmed for 2026 in GCT Assessment Year 2026 Guidelines, p. 9);
+* Income Tax Law No. 113 of 1982 as amended (`law/itl113.html.txt`, `owners/IQ/law/iq_itl113_1982_gct.pdf`):
+  - art. 13(2) ج-هـ: limited liability, private joint-stock and mixed joint-stock companies «بنسبة ثابتة مقدارها 15%» (confirmed for 2026 in GCT Assessment Year 2026 Guidelines `owners/IQ/law/gct_guidelines_2026.pdf`, p. 9);
   - art. 2(2), art. 15(1): «بشرط أن لا تكون حصة الربح بالرغم مما جاء في هذه المادة دخلا خاضعا للضريبة إذا كانت أية شركة قد نزلت أو يحق لها تنزيل الضريبة منها بموجب المادة الخامسة عشرة من هذا القانون» — domestic dividends paid by Iraqi-registered companies out of taxed profits are 100 % excluded from taxable income (any stake), whereas foreign dividends (`foreignDividendsReceived`) remain taxable under arts. 2(2), 5(1), 15(1);
   - art. 8(1): «الفوائد المدفوعة لإقتراض مبالغ تستثمر لإنتاج الدخل أو زيادته» — interest on borrowings invested to produce or increase income is deductible (no thin-capitalisation or EBITDA ratio cap);
   - art. 11(1)-(2): «لا يسمح بتنزيل اكثر من نصف الدخل الخاضع للضريبة في كل سنة من السنين الخمس» — losses carried forward up to 5 consecutive years, offset capped at 50 % of taxable income per year from the same source;
   - art. 19(1)(a): 15 % withholding tax on interest due to a non-resident (banks exempt); art. 21(5): 0 % on taxed-profit dividends.
-* Foreign Contract Tax Instructions No. 2 of 2008 (*Al-Waqai' Al-Iraqiyya* 4094).
+* Foreign Contract Tax Instructions No. 2 of 2008 (*Al-Waqai' Al-Iraqiyya* 4094, `owners/IQ/law/iq_instr2_2008_foreign_contracts.pdf`).
 -/
 
 namespace IqGlobal
@@ -20,8 +23,11 @@ open TaxKernel TaxKernel.Global R5Common
 /-- ITL 113/1982 art. 13(2) (15 % flat CIT); art. 11(1) loss carry-forward offset capped at 50 % of taxable profit. -/
 def it : CorpRegime := { name := "ضريبة الدخل (الشركات)", sched := Schedule.flat 1500, lossFull := 0, lossExcessBp := 5000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem it_valid : TaxKernel.Global.CorpRegime.wf it = true := by decide
+
 def foreignDivOf (g : CanonGlobal) : Int :=
-  pos (intField (g.raw.getObjValD "company") "foreignDividendsReceived" 0)
+  pos (TaxKernel.K.«foreignDividendsReceived».int (g.raw.getObjValD TaxKernel.K.«company».name) 0)
 
 def adjDomDiv (g : CanonGlobal) : Company :=
   let domDiv := pos (g.company.dividendsReceived - foreignDivOf g)
@@ -33,6 +39,9 @@ def iqWht : Wht :=
   { name := "ضريبة الاستقطاع",
     rules := [{ kind := .interest, rateBp := 1500, statute := "ITL 113/1982 art. 19(1)(a) (15 %)" },
               WhtRule.zero .dividend "ITL 113/1982 art. 2(2), 21(5): dividends paid out of taxed income are not taxable"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem iqWht_valid : TaxKernel.Global.Wht.wf iqWht = true := by decide
 
 def corporate : Family :=
   { name := "1200 ضريبة الدخل", covers := [.cit, .incomeOther],
@@ -48,6 +57,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .royalty || p.kind == .services) then
     ["royalties and services paid abroad: ITL 113/1982 art. 21 and Foreign Contract Instructions 2/2008 arts. 2 Third, 4 First (a) (offshore supply/services outside Iraq exempt; onshore Iraqi contract payments subject to variable retention deposits set annually by GCT pending net-profit assessment, not a fixed final WHT rate)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard it.citTax { profit := 1000000 } == 150000
 #guard it.citTax { profit := 1000000, lossesForward := 800000 } == 75000
 #guard iqWht.amount { kind := .interest, amount := 100000 } == 15000

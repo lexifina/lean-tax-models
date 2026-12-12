@@ -1,6 +1,6 @@
 name = "RoGlobal"
 version = "0.1.0"
-defaultTargets = ["RoGlobal", "roglobal"]
+defaultTargets = ["RoGlobal", "roglobal", "RoTax"]  # RoTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); RoTax = the 1.x model, vendored from southeast/ro/lean
 [[require]]

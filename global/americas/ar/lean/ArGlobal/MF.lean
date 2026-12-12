@@ -5,6 +5,8 @@ import ArGlobal.Y2026.Model
 import ArGlobal.CxeConcepts
 import ArGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AR: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -14,13 +16,13 @@ Argentina, Ley de Impuesto a las Ganancias (t.o. 2019).
 * Household `dividends`: impuesto cedular of 7 % on dividends and profit distributions of Argentine companies to resident individuals (art. 97), withheld by the company.
 * Household `interest`: qualifying deposits in Argentine financial institutions are exempt (art. 26 h). Ordinary other interest is second-category income under art. 48 a), taxed at the art. 94 scale; arts. 95 and 96 were repealed from fiscal period 2020 by Ley27.541 art.32. An aggregate paid by a company, individual, fund or other is stacked as nonwage taxable income.
 * Company `disposals`: Argentina: every result of a company, including gains on the sale of property and shares, is a ganancia taxed at the corporate rates (LIG art. 2 inc. 2, 73); a net loss is not set off here (specific share losses only offset share gains).
-* Company `dividendsReceived`: LIG (t.o. 2019; art. 68 of the text `lig_actualizado.txt`): dividends are not computable by their recipients in determining their net income.
+* Company `dividendsReceived`: LIG (t.o. 2019; art. 68 of the held text `lig_actualizado.txt`): dividends are not computable by their recipients in determining their net income.
 
 * Adults' `pension` (MF6): jubilaciones and pensiones are fourth-category income (art. 82 (c)); the deductions of art. 30 (a), (b) and (c) 2 (increment of 3.8 times (a), total 4.8 times (a), with the twelfth) apply as to wages, and the deduccion especifica of eight haberes minimos garantizados per month of the year replaces (a) and (c) when it is larger, for a person whose other net income does not exceed (a) (the Bienes Personales condition is not read; the twelfth is not added to the deduccion especifica: reading). The pension's tax is the person's tax with the pension less the model's tax without it. Annual amounts: ARCA tables 2025 (29.194.257,68) and 2026 (to October, November and December at October's haber).
 
 Taxable rental income in the household and rent records is combined in the pension calculation when the adult's rental share exceeds article 30 (a) and self-employment income is nonnegative. On 2026, property.use must identify a nonresidential letting. Lower rental income, negative self-employment and unclassified 2026 use retain the earlier treatment pending complete pension source review. In these ordinary-pension/rent cases, the special deduction, including the additional twelfth, is limited to qualifying net work/pension income under Decreto 862/2019 Annex article 98.
 
-National monotributo social contributions (OECD2300), both year keys: qualifying enrolled sole self-employed adults, age at least18, without wage or pension income; input selfEmployment is gross annual receipts for the income-only category profile requested by the owner brief. First applicable A..K ceiling; published SIPA plus individual obra social monthly amounts, no adherents, multiplied by12. This is the declared constant-payment snapshot profile, using August2025-January2026 on2025 and February-July2026 on2026, not a calendar-year sum of all published periods. Optional adhesion, qualifying activity/physical parameters, provincial professional coverage, promoted/social regimes, startup/history, other pension exemptions and actual adherents remain outside this input profile. The model does not infer general autonomous contributions above K. Income tax and the impuesto integrado are unchanged in this correction. Official source URLs/versions/SHA256 and original-language words beside every figure
+National monotributo social contributions (OECD2300), both year keys: qualifying enrolled sole self-employed adults, age at least18, without wage or pension income; input selfEmployment is gross annual receipts for the income-only category profile requested by the owner brief. First applicable A..K ceiling; published SIPA plus individual obra social monthly amounts, no adherents, multiplied by12. This is the declared constant-payment snapshot profile, using August2025-January2026 on2025 and February-July2026 on2026, not a calendar-year sum of all published periods. Optional adhesion, qualifying activity/physical parameters, provincial professional coverage, promoted/social regimes, startup/history, other pension exemptions and actual adherents remain outside this input profile. The model does not infer general autonomous contributions above K. Income tax and the impuesto integrado are unchanged in this correction. Official source URLs/versions/SHA256 and original-language words beside every figure: owners/AR/law/MONOTRIBUTO_MODEL_SOURCE_PACKET.json.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -34,14 +36,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -61,9 +63,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -240,7 +242,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 set_option linter.unusedVariables false in

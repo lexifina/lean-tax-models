@@ -1,5 +1,7 @@
 import KgTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace KgGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -8,9 +10,9 @@ open TaxKernel TaxKernel.Global Lean
 An uncomputed under-16 class is reported at the global level by Social.unsupported;
 no aggregate zero is booked when that class supplies all positive wages. -/
 def pitCharges (j : Json) : List Charge :=
-  let detail := (j.getObjVal? "detail").toOption.getD Json.null
-  if !(boolField detail "employeeSocialIncomplete") then legacyCharges j else
-    let adults := (arrField detail "employeeSocialComputedAdults").toList.filterMap
+  let detail := (j.getObjVal? TaxKernel.K.«detail».name).toOption.getD Json.null
+  if !(TaxKernel.K.«employeeSocialIncomplete».bool detail) then legacyCharges j else
+    let adults := (TaxKernel.K.«employeeSocialComputedAdults».arr detail).toList.filterMap
       fun v => v.getStr?.toOption
     (legacyCharges j).flatMap fun ch =>
       if ch.oecd != .sscEmployee then [ch] else

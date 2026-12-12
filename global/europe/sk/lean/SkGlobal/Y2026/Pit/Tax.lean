@@ -1,6 +1,7 @@
 import SkGlobal.Y2026.Pit.Social
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `SkTax/Tax.lean` (namespace SkTax26); only the
+-- Copied from the vendored 1.x `SkTax/Tax.lean` by y2026/tools/pit_copy.py (namespace SkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Daň z príjmov fyzickej osoby (ZDP 595/2003, 2025), in cents
@@ -21,6 +22,10 @@ open TaxKernel
 
 /-- § 15 písm. a) bod 1 (and bod 3): 19 % up to 176,8 × ŽM = 48 441,43 €, 25 % above (kernel `Schedule`, cents × bp). -/
 def sched : Schedule := Schedule.ofList [(0, rate19), (4844143, rate25)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_threshold : (4844143 : Int) = th1768 := by decide
 
@@ -48,7 +53,7 @@ def nczSpouse (zd own : Int) : Int :=
 /-! ## Tax year `y` versions (2022-2024: the same § 11 / § 15 text with that year's ŽM, `Params.zmFor`) -/
 
 def schedY (y : Nat) : Schedule :=
-  -- Y2026: four bands (ZDP § 15 písm. a) body 1a-1d, version 1. 1. 2026)
+  -- Y2026 (builder 2): four bands (ZDP § 15 písm. a) body 1a-1d, version 1. 1. 2026)
   if y = 2026 then Schedule.ofList [(0, rate19), (rh (1548 * zm2026) 10, rate25), (rh (2124 * zm2026) 10, rate30),
     (rh (2640 * zm2026) 10, rate35)]
   else Schedule.ofList [(0, rate19), (zmTimesY y 1768, rate25)]
@@ -56,24 +61,26 @@ def taxSchedY (y : Nat) (b : Int) : Int := rh ((schedY y).ticks (pos b)) 10000
 def taxBizY (y : Nat) (b receipts : Int) : Int :=
   if receipts ≤ smallBizLimit then pctH (pos b) rate15 else taxSchedY y b
 def nczTaxpayerY (y : Nat) (zd : Int) : Int :=
-  -- Y2026: § 11 ods. 2 (version 1. 1. 2026): 21 x ŽM to 91,8 x ŽM, then 51,6 x ŽM - ZD/3 ("jednej tretiny")
+  -- Y2026 (builder 2): § 11 ods. 2 (version 1. 1. 2026): 21 x ŽM to 91,8 x ŽM, then 51,6 x ŽM - ZD/3 ("jednej tretiny")
   if y = 2026 then (if zd ≤ rh (918 * zm2026) 10 then rh (210 * zm2026) 10 else pos (rh (516 * zm2026) 10 - rh zd 3))
   else
   if zd ≤ zmTimesY y 928 then zmTimesY y 210 else pos (zmTimesY y 442 - rh zd 4)
 def nczWithPensionY (y : Nat) (zd pension : Int) : Int :=
   if 0 < pension then pos (nczTaxpayerY y zd - pension) else nczTaxpayerY y zd
 def nczSpouseY (y : Nat) (zd own : Int) : Int :=
-  -- Y2026: § 11 ods. 3 (version 1. 1. 2026): 19,2 x ŽM to 154,8 x ŽM, then 70,8 x ŽM - ZD/3
+  -- Y2026 (builder 2): § 11 ods. 3 (version 1. 1. 2026): 19,2 x ŽM to 154,8 x ŽM, then 70,8 x ŽM - ZD/3
   if y = 2026 then
     (if zd ≤ rh (1548 * zm2026) 10 then (if own ≤ 0 then rh (192 * zm2026) 10 else pos (rh (192 * zm2026) 10 - own))
      else pos (pos (rh (708 * zm2026) 10 - rh zd 3) - own))
   else
   if zd ≤ zmTimesY y 1768 then (if own ≤ 0 then zmTimesY y 192 else pos (zmTimesY y 192 - own))
   else pos (pos (zmTimesY y 634 - rh zd 4) - own)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem schedY_2025 : schedY 2025 = sched := by decide
 theorem taxSchedY_2025 (b : Int) : taxSchedY 2025 b = taxSched b := by
   simp [taxSchedY, taxSched, schedY_2025]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem nczTaxpayerY_2025 (zd : Int) : nczTaxpayerY 2025 zd = nczTaxpayer zd := by
   unfold nczTaxpayerY nczTaxpayer ncz928 ncz21 ncz442; simp only [zmTimesY_2025] <;> rfl
 theorem nczSpouseY_2025 (zd own : Int) : nczSpouseY 2025 zd own = nczSpouse zd own := by
@@ -215,7 +222,7 @@ def premia (mw w : Int) : Int :=
 /-! Owner year-specific child bonus input. Generated into SkTax26 by ownsk/apply_bonus.py.
 National Slovakia, ZDP595/2003§33(11), version2026-01-01, held official-copy commit6c3a231eda,
 SHA256f6b7ce5e690eff30c53a52cf78020bda4654dc564535c79c2a1a52ed9cce734c.
-Official indexed amount: FS549090, taxyear2026; URL/version/hash
+Official indexed amount: FS549090, taxyear2026; URL/version/hash in law/bonus2026_sources.json.
 2025 remains unchanged, FS790897 and held2025statute: EUR25740 using2023average1430.
 -/
 

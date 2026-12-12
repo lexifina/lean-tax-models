@@ -41,18 +41,22 @@ def ticksToPence (t : Int) : Int := t / 10000
 
 /-- Pounds to pence. -/
 def gbp (x : Int) : Int := 100 * x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem overlap_nonneg (a b lo hi : Int) : 0 ≤ overlap a b lo hi := pos_nonneg _
 
 theorem above_nonneg (a b lo : Int) : 0 ≤ above a b lo := pos_nonneg _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rounding down to the penny is monotone. -/
 theorem ticksToPence_mono {a b : Int} (h : a ≤ b) : ticksToPence a ≤ ticksToPence b := by
   unfold ticksToPence; exact Int.ediv_le_ediv (by omega) h
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ceilDiv_mono {a a' b : Int} (hb : 0 < b) (h : a ≤ a') : ceilDiv a b ≤ ceilDiv a' b := by
   unfold ceilDiv

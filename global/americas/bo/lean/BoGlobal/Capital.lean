@@ -1,5 +1,7 @@
 import BoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # BO 2025: capital income and gains of households (1100), stacked on the 1.x model
@@ -61,7 +63,7 @@ def coopStatute : String :=
   "DS5196art2(I)(a)-(d)/II, published14August2024; Ley843arts19(f)/28/30 (13%); 2025/2026; assigned member work receipts including viaticos; no supplied invoice/prior-credit claim; COOP_RCIVA_LAW.md"
 
 def coopMarker (j : Lean.Json) : Bool :=
-  match j.getObjVal? "kind" with | .ok (.str s) => s == coopKind | _ => false
+  match j.getObjVal? TaxKernel.K.«kind».name with | .ok (.str s) => s == coopKind | _ => false
 
 def coopInt? (j : Lean.Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -75,7 +77,7 @@ def coopZeroClaim (j : Lean.Json) (key : String) : Bool :=
 
 def coopDateKnown (g : CanonGlobal) (j : Lean.Json) : Bool :=
   if g.year != 2025 && g.year != 2026 then false else
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ | .ok .null => true
   | .ok (.str s) =>
     ((s.startsWith "2025-") && (dayOfYear? 2025 s).isSome) ||
@@ -83,7 +85,7 @@ def coopDateKnown (g : CanonGlobal) (j : Lean.Json) : Bool :=
   | _ => false
 
 def coopRecipientKnown (g : CanonGlobal) (j : Lean.Json) : Bool :=
-  let person := match j.getObjVal? "person" with
+  let person := match j.getObjVal? TaxKernel.K.«person».name with
     | .error _ | .ok .null => some 0
     | .ok _ => coopInt? j "person"
   match person with
@@ -91,7 +93,7 @@ def coopRecipientKnown (g : CanonGlobal) (j : Lean.Json) : Bool :=
   | none => false
 
 def coopForeignKnown (j : Lean.Json) : Bool :=
-  match j.getObjVal? "foreign" with
+  match j.getObjVal? TaxKernel.K.«foreign».name with
   | .error _ | .ok .null | .ok (.bool false) => true
   | _ => false
 
@@ -100,13 +102,13 @@ def coopAmount? (g : CanonGlobal) (j : Lean.Json) : Option Int := do
      !coopRecipientKnown g j || !coopForeignKnown j then none else
   let amount ← coopInt? j "amount"
   if amount < 0 then none else
-  let hj := (g.raw.getObjVal? "household").toOption.getD .null
+  let hj := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD .null
   if !coopZeroClaim g.raw "boInvoices" || !coopZeroClaim hj "boInvoices" ||
      !(["boInvoices", "invoiceVAT", "carryCredit", "withheld"].all (coopZeroClaim j)) then none
   else some amount
 
 def coopItems (g : CanonGlobal) : List (Lean.Json × Nat) :=
-  (arrField g.raw "incomes").toList.zipIdx
+  (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx
 
 def coopF : Family :=
   { name := coopName, covers := [.pit],
@@ -141,10 +143,12 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported (withoutBrokerDisposals (withoutCoopItems g)) ++ coopNotes g
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by
   change (stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)").run args (CanonGlobal.ofCanon c) [] ++ [] = []
   simpa using (stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c [])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end BoGlobal.Capital

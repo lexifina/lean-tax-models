@@ -4,6 +4,7 @@ import QaGlobal.Model
 import QaGlobal.Y2026.Model
 import QaGlobal.CxeConcepts
 import QaGlobal.Residence
+import TaxKernel.Keys
 
 open TaxKernel TaxKernel.Global
 
@@ -12,9 +13,9 @@ into PIT. An explicit global profile takes precedence over a household profile. 
 def QaGlobal.employeeProfileRoute (g : CanonGlobal) (c : Canon) : Canon :=
   let profile := (g.str? "qaSocialProfile").getD ""
   if g.entity != .household || profile == "" then c else
-  let raw := c.raw.setObjVal! "qaSocialProfile" (.str profile)
+  let raw := c.raw.setObjVal! TaxKernel.K.«qaSocialProfile».name (.str profile)
   let raw := if profile == "protectedSalary" then
-    raw.setObjVal! "qaSocialProtectedMonthlySalary" (g.raw.getObjValD "qaSocialProtectedMonthlySalary")
+    raw.setObjVal! TaxKernel.K.«qaSocialProtectedMonthlySalary».name (g.raw.getObjValD TaxKernel.K.«qaSocialProtectedMonthlySalary».name)
     else raw
   { c with raw := raw }
 

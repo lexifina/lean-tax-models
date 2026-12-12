@@ -1,10 +1,11 @@
 import NlGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-!
-# NL 2026: accijns (5121) (errata H3 nl 2)
+# NL 2026: accijns (5121) (builder 5, errata H3 nl 2)
 
 Source: Wet op de accijns (BWBR0005251) art. 27 lid 1, versions in force 1.1.2025, 1.1.2026 and 20.6.2026
-(wetten.overheid.nl; research entry 2): from 1.1.2026 (Belastingplan 2026, Stb. 2025, 444, with
+(wetten.overheid.nl; research `y2026/research/nl.json` entry 2): from 1.1.2026 (Belastingplan 2026, Stb. 2025, 444, with
 Stcrt. 2025, 40375) ongelode lichte olie 844,69 EUR per 1000 L (2025: 789,10) and gasolie 552,29 EUR per 1000 L (2025:
 516,25; the model applies the gas-oil rate to heating oil as in 2025). Beer, still wine, ethyl alcohol and cigarettes:
 the same rates in every 2026 version. Electricity, natural gas and tobacco other than cigarettes stay not modelled.
@@ -23,6 +24,9 @@ def excise26 : Excise :=
                  statute := "Wet op de accijns art. 27 lid 1 onderdeel b as in force from 1.1.2026 (Belastingplan 2026, Stb. 2025, 444; Stcrt. 2025, 40375): gas oil 552,29 EUR per 1000 L" }
       else { r with statute := r.statute ++ "; 2026: Wet op de accijns, versions in force 1.1.2026 and 20.6.2026: rate unchanged (errata H3 nl 2)" } }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise26_valid : TaxKernel.Global.Excise.wf excise26 = true := by decide
+
 /-- Art35(1)b/35(2),2026: same sourced combined calculation as2025.
 Other excise rates and charges remain those in excise26. -/
 def excise26Charges (xs : List Spend) : List Charge :=
@@ -33,15 +37,17 @@ def excise26Charges (xs : List Spend) : List Charge :=
 def unsupported26 (g : CanonGlobal) : List String :=
   NlGlobal.Consumption.smallWarnings g ++
   (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then
-    ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (incomplete)"] else [])
+    ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (grade C)"] else [])
 
 -- 100 000 L: petrol 84 469 in 2026 (78 910 in 2025); gas oil and heating oil 55 229 (51 625)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise26.duty { good := .petrol, amount := 170000, quantity := 100000000 } == 84469
 #guard NlGlobal.Consumption.excise.duty { good := .petrol, amount := 170000, quantity := 100000000 } == 78910
 #guard excise26.duty { good := .diesel, amount := 160000, quantity := 100000000 } == 55229
 #guard NlGlobal.Consumption.excise.duty { good := .diesel, amount := 160000, quantity := 100000000 } == 51625
 #guard excise26.duty { good := .heatingOil, amount := 100000, quantity := 100000000 } == 55229
 -- unchanged: cigarettes, beer, wine, ethyl alcohol give the 2025 duty
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise26.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 612
 #guard excise26.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 40
 #guard excise26.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 95

@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Florida state, F.S.196.031, 2025 and 2026 editions, read 2026-11-28.
@@ -6,7 +8,7 @@ Official DOR Additional Homestead Exemption Adjustment, Revised January 2026:
 https://floridarevenue.com/property/Documents/cpi_homestead_exemption.pdf
 SHA256 b55e7993ff02074e2ea846eb469abaa282a34fcba2472c5bf4358df77ce9549a.
 Sources, original wording and conditions: cover/Y26D/FL_HOMESTEAD_INDEX_EVIDENCE.md.
-Generated and its
+Generated through cover/Y26D/tools/prepare_us_fl_homestead_route.py and its
 source-backed generator_inputs/us_fl_homestead_route.json; no copy of another year.
 
 flHomesteadApproved=true means the property appraiser has established the full,
@@ -57,8 +59,8 @@ def facts (year : Nat) (j : Json) : Option (Int × Int × Int) := do
   if !requested j || boolean j "homestead" != some true ||
       boolean j "flNoOtherExemptions" != some true ||
       boolean j "specialBenefitAssessment" != some false ||
-      strField j "propertyState" != "FL" ||
-      !(["home", "realEstate"].contains (strField j "kind")) ||
+      TaxKernel.K.«propertyState».str j != "FL" ||
+      !(["home", "realEstate"].contains (TaxKernel.K.«kind».str j)) ||
       !fields.toArray.all (fun kv => allowed.contains kv.1) ||
       assessed < 0 || millage <= 0 then none
   else some (assessed, taxableBase assessed maximum school, millage)
@@ -79,8 +81,8 @@ def note (year : Nat) (j : Json) (event : String) : Option String :=
   if (priced year j).isSome then none
   else match facts year j with
     | some (_, base, millage) =>
-      some s!"4100 incomplete {event}: Florida approved homestead taxable base {base} USD; supplied millage gives {base * millage}/1000 USD before settlement. Fractional-dollar liability is uncomputed; final statutory settlement rounding is not modelled. Missing charge is not zero liability."
+      some s!"4100 grade C {event}: Florida approved homestead taxable base {base} USD; supplied millage gives {base * millage}/1000 USD before settlement. Fractional-dollar liability is uncomputed; final statutory settlement rounding is not modelled. Missing charge is not zero liability."
     | none =>
-      some s!"4100 incomplete {event}: Florida approved homestead route requires year2025/2026, full current appraiser-approved entitlement, explicit final whole-dollar flAssessedValue, flNoOtherExemptions=true, homestead=true, boolean schoolDistrictLevy, specialBenefitAssessment=false and positive integral lawful millage on a home/realEstate FL line, with no other asset facts. F.S.196.031(1)-(8); unsupported conditions leave the amount uncomputed, not zero."
+      some s!"4100 grade C {event}: Florida approved homestead route requires year2025/2026, full current appraiser-approved entitlement, explicit final whole-dollar flAssessedValue, flNoOtherExemptions=true, homestead=true, boolean schoolDistrictLevy, specialBenefitAssessment=false and positive integral lawful millage on a home/realEstate FL line, with no other asset facts. F.S.196.031(1)-(8); unsupported conditions leave the amount uncomputed, not zero."
 
 end UsGlobal.FloridaHomestead

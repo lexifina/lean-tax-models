@@ -1,6 +1,8 @@
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Hand-written 2026 state income tax rules that were lost from the generated StateParams26.lean
+/-! # Hand-written 2026 state income tax rules that were lost from the generated StateParams26.lean 
 
 StateParams26.lean is written by stateparams/gen.py and must not be hand-edited; uso9 (MS, kept 15:50Z), uso18 (ME, kept
 16:16Z) and uso20 (VI, kept 16:23Z) had put their rules there, and the next regeneration removed them. Their code is
@@ -25,30 +27,30 @@ open UsGlobal.StateEngine26 UsGlobal.StateParams26
 def msCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
-  let res := strField h "residency"
+  let res := TaxKernel.K.«residency».str h
   let isPyNr := res == "part_year" || res == "nonresident"
-  let msWages := pos (intField h "msWages") + pos (intField h "msSourceWages") + pos (intField h "msSourceIncome")
-  let totWagesIn := pos (intField h "totalWages") + pos (intField h "totalIncome")
-  let ngPay := pos (intField h "nationalGuardPay") + pos (intField h "reservePay")
-  let topWages := pos (intField h "wages")
-  let topSe := pos (intField h "selfEmploymentIncome")
+  let msWages := pos (TaxKernel.K.«msWages».int h) + pos (TaxKernel.K.«msSourceWages».int h) + pos (TaxKernel.K.«msSourceIncome».int h)
+  let totWagesIn := pos (TaxKernel.K.«totalWages».int h) + pos (TaxKernel.K.«totalIncome».int h)
+  let ngPay := pos (TaxKernel.K.«nationalGuardPay».int h) + pos (TaxKernel.K.«reservePay».int h)
+  let topWages := pos (TaxKernel.K.«wages».int h)
+  let topSe := pos (TaxKernel.K.«selfEmploymentIncome».int h)
   let adults := g.household.adults
   let married := g.household.married
   let filers := if married then adults.take 2 else adults.take 1
   let adSe := isum (filers.map (fun a => pos a.selfEmployment))
-  let hsa := pos (intField h "hsaContribution") + pos (intField h "hsaContributions")
-  let seHealth := pos (intField h "selfEmployedHealthInsurance") + pos (intField h "seHealthInsurance")
-  let ira := pos (intField h "iraContribution") + pos (intField h "iraContributions")
-  let moving := pos (intField h "movingExpenses") + pos (intField h "movingExpense")
-  let able := pos (intField h "ableContribution") + pos (intField h "ableContributions")
-  let fthb := pos (intField h "firstTimeHomeBuyerContribution") + pos (intField h "fthbContribution")
-  let schedA := pos (intField h "mortgageInterest") + pos (intField h "charity") + pos (intField h "charitable")
-    + pos (intField h "charitableContributions") + pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxes")
-    + pos (intField h "medicalExpenses")
-  let stateTaxExcl := pos (intField h "stateIncomeTaxDeducted") + pos (intField h "stateIncomeTax")
-  let gamingLossExcl := pos (intField h "msGamingLosses") + pos (intField h "gamblingLosses")
-  let casinoWin := pos (intField h "msCasinoGamblingWinnings") + pos (intField h "msGamingWinnings")
-  let otherStTax := pos (intField h "otherStateTaxPaid")
+  let hsa := pos (TaxKernel.K.«hsaContributions».int h)  -- L051: one concept, read once (alias declared)
+  let seHealth := pos (TaxKernel.K.«selfEmployedHealthInsurance».int h) + pos (TaxKernel.K.«seHealthInsurance».int h)
+  let ira := pos (TaxKernel.K.«iraContributions».int h)  -- L051: one concept, read once (alias declared)
+  let moving := pos (TaxKernel.K.«movingExpenses».int h)  -- L051: one concept, read once (alias declared)
+  let able := pos (TaxKernel.K.«ableContribution».int h)  -- L051: one concept, read once (alias declared)
+  let fthb := pos (TaxKernel.K.«firstTimeHomeBuyerContribution».int h) + pos (TaxKernel.K.«fthbContribution».int h)
+  let schedA := pos (TaxKernel.K.«mortgageInterest».int h) + pos (TaxKernel.K.«charity».int h) + pos (TaxKernel.K.«charitable».int h)
+    + pos (TaxKernel.K.«charitableContributions».int h) + pos (TaxKernel.K.«propertyTaxPaid».int h) + pos (TaxKernel.K.«propertyTaxes».int h)
+    + pos (TaxKernel.K.«medicalExpenses».int h)
+  let stateTaxExcl := pos (TaxKernel.K.«stateIncomeTaxDeducted».int h) + pos (TaxKernel.K.«stateIncomeTax».int h)
+  let gamingLossExcl := pos (TaxKernel.K.«msGamingLosses».int h) + pos (TaxKernel.K.«gamblingLosses».int h)
+  let casinoWin := pos (TaxKernel.K.«msCasinoGamblingWinnings».int h) + pos (TaxKernel.K.«msGamingWinnings».int h)
+  let otherStTax := pos (TaxKernel.K.«otherStateTaxPaid».int h)
   let hasMsExt := isPyNr || msWages > 0 || ngPay > 0 || topWages > 0 || topSe > 0
     || hsa > 0 || seHealth > 0 || ira > 0 || moving > 0 || able > 0 || fthb > 0
     || schedA > 0 || stateTaxExcl > 0 || gamingLossExcl > 0 || casinoWin > 0 || otherStTax > 0
@@ -80,8 +82,8 @@ def msCharges26 (g : CanonGlobal) : List Charge :=
     -- Standard vs MS itemized deductions (Miss. Code Ann. § 27-7-17(3)(a)(i))
     let stdAmt := if filing == "mfj" then pMS.stdMfj else if filing == "hoh" then pMS.stdHoh else pMS.stdSingle
     let msItem :=
-      if (h.getObjVal? "itemizedDeductions").toOption.isSome then
-        pos (pos (intField h "itemizedDeductions") - stateTaxExcl - gamingLossExcl)
+      if (h.getObjVal? TaxKernel.K.«itemizedDeductions».name).toOption.isSome then
+        pos (pos (TaxKernel.K.«itemizedDeductions».int h) - stateTaxExcl - gamingLossExcl)
       else max (pos (fItem - stateTaxExcl - gamingLossExcl)) schedA
     let ded := max stdAmt msItem
     let exDed := base.exemptions
@@ -103,7 +105,7 @@ def msCharges26 (g : CanonGlobal) : List Charge :=
         base.gross
       else divR .halfUp (taxBp pMS filing taxable) BP
     -- Resident credit for income tax paid to another state (Miss. Code Ann. § 27-7-77; Form 80-100-25 Line 18)
-    let otherStInc := pos (intField h "otherStateIncome")
+    let otherStInc := pos (TaxKernel.K.«otherStateIncome».int h)
     let otherCap := if otherStInc > 0 then divR .halfUp (taxBp pMS filing otherStInc) BP else gross
     let credit := if isPyNr || isProrated then 0 else min gross (min otherCap otherStTax)
     let pitName := if isProrated then "Mississippi income tax (part-year/nonresident)" else "Mississippi income tax"
@@ -148,23 +150,23 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
   let filers := g.household.adults.take (if married then 2 else 1)
   -- 1. Individual income tax (resident, or § 5111(4) nonresident ratio when `usState == "ME"`, `nonresident: true`,
   --    and `meSourceIncome`/`meSourceWages` are provided)
-  let isMeNr := boolField h "nonresident" false
-  let hasMeSrc := (h.getObjVal? "meSourceIncome").toOption.isSome || (h.getObjVal? "meSourceWages").toOption.isSome
+  let isMeNr := TaxKernel.K.«nonresident».bool h false
+  let hasMeSrc := (h.getObjVal? TaxKernel.K.«meSourceIncome».name).toOption.isSome || (h.getObjVal? TaxKernel.K.«meSourceWages».name).toOption.isSome
   let pitCharges :=
     if isMeNr && hasMeSrc then
       match engineCompute pMEh g with
       | none => []
       | some r =>
         if r.stAgi ≤ 0 then [] else
-        let src := min (pos (intField h "meSourceIncome") + pos (intField h "meSourceWages")) r.stAgi
+        let src := min (pos (TaxKernel.K.«meSourceIncome».int h) + pos (TaxKernel.K.«meSourceWages».int h)) r.stAgi
         let nrTax := divR .halfUp (pos r.gross * src) r.stAgi
         [charge .pit "Maine income tax (nonresident)" src (fun _ => r.taxable) (fun _ => nrTax) (level := .state)
           (statute := s!"36 M.R.S. § 5111(4) (2026): Maine nonresident individual income tax = resident-computed tax {r.gross} × (Maine AGI {src} / modified federal AGI {r.stAgi})")]
     else engineCharges pMEh g
   -- 2. Fiduciary income tax on estates and trusts (36 M.R.S. §§ 5160-5162, 5111(1-F), (7); Form 1041ME)
   --    Taxed at § 5111 single individual rates including the 2026 2% surcharge above $1,000,000.
-  let fidObj := h.getObjValD "meFiduciary"
-  let fidInc := max (pos (intField h "fiduciaryTaxableIncome")) (pos (intField fidObj "taxableIncome"))
+  let fidObj := h.getObjValD TaxKernel.K.«meFiduciary».name
+  let fidInc := max (pos (TaxKernel.K.«fiduciaryTaxableIncome».int h)) (pos (TaxKernel.K.«taxableIncome».int fidObj))
   let fidCharges :=
     if fidInc ≤ 0 then [] else
     let fidTax := divR .halfUp (taxBp pMEh "single" fidInc) BP
@@ -172,10 +174,10 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
       (statute := s!"36 M.R.S. §§ 5160-5162, 5111(1-F), (7) (2026, Form 1041ME): estates and trusts taxed at single rates (5.8% <$27,400; 6.75% <$64,850; 7.15% <$1,000,000; 9.15% >=$1,000,000) on Maine taxable income {fidInc}")]
   -- 3. Real Estate Withholding on nonresident sellers (36 M.R.S. § 5250-A(2), (3)(C); Form REW-1)
   --    2.5% of total consideration; exempt when consideration is less than $100,000.
-  let rewObj := h.getObjValD "meRew"
-  let rewExplicit := pos (intField rewObj "salePrice")
+  let rewObj := h.getObjValD TaxKernel.K.«meRew».name
+  let rewExplicit := pos (TaxKernel.K.«salePrice».int rewObj)
   let rewPrice := if rewExplicit > 0 then rewExplicit
-    else if isMeNr then pos (intField h "realEstateSalePrice") else 0
+    else if isMeNr then pos (TaxKernel.K.«realEstateSalePrice».int h) else 0
   let rewCharges :=
     if rewPrice ≤ 0 then [] else
     let rewDue := if rewPrice < 100000 then 0 else divR .halfUp (rewPrice * 250) BP
@@ -184,12 +186,12 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
   -- 4. Employer Wage Withholding (36 M.R.S. § 5250; 2026 MRS Withholding Tables Rev. Aug. 2026, Form 941ME)
   --    Personal exemption allowance $5,300; withholding std ded Single $12,850 (phases out $102,250-$177,250) /
   --    Married $28,550 (phases out $204,550-$354,550); brackets per § 5111(1-F),(3-F),(7).
-  let empObj := h.getObjValD "meEmployerWithholding"
-  let hasEmpWh := boolField h "employerWithholding" false || (h.getObjVal? "meEmployerWithholding").toOption.isSome
+  let empObj := h.getObjValD TaxKernel.K.«meEmployerWithholding».name
+  let hasEmpWh := TaxKernel.K.«employerWithholding».bool h false || (h.getObjVal? TaxKernel.K.«meEmployerWithholding».name).toOption.isSome
   let adWages := isum (filers.map (fun a => pos a.wages))
-  let empWages := if pos (intField empObj "wages") > 0 then pos (intField empObj "wages")
-    else if adWages > 0 then adWages else pos (intField h "wages")
-  let empAllow := max (pos (intField h "withholdingAllowances")) (pos (intField empObj "allowances"))
+  let empWages := if pos (TaxKernel.K.«wages».int empObj) > 0 then pos (TaxKernel.K.«wages».int empObj)
+    else if adWages > 0 then adWages else pos (TaxKernel.K.«wages».int h)
+  let empAllow := max (pos (TaxKernel.K.«withholdingAllowances».int h)) (pos (TaxKernel.K.«allowances».int empObj))
   let empWhCharges :=
     if !hasEmpWh || empWages ≤ 0 then [] else
     let whStd :=
@@ -206,7 +208,7 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
     [charge .pit "Maine employer wage withholding" empWages (fun _ => whBase) (fun _ => whTax) (level := .state)
       (statute := s!"36 M.R.S. § 5250 & 2026 MRS Withholding Tables (Rev. Aug. 2026, Form 941ME): annualized wages {empWages}, std ded {whStd}, {empAllow} allowances × $5,300, taxable {whBase}")]
   -- 5. Non-wage & backup withholding at 5% flat rate (36 M.R.S. § 5255-B; Form 941ME)
-  let nonWagePay := pos (intField h "nonWagePayment") + pos (intField h "backupWithholdingAmount")
+  let nonWagePay := pos (TaxKernel.K.«nonWagePayment».int h) + pos (TaxKernel.K.«backupWithholdingAmount».int h)
   let nonWageCharges :=
     if nonWagePay ≤ 0 then [] else
     let nwTax := divR .halfUp (nonWagePay * 500) BP
@@ -214,9 +216,9 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
       (statute := s!"36 M.R.S. § 5255-B (2026, Form 941ME): 5% flat withholding on IRC-withheld non-wage payments ({nonWagePay})")]
   -- 6. Elective Pass-Through Entity Tax (PTET-ME: 36 M.R.S. ch. 815 subch. 3, P.L. 2025 c. 650 Pt. N, eff. 2026)
   --    Taxed at highest marginal § 5111 individual rate excluding the § 5111(7) 2% surcharge = 7.15%.
-  let ptetObj := h.getObjValD "mePtet"
-  let ptetInc := if pos (intField ptetObj "income") > 0 then pos (intField ptetObj "income")
-    else if boolField h "ptetElection" false then pos (intField h "passThroughIncome") else 0
+  let ptetObj := h.getObjValD TaxKernel.K.«mePtet».name
+  let ptetInc := if pos (TaxKernel.K.«income».int ptetObj) > 0 then pos (TaxKernel.K.«income».int ptetObj)
+    else if TaxKernel.K.«ptetElection».bool h false then pos (TaxKernel.K.«passThroughIncome».int h) else 0
   let ptetCharges :=
     if ptetInc ≤ 0 then [] else
     let ptetTax := divR .halfUp (ptetInc * 715) BP
@@ -224,8 +226,8 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
       (statute := s!"36 M.R.S. ch. 815 subch. 3 (P.L. 2025, c. 650, Pt. N; eff. 2026, Form PTET-ME): 7.15% (highest § 5111 rate excl. § 5111(7) surcharge) on qualified members' distributive share ({ptetInc})")]
   -- 7. Pass-Through Entity nonresident member withholding (36 M.R.S. § 5250-B(2)-(3); Form 941P-ME)
   --    7.15% on nonresident member's Maine-source income; exempt if annual share < $1,000.
-  let pteWhObj := h.getObjValD "mePteWithholding"
-  let pteNrShare := max (pos (intField h "nonresidentPteShare")) (pos (intField pteWhObj "nonresidentShare"))
+  let pteWhObj := h.getObjValD TaxKernel.K.«mePteWithholding».name
+  let pteNrShare := max (pos (TaxKernel.K.«nonresidentPteShare».int h)) (pos (TaxKernel.K.«nonresidentShare».int pteWhObj))
   let pteWhCharges :=
     if pteNrShare ≤ 0 then [] else
     let pteWhTax := if pteNrShare < 1000 then 0 else divR .halfUp (pteNrShare * 715) BP
@@ -234,6 +236,7 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
   pitCharges ++ fidCharges ++ rewCharges ++ empWhCharges ++ nonWageCharges ++ ptetCharges ++ pteWhCharges
 
 -- Unit checks for Maine 2026 additions (36 M.R.S. §§ 5111, 5125, 5160, 5250, 5250-A, 5250-B, 5255-B, PTET-ME)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (taxBp pMEh "single" 50000) BP == 3115
 #guard divR .halfUp (taxBp pMEh "single" 34700) BP == 2082
 #guard divR .halfUp (taxBp pMEh "single" 57600) BP == 3628
@@ -288,10 +291,10 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := g.household.raw
   let adults := g.household.adults
-  let married := g.household.married || boolField h "married"
+  let married := g.household.married || TaxKernel.K.«married».bool h
   let filers := if married then adults.take 2 else adults.take 1
   let kids := g.household.children
-  let fsRaw := strField h "filingStatus"
+  let fsRaw := TaxKernel.K.«filingStatus».str h
   let filing :=
     if fsRaw == "mfj" || fsRaw == "married_joint" || fsRaw == "married_filing_jointly" then "mfj"
     else if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "married_filing_separately" then "mfs"
@@ -301,13 +304,13 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
     else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh"
     else "single"
   -- Bona fide residence & presence test (26 U.S.C. § 937(a); IRS Pub. 570)
-  let resStr := strField h "residency"
-  let hasBfr := (h.getObjVal? "bonaFideResident").toOption.isSome
-  let bfrFlag := boolField h "bonaFideResident"
-  let hasDays := (h.getObjVal? "daysInVI").toOption.isSome
-  let daysInVI := intField h "daysInVI"
-  let taxHomeOut := boolField h "taxHomeOutsideVI"
-  let closerOut := boolField h "closerConnectionOutsideVI"
+  let resStr := TaxKernel.K.«residency».str h
+  let hasBfr := (h.getObjVal? TaxKernel.K.«bonaFideResident».name).toOption.isSome
+  let bfrFlag := TaxKernel.K.«bonaFideResident».bool h
+  let hasDays := (h.getObjVal? TaxKernel.K.«daysInVI».name).toOption.isSome
+  let daysInVI := TaxKernel.K.«daysInVI».int h
+  let taxHomeOut := TaxKernel.K.«taxHomeOutsideVI».bool h
+  let closerOut := TaxKernel.K.«closerConnectionOutsideVI».bool h
   let isBonaFide :=
     if resStr == "nonresident" then false
     else if hasBfr then bfrFlag && !taxHomeOut && !closerOut
@@ -321,8 +324,8 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
     divR .halfUp (oasdiBase * 1240 + netSe * 290) 20000
   let adWages := isum (filers.map (fun a => pos a.wages))
   let adSe := isum (filers.map (fun a => pos a.selfEmployment))
-  let topWages := pos (intField h "wages")
-  let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+  let topWages := pos (TaxKernel.K.«wages».int h)
+  let topSe := pos (TaxKernel.K.«selfEmploymentIncome».int h) + pos (TaxKernel.K.«selfEmployment».int h)
   let addWages := if adWages == 0 then topWages else 0
   let addSe := if adSe == 0 then topSe else 0
   let halfSeAdd := halfSeOf (adWages + addWages) addSe
@@ -333,16 +336,16 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
     | some f => f.agi
     | none =>
       adWages + adSe - halfSeAd
-      + pos (intField h "interest") + pos (intField h "dividends")
-      + pos (intField h "capitalGains") + pos (intField h "rentalIncome")
-      + pos (intField h "pensions")
+      + pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«dividends».int h)
+      + pos (TaxKernel.K.«capitalGains».int h) + pos (TaxKernel.K.«rentalIncome».int h)
+      + pos (TaxKernel.K.«pensions».int h)
   let worldAgi := pos (fedAgi + addWages + addSe - halfSeAdd)
   -- Standard vs itemized deductions (IRC § 63(c)(2), § 63(f); Rev. Proc. 2025-32 § 4.14)
   let addPer := if filing == "mfj" || filing == "mfs" then 1650 else 2050
   let seniorCount :=
     (filers.filter (fun a => a.age >= 65)).length
-    + (if filers.isEmpty && intField h "age" >= 65 then 1 else 0)
-  let blindCount := if boolField h "blind" then 1 else 0
+    + (if filers.isEmpty && TaxKernel.K.«age».int h >= 65 then 1 else 0)
+  let blindCount := if TaxKernel.K.«blind».bool h then 1 else 0
   let stdBase :=
     if filing == "mfj" then pVI.stdMfj
     else if filing == "hoh" then pVI.stdHoh
@@ -351,19 +354,19 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
   let stdAmt := stdBase + Int.ofNat (seniorCount + blindCount) * addPer
   let fedItem := match fedOpt with | some f => pos f.itemized | none => 0
   let itemAmt :=
-    if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions")
+    if (h.getObjVal? TaxKernel.K.«itemizedDeductions».name).toOption.isSome then pos (TaxKernel.K.«itemizedDeductions».int h)
     else fedItem
-  let hasStdFlag := (h.getObjVal? "standardDeduction").toOption.isSome
-  let useStdFlag := boolField h "standardDeduction"
+  let hasStdFlag := (h.getObjVal? TaxKernel.K.«standardDeduction».name).toOption.isSome
+  let useStdFlag := TaxKernel.K.«standardDeduction».bool h
   let ded :=
     if hasStdFlag then (if useStdFlag then stdAmt else itemAmt)
     else max stdAmt itemAmt
   let worldTaxable := pos (worldAgi - ded)
   let worldGross := divR .halfUp (taxBp pVI filing worldTaxable) BP
   -- Territory source allocation for non-bona-fide residents (26 U.S.C. § 932(a)-(b); Form 8689)
-  let usviExplicit := pos (intField h "usviAgi") + pos (intField h "usviWages") + pos (intField h "usviSourceIncome")
-  let hasUsviSrcFlag := (h.getObjVal? "usviSource").toOption.isSome
-  let usviSrcFlag := boolField h "usviSource"
+  let usviExplicit := pos (TaxKernel.K.«usviAgi».int h) + pos (TaxKernel.K.«usviWages».int h) + pos (TaxKernel.K.«usviSourceIncome».int h)
+  let hasUsviSrcFlag := (h.getObjVal? TaxKernel.K.«usviSource».name).toOption.isSome
+  let usviSrcFlag := TaxKernel.K.«usviSource».bool h
   let usviAgi :=
     if isBonaFide then worldAgi
     else if usviExplicit > 0 then min usviExplicit worldAgi
@@ -379,17 +382,17 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
     else if worldAgi ≤ 0 || usviAgi ≤ 0 then 0
     else divR .halfUp (worldTaxable * usviAgi) worldAgi
   -- Earned Income Tax Credit (IRC § 32; Rev. Proc. 2025-32 § 4.06; refundable for bona fide residents)
-  let kidsCount := max kids.length (pos (intField h "dependents")).toNat
+  let kidsCount := max kids.length (pos (TaxKernel.K.«dependents».int h)).toNat
   let earned := pos (adWages + addWages + adSe + addSe - halfSeAd - halfSeAdd)
   let ra := routedAdd g
   let invInc :=
-    pos (intField h "interest") + pos (intField h "dividends")
-    + pos (intField h "capitalGains") + pos (intField h "rentalIncome")
+    pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«dividends».int h)
+    + pos (TaxKernel.K.«capitalGains».int h) + pos (TaxKernel.K.«rentalIncome».int h)
     + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
   let ageOk :=
     if filers.isEmpty then
-      if (h.getObjVal? "age").toOption.isSome then
-        let a := intField h "age"; a >= 25 && a <= 64
+      if (h.getObjVal? TaxKernel.K.«age».name).toOption.isSome then
+        let a := TaxKernel.K.«age».int h; a >= 25 && a <= 64
       else true
     else filers.any (fun a => a.age >= 25 && a.age <= 64)
   let eitc :=
@@ -404,8 +407,8 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
       let phaseOut := divR .halfUp (pos (max earned worldAgi - thr) * pp) BP
       pos (phaseIn - phaseOut)
   -- Foreign Tax Credit (IRC §§ 901, 904; nonrefundable, bona fide residents only)
-  let foreignTaxPaid := pos (intField h "foreignTaxPaid")
-  let foreignSrcInc := pos (intField h "foreignSourceIncome")
+  let foreignTaxPaid := pos (TaxKernel.K.«foreignTaxPaid».int h)
+  let foreignSrcInc := pos (TaxKernel.K.«foreignSourceIncome».int h)
   let ftcCap :=
     if !isBonaFide || gross ≤ 0 || worldAgi ≤ 0 then 0
     else if foreignSrcInc > 0 then divR .halfUp (gross * min foreignSrcInc worldAgi) worldAgi

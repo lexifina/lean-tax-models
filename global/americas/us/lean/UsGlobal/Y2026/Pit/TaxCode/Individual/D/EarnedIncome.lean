@@ -119,22 +119,46 @@ def eic2025 (h : Household) (earned agi : Int) : Int :=
 
 /-! ## Tests -/
 
-/-- Every cell of the Pub. 596 (2025) EIC Table, checked at both ends of its band. -/
-def tableCheck : Bool :=
-  eicTable2025.all fun (a, vs) =>
-    (List.range 8).all fun i =>
-      let v := vs.getD i (-1)
-      v < 0 || (eicTable (i % 4) (decide (4 ≤ i)) a == v && eicTable (i % 4) (decide (4 ≤ i)) (max a 1 + 48) == v)
+/-- One row of the official 2026 EIC Table against the formula: every unstarred cell equals `eicTable` at both ends of
+its $50 band (the first band is $1-$49). -/
+def eicRowOk (r : Int × List Int) : Bool :=
+  (List.range 8).all fun i =>
+    let v := r.2.getD i (-1)
+    v < 0 || (eicTable (i % 4) (decide (4 ≤ i)) r.1 == v &&
+      eicTable (i % 4) (decide (4 ≤ i)) (r.1 / 50 * 50 + 49) == v)
 
--- Pub. 596 (2025) footnotes to the starred cells (pp. 32, 38):
--- "at least $19,100 but less than $19,104, and you have no qualifying children ... your credit is $0"
--- "at least $57,300 but less than $57,310, and you have two qualifying children ... your credit is $1"
--- "at least $57,550 but less than $57,554, and you have one qualifying child ... your credit is $0" (MFJ column)
--- "at least $61,550 but less than $61,555, and you have three qualifying children ... your credit is $1"
--- (Review) Pub. 596 (2025): "at least $26,200 but less than $26,214" (MFJ, no qualifying child): "your credit is $1".
--- Pub. 596 (2025) p. 29, Example: "single, you have one qualifying child, and the amount ... is $2,455, you would
--- enter $842."
--- Pub. 596 (2025) Rule 6: "You can't claim the EIC unless your investment income is $11,950 or less."
+-- source: official-example (published table: IRS, Publication 596 (2026), EIC Table pp. 28-37, law/p596_2026_20261211.pdf, sha256
+-- e3834ba44254b49098e7d42a21b4df464aa4091e077274e0c03b35bff1cdb262, parsed by the build tools)
+-- provenance: statute (official table vs the statutory formula, 26 U.S.C. §32(a)-(b), (f)(1) with Rev. Proc. 2025-32 §4.06(1); table: IRS Pub. 596 (2026) law/p596_2026_20261211.pdf, sha256 e3834ba44254b49098e7d42a21b4df464aa4091e077274e0c03b35bff1cdb262, parser the build tools)
+/-- Every row of the official 2026 EIC Table (§32(f)(1): "tables prescribed by the Secretary") equals the §32 formula
+`eicTab` with the Rev. Proc. 2025-32 §4.06(1) amounts of `eicParams`, in all 8 columns, at both ends of each band. A
+wrong earned income amount, threshold, maximum credit, completed phaseout amount, percentage, or a wrong row of the
+table, breaks the build. No row differs. -/
+theorem eicTable2026_from_formula :
+    eicTable2026Chunks.length = 15 ∧ (eicTable2026Chunks.map List.length).sum = 1405 ∧
+    eicTable2026Chunk0.all eicRowOk = true ∧ eicTable2026Chunk1.all eicRowOk = true ∧
+    eicTable2026Chunk2.all eicRowOk = true ∧ eicTable2026Chunk3.all eicRowOk = true ∧
+    eicTable2026Chunk4.all eicRowOk = true ∧ eicTable2026Chunk5.all eicRowOk = true ∧
+    eicTable2026Chunk6.all eicRowOk = true ∧ eicTable2026Chunk7.all eicRowOk = true ∧
+    eicTable2026Chunk8.all eicRowOk = true ∧ eicTable2026Chunk9.all eicRowOk = true ∧
+    eicTable2026Chunk10.all eicRowOk = true ∧ eicTable2026Chunk11.all eicRowOk = true ∧
+    eicTable2026Chunk12.all eicRowOk = true ∧ eicTable2026Chunk13.all eicRowOk = true ∧
+    eicTable2026Chunk14.all eicRowOk = true := by
+  decide +kernel
+
+-- source: official-example (published table: IRS, Publication 596 (2026), footnotes to the starred cells, same file and parser)
+-- provenance: statute (official table vs the statutory formula, 26 U.S.C. §32(a)-(b), (f)(1) with Rev. Proc. 2025-32 §4.06(1); footnotes of IRS Pub. 596 (2026), same file and parser)
+/-- The 8 starred cells of the 2026 table: "If the amount you are looking up from the worksheet is at least $A but less
+than $B ... your credit is $C", and from $B on "you can't take the credit" ($B is the completed phaseout amount). -/
+theorem eicFootnotes2026_from_formula :
+    eicFootnotes2026.length = 8 ∧
+    eicFootnotes2026.all (fun (a, b, i, c) =>
+      eicTable (i % 4) (decide (4 ≤ i)) a == c && eicTable (i % 4) (decide (4 ≤ i)) (b - 1) == c &&
+        eicTable (i % 4) (decide (4 ≤ i)) b == 0) = true := by
+  decide +kernel
+
+-- Pub. 596 (2026) p. 28, Example: "single, you have one qualifying child, and the amount ... is $2,455, you would
+-- enter $842." (unchanged from 2025)
 /-! ## Properties -/
 
 /-! ### Table versus statute: a proved bound

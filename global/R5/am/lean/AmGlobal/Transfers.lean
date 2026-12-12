@@ -6,7 +6,7 @@ import R5Common
 
 Law HO-186 "On State Duty" of 27/12/1997, official English translation on arlis.am (`arlis.am/en/acts/209221`, with
 changes to HO-393-N of 08/12/2023, notes on HO-181-N of 2024 and HO-339-N of 2024 (from 01/01/2026); extract
-):
+`law/am_state_duty_en_arlis209221.txt`):
 * art. 3: the payers are the natural and legal persons making use of the services or actions of art. 7;
 * art. 8: the base duty is **AMD 1 000**;
 * art. 16(36)(2): state registration of the right based on alienation (purchase and sale, gift, exchange, transfer) of
@@ -16,7 +16,7 @@ changes to HO-393-N of 08/12/2023, notes on HO-181-N of 2024 and HO-339-N of 202
 * art. 11(1)(b): notarial certification of a contract alienating immovable property 5-fold (only where the contract is
   certified; not an input: listed, not booked).
 Model: a real-estate purchase is charged AMD 20 000 for the registration of the buyer's right (the buyer applies for the
-registration of his right: art. 3). Fixed amount, independent of the price. (statute text read; amendments
+registration of his right: art. 3). Fixed amount, independent of the price. **Grade A** (statute text read; amendments
 after 08/12/2023 to art. 16 not in the translation).
 -/
 
@@ -37,6 +37,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind.isRealEstate) then
     ["state duty: agricultural land (1-fold) and social or industrial constructions above 200 m² (40-fold) not distinguished; notarial certification of the contract (art. 11(1)(b), 5-fold) not booked (whether the contract is certified is not an input)"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regDuty == 20000
 
 end AmGlobal

@@ -1,10 +1,12 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # ML: prélèvements spécifiques of Ordonnance n° 2025-008/PT-RM du 7.2.2025, kernel 2.14.0 payment flows
 
 Kernel maintainer K1, 2026-11-23 (ML 2025-FIX-3). Ord. 2025-008 "portant création du Fonds de soutien aux projets
 d'infrastructures de base et de développement social", JO 2025-03 of 7.2.2025 pp. 91-92 (the issue of Ord. 2025-007;
-):
+y2026/research/src/ml/r7/jo/mali-jo-2025-03.full.txt):
 
 * art. 4: "Les prélèvements spécifiques s'appliquent à tous les rechargements de crédits de téléphone et aux factures
   des abonnements et des consommations téléphoniques et internet ainsi qu'aux opérations de retrait d'argent via le
@@ -40,7 +42,7 @@ def levies : List FlowLevy :=
 
 def invalidFlowDate (input : CanonGlobal) : Bool := Id.run do
   let some fields := flowsObj? input.raw | return false
-  let some value := propVal fields "date" | return false
+  let some value := TaxKernel.K.«date».propVal fields | return false
   if !levies.any (fun levy => (readFlow input.raw levy.flow) != .absent) then return false
   let some date := value.getStr?.toOption | return true
   let some (year, _, _) := isoYmd? date | return true
@@ -65,6 +67,7 @@ def hh (y : Nat) (flows : String) : CanonGlobal :=
      (if flows == "" then "" else ",\"flows\":" ++ flows) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 2026: 10 % of 73 000 airtime and 120 000 bills, 1 % of 365 000 withdrawn
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2026 "{\"airtime\":73000,\"telecomBills\":120000,\"mobileMoneyWithdrawals\":365000}") == [7300, 12000, 3650]
 -- 2025: from 7.2.2025, 328/365 of each annual flow
 #guard dues (hh 2025 "{\"airtime\":73000,\"mobileMoneyWithdrawals\":365000}") == [6560, 3280]
@@ -91,23 +94,23 @@ def periodDate (value : Lean.Json) (year : Nat) : Option String := do
 
 def basis (input : CanonGlobal) : Except String (Option (Int × Int)) := do
   if input.entity != .company then return none
-  let firm := (propVal input.raw "company").getD Lean.Json.null
-  let sector := (strField firm "sector").trimAscii.toString.toLower
+  let firm := (TaxKernel.K.«company».propVal input.raw).getD Lean.Json.null
+  let sector := (TaxKernel.K.«sector».str firm).trimAscii.toString.toLower
   let licensed := sector == "licensedpublictelecomnetwork" || input.company.flags.contains "mlPublicTelecomNetworkLicence"
   if !licensed then
     if ["telecom", "telecommunications"].contains sector then throw "Malian public-network operating licence not established"
     return none
   if input.company.flags.contains "publicTelecomConventionClaim" then throw "effect of the claimed international agreement not determined"
-  let some value := propVal firm "turnover" | throw "turnover excluding VAT not supplied"
+  let some value := TaxKernel.K.«turnover».propVal firm | throw "turnover excluding VAT not supplied"
   let some amount := value.getNat?.toOption | throw "turnover excluding VAT must be a nonnegative whole XOF amount"
   if amount == 0 then return none
   let year := (lineWhen none input).eventYear
-  let start := propVal firm "turnoverPeriodStart"
-  let finish := propVal firm "turnoverPeriodEnd"
+  let start := TaxKernel.K.«turnoverPeriodStart».propVal firm
+  let finish := TaxKernel.K.«turnoverPeriodEnd».propVal firm
   let mut rate : Int := 7
   match start, finish with
   | none, none =>
-    let annualYear := ((propVal input.raw "year").bind fun item => item.getNat?.toOption).getD year
+    let annualYear := ((TaxKernel.K.«year».propVal input.raw).bind fun item => item.getNat?.toOption).getD year
     if annualYear != year then throw "annual turnover and selected event year differ; turnover period needed"
     if year != 2026 then throw "turnover for the post-amendment period not separately identified"
   | some first, some last =>

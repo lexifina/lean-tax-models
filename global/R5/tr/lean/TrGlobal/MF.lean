@@ -4,6 +4,8 @@ import TrGlobal.Cover
 import TrGlobal.CxeConcepts
 import TrGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TR: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -22,14 +24,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -49,9 +51,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -81,17 +83,17 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     -- GVK 193 art. 94(1)(6)(b)(i): a full-taxpayer recipient; the record's own recipientResident fact counts when the adult entry carries no residence flag.
-    let recipientResident := boolField facts "resident" ||
-      (!TrGlobal.Cover.has facts "resident" && !items.isEmpty && items.all (fun item => boolField item.facts "recipientResident"))
+    let recipientResident := TaxKernel.K.«resident».bool facts ||
+      (!TaxKernel.K.«resident».hasEntry facts && !items.isEmpty && items.all (fun item => TaxKernel.K.«recipientResident».bool item.facts))
     if recipientResident && adult.wages == 0 && adult.selfEmployment == tradeIncome &&
-        (adult.pension == 0 || (allowExemptSgkPension && adult.pension > 0 && boolField facts "article23ExemptSgkPension")) &&
+        (adult.pension == 0 || (allowExemptSgkPension && adult.pension > 0 && TaxKernel.K.«article23ExemptSgkPension».bool facts)) &&
         h.interest == 0 && h.rentalIncome == rentalIncome && h.charitable == 0 &&
         (h.capitalGains == 0 || (allowSeparatePrivateShareGain && h.capitalGains > 0 &&
-          boolField facts "provisional67PrivateListedShareDisposal")) &&
+          TaxKernel.K.«provisional67PrivateListedShareDisposal».bool facts)) &&
         h.pensionContributions == 0 &&
         g.incomes.all (fun item => item.kind == .dividend || (allowInterestRecords && item.kind == .interest)) &&
-        items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
-          boolField item.facts "payerResident") then
+        items.all (fun item => !item.foreign && TaxKernel.K.«payer».str item.facts == "company" &&
+          TaxKernel.K.«payerResident».bool item.facts) then
       isum (items.map (·.amount))
     else 0
   | _, _ => 0
@@ -99,27 +101,27 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
 def domesticDividendLimit (m : GlobalModel) : Int := if m.year == "2026" then 400000 else 330000
 
 def documentedBankDepositItem (item : IncomeItem) : Bool :=
-  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
-  boolField item.facts "provisional67BankDepositWithholding"
+  TaxKernel.K.«payer».str item.facts == "bank" && TaxKernel.K.«instrument».str item.facts == "deposit" &&
+  TaxKernel.K.«provisional67BankDepositWithholding».bool item.facts
 
 def privateDomesticBankDepositItem (item : IncomeItem) : Bool :=
-  documentedBankDepositItem item && !item.foreign && boolField item.facts "payerResident" &&
-  boolField item.facts "outsideBusinessActivity"
+  documentedBankDepositItem item && !item.foreign && TaxKernel.K.«payerResident».bool item.facts &&
+  TaxKernel.K.«outsideBusinessActivity».bool item.facts
 
 def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
   match g.household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "article88DomesticTradeLoss" && adult.selfEmployment < 0 &&
-        g.household.dividends == 0 && intField facts "employerHousingValue" == 0 &&
+    if TaxKernel.K.«article88DomesticTradeLoss».bool facts && adult.selfEmployment < 0 &&
+        g.household.dividends == 0 && TaxKernel.K.«employerHousingValue».int facts == 0 &&
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) then
-      let regularDividends := (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend")
+      let regularDividends := (incomeItems g .dividend).all (fun item => TaxKernel.K.«regularDomesticCashDividend».bool item.facts)
       let allowBankDeposits := regularDividends && (incomeItems g .interest).all privateDomesticBankDepositItem
       let allowExemptPension := regularDividends && g.disposals.isEmpty
       -- GVK 193 art. 88(1),(3), 2025/2026: "gider fazlalığından doğanlar" may offset other income.
       -- The input confirms an eligible domestic rental expense loss, not a decrease in capital.
       let rental := g.household.rentalIncome
       let rentalEligible := rental == 0 || (rental < 0 && regularDividends && g.disposals.isEmpty &&
-        boolField facts "article88DomesticRentalExpenseLoss")
+        TaxKernel.K.«article88DomesticRentalExpenseLoss».bool facts)
       let gross := if rentalEligible then
         domesticDividendRecordGross g adult.selfEmployment rental allowBankDeposits allowExemptPension
           (allowSeparatePrivateShareGain := regularDividends && g.disposals.isEmpty)
@@ -130,16 +132,16 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
 
 def domesticAggregateDividendScenario (g : CanonGlobal) : CanonGlobal :=
   let gross := g.household.dividends
-  let facts := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
-  let paid := intField facts "withheld" (-1)
+  let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«dividends».name
+  let paid := TaxKernel.K.«withheld».int facts (-1)
   if gross ≤ 0 || !g.incomes.isEmpty || !g.disposals.isEmpty ||
-      strField facts "payer" != "company" || !boolField facts "payerResident" ||
-      !boolField facts "recipientResident" || !boolField facts "regularDomesticCashDividend" ||
-      (TrGlobal.Cover.has facts "withheld" && (paid < 0 || paid > gross)) then g
+      TaxKernel.K.«payer».str facts != "company" || !TaxKernel.K.«payerResident».bool facts ||
+      !TaxKernel.K.«recipientResident».bool facts || !TaxKernel.K.«regularDomesticCashDividend».bool facts ||
+      (TaxKernel.K.«withheld».hasEntry facts && (paid < 0 || paid > gross)) then g
   else
-    let record := ((facts.setObjVal! "kind" (toJson "dividend")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
-    let household := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
-    let raw := g.raw.setObjVal! "incomes" (toJson [record])
+    let record := ((facts.setObjVal! TaxKernel.K.«kind».name (toJson "dividend")).setObjVal! TaxKernel.K.«person».name (toJson (0 : Nat))).setObjVal! TaxKernel.K.«amount».name (toJson gross)
+    let household := { g.household with dividends := 0, raw := g.household.raw.setObjVal! TaxKernel.K.«dividends».name (toJson (0 : Int)) }
+    let raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (toJson [record])
     { g with household := household, incomes := [{ kind := .dividend, person := 0, amount := gross, withheld := pos paid }], raw := raw }
 
 def domesticTradeDividendScenario (g : CanonGlobal) : CanonGlobal :=
@@ -162,9 +164,9 @@ def domesticDividendRecordedWithholding (g : CanonGlobal) (dividendsOnly : Bool 
     else TrGlobal.Cover.jArr g.raw "incomes"
   if domesticDividendFlag g "article121DividendSettlement" && g.disposals.isEmpty && !records.isEmpty &&
       records.all (fun record =>
-        let withheld := intField record "withheld" (-1)
-        decide (0 ≤ withheld ∧ withheld ≤ intField record "amount")) then
-    some (TrGlobal.Cover.sumI records (fun record => intField record "withheld"))
+        let withheld := TaxKernel.K.«withheld».int record (-1)
+        decide (0 ≤ withheld ∧ withheld ≤ TaxKernel.K.«amount».int record)) then
+    some (TrGlobal.Cover.sumI records (fun record => TaxKernel.K.«withheld».int record))
   else none
 
 def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
@@ -176,17 +178,17 @@ def domesticDividendSettlementRequested (g : CanonGlobal) : Bool :=
 def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
   !domesticDividendSettlementRequested g && g.disposals.isEmpty &&
     (incomeItems g .dividend).all (fun record =>
-      boolField record.facts "regularDomesticCashDividend" && !TrGlobal.Cover.has record.facts "withheld")
+      TaxKernel.K.«regularDomesticCashDividend».bool record.facts && !TaxKernel.K.«withheld».hasEntry record.facts)
 
 def domesticDividendRentalLossInputs (g : CanonGlobal) : Option (Int × Int) :=
   let loss := g.household.rentalIncome
   match TrGlobal.Cover.adultsJ g with
   | [facts] =>
-    if boolField facts "article88DomesticRentalExpenseLoss" && loss < 0 &&
-        g.household.dividends == 0 && g.disposals.isEmpty && intField facts "employerHousingValue" == 0 &&
+    if TaxKernel.K.«article88DomesticRentalExpenseLoss».bool facts && loss < 0 &&
+        g.household.dividends == 0 && g.disposals.isEmpty && TaxKernel.K.«employerHousingValue».int facts == 0 &&
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
         (incomeItems g .dividend).all (fun item =>
-          (item.amount == 0 || boolField item.facts "regularDomesticCashDividend")) then
+          (item.amount == 0 || TaxKernel.K.«regularDomesticCashDividend».bool item.facts)) then
       let allowBankDeposits := (incomeItems g .interest).all privateDomesticBankDepositItem
       let gross := domesticDividendRecordGross g 0 loss allowBankDeposits (allowExemptSgkPension := true)
         (allowSeparatePrivateShareGain := true)
@@ -224,7 +226,7 @@ def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option 
   let half := gross * TrTax.KR / 2
   let limit := domesticDividendLimit m * TrTax.KR
   if half + trade * TrTax.KR ≤ limit && g.disposals.isEmpty &&
-      (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
+      (incomeItems g .dividend).all (fun item => TaxKernel.K.«regularDomesticCashDividend».bool item.facts) then
     return (gross, ← positiveDomesticDividendWithholding g true)
   else none
 
@@ -353,17 +355,17 @@ def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int :=
   let records := incomeItems g .dividend
   let allowBankDeposits := rentalIncome == 0 && (incomeItems g .interest).all privateDomesticBankDepositItem
   if (g.household.dividends == 0 || g.incomes.isEmpty) && g.disposals.isEmpty &&
-      (TrGlobal.Cover.adultsJ g).all (fun facts => intField facts "employerHousingValue" == 0) &&
+      (TrGlobal.Cover.adultsJ g).all (fun facts => TaxKernel.K.«employerHousingValue».int facts == 0) &&
       g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount) &&
         (item.amount != 0 || item.withheld == 0)) &&
-      records.all (fun record => boolField record.facts "regularDomesticCashDividend") then
+      records.all (fun record => TaxKernel.K.«regularDomesticCashDividend».bool record.facts) then
     domesticDividendRecordGross g 0 rentalIncome allowBankDeposits true
       (allowSeparatePrivateShareGain := rentalIncome == 0 && g.incomes.all (fun item => item.kind == .dividend))
   else 0
 
 def standaloneAggregateWithholding (scenario : CanonGlobal) (gross minimum : Int) : Option Int :=
-  let facts := (scenario.raw.getObjValD "incomePayers").getObjValD "dividends"
-  let paid := intField facts "withheld" (-1)
+  let facts := (scenario.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«dividends».name
+  let paid := TaxKernel.K.«withheld».int facts (-1)
   if minimum ≤ paid ∧ paid ≤ gross then some paid else none
 
 def standaloneDomesticCashDividendSettlement (m : GlobalModel) (g : CanonGlobal) (gross : Int) : Option Int :=
@@ -393,27 +395,27 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
   match g.incomes with
   | payment :: _ =>
     let owner := payment.person
-    let rentFacts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+    let rentFacts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
     let rentalMatches := if ownedRentalLoss then
-      household.rentalIncome < 0 && intField rentFacts "person" (-1) == Int.ofNat owner &&
-        boolField (adultFacts.getD owner Json.null) "article88DomesticRentalExpenseLoss"
+      household.rentalIncome < 0 && TaxKernel.K.«person».int rentFacts (-1) == Int.ofNat owner &&
+        TaxKernel.K.«article88DomesticRentalExpenseLoss».bool (adultFacts.getD owner Json.null)
       else household.rentalIncome == 0
     if household.adults.length ≤ 1 || household.adults.length != adultFacts.length ||
         household.dividends != 0 || !rentalMatches ||
         records.length != g.incomes.length ||
-        !records.all (fun record => intField record "person" (-1) == Int.ofNat owner) ||
+        !records.all (fun record => TaxKernel.K.«person».int record (-1) == Int.ofNat owner) ||
         !g.incomes.all (fun item => item.kind == .dividend && item.person == owner) ||
-        !adultFacts.all (fun facts => intField facts "employerHousingValue" == 0) ||
+        !adultFacts.all (fun facts => TaxKernel.K.«employerHousingValue».int facts == 0) ||
         !household.adults.zipIdx.all (fun (adult, index) => index == owner ||
           (adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0)) then g
     else
       match household.adults[owner]?, adultFacts[owner]? with
       | some adult, some facts =>
         let adults := [facts]
-        let ownedHousehold := { household with adults := [adult], raw := household.raw.setObjVal! "adults" (toJson adults) }
-        let ownedRecords := records.map (fun record => record.setObjVal! "person" (toJson (0 : Nat)))
+        let ownedHousehold := { household with adults := [adult], raw := household.raw.setObjVal! TaxKernel.K.«adults».name (toJson adults) }
+        let ownedRecords := records.map (fun record => record.setObjVal! TaxKernel.K.«person».name (toJson (0 : Nat)))
         let ownedPayments := g.incomes.map (fun item => { item with person := 0 })
-        let ownedRaw := g.raw.setObjVal! "incomes" (toJson ownedRecords)
+        let ownedRaw := g.raw.setObjVal! TaxKernel.K.«incomes».name (toJson ownedRecords)
         { g with household := ownedHousehold, incomes := ownedPayments, raw := ownedRaw }
       | _, _ => g
   | [] => g
@@ -422,7 +424,7 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
 remains separate from any annual settlement of a deductible domestic trade loss. -/
 def documentedTradeDividendSource (g : CanonGlobal) : Option (Int × Int) := do
   if g.disposals.isEmpty && g.incomes.all (·.kind == .dividend) &&
-      (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
+      (incomeItems g .dividend).all (fun item => TaxKernel.K.«regularDomesticCashDividend».bool item.facts) then
     let (gross, _) ← domesticDividendTradeLossInputs g
     return (gross, ← positiveDomesticDividendWithholding g true)
   else none
@@ -446,15 +448,15 @@ Cash distributions retain art. 94(6)(b)(i)/CK 9286 withholding and art. 22(3)/12
 def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (CanonGlobal × Bool) := do
   match g.household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    let housing := intField facts "employerHousingValue"
+    let housing := TaxKernel.K.«employerHousingValue».int facts
     if (adult.wages ≤ 0 && housing ≤ 0) || housing < 0 then none else
-    let person := (facts.setObjVal! "wages" (toJson (0 : Int))).setObjVal! "employerHousingValue" (toJson (0 : Int))
-    let rawHousehold := g.household.raw.setObjVal! "adults" (toJson [person])
+    let person := (facts.setObjVal! TaxKernel.K.«wages».name (toJson (0 : Int))).setObjVal! TaxKernel.K.«employerHousingValue».name (toJson (0 : Int))
+    let rawHousehold := g.household.raw.setObjVal! TaxKernel.K.«adults».name (toJson [person])
     let household := { g.household with adults := [{ adult with wages := 0 }], raw := rawHousehold }
-    let raw := if TrGlobal.Cover.has g.raw "household" then g.raw.setObjVal! "household" rawHousehold else rawHousehold
+    let raw := if TaxKernel.K.«household».hasEntry g.raw then g.raw.setObjVal! TaxKernel.K.«household».name rawHousehold else rawHousehold
     let dividendScenario := { g with household := household, raw := raw }
     let recordedTrade := housing == 0 && (documentedTradeDividendSource dividendScenario).isSome
-    if boolField facts "article86ExcludedWithheldWages" then
+    if TaxKernel.K.«article86ExcludedWithheldWages».bool facts then
       if wageWithinDeclarationCeiling m g 0 adult.wages housing then some (dividendScenario, true)
       else if recordedTrade then some (dividendScenario, false) else none
     else if recordedTrade then some (dividendScenario, false)
@@ -465,7 +467,7 @@ def wageCompanionDividendScenario (m : GlobalModel) (g : CanonGlobal) : Option (
           domesticAggregateDividendScenario dividendScenario
         else dividendScenario
       let gross := standaloneDomesticCashDividendGross divScenario
-      let grossPay := adult.wages + housing + pos (intField facts "terminationPayment")
+      let grossPay := adult.wages + housing + pos (TaxKernel.K.«terminationPayment».int facts)
       -- GVK art. 86(1)(c): include even the potentially exempt pay in this upper bound.
       if divScenario.household.dividends == 0 && divScenario.incomes.all (fun item => item.kind == .dividend) &&
           gross > 0 then
@@ -492,22 +494,22 @@ def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (
   let forOwner := fun (owner : Nat) => do
     let adult ← household.adults[owner]?
     let facts ← adults[owner]?
-    let item ← (incomeItems g .dividend).find? (fun item => intField item.facts "person" (-1) == Int.ofNat owner)
-    if !boolField facts "resident" || adult.wages < 0 || adult.selfEmployment > 0 ||
-        (adult.selfEmployment < 0 && !boolField facts "article88DomesticTradeLoss") ||
-        intField facts "employerHousingValue" != 0 ||
-        !(adult.pension == 0 || (adult.pension > 0 && boolField facts "article23ExemptSgkPension")) ||
-        item.foreign || strField item.facts "payer" != "company" || !boolField item.facts "payerResident" ||
-        !boolField item.facts "regularDomesticCashDividend" || item.amount ≤ 0 then none else
+    let item ← (incomeItems g .dividend).find? (fun item => TaxKernel.K.«person».int item.facts (-1) == Int.ofNat owner)
+    if !TaxKernel.K.«resident».bool facts || adult.wages < 0 || adult.selfEmployment > 0 ||
+        (adult.selfEmployment < 0 && !TaxKernel.K.«article88DomesticTradeLoss».bool facts) ||
+        TaxKernel.K.«employerHousingValue».int facts != 0 ||
+        !(adult.pension == 0 || (adult.pension > 0 && TaxKernel.K.«article23ExemptSgkPension».bool facts)) ||
+        item.foreign || TaxKernel.K.«payer».str item.facts != "company" || !TaxKernel.K.«payerResident».bool item.facts ||
+        !TaxKernel.K.«regularDomesticCashDividend».bool item.facts || item.amount ≤ 0 then none else
     let half := item.amount * TrTax.KR / 2
     let net := half + adult.selfEmployment * TrTax.KR
     let limit := domesticDividendLimit m * TrTax.KR
     let label := s!"adult {owner + 1}"
     let sourceEvent := s!"dividend withholding {label}"
-    let paid := intField item.facts "withheld" (-1)
-    if !TrGlobal.Cover.has item.facts "withheld" then
+    let paid := TaxKernel.K.«withheld».int item.facts (-1)
+    if !TaxKernel.K.«withheld».hasEntry item.facts then
       let annualResolved := adult.wages == 0 ||
-        (boolField facts "article86ExcludedWithheldWages" && intField facts "terminationPayment" == 0 &&
+        (TaxKernel.K.«article86ExcludedWithheldWages».bool facts && TaxKernel.K.«terminationPayment».int facts == 0 &&
           wageWithinDeclarationCeiling m g owner adult.wages 0)
       let taxable := if annualResolved && net > limit then some net else none
       let charges := projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı"
@@ -540,10 +542,10 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
   else if g.household.adults.length > 1 &&
       (domesticDividendRentalLossInputs (standaloneDividendRecipient g true)).isNone &&
-      (incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then
+      (incomeItems g .dividend).any (fun record => TaxKernel.K.«regularDomesticCashDividend».bool record.facts) then
     ["1100 cash dividends: this multi-adult route needs one identified dividend recipient and no other adult income"]
   else if (gross == 0 && domesticDividendRecordGross g == 0) ||
-      !(incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then []
+      !(incomeItems g .dividend).any (fun record => TaxKernel.K.«regularDomesticCashDividend».bool record.facts) then []
   else
     let taxable := gross * TrTax.KR / 2
     if domesticDividendSettlementRequested g then
@@ -597,17 +599,17 @@ def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : C
 
 def homeRentDividendAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
   let rent := g.household.rentalIncome
-  let facts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
   let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
   let grossLimit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   if g.entity != .household || rent ≤ allowance || g.household.capitalGains != 0 ||
-      g.household.adults.any (fun adult => adult.pension != 0) || intField facts "person" (-1) != 0 ||
-      !boolField facts "article21NonWithheldHomeRent" || !boolField facts "article74RentalLumpSumElection" ||
-      boolField facts "article74NoRentalExpenseDeduction" then none
+      g.household.adults.any (fun adult => adult.pension != 0) || TaxKernel.K.«person».int facts (-1) != 0 ||
+      !TaxKernel.K.«article21NonWithheldHomeRent».bool facts || !TaxKernel.K.«article74RentalLumpSumElection».bool facts ||
+      TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts then none
   else
     let gross := standaloneDomesticCashDividendGross g rent
     if gross ≤ 0 then none else
-    let exemption ← match strField facts "article21HomeRentExemption" with
+    let exemption ← match TaxKernel.K.«article21HomeRentExemption».str facts with
       | "eligible" => some (if gross + rent ≤ grossLimit then allowance else 0)
       | "ineligible" => some 0
       | _ => none
@@ -632,7 +634,7 @@ def homeRentDividendCharges (m : GlobalModel) (g : CanonGlobal) (gross rent netR
     source ++ [domesticDividendSettlementCharges m g "Gelir vergisi: konut kirası"
       "GVK arts. 21, 74, 85, 86(1)(c), 103; dividend excluded from the return" rent netRent none].flatten
 
-/-- 2 Dec 2026: dividends of a resident from a company outside Türkiye (text of Kanun 193). GVK art. 22(3)
+/-- 2 Dec 2026: dividends of a resident from a company outside Türkiye (held text of Kanun 193). GVK art. 22(3)
 exempts half only of dividends «Tam mükellef kurumlardan elde edilen»; art. 22(4) (Ek: 27/12/2023-7491/8 md.): of
 dividends from companies whose legal and business seat is not in Türkiye half is exempt «bu kurumların ödenmiş
 sermayesinin en az %50’sine sahip olunması ve kâr payının ... yıllık gelir vergisi beyannamesinin verilmesi gereken
@@ -645,11 +647,11 @@ def foreignDividendCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Ch
   let h := g.household
   let items := incomeItems g .dividend
   let isForeign := fun (item : IncomeItem) => item.foreign ||
-    (TrGlobal.Cover.has item.facts "payerResident" && !boolField item.facts "payerResident")
+    (TaxKernel.K.«payerResident».hasEntry item.facts && !TaxKernel.K.«payerResident».bool item.facts)
   if m.year != "2026" || g.companyOnly || items.isEmpty || !items.all isForeign ||
       h.adults.length != 1 || h.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0) ||
       h.interest != 0 || h.rentalIncome != 0 || h.capitalGains != 0 || !g.disposals.isEmpty then none else
-  let half := fun (item : IncomeItem) => boolField item.facts "foreignParticipationHalfExempt"
+  let half := fun (item : IncomeItem) => TaxKernel.K.«foreignParticipationHalfExempt».bool item.facts
   let gross := (items.map (·.amount)).foldl (· + ·) 0
   let taxable := (items.map fun item => if half item then item.amount * TrTax.KR / 2 else item.amount * TrTax.KR).foldl (· + ·) 0
   if !items.any half && gross ≤ 22000 then some [] else
@@ -661,7 +663,7 @@ def foreignDividendCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Ch
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if let some foreignCharges := foreignDividendCharges m g then foreignCharges else
   let g := domesticTradeDividendScenario g
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«dividends».name
   let limit := domesticDividendLimit m
   let wageTrade := wageTradeDividendScenario m g
   if let some assessment := standaloneDomesticCashDividendAssessment m g then assessment
@@ -691,7 +693,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
       let taxable := gross * TrTax.KR / 2
       [flatCharge .pit "Gelir vergisi: kâr payı" (domesticDividendTax m taxable) (base := gross)
         (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103; annual assessment before withholding credit")]
-  else if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !boolField p "payerResident" false then [] else
+  else if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !TaxKernel.K.«payerResident».bool p false then [] else
   [flatCharge .pit "Gelir vergisi: kâr payı"
     (stackedFrom m args g "selfEmployment" [] (split g (pos g.household.dividends / 2)))
     (base := pos g.household.dividends)
@@ -703,24 +705,24 @@ def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool)
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
+    if TaxKernel.K.«resident».bool facts && adult.wages == 0 && adult.pension == 0 &&
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
-        intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
+        TaxKernel.K.«employerHousingValue».int facts == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
         h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item =>
           (item.kind == .interest || item.kind == additionalKind) && item.person == 0 &&
           decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
-          boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") then some items
+          TaxKernel.K.«payerResident».bool item.facts && TaxKernel.K.«outsideBusinessActivity».bool item.facts) then some items
     else none
   | _, _ => none
 
 def ordinaryLoanInterestItem (item : IncomeItem) : Bool :=
-  strField item.facts "payer" == "company" && strField item.facts "instrument" == "loan"
+  TaxKernel.K.«payer».str item.facts == "company" && TaxKernel.K.«instrument».str item.facts == "loan"
 
 def ordinaryLoanNetAmount (items : List IncomeItem) : Int :=
   pos (isum (items.map (·.amount)) -
-    isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts"))))
+    isum (items.map (fun item => pos (TaxKernel.K.«article78CollectionCosts».int item.facts))))
 
 def ordinaryLoanInterestNet (g : CanonGlobal) (additionalKind : IncomeKind := .interest) : Option Int := do
   let items ← personalInterestRecords g false additionalKind
@@ -733,18 +735,18 @@ def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == "2026" the
 def confirmedWorkplaceRent (scenario : CanonGlobal) : Option (Int × Json) :=
   match scenario.incomes.zipIdx.filter (fun pair => pair.1.kind == .rent) with
   | [(rent, index)] =>
-    let facts := (arrField scenario.raw "incomes").toList.getD index Json.null
+    let facts := (TaxKernel.K.«incomes».arr scenario.raw).toList.getD index Json.null
     if !scenario.companyOnly && scenario.disposals.isEmpty && rent.person == 0 && rent.amount > 0 && !rent.foreign &&
-        rent.withheld == 0 && boolField facts "outsideBusinessActivity" &&
-        boolField facts "article86NonWithheldWorkplaceRent" then some (rent.amount, facts)
+        rent.withheld == 0 && TaxKernel.K.«outsideBusinessActivity».bool facts &&
+        TaxKernel.K.«article86NonWithheldWorkplaceRent».bool facts then some (rent.amount, facts)
     else none
   | _ => none
 
 def workplaceRentLoanBase (g : CanonGlobal) : Option Int := do
   let loan ← ordinaryLoanInterestNet g .rent
   let (rent, facts) ← confirmedWorkplaceRent g
-  if loan > 0 && (incomeItems g .interest).all (fun item => intField item.facts "article78CollectionCosts" == 0) &&
-      boolField facts "article74NoRentalExpenseDeduction" then some (loan + rent)
+  if loan > 0 && (incomeItems g .interest).all (fun item => TaxKernel.K.«article78CollectionCosts».int item.facts == 0) &&
+      TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts then some (loan + rent)
   else none
 
 def workplaceLumpRentGross (scenario : CanonGlobal) : Option Int := do
@@ -752,11 +754,11 @@ def workplaceLumpRentGross (scenario : CanonGlobal) : Option Int := do
   match scenario.incomes, household.adults, TrGlobal.Cover.adultsJ scenario with
   | [_], [adult], [person] => do
     let (rent, facts) ← confirmedWorkplaceRent scenario
-    if boolField person "resident" && intField person "employerHousingValue" == 0 &&
+    if TaxKernel.K.«resident».bool person && TaxKernel.K.«employerHousingValue».int person == 0 &&
         adult.wages == 0 && adult.pension == 0 && adult.selfEmployment == 0 &&
         household.interest == 0 && household.dividends == 0 && household.rentalIncome == 0 && household.capitalGains == 0 &&
         household.charitable == 0 && household.pensionContributions == 0 &&
-        boolField facts "article74RentalLumpSumElection" && !boolField facts "article74NoRentalExpenseDeduction" then
+        TaxKernel.K.«article74RentalLumpSumElection».bool facts && !TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts then
       some rent
     else none
   | _, _, _ => none
@@ -787,7 +789,7 @@ def mixedDividendLoanAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int �
   let taxable := dividends * TrTax.KR / 2 + loan * TrTax.KR
   if dividends > 0 && loan > ordinaryLoanInterestLimit m &&
       g.disposals.isEmpty && (incomeItems g .dividend).all (fun item =>
-        boolField item.facts "regularDomesticCashDividend") then
+        TaxKernel.K.«regularDomesticCashDividend».bool item.facts) then
     some (dividends, loan, taxable)
   else none
 
@@ -840,8 +842,8 @@ def privateDomesticBankDepositPayments (g : CanonGlobal) : Option (List IncomeIt
   if !g.companyOnly && g.household.interest == 0 && !items.isEmpty &&
       adults.length == g.household.adults.length &&
       items.all (fun item => privateDomesticBankDepositItem item &&
-        (adults.length == 1 || decide (0 ≤ intField item.facts "person" (-1)))) &&
-      payments.all (fun payment => boolField (adults.getD payment.person Json.null) "resident" &&
+        (adults.length == 1 || decide (0 ≤ TaxKernel.K.«person».int item.facts (-1)))) &&
+      payments.all (fun payment => TaxKernel.K.«resident».bool (adults.getD payment.person Json.null) &&
         decide (0 ≤ payment.amount)) then some (items, payments)
   else none
 
@@ -856,13 +858,13 @@ def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := 
 unclassified totals remain unassessed. -/
 def bankDepositScenario (g : CanonGlobal) : CanonGlobal :=
   let gross := g.household.interest
-  let facts := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  if gross ≤ 0 || !g.incomes.isEmpty || g.household.adults.length != 1 || boolField facts "foreign" then g else
+  let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  if gross ≤ 0 || !g.incomes.isEmpty || g.household.adults.length != 1 || TaxKernel.K.«foreign».bool facts then g else
   match facts with
   | .obj _ =>
-    let record := ((facts.setObjVal! "kind" (toJson "interest")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
-    let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! "interest" (toJson (0 : Int)) }
-    { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (intField facts "withheld") }], raw := g.raw.setObjVal! "incomes" (toJson [record]) }
+    let record := ((facts.setObjVal! TaxKernel.K.«kind».name (toJson "interest")).setObjVal! TaxKernel.K.«person».name (toJson (0 : Nat))).setObjVal! TaxKernel.K.«amount».name (toJson gross)
+    let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int)) }
+    { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (TaxKernel.K.«withheld».int facts) }], raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (toJson [record]) }
   | _ => g
 
 /-- Calendar date validation for the two supported years; both are non-leap years. -/
@@ -885,30 +887,30 @@ explicit demand status uses paid date; stated one-to-six-month terms use opening
 Demand payments before 1 February 2025, longer terms and special products are outside the projection. -/
 def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
   let facts := item.facts
-  let term := intField facts "depositTermMonths" (-1)
+  let term := TaxKernel.K.«depositTermMonths».int facts (-1)
   -- 2026 key: an ordinary lira deposit record with neither term nor dates is read as a demand account paid in 2026
   -- (17.5 %, CK 10041 arts. 2, 3 (b)), as the household aggregate is.
-  if g.year == 2026 && term < 0 && !TrGlobal.Cover.has facts "date" && !TrGlobal.Cover.has facts "depositOpenedOrRenewedOn"
-      && privateDomesticBankDepositItem item && boolField facts "ordinaryTryDeposit" && strField facts "depositCurrency" == "TRY"
-      && !TrGlobal.Cover.has facts "withheld" then some 1750 else
-  if !privateDomesticBankDepositItem item || !boolField facts "ordinaryTryDeposit" ||
-      strField facts "depositCurrency" != "TRY" || term < 0 || term > 6 ||
-      TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none
+  if g.year == 2026 && term < 0 && !TaxKernel.K.«date».hasEntry facts && !TaxKernel.K.«depositOpenedOrRenewedOn».hasEntry facts
+      && privateDomesticBankDepositItem item && TaxKernel.K.«ordinaryTryDeposit».bool facts && TaxKernel.K.«depositCurrency».str facts == "TRY"
+      && !TaxKernel.K.«withheld».hasEntry facts then some 1750 else
+  if !privateDomesticBankDepositItem item || !TaxKernel.K.«ordinaryTryDeposit».bool facts ||
+      TaxKernel.K.«depositCurrency».str facts != "TRY" || term < 0 || term > 6 ||
+      TaxKernel.K.«withheld».hasEntry facts || (g.year != 2025 && g.year != 2026) then none
   else if term == 0 then
-    let date := if TrGlobal.Cover.has facts "date" then strField facts "date" else strField g.raw "date"
+    let date := if TaxKernel.K.«date».hasEntry facts then TaxKernel.K.«date».str facts else TaxKernel.K.«date».str g.raw
     -- A demand account opened on or after 2025-07-09 can only be paid interest from that day on (CK 10041 art. 3 (b)):
     -- without a payment date the opening date settles the rate.
     let paid ← match depositDateKey date with
       | some p => some p
       | none => if g.year == 2026 then some 20260101 else -- every payment of 2026 on a demand account is after 2025-07-09
-        match depositDateKey (strField facts "depositOpenedOrRenewedOn") with
+        match depositDateKey (TaxKernel.K.«depositOpenedOrRenewedOn».str facts) with
         | some o => if o ≥ 20250709 then some (max o (g.year * 10000 + 101)) else none
         | none => none
     -- GVK temporary art. 67(4); CK 10041 arts. 2, 3(b): the demand rate changes on the payment date.
     if paid / 10000 != g.year || paid < 20250201 then none
     else some (if paid < 20250709 then 1500 else 1750)
   else
-    let opened ← depositDateKey (strField facts "depositOpenedOrRenewedOn")
+    let opened ← depositDateKey (TaxKernel.K.«depositOpenedOrRenewedOn».str facts)
     if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
     else some (if opened < 20250709 then 1500 else 1750)
 
@@ -925,8 +927,8 @@ def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat ×
   let household := g.household
   let adults := TrGlobal.Cover.adultsJ g
   let rent := household.rentalIncome
-  let facts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
-  let owner := intField facts "person" (-1)
+  let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
+  let owner := TaxKernel.K.«person».int facts (-1)
   let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
   let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   let (items, payments) ← privateDomesticBankDepositPayments g
@@ -935,11 +937,11 @@ def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat ×
       owner ≥ Int.ofNat household.adults.length || household.adults.length > 2 ||
       items.length != g.incomes.length || !payments.all (fun payment => payment.person == owner.toNat) ||
       !household.adults.all (fun adult => adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0) ||
-      !adults.all (fun adult => boolField adult "resident" && intField adult "employerHousingValue" == 0) ||
+      !adults.all (fun adult => TaxKernel.K.«resident».bool adult && TaxKernel.K.«employerHousingValue».int adult == 0) ||
       household.dividends != 0 || household.capitalGains != 0 || household.charitable != 0 ||
-      household.pensionContributions != 0 || !g.disposals.isEmpty || boolField facts "foreign" ||
-      !boolField facts "article21NonWithheldHomeRent" || !boolField facts "article74RentalLumpSumElection" ||
-      boolField facts "article74NoRentalExpenseDeduction" then none
+      household.pensionContributions != 0 || !g.disposals.isEmpty || TaxKernel.K.«foreign».bool facts ||
+      !TaxKernel.K.«article21NonWithheldHomeRent».bool facts || !TaxKernel.K.«article74RentalLumpSumElection».bool facts ||
+      TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts then none
   else some (owner.toNat, if m.year == "2026" then TrGlobal.Y2026.Pit.rentNet26 rent gross else TrTax.rentNet rent gross)
 
 def homeRentBankDepositCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
@@ -952,16 +954,16 @@ def homeRentBankDepositCharges (m : GlobalModel) (g : CanonGlobal) : List Charge
 
 def homeRentProfessionalLossBase (g : CanonGlobal) : Option Int := do
   let household := g.household
-  let rent := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  let rent := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
   match household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if g.entity == .household && boolField facts "resident" && adult.wages == 0 &&
-        intField facts "employerHousingValue" == 0 && adult.selfEmployment < 0 &&
-        boolField facts "article88DomesticProfessionalLoss" &&
-        (adult.pension == 0 || (adult.pension > 0 && boolField facts "article23ExemptSgkPension")) &&
-        household.rentalIncome > 0 && intField rent "person" (-1) == 0 && !boolField rent "foreign" &&
-        boolField rent "article21NonWithheldHomeRent" && boolField rent "article74NetActualExpensesConfirmed" &&
-        !boolField rent "article74RentalLumpSumElection" && !boolField rent "article74NoRentalExpenseDeduction" &&
+    if g.entity == .household && TaxKernel.K.«resident».bool facts && adult.wages == 0 &&
+        TaxKernel.K.«employerHousingValue».int facts == 0 && adult.selfEmployment < 0 &&
+        TaxKernel.K.«article88DomesticProfessionalLoss».bool facts &&
+        (adult.pension == 0 || (adult.pension > 0 && TaxKernel.K.«article23ExemptSgkPension».bool facts)) &&
+        household.rentalIncome > 0 && TaxKernel.K.«person».int rent (-1) == 0 && !TaxKernel.K.«foreign».bool rent &&
+        TaxKernel.K.«article21NonWithheldHomeRent».bool rent && TaxKernel.K.«article74NetActualExpensesConfirmed».bool rent &&
+        !TaxKernel.K.«article74RentalLumpSumElection».bool rent && !TaxKernel.K.«article74NoRentalExpenseDeduction».bool rent &&
         household.interest == 0 && household.dividends == 0 && household.capitalGains == 0 &&
         household.charitable == 0 && household.pensionContributions == 0 && g.incomes.isEmpty && g.disposals.isEmpty then
       some (pos (household.rentalIncome + adult.selfEmployment))
@@ -990,7 +992,7 @@ iratlarından ödemeyi yapanlarca %15 oranında vergi tevkifatı yapılır", the
 and other payers are stated with the interest records. -/
 def aggregateDepositCharge26 (g : CanonGlobal) : List Charge :=
   let gross := g.household.interest
-  let stated := match (g.raw.getObjValD "incomePayers").getObjValD "interest" with | .obj _ => true | _ => false
+  let stated := match (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name with | .obj _ => true | _ => false
   if g.year != 2026 || gross ≤ 0 || stated || g.incomes.any (fun i => i.kind == .interest) then [] else
   [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" (TrTax.toTL (divR .down (gross * TrTax.KR * 1750) BP))
     (event := "bank deposit withholding") (base := gross)
@@ -1027,7 +1029,7 @@ def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) 
       dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
       !domesticDividendSettlementRequested scenario && deposits.all documentedBankDepositItem &&
       scenario.incomes.all (fun item => item.amount > 0 || item.withheld == 0) &&
-      (incomeItems scenario .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
+      (incomeItems scenario .dividend).all (fun item => TaxKernel.K.«regularDomesticCashDividend».bool item.facts) then
     some dividend
   else none
 
@@ -1057,7 +1059,7 @@ def mixedDepositLoanAmounts (g : CanonGlobal) : Option (Int × Int × Int) := do
   let items ← personalInterestRecords g false
   let loans := items.filter ordinaryLoanInterestItem
   let deposits := items.filter documentedBankDepositItem
-  let withheld := fun (item : IncomeItem) => intField item.facts "withheld"
+  let withheld := fun (item : IncomeItem) => TaxKernel.K.«withheld».int item.facts
   if g.disposals.isEmpty && !loans.isEmpty && !deposits.isEmpty &&
       loans.length + deposits.length == items.length && loans.all (fun item => withheld item == 0) &&
       deposits.all (fun item => decide (0 < withheld item ∧ withheld item ≤ item.amount)) &&
@@ -1084,10 +1086,10 @@ under art. 78 are an input amount, default zero. Other non-withheld income in th
 assessed here, so a person below the interest-only limit may require separate assessment. The record route is limited
 to standalone personal income of one resident recipient without withholding. -/
 def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let instrument := strField p "instrument"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let instrument := TaxKernel.K.«instrument».str p
   let gross := pos g.household.interest
-  let costs := min gross (pos (intField p "article78CollectionCosts"))
+  let costs := min gross (pos (TaxKernel.K.«article78CollectionCosts».int p))
   let net := gross - costs
   let limit := ordinaryLoanInterestLimit m
   let assessable := (split g net).filter (fun pair => pair.2 > limit)
@@ -1102,20 +1104,20 @@ def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : Cano
       let tax := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable
       [flatCharge .pit "Income tax on ordinary loan interest" (TrTax.toTL tax) (base := net) (statute := statute)]
   | none =>
-    if gross == 0 || payerOf g "interest" != "company" || !boolField p "payerResident" false ||
-        !boolField p "recipientResident" true || !boolField p "outsideBusinessActivity" true ||
+    if gross == 0 || payerOf g "interest" != "company" || !TaxKernel.K.«payerResident».bool p false ||
+        !TaxKernel.K.«recipientResident».bool p true || !TaxKernel.K.«outsideBusinessActivity».bool p true ||
         instrument != "loan" || assessable.isEmpty then [] else
       [flatCharge .pit "Income tax on ordinary loan interest"
         (stackedFrom m args g "selfEmployment" [] assessable)
         (base := isum (assessable.map (·.2))) (statute := statute)]
 
 def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   if g.companyOnly || !(bankDepositInterestCharges g).isEmpty then [] else
   (if g.household.interest ≤ 0 ||
-      (payerOf g "interest" == "company" && boolField p "payerResident" false &&
-       boolField p "recipientResident" true && boolField p "outsideBusinessActivity" true &&
-       strField p "instrument" == "loan") then [] else
+      (payerOf g "interest" == "company" && TaxKernel.K.«payerResident».bool p false &&
+       TaxKernel.K.«recipientResident».bool p true && TaxKernel.K.«outsideBusinessActivity».bool p true &&
+       TaxKernel.K.«instrument».str p == "loan") then [] else
     ["1100 investment interest: income class or payer/recipient conditions are not established for this country rule (GVK art. 75(5)-(7), 86)"]) ++
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
@@ -1127,7 +1129,7 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
 The input states insurance, basis and relief eligibility, not income. Zero month inputs retain the fallback. -/
 def independentMonths (g : CanonGlobal) (index : Nat) : Int × Int :=
   let facts := (TrGlobal.Cover.adultsJ g).getD index Json.null
-  (intField facts "sgkIndependentFloorMonths", intField facts "sgkIndependentReliefMonths")
+  (TaxKernel.K.«sgkIndependentFloorMonths».int facts, TaxKernel.K.«sgkIndependentReliefMonths».int facts)
 
 def independentFloorValid (wages months relief : Int) : Bool :=
   decide (wages ≤ 0 ∧ 1 ≤ months ∧ months ≤ 12 ∧ 0 ≤ relief ∧ relief ≤ months)
@@ -1144,7 +1146,7 @@ def independentWorkerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :
     let (months, relief) := independentMonths g index
     let facts := (TrGlobal.Cover.adultsJ g).getD index Json.null
     let continuingOldAgePension := adult.pension > 0 && adult.wages == 0 &&
-      boolField facts "sgkArticle6NContinuingOldAgePension"
+      TaxKernel.K.«sgkArticle6NContinuingOldAgePension».bool facts
     let event := s!"adult {index + 1}"
     if months == 0 && relief == 0 then
       -- 5510 art. 4(1)(b), 80(2)(a): the floor applies to an active proprietor whatever the sign of the reported profit
@@ -1176,7 +1178,7 @@ def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
   let floor := if m.year == "2026" then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
   let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.ssCeiling26 else TrTax.ssCeiling
-  let full := boolField g.raw "sgkFullYear"
+  let full := TaxKernel.K.«sgkFullYear».bool g.raw
   g.household.adults.zipIdx.flatMap fun (adult, index) =>
     if !TrGlobal.sgdpEligible g.household index then [] else
     let assessed := fun month => min ceiling
@@ -1202,15 +1204,15 @@ def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
  `recipientResident`, it follows the line's own residency (resident unless the line or its adult says `"resident": false`);
  when it does not state `regularDomesticCashDividend`, the payment is an ordinary distribution. A fact stated false is kept. -/
 def withDividendPayerDefaults (g : CanonGlobal) : CanonGlobal :=
-  let ip := g.raw.getObjValD "incomePayers"
-  let facts := ip.getObjValD "dividends"
-  if g.household.dividends ≤ 0 || strField facts "payer" != "company" || !boolField facts "payerResident" then g else
-  let notNonResident := fun (j : Json) => !(TrGlobal.Cover.has j "resident" && !boolField j "resident")
+  let ip := g.raw.getObjValD TaxKernel.K.«incomePayers».name
+  let facts := ip.getObjValD TaxKernel.K.«dividends».name
+  if g.household.dividends ≤ 0 || TaxKernel.K.«payer».str facts != "company" || !TaxKernel.K.«payerResident».bool facts then g else
+  let notNonResident := fun (j : Json) => !(TaxKernel.K.«resident».hasEntry j && !TaxKernel.K.«resident».bool j)
   let resident := notNonResident g.raw && notNonResident g.household.raw && (TrGlobal.Cover.adultsJ g).all notNonResident
-  let facts := if TrGlobal.Cover.has facts "recipientResident" then facts else facts.setObjVal! "recipientResident" (toJson resident)
-  let facts := if TrGlobal.Cover.has facts "regularDomesticCashDividend" then facts
-    else facts.setObjVal! "regularDomesticCashDividend" (toJson true)
-  { g with raw := g.raw.setObjVal! "incomePayers" (ip.setObjVal! "dividends" facts) }
+  let facts := if TaxKernel.K.«recipientResident».hasEntry facts then facts else facts.setObjVal! TaxKernel.K.«recipientResident».name (toJson resident)
+  let facts := if TaxKernel.K.«regularDomesticCashDividend».hasEntry facts then facts
+    else facts.setObjVal! TaxKernel.K.«regularDomesticCashDividend».name (toJson true)
+  { g with raw := g.raw.setObjVal! TaxKernel.K.«incomePayers».name (ip.setObjVal! TaxKernel.K.«dividends».name facts) }
 
 def domesticRentalDividendScenario (g : CanonGlobal) : CanonGlobal :=
   if g.household.dividends <= 0 then g else
@@ -1268,23 +1270,23 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 /-- GVK arts. 74(7)–(8), 88 and 103: a confirmed current-year operating deficit on a domestic
 commercial letting reduces the same person's annual net professional income, not final deposit withholding. -/
 def commercialRentalOperatingLoss (g : CanonGlobal) : Option Int := do
   let household := g.household
-  let rent := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  let rent := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
   match household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if g.entity == .household && boolField facts "resident" && adult.selfEmployment > 0 &&
-        adult.wages == 0 && adult.pension == 0 && intField facts "employerHousingValue" == 0 &&
-        intField facts "terminationPayment" == 0 && household.rentalIncome < 0 &&
-        intField rent "person" (-1) == 0 && !boolField rent "foreign" &&
-        boolField rent "article74NetActualExpensesConfirmed" &&
-        boolField rent "article88DomesticCommercialRentalOperatingLoss" &&
-        !boolField rent "article74RentalLumpSumElection" && !boolField rent "article74NoRentalExpenseDeduction" &&
+    if g.entity == .household && TaxKernel.K.«resident».bool facts && adult.selfEmployment > 0 &&
+        adult.wages == 0 && adult.pension == 0 && TaxKernel.K.«employerHousingValue».int facts == 0 &&
+        TaxKernel.K.«terminationPayment».int facts == 0 && household.rentalIncome < 0 &&
+        TaxKernel.K.«person».int rent (-1) == 0 && !TaxKernel.K.«foreign».bool rent &&
+        TaxKernel.K.«article74NetActualExpensesConfirmed».bool rent &&
+        TaxKernel.K.«article88DomesticCommercialRentalOperatingLoss».bool rent &&
+        !TaxKernel.K.«article74RentalLumpSumElection».bool rent && !TaxKernel.K.«article74NoRentalExpenseDeduction».bool rent &&
         household.dividends == 0 && household.capitalGains == 0 && household.charitable == 0 &&
         household.pensionContributions == 0 && g.incomes.isEmpty && g.disposals.isEmpty &&
         (household.interest == 0 || !(bankDepositInterestCharges g).isEmpty) then
@@ -1293,12 +1295,12 @@ def commercialRentalOperatingLoss (g : CanonGlobal) : Option Int := do
   | _, _ => none
 
 def employerHousingValues (c : Canon) : List Int :=
-  (arrField c.raw "adults").toList.map (fun adult => pos (intField adult "employerHousingValue"))
+  (TaxKernel.K.«adults».arr c.raw).toList.map (fun adult => pos (TaxKernel.K.«employerHousingValue».int adult))
 
 def confirmedSoleHomeRentOwner (m : GlobalModel) (g : CanonGlobal) : Option Nat := do
   let household := g.household
   let adults := TrGlobal.Cover.adultsJ g
-  let records := (arrField g.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   let first ← g.incomes.head?
   if g.entity != .household || household.adults.length != 2 || adults.length != 2 || first.person ≥ 2 ||
@@ -1306,13 +1308,13 @@ def confirmedSoleHomeRentOwner (m : GlobalModel) (g : CanonGlobal) : Option Nat 
       household.rentalIncome != 0 || household.interest != 0 || household.dividends != 0 || household.capitalGains != 0 ||
       household.charitable != 0 || household.pensionContributions != 0 || !g.disposals.isEmpty ||
       !household.adults.all (fun adult => adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0) ||
-      !adults.all (fun adult => boolField adult "resident" && intField adult "employerHousingValue" == 0) ||
+      !adults.all (fun adult => TaxKernel.K.«resident».bool adult && TaxKernel.K.«employerHousingValue».int adult == 0) ||
       !(g.incomes.zip records).all (fun (item, facts) =>
         item.kind == .rent && !item.foreign && item.amount > 0 && item.withheld == 0 &&
-        item.person == first.person && intField facts "person" (-1) == Int.ofNat first.person &&
-        boolField facts "article21NonWithheldHomeRent" && boolField facts "article74RentalLumpSumElection" &&
-        !boolField facts "article74NoRentalExpenseDeduction" &&
-        strField facts "article21HomeRentExemption" == "eligible") ||
+        item.person == first.person && TaxKernel.K.«person».int facts (-1) == Int.ofNat first.person &&
+        TaxKernel.K.«article21NonWithheldHomeRent».bool facts && TaxKernel.K.«article74RentalLumpSumElection».bool facts &&
+        !TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts &&
+        TaxKernel.K.«article21HomeRentExemption».str facts == "eligible") ||
       isum (g.incomes.map (·.amount)) > limit then none
   else some first.person
 
@@ -1320,7 +1322,7 @@ def housingPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let values := employerHousingValues c
   -- 5510 provisional art. 14(a) and GVK art. 63(2): deduct the actual 7.5% employee share.
   let rates := c.adults.zipIdx.map fun (_, index) => if TrGlobal.sgdpEligible c index then 750 else TrTax.rateEmployee
-  let index := intField c.raw "trHomeRentOwner" (-1)
+  let index := TaxKernel.K.«trHomeRentOwner».int c.raw (-1)
   let rentOwner := if 0 ≤ index && index < Int.ofNat c.adults.length then some index.toNat else none
   if values.all (· == 0) && rates.all (· == TrTax.rateEmployee) && rentOwner.isNone then m.pit args c else
   if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values rates rentOwner).toJson
@@ -1334,16 +1336,16 @@ def withMF (m : GlobalModel) : GlobalModel :=
       let routed :=
         if let some loss := commercialRentalOperatingLoss g then
           let household := addSE (m.route g) 0 loss
-          { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
+          { household with rentalIncome := 0, raw := household.raw.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (0 : Int)) }
         else if (homeRentDividendAmounts m (withDividendPayerDefaults g)).isSome || (homeRentBankDepositBase m g).isSome ||
             (homeRentProfessionalLossBase g).isSome then
           let household := m.route g
-          { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
+          { household with rentalIncome := 0, raw := household.raw.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (0 : Int)) }
         else if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
         else foldRecords [.rent] g (m.route g)
       let owner := confirmedSoleHomeRentOwner m g
-      if owner.isSome || TrGlobal.Cover.has routed.raw "trHomeRentOwner" then
-        { routed with raw := routed.raw.setObjVal! "trHomeRentOwner" (toJson ((owner.map Int.ofNat).getD (-1))) }
+      if owner.isSome || TaxKernel.K.«trHomeRentOwner».hasEntry routed.raw then
+        { routed with raw := routed.raw.setObjVal! TaxKernel.K.«trHomeRentOwner».name (toJson ((owner.map Int.ofNat).getD (-1))) }
       else routed
     unsupported := fun args g =>
       let tradeNotes := match wageTradeDividendScenario m g with

@@ -1,11 +1,12 @@
 import KhGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Cambodia 2025: value added tax (5111); specific tax not modelled
 
 Source: Law on Taxation promulgated by Royal Kram NS/RKM/0523/0059 (May 2023), Khmer text, Tesseract OCR made by the
-1.x builder (copied to
-), chapter on value added tax (arts. 57-81).
+1.x builder (`world/B03-asia-east-se/kh/law/law_taxation_2023_khm_ocr.txt`, copied to
+`kh/law/kh_law_taxation_2023_khm_ocr.txt`, sha256 in `SHA256SUMS`), chapter on value added tax (arts. 57-81).
 * **art. 65 (1)**: VAT at "១០ (ដប់) ភាគរយ" (10 %) on the taxable value of each taxable supply in Cambodia; **65 (2)**
   0 % on exports and services performed abroad.
 * **art. 58**: taxable person = a person in the self-declaration regime making taxable supplies (the regime's turnover
@@ -29,6 +30,9 @@ def vat : Vat :=
       | .education | .health | .insurance | .electricity | .water | .financial => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Law on Taxation 2023 art. 65 (1) (10 %), art. 63 (1), (3), (5), (6), (9)"
 
 def families : List Family :=
@@ -49,6 +53,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if true then ["the self-declaration regime thresholds (art. 58; Prakas on taxpayer classification) are not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel || s.good == .communication) then ["specific tax (Law on Taxation 2023 arts. 88-90; rates by sub-decree, base by Prakas) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .water, amount := 1100 } == 0
 #guard vat.embedded { good := .rent, amount := 1100 } == 100

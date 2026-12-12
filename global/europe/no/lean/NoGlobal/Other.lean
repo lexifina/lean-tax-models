@@ -1,33 +1,35 @@
 import NoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# NO 2025: Other family not reached (incomplete)
+# NO 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes (none recorded by the registry): tried registry row: no other notable tax; no provision read; would unlock: a statement in the statute or the tax authority's list of taxes for 2025
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
+* **6000 triage (pass 7)**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
 
 
-## 5200 Trafikkforsikringsavgift (kernel 2.4.0)
-Source: Stortingsvedtak om avgift på trafikkforsikringer for 2025, Lovdata LTI/forskrift/2024-12-13-3212.
+## 5200 Trafikkforsikringsavgift (pass 11, kernel 2.4.0, grade A)
+Source: Stortingsvedtak om avgift på trafikkforsikringer for 2025, Lovdata LTI/forskrift/2024-12-13-3212 (`no/law/stv_tfa2025.txt`).
 * § 1: the tax is due on the compulsory motor liability insurance of Norwegian-registered vehicles; § 2: kroner per day by group and by the date of the contract's main renewal (before 1 March 2024 / 1 March 2024 to February 2025 / from 1 March 2025)
 * group a (cars, vans and other vehicles listed): 8,38 / 7,60 / 6,38; group b (diesel without a factory particle filter): 9,84 / 9,11 / 7,93; group d (motorcycles): 6,10 / 5,23 / 5,39; group e (incl. vehicles of 30 years or more): 1,42 / 0,37 / 0,38; group f (electricity only, incl. fuel cells): 8,38 / 8,70 / 8,96
 * the model takes a contract renewed on 1 January 2025 (the middle column for the whole year, x 365 days)
 
 
-## 5200 Engangsavgift på motorvogner (kernel 2.4.0)
-Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata LTI/forskrift/2024-12-13-3211.
+## 5200 Engangsavgift på motorvogner (pass 11, kernel 2.4.0, grade A)
+Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata LTI/forskrift/2024-12-13-3211 (`no/law/stv_engangs2025.txt`).
 * § 2: for passenger cars (group a) 12,44 kr per kg of the egenvekt above 500 kg, in addition to § 3
 * § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deduction is computed only where § 3(a) remains nonnegative.
 * § 3(b): verified ordinary factory-new petrol/diesel class-2 vans instead use 20% of the § 3(a) weight and 75% of the § 3(a) NOₓ components, with separate CO₂ bands and the 1 April change. § 2 does not apply.
 * § 3(f): verified ordinary factory-new petrol motorcycles use the approved CO₂/displacement or fixed/power/displacement schedule, according to the documented basis. § 5 adds the group-f recycling levy.
 * § 5: vrakpantavgift 2 400 kr per car of group a (booked with the registration)
 
-* **6000 not levied (cited)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
+* **6000 not levied (cited, gap pass, grade B)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22 with a plain research user-agent, copy `tools/in_gap2/oecd/NOR.csv`, SHA256SUMS; general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
 -/
 
 namespace NoGlobal.Other
@@ -49,7 +51,7 @@ private def vehicleRecords (g : CanonGlobal) : List (Vehicle × Lean.Json) :=
   let assetRecords := g.assets.zipIdx.filterMap fun (asset, index) =>
     if asset.kind == .vehicle then some (assetJson g index) else none
   let companyRecords := if g.entity == .company then
-    (arrField (g.raw.getObjValD "company") "vehicles").toList else []
+    (TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList else []
   g.vehicles.zip (assetRecords ++ companyRecords)
 
 private def trafficDayOfYear (year month day : Nat) : Nat :=
@@ -64,14 +66,14 @@ private def datedTrafficInsurance (year : Nat) (vehicle : Vehicle) (raw : Lean.J
     else if (vehicle.kind == "car" || vehicle.kind == "van") && vehicle.fuel == .diesel then
       some "noDieselTrafficInsurance" else none
   let policy := raw.getObjValD policyKey
-  if !boolField policy "verifiedOrdinaryDomesticPolicy" then none else
-  let (startYear, startMonth, startDay) ← isoYmd? (strField policy "effectiveDate")
-  let (endYear, endMonth, endDay) ← isoYmd? (strField policy "lastCoveredDate")
+  if !TaxKernel.K.«verifiedOrdinaryDomesticPolicy».bool policy then none else
+  let (startYear, startMonth, startDay) ← isoYmd? (TaxKernel.K.«effectiveDate».str policy)
+  let (endYear, endMonth, endDay) ← isoYmd? (TaxKernel.K.«lastCoveredDate».str policy)
   let firstDay := trafficDayOfYear startYear startMonth startDay
   let lastDay := trafficDayOfYear endYear endMonth endDay
   if startYear != year || endYear != year || lastDay < firstDay then none else
   let (group, rate, perDay) ← if electricVan then do
-    let weight := intField policy "registeredUnladenKg"
+    let weight := TaxKernel.K.«registeredUnladenKg».int policy
     if weight <= 0 then none else
     let light := year == 2026 && weight < 1785
     let group := if light then "g («varebiler med egenvekt under 1 785 kg»)" else "f"
@@ -135,19 +137,19 @@ private def class2VanRegistration (year month : Nat) (mass co2 : Int) (facts : L
 
 private def firstRegistrationMonth (year : Nat) (vehicle : Vehicle) (facts : Lean.Json) : Option Nat := do
   if (year != 2025 && year != 2026) || !vehicle.newReg || vehicle.firstRegYear != year then none else
-  let (regYear, month, day) ← isoYmd? (strField facts "registrationDate")
+  let (regYear, month, day) ← isoYmd? (TaxKernel.K.«registrationDate».str facts)
   if regYear != year || (vehicle.firstRegMonth != 0 && vehicle.firstRegMonth != month) ||
       (vehicle.firstRegDay != 0 && vehicle.firstRegDay != day) then none else
   some month
 
 private def motorcycleRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
-  let facts := raw.getObjValD "noNewPetrolMotorcycleRegistration"
-  if vehicle.fuel != .petrol || !boolField facts "verifiedOrdinaryNewMotorcycle" then none else
+  let facts := raw.getObjValD TaxKernel.K.«noNewPetrolMotorcycleRegistration».name
+  if vehicle.fuel != .petrol || !TaxKernel.K.«verifiedOrdinaryNewMotorcycle».bool facts then none else
   let _ ← firstRegistrationMonth year vehicle facts
   let displacement ← (facts.getObjValAs? Int "approvedDisplacementCcm").toOption
   if displacement <= 0 then none else
   let older := year == 2025
-  let components ← match strField facts "assessmentBasis" with
+  let components ← match TaxKernel.K.«assessmentBasis».str facts with
     | "documentedRequired" => do
       let co2 ← (facts.getObjValAs? Int "approvedCo2GKm").toOption
       if co2 <= 0 then none else
@@ -155,7 +157,7 @@ private def motorcycleRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
       let displacementTax := QtyTable.marginalNum (if older then [(500, 3555), (900, 8307)] else [(500, 3633), (900, 8490)]) displacement
       some (emissions + displacementTax)
     | "noDutyNoAcceptedData" => do
-      if (facts.getObjVal? "approvedCo2GKm").toOption.isSome then none else
+      if (facts.getObjVal? TaxKernel.K.«approvedCo2GKm».name).toOption.isSome then none else
       let power ← (facts.getObjValAs? Int "approvedPowerKw").toOption
       if power <= 0 then none else
       let (fixed, powerRate) : Int × Int := if older then (959547, 30385) else (980657, 31053)
@@ -213,7 +215,7 @@ modelled. -/
 private def usedImportRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
   if year != 2026 || vehicle.kind != "car" || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
   if !vehicle.newReg || vehicle.firstRegYear == 0 || vehicle.firstRegYear ≥ year || vehicle.massKg ≤ 0 || vehicle.co2GKm < 0 then none else
-  let (regMonth, regDay) : Nat × Nat := match isoYmd? (strField raw "heldFrom") with
+  let (regMonth, regDay) : Nat × Nat := match isoYmd? (TaxKernel.K.«heldFrom».str raw) with
     | some (y, m, d) => if y == year then (m, d) else (7, 1)
     | none => (7, 1)
   let firstMonth := if vehicle.firstRegMonth == 0 then regMonth else vehicle.firstRegMonth
@@ -249,28 +251,29 @@ def hasUncomputedRegistration (legacy : List VehicleTax) (g : CanonGlobal) : Boo
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Trafikkforsikringsavgift (11)", covers := [.useOfGoods],
+  [{ name := "5200 Trafikkforsikringsavgift (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
        trafficInsuranceCharges p11noTfa g },
-   { name := "5200 Engangsavgift på motorvogner (11)", covers := [.useOfGoods],
+   { name := "5200 Engangsavgift på motorvogner (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
        registrationCharges p11noEng g }]
 
 def absent : List Absent :=
   [{ oecd := .other, why := "the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000)" }]
 
-def notes : List String := ["NO 5200 Trafikkforsikringsavgift Lovdata", "NO 5200 Engangsavgift på motorvogner Lovdata", "NO 6000: not levied (cited)"]
+def notes : List String := ["NO 5200 Trafikkforsikringsavgift pass 11: Lovdata (`no/law/stv_tfa2025.txt`) (grade A)", "NO 5200 Engangsavgift på motorvogner pass 11: Lovdata (`no/law/stv_engangs2025.txt`) (grade A)", "NO 6000 gap pass: not levied (cited, B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle no rule reaches: tractors, mopeds, motor equipment and other groups (incomplete)"] else [])
-  ++ (if hasUndatedTrafficInsurance g then ["5200 trafikkforsikringsavgift: the insurance contract is taken as renewed on 1 January 2025 (column 'fra 1. mars 2024 t.o.m. februar 2025' all year); a renewal from March 2025 gives the lower last column (incomplete for the split)"] else [])
+  (if !(vehicleTaxUnknown "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Trafikkforsikringsavgift" p11noTfa g).isEmpty then ["5200 Trafikkforsikringsavgift: a vehicle no rule reaches: tractors, mopeds, motor equipment and other groups (grade C)"] else [])
+  ++ (if hasUndatedTrafficInsurance g then ["5200 trafikkforsikringsavgift: the insurance contract is taken as renewed on 1 January 2025 (column 'fra 1. mars 2024 t.o.m. februar 2025' all year); a renewal from March 2025 gives the lower last column (grade C for the split)"] else [])
   ++ (if hasUnverifiedDieselTrafficInsurance g then ["5200 trafikkforsikringsavgift: a diesel vehicle is taken as having a factory-fitted particle filter (group a, not b)"] else [])
-  ++ (if !(vehicleTaxUnknown "Engangsavgift på motorvogner" p11noEng g).isEmpty then ["5200 Engangsavgift på motorvogner: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if hasUncomputedRegistration p11noEng g then ["5200 Engangsavgift på motorvogner: ordinary new combustion cars need verified registration and approved weight, CO₂ and NOₓ; other groups or special cases may not be covered (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnknown "Engangsavgift på motorvogner" p11noEng g).isEmpty then ["5200 Engangsavgift på motorvogner: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if hasUncomputedRegistration p11noEng g then ["5200 Engangsavgift på motorvogner: ordinary new combustion cars need verified registration and approved weight, CO₂ and NOₓ; other groups or special cases may not be covered (grade C)"] else [])
   ++ (if hasLegacyRegistration g then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p11noTfa { kind := "car", fuel := .petrol, firstRegYear := 2020 } == 2774
 #guard p11amt p11noTfa { kind := "car", fuel := .electric, firstRegYear := 2023 } == 3175
 #guard p11amt p11noTfa { kind := "car", fuel := .petrol, firstRegYear := 1990 } == 135

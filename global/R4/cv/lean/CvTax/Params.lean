@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Cabo Verde 2025: parameters, each with its dated source (whole escudos)
@@ -22,6 +23,9 @@ open TaxKernel
 960.000$00 ... e até 1.800.000$00 ... anuais; c) 27,5% para rendimentos superiores a 1.800.000$00". Reading A
 (default): band rates on each slice. -/
 def sched : Schedule := Schedule.ofList [(0, 1650), (960000, 2310), (1800000, 2750)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- Art. 46.º 2.: "Por cada sujeito passivo que engloba o rendimento é fixado 220.000$00 ... a título de mínimo de
 existência" (deducted from the collectable income, art. 45.º 1. b)). -/

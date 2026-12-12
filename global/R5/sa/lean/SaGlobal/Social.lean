@@ -2,15 +2,15 @@ import TaxKernel.Global
 import R5Common
 
 /-!
-# Saudi Arabia 2025: employer social insurance contributions (2200) (re-cited to the 2024 law)
+# Saudi Arabia 2025: employer social insurance contributions (2200) (pass 3r: re-cited to the 2024 law)
 
-Two laws apply in 2025, by history (Royal Decree M/273 of 26/12/1445H, approving the **Social Insurance
-Law 1445H**; text as published by GOSI, `cmsapi.gosi.gov.sa ... siteUrl=newSystem` captured by copy of 24/10/2025,
-the law is "يعمل به من اليوم التالي لتاريخ صدوره": in force 3/7/2024):
+Two laws apply in 2025, by the worker's history (Royal Decree M/273 of 26/12/1445H, approving the **Social Insurance
+Law 1445H**; text as published by GOSI, `cmsapi.gosi.gov.sa ... siteUrl=newSystem` captured by an archived copy on 24/10/2025,
+`law/sa_gosi_si1445_2025.txt`; the law is "يعمل به من اليوم التالي لتاريخ صدوره": in force 3/7/2024):
 * **Existing contributors** (decree item ثانياً(1): "المشتركون الذين لديهم مدد اشتراك سابقة على نفاذ النظام لم يعوضوا
   عنها") stay under the **Social Insurance Law 1421H (M/33)** and the Unemployment Insurance Law (M/18, 1435H)
   (item رابعاً). Law 1421H read in the laws.boe.gov.sa capture of 07/08/2025 (status "ساري", no amendment of art. 18-19;
-): art. 18(1) occupational hazards 2 % on the employer (every worker); art. 18(2)(a)
+  `law/sa_boe_si1421_2025.txt`): art. 18(1) occupational hazards 2 % on the employer (every worker); art. 18(2)(a)
   annuities 18 %, employer 9 % (Saudi workers); art. 19(1)(b) ceiling SAR 45,000 a month.
 * **New entrants** (first insured from 3/7/2024; input `"gosiScheme": "1445"`, top level or household): Law 1445H
   art. 15(1) sets the annuities branch at 22 % (11 % employer), phased in by decree item ثالثاً(1): 18 % "خلال الإثني عشر
@@ -21,8 +21,8 @@ the law is "يعمل به من اليوم التالي لتاريخ صدوره":
   (art. 43-44) set at **1,5 %, half on the employer (0,75 %)** "في تاريخ نفاذ النظام" by Council of Ministers decision
   1022 of 26/12/1445H item ثالثاً(6) (same GOSI page).
 * **Unemployment (SANED) of existing contributors**: M/18 sets the rate by decision (not read); GOSI's SANED guide as
-  served on 16/07/2025 (`GOSIOnline/SANED`, archive; page 4) gives 0,75 % for the
-  employer and 0,75 % for the worker: applied, for this part (the entry is graded B).
+  served on 16/07/2025 (`GOSIOnline/SANED`, an archived copy; `law/sa_gosi_saned_guide_2025.pdf`, page 4) gives 0,75 % for the
+  employer and 0,75 % for the worker: applied, **grade B** for this part (the entry is graded B).
 Saudi workers only for annuities and SANED (the household's `nationality`: `national` default, `expatriate`, `gcc`).
 The 45,000 ceiling is applied to SANED too (art. 8(2) of the 1445H law covers every branch; the M/18 ceiling not read).
 -/
@@ -84,7 +84,7 @@ def social : Family :=
           else [])
       else if nat == "national" then
         employerOn "GOSI annuities + occupational hazards (employer, Law 1421H)" "Social Insurance Law 1421H art. 18(1) (2 %), 18(2)(a) (9 %), 19(1)(b) (SAR 45,000 a month); Royal Decree M/273 items 2(1), 4" 1100 gosiCap g
-        ++ employerPart "SANED unemployment insurance (employer)" "Unemployment Insurance Law M/18 (1435H); GOSI SANED guide served 2025: employer 0.75 %" 75 1 1 g
+        ++ employerPart "SANED unemployment insurance (employer)" "Unemployment Insurance Law M/18 (1435H); GOSI SANED guide served 2025: employer 0.75 % (grade B)" 75 1 1 g
       else
         employerOn "GOSI occupational hazards (employer, Law 1421H)" "Social Insurance Law 1421H art. 18(1) (2 %), 19(1)(b)" 200 gosiCap g }
 
@@ -95,6 +95,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   ++ ["wage base = basic wage + housing per the Regulations: wages used"]
   ++ (if nationalitySa g == "gcc" then ["GCC national: home state's scheme (unified GCC insurance protection; not modelled)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gosiCap == 540000
 #guard divR .down (min (pos 600000) gosiCap * 1) 2 == 270000
 

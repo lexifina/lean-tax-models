@@ -1,4 +1,6 @@
 import FiGlobal.CapitalBands
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Finland,2025/2026, TVL50(1)-(2),124(2).
 "Omaisuuden luovutuksesta syntynyt tappio vähennetään omaisuuden luovutuksesta
@@ -16,23 +18,23 @@ open TaxKernel TaxKernel.Global
 def hasLoss (g : CanonGlobal) : Bool :=
   g.disposals.any (fun d => SecuritiesCost.selected d && decide (d.gain < 0))
 def rawAnnual (g : CanonGlobal) (person : Nat) : List Lean.Json :=
-  (arrField g.raw "disposals").toList.filter (fun j => natField j "person" == person)
+  (TaxKernel.K.«disposals».arr g.raw).toList.filter (fun j => TaxKernel.K.«person».nat j == person)
 def acquisitionOver (g : CanonGlobal) (person : Nat) : Bool :=
   let annual := rawAnnual g person
-  let exponent : Nat := annual.foldl (fun e j => match j.getObjVal? "cost" with
+  let exponent : Nat := annual.foldl (fun e j => match j.getObjVal? TaxKernel.K.«cost».name with
     | .ok (.num n) => max e n.exponent
     | _ => e) 0
   let scale : Int := (10 : Int)^exponent
-  let total := annual.foldl (fun a j => match j.getObjVal? "cost" with
+  let total := annual.foldl (fun a j => match j.getObjVal? TaxKernel.K.«cost».name with
     | .ok (.num n) => a+n.mantissa*(10 : Int)^(exponent-n.exponent)
     | _ => a) 0
   decide (total > 1000*scale)
 def smallCostsKnown (g : CanonGlobal) (person : Nat) : Bool :=
   let annual := rawAnnual g person
-  !annual.isEmpty && annual.all (fun j => match j.getObjVal? "cost" with
+  !annual.isEmpty && annual.all (fun j => match j.getObjVal? TaxKernel.K.«cost».name with
     | .ok (.num n) => decide (n.mantissa >= 0)
     | _ => false) &&
-    (acquisitionOver g person || annual.all (fun j => match j.getObjVal? "costs" with
+    (acquisitionOver g person || annual.all (fun j => match j.getObjVal? TaxKernel.K.«costs».name with
       | .ok (.num n) => decide (n.mantissa == 0)
       | .error _ => true
       | _ => false))

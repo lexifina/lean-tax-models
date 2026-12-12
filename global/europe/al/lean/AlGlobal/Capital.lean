@@ -1,4 +1,6 @@
 import AlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AL 2025 and 2026: individual financial-instrument gains
@@ -50,18 +52,18 @@ def gains (ds : List Disposal) : Int :=
 
 /-- Preserve previous arithmetic for explicitly exceptional or conflicting inputs. -/
 def exceptional (j : Lean.Json) : Bool :=
-  boolField j "nonResident" || boolField j "foreign" || boolField j "liquidation" ||
-  boolField j "reorganisation" || intField j "ownCompanyLiquidationGain" != 0 ||
-  intField j "liquidationGain" != 0 || strField j "event" == "liquidation"
+  TaxKernel.K.«nonResident».bool j || TaxKernel.K.«foreign».bool j || TaxKernel.K.«liquidation».bool j ||
+  TaxKernel.K.«reorganisation».bool j || TaxKernel.K.«ownCompanyLiquidationGain».int j != 0 ||
+  TaxKernel.K.«liquidationGain».int j != 0 || TaxKernel.K.«event».str j == "liquidation"
 
 def ordinaryOwner (g : CanonGlobal) (p : Nat) : Bool :=
   !exceptional g.raw && !exceptional g.household.raw &&
-  !((arrField g.household.raw "adults").toList.zipIdx.any fun (a,i) => i == p && exceptional a) &&
-  !((arrField g.raw "disposals").toList.any fun j =>
-    natField j "person" == p &&
+  !((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.any fun (a,i) => i == p && exceptional a) &&
+  !((TaxKernel.K.«disposals».arr g.raw).toList.any fun j =>
+    TaxKernel.K.«person».nat j == p &&
     (exceptional j ||
-      (natField j "year" != 0 && natField j "year" != g.year) ||
-      (strField j "date" != "" && !(strField j "date").startsWith (toString g.year ++ "-"))))
+      (TaxKernel.K.«year».nat j != 0 && TaxKernel.K.«year».nat j != g.year) ||
+      (TaxKernel.K.«date».str j != "" && !(TaxKernel.K.«date».str j).startsWith (toString g.year ++ "-"))))
 
 def selected (g : CanonGlobal) (d : Disposal) : Bool :=
   d.kind.isRealEstate || d.kind.isShares || (d.kind == .bonds && ordinaryOwner g d.person)
@@ -80,7 +82,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 Gains of individuals on shares and property (G1)", covers := [],
+  [{ name := "1100 Gains of individuals on shares and property (reviewer G1)", covers := [],
      run := fun args g prev => charges g }]
 
 def absent : List Absent :=
@@ -95,10 +97,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .household && g.disposals.any (fun d => !inScope d) then
     ["1100 Tatimi mbi fitimin kapital (15 %): disposals of other assets not taxed by this family (not read)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax 100000 == 15000
 #guard gains [{ kind := .listedShares, proceeds := 300000, cost := 200000 }, { kind := .home, proceeds := 500000, cost := 400000, costs := 10000 }] == 190000
 #guard tax (gains [{ kind := .listedShares, proceeds := 300000, cost := 200000 }, { kind := .home, proceeds := 500000, cost := 400000, costs := 10000 }]) == 28500
 -- a securities loss does not reduce property income; other assets remain outside this family
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gains [{ kind := .unlistedShares, proceeds := 100000, cost := 150000 }, { kind := .land, proceeds := 200000, cost := 100000 }] == 100000
 #guard gains [{ kind := .deposits, proceeds := 100000, cost := 50000 }, { kind := .pensionFund, proceeds := 100000, cost := 50000 }] == 0
 #guard (charges { id := "h", household := { id := "h" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000 }] }).map (·.due) == [60000]

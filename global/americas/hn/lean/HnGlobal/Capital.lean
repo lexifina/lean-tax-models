@@ -10,11 +10,11 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-LISR consolidated to Acuerdo SAR 07-2025: **art. 10** impuesto único 10 % on
-ganancias de capital, outside the progressive scale. The text has no base, exemption or loss rule: the base is read
-as price less cost and costs. The 1.x model ignores `capitalGains`, so every kind is charged here.
+LISR consolidated to Acuerdo SAR 07-2025 (`world/B12-latin-america/hn/src/lisr.txt`): **art. 10** impuesto único 10 % on
+ganancias de capital, outside the progressive scale. The held text has no base, exemption or loss rule: the base is read
+as price less cost and costs (grade B). The 1.x model ignores `capitalGains`, so every kind is charged here.
 -/
 
 namespace HnGlobal.Capital
@@ -34,13 +34,13 @@ def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFun
 "no se considera las ganancias o pérdidas que resulten de la enajenación de la
 vivienda habitual del contribuyente". The explicit mainHome input states that exception. -/
 def taxable (_g : CanonGlobal) (d : Disposal) : Bool := !other3 d && !(d.mainHome && (d.kind == .home || d.kind == .realEstate))
-/-- The text gives no base rule: price less cost and costs (our reading). -/
+/-- The held text gives no base rule: price less cost and costs (our reading; grade B). -/
 def gainOf (d : Disposal) : Int := pos (d.proceeds - d.cost - d.costs)
 def taxOf (d : Disposal) : Int := divR .down (1000 * gainOf d) BP
 
 def cgF : Family :=
   { name := "1100 ganancias de capital (LISR art. 10)", covers := [.pit],
-    run := fun _ g _ => cgtCharges "Impuesto único sobre ganancias de capital (10 %)" "LISR (consolidated to Acuerdo SAR 07-2025) art. 10: \"las ganancias de capital obtenidas por las personas naturales ... pagarán un impuesto único del 10% (diez por ciento) por lo que no estarán sujetas a la tarifa progresiva\"; base read as price less cost (not defined in the text)" (taxable g) gainOf taxOf g }
+    run := fun _ g _ => cgtCharges "Impuesto único sobre ganancias de capital (10 %)" "LISR (consolidated to Acuerdo SAR 07-2025) art. 10: \"las ganancias de capital obtenidas por las personas naturales ... pagarán un impuesto único del 10% (diez por ciento) por lo que no estarán sujetas a la tarifa progresiva\"; base read as price less cost (not defined in the held text)" (taxable g) gainOf taxOf g }
 
 def families : List Family := [capF, cgF]
 
@@ -50,11 +50,13 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entity == .company then [] else
-  when (g.disposals.any fun d => taxable g d) "ganancias de capital: the base (price less cost and costs) is not defined in the text; main-home disposals excluded under Decreto 113-2011 art. 14; other exceptions and capital losses not modelled")
+  when (g.disposals.any fun d => taxable g d) "ganancias de capital: the base (price less cost and costs) is not defined in the held text; main-home disposals excluded under Decreto 113-2011 art. 14; other exceptions and capital losses not modelled")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard taxOf { kind := .realEstate, proceeds := 1000000, cost := 700000, costs := 50000 } == 25000
 

@@ -4,7 +4,7 @@ import TaxKernel.Global2
 /-!
 # Brazil 2025 (São Paulo state and city): ICMS, PIS/COFINS (5111), ISS (5112) at model level; IPI, fuel ICMS (5121) unsupported
 
-Sources (ARCHIVE_INDEX.tsv): **Lei SP 6.374/1989** (ICMS), Assembleia Legislativa consolidation with every
+Sources (`br/law/`, ARCHIVE_INDEX.tsv): **Lei SP 6.374/1989** (ICMS), Assembleia Legislativa consolidation with every
 amendment note (latest seen Lei 17.784 of 02/10/2023); **Lei 10.637/2002** (PIS) and **Lei 10.833/2003** (COFINS),
 Planalto pages archived 2025-07-02; **Lei municipal SP 13.701/2003** (ISS), Prefeitura consolidation.
 * ICMS art. 34 I: "18% (dezoito por cento), nas operações ou prestações internas" (Lei 13.230/2008); § 1° 1 and § 5°:
@@ -19,14 +19,14 @@ Planalto pages archived 2025-07-02; **Lei municipal SP 13.701/2003** (ISS), Pref
   RICMS reductions for food (decree), PIS/COFINS zero rates (Lei 10.925 basic foods, books, medicines' single-phase
   regime) beyond books, IPI (TIPI decree), and the 2026 CBS/IBS transition (not in force in 2025).
 
-**Revision of 2026-11-21, 5121:** IPI on cigarettes: Decreto 12.127/2024 (Planalto, copy of 2026-01-10) amends RIPI art. 212-B § 1: from 1/11/2024 ad valorem 66,70 % and R$ 2,25 per maço and per box; Current RIPI art. 212-B I (Decreto 10.668/2021; Câmara compiled text read 26.11.2026) places the special regime's ad valorem part on 15 % of the retail price; § 1 supplies the dated rates. Decreto 7.555/2011 was revoked. CIDE-combustíveis: Decreto 5.060/2004 (copy of 2025-12-21) art. 1 I R$ 100,00 per m³ of gasolines (Decreto 8.395/2015), parágrafo único VII diesel at zero (Decreto 9.391/2018). IPI on drinks (TIPI) stays C.
+**Pass 10 (2026-11-21), 5121:** IPI on cigarettes: Decreto 12.127/2024 (Planalto, an archived copy 2026-01-10, `br/law/d12127_wb.*`) amends RIPI art. 212-B § 1: from 1/11/2024 ad valorem 66,70 % and R$ 2,25 per maço and per box; Current RIPI art. 212-B I (Decreto 10.668/2021; Câmara compiled text read 26.11.2026) places the special regime's ad valorem part on 15 % of the retail price; § 1 supplies the dated rates. Decreto 7.555/2011 was revoked. CIDE-combustíveis: Decreto 5.060/2004 (an archived copy 2025-12-21, `br/law/d5060_wb.*`) art. 1 I R$ 100,00 per m³ of gasolines (Decreto 8.395/2015), parágrafo único VII diesel at zero (Decreto 9.391/2018). Grade A. IPI on drinks (TIPI) stays C.
 
-## Revision of 2026-11-21: IPI on drinks and other tobacco (TIPI)
+## Pass 11 (2026-11-21): IPI on drinks and other tobacco (TIPI)
 
-RFB consolidated TIPI (Decreto 11.158/2022 and updates to ADE RFB 5/2026): chapter 22 rows
+RFB consolidated TIPI (Decreto 11.158/2022 and updates to ADE RFB 5/2026; `br/law/tipi_rfb.txt`): chapter 22 rows
 2202 2,6 %, 2203 cerveja 3,9 %, 2204 vinhos 6,5 %, 2208 destilados 19,5 % (cachaça 16,25 %); chapter 24 cigars,
 smoking tobacco, heated tobacco 30 %. No update note in chapters 22 and 24 after 2022, so these are the 2025 rates.
-(official consolidated table, not the decree text). The IPI is levied on the producer's valor da operação
+Grade B (official consolidated table, not the decree text). The IPI is levied on the producer's valor da operação
 (not an input): the price paid is read as that value plus the IPI, an upper bound.
 -/
 
@@ -78,7 +78,7 @@ def fams : Family :=
        charge .salesTax "ISS (São Paulo)" tot id (fun _ => basketTotal iss g.consumption) (event := "basket") (level := .local)
          (bearer := .consumer) (statute := "Lei municipal SP 13.701/2003 art. 16 (2 %, 5 %)")] }
 
-/-! IPI on cigarettes (special regime) and CIDE-combustíveis. -/
+/-! Pass 10: IPI on cigarettes (special regime) and CIDE-combustíveis. -/
 /-- RIPI art. 212-B I and § 1 (Decreto 10.668/2021, Decreto 12.127/2024): 66,70 % of 15 % of the retail price
 plus R$ 2,25 per pack of 20 (R$ 0,1125 per stick): (q × 22.500 + 20.010.000 × price) / 200.000.000, q in thousandths of a stick. -/
 def ipiCigarros (s : Spend) : Int := divR .down (s.quantity * 22500 + 20010000 * pos s.amount) 200000000
@@ -124,7 +124,7 @@ def exciseF : Family :=
           (bearer := .consumer) (statute := "CIDE-combustíveis: Lei 10.336/2001 art. 5; Decreto 5.060/2004 art. 1 I (R$ 100,00 per m³ of gasoline, Decreto 8.395/2015) and parágrafo único VII (diesel reduced to zero, Decreto 9.391/2018)"))
       else none }
 
-/-- 2025 fix (entry 12): IOF on insurance (IOF-Seguros), Decreto 6.306/2007
+/-- 2025 fix (builder 5, research reviewer I2 c2025/br.json entry 12): IOF on insurance (IOF-Seguros), Decreto 6.306/2007
 (RIOF) art. 22 § 1º: "IV - nas demais operações de seguro: sete inteiros e trinta e oito centésimos por cento"; III
 private health insurance 2,38 %; II life, personal accident and work accident 0,38 % (Decreto 12.132/2024). On the
 premium: the basket line's amount is the premium with the IOF, so the base is the amount before the tax. A line's
@@ -168,16 +168,19 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic || s.good == .tobaccoOther) "IPI on drinks and other tobacco: the TIPI rate on the price paid net of the IPI (upper bound: the valor da operação is the producer's price); spirits at 19,5 % (cachaça 2208.40.00: 16,25 %), wine 6,5 % (vermouth 9,75 %), non-alcoholic drinks 2,6 % (non-alcoholic beer 3,9 %; soy and nectar drinks 0); mineral water NT"
   ++ when (g.consumption.any fun s => s.good == .insurance) "5120 IOF-Seguros: stated art. 22 § 1º I(a)-(d),(f),(g) classes are 0 %, and art. 23 III rural insurance is exempt; otherwise 7,38 % unless sub health (2,38 %) or life (0,38 %); VGBL contributions and other relief operations need separate facts"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard icms { good := .clothing, amount := 1000 } == 180
 #guard icms { good := .spirits, amount := 1000 } == 250
 #guard pisCofins { good := .clothing, amount := 1000 } == 75
 #guard iss { good := .education, amount := 1000 } == 20
 -- 1.000 packs at R$ 10: 2.250 specific + 66,70 % × 15 % × 10.000 = 1.000,5
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipiCigarros { good := .cigarettes, amount := 10000, quantity := 20000000 } == 3250
 -- 1.000 litres of gasoline: R$ 100; diesel: zero
 #guard cide { good := .petrol, amount := 6000, quantity := 1000000 } == 100
 #guard cide { good := .diesel, amount := 6000, quantity := 1000000 } == 0
 -- TIPI: R$ 10,39 of beer = 10,00 + 3,9 % IPI; 119,50 of spirits = 100 + 19,5 %; 13,00 of cigars = 10 + 30 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipiDrink { good := .beer, amount := 1039 } == 39
 #guard ipiDrink { good := .spirits, amount := 11950 } == 1950
 #guard ipiDrink { good := .tobaccoOther, amount := 1300 } == 300
@@ -185,7 +188,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ipiDrink { good := .nonAlcoholic, amount := 1026 } == 26
 #guard ipiDrink { good := .food, amount := 1000 } == 0
 
--- 2025 fix guards: premium 10 000 + IOF: 7,38 % -> 738; health 2,38 % -> 238; life 0,38 % -> 38
+-- 2025 fix guards (builder 5): premium 10 000 + IOF: 7,38 % -> 738; health 2,38 % -> 238; life 0,38 % -> 38
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((iofRules.filter (·.appliesTo 2025 { good := .insurance, amount := 10738 } {})).head?.map (·.dutyOn { good := .insurance, amount := 10738 } {})) == some 738
 #guard ((iofRules.filter (·.appliesTo 2025 { good := .insurance, amount := 10238 } { sub := "health" })).head?.map (·.dutyOn { good := .insurance, amount := 10238 } { sub := "health" })) == some 238
 #guard ((iofRules.filter (·.appliesTo 2025 { good := .insurance, amount := 10038 } { sub := "life" })).head?.map (·.dutyOn { good := .insurance, amount := 10038 } { sub := "life" })) == some 38

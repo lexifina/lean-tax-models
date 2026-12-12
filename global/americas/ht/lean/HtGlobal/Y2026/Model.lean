@@ -2,15 +2,17 @@ import HtGlobal.Model
 import TaxKernel.Global2
 import HtGlobal.Y2026.Pit
 import HtGlobal.Y2027.Model
+import TaxKernel.Keys
 
 /-!
 # Haiti: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026 + 2027)
 
-
+Research: y2026/research/ht.json (key 2026 = fiscal year 2025-26). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ht_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT | unchanged: FY 2025-26 under the décret du 29.9.2005 art. 149 A barème (MEF CPF report July 2026), Y2026/Pit.lean `country26` | |
+| PIT | unchanged (A): FY 2025-26 under the décret du 29.9.2005 art. 149 A barème (MEF CPF report July 2026), Y2026/Pit.lean `country26` | |
 | others | unknown | |
 -/
 
@@ -18,11 +20,11 @@ namespace HtGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((HtGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Impôt sur les sociétés", "Retenues à la source (dividendes, intérêts)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -37,8 +39,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (country26.computeWith args c).toJson) pitEvidence,
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "Not levied: FY 2025-26 as in the 2025 model (no law read levies a tax on net wealth); the Code fiscal 2026 (Le Moniteur Special 48-A, 30.9.2026; Livre I, the complete code of State and communal taxes; art. 543 repeals all contrary texts) has none" }],
-    notes := ["Haiti 2026: kernel 2.10.0 dated model; family statuses in HtGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "Not levied: FY 2025-26 as in the 2025 model (no law read levies a tax on net wealth); the Code fiscal 2026 (Le Moniteur Special 48-A, 30.9.2026; Livre I, the complete code of State and communal taxes; art. 543 repeals all contrary texts) has none (research ht 13, reviewer R16, A) (builder B15)" }],
+    notes := ["Haiti 2026: kernel 2.10.0 dated model; family statuses in HtGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => ["2026property/transfer/inheritance comparison beforeCodeFiscal1October2026: earlierpricedstatuteabsentfrom2025model; zeroiscoveragegap, notverifiedexemption. No2025ruleavailabletocarry. Late2026eventsroutefiscal2027; currentCodearts227/228/229/231/236ratesread, highermarket/referencevalueassumedatdeclaredprice; inheritance/vehiclesnotcomputed."] ++ droppedNotes args g }
 
@@ -63,7 +65,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -115,6 +117,7 @@ def cfpbNotes26 (g : CanonGlobal) : List String :=
   if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue ≤ 0) then
     ["4100 Contribution Foncière des Propriétés Bâties: a building without annualValue (valeur locative) is not computed"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cfpb26.run [] { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 2000000, annualValue := 60000 }] } []).map (·.due)) == [4200]
 
 /-- ONA old-age insurance, employer share (key 2026 = fiscal year 2025-26). Office National d'Assurance-Vieillesse
@@ -142,6 +145,7 @@ def onaEmployer26 : Family :=
           some (flatCharge .sscEmployer "ONA old-age insurance (employer)" (divR .down (600 * w) 10000)
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (base := w) (statute := st)) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 1089000 }] } } []).map (·.due)) == [65340]
 #guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 0 }] } } []).map (·.due)) == []
 #guard ((onaEmployer26.run [] { id := "h", household := { id := "h", adults := [{ age := 35, wages := 1089000 }, { age := 35, wages := 544500 }] } } []).map (·.due)) == [65340, 32670]
@@ -173,8 +177,10 @@ def model27 : GlobalModel :=
       | none => m.unsupported args g
       | some (own, buy) => m.unsupported args ((buy.orElse fun _ => own).getD g) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model27.year == "2027"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -185,14 +191,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Haiti with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model, Y2026.model27] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026, 2027]
 
 end HtGlobal

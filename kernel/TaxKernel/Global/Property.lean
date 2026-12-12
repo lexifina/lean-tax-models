@@ -28,6 +28,7 @@ open TaxKernel
 Hebesatz 810 % is `twoStage r 31 100000 81000 value`. -/
 def twoStage (r : Rule) (num den multiplierBp value : Int) : Int :=
   r.ofTicks (multiplierBp * divR .down (pos value * num) den)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem twoStage_mono (r : Rule) (num den m : Int) (hn : 0 ≤ num) (hd : 0 < den) (hm : 0 ≤ m) (hs : 0 < r.step)
     (hmode : r.mode.isMonotoneMode) {x y : Int} (h : x ≤ y) : twoStage r num den m x ≤ twoStage r num den m y := by
@@ -77,6 +78,7 @@ def charges (p : PropertyTax) (as : List Asset) (statute : String) (level : Leve
       (event := s!"asset {i + 1}") (level := level) (statute := statute)
 end PropertyTax
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With non-negative rates, ratio and multiplier, the tax rises with the base. -/
 theorem PropertyTax.amount_mono_base (p : PropertyTax) (s : Schedule) (hr : s.RatesNonneg) (hm : 0 ≤ p.multiplierBp)
     (hs : 0 < p.round.step) (hmode : p.round.mode.isMonotoneMode) {x y : Int} (h : x ≤ y) :
@@ -129,6 +131,7 @@ def capped (w : WealthTax) (gross incomeTaxes income : Int) : Int :=
   gross - min (pos (gross - pos (divR .down (w.capBp * pos income) BP - incomeTaxes)))
     (divR .down (w.capMaxReliefBp * pos gross) BP)
 end WealthTax
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem WealthTax.capped_le (w : WealthTax) (g t i : Int) (hm : 0 ≤ w.capMaxReliefBp) : w.capped g t i ≤ g := by
   unfold WealthTax.capped
@@ -139,6 +142,7 @@ theorem WealthTax.capped_le (w : WealthTax) (g t i : Int) (hm : 0 ≤ w.capMaxRe
     generalize w.capMaxReliefBp * pos g = y at *
     simp only [pos] at *; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The cap never removes more than `capMaxReliefBp` of the tax (ES: at least 20 % of it remains). -/
 theorem WealthTax.capped_ge_floor (w : WealthTax) (g t i : Int) (hm : 0 ≤ w.capMaxReliefBp) :
     g - divR .down (w.capMaxReliefBp * pos g) BP ≤ w.capped g t i := by

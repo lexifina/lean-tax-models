@@ -1,11 +1,12 @@
 import KgGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Kyrgyzstan 2025: VAT (5111), sales tax (5112) and excises (5121)
 
 Source: Tax Code of the Kyrgyz Republic of 18.01.2022 No. 3, official edition from cbd.minjust.gov.kg
 (`GetEdition?editionId=36891`: amended up to Law No. 185 of 31.07.2025, so the text in force in the second half of
-2025).
+2025; `world/B05-former-ussr/kg/law/kg_tc_ed36891.txt`, sha256 in `law/SOURCES.tsv`).
 * **art. 254 (1)**: "ставка НДС устанавливается в размере 12 процентов от облагаемой поставки и облагаемого импорта";
   (2) zero rate for the supplies of arts. 302-306 (exports). **art. 255 (1)**: every entity on the general regime
   registers for VAT (no turnover threshold in the 2025 text).
@@ -28,6 +29,9 @@ def vat : Vat :=
       | .rent | .water | .electricity | .gas | .medicines | .financial => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def excise : Excise :=
   { rates := [
       { good := .spirits, name := "Акциз (водка, ликеро-водочные изделия)", perUnitNum := 300,
@@ -36,6 +40,9 @@ def excise : Excise :=
       { good := .beer, name := "Акциз (пиво)", perUnitNum := 30, statute := "ст. 336 ч. 1 стр. 8 (литр 30 сомов)" },
       { good := .cigarettes, name := "Акциз (сигареты)", perUnitNum := 3000, perUnitDen := 1000,
         statute := "ст. 336 ч. 1 стр. 12 1) (1000 штук, 2025: 3000 сомов)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- art. 368 (1) 1): sales tax rate on VAT-taxable revenue (company flag `trade` or `production`: 1 %, else 2 %). -/
 def salesTaxBp (co : Company) : Int := if co.flags.contains "trade" || co.flags.contains "production" then 100 else 200
@@ -65,6 +72,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education) then
     ["VAT exemptions for medical and education services beyond art. 268 (2) and 282 not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 11200 } == 1200
 #guard vat.embedded { good := .electricity, amount := 11200 } == 0
 #guard excise.duty { good := .spirits, amount := 600, quantity := 500, abvBp := 4000 } == 150

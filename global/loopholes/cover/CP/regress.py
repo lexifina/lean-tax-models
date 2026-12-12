@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """compat of the composer's pass-through: old composer vs new, over the regression scenarios.
-usage: regress.py <scen.jsonl> <outdir>   (runs compose_old.py and compose_new.py beside this file)"""
+usage: the regression check <scen.jsonl> <outdir>   (runs compose_old.py and compose_new.py beside this file)"""
 import json, os, subprocess, sys, collections
 HERE = os.path.dirname(os.path.abspath(__file__))
 scen, out = sys.argv[1], sys.argv[2]

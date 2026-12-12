@@ -1,4 +1,7 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Isle of Man: personal income tax (the 1.x line) and company income tax, 2025 and 2026 (written by WA, cover)
 
@@ -33,7 +36,7 @@ def taxOf (y : Nat) (c : Canon) : Int :=
 def out (y : Nat) (c : Canon) : Out :=
   let t := taxOf y c
   Out.make c "IM" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
-    (unsupported := ["social security contributions not modelled (incomplete)", "capital gains: no capital gains tax (not income)"]
+    (unsupported := ["social security contributions not modelled (grade C)", "capital gains: no capital gains tax (not income)"]
       ++ (if c.children.isEmpty then [] else ["child and other personal reliefs not modelled"]))
 
 def country : Country := { code := "IM", name := "Isle of Man", currency := "GBP", year := "2025", compute := out 2025 }
@@ -49,11 +52,14 @@ def citRate (co : Company) : Int :=
 
 def wht : Wht := { name := "Withholding tax", rules := Wht.zeroOn [.dividend, .interest] "Income Tax Act 1970: no tax withheld on dividends or interest paid to non-residents" }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citF (y : Nat) : Family :=
   { name := "1200 company income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let land := pos (intField (g.raw.getObjValD "company") "propertyIncome")
+      let land := pos (TaxKernel.K.«propertyIncome».int (g.raw.getObjValD TaxKernel.K.«company».name))
       let rest := pos (g.company.profit + g.company.addBacks - g.company.exemptIncome - land)
       [charge .cit "Income tax (companies)" (rest + land) id (fun _ => bp rest (citRate g.company) + bp land 2000)
         (statute := "Income Tax Act 1970 as amended by the Income Tax (Corporate Taxpayers) Act 2006: 0 % standard rate, 10 % banking business and large retail, 20 % income from Isle of Man land and property" ++ s!" (tax year {y})")] ++ wht.charges g.company }
@@ -75,9 +81,20 @@ def model26 : GlobalModel := model.forYear plan
 
 def dated : DatedModel := { base := model, years := [model26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard unitTax 2025 false 30000 == 650 + 1837
 #guard unitTax 2026 false 30000 == 650 + 1365
 #guard allowance 2025 129500 == 0
 #guard unitTax 2025 true 5000000 == 220000
 
 end ImGlobal
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : ImGlobal.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : ImGlobal.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : ImGlobal.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

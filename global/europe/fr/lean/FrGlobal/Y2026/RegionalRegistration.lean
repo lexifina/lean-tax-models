@@ -4,7 +4,7 @@ import FrGlobal.Other
 CIBS L.421-42: regional tariff times fiscal horsepower; L.421-43: holder's region;
 L.421-45: ordinary tariff; L.421-49: regional electric/hydrogen relief is by decision.
 Official code: https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000044595989/ .
-CGI1724: each tax rounded to nearest euro, half euro upward (official text read).
+CGI1724: each tax rounded to nearest euro, half euro upward (held official text read).
 Tariffs come from published regional budgets/decisions and the DILA26February2026
 notice A18021. The latter supplies Normandie, Grand Est and Hauts-de-France rates
 and the Hauts-de-France electric relief; their regional decision PDFs are not held.

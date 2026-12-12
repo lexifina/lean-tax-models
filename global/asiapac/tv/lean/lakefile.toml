@@ -1,8 +1,8 @@
 name = "TvGlobal"
 version = "0.1.0"
-defaultTargets = ["TvGlobal", "tvglobal"]
+defaultTargets = ["TvGlobal", "tvglobal", "TvTax"]  # TvTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); TvTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); TvTax = the 1.x model, vendored from world/B14-pacific/tv/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

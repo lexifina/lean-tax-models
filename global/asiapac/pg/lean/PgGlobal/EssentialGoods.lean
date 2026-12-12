@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Basket
 import TaxKernel.Global.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PgGlobal.EssentialGoods
 open Lean TaxKernel TaxKernel.Global
@@ -44,11 +46,11 @@ def basket (vat : Vat) (g : CanonGlobal) (statute : String) : Charge :=
       (event := "basket") (bearer := .consumer) (statute := statute ++ "; " ++ citation)
 
 def supplyLines (g : CanonGlobal) (key : String) (supplies : List Supply) : List (Supply × String × String) :=
-  let raw := arrField ((g.raw.getObjVal? "company").toOption.getD Json.null) key
+  let raw := arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null) key
   let fallback := (g.str? "date").getD ""
   supplies.zipIdx.map fun (item, index) =>
     let entry := raw[index]?.getD Json.null
-    (item, strField entry "sub", strField entry "date" fallback)
+    (item, TaxKernel.K.«sub».str entry, TaxKernel.K.«date».str entry fallback)
 
 def supplies (vat : Vat) (g : CanonGlobal) (statute : String) : Charge :=
   let sales := supplyLines g "sales" g.company.sales

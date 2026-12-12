@@ -1,22 +1,25 @@
 import KeGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
-/-! # Kenya 2026: excise duty (5121), dated. eighth session (answered).
+/-! # Kenya 2026: excise duty (5121), dated. Builder 3, eighth session (builder query answered by research F).
 
 Finance Act 2026 (No. 19 of 2026, assent 23.6.2026, s. 1: in force 1.7.2026), text read from the KRA PDF via the
-archive (20261013; RESEARCH_ERRATA 2026-11-22 ke). Its s. 36
+Internet Archive (20261013; `R4/ke/law/ARCHIVE_INDEX.tsv`; research F, RESEARCH_ERRATA 2026-11-22 ke). Its s. 36
 (First Schedule of the Excise Duty Act 2015) takes bottled water out of the non-alcoholic beverages line, sets juices
 with added sugar at KSh 20 a litre (other non-alcoholic beverages stay KSh 6.41), imported sugar KSh 40/kg, cigars
-KSh 18,000/kg and other tobacco KSh 12,550/kg (A). Beer, wine, spirits, cigarettes and fuels are not amended, and
-no 2026 inflation-adjustment notice was found: the 2025 rates are kept all year.
+KSh 18,000/kg and other tobacco KSh 12,550/kg (A). Beer, wine, spirits, cigarettes and fuels are not amended (A), and
+no 2026 inflation-adjustment notice was found (B): the 2025 rates are kept all year.
 The model's one "waters and non-alcoholic beverages" input cannot tell water (no duty), juices (20) and other drinks
-(6.41) apart: from 1 July 2026 that line is not charged and is listed incomplete; before it, the 2025 line applies.
+(6.41) apart: from 1 July 2026 that line is not charged and is listed grade C; before it, the 2025 line applies.
 Cigars, other tobacco and sugar are not model inputs. -/
 
 namespace KeGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 def keExcKept : String :=
-  "; 2026: not amended by Finance Act 2026 (No. 19 of 2026) s. 36 (text read, archived copy); no 2026 inflation-adjustment notice found"
+  "; 2026: not amended by Finance Act 2026 (No. 19 of 2026) s. 36 (text read via the Internet Archive); no 2026 inflation-adjustment notice found (B)"
 
 def excises26 : List R4.Exc := KeGlobal.excises.map fun e => { e with statute := e.statute ++ keExcKept }
 
@@ -33,15 +36,17 @@ def softSplit : Dated Bool := versions [("2026-01-01", false), ("2026-07-01", tr
 
 def exciseNotes26 (g : CanonGlobal) : List String :=
   if g.consumption.any (fun s => s.good == .nonAlcoholic) && softSplit.at (eventDate g) == some true then
-    ["5121 excise on waters and non-alcoholic beverages from 1.7.2026 (Finance Act 2026 s. 36: bottled water nil, juices with added sugar KSh 20/l, other KSh 6.41/l): the drink type is not an input (incomplete)"]
+    ["5121 excise on waters and non-alcoholic beverages from 1.7.2026 (Finance Act 2026 s. 36: bottled water nil, juices with added sugar KSh 20/l, other KSh 6.41/l): the drink type is not an input (grade C)"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excises26.length == 7 && excisesJul26.length == 6
 -- the kept rates: the 2025 guard cases give the 2025 values
 #guard (R4.exciseCharges excises26 [{ good := .beer, amount := 300, quantity := 1000, abvBp := 500 }]).map (·.due) == [112]
 #guard (R4.exciseCharges excisesJul26 [{ good := .petrol, amount := 0, quantity := 1000000 }]).map (·.due) == [21953]
 #guard (R4.exciseCharges excisesJul26 [{ good := .cigarettes, amount := 350, quantity := 20000 }]).map (·.due) == [82]
 -- the boundary: soft drinks charged at 6.41/l to 30 June 2026 (as in 2025), not from 1 July (listed C)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges excises26 [{ good := .nonAlcoholic, amount := 100, quantity := 1000000 }]).map (·.due) ==
   (R4.exciseCharges KeGlobal.excises [{ good := .nonAlcoholic, amount := 100, quantity := 1000000 }]).map (·.due)
 #guard (R4.exciseCharges excisesJul26 [{ good := .nonAlcoholic, amount := 100, quantity := 1000000 }]).isEmpty
@@ -58,7 +63,7 @@ premium of tariff number 2710.12.20; (b) Illuminating Kerosene of tariff number 
 Gazette notice: L.N. 128 of 2026 (Kenya Gazette Supplement No. 178, 14 July 2026) extended 8 % from 15 July to 14 October
 2026; the Tax Laws (Amendment) Act, 2026 (National Assembly Bill No. 65 of 2026, passed October 2026; bill text read on
 parliament.go.ke) re-enacts (2A) and (2B) for a further ninety days from its commencement, so 8 % runs to the end of
-2026 (the Act's assent and commencement day, 14-16 October 2026, not read from the Act: for those days). The
+2026 (the Act's assent and commencement day, 14-16 October 2026, not read from the Act: grade B for those days). The
 model's petrol, diesel and heating-oil (illuminating kerosene) lines take 8 % from 15 April 2026; everything else keeps
 the 2025 VAT (16 %, LPG zero-rated, the First Schedule exemptions). L.N. 69 of 2026 (14 April 2026, Kenya Law
 bot-gated) is not read: the 14 April day is taken at 16 %. An undated basket is split by days (104 / 261 of 365). -/
@@ -70,8 +75,11 @@ def fuelClass26 (gd : Good) : RateClass :=
 
 def vatFuel26 : Vat := { KeGlobal.vatK with reduced := 800, classOf := fuelClass26 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatFuel26_valid : TaxKernel.Global.Vat.wf vatFuel26 = true := by decide
+
 def vatFuelStatute : String :=
-  "VAT Act (Cap. 476) s. 5 (2) (16 %) and s. 5 (2A), (2B): 8 % on motor spirit premium 2710.12.20, illuminating kerosene 2710.19.22 and gas oil 2710.19.31 from 15.4.2026 (Act No. 10 of 2026 s. 2; L.N. 128 of 2026 to 14.10.2026; Tax Laws (Amendment) Act 2026 for ninety days more); First Schedule (exempt), Second Schedule para 27 (LPG zero-rated) (monitor MB2)"
+  "VAT Act (Cap. 476) s. 5 (2) (16 %) and s. 5 (2A), (2B): 8 % on motor spirit premium 2710.12.20, illuminating kerosene 2710.19.22 and gas oil 2710.19.31 from 15.4.2026 (Act No. 10 of 2026 s. 2; L.N. 128 of 2026 to 14.10.2026; Tax Laws (Amendment) Act 2026 for ninety days more, B); First Schedule (exempt), Second Schedule para 27 (LPG zero-rated) (monitor MB2)"
 
 def vatDated26 : DatedVat :=
   { periods := [{ vat := KeGlobal.vatK, statute := "VAT Act 2013 s. 5 (2) (16 %); First Schedule (exempt), Second Schedule para 27 (LPG zero-rated); to 14.4.2026" },
@@ -96,27 +104,27 @@ def keOrdinaryDate26 (date : String) : Bool :=
   | _ => false
 
 def keOrdinarySmall26 (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let net := isum (g.company.sales.map (·.net))
-  let previous := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  let previous := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let expected := TaxKernel.K.«vatNext12MonthTaxableSupplies».int co (-1)
   KeGlobal.keRegime g == "keUnregistered2026"
   && previous >= net && previous >= 0 && previous < 5000000
   && expected >= net && expected >= 0 && expected < 5000000
-  && boolField co "vatNoPriorRegistrationLiability" false
-  && boolField co "vatNoVoluntaryRegistration" false
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+  && TaxKernel.K.«vatNoVoluntaryRegistration».bool co false
 
 def keOrdinaryReady26 (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2026 && keOrdinaryDate26 (strField g.raw "date")
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2026 && keOrdinaryDate26 (TaxKernel.K.«date».str g.raw)
   && (KeGlobal.keRegime g == "keRegistered2026" || keOrdinarySmall26 g)
-  && boolField co "vatDomesticResident" false
-  && boolField co "vatOrdinaryCorporation" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && TaxKernel.K.«vatDomesticResident».bool co false
+  && TaxKernel.K.«vatOrdinaryCorporation».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && (g.company.sales.zipIdx).all (fun (s,i) =>
-    let line := ((arrField co "sales")[i]?).getD Lean.Json.null
-    s.good == .other && strField line "sub" == "keOrdinaryDomestic"
-    && s.net >= 0 && !s.exported && !boolField line "imported" false
+    let line := ((TaxKernel.K.«sales».arr co)[i]?).getD Lean.Json.null
+    s.good == .other && TaxKernel.K.«sub».str line == "keOrdinaryDomestic"
+    && s.net >= 0 && !s.exported && !TaxKernel.K.«imported».bool line false
     && keOrdinaryDate26 (KeGlobal.keLineDate line g)
     && (keOrdinarySmall26 g || (s.net * 16) % 100 == 0))
 
@@ -131,7 +139,7 @@ def keOrdinaryBusiness26 (g : CanonGlobal) : List Charge :=
 
 def keOrdinaryNotes26 (g : CanonGlobal) : List String :=
   if g.entity == .company && !g.company.sales.isEmpty && !keOrdinaryReady26 g then
-    ["5111 incomplete: Kenya2026 business VAT requires explicit effective registration or proven unregistered actual/expected12month supplies below5000000, ordinary domestic goods and final taxable values; crossing dates, missing status, other classifications, credits and fractional settlement are unpriced. An unpriced component does not establish exemption."]
+    ["5111 grade C: Kenya2026 business VAT requires explicit effective registration or proven unregistered actual/expected12month supplies below5000000, ordinary domestic goods and final taxable values; crossing dates, missing status, other classifications, credits and fractional settlement are unpriced. An unpriced component does not establish exemption."]
   else []
 
 
@@ -142,6 +150,7 @@ def vatFamilies26 : List Family :=
 /-- The 2026 key's value of the monitored parameter ke.vat_petroleum_rate (read by the tax monitor). -/
 def vatFuelModelled : String := "8 % (from 15.4.2026; 16 % to 14.4.2026)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatFuel26.rateOf .petrol == 800 && vatFuel26.rateOf .diesel == 800 && vatFuel26.rateOf .heatingOil == 800
 #guard vatFuel26.rateOf .other == 1600 && vatFuel26.rateOf .gas == 0 && vatFuel26.rateOf .medicines == 0
 -- 216,000 of petrol bought on 1.11.2026 carries 16,000 VAT (8/108); 232,000 bought on 1.3.2026 carries 32,000 (16/116)

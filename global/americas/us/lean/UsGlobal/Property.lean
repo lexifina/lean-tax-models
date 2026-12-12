@@ -1,14 +1,16 @@
 import UsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States 2025: federal estate and gift tax (4300); no federal wealth tax; California: no estate tax
 
-Sources: 26 U.S.C. (Cornell LII, fetched 2026-11-21...): §§ 2001, 2010, 2055, 2056, 2501,
-2502, 2503, 2505, 2522, 2523; Rev. Proc. 2024-40 (irs.gov) § 3.41 "For an estate of any
+Sources: 26 U.S.C. (Cornell LII, fetched 2026-11-21; `us/law/usc26_2001.html` ...): §§ 2001, 2010, 2055, 2056, 2501,
+2502, 2503, 2505, 2522, 2523; Rev. Proc. 2024-40 (irs.gov, `us/law/rp-24-40.pdf`) § 3.41 "For an estate of any
 decedent dying in calendar year 2025, the basic exclusion amount is $13,990,000"; § 3.43 (1) "the first $19,000 of
 gifts to any person ... are not included in the total amount of taxable gifts". The $15,000,000 of Pub. L. 119-21
-§ 70106 applies "to estates of decedents dying and gifts made after December 31, 2025": not in 2025.
+§ 70106 applies "to estates of decedents dying and gifts made after December 31, 2025": not in 2025. Grade A.
 * **§ 2001 (c)** rate schedule: "Not over $10,000: 18 percent ... Over $1,000,000: $345,800, plus 40 percent of the
   excess". **§ 2001 (b)**: tax = tentative tax on (taxable estate + adjusted taxable gifts) less the gift tax payable on
   those gifts; **§ 2010 (a), (c)**: credit = the tentative tax on the basic exclusion amount. Hence
@@ -22,7 +24,7 @@ gifts to any person ... are not included in the total amount of taxable gifts". 
   borne by the estate or the donor. GST tax (§ 2601) on skips to grandchildren and the non-citizen spouse rules are not
   modelled (listed).
 
-**5200**: California vehicle license fee, R&TC § 10752 (a) (3) 0.65 % of the market value; § 10753.2 (c) depreciation by registration year (100 % ... 15 %), minimum $1 (a state tax, kernel `VehicleTax` with `ageFactors`). OECD Interpretative Guide §12/§14: vehicle licence fees are taxes (5200).
+**5200 (gap pass)**: California vehicle license fee, R&TC § 10752 (a) (3) 0.65 % of the market value; § 10753.2 (c) depreciation by registration year (100 % ... 15 %), minimum $1 (a state tax, kernel `VehicleTax` with `ageFactors`). OECD Interpretative Guide §12/§14: vehicle licence fees are taxes (5200).
 -/
 
 namespace UsGlobal.Property
@@ -70,7 +72,7 @@ def estateF : Family :=
           (statute := "26 U.S.C. §§ 2502 (a), 2503 (b) ($19,000, Rev. Proc. 2024-40 § 3.43), 2505, 2522, 2523") }
 
 
-/-! ## 5200 California vehicle license fee (-11-21; kernel `VehicleTax`) -/
+/-! ## 5200 California vehicle license fee (gap pass 2026-11-21; kernel `VehicleTax`) -/
 /-- R&TC § 10752 (a) (3): 0.65 % of the market value for registrations due on and after 1 July 2011; § 10753.2 (c): the
 market value is the cost class's midpoint x 100 % in the first year, 90, 80, 70, 60, 50, 40, 30, 25, 20 % in the 2nd-10th,
 15 % from the 11th; minimum tax $1. -/
@@ -91,7 +93,7 @@ def vlfF : Family :=
       -- assets with no region (region = "") remain: they are CA vehicles in the CA VLF grids.
       -- model review, 2 Dec 2026 (CALC-US-1): a vehicle without a region is a California vehicle only when the household states
       -- no state or California (R&TC § 10751: vehicles registered in California); a Mississippi household's is not.
-      let hs := strField g.household.raw "usState"
+      let hs := TaxKernel.K.«usState».str g.household.raw
       let g' := { g with assets := g.assets.filter fun v => (v.region == "" && (hs == "" || hs == "CA")) || v.region == "CA" }
       base.run a g' p }
 
@@ -105,23 +107,27 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.transfers.any fun t => t.relation == .grandchild) "generation-skipping transfer tax (26 U.S.C. § 2601) on transfers to grandchildren not modelled"
   ++ when (g.transfers.any fun t => t.relation == .spouse) "marital deduction read as unlimited (spouse a U.S. citizen; the $190,000 non-citizen spouse exclusion not modelled)"
   ++ when ((g.transfers.filter fun t => t.kind == .inheritance).length > 1) "all inheritances of the line read as one estate; adjusted taxable gifts from the first record's prior gifts"
-  ++ when (g.transfers.any fun t => !t.prior.isEmpty) "prior gifts read as taxable gifts after annual exclusions and deductions") ++ when (!g.vehicles.isEmpty) "California vehicle license fee: the vehicle's value is read as its cost price to the owner (R&TC § 10753) and its age from the first registration year (the schedule restarts when a used vehicle is sold to a new owner, § 10753.2 (c)); the $200 cost class's midpoint (§ 10753.2 (b)) not applied (at most $0.65 a year); registration fees (Veh. Code § 9250 ff.) and the transportation improvement fee (R&TC § 11052, indexed) not computed (incomplete)" ++ vehicleTaxUnknown "California vehicle license fee" [caVlf] g
+  ++ when (g.transfers.any fun t => !t.prior.isEmpty) "prior gifts read as taxable gifts after annual exclusions and deductions") ++ when (!g.vehicles.isEmpty) "California vehicle license fee: the vehicle's value is read as its cost price to the owner (R&TC § 10753) and its age from the first registration year (the schedule restarts when a used vehicle is sold to a new owner, § 10753.2 (c)); the $200 cost class's midpoint (§ 10753.2 (b)) not applied (at most $0.65 a year); registration fees (Veh. Code § 9250 ff.) and the transportation improvement fee (R&TC § 11052, indexed) not computed (grade C)" ++ vehicleTaxUnknown "California vehicle license fee" [caVlf] g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tentative 10000 == 1800
 #guard tentative 1000000 == 345800
 #guard tentative 13990000 == 5541800
 #guard unified 0 13990000 == 0
 #guard unified 0 15000000 == 404000
 -- prior gifts using the exclusion: the estate pays 40 % on everything above the exclusion
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard unified 5000000 10000000 == 404000
 #guard giftTax { kind := .gift, value := 1000000, relation := .child } == 0
 #guard giftTax { kind := .gift, value := 1000000, relation := .child, prior := [(13990000, 2)] } == 392400
 #guard estateTax [{ kind := .inheritance, value := 20000000, relation := .child }, { kind := .inheritance, value := 9000000, relation := .spouse }] == 2404000
 -- $40,000 car in its second registration year (age 1): 40 000 x 0.65 % = 260; x 90 % = 234
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caVlf.amount 2025 { value := 40000, firstRegYear := 2024 } == 234
 -- the same car in its 13th year (15 %): 260 x 15 % = 39
 #guard caVlf.amount 2025 { value := 40000, firstRegYear := 2013 } == 39
 -- a $100 vehicle in its 13th year: 0.65 x 15 % rounds to 0, the minimum $1 applies
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caVlf.amount 2025 { value := 100, firstRegYear := 2013 } == 1
 
 end UsGlobal.Property

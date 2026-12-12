@@ -1,21 +1,23 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Excise exclusion on re-marking alcoholic products with UKM control marks (art. 538(3)(3), art. 175(2)-(3), art. 537(6)(1), art. 543)
 
-Tax year 2026 only.
+Worker: 4 Neon (job mfx48). Tax year 2026 only.
 
 ## Official sources (in force 1 January 2026)
 * **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01):
   - Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214` (database as of 2026-11-17),
-    copy
+    held copy `global/y2026/workB/fetch/kz/tc2025.html.txt`
     (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`);
     re-verified live on `https://old.adilet.zan.kz/rus/docs/K2500000214`
     (SHA-256 `ce907213ae9ba8cbf799b4aea7158f7af3dd43c09cd0e65376d7f6fd76707d3d`).
   - Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
     (SHA-256 `1b08caebfacf9774707635b268f5d4322c8d1ef1a8b9b55b31a34608c17454bf`).
 * **Historical numbering reference (superseded 2017 Tax Code No. 120-VI)**:
-  copy — former art. 464(3)(3) cited `пункте 2 статьи 172`
+  held copy `exchange/law/KZ/tc_wb20250611.txt` — former art. 464(3)(3) cited `пункте 2 статьи 172`
   (where art. 172(2) listed excisable goods subject to mandatory marking and art. 172(3) listed persons performing marking).
   In the 2025 Tax Code No. 214-VIII (effective 2026-01-01), former art. 464 became **art. 538** (art. 464 in the 2025 Code
   is VAT turnover adjustment), and former art. 172 became **art. 175**, with paragraphs 2 and 3 transposed.
@@ -94,7 +96,7 @@ def rateSpirits26 : Int := 2805
 def rateWine26 : Int := 38
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -159,60 +161,60 @@ structure UkmItem where
 
 def defaultStrictCitation (g : CanonGlobal) : Bool :=
   let s := scopeJson g
-  boolField s "strictCitation" || boolField g.raw "strictCitation"
+  TaxKernel.K.«strictCitation».bool s || TaxKernel.K.«strictCitation».bool g.raw
 
 def defaultPriorExcisePaid (g : CanonGlobal) : Bool :=
   let s := scopeJson g
-  boolField s "ukmPriorExcisePaid" || boolField s "priorExcisePaid"
-    || boolField g.raw "ukmPriorExcisePaid" || boolField g.raw "priorExcisePaid"
+  TaxKernel.K.«ukmPriorExcisePaid».bool s || TaxKernel.K.«priorExcisePaid».bool s
+    || TaxKernel.K.«ukmPriorExcisePaid».bool g.raw || TaxKernel.K.«priorExcisePaid».bool g.raw
 
 def parseVolMl (j : Lean.Json) : Int :=
-  if has j "quantityMl" then pos (intField j "quantityMl")
-  else if has j "ukmQuantityMl" then pos (intField j "ukmQuantityMl")
-  else if has j "litres" then pos (intField j "litres") * 1000
-  else if has j "volumeLitres" then pos (intField j "volumeLitres") * 1000
-  else if has j "ukmLitres" then pos (intField j "ukmLitres") * 1000
-  else if has j "quantity" then pos (intField j "quantity")
+  if TaxKernel.K.«quantityMl».hasEntry j then pos (TaxKernel.K.«quantityMl».int j)
+  else if TaxKernel.K.«ukmQuantityMl».hasEntry j then pos (TaxKernel.K.«ukmQuantityMl».int j)
+  else if TaxKernel.K.«litres».hasEntry j then pos (TaxKernel.K.«litres».int j) * 1000
+  else if TaxKernel.K.«volumeLitres».hasEntry j then pos (TaxKernel.K.«volumeLitres».int j) * 1000
+  else if TaxKernel.K.«ukmLitres».hasEntry j then pos (TaxKernel.K.«ukmLitres».int j) * 1000
+  else if TaxKernel.K.«quantity».hasEntry j then pos (TaxKernel.K.«quantity».int j)
   else 0
 
 def parsePureAlcMlOpt (j : Lean.Json) : Option Int :=
-  if has j "pureAlcoholMl" then some (pos (intField j "pureAlcoholMl"))
-  else if has j "ukmPureAlcoholMl" then some (pos (intField j "ukmPureAlcoholMl"))
-  else if has j "pureAlcoholLitres" then some (pos (intField j "pureAlcoholLitres") * 1000)
-  else if has j "ukmPureAlcoholLitres" then some (pos (intField j "ukmPureAlcoholLitres") * 1000)
+  if TaxKernel.K.«pureAlcoholMl».hasEntry j then some (pos (TaxKernel.K.«pureAlcoholMl».int j))
+  else if TaxKernel.K.«ukmPureAlcoholMl».hasEntry j then some (pos (TaxKernel.K.«ukmPureAlcoholMl».int j))
+  else if TaxKernel.K.«pureAlcoholLitres».hasEntry j then some (pos (TaxKernel.K.«pureAlcoholLitres».int j) * 1000)
+  else if TaxKernel.K.«ukmPureAlcoholLitres».hasEntry j then some (pos (TaxKernel.K.«ukmPureAlcoholLitres».int j) * 1000)
   else none
 
 def parseAbvBp (j : Lean.Json) : Int :=
-  if has j "abvBp" then pos (intField j "abvBp")
-  else if has j "ukmAbvBp" then pos (intField j "ukmAbvBp")
+  if TaxKernel.K.«abvBp».hasEntry j then pos (TaxKernel.K.«abvBp».int j)
+  else if TaxKernel.K.«ukmAbvBp».hasEntry j then pos (TaxKernel.K.«ukmAbvBp».int j)
   else 4000
 
 def parseUkmObj (g : CanonGlobal) (j : Lean.Json) : UkmItem :=
   let goodRaw :=
-    let a := strField j "good"
+    let a := TaxKernel.K.«good».str j
     if a != "" then a
-    else let b := strField j "ukmRemarkingGood"
+    else let b := TaxKernel.K.«ukmRemarkingGood».str j
     if b != "" then b
-    else strField j "ukmAlcoholGood"
+    else TaxKernel.K.«ukmAlcoholGood».str j
   let opRaw :=
-    let a := strField j "operation"
-    if a != "" then a else strField j "ukmOperation"
+    let a := TaxKernel.K.«operation».str j
+    if a != "" then a else TaxKernel.K.«ukmOperation».str j
   let isNew :=
-    if has j "isNewSampleUkm" then boolField j "isNewSampleUkm"
-    else if has j "ukmIsNewSample" then boolField j "ukmIsNewSample"
+    if TaxKernel.K.«isNewSampleUkm».hasEntry j then TaxKernel.K.«isNewSampleUkm».bool j
+    else if TaxKernel.K.«ukmIsNewSample».hasEntry j then TaxKernel.K.«ukmIsNewSample».bool j
     else true
   let priorPaid :=
-    if has j "priorExcisePaid" then boolField j "priorExcisePaid"
-    else if has j "ukmPriorExcisePaid" then boolField j "ukmPriorExcisePaid"
+    if TaxKernel.K.«priorExcisePaid».hasEntry j then TaxKernel.K.«priorExcisePaid».bool j
+    else if TaxKernel.K.«ukmPriorExcisePaid».hasEntry j then TaxKernel.K.«ukmPriorExcisePaid».bool j
     else defaultPriorExcisePaid g
   let emerg :=
-    if has j "dueToEmergency" then boolField j "dueToEmergency"
-    else boolField j "ukmDueToEmergency"
+    if TaxKernel.K.«dueToEmergency».hasEntry j then TaxKernel.K.«dueToEmergency».bool j
+    else TaxKernel.K.«ukmDueToEmergency».bool j
   let destr :=
-    if has j "hasDestructionAct" then boolField j "hasDestructionAct"
-    else boolField j "ukmHasDestructionAct"
+    if TaxKernel.K.«hasDestructionAct».hasEntry j then TaxKernel.K.«hasDestructionAct».bool j
+    else TaxKernel.K.«ukmHasDestructionAct».bool j
   let strict :=
-    if has j "strictCitation" then boolField j "strictCitation"
+    if TaxKernel.K.«strictCitation».hasEntry j then TaxKernel.K.«strictCitation».bool j
     else defaultStrictCitation g
   { goodRaw := goodRaw,
     good := parseUkmGood goodRaw,
@@ -229,22 +231,22 @@ def parseUkmObj (g : CanonGlobal) (j : Lean.Json) : UkmItem :=
 def ukmItems (g : CanonGlobal) : List UkmItem :=
   let s := scopeJson g
   let arr :=
-    let a := (arrField s "ukmRemarking").toList
-    if !a.isEmpty then a else (arrField g.raw "ukmRemarking").toList
+    let a := (TaxKernel.K.«ukmRemarking».arr s).toList
+    if !a.isEmpty then a else (TaxKernel.K.«ukmRemarking».arr g.raw).toList
   if !arr.isEmpty then
     arr.map (parseUkmObj g)
   else
     let flatGood :=
-      let a := strField s "ukmRemarkingGood"
+      let a := TaxKernel.K.«ukmRemarkingGood».str s
       if a != "" then a
-      else let b := strField s "ukmAlcoholGood"
+      else let b := TaxKernel.K.«ukmAlcoholGood».str s
       if b != "" then b
-      else let c := strField g.raw "ukmRemarkingGood"
+      else let c := TaxKernel.K.«ukmRemarkingGood».str g.raw
       if c != "" then c
-      else strField g.raw "ukmAlcoholGood"
+      else TaxKernel.K.«ukmAlcoholGood».str g.raw
     if flatGood == "" then []
     else
-      let src := if has s "ukmRemarkingGood" || has s "ukmAlcoholGood" then s else g.raw
+      let src := if TaxKernel.K.«ukmRemarkingGood».hasEntry s || TaxKernel.K.«ukmAlcoholGood».hasEntry s then s else g.raw
       [parseUkmObj g src]
 
 /-- Pure alcohol volume in ml (for spirits) or container volume in ml (for wine). -/
@@ -389,32 +391,39 @@ private def sampleWine (priorPaid isNew strict : Bool) : UkmItem :=
     dueToEmergency := false, hasDestructionAct := false, strictCitation := strict }
 
 -- 10,000 L of 40% vodka = 4,000 L pure alcohol × 2,805 KZT/L = 11,220,000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseExcise26 (sampleSpirits true true false) == 11220000
 -- Substantive reading with prior excise paid & new-sample UKM -> excluded (0 KZT)
 #guard ukmExciseDue (sampleSpirits true true false) == 0
 -- Literal shifted-citation reading -> repeat excise due (11,220,000 KZT)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ukmExciseDue (sampleSpirits true true true) == 11220000
 -- Prior excise NOT paid -> full excise due (11,220,000 KZT)
 #guard ukmExciseDue (sampleSpirits false true false) == 11220000
 -- Not new-sample UKM -> full excise due (11,220,000 KZT)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ukmExciseDue (sampleSpirits true false false) == 11220000
 
 -- 50,000 L bottled wine × 38 KZT/L = 1,900,000 KZT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseExcise26 (sampleWine true true false) == 1900000
 #guard ukmExciseDue (sampleWine true true false) == 0
 #guard ukmExciseDue (sampleWine true true true) == 1900000
 #guard ukmExciseDue (sampleWine false true false) == 1900000
 
 -- Art. 538(2) & art. 543(1)-(2): spoiled & lost UKM
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ukmExciseDue (sampleSpirits true true false .spoiledUkm false false) == 11220000
 #guard ukmExciseDue (sampleSpirits true true false .spoiledUkm false true) == 0
 #guard ukmExciseDue (sampleSpirits true true false .spoiledUkm true false) == 0
 #guard ukmExciseDue (sampleSpirits true true false .lostUkm false false) == 11220000
 -- Destruction act (art. 543(2)(2)) applies only to spoiled UKM, NOT lost UKM:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ukmExciseDue (sampleSpirits true true false .lostUkm false true) == 11220000
 #guard ukmExciseDue (sampleSpirits true true false .lostUkm true false) == 0
 
 -- Non-UKM goods excluded under art. 175(3)(1)-(2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard parseUkmGood "wineBulk" == .nonUkmBulkWine
 #guard parseUkmGood "beer" == .nonUkmBeer
 #guard parseUkmGood "cigarettes" == .nonUkmTobacco

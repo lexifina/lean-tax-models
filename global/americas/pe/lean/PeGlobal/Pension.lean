@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import PeTax.Legacy
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Peru: pensions originating in personal work, 2025 and 2026
@@ -26,24 +28,24 @@ namespace PeGlobal.Pension
 open TaxKernel TaxKernel.Global Lean
 
 def qualifies (a : Json) : Bool :=
-  boolField a "pePensionFromPersonalWork" false && intField a "pension" 0 > 0
+  TaxKernel.K.«pePensionFromPersonalWork».bool a false && TaxKernel.K.«pension».int a 0 > 0
 
 def active (c : Canon) : Bool :=
-  (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any qualifies
+  (c.year == 2025 || c.year == 2026) && (TaxKernel.K.«adults».arr c.raw).any qualifies
 
 def adjust (c : Canon) : Canon :=
   if !active c then c else
-  let adults := (arrField c.raw "adults").map fun a =>
-    if qualifies a then a.setObjVal! "pension" (toJson (0 : Int)) else a
-  match parseCanon (c.raw.setObjVal! "adults" (Json.arr adults)) with
+  let adults := (TaxKernel.K.«adults».arr c.raw).map fun a =>
+    if qualifies a then a.setObjVal! TaxKernel.K.«pension».name (toJson (0 : Int)) else a
+  match parseCanon (c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr adults)) with
   | .ok h => h
   | .error _ => c
 
 def adjustGlobal (g : CanonGlobal) : CanonGlobal :=
   if g.entity == .company || !active g.household then g else
   let h := adjust g.household
-  let raw := match g.raw.getObjVal? "household" with
-    | .ok (.obj _) => g.raw.setObjVal! "household" h.raw
+  let raw := match g.raw.getObjVal? TaxKernel.K.«household».name with
+    | .ok (.obj _) => g.raw.setObjVal! TaxKernel.K.«household».name h.raw
     | _ => h.raw
   { g with household := h, raw := raw }
 

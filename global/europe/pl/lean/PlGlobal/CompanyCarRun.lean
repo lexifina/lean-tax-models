@@ -1,6 +1,8 @@
 import PlGlobal.CompanyCarFacts
 import PlGlobal.Shared.ComponentProjection
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Explicit car facts (`adult.companyCar`) projected into PIT (1100), employee social and health
 contributions (2100), and employer social contributions (2200) via `ComponentProjection`, while
@@ -63,15 +65,15 @@ Ordynacja podatkowa art. 63 § 1: project each valued `adult.companyCar` annual 
 model so PIT (1100), employee social/health (2100), employer social (2200), `pit.*`,
 `taxes[]`, and `gross`/`net` all reflect the assessed benefit consistently. -/
 def projectLine (year : Int) (j hh : Json) : String :=
-  let revised := (arrField hh "adults").map fun a =>
+  let revised := (TaxKernel.K.«adults».arr hh).map fun a =>
     let r := evaluate year a
     if r.state == .valued then
       let vZl := roundZl r.numerator
-      let next := a.setObjVal! "wages" (toJson (intField a "wages" + vZl))
-      if fullYearCarOnly a then next.setObjVal! "plHealth83MonthlyCarOnly" (.bool true) else next
+      let next := a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + vZl))
+      if fullYearCarOnly a then next.setObjVal! TaxKernel.K.«plHealth83MonthlyCarOnly».name (.bool true) else next
     else a
-  let hh' := hh.setObjVal! "adults" (.arr revised)
-  Json.compress (if (j.getObjVal? "household").isOk then j.setObjVal! "household" hh' else hh')
+  let hh' := hh.setObjVal! TaxKernel.K.«adults».name (.arr revised)
+  Json.compress (if (j.getObjVal? TaxKernel.K.«household».name).isOk then j.setObjVal! TaxKernel.K.«household».name hh' else hh')
 
 def valueLine (dm : DatedModel) (_dmProj : DatedModel) (args : List String) (lawDate : Option String)
     (line : String) : String :=
@@ -82,15 +84,15 @@ def valueLine (dm : DatedModel) (_dmProj : DatedModel) (args : List String) (law
     | .error _ => old
     | .ok g =>
       let year : Int := (lineWhen lawDate g).year
-      let hh := if (j.getObjVal? "household").isOk then j.getObjValD "household" else j
-      let results := ((arrField hh "adults").toList.zipIdx).map
+      let hh := if (j.getObjVal? TaxKernel.K.«household».name).isOk then j.getObjValD TaxKernel.K.«household».name else j
+      let results := ((TaxKernel.K.«adults».arr hh).toList.zipIdx).map
         (fun (a, i) => (i, evaluate year a))
       if results.all (fun (_, r) => r.state == .absent) then old else
       let invalid := results.any (fun (_, r) => r.state == .invalid)
       let unknown := g.entity == .company || results.any (fun (_, r) => r.state == .unknown)
       let vals := results.filterMap fun (i, r) =>
         if r.state == .absent then none
-        else some ((r.json.setObjVal! "adultIndex" (toJson i)).setObjVal! "component"
+        else some ((r.json.setObjVal! TaxKernel.K.«adultIndex».name (toJson i)).setObjVal! TaxKernel.K.«component».name
           (toJson "employmentCarValue"))
       if invalid || unknown then
         Json.compress (Json.mkObj [
@@ -102,26 +104,26 @@ def valueLine (dm : DatedModel) (_dmProj : DatedModel) (args : List String) (law
           ("error", toJson (if invalid then "invalid adult.companyCar facts; nothing taxed"
             else "adult.companyCar required statutory facts or dated scope unresolved")),
           ("unsupported", toJson ([
-            "1100 incomplete: explicit car valuation requires complete valid statutory facts in 2025-2026",
-            "2100 incomplete: explicit car valuation requires complete valid statutory facts in 2025-2026",
-            "2200 incomplete: explicit car valuation requires complete valid statutory facts in 2025-2026"]
+            "1100 grade C: explicit car valuation requires complete valid statutory facts in 2025-2026",
+            "2100 grade C: explicit car valuation requires complete valid statutory facts in 2025-2026",
+            "2200 grade C: explicit car valuation requires complete valid statutory facts in 2025-2026"]
             ++ if g.entity == .company then ["employment car valuation: company entity scope unresolved"] else []))])
       else
         let projected := yearsLine dm.base dm.forYear args lawDate (projectLine year j hh)
         match Json.parse projected with
         | .error _ => projected
         | .ok outJ =>
-          if (outJ.getObjVal? "error").isOk then projected
+          if (outJ.getObjVal? TaxKernel.K.«error».name).isOk then projected
           else
-            Json.compress (((outJ.setObjVal! "companyCarValues" (toJson vals)).setObjVal!
-              "validation" (toJson "valid")).setObjVal! "valuationEligibility" (toJson "accepted"))
+            Json.compress (((outJ.setObjVal! TaxKernel.K.«companyCarValues».name (toJson vals)).setObjVal!
+              TaxKernel.K.«validation».name (toJson "valid")).setObjVal! TaxKernel.K.«valuationEligibility».name (toJson "accepted"))
 
 partial def loop (dm dmProj : DatedModel) (args : List String) (lawDate : Option String)
     (h o : IO.FS.Stream) : IO Unit := do
   let line ← h.getLine
   if line.isEmpty then return
   let t := line.trimAscii.toString
-  if !t.isEmpty then o.putStrLn (guardLine lawDate (valueLine dm dmProj args lawDate) (← inputUseLine t))
+  if !t.isEmpty then o.putStrLn (TaxKernel.Global.withUnknownInputs t (guardLineOn (← TaxKernel.Global.CrossBorder.switchIO) lawDate (valueLine dm dmProj args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine t))))
   loop dm dmProj args lawDate h o
 
 def main (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do

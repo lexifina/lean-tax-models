@@ -1,4 +1,5 @@
 import PlGlobal.Social
+import TaxKernel.WellFormed
 
 /-!
 # Poland 2026: employer social contributions (2200)
@@ -13,7 +14,13 @@ namespace PlGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { PlGlobal.Social.c0 with ceiling := 282600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { PlGlobal.Social.c1 with ceiling := 282600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "ustawa o systemie ubezpieczeń społecznych art. 22 ust. 1 pkt 1 (19,52 %), art. 16 ust. 1, art. 19 ust. 1; t.j. Dz.U. 2026 poz. 199; M.P. 2025 poz. 1206: 282 600 zł"),
    (c1, .sscEmployer, "ustawa o systemie ubezpieczeń społecznych art. 22 ust. 1 pkt 2 (8,00 %), art. 16 ust. 1b (6,5 % płatnicy), art. 19 ust. 1; t.j. Dz.U. 2026 poz. 199; M.P. 2025 poz. 1206")]
@@ -84,6 +91,7 @@ def families : List Family :=
 
 -- the year boundary: a wage of 300 000 zł pays on 282 600 in 2026 (27 581,76), on 260 190 in 2025 (25 394,54); whole
 -- złoty rounded down as the kernel `Contribution` does
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 300000 == 27581
 #guard PlGlobal.Social.c0.amount 300000 == 25394
 #guard c1.amount 300000 == 18369

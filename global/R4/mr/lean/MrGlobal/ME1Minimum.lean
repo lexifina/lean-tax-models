@@ -1,5 +1,7 @@
 import MrGlobal.MF
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Mauritania: ordinary-company income tax regimes in 2025 and 2026.
@@ -24,25 +26,25 @@ namespace MrGlobal.ME1Minimum
 open TaxKernel TaxKernel.Global Lean
 
 def companyRaw (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Json.null
 
 def special (g : CanonGlobal) : Bool :=
   let r := companyRaw g
-  boolField r "mrCommercialFishing" || boolField r "mrMauritaniaAirlines" ||
-  boolField r "mrArticle225CommissionCompany" ||
+  TaxKernel.K.«mrCommercialFishing».bool r || TaxKernel.K.«mrMauritaniaAirlines».bool r ||
+  TaxKernel.K.«mrArticle225CommissionCompany».bool r ||
   ["commercialFishing", "MauritaniaAirlines", "article225Commission"].any g.company.flags.contains
 
 def intermediate (g : CanonGlobal) : Bool :=
   let r := companyRaw g
-  let annual := intField r "mrAnnualizedTurnover" g.company.turnover
-  g.entity == .company && (annual ≤ 5000000 || boolField r "mrIntermediateCarryover") &&
-    !(boolField r "mrNormalRegimeElection") &&
-    !(boolField r "mrNormalRegimeCarryover") && !special g
+  let annual := TaxKernel.K.«mrAnnualizedTurnover».int r g.company.turnover
+  g.entity == .company && (annual ≤ 5000000 || TaxKernel.K.«mrIntermediateCarryover».bool r) &&
+    !(TaxKernel.K.«mrNormalRegimeElection».bool r) &&
+    !(TaxKernel.K.«mrNormalRegimeCarryover».bool r) && !special g
 
 def intermediateDue (g : CanonGlobal) : Int :=
-  let products := pos (intField (companyRaw g) "mrArt8Products" g.company.turnover)
+  let products := pos (TaxKernel.K.«mrArt8Products».int (companyRaw g) g.company.turnover)
   let ordinary := R4.regularStep MrGlobal.citR 10 g.company
   let alternative := R4.MinTax.amount { bp := 250, floor := 0 } { g.company with turnover := products }
   max ordinary alternative

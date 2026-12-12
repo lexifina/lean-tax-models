@@ -4,8 +4,8 @@ import PeGlobal.Pit
 # Peru 2025: ESSALUD employer contribution (2200)
 
 Source: Ley 26790, Ley de Modernización de la Seguridad Social en Salud (El Peruano 17 May 1997; leyes.congreso.gob.pe
-PDF). **art. 6 a)**: "El aporte de los trabajadores en actividad ... equivale al 9% de
-la remuneración o ingreso. Es de cargo de la entidad empleadora". (the 1997 text; the later floor of the base at
+PDF, OCR `pe/law/ley26790.ocr.txt`). **art. 6 a)**: "El aporte de los trabajadores en actividad ... equivale al 9% de
+la remuneración o ingreso. Es de cargo de la entidad empleadora". Grade B (the 1997 text; the later floor of the base at
 the minimum wage (RMV) is not applied).
 -/
 
@@ -26,7 +26,7 @@ https://www.leyes.congreso.gob.pe/Documentos/Leyes/28791.pdf
 DS006-2024-TR art.1: "la Remuneración Mínima Vital asciende a S/ 1,130.00";
 "El incremento tiene eficacia a partir del 1 de enero de 2025." No annual expiry.
 Current MTPE RMV publication, read26November2026, still supplies1130.
-Both years and source URL/version/hash/conditions
+Both years and source URL/version/hash/conditions: owners/PE/social2026/LAW.json.
 https://www.gob.pe/476-valor-remuneracion-minima-vital
 https://www.gob.pe/institucion/mtpe/normas-legales/6335262-006-2024-tr
 This is the annual assessed liability in whole PEN, before payment settlement
@@ -63,6 +63,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else
     when (g.household.adults.any (·.wages > 0) || g.entity == .company) "ESSALUD 9 % on the wage (no minimum base); SCTR and the employer's EPS credit not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard essalud 100000 == 9000
 
 end PeGlobal.Social

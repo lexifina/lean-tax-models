@@ -1,4 +1,7 @@
 import UkGlobal.Cover
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United Kingdom: optional inputs, second part (2025-26 and 2026-27 keys)
@@ -48,7 +51,7 @@ namespace UkGlobal.Cover
 open TaxKernel TaxKernel.Global Lean
 
 def rawList (g : CanonGlobal) (k : String) : List Json := arr g.raw k
-def coJ (g : CanonGlobal) : Json := jv g.raw "company"
+def coJ (g : CanonGlobal) : Json := jv g.raw TaxKernel.K.«company».name
 
 /-! ## Inheritance tax on gifts and on property outside the UK -/
 def giftKeys : List String := ["yearsBeforeDeath", "outOfIncome"]
@@ -61,12 +64,12 @@ def giftCharges (g : CanonGlobal) : List Charge :=
   let ts := (g.transfers.zipIdx.map (fun (t, i) => (t, (rawList g "transfers").getD i Json.null, i))).filter
     (fun (t, r, _) => t.kind == .gift && anyKey r giftKeys)
   ts.map fun (t, r, i) =>
-    let yrs := num r "yearsBeforeDeath"
-    let dies := has r "yearsBeforeDeath" && yrs ≤ 7
+    let yrs := TaxKernel.K.«yearsBeforeDeath».int r
+    let dies := TaxKernel.K.«yearsBeforeDeath».has r && yrs ≤ 7
     let v := pos t.value
     let afterExempt :=
-      if flag r "outOfIncome" || t.relation == .spouse || t.relation == .charity || v ≤ 250 then 0
-      else pos (v - (if flag r "annualExemptionUsed" then 0 else 3000))
+      if TaxKernel.K.«outOfIncome».bool r || t.relation == .spouse || t.relation == .charity || v ≤ 250 then 0
+      else pos (v - (if TaxKernel.K.«annualExemptionUsed».bool r then 0 else 3000))
     let priorUsed := isum ((t.prior.filter (fun (_, y) => y ≤ 7)).map (fun (x, _) => pos x))
     let taxable := pos (afterExempt - pos (325000 - priorUsed))
     let tax := if dies then bp (bp taxable 4000) (taperBp yrs) else 0
@@ -76,9 +79,9 @@ def giftCharges (g : CanonGlobal) : List Charge :=
 
 /-- Inheritances: value less property outside the UK that is excluded. -/
 def excludedPart (r : Json) : Int :=
-  let non := pos (num r "nonUkSitusValue")
-  let treaty := str r "deceasedTreatyDomicile" == "IN" || str r "deceasedTreatyDomicile" == "PK"
-  if non > 0 && (treaty || (has r "deceasedLongTermResident" && !flag r "deceasedLongTermResident")) then non else 0
+  let non := pos (TaxKernel.K.«nonUkSitusValue».int r)
+  let treaty := TaxKernel.K.«deceasedTreatyDomicile».str r == "IN" || TaxKernel.K.«deceasedTreatyDomicile».str r == "PK"
+  if non > 0 && (treaty || (TaxKernel.K.«deceasedLongTermResident».has r && !TaxKernel.K.«deceasedLongTermResident».bool r)) then non else 0
 
 def estateOverride (g : CanonGlobal) : Bool := (rawList g "transfers").any (fun r => anyKey r estateKeys)
 def estateG (g : CanonGlobal) : CanonGlobal :=
@@ -94,12 +97,12 @@ def shareKeys : List String := ["securityMarket", "contractForDifference", "canc
 
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
 def lawAsOf (g : CanonGlobal) : String :=
-  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+  TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) "9999-12-31"))
 def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
 /-- a record carries the line's `lawAsOf` (only when the line gives one) -/
 def withLaw (g : CanonGlobal) (r : Json) : Json :=
-  if lawAsOf g == "9999-12-31" then r else match r with | .obj _ => r.setObjVal! "lawAsOf" (Json.str (lawAsOf g)) | _ => r
-def recBefore (r : Json) (x : String) : Bool := decide (strField r "lawAsOf" "9999-12-31" < x)
+  if lawAsOf g == "9999-12-31" then r else match r with | .obj _ => r.setObjVal! TaxKernel.K.«lawAsOf».name (Json.str (lawAsOf g)) | _ => r
+def recBefore (r : Json) (x : String) : Bool := decide (TaxKernel.K.«lawAsOf».str r "9999-12-31" < x)
 def purchasesX (g : CanonGlobal) : List (Purchase × Json) :=
   let rs := rawList g "purchases"
   g.purchases.zipIdx.map (fun (p, i) => (p, withLaw g (rs.getD i Json.null)))
@@ -107,15 +110,15 @@ def purchasesX (g : CanonGlobal) : List (Purchase × Json) :=
 def sdltOverride (g : CanonGlobal) : Bool := (purchasesX g).any (fun (_, r) => anyKey r sdltKeys)
 
 def sdltP (p : Purchase) (r : Json) : List Purchase :=
-  if flag r "securityInterestOnly" then [] else
-  let mv := if has r "marketValue" then num r "marketValue" else p.price
-  let price0 := if has r "partnershipSlpBp" then bp mv (10000 - min 10000 (pos (num r "partnershipSlpBp"))) else p.price
-  let price := if has r "largestSchemeConsideration" && !(flag r "pre2013SubSaleRule" || recBefore r "2013-07-17") then max price0 (num r "largestSchemeConsideration") else price0
+  if TaxKernel.K.«securityInterestOnly».bool r then [] else
+  let mv := if TaxKernel.K.«marketValue».has r then TaxKernel.K.«marketValue».int r else p.price
+  let price0 := if TaxKernel.K.«partnershipSlpBp».has r then bp mv (10000 - min 10000 (pos (TaxKernel.K.«partnershipSlpBp».int r))) else p.price
+  let price := if TaxKernel.K.«largestSchemeConsideration».has r && !(TaxKernel.K.«pre2013SubSaleRule».bool r || recBefore r "2013-07-17") then max price0 (TaxKernel.K.«largestSchemeConsideration».int r) else price0
   let p1 := { p with price := price }
-  let n := num r "dwellings"
-  if flag r "multipleDwellingsRelief" && (flag r "pre2024MultipleDwellingsRule" || recBefore r "2024-06-01") && n ≥ 2 && p.kind == .home then
+  let n := TaxKernel.K.«dwellings».int r
+  if TaxKernel.K.«multipleDwellingsRelief».bool r && (TaxKernel.K.«pre2024MultipleDwellingsRule».bool r || recBefore r "2024-06-01") && n ≥ 2 && p.kind == .home then
     (List.range n.toNat).map (fun _ => { p1 with price := price / n }) else
-  if num r "dwellings" ≥ 6 && p.kind == .home then [{ p1 with kind := .realEstate, additionalHome := false, firstHome := false }]
+  if TaxKernel.K.«dwellings».int r ≥ 6 && p.kind == .home then [{ p1 with kind := .realEstate, additionalHome := false, firstHome := false }]
   else [p1]
 
 /-- model review, 2 Dec 2026 (key request UK purchases[].linkedTransactions; X-34ad2f95). FA 2003 s. 108 (1): transactions
@@ -125,7 +128,7 @@ transactions» multiplied by its own share of that total, so together they bear 
 s. 57 and LTTA 2017 s. 8 (5) have the same rule. A purchase record with `linkedTransactions` true (one group) or
 with a `linkId` (one group per id) is charged with the others of its group as one purchase of their total price,
 with the kind, region and flags of the first record. -/
-def linkKey (r : Json) : String := if flag r "linkedTransactions" then "linked" else strField r "linkId"
+def linkKey (r : Json) : String := if TaxKernel.K.«linkedTransactions».bool r then "linked" else TaxKernel.K.«linkId».str r
 
 def sdltG (g : CanonGlobal) : CanonGlobal :=
   let ps : List (Purchase × String) := (purchasesX g).flatMap (fun (p, r) => (sdltP p r).map (fun q => (q, linkKey r)))
@@ -140,10 +143,16 @@ def sdltG (g : CanonGlobal) : CanonGlobal :=
 "Not more than £150,000" 0%; "More than £150,000 but not more than £250,000" 1%; "More than £250,000" 5%. -/
 def lbttNonResidentialSched : Schedule := Schedule.ofList [(0, 0), (150000, 100), (250000, 500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem lbttNonResidentialSched_valid : TaxKernel.Schedule.wf lbttNonResidentialSched = true := by decide
+
 /-- Wales, both 2025 and 2026: WSI 2018/128 Sch. Table 3, as substituted by WSI 2020/1618 reg. 6(3):
 "Not more than £225,000" 0%; "More than £225,000 but not more than £250,000" 1%;
 "More than £250,000 but not more than £1,000,000" 5%; "More than £1,000,000" 6%. -/
 def lttNonResidentialSched : Schedule := Schedule.ofList [(0, 0), (225000, 100), (250000, 500), (1000000, 600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lttNonResidentialSched_valid : TaxKernel.Schedule.wf lttNonResidentialSched = true := by decide
 
 /-- LBTT(S) Act 2013 s. 59(8) and LTT Act 2017 s. 72(9): six or more dwellings in a single purchase
 of a major interest are treated as non-residential. One purchase row represents one outright transfer;
@@ -153,9 +162,9 @@ def devolvedMultiDwellingCharges (g : CanonGlobal) : List Charge :=
   (purchasesX g).zipIdx.filterMap fun ((p, r), i) =>
     let scotland := p.region == "Scotland" || p.region == "scotland"
     let wales := p.region == "Wales" || p.region == "wales"
-    if !(scotland || wales) || p.kind != .home || num r "dwellings" < 6 ||
-        flag r "securityInterestOnly" || flag r "multipleDwellingsRelief" ||
-        anyKey r ["partnershipSlpBp", "largestSchemeConsideration"] then none else
+    if !(scotland || wales) || p.kind != .home || TaxKernel.K.«dwellings».int r < 6 ||
+        TaxKernel.K.«securityInterestOnly».bool r || TaxKernel.K.«multipleDwellingsRelief».bool r ||
+        anyKey r [TaxKernel.K.«partnershipSlpBp».name, TaxKernel.K.«largestSchemeConsideration».name] then none else
     let sched := if scotland then lbttNonResidentialSched else lttNonResidentialSched
     some (charge .transactions (if scotland then "Land and buildings transaction tax" else "Land transaction tax")
       p.price id (fun v => sched.tax {} (pos v)) (event := s!"purchase {i + 1}") (level := .state)
@@ -165,10 +174,10 @@ def devolvedMultiDwellingCharges (g : CanonGlobal) : List Charge :=
 def sdrtCharges (g : CanonGlobal) : List Charge :=
   ((purchasesX g).zipIdx.filter (fun ((p, r), _) =>
       p.kind == .listedShares || p.kind == .unlistedShares)).map fun ((p, r), i) =>
-    let exempt := flag r "contractForDifference" || str r "securityMarket" == "overseas" || (flag r "cancellationScheme" && (flag r "pre2015CancellationRule" || recBefore r "2015-03-04"))
+    let exempt := TaxKernel.K.«contractForDifference».bool r || TaxKernel.K.«securityMarket».str r == "overseas" || (TaxKernel.K.«cancellationScheme».bool r && (TaxKernel.K.«pre2015CancellationRule».bool r || recBefore r "2015-03-04"))
     -- an instrument transferring unlisted shares: stamp duty 0.5 % rounded up to a multiple of £5, none on £1,000 or
     -- less (FA 1999 Sch. 13 paras. 1 (3A), 3); listed shares (paperless): SDRT 0.5 % (FA 1986 s. 87)
-    let due := if exempt then 0 else if flag r "cancellationScheme" then ((bp p.price 50 + 4) / 5) * 5
+    let due := if exempt then 0 else if TaxKernel.K.«cancellationScheme».bool r then ((bp p.price 50 + 4) / 5) * 5
       else if p.kind == .unlistedShares then (if p.price ≤ 1000 then 0 else ((bp p.price 50 + 4) / 5) * 5) else bp p.price 50
     flatCharge .transactions "Stamp duty / stamp duty reserve tax on shares" due (base := p.price) (event := s!"purchase {i + 1}")
       (statute := "FA 1986 ss. 87, 99 (0.5 %; none on a contract for differences); FA 1999 Sch. 13 para. 3; Companies Act 2006 s. 641 (2A)")
@@ -180,17 +189,17 @@ def assetsX (g : CanonGlobal) : List (Asset × Json) :=
   g.assets.zipIdx.map (fun (a, i) => (a, rs.getD i Json.null))
 def ratesOverride (g : CanonGlobal) : Bool := (assetsX g).any (fun (_, r) => anyKey r rateKeys)
 
-def holidayLet (r : Json) : Bool := num r "holidayLetDaysAvailable" ≥ 140 && num r "holidayLetDaysLet" ≥ 70
+def holidayLet (r : Json) : Bool := TaxKernel.K.«holidayLetDaysAvailable».int r ≥ 140 && TaxKernel.K.«holidayLetDaysLet».int r ≥ 70
 
 def sbrrBp (rv : Int) : Int := if rv ≤ 12000 then 10000 else if rv ≥ 15000 then 0 else (15000 - rv) * 10000 / 3000
 
 /-- Payable share of a year's rates, bp. -/
 def payableBp (r : Json) (rv : Int) : Int :=
-  let occ := pos (12 - min 12 (pos (num r "unoccupiedMonths")))
-  let reliefM := if flag r "industrial" then 6 else 3
-  let vac := 1 + pos (num r "reoccupationsOfSixWeeks")
-  let unoccPay := pos (pos (num r "unoccupiedMonths") - reliefM * vac)
-  let occBp := if flag r "smallBusinessRateRelief" then occ * (10000 - sbrrBp rv) / 12 else occ * 10000 / 12
+  let occ := pos (12 - min 12 (pos (TaxKernel.K.«unoccupiedMonths».int r)))
+  let reliefM := if TaxKernel.K.«industrial».bool r then 6 else 3
+  let vac := 1 + pos (TaxKernel.K.«reoccupationsOfSixWeeks».int r)
+  let unoccPay := pos (pos (TaxKernel.K.«unoccupiedMonths».int r) - reliefM * vac)
+  let occBp := if TaxKernel.K.«smallBusinessRateRelief».bool r then occ * (10000 - sbrrBp rv) / 12 else occ * 10000 / 12
   occBp + unoccPay * 10000 / 12
 
 def ratesCharges (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
@@ -229,48 +238,48 @@ after it, the customer cannot recover all its input tax, and the parties are con
 def rateAt (d : String) : Int :=
   if decide (d < "2008-12-01") then 1750 else if decide (d < "2010-01-01") then 1500
   else if decide (d < "2011-01-04") then 1750 else 2000
-def datedSale (r : Json) : Bool := has r "taxPointDate" || flag r "datedRate"
+def datedSale (r : Json) : Bool := TaxKernel.K.«taxPointDate».has r || TaxKernel.K.«datedRate».bool r
 def datedVat (g : CanonGlobal) : List Charge :=
-  let rs := arr (coJ g) "sales"
-  let lineDate := if lawAsOf g != "9999-12-31" then lawAsOf g else if has g.raw "lawDate" then str g.raw "lawDate" else str g.raw "date"
+  let rs := (TaxKernel.K.«sales».arr (coJ g)).toList
+  let lineDate := if lawAsOf g != "9999-12-31" then lawAsOf g else if TaxKernel.K.«lawDate».has g.raw then TaxKernel.K.«lawDate».str g.raw else TaxKernel.K.«date».str g.raw
   (g.company.sales.zipIdx.filter (fun (_, i) => datedSale (rs.getD i Json.null))).map fun (s, i) =>
     let r := rs.getD i Json.null
-    let d := if has r "taxPointDate" then str r "taxPointDate" else lineDate
+    let d := if TaxKernel.K.«taxPointDate».has r then TaxKernel.K.«taxPointDate».str r else lineDate
     let rate := rateAt d
-    let basic := if has r "basicTaxPointDate" then str r "basicTaxPointDate" else d
-    let forestall := !flag r "pre2010AntiForestallingRule" && decide (d < "2011-01-04") && !decide (basic < "2011-01-04")
-      && flag r "recipientNotFullyTaxable" && (flag r "toConnectedPerson" || s.net > 100000)
+    let basic := if TaxKernel.K.«basicTaxPointDate».has r then TaxKernel.K.«basicTaxPointDate».str r else d
+    let forestall := !TaxKernel.K.«pre2010AntiForestallingRule».bool r && decide (d < "2011-01-04") && !decide (basic < "2011-01-04")
+      && TaxKernel.K.«recipientNotFullyTaxable».bool r && (TaxKernel.K.«toConnectedPerson».bool r || s.net > 100000)
     let vat := if s.exported then 0 else bp s.net rate
     let sup := if forestall && !s.exported then bp s.net (2000 - rate) else 0
     flatCharge .vat "Value added tax (rate at the tax point)" (vat + sup) (base := s.net) (event := s!"sale {i + 1}") (bearer := .consumer)
       (statute := s!"VATA 1994 s. 2 (rate {rate / 100}.{rate % 100 / 10} % at {d}), s. 6 (4); FA 2010 Sch. 2 (supplementary charge {sup})")
 def salesX (g : CanonGlobal) : List (Supply × Json) :=
-  let rs := arr (coJ g) "sales"
+  let rs := (TaxKernel.K.«sales».arr (coJ g)).toList
   g.company.sales.zipIdx.map (fun (s, i) => (s, rs.getD i Json.null))
-def lvcr (r : Json) : Bool := (flag r "pre2021LowValueConsignmentRule" || (recBefore r "2021-01-01" && flag r "imported")) && num r "amount" ≤ 15
+def lvcr (r : Json) : Bool := (TaxKernel.K.«pre2021LowValueConsignmentRule».bool r || (recBefore r "2021-01-01" && TaxKernel.K.«imported».bool r)) && TaxKernel.K.«amount».int r ≤ 15
 /-- Goods bought abroad for own use and brought in within the travellers' allowances (The Travellers' Allowances Order
 1994 as amended by SI 2020/1412: 200 cigarettes, 42 l beer, 18 l still wine, 4 l spirits), and fuel in a vehicle's
 normal tank, bear no UK VAT or duty; above the allowance the whole line is charged. -/
 def ownUseAbroad (r : Json) : Bool :=
-  has r "boughtAbroadIn" &&
-    (let q := num r "quantity"
-     let gd := str r "good"
+  TaxKernel.K.«boughtAbroadIn».has r &&
+    (let q := TaxKernel.K.«quantity».int r
+     let gd := TaxKernel.K.«good».str r
      if gd == "cigarettes" then q ≤ 200000 else if gd == "beer" then q ≤ 42000 else if gd == "wine" then q ≤ 18000
-     else if gd == "spirits" then q ≤ 4000 else if gd == "petrol" || gd == "diesel" then flag r "inVehicleTank" else false)
+     else if gd == "spirits" then q ≤ 4000 else if gd == "petrol" || gd == "diesel" then TaxKernel.K.«inVehicleTank».bool r else false)
 def vatOverride (g : CanonGlobal) : Bool :=
-  (g.entity == .company && (salesX g).any (fun (_, r) => anyKey r saleKeys)) || (arr g.raw "consumption").any (fun r => lvcr (withLaw g r) || ownUseAbroad r)
+  (g.entity == .company && (salesX g).any (fun (_, r) => anyKey r saleKeys)) || ((TaxKernel.K.«consumption».arr g.raw).toList).any (fun r => lvcr (withLaw g r) || ownUseAbroad r)
 
 def saleX (s : Supply) (r : Json) : List Supply :=
-  if flag r "toGroupMember" then []
+  if TaxKernel.K.«toGroupMember».bool r then []
   else
-    let s1 := if flag r "eligibleBodyExempt" then { s with good := .education } else s
-    let s2 := if flag r "valuationDirection" && has r "openMarketValue" then { s1 with net := max s1.net (num r "openMarketValue") } else s1
-    let outBp := min 10000 (pos (num r "useOutsideUkBp"))
+    let s1 := if TaxKernel.K.«eligibleBodyExempt».bool r then { s with good := .education } else s
+    let s2 := if TaxKernel.K.«valuationDirection».bool r && TaxKernel.K.«openMarketValue».has r then { s1 with net := max s1.net (TaxKernel.K.«openMarketValue».int r) } else s1
+    let outBp := min 10000 (pos (TaxKernel.K.«useOutsideUkBp».int r))
     if outBp > 0 then [{ s2 with net := bp s2.net (10000 - outBp) }, { s2 with net := bp s2.net outBp, exported := true }]
     else [s2]
 
 def vatG (g : CanonGlobal) : CanonGlobal :=
-  let rs := arr g.raw "consumption"
+  let rs := (TaxKernel.K.«consumption».arr g.raw).toList
   { g with company := { g.company with sales := ((salesX g).filter (fun (_, r) => !datedSale r)).flatMap (fun (s, r) => saleX s r) },
            consumption := (g.consumption.zipIdx.filter (fun (_, i) => !lvcr (withLaw g (rs.getD i Json.null)) && !ownUseAbroad (rs.getD i Json.null))).map (·.1) }
 
@@ -278,9 +287,9 @@ def vatG (g : CanonGlobal) : CanonGlobal :=
 def eaKeys : List String := ["employmentAllowanceClaim"]
 def eaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let j := coJ g
-  if g.entity != .company || !has j "employmentAllowanceClaim" then [] else
+  if g.entity != .company || !TaxKernel.K.«employmentAllowanceClaim».has j then [] else
   let nic := isum ((prev.filter (fun c => c.oecd == .sscEmployer && c.event == "payroll")).map (·.due))
-  let ok := flag j "employmentAllowanceClaim" && !flag j "connectedCompanyClaims" && !flag j "soleEmployeeDirector"
+  let ok := TaxKernel.K.«employmentAllowanceClaim».bool j && !TaxKernel.K.«connectedCompanyClaims».bool j && !TaxKernel.K.«soleEmployeeDirector».bool j
   let ea := if ok then min 10500 (pos nic) else 0
   [charge .sscEmployer "Employment allowance" nic id (fun _ => 0) (credit := ea) (refundable := true) (event := "payroll")
      (level := .social) (statute := "NICA 2014 ss. 1-2 (£10,500 a year; one company of a connected group; not a director as the only employee above the secondary threshold)")]
@@ -288,8 +297,8 @@ def eaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
 def ctKeys : List String := ["employeeBenefitContribution", "provisionForFines"]
 def ctAddBack (g : CanonGlobal) : Int :=
   let j := coJ g
-  let ebc := pos (pos (num j "employeeBenefitContribution") - pos (num j "benefitsTaxedWithinNineMonths"))
-  let prov := if has j "provisionForFines" && !flag j "provisionMeetsGaap" then pos (num j "provisionForFines") else 0
+  let ebc := pos (pos (TaxKernel.K.«employeeBenefitContribution».int j) - pos (TaxKernel.K.«benefitsTaxedWithinNineMonths».int j))
+  let prov := if TaxKernel.K.«provisionForFines».has j && !TaxKernel.K.«provisionMeetsGaap».bool j then pos (TaxKernel.K.«provisionForFines».int j) else 0
   ebc + prov
 def ctOverride (g : CanonGlobal) : Bool := g.entity == .company && anyKey (coJ g) ctKeys
 def ctG (g : CanonGlobal) : CanonGlobal :=
@@ -299,47 +308,47 @@ def ctG (g : CanonGlobal) : CanonGlobal :=
 def empKeys : List String := ["thirdPartyEmploymentSum", "agentFeePaidByEmployer", "employmentSecuritiesValue",
   "employmentLoss", "unauthorisedPensionPayment", "overseasPensionTransfer"]
 
-def addWages (h : Json) (i : Nat) (x : Int) : Json := mapAdults h (fun k a => if k == i then addI a "wages" x else a)
+def addWages (h : Json) (i : Nat) (x : Int) : Json := mapAdults h (fun k a => if k == i then TaxKernel.K.«wages».addInt a x else a)
 
 /-- ITA 2007 s. 24A(5)-(6): Step 2 deduction cap is the greater of £50,000 and 25 % of adjusted total income
 (including ITEPA 2003 ss. 120, 149, 154(1), 155(1B)(b), 160(1), 161(b) car/van/fuel cash equivalents treated as earnings). -/
-def lossCap (pj : Json) (i : Nat) : Int := max 50000 (bp (num (person pj i) "totalIncome") 2500)
+def lossCap (pj : Json) (i : Nat) : Int := max 50000 (bp (TaxKernel.K.«totalIncome».int (person pj i)) 2500)
 
 /-- ITA 2007 ss. 23 Step 2, 24(1)(a), 25(2), 128, 129: deduct a capped Step 2 general-income loss from adult `i`'s
 non-savings income (`pension`, preserving `wages` for Class 1 NICs and FA 2004 s. 189(2) relevant UK earnings) and,
 for a single-adult household where the loss exceeds non-savings income, from savings then dividend income. -/
 def applyStep2Loss (h : Json) (i : Nat) (loss : Int) : Json :=
   if loss ≤ 0 then h else
-  let as := arr h "adults"
+  let as := (TaxKernel.K.«adults».arr h).toList
   let a := as.getD i Json.null
-  let propShare := if as.length ≤ 1 then pos (num h "rentalIncome") else 0
-  let nsAvail := pos (num a "wages" + num a "selfEmployment" + num a "pension" + propShare)
+  let propShare := if as.length ≤ 1 then pos (TaxKernel.K.«rentalIncome».int h) else 0
+  let nsAvail := pos (TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a + TaxKernel.K.«pension».int a + propShare)
   let dNs := min loss nsAvail
   let h1 := addPension h i (-dNs)
   let rem1 := loss - dNs
   if rem1 ≤ 0 || as.length > 1 then h1 else
-  let dSav := min rem1 (pos (num h1 "interest"))
-  let h2 := addI h1 "interest" (-dSav)
+  let dSav := min rem1 (pos (TaxKernel.K.«interest».int h1))
+  let h2 := TaxKernel.K.«interest».addInt h1 (-dSav)
   let rem2 := rem1 - dSav
-  let dDiv := min rem2 (pos (num h2 "dividends"))
-  addI h2 "dividends" (-dDiv)
+  let dDiv := min rem2 (pos (TaxKernel.K.«dividends».int h2))
+  TaxKernel.K.«dividends».addInt h2 (-dDiv)
 
 /-- Stack Part 7A / ERS employment earnings and ITA 2007 ss. 128-129 Step 2 employment loss relief sequentially on
 `h0` (which already carries ITEPA 2003 ss. 120-164 car/van/fuel benefits, arising foreign income, Carer's Allowance
 and taxable PCLS from `Cover.hAfterOptionalIncome`), so combined benefits and losses across one or two adults telescope
 exact ITA 2007 s. 23 Steps 1-7 liabilities without independent-baseline drift. -/
 def empStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
-  let xs := (arr h0 "adults").zipIdx.filter (fun (a, _) => anyKey a empKeys)
+  let xs := ((TaxKernel.K.«adults».arr h0).toList).zipIdx.filter (fun (a, _) => anyKey a empKeys)
   if xs.isEmpty then (h0, []) else
   xs.foldl (fun (accH, accCs) (a, i) =>
     let ev := s!"adult {i + 1}"
-    let w := num a "wages"
-    let earn := (if flag a "pre2011ThirdPartyRule" then 0 else pos (num a "thirdPartyEmploymentSum")) + bp (pos (num a "agentFeePaidByEmployer")) (num a "agentFeeEmployeeShareBp")
+    let w := TaxKernel.K.«wages».int a
+    let earn := (if TaxKernel.K.«pre2011ThirdPartyRule».bool a then 0 else pos (TaxKernel.K.«thirdPartyEmploymentSum».int a)) + bp (pos (TaxKernel.K.«agentFeePaidByEmployer».int a)) (TaxKernel.K.«agentFeeEmployeeShareBp».int a)
     let erNic := UkGlobal.Social.c0.amount (w + earn) - UkGlobal.Social.c0.amount w
     -- ITEPA 2003 ss. 681B-681D: the charge rises with adjusted net income (ITA 2007 s. 58), which includes this
     -- employment income
     let hicbcRow := fun (hPrev hNext : Json) (base : Int) =>
-      let d := num (jv (Y.pit args hNext) "detail") "hicbc" - num (jv (Y.pit args hPrev) "detail") "hicbc"
+      let d := num (jv (Y.pit args hNext) TaxKernel.K.«detail».name) "hicbc" - num (jv (Y.pit args hPrev) TaxKernel.K.«detail».name) "hicbc"
       if d == 0 then [] else
         [flatCharge .pit "High income child benefit charge on that income" d (base := base) (event := ev)
           (statute := "ITEPA 2003 ss. 681B-681D; ITA 2007 s. 58 (adjusted net income includes the employment income)")]
@@ -350,30 +359,30 @@ def empStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
       (h1, hicbcRow accH h1 earn ++
         [flatCharge .pit "Income tax on employment income from third-party loans and payments" (dIt Y.pit args accH h1) (base := earn) (event := ev)
            (statute := "ITEPA 2003 Part 7A (ss. 554A, 554Z2), s. 62 (2)"),
-         flatCharge .sscEmployee "Class 1 primary on that income" (num pj1 "employeeSocial" - num pj0 "employeeSocial") (base := earn)
+         flatCharge .sscEmployee "Class 1 primary on that income" (TaxKernel.K.«employeeSocial».int pj1 - TaxKernel.K.«employeeSocial».int pj0) (base := earn)
            (event := ev) (level := .social) (statute := "SSCBA 1992 ss. 6, 8; SI 2001/1004 reg. 22B"),
          flatCharge .sscEmployer "Class 1 secondary on that income" erNic (base := earn) (event := ev) (level := .social) (bearer := .employer)
            (statute := "SSCBA 1992 s. 9 (15 %)")])
-    let ers := pos (num a "employmentSecuritiesValue" - num a "employmentSecuritiesPaid")
-    let (accH2, c2) := if !has a "employmentSecuritiesValue" then (accH1, []) else
+    let ers := pos (TaxKernel.K.«employmentSecuritiesValue».int a - TaxKernel.K.«employmentSecuritiesPaid».int a)
+    let (accH2, c2) := if !TaxKernel.K.«employmentSecuritiesValue».has a then (accH1, []) else
       let h2 := addPension accH1 i ers
       (h2, [flatCharge .pit "Income tax on securities acquired below market value" (dIt Y.pit args accH1 h2) (base := ers) (event := ev)
               (statute := "ITEPA 2003 s. 62, Part 7 (market value at acquisition less the amount paid)")] ++ hicbcRow accH1 h2 ers)
-    let (accH3, c3) := if !has a "employmentLoss" then (accH2, []) else
+    let (accH3, c3) := if !TaxKernel.K.«employmentLoss».has a then (accH2, []) else
       let pj2 := Y.pit args accH2
-      let loss := min (pos (num a "employmentLoss")) (lossCap pj2 i)
+      let loss := min (pos (TaxKernel.K.«employmentLoss».int a)) (lossCap pj2 i)
       let h3 := applyStep2Loss accH2 i loss
-      (h3, [flatCharge .pit "Employment loss relief against general income" (dIt Y.pit args accH2 h3) (base := num a "employmentLoss")
+      (h3, [flatCharge .pit "Employment loss relief against general income" (dIt Y.pit args accH2 h3) (base := TaxKernel.K.«employmentLoss».int a)
               (event := ev) (statute := "ITEPA 2003 ss. 346-350; ITA 2007 ss. 23, 24A(5)-(6), 128, 129 (cap £50,000 or 25 % of adjusted total income including BIK earnings)")])
-    let up := pos (num a "unauthorisedPensionPayment")
-    let fund := num a "pensionFundValue"
+    let up := pos (TaxKernel.K.«unauthorisedPensionPayment».int a)
+    let fund := TaxKernel.K.«pensionFundValue».int a
     let c4 := if up = 0 then [] else
       [flatCharge .pit "Unauthorised payments charge" (bp up 4000 + (if fund > 0 && up * 4 ≥ fund then bp up 1500 else 0)) (base := up) (event := ev)
          (statute := "FA 2004 ss. 208-210 (40 %; surcharge 15 % at 25 % of the fund)")]
-    let ot := pos (num a "overseasPensionTransfer")
-    let res := if has a "residenceCountry" then str a "residenceCountry" else "GB"
+    let ot := pos (TaxKernel.K.«overseasPensionTransfer».int a)
+    let res := if TaxKernel.K.«residenceCountry».has a then TaxKernel.K.«residenceCountry».str a else "GB"
     let c5 := if ot = 0 then [] else
-      [flatCharge .pit "Overseas transfer charge" (if str a "transferSchemeCountry" == res then 0 else bp ot 2500) (base := ot) (event := ev)
+      [flatCharge .pit "Overseas transfer charge" (if TaxKernel.K.«transferSchemeCountry».str a == res then 0 else bp ot 2500) (base := ot) (event := ev)
          (statute := "FA 2004 ss. 244A-244B (25 %; excluded when the member is resident in the scheme's country)")]
     (accH3, accCs ++ c1 ++ c2 ++ c3 ++ c4 ++ c5)) (h0, [])
 
@@ -384,16 +393,16 @@ def empCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 def hhKeys : List String := ["charitableTainted", "residentialFinanceCosts"]
 def hhStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
   if !anyKey h0 hhKeys then (h0, []) else
-  let (h1, c1) := if flag h0 "charitableTainted" then
-      let hNext := setI h0 "charitable" 0
+  let (h1, c1) := if TaxKernel.K.«charitableTainted».bool h0 then
+      let hNext := TaxKernel.K.«charitable».setInt h0 0
       (hNext, [flatCharge .pit "Gift Aid relief withdrawn (tainted donation)" (dIt Y.pit args h0 hNext)
-                 (base := num h0 "charitable") (statute := "ITA 2007 ss. 809ZH-809ZR")])
+                 (base := TaxKernel.K.«charitable».int h0) (statute := "ITA 2007 ss. 809ZH-809ZR")])
     else (h0, [])
-  let (h2, c2) := if has h1 "residentialFinanceCosts" && !(flag h1 "furnishedHolidayLet" && flag h1 "pre2025HolidayLetRegime") then
-      let fc := pos (num h1 "residentialFinanceCosts")
-      let hNext := addI h1 "rentalIncome" fc
+  let (h2, c2) := if TaxKernel.K.«residentialFinanceCosts».has h1 && !(TaxKernel.K.«furnishedHolidayLet».bool h1 && TaxKernel.K.«pre2025HolidayLetRegime».bool h1) then
+      let fc := pos (TaxKernel.K.«residentialFinanceCosts».int h1)
+      let hNext := TaxKernel.K.«rentalIncome».addInt h1 fc
       let added := dIt Y.pit args h1 hNext
-      let credit := bp (min fc (pos (num h1 "rentalIncome") + fc)) 2000
+      let credit := bp (min fc (pos (TaxKernel.K.«rentalIncome».int h1) + fc)) 2000
       (hNext, [charge .pit "Income tax: residential finance costs restricted" fc id (fun _ => added) (credit := credit)
                  (statute := "ITTOIA 2005 ss. 272A, 274A-274C (basic-rate credit); FA 2025 Sch. 5 (no furnished holiday lettings regime from 6 April 2025)")])
     else (h1, [])
@@ -412,8 +421,8 @@ def lossIncomeStep (Y : Yr) (args : List String) (g : CanonGlobal) (h : Json) : 
   let ds := rawDisposals g
   if !(ds.any (fun (_, r) => anyKey r dispKeys2)) then (h, []) else
   let pj := Y.pit args h
-  let sl := isum ((ds.filter (fun (d, r) => flag r "shareLossReliefClaim" && d.kind == .unlistedShares)).map (fun (d, _) => pos (-d.gain)))
-  let dds := ds.filter (fun (_, r) => flag r "deeplyDiscountedSecurity")
+  let sl := isum ((ds.filter (fun (d, r) => TaxKernel.K.«shareLossReliefClaim».bool r && d.kind == .unlistedShares)).map (fun (d, _) => pos (-d.gain)))
+  let dds := ds.filter (fun (_, r) => TaxKernel.K.«deeplyDiscountedSecurity».bool r)
   let ddsProfit := isum (dds.map (fun (d, _) => pos d.gain))
   let (hAfterSl, cSl) := if sl > 0 then
      let r := min sl (lossCap pj 0)
@@ -421,7 +430,7 @@ def lossIncomeStep (Y : Yr) (args : List String) (g : CanonGlobal) (h : Json) : 
      (hSl, [flatCharge .pit "Share loss relief against income" (dIt Y.pit args h hSl) (base := sl)
               (event := "disposals") (statute := "ITA 2007 ss. 131-151, 24A")])
    else (h, [])
-  let hAfterDds := if dds.isEmpty then hAfterSl else addI hAfterSl "interest" ddsProfit
+  let hAfterDds := if dds.isEmpty then hAfterSl else TaxKernel.K.«interest».addInt hAfterSl ddsProfit
   let cDds := if dds.isEmpty then [] else
        [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args hAfterSl hAfterDds) (base := ddsProfit)
           (event := "disposals") (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")]
@@ -439,7 +448,7 @@ def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Cha
 must be evaluated on the household after all optional income and Step 2 deductions. -/
 def hasOptionalHouseholdIncome (g : CanonGlobal) : Bool :=
   let as := adults g
-  as.any (fun a => anyKey a bikKeys || anyKey a figKeys || flag a "carersAllowanceClaim" || pclsTaxable a > 0 || anyKey a empKeys)
+  as.any (fun a => anyKey a bikKeys || anyKey a figKeys || TaxKernel.K.«carersAllowanceClaim».bool a || pclsTaxable a > 0 || anyKey a empKeys)
     || anyKey (hh g) hhKeys
     || (rawDisposals g).any (fun (_, r) => anyKey r dispKeys2)
 
@@ -460,17 +469,17 @@ def cgtChargesFull (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge
   if !coverDisposals g then
     let x := UkGlobal.Capital.gains g.disposals
     [charge .pit "Capital gains tax (disposals, stacked on the 1.x model)" (isum (g.disposals.map (·.gain))) (fun _ => x)
-       (fun _ => dIt Y.pit args h (addI h "capitalGains" x)) (event := "disposals")
+       (fun _ => dIt Y.pit args h (TaxKernel.K.«capitalGains».addInt h x)) (event := "disposals")
        (statute := "TCGA 1992 ss. 1H, 1I, 1K, 222-223; rates, bands and annual exempt amount stacked on post-benefit Step 3 income")]
   else
     let ds := rawDisposals g
-    let used := isum ((adults g).map (fun a => num a "businessAssetDisposalReliefUsed"))
+    let used := isum ((adults g).map (fun a => TaxKernel.K.«businessAssetDisposalReliefUsed».int a))
     let bGross := pos (isum ((ds.filter (fun (d, r) => badrGain r d)).map (fun (d, r) => chargeableMain Y d r)))
     let b := min bGross (pos (1000000 - used))
     let other := isum ((ds.filter (fun (d, r) => !badrGain r d)).map (fun (d, r) => chargeableMain Y d r)) + (bGross - b)
-    let pit := fun (x : Int) => jsonIncomeTax (Y.pit args (addI h "capitalGains" x))
+    let pit := fun (x : Int) => jsonIncomeTax (Y.pit args (TaxKernel.K.«capitalGains».addInt h x))
     let withB := pit b
-    let aeaLeft := pos (3000 - pos (num h "capitalGains"))
+    let aeaLeft := pos (3000 - pos (TaxKernel.K.«capitalGains».int h))
     let badrTax := bp (pos (b - aeaLeft)) Y.badrBp
     let otherTax := if other ≤ 0 then 0 else pit (b + pos other) - withB
     let dist := isum ((ds.filter (fun (d, r) => taar d r)).map (fun (d, _) => pos d.gain))
@@ -479,7 +488,7 @@ def cgtChargesFull (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge
        (statute := s!"TCGA 1992 ss. 1H, 1I, 1K, 169H-169S (rate {Y.badrBp / 100} %, £1,000,000 lifetime), 222-223 (residence and final 9 months), 236H, 51 (1); annual exempt amount set first against the relieved gains")]
     ++ (if dist > 0 then
           [flatCharge .pit "Income tax on winding-up distributions treated as dividends"
-             (dIt Y.pit args h (addI h "dividends" dist)) (base := dist) (event := "disposals")
+             (dIt Y.pit args h (TaxKernel.K.«dividends».addInt h dist)) (base := dist) (event := "disposals")
              (statute := "ITTOIA 2005 s. 396B (conditions A-D)")] else [])
 
 def extraFamily2 (Y : Yr) : Family :=
@@ -488,6 +497,7 @@ def extraFamily2 (Y : Yr) : Family :=
       if g.entity == .company then eaCharges g prev ++ sdrtCharges g
       else giftCharges g ++ sdrtCharges g ++ empCharges Y args g ++ hhCharges Y args g ++ lossIncomeCharges Y args g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taperBp 3 == 10000
 #guard taperBp 5 == 6000
 #guard sbrrBp 12000 == 10000
@@ -497,12 +507,14 @@ def extraFamily2 (Y : Yr) : Family :=
 -- two adults in England, £55,982 wages each, adult 1 full-year van + fuel:
 -- 2026-27 losses (11300, 0) -> £17,240.80 (£17,241); (5651, 5649) -> £17,116.80 (£17,117)
 -- 2025-26 losses (86894, 0) -> £9,824.80 (£9,825); (43447, 43447) -> £950.80 (£951)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (11300 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("married", Json.bool false), ("year", toJson (2026 : Int))]
   jsonIncomeTax (y26.pit [] (empStep y26 [] (hAfterOptionalIncome y26 [] h)).1) == 17241
 #guard
   let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (5651 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("employmentLoss", toJson (5649 : Int))]]), ("married", Json.bool false), ("year", toJson (2026 : Int))]
   jsonIncomeTax (y26.pit [] (empStep y26 [] (hAfterOptionalIncome y26 [] h)).1) == 17117
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (86894 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("married", Json.bool false), ("year", toJson (2025 : Int))]
   jsonIncomeTax (y25.pit [] (empStep y25 [] (hAfterOptionalIncome y25 [] h)).1) == 9825
@@ -512,6 +524,7 @@ def extraFamily2 (Y : Yr) : Family :=
 -- FA 2025 s. 3(2) & s. 7; TCGA 1992 ss. 1H(3)-(4), 1I(1)-(2), 1K (£3,000 AEA, 24 % higher CGT rate); ITA 2007 s. 12B (45 % savings additional rate):
 -- England 2025-26 single adult with employer van (£4,020) and Carer's Allowance (£4,331):
 -- interest £137,652 -> £51,904; interest £125,138 + £12,514 share gain -> £48,556 (reduction £3,348 = round(£5,631.30 - £2,283.36))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
   let hA := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("carersAllowanceClaim", Json.bool true), ("vanProvided", Json.bool true)]]), ("interest", toJson (137652 : Int)), ("year", toJson (2025 : Int))]
   let hB := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("carersAllowanceClaim", Json.bool true), ("vanProvided", Json.bool true)]]), ("interest", toJson (125138 : Int)), ("capitalGains", toJson (12514 : Int)), ("year", toJson (2025 : Int))]

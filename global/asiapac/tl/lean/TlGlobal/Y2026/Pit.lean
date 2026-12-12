@@ -1,4 +1,6 @@
 import TlTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Timor-Leste: 2026 individual income tax, social security, and Bolsa da Mãe cash child transfer
@@ -81,7 +83,7 @@ def householdIncome (c : Canon) : Int :=
 
 /-- Optional per-child disability flag (`children[i].disabled`, default `false`). -/
 def childDisabled (c : Canon) (idx : Nat) : Bool :=
-  boolField ((arrField c.raw "children")[idx]?.getD Lean.Json.null) "disabled" false
+  boolField ((TaxKernel.K.«children».arr c.raw)[idx]?.getD Lean.Json.null) "disabled" false
 
 /-- DL 18/2012 art. 10.º n.º 1 (as amended by DL 23/2026) and n.º 2 (as amended by DL 1/2024),
     with school-age brackets from Lei n.º 4/2026 arts. 10.º, 13.º, 15.º, 16.º, 18.º.
@@ -142,6 +144,7 @@ private def mkTestCanon (wages : Int) (ages : List Nat)
     children := ages.map fun a => { age := a },
     raw := raw }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bolsaDaMae2026 (mkTestCanon 0 []) = 0
 #guard bolsaDaMae2026 (mkTestCanon 0 [5, 8, 13]) = 288
 #guard bolsaDaMae2026 (mkTestCanon 0 [4, 7, 13, 16]) = 324
@@ -152,6 +155,7 @@ private def mkTestCanon (wages : Int) (ages : List Nat)
 #guard bolsaDaMae2026 (mkTestCanon 6000 [5, 8, 13]) = 0
 #guard bolsaDaMae2026 (mkTestCanon 0 [10]
   (Lean.Json.mkObj [("children", Lean.Json.arr #[Lean.Json.mkObj [("age", 10), ("disabled", true)]])])) = 156
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bolsaDaMae2026 (mkTestCanon 0 [8]
   (Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", 35), ("resident", false)]])])) = 0
 

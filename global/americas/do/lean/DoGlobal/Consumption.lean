@@ -1,15 +1,16 @@
 import DoGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Dominican Republic 2025: ITBIS (5111); Impuesto Selectivo al Consumo on alcohol and tobacco (5121, lower bound)
 
 Source: Código Tributario (Ley 11-92), Título III, DGII consolidated PDF (dgii.gov.do, "Modificado: 18/06/2019",
-fetched 2026-11-21). (see the rate condition below).
+fetched 2026-11-21; `do/law/ct_titulo3_itbis.pdf`). Grade B (see the rate condition below).
 * **Art. 335**: the tax is paid "con una tasa del 16%*" with the DGII note: the applicable rate is the one in **art. 345**
   as amended by Ley 253-12: "i) 18% para el año 2013; ii) 18% para el año 2014; iii) 16% a partir del año 2015";
   **Párrafo I**: "La reducción contemplada ... se aplicara en la medida que permita alcanzar y mantener la meta de
   presión tributaria al año 2015" (Ley 01-12 art. 26, indicator 3.25). The condition was not met and the 18 % rate is
-  the one administered in 2025 (a fact outside the text: flagged, hence). Párrafo II: reduced rates for listed
+  the one administered in 2025 (a fact outside the text: flagged, hence grade B). Párrafo II: reduced rates for listed
   goods (yogurt, butter, coffee, oils ...) reaching 16 % "a partir" of 2016.
 * **Art. 343 (exempt goods)**: unprocessed food (live animals, fresh meat, vegetables, fruit, rice ...), "Agua natural",
   gasolines and other fuels (taxed by separate fuel levies), "Energía eléctrica", "Medicamentos", books 4901 and
@@ -18,8 +19,8 @@ fetched 2026-11-21). (see the rate condition below).
   terrestre de personas y de carga. 4) Servicios de electricidad, agua y recogida de basura. 5) Servicios de alquiler de
   viviendas. 6) Servicios de salud. 7) Servicios educativos y culturales."
 
-**Revision of 2026-11-21, ISC on alcohol and tobacco (lower bound):** Código Tributario Título IV (DGII
-consolidated PDF) **art. 375** (Ley 253-12): Párrafo I table, ISC específico per litre of
+**Pass 12 (2026-11-21), ISC on alcohol and tobacco (grade B, lower bound):** Código Tributario Título IV (DGII
+consolidated PDF, `do/law/ct_titulo4_isc.pdf`) **art. 375** (Ley 253-12): Párrafo I table, ISC específico per litre of
 absolute alcohol, "A partir de 2017" RD$ 595.4 for every heading 22.03-22.08 (unified from 2017, Párrafo VI); Párrafo
 II: "diez por ciento (10%) sobre el precio al por menor"; Párrafo VII cigarettes per cajetilla of 20, 2015 column
 RD$ 50.0 (RD$ 2.50 a cigarette); Párrafo VIII: "veinte por ciento (20%) ad-valorem sobre el precio al por menor".
@@ -39,6 +40,9 @@ def vat : Vat :=
       | .food | .water | .petrol | .diesel | .electricity | .medicines | .books | .newspapers | .financial | .insurance | .transport | .rent | .health | .education => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Código Tributario arts. 335, 345 (Ley 253-12: 18 %; the 2015 reduction to 16 % conditional on the tax-pressure target, not applied), 343, 344 (exempt)"
 
 def vatF : Family := vatFamily "Impuesto sobre Transferencias de Bienes Industrializados y Servicios" vat vatStatute .vat .central
@@ -53,7 +57,7 @@ def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
     run := fun _ g _ => exciseCharges lines g.consumption }
 
-/-! 2025 fix (research entry 4): ISC on services (OECD 5126), Código Tributario (Ley 11-92) as
+/-! 2025 fix (builder 5, research c2025/do.json entry 4): ISC on services (OECD 5126), Código Tributario (Ley 11-92) as
 in the DGII consolidated Titulo IV: art. 381 (Ley 253-12) "Servicio De Telecomunicaciones: Tasa 10%"; art. 383 (Ley
 495-06 art. 28) "un impuesto de dieciseis por ciento (16%) a los servicios de seguro en general" on the premium (Ley 87-01
 social security insurance and agricultural policies exempt: the basket insurance line is read as private insurance).
@@ -78,7 +82,7 @@ def svcF (ls : List (Good × String × Int × Int × String)) : Family :=
 def families : List Family := [vatF, exciseF, svcF svcLines]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 93 num. 1 a): \"Establecer los impuestos, tributos o contribuciones generales\"; Constitución art. 243: \"El régimen tributario está basado en los principios de legalidad\". no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: Código Tributario (Ley 11-92) Título III arts. 335, 343, 344, 345 (Ley 253-12); Código Tributario (Ley 11-92) art. 375 (Ley 253-12) Párrafos I, II, VII, VIII; Código Tributario art. 297 (27 %); Código Tributario arts. 305, 306, 308 (Ley 253-12); 1.x model (see its summary.json); Código Tributario arts. 283, 289, 296, 299 m))." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 93 num. 1 a): \"Establecer los impuestos, tributos o contribuciones generales\" (`do/law/const_articulo-093.md`); Constitución art. 243: \"El régimen tributario está basado en los principios de legalidad\" (`do/law/const_articulo-243.md`). no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: Código Tributario (Ley 11-92) Título III arts. 335, 343, 344, 345 (Ley 253-12); Código Tributario (Ley 11-92) art. 375 (Ley 253-12) Párrafos I, II, VII, VIII; Código Tributario art. 297 (27 %); Código Tributario arts. 305, 306, 308 (Ley 253-12); 1.x model (see its summary.json); Código Tributario arts. 283, 289, 296, 299 m))." }]
 
 def notes : List String := []
 
@@ -89,15 +93,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .communication || s.good == .insurance) "ISC on telecommunications (10 %) and insurance (16 %, OECD 5126): the ISC base is read from the consumer amount (telecom: ITBIS taken on the price with the ISC, B); every insurance line read as private insurance (Ley 87-01 social security and agricultural policies are exempt)"
   ++ when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes) "ISC alcohol/tobacco: specific amounts of the statute's last column (2017 alcohol, 2015 cigarettes) without the quarterly inflation adjustment (Párrafos III, IX); ad valorem on the price before ISC and ITBIS (the regulation's precio al por menor not held): lower bound"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1180 } == 180
 #guard vat.embedded { good := .rent, amount := 1180 } == 0
 #guard vat.embedded { good := .books, amount := 1180 } == 0
 -- 10 litres of beer at 5 % vol for RD$ 2,000: 0.5 l absolute x 595.4 = 297.7 -> 297; 2,000 / 1.18 = 1,694, less 297 = 1,397, / 1.10 = 1,270, 10 % = 127
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines.find? (·.good == .beer)).get!.duty { good := .beer, amount := 2000, quantity := 10000, abvBp := 500 } == 424
 -- 200 cigarettes for RD$ 3,000: 200 x 2.50 = 500; 3,000 / 1.18 = 2,542, less 500 = 2,042, / 1.20 = 1,701, 20 % = 340
 #guard (lines.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 3000, quantity := 200000 } == 840
 
--- 2025 fix guards: telecom RD$ 1 298 = 1 000 x 1,10 x 1,18: ISC 100; insurance RD$ 1 160: ISC 160
+-- 2025 fix guards (builder 5): telecom RD$ 1 298 = 1 000 x 1,10 x 1,18: ISC 100; insurance RD$ 1 160: ISC 160
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard svcIsc 1298 1000 1800 == (1000, 100)
 #guard svcIsc 1160 1600 0 == (1000, 160)
 #guard svcIsc 0 1600 0 == (0, 0)

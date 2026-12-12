@@ -1,7 +1,9 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Tennessee experience-rated unemployment insurance premium, calendar year 2026
+# Tennessee experience-rated unemployment insurance premium, calendar year 2026 
 
 The payroll parameter engine (`PayrollParams26.pTN`) charges the 2.7 % new-employer premium on the first $7,000 of each
 adult's wages unless the adult gives the assigned rate (`stateUiRatePct`). An experience-rated employer's rate comes from
@@ -9,7 +11,7 @@ its reserve ratio through the premium rate table in effect; this module reads th
 reserve ratio (`tnReserveRatioPct`, percent, e.g. 12.5) and no assigned rate, and adds the difference from the engine's
 2.7 % line as one line.
 
-Official text read (tn.gov, Department of Labor and Workforce Development, read 4 Dec 2026):
+Official text read (tn.gov, Department of Labor and Workforce Development, read 4 Dec 2026 from the laptop route):
 - UI Tax Rates page (tn.gov/workforce/employers/tax-and-insurance-redirect/unemployment-insurance-tax/ui-tax-rates.html,
   sha256 130d513ef7887...): taxable wage base "2026 $7,000"; "Tennessee is one of 31 states that use the reserve-ratio
   formula ... The employer Premium Rate Chart is then used to convert the reserve-ratio to a premium rate"; "The premium
@@ -56,6 +58,7 @@ def table6E8 (rr : Int) : Int :=
     let band := (0 - rr) / 200
     5000000 + 500000 * band
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard table6E8 1200 == 250000
 #guard table6E8 2500 == 10000
 #guard table6E8 0 == 2300000
@@ -67,14 +70,14 @@ def table6E8 (rr : Int) : Int :=
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "TN" then [] else
-  let raws := arr (h.getObjValD "adults")
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "TN" then [] else
+  let raws := arr (h.getObjValD TaxKernel.K.«adults».name)
   (g.household.adults.zipIdx).filterMap fun (a, i) =>
     match raws[i]? with
     | none => none
     | some j =>
-      if !has j "tnReserveRatioPct" || has j "stateUiRatePct" || a.wages ≤ 0 then none else
-      let ws := strField j "wageState"
+      if !TaxKernel.K.«tnReserveRatioPct».has j || TaxKernel.K.«stateUiRatePct».has j || a.wages ≤ 0 then none else
+      let ws := TaxKernel.K.«wageState».str j
       if ws != "" && ws != "TN" then none else
       let rr := hundredths j "tnReserveRatioPct"
       let subject := min (pos a.wages) 7000
@@ -87,7 +90,7 @@ def charges (g : CanonGlobal) : List Charge :=
         (statute := s!"T.C.A. § 50-7-403; TDLWD UI Tax Rates (Table 6 in effect January 1 and July 1, 2026) and Premium Rate Chart: reserve ratio {rr} hundredths of a percent -> rate {rate} x 1e-8 on wages {subject} (2026 base $7,000) = {amt}; the payroll engine's 2.7 % new-employer line {eng} is replaced"))
 
 def family : Family :=
-  { name := "1324 Tennessee experience-rated UI premium (us1)",
+  { name := "1324 Tennessee experience-rated UI premium",
     covers := [],
     run := fun _ g _ => charges g }
 

@@ -2,6 +2,8 @@ import CaGlobal.EmploymentBenefits
 import CaGlobal.Shared.LegalFacts
 import CaGlobal.Shared.StatutoryOps
 import CaGlobal.Y2026.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Canada: shared-interface company readers (`CaGlobal.SharedWiring`)
@@ -15,7 +17,7 @@ import CaGlobal.Y2026.Corporate
 namespace CaGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global CaGlobal
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
@@ -24,7 +26,7 @@ def sbdClawbackCharges (year : Nat) (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
   let co := coJson g
   if !hasField co "associatedCompanies" then [] else
-  let n := pos (intField co "associatedCompanies")
+  let n := pos (TaxKernel.K.«associatedCompanies@count».int co)
   if n == 0 || !Corporate.isCcpc g.company then [] else
   let k := 1 + n
   let lim := 500000 / k

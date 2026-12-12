@@ -1,5 +1,5 @@
 {
- "about": "(switch eng44f): typed scenario facts. A record of a scenario (an adult, the household, an entity, a flow, a flow's asset, an asset) may carry `typedFacts: {name: value}`. Each name must be in `facts` below and its value of the stated type; a fact is delivered to the country executables as the named input `key` on the record it was stated on (records listed in `records`), and only when at least one country of the scenario declares it in global/owners/<CC>/facts_schema.json ({\"reads\": [names]}). Otherwise the fact is dropped with a note. A scenario without `typedFacts` takes the old path unchanged.",
+ "about": "ENG44 (switch eng44f): typed scenario facts. A record of a scenario (an adult, the household, an entity, a flow, a flow's asset, an asset) may carry `typedFacts: {name: value}`. Each name must be in `facts` below and its value of the stated type; a fact is delivered to the country executables as the named input `key` on the record it was stated on (records listed in `records`), and only when at least one country of the scenario declares it in global/owners/<CC>/facts_schema.json ({\"reads\": [names]}). Otherwise the fact is dropped with a note. A scenario without `typedFacts` takes the old path unchanged.",
  "facts": {
   "documentationHeld": {
    "type": "flag",

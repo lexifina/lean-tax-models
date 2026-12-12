@@ -10,9 +10,9 @@ disposals of listed shares held over 12 months) are routed into those fields and
 them less the 1.x income tax without them (kernel `stackedTax`, DESIGN §6). Gains on real estate, unlisted shares and
 short holdings, and other income kinds, need the country's own gains rules: listed as unsupported (not computed).
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-Ley 7092, SINALEVI version 83: **art. 31 ter** 15 % (2,25 % of the price
+Ley 7092, SINALEVI version 83 (`world/B01-oecd5/cr/src/sinalevi/ley7092_v83.txt`): **art. 31 ter** 15 % (2,25 % of the price
 for assets acquired before the chapter, an option), **art. 30-30 bis** gain = transmission value less acquisition value
 updated by the CPI (`indexBp`), **art. 28 bis** num. 7 vivienda habitual and num. 8 occasional movables exempt.
 -/
@@ -130,22 +130,28 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.disposals.any fun d => d.kind == .business) "business assets: taxed under Title I (Ley 7092 art. 6 d, art. 15 c) on historical cost; accumulated depreciation adjustments not modelled")
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent && i.kind != .royalty && i.kind != .services) "additional income items other than interest, dividends, rent, royalties and services: not taxed by this family"
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 100,000,000 - 60,000,000 = 40,000,000; 15 % = 6,000,000; bought 2010: min(6,000,000, 2.25 % x 100,000,000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .realEstate, proceeds := 100000000, cost := 60000000, acquiredYear := 2021 } == 6000000
 #guard taxOf { kind := .realEstate, proceeds := 100000000, cost := 60000000, acquiredYear := 2010 } == 2250000
 #guard taxable { id := "g", household := { id := "g" } } { kind := .home, proceeds := 1, cost := 0, mainHome := true } == false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (royaltyCharges { id := "g", household := { id := "g" }, incomes := [{ kind := .royalty, amount := 10000000 }] }).map (·.due) == [1500000]
 #guard (royaltyCharges { id := "g", entity := .company, household := { id := "g" }, incomes := [{ kind := .royalty, amount := 10000000 }] }).isEmpty
 
 -- Ley 7092 art. 6 d) & art. 15 c): 10M business-asset gain (2025: 784.850; 2026 Ley 10667: 459.150)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (businessGainCharges [] { id := "g", year := 2025, household := { id := "g", year := 2025, adults := [{ age := 40 }] }, disposals := [{ kind := .business, proceeds := 20000000, cost := 10000000 }] }).map (·.due) == [784850]
 #guard (businessGainCharges [] { id := "g", year := 2026, household := { id := "g", year := 2026, adults := [{ age := 40 }] }, disposals := [{ kind := .business, proceeds := 20000000, cost := 10000000 }] }).map (·.due) == [459150]
 
 -- Ley 7092 arts. 1, 15 c): domestic services income (10M -> 2025: 784.850; 2026 Ley 10667: 459.150); foreign services/royalties exempt (territorial)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (servicesCharges [] { id := "g", year := 2025, household := { id := "g", year := 2025, adults := [{ age := 40 }] }, incomes := [{ kind := .services, amount := 10000000 }] }).map (·.due) == [784850]
 #guard (servicesCharges [] { id := "g", year := 2026, household := { id := "g", year := 2026, adults := [{ age := 40 }] }, incomes := [{ kind := .services, amount := 10000000 }] }).map (·.due) == [459150]
 #guard (servicesCharges [] { id := "g", year := 2025, household := { id := "g", year := 2025, adults := [{ age := 40 }] }, incomes := [{ kind := .services, amount := 10000000, foreign := true }] }).isEmpty
@@ -153,10 +159,12 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 
 -- Ley 7092 art. 31 bis (4) & DE 43198-H art. 54 guards:
 -- 40M gain + 15M loss -> net 25M x 15 % = 3.75M
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cgtChargesNet "cgt" "st" { id := "g", household := { id := "g" }, disposals := [{ kind := .realEstate, proceeds := 100000000, cost := 60000000, acquiredYear := 2021 }, { kind := .unlistedShares, proceeds := 10000000, cost := 25000000, acquiredYear := 2022 }] }).map (·.due) == [3750000]
 -- Pre-2019 100M proceeds (cost 60M, 2.25 % option -> DE 43198-H art. 54(2)(a) effBase 15M) + 10M loss -> net 5M x 15 % = 750.000
 #guard (cgtChargesNet "cgt" "st" { id := "g", household := { id := "g" }, disposals := [{ kind := .realEstate, proceeds := 100000000, cost := 60000000, acquiredYear := 2010 }, { kind := .unlistedShares, proceeds := 10000000, cost := 20000000, acquiredYear := 2022 }] }).map (·.due) == [750000]
 -- Excess loss (10M gain + 20M loss) -> 0 tax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cgtChargesNet "cgt" "st" { id := "g", household := { id := "g" }, disposals := [{ kind := .realEstate, proceeds := 50000000, cost := 40000000, acquiredYear := 2021 }, { kind := .unlistedShares, proceeds := 10000000, cost := 30000000, acquiredYear := 2022 }] }).map (·.due) == [0]
 
 end CrGlobal.Capital

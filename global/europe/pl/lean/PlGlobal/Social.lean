@@ -1,9 +1,12 @@
 import PlGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # PL 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: Dz.U. 2025 poz. 350 (tekst jednolity ustawy z 13.10.1998 o systemie ubezpieczeń społecznych, api.sejm.gov.pl ELI PDF) and M.P. 2024 poz. 1051.
+Source: Dz.U. 2025 poz. 350 (tekst jednolity ustawy z 13.10.1998 o systemie ubezpieczeń społecznych, api.sejm.gov.pl ELI PDF, `pl/law/sus_tj2025.pdf`) and M.P. 2024 poz. 1051 (`pl/law/mp2024_1051_ograniczenie.pdf`).
 * art. 22 ust. 1: "1) 19,52 % podstawy wymiaru – na ubezpieczenie emerytalne ...; 2) 8,00 % podstawy wymiaru – na ubezpieczenia rentowe; 3) 2,45 % podstawy wymiaru – na ubezpieczenie chorobowe; 4) od 0,40 % do 8,12 % podstawy wymiaru – na ubezpieczenie wypadkowe"
 * art. 16 ust. 1: emerytalne "finansują z własnych środków, w równych częściach, ubezpieczeni i płatnicy składek"; ust. 1b: rentowe "w wysokości 1,5 % podstawy wymiaru ubezpieczeni i w wysokości 6,5 % podstawy wymiaru płatnicy składek"
 * M.P. 2024 poz. 1051: "kwota ograniczenia rocznej podstawy wymiaru składek na ubezpieczenia emerytalne i rentowe w roku 2025 wynosi 260 190 zł"
@@ -13,7 +16,13 @@ namespace PlGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Składka na ubezpieczenie emerytalne (płatnik)", sched := Schedule.flat 976, ceiling := 260190 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Składka na ubezpieczenia rentowe (płatnik)", sched := Schedule.flat 650, ceiling := 260190 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "ustawa o systemie ubezpieczeń społecznych art. 22 ust. 1 pkt 1 (19,52 %), art. 16 ust. 1 (w równych częściach), art. 19 ust. 1; M.P. 2024 poz. 1051: 260 190 zł"),
@@ -91,11 +100,11 @@ defaults40. Ages/status are constant all year; monthly changes are not inferred.
 -- Labour Market Act art. 259 ust. 2: an active ordinary trade supplies a compulsory
 -- pension/disability base for the same person when employment is below the monthly minimum.
 def ordinaryTradeMeetsFundsMinimum (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
-  let aj := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+  let aj := (TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null
   let activity := (aj.getObjValAs? String "businessActivity").toOption.getD ""
   let zus := (aj.getObjValAs? String "plZus").toOption.getD "standard"
   activity != "" && zus == "standard" && a.pension == 0 &&
-    !boolField aj "businessSuspended" && !boolField aj "plBusinessSuspended"
+    !TaxKernel.K.«businessSuspended».bool aj && !TaxKernel.K.«plBusinessSuspended».bool aj
 
 def employmentFunds2025 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
@@ -155,6 +164,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ++ ["2025 FP1% and FS1.45% require monthly aggregate pension-base minimum4666; plFpAggregateMinimumMet declares satisfaction from other jobs. FGSP0.10% has no minimum; ordinary private covered employer is assumed unless plFgspCoveredEmployer=false. Male headline unless plFundsFemale=true; household ages individual, company plFundsEmployeeAge defaults40. plFundsTemporaryExemption declares a qualifying12/36month relief period; plFpDisabledEmployerExemption declares art264 relief. All statuses apply all year and all included workers; partialmonths, mixed employer facts and special insured categories need further inputs. FS is reported separately as3000payroll; FP/FGSP as2200."]
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 4880
 #guard c0.amount 200000 == 19520
 #guard c1.amount 50000 == 3250

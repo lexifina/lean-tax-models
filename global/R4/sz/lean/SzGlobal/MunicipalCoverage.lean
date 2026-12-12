@@ -15,7 +15,7 @@ private def hasPositivePropertyEvidence (entity : CanonGlobal) : Bool :=
 private def yearModel (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args entity => model.unsupported args entity ++
       (if hasPositivePropertyEvidence entity then
-        ["4100 Municipal immovable-property rates not modelled; applicable local schedule and approved valuation roll not verified (incomplete)"]
+        ["4100 Municipal immovable-property rates not modelled; applicable local schedule and approved valuation roll not verified (grade C)"]
        else []) }
 
 def dated (model : DatedModel) : DatedModel :=

@@ -1,4 +1,6 @@
 import JpGlobal.DepartureResidenceScope
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Japan, national income tax, 2025 and 2026: a fully verified original restricted
@@ -43,27 +45,27 @@ def keys : List String :=
    "restrictionsUnreleasedAtDepartureVerified", "domesticPhysicalEmploymentSourceVerified"]
 
 def residentFact (a : Json) : Bool :=
-  match a.getObjVal? "taxResident" with
+  match a.getObjVal? TaxKernel.K.«taxResident».name with
   | .error _ => true
   | .ok (.bool true) => true
   | _ => false
 
 def event (g : CanonGlobal) : Option String :=
-  let t := g.raw.getObjValD "jpDepartureAssetExclusion"
-  let h := g.raw.getObjValD "household"
-  let adults := arrField h "adults"
+  let t := g.raw.getObjValD TaxKernel.K.«jpDepartureAssetExclusion».name
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr h
   let a := adults.getD 0 Json.null
   let y := (integer g.raw "year" none).getD 0
-  let date := strField t "date"
-  let assets := arrField g.raw "assets"
+  let date := TaxKernel.K.«date».str t
+  let assets := TaxKernel.K.«assets».arr g.raw
   if g.entity != .household || (y != 2025 && y != 2026) || g.year != y ||
       integer t "taxYear" none != some y || integer t "person" none != some 0 ||
       g.household.adults.length != 1 || adults.size != 1 ||
       !residentFact a || !validDate date || (date.take 4).toString != toString y ||
-      strField a "departureDate" != date ||
+      TaxKernel.K.«departureDate».str a != date ||
       !matchingDate g.raw "date" date || !matchingPeriod h y date ||
       !matchingPeriod a y date || !matchingPeriod g.household.raw y date ||
-      strField t "criterion" != "allOriginalSpecificRestrictedEmployeeShares" ||
+      TaxKernel.K.«criterion».str t != "allOriginalSpecificRestrictedEmployeeShares" ||
       assets.isEmpty || assets.size != g.assets.length ||
       integer t "assetCount" none != some (Int.ofNat assets.size) ||
       !keys.all (verified t) ||
@@ -71,7 +73,7 @@ def event (g : CanonGlobal) : Option String :=
         let r := assets.getD i Json.null
         x.person == 0 && integer r "person" none == some 0 &&
         (x.kind == .listedShares || x.kind == .unlistedShares) &&
-        (strField r "kind" == "listedShares" || strField r "kind" == "unlistedShares") &&
+        (TaxKernel.K.«kind».str r == "listedShares" || TaxKernel.K.«kind».str r == "unlistedShares") &&
         integer r "value" none == some x.value && decide (x.value > 0) &&
         ((integer r "cost" none).map (fun n => decide (n ≥ 0))).getD false &&
         matchingPeriod r y date)

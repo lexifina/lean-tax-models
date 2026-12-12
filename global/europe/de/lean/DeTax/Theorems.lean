@@ -15,6 +15,7 @@ set_option linter.deprecated false
 
 namespace DeTax.Th
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Induction upwards from `m` over the integers. -/
 theorem int_induction {P : Int → Prop} (m : Int) (h0 : P m) (hs : ∀ n, m ≤ n → P n → P (n + 1)) :
     ∀ n, m ≤ n → P n := by
@@ -34,31 +35,38 @@ def N (x : Int) : Int :=
   else if x ≤ 68480 then (17664 * (x - 17443) + 2397000000) * (x - 17443) + 10151300000000
   else if x ≤ 277825 then (42 * x - 1091192) * 100000000
   else (45 * x - 1924667) * 100000000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem num_eq (x : Int) : t2025.num x = N x := by
   simp only [Tarif.num, t2025, N]; rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem est_eq (x : Int) : t2025.est x = N x / 10000000000 := by
   simp only [Tarif.est, num_eq]
 
 /-! ## The five formulas -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_z1 {x : Int} (h : x ≤ 12096) : N x = 0 := by unfold N; rw [if_pos h]
 theorem N_z2 {x : Int} (h1 : 12096 < x) (h2 : x ≤ 17443) :
     N x = (93230 * (x - 12096) + 1400000000) * (x - 12096) := by
   unfold N; rw [if_neg (by omega), if_pos h2]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem N_z3 {x : Int} (h1 : 17443 < x) (h2 : x ≤ 68480) :
     N x = (17664 * (x - 17443) + 2397000000) * (x - 17443) + 10151300000000 := by
   unfold N; rw [if_neg (by omega), if_neg (by omega), if_pos h2]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem N_z4 {x : Int} (h1 : 68480 < x) (h2 : x ≤ 277825) : N x = (42 * x - 1091192) * 100000000 := by
   unfold N; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos h2]
 theorem N_z5 {x : Int} (h1 : 277825 < x) : N x = (45 * x - 1924667) * 100000000 := by
   unfold N; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Zone 2: one more euro adds `1 400 000 000 + 93 230·(2d + 1)` (in 10⁻¹⁰ €), `d` euros above the Grundfreibetrag. -/
 theorem sq_step (a b d : Int) : (a * (d + 1) + b) * (d + 1) - (a * d + b) * d = a * (2 * d + 1) + b := by
   grind
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The marginal rate inside zone 2 is linear-progressive**: it starts at 14 % and rises by 2 × 932,30 / 10⁸ per
 euro (exact identity for every `x` with `x` and `x + 1` in zone 2). -/
 theorem N_step_z2 {x : Int} (h1 : 12096 < x) (h2 : x + 1 ≤ 17443) :
@@ -68,6 +76,7 @@ theorem N_step_z2 {x : Int} (h1 : 12096 < x) (h2 : x + 1 ≤ 17443) :
   have e : x + 1 - 12096 = x - 12096 + 1 := by omega
   rw [e]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Inside zone 3** the marginal rate starts at 23,97 % and rises by 2 × 176,64 / 10⁸ per euro. -/
 theorem N_step_z3 {x : Int} (h1 : 17443 < x) (h2 : x + 1 ≤ 68480) :
     N (x + 1) - N x = 2397000000 + 17664 * (2 * (x - 17443) + 1) := by
@@ -75,15 +84,18 @@ theorem N_step_z3 {x : Int} (h1 : 17443 < x) (h2 : x + 1 ≤ 68480) :
   have := sq_step 17664 2397000000 (x - 17443)
   have e : x + 1 - 17443 = x - 17443 + 1 := by omega
   rw [e]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_step_z4 {x : Int} (h1 : 68480 < x) (h2 : x + 1 ≤ 277825) : N (x + 1) - N x = 4200000000 := by
   rw [N_z4 h1 (by omega), N_z4 (by omega) h2]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_step_z5 {x : Int} (h1 : 277825 < x) : N (x + 1) - N x = 4500000000 := by
   rw [N_z5 h1, N_z5 (by omega)]; omega
 
 /-! ## The zone boundaries: where the statute's formulas meet -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- At 12 096 € the formulas of zones 1 and 2 meet exactly (both 0). At 277 825 € those of zones 4 and 5 meet
 exactly. At 17 443 € the zone-3 formula starts 0,16 cent *above* where zone 2 ends (1 015,13 € against
 1 015,1283831070 €). At 68 480 € the zone-4 line passes 9,41 cent *below* the end of zone 3 (17 849,68 € against
@@ -94,6 +106,7 @@ theorem boundaries :
     (42 * 68480 - 1091192) * 100000000 - N 68480 = -941118016 ∧
     (45 * 277825 - 1924667) * 100000000 - N 277825 = 0 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The steps across the boundaries: from 17 443 to 17 444 € the tax rises by 24,13 cent, from 68 480 to 68 481 €
 by only 32,59 cent (a marginal rate of 32,6 % for that one euro, between 42 % on both sides). -/
 theorem boundary_steps :
@@ -102,6 +115,7 @@ theorem boundary_steps :
 
 /-! ## Monotone, with marginal rates between 14 % and 45 % -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **One more euro of income costs between 14 and 45 cent** (exact formula, any income from the Grundfreibetrag
 on, across every zone boundary). -/
 theorem N_step_bounds {x : Int} (h : 12096 ≤ x) :
@@ -117,24 +131,29 @@ theorem N_step_bounds {x : Int} (h : 12096 ≤ x) :
   · rw [N_step_z4 h1 h2]; omega
   · subst h; decide
   · rw [N_step_z5 h]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_step_low {x : Int} (h : x + 1 ≤ 12096) : N (x + 1) - N x = 0 := by
   rw [N_z1 h, N_z1 (by omega)]; rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_step_nonneg (x : Int) : 0 ≤ N (x + 1) - N x := by
   by_cases h : 12096 ≤ x
   · exact Int.le_trans (by omega) (N_step_bounds h).1
   · rw [N_step_low (by omega)]; exact Int.le_refl 0
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- `N` is non-decreasing. -/
 theorem N_mono {x y : Int} (h : x ≤ y) : N x ≤ N y :=
   int_induction (P := fun y => N x ≤ N y) x (Int.le_refl _)
     (fun n _ ih => by have := N_step_nonneg n; omega) y h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2025 tariff is monotone**: more taxable income never means less tax (§ 32a (1), rounding included). -/
 theorem est_mono {x y : Int} (h : x ≤ y) : t2025.est x ≤ t2025.est y := by
   rw [est_eq, est_eq]; exact Int.ediv_le_ediv (by decide) (N_mono h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No cliff anywhere**: one more euro of taxable income raises the tax by 0 or 1 euro, never more, never less,
 at every income including the zone boundaries. -/
 theorem est_step (x : Int) : t2025.est (x + 1) = t2025.est x ∨ t2025.est (x + 1) = t2025.est x + 1 := by
@@ -146,6 +165,7 @@ theorem est_step (x : Int) : t2025.est (x + 1) = t2025.est x ∨ t2025.est (x + 
     · rw [N_step_low (by omega)]; decide
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal rate over any stretch `h ≥ 0` above the Grundfreibetrag lies between 14 % and 45 % (exact). -/
 theorem N_marginal {x : Int} (hx : 12096 ≤ x) {h : Int} (hh : 0 ≤ h) :
     1400000000 * h ≤ N (x + h) - N x ∧ N (x + h) - N x ≤ 4500000000 * h :=
@@ -156,6 +176,7 @@ theorem N_marginal {x : Int} (hx : 12096 ≤ x) {h : Int} (hh : 0 ≤ h) :
       rw [show x + (n + 1) = x + n + 1 by omega]
       constructor <;> omega) h hh
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The same for the rounded tax: `h` more euros cost at least `0,14·h − 1` and at most `0,45·h + 1` euros. -/
 theorem est_marginal {x : Int} (hx : 12096 ≤ x) {h : Int} (hh : 0 ≤ h) :
     14 * h - 100 < 100 * (t2025.est (x + h) - t2025.est x) ∧
@@ -164,6 +185,7 @@ theorem est_marginal {x : Int} (hx : 12096 ≤ x) {h : Int} (hh : 0 ≤ h) :
   have := N_marginal hx hh
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Below the Grundfreibetrag nothing is due — and, because the result is rounded down, nothing up to 12 103 €.**
 The first euro of tax is due at 12 104 € of taxable income. -/
 theorem est_eq_zero_iff (x : Int) : t2025.est x = 0 ↔ x ≤ 12103 := by
@@ -190,6 +212,7 @@ namespace DeTax.Th
 
 /-! ## The BMF's PAP computes exactly § 32a -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The tariff routine `UPTAB25` of the BMF's Programmablaufplan 2025 equals § 32a (1) for every whole-euro
 income** (including negative ones): the BMF's BigDecimal pseudo-code with its scales and ROUND_DOWN modes adds no
 rounding of its own. -/
@@ -225,6 +248,7 @@ theorem uptab25_eq_est (X : Int) : Pap.uptab25 (100 * X) = t2025.est X := by
         · rw [if_neg (by omega), N_z5 (by omega), Int.tdiv_eq_ediv_of_nonneg (by omega)]
           omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Steuerklassen I to IV in the PAP are the statute's tariff** on the zu versteuernder Jahresbetrag, and
 Steuerklasse III (`KZTAB = 2`) is the Splitting-Verfahren of § 32a (5) (§ 39b (2) Satz 6). -/
 theorem pap_mlst (i : Pap.In) (hs : i.STKL < 5) (ZVEc KZTAB : Int) (_hk : 0 < KZTAB) (hz : 100 ≤ ZVEc) :
@@ -233,6 +257,7 @@ theorem pap_mlst (i : Pap.In) (hs : i.STKL < 5) (ZVEc KZTAB : Int) (_hk : 0 < KZ
   have h1 : ¬ ZVEc < 100 := by omega
   simp only [h1, hs, ↓reduceIte]
   rw [Int.tdiv_eq_ediv_of_nonneg (by omega), Int.mul_comm _ 100, uptab25_eq_est]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pap_class3_is_splitting (i : Pap.In) (hs : i.STKL < 5) (ZVEc : Int) (hz : 100 ≤ ZVEc) :
     Pap.mlst i ZVEc 2 = t2025.estSplit (euroDown ZVEc) := by
@@ -241,6 +266,7 @@ theorem pap_class3_is_splitting (i : Pap.In) (hs : i.STKL < 5) (ZVEc : Int) (hz 
   have : ZVEc / (100 * 2) = ZVEc / 100 / 2 := by omega
   rw [this, Int.mul_comm]
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **The PAP departs from the words of § 39b (2) Satz 7 in Steuerklassen V and VI.** The statute takes "den
 Steuerbetrag für das Eineinviertelfache und ... das Dreiviertelfache des zu versteuernden Jahresbetrags nach § 32a
 Absatz 1", and § 32a (1) Satz 1 measures the tax on the amount "auf volle Euro abgerundet"; `UP5_6` evaluates the
@@ -258,6 +284,7 @@ namespace DeTax.Th
 
 /-! ## Sums of steps -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- If every step on `[a, b)` is at most `c`, the rise over `[a, b]` is at most `c·(b − a)`; likewise from below. -/
 theorem N_rise_le {a b c : Int} (hab : a ≤ b) (h : ∀ k, a ≤ k → k < b → N (k + 1) - N k ≤ c) :
     N b - N a ≤ c * (b - a) :=
@@ -266,6 +293,7 @@ theorem N_rise_le {a b c : Int} (hab : a ≤ b) (h : ∀ k, a ≤ k → k < b �
       have := h n hn (by omega)
       have := ih (by omega)
       rw [show n + 1 - a = (n - a) + 1 by omega, Int.mul_add, Int.mul_one]; omega) b hab (Int.le_refl _)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem N_rise_ge {a b c : Int} (hab : a ≤ b) (h : ∀ k, a ≤ k → k < b → c ≤ N (k + 1) - N k) :
     c * (b - a) ≤ N b - N a :=
@@ -275,6 +303,7 @@ theorem N_rise_ge {a b c : Int} (hab : a ≤ b) (h : ∀ k, a ≤ k → k < b �
       have := ih (by omega)
       rw [show n + 1 - a = (n - a) + 1 by omega, Int.mul_add, Int.mul_one]; omega) b hab (Int.le_refl _)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In zone 3 the rise over a window of `h` euros is linear in its end: `h·(17 664·(2e − h) + 2 397 000 000)`. -/
 theorem N_window_z3 {x h : Int} (h1 : 17443 < x - h) (h2 : x ≤ 68480) (hh : 0 ≤ h) :
     N x - N (x - h) = h * (17664 * (2 * (x - 17443) - h) + 2397000000) := by
@@ -288,11 +317,13 @@ theorem N_window_z3 {x h : Int} (h1 : 17443 < x - h) (h2 : x ≤ 68480) (hh : 0 
 3 060 € of Kindergeld (§ 31 Satz 4: the Freibeträge are deducted when the Kindergeld does not achieve the
 exemption, i.e. when they save more). -/
 def kgSavingJoint (E : Int) : Int := t2025.estSplit E - t2025.estSplit (E - 9600)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem kgSavingJoint_eq (E : Int) :
     kgSavingJoint E = 2 * (N (E / 2) / 10000000000) - 2 * (N (E / 2 - 4800) / 10000000000) := by
   unfold kgSavingJoint Tarif.estSplit
   rw [est_eq, est_eq, show (E - 9600) / 2 = E / 2 - 4800 by omega]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem step_le_low {k : Int} (h : k ≤ 22242) : N (k + 1) - N k ≤ 2600000000 := by
   rcases (by omega : k + 1 ≤ 12096 ∨ k = 12096 ∨ (12096 < k ∧ k + 1 ≤ 17443) ∨ k = 17443 ∨
@@ -302,6 +333,7 @@ theorem step_le_low {k : Int} (h : k ≤ 22242) : N (k + 1) - N k ≤ 2600000000
   · rw [N_step_z2 h1 h2]; omega
   · subst h'; decide
   · rw [N_step_z3 h1 h2]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem step_ge_high {k : Int} (h : 58000 ≤ k) : 3258881984 ≤ N (k + 1) - N k := by
   rcases (by omega : (k + 1 ≤ 68480) ∨ k = 68480 ∨ (68480 < k ∧ k + 1 ≤ 277825) ∨ k = 277825 ∨ 277825 < k) with
@@ -312,6 +344,7 @@ theorem step_ge_high {k : Int} (h : 58000 ≤ k) : 3258881984 ≤ N (k + 1) - N 
   · subst h'; decide
   · rw [N_step_z5 h']; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The crossover for a married couple with one child.** Up to an Einkommen of 84 439 € the Kindergeld is always
 better; from 84 558 € the Freibeträge always are. In between, because each tariff amount is rounded down to the
 euro, the result of § 31 changes back and forth: it turns to the Freibeträge at 84 462 €, back at 84 464 €, … (29
@@ -337,6 +370,7 @@ theorem kg_crossover_joint (E : Int) :
         (fun k hk _ => step_ge_high (by omega))
       omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The turns inside the band, checked one by one. -/
 theorem kg_flips :
     kgSavingJoint 84461 ≤ 3060 ∧ 3060 < kgSavingJoint 84462 ∧ 3060 < kgSavingJoint 84463 ∧
@@ -345,6 +379,7 @@ theorem kg_flips :
 
 /-! ## Splitting against separate assessment -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Splitting can cost a couple one euro more than two separate assessments**, because each half is taxed and
 rounded down on its own and then doubled: spouses with 99 999 € and 100 001 € of taxable income pay 62 176 €
 jointly (2 × 31 088 €) but 31 087 € + 31 088 € = 62 175 € by the single tariff. -/
@@ -362,10 +397,12 @@ namespace DeTax.Th
 def soliC (F A : Int) : Int :=
   if 100 * A > 100 * F then min (55 * (100 * A)) (119 * (100 * A - 100 * F)) / 1000 else 0
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The Soli never exceeds 5,5 % of the tax.** -/
 theorem soli_le_rate (F A : Int) (hA : 0 ≤ A) : 10 * soliC F A ≤ 55 * A := by
   unfold soliC; split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A Freigrenze softened by the Milderungszone**: nothing is due up to the Freigrenze; one euro of tax above it
 costs 11 cents, not 5,5 % of the whole tax (which a bare Freigrenze would charge: 1 097 € at 19 951 €). -/
 theorem soli_freigrenze (F A : Int) (hF : 2 ≤ F) :
@@ -375,6 +412,7 @@ theorem soli_freigrenze (F A : Int) (hF : 2 ≤ F) :
   · intro h; rw [if_neg (by omega)]
   · rw [if_pos (by omega)]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **In the Milderungszone each euro of income tax adds 11,9 cent of Soli** (11 or 12 after truncation). -/
 theorem soli_milderung_step (F A : Int) (h1 : F < A) (h2 : 64 * (A + 1) ≤ 119 * F) :
     soliC F (A + 1) - soliC F A = 11 ∨ soliC F (A + 1) - soliC F A = 12 := by
@@ -382,12 +420,14 @@ theorem soli_milderung_step (F A : Int) (h1 : F < A) (h2 : 64 * (A + 1) ≤ 119 
   rw [if_pos (by omega), if_pos (by omega)]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- From `64·A ≥ 119·F` on, the full 5,5 % applies. -/
 theorem soli_full (F A : Int) (hF : 0 < F) (h : 119 * F ≤ 64 * A) : soliC F A = (55 * (100 * A)) / 1000 := by
   unfold soliC
   rw [if_pos (by omega)]
   omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- 2025: the Milderungszone runs from 19 951 € to 37 094 € of tax for a single person (39 901 € to 74 189 €
 jointly, where 74 190 = ⌈2 × 37 094,53⌉); at 37 095 € (74 190 €) the full 5,5 % is reached. -/
 theorem soli_zone_2025 :
@@ -395,6 +435,7 @@ theorem soli_zone_2025 :
     119 * 19950 ≤ 64 * 37095 ∧ 64 * 37094 < 119 * 19950 ∧
     119 * 39900 ≤ 64 * 74190 ∧ 64 * 74189 < 119 * 39900 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The famous 47 %**: for a single person with taxable income in zone 4 whose tax lies in the Milderungszone,
 income tax plus Soli rise by 46,998 cent per euro of taxable income (0,42 × 1,119), up to the rounding of two
 amounts: over `h` euros, within 1,13 € of 0,46998·h. -/
@@ -448,6 +489,7 @@ def bandForm (w : Int) : Int :=
   let zve := (100 * w - rv - 828320) / 100
   let tax := (42 * zve - 1091192) / 100
   100 * tax + (119 * (100 * tax - 1995000)) / 1000 + rv + av + 565583 + 158760
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem burdenSingle_band {w : Int} (h1 : 90300 ≤ w) (h2 : w ≤ 96600) : burdenSingle w = bandForm w := by
   have erv : bpOf 930 (min (ct w) (ct 96600)) = (93 * w + 5) / 10 := by
@@ -488,6 +530,7 @@ theorem burdenSingle_band {w : Int} (h1 : 90300 ≤ w) (h2 : w ≤ 96600) : burd
   rw [hmin]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The peak combined marginal rate: 53,23 %.** Between 90 300 € and 96 600 € of wages (above the health-insurance
 ceiling of 66 150 €, below the pension ceiling of 96 600 €, taxable income in zone 4, tax in the Soli
 Milderungszone), each euro of wages costs 9,3 % RV + 1,3 % AV + 42 % × 90,7 % income tax (RV is deductible, AV
@@ -505,6 +548,7 @@ end DeTax.Th
 
 namespace DeTax.Th
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **"Dauerhaft günstiger" — the BMF's threshold is a theorem.** The BMF's Datensammlung zur Steuerpolitik 2026,
 Tabelle 2.8.3, gives for 2025 the income "ab dem der Kinderfreibetrag dauerhaft günstiger ist als das Kindergeld":
 for married couples with one child 84 548 € (Bruttolohn 101 455 €). From 84 548 € on the Freibeträge win for every
@@ -521,6 +565,7 @@ theorem kg_permanent_joint :
 /-- The same for a single parent who has both parents' Freibeträge (9 600 €) and the whole Kindergeld; no
 splitting. -/
 def kgSavingSingle (E : Int) : Int := t2025.est E - t2025.est (E - 9600)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem step_le_low2 {k : Int} (h : k ≤ 27042) : N (k + 1) - N k ≤ 2740000000 := by
   rcases (by omega : k + 1 ≤ 12096 ∨ k = 12096 ∨ (12096 < k ∧ k + 1 ≤ 17443) ∨ k = 17443 ∨
@@ -531,6 +576,7 @@ theorem step_le_low2 {k : Int} (h : k ≤ 27042) : N (k + 1) - N k ≤ 274000000
   · subst h'; decide
   · rw [N_step_z3 h1 h2]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Single parent with one child (Tabelle 2.8.3: 44 644 €, Bruttolohn 62 175 €).** -/
 theorem kg_permanent_single :
     kgSavingSingle 44643 ≤ 3060 ∧ ∀ E, 44644 ≤ E → 3060 < kgSavingSingle E := by
@@ -552,6 +598,7 @@ theorem kg_permanent_single :
       (fun k hk _ => step_ge_high (by omega))
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With two children the Günstigerprüfung runs child by child (Bundestag, Wissenschaftliche Dienste,
 WD 4 - 3000 - 065/24: "für jedes Kind, beginnend mit dem ältesten ..."): the second child's Freibeträge are tested
 on the income left after the first child's. So the two-children thresholds of Tabelle 2.8.3 are the one-child ones
@@ -567,6 +614,7 @@ end DeTax.Th
 
 namespace DeTax.Th
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Within zone 4 (68 481 – 277 825 € each), splitting costs at most one euro more than two separate tariffs: the
 formula is linear there, so only the rounding of each half can make the difference. -/
 theorem splitting_zone4 {a b : Int} (ha : 68480 < a) (hab : a ≤ b) (hb : b ≤ 277825) :
@@ -575,6 +623,7 @@ theorem splitting_zone4 {a b : Int} (ha : 68480 < a) (hab : a ≤ b) (hb : b ≤
   rw [est_eq, est_eq, est_eq, N_z4 (by omega) (by omega), N_z4 ha (by omega), N_z4 (by omega) hb]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Within zone 3 (17 444 – 68 480 € each), likewise: the formula is convex there, so splitting saves on the exact
 amounts and the two roundings can cost at most one euro. -/
 theorem splitting_zone3 {a b : Int} (ha : 17443 < a) (hab : a ≤ b) (hb : b ≤ 68480) :
@@ -606,6 +655,7 @@ namespace DeTax.Th
 
 /-! ## Splitting against separate tariffs, for all incomes -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every step of the formula, in closed form. -/
 theorem step_val (k : Int) : N (k + 1) - N k =
     if k + 1 ≤ 12096 then 0
@@ -640,6 +690,7 @@ theorem step_val (k : Int) : N (k + 1) - N k =
   · subst h7; decide
   · exact N_step_z5 (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The steps of the formula almost never decrease.** A later step is at least an earlier one, except for three
 defects: the step at 17 443 € (the 0,16-cent jump) is 1,6 mio. units (0,16 cent) above the next ones, zone 3's last
 step (68 479 €) is 0,0000017 € above zone 4's, and the step at 68 480 € (the 9,41-cent jump) is up to 9,41 cent below
@@ -651,6 +702,7 @@ theorem step_cmp {p q : Int} (hpq : p < q) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Discrete convexity up to 9,57 cent.** For every income `m` and every `j ≥ 0`,
 `N(m − j) + N(m + j) ≥ 2·N(m)` minus at most the three defects that lie in the window. -/
 theorem conv_defect (m : Int) {j : Int} (hj : 0 ≤ j) :
@@ -668,6 +720,7 @@ theorem conv_defect (m : Int) {j : Int} (hj : 0 ≤ j) :
       split at ih <;> split at ih <;> split at ih <;> split at hs <;> split at hs <;> split at hs <;>
         split <;> split <;> split <;> omega) j hj
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Splitting never costs more than two euros against two separate tariffs**, for all taxable incomes `a ≤ b` of
 the spouses: the exact formula is convex up to 9,57 cent (`conv_defect`), and the two roundings add the rest.
 (Two euros is a bound, not attained in the scans: the largest excess found is one euro, `splitting_costs_one_euro`;
@@ -691,12 +744,14 @@ namespace DeTax.Th
 
 /-! ## Below the contribution ceilings the peak is the highest -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- One euro more of tax never costs more than 11,9 cent of Soli (and nothing below the Freigrenze). -/
 theorem soli_step_le (F A B : Int) (hF : 0 ≤ F) (hAB : A ≤ B) :
     soliC F B - soliC F A ≤ (119 * (100 * (B - A))) / 1000 + 1 := by
   unfold soliC
   split <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The burden of `burdenSingle` below the health-insurance ceiling (24 001 – 66 150 €), piece by piece. -/
 theorem burdenSingle_low {w : Int} (h1 : 24001 ≤ w) (h2 : w ≤ 66150) :
     burdenSingle w =
@@ -751,6 +806,7 @@ theorem burdenSingle_low {w : Int} (h1 : 24001 ≤ w) (h2 : w ≤ 66150) :
 def zvC (w : Int) : Int :=
   100 * w - 123000 - ((93 * w + 5) / 10 + ((171 * w + 10) / 20 - (2 * ((171 * w + 10) / 20) + 25) / 50)
     + (24 * w + 5) / 10) - 3600
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem zvC_rise (w h : Int) (hh : 0 ≤ h) : 7970 * h - 400 ≤ 100 * (zvC (w + h) - zvC w) ∧
     100 * (zvC (w + h) - zvC w) ≤ 8060 * h + 400 := by
@@ -766,12 +822,14 @@ theorem zvC_rise (w h : Int) (hh : 0 ≤ h) : 7970 * h - 400 ≤ 100 * (zvC (w +
   have d1 : 10 * ((24 * (w + h) + 5) / 10 - (24 * w + 5) / 10) ≤ 24 * h + 9 := by omega
   have d2 : 24 * h - 9 ≤ 10 * ((24 * (w + h) + 5) / 10 - (24 * w + 5) / 10) := by omega
   constructor <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem burdenSingle_low' {w : Int} (h1 : 24001 ≤ w) (h2 : w ≤ 66150) :
     burdenSingle w = 100 * (N (zvC w / 100) / 10000000000)
       + (93 * w + 5) / 10 + (13 * w + 5) / 10 + (171 * w + 10) / 20 + (24 * w + 5) / 10 := by
   rw [burdenSingle_low h1 h2]; rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Below the health-insurance ceiling (24 001 – 66 150 € of wages) the combined marginal rate is at most 50,7 %**
 (21,55 % contributions + at most 36,08 % × 80,6 % income tax; 50,45 % at the top), under the peak of 53,23 %:
 over `h` euros the burden rises by at most 50,70 cent per euro plus 4 €. -/
@@ -802,6 +860,7 @@ end DeTax.Th
 
 namespace DeTax.Th
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Between the two ceilings (66 150 – 96 600 €): KV and PV fixed at their ceiling, RV and AV on the wage. -/
 theorem burdenSingle_mid {w : Int} (h1 : 66150 ≤ w) (h2 : w ≤ 96600) :
     burdenSingle w =
@@ -833,6 +892,7 @@ theorem burdenSingle_mid {w : Int} (h1 : 66150 ≤ w) (h2 : w ≤ 96600) :
   rw [ezve, est_eq]
   unfold ct
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem step_le_42 {k : Int} (h : 17443 < k) : N (k + 1) - N k ≤ 4200017472 ∨ 277825 ≤ k := by
   rcases (by omega : k + 1 ≤ 68480 ∨ k = 68480 ∨ (68480 < k ∧ k + 1 ≤ 277825) ∨ 277825 ≤ k) with
@@ -842,6 +902,7 @@ theorem step_le_42 {k : Int} (h : 17443 < k) : N (k + 1) - N k ≤ 4200017472 �
   · left; rw [N_step_z4 h1 h2]; omega
   · right; exact h'
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Between the ceilings (66 150 – 96 600 € of wages) the combined marginal rate never exceeds the peak**:
 10,6 % contributions + 42 % × 90,7 % tax + 11,9 % of that as Soli at most, 53,2272 cent per euro plus 2 €. With
 `marginal_low` (at most 50,7 % below 66 150 €) and `marginal_peak` (exactly 53,227186 % from 90 300 €), the peak is

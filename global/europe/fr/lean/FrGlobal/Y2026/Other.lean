@@ -3,10 +3,10 @@ import FrGlobal.Other
 /-! # France 2026: 5200 malus CO2 (CIBS L. 421-62, barème WLTP "pour l'année 2026")
 
 Barème as written by loi n° 2025-127 du 14 février 2025 (LFI 2025) art. 27, read at france-law
-codes/code-des-impositions-sur-les-biens-et-services/L421-62.md HEAD (entry 9 and RESEARCH_ERRATA
-2026-11-22, 86 rows): below 108 g/km 0 €; 108 g/km 50 €; … 191 g/km
+codes/code-des-impositions-sur-les-biens-et-services/L421-62.md HEAD (research fr.json entry 9 and RESEARCH_ERRATA
+2026-11-22, `research/src/fr/malus_2026_L421-62.txt`, 86 rows, grade A): below 108 g/km 0 €; 108 g/km 50 €; … 191 g/km
 79 911 €; above 191 g/km 80 000 €, for vehicles first registered in 2026. L. 421-59, L. 421-67 (electric and hydrogen
-exempt) unchanged in the HEAD text. -/
+exempt) unchanged in the HEAD text. Builder 2. -/
 
 namespace FrGlobal.Y2026.Other
 open TaxKernel TaxKernel.Global FrGlobal.Other
@@ -21,10 +21,10 @@ def veh26 : List VehicleTax :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)", covers := [.useOfGoods],
+  [{ name := "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (pass 10)", covers := [.useOfGoods],
      run := fun args g prev => vehicleTaxCharges veh26 g (firstOnly := true) }]
 
-/-- 2026 (entry 8): L. 421-75 barème "pour les années à compter de 2026" (loi
+/-- 2026 (builder 5, research I c2025/fr.json entry 8): L. 421-75 barème "pour les années à compter de 2026" (loi
 2025-127 art. 27, enacted 14.2.2025; france-law HEAD): up to 1 499 kg 0, 1 500-1 699 10 €, 1 700-1 799 15, 1 800-1 899
 20, 1 900-1 999 25, from 2 000 30 €. From 1.3.2026 (loi 2026-103 art. 58 IV): L. 421-79 exempts electric and hydrogen
 cars; L. 421-79-1 abates 100 kg (micro and non-rechargeable hybrids) and 200 kg, within 15 % of the mass, for plug-in
@@ -78,30 +78,33 @@ def masseF26 : Family :=
 
 def masseUnsupported26 (g : CanonGlobal) : List String :=
   (masseNotes masse26
-    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: plug-in hybrid cars first registered in January or February2026 (read L421-79 requires homologated electric city range above50km, not represented), cars first registered before 2026 (décote L. 421-73) (incomplete)"
-    "5200 Taxe sur la masse en ordre de marche: the 600 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (incomplete)"
+    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: plug-in hybrid cars first registered in January or February2026 (read L421-79 requires homologated electric city range above50km, not represented), cars first registered before 2026 (décote L. 421-73) (grade C)"
+    "5200 Taxe sur la masse en ordre de marche: the 600 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (grade C)"
     (fun v => 80000 - malus26.amount v.co2GKm) g).filter
       (fun note => !(note.startsWith "5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74"))
-  ++ (if g.vehicles.any (fun v => v.newReg && v.fuel == .pluginHybrid) then ["5200 Taxe sur la masse en ordre de marche: a plug-in hybrid is taken to have an electric range above 50 km (L. 421-78 3°: 200 kg abatement)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.fuel == .pluginHybrid) then ["5200 Taxe sur la masse en ordre de marche: a plug-in hybrid is taken to have an electric range above 50 km (L. 421-78 3°: 200 kg abatement) (grade B)"] else [])
 
 /-- The 2025 notes for 2026 lines: the "no rule reaches" note only when `veh26` misses a newly registered vehicle; the
-taxe fixe notes kept (that family is `.same` for 2026). -/
+taxe fixe notes kept (that family is `.same` for 2026: builder B1, research fr 10). -/
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let missed := g.vehicles.any fun v => v.newReg && !(veh26.any (·.selects g.year v))
   masseUnsupported26 g ++ (FrGlobal.Other.unsupported args g).filter fun t =>
     !(t.startsWith "5200 Taxe sur la masse") && (missed || !(t.startsWith "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus): a vehicle no rule reaches"))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard malus26.amount 107 == 0
 #guard malus26.amount 108 == 50
 #guard malus26.amount 150 == 4279
 #guard malus26.amount 191 == 79911
 #guard malus26.amount 192 == 80000
 -- year boundary: 150 g/km 3 119 € under the 2025 barème, 4 279 € under 2026; 112 g/km 0 € in 2025, 150 € in 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p10frMalus.amount 150 == 3119
 #guard p10frMalus.amount 112 == 0 && malus26.amount 112 == 150
 #guard (veh26.filter (·.selects 2026 { kind := "car", co2GKm := 150, fuel := .petrol, firstRegYear := 2026, newReg := true })).length == 1
 
---: taxe sur la masse 2026, with the year boundary (1 550 kg: 0 in 2025, 510 € in 2026)
+-- builder 5: taxe sur la masse 2026, with the year boundary (1 550 kg: 0 in 2025, 510 € in 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard masseBareme26.amount 1499 == 0
 #guard masseBareme26.amount 1500 == 10
 #guard masseBareme26.amount 1600 == 1010
@@ -114,3 +117,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (masse26.filter (·.selects 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 2, newReg := true })).length == 1
 
 end FrGlobal.Y2026.Other
+
+-- B1 statute tests: begin (expected tariffs are the printed barème, not the model output)
+-- provenance: statute (CIBS art. L. 421-62, « Barème CO2, méthode dite WLTP, pour l'année 2026 »: « Inférieures à 108 » 0 €, then each gram from 108 to 191, « Supérieures à 191 » 80000 €; LEGIARTI000051214838, law/legi/cibs_L421-62_LEGIARTI000051214838.txt, quoted)
+#guard ((List.range 86).map fun i => FrGlobal.Y2026.Other.malus26.amount (((107 + i : Nat)) : Int)) == [0, 50, 75, 100, 125, 150, 170, 190, 210, 230, 240, 260, 280, 310, 330, 360, 400, 450, 540, 650, 740, 818, 898, 983, 1074, 1172, 1276, 1386, 1504, 1629, 1761, 1901, 2049, 2205, 2370, 2544, 2726, 2918, 3119, 3331, 3552, 3784, 4026, 4279, 4543, 4818, 5105, 5404, 5715, 6126, 6637, 7248, 7959, 8770, 9681, 10692, 11803, 13014, 14325, 15736, 17247, 18858, 20569, 22380, 24291, 26302, 28413, 30624, 32935, 35346, 37857, 40468, 43179, 45990, 48901, 51912, 55023, 58134, 61245, 64356, 67467, 70578, 73689, 76800, 79911, 80000]
+#guard FrGlobal.Y2026.Other.malus26.amount 0 == 0 && FrGlobal.Y2026.Other.malus26.amount 251 == 80000
+-- B1 statute tests: end

@@ -24,6 +24,7 @@ def transferBandFamily (name : String) (kinds : List AssetKind) (bands : List (I
         charge .transactions name (max p.price p.assessed) id (fun y => bandDuty bands top marginal nilUpTo y)
           (event := s!"purchase {i + 1}") (level := level) (statute := statute) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bandDuty [(100000, 50)] 100 true 20000 1000000 == 500 + 9000
 #guard bandDuty [(100000, 50)] 100 true 20000 20000 == 0
 #guard bandDuty [(10000, 25), (50000, 50)] 100 false 0 60000 == 600
@@ -40,6 +41,7 @@ def propertyValueFamily (name : String) (rateBp : Int) (kinds : List AssetKind) 
           (event := s!"asset {i + 1}") (level := level) (statute := statute) }
 
 -- `den`: rates finer than a basis point (GQ IBI: 0,05 % of 30 % of the value = 15 / 100 000).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propertyValueFamily "t" 15 [.home] "s" (den := 100000)).run [] { id := "x", household := { id := "x" }, assets := [{ kind := .home, value := 10000000 }] } []).map (·.due) == [1500]
 
 end R4

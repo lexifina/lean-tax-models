@@ -1,10 +1,13 @@
 import FrGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # France 2025: droits de mutation à titre gratuit (4300)
 
-Sources: the CGI article copies of the 1.x French model: art. 777 (version
+Sources: the CGI article copies of the 1.x French model (`fr/law/y2025/`; Légifrance blocked): art. 777 (version
 2014-12-30), 779 (2013-01-01), 784 (2017-01-01), 796-0 bis (2007-08-22), all in force in 2025.
 * **art. 777** Tableau I, ligne directe: "N'excédant pas 8 072 € 5"; "entre 8 072 € et 12 109 € 10"; "entre 12 109 € et
   15 932 € 15"; "entre 15 932 € et 552 324 € 20"; "entre 552 324 € et 902 838 € 30"; "entre 902 838 € et 1 805 677 €
@@ -18,7 +21,7 @@ Sources: the CGI article copies of the 1.x French model: art. 777 (version
   défunt par un pacte civil de solidarité."
 
 
-FT review (2026-11-21), same CGI copies:
+FT review (2026-11-21), same CGI copies (`fr/law/y2025/`):
 * **art. 777 Tableau II** "Tarif des droits applicables entre époux et entre partenaires liés par un pacte civil de
   solidarité": 5 % to 8 072 €; 10 % to 15 932 €; 15 % to 31 865 €; 20 % to 552 324 €; 30 % to 902 838 €; 40 % to
   1 805 677 €; 45 % above. **art. 790 E** (2013-01-01): "Pour la perception des droits de mutation à titre gratuit entre
@@ -34,7 +37,13 @@ open TaxKernel TaxKernel.Global
 
 def ligneDirecte : Schedule :=
   Schedule.ofList [(0, 500), (8072, 1000), (12109, 1500), (15932, 2000), (552324, 3000), (902838, 4000), (1805677, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ligneDirecte_valid : TaxKernel.Schedule.wf ligneDirecte = true := by decide
 def freresSoeurs : Schedule := Schedule.ofList [(0, 3500), (24430, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem freresSoeurs_valid : TaxKernel.Schedule.wf freresSoeurs = true := by decide
 
 /-- art. 777, 779: 0 child or parent (ligne directe, 100 000 €), 1 grandchild (ligne directe; its abatement is not in
 art. 779: 0 here), 2 sibling (15 932 €), 3 niece/nephew (7 967 €, 55 %), 4 other relative (explicit collateral band before charging), 5 unrelated (60 %). -/
@@ -45,6 +54,9 @@ def classIdx (r : Relation) : Nat :=
 /-- art. 777 Tableau II: between spouses and PACS partners. -/
 def entreEpoux : Schedule :=
   Schedule.ofList [(0, 500), (8072, 1000), (15932, 1500), (31865, 2000), (552324, 3000), (902838, 4000), (1805677, 4500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem entreEpoux_valid : TaxKernel.Schedule.wf entreEpoux = true := by decide
 
 /-- Gifts: class 6 for a spouse (art. 790 E, Tableau II). -/
 def classIdxGift (r : Relation) : Nat := if r == .spouse then 6 else classIdx r
@@ -93,7 +105,7 @@ def giftCalendarYmd? (s : String) : Option Int :=
   | _ => none
 
 def giftDateForYear (g : CanonGlobal) (j : Lean.Json) : Bool :=
-  match giftCalendarYmd? (strField j "date") with
+  match giftCalendarYmd? (TaxKernel.K.«date».str j) with
   | some d => d / 10000 == g.year
   | none => false
 
@@ -101,27 +113,27 @@ def giftCalendarInt (date : Int) : Bool :=
   0 < date && (isoYmd? s!"{date / 10000}-{date / 100 % 100}-{date % 100}").isSome
 
 def childCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
-  let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
+  let j := ((TaxKernel.K.«transfers».arr g.raw).toList).getD 0 Lean.Json.null
   (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && (t.relation == .child || t.relation == .grandchild)
     && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
-    && boolField g.raw "frCashGiftFactsComplete"
-    && boolField g.raw "frGiftSingleParentDonorConfirmed"
-    && boolField g.raw "frGiftNoOtherExemptionsOrCreditsConfirmed"
-    && boolField g.raw "frGiftNoPriorOrdinaryAcquisitions15YearsConfirmed"
-    && boolField g.raw "frGiftTaxableDomesticCashConfirmed"
-    && boolField g.raw "frCashFamilyExemption790GClaimed"
-    && boolField g.raw "frRecipientAgeAtGiftConfirmed"
-    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
-    && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
+    && TaxKernel.K.«frCashGiftFactsComplete».bool g.raw
+    && TaxKernel.K.«frGiftSingleParentDonorConfirmed».bool g.raw
+    && TaxKernel.K.«frGiftNoOtherExemptionsOrCreditsConfirmed».bool g.raw
+    && TaxKernel.K.«frGiftNoPriorOrdinaryAcquisitions15YearsConfirmed».bool g.raw
+    && TaxKernel.K.«frGiftTaxableDomesticCashConfirmed».bool g.raw
+    && TaxKernel.K.«frCashFamilyExemption790GClaimed».bool g.raw
+    && TaxKernel.K.«frRecipientAgeAtGiftConfirmed».bool g.raw
+    && TaxKernel.K.«fullOwnership».bool j && TaxKernel.K.«declaredValueIsNet».bool j
+    && TaxKernel.K.«assetCountry».str j == "FR" && TaxKernel.K.«assetKind».str j == "deposits"
     && giftDateForYear g j
-    && decide (intField g.raw "frDonorAgeAtGift" (-1) >= 0)
-    && decide (intField g.raw "frPrior790GExemptCashSameDonor15Years" (-1) >= 0)
+    && decide (TaxKernel.K.«frDonorAgeAtGift».int g.raw (-1) >= 0)
+    && decide (TaxKernel.K.«frPrior790GExemptCashSameDonor15Years».int g.raw (-1) >= 0)
 
 def childCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
-  if childCashFacts25 g t && decide (intField g.raw "frDonorAgeAtGift" (-1) < 80)
-      && (decide (t.recipientAge >= 18) || boolField g.raw "frGiftRecipientEmancipated")
-      && boolField g.raw "frGiftDeclarationWithinMonth" then
-    min (pos t.statutoryValue) (pos (31865 - intField g.raw "frPrior790GExemptCashSameDonor15Years"))
+  if childCashFacts25 g t && decide (TaxKernel.K.«frDonorAgeAtGift».int g.raw (-1) < 80)
+      && (decide (t.recipientAge >= 18) || TaxKernel.K.«frGiftRecipientEmancipated».bool g.raw)
+      && TaxKernel.K.«frGiftDeclarationWithinMonth».bool g.raw then
+    min (pos t.statutoryValue) (pos (31865 - TaxKernel.K.«frPrior790GExemptCashSameDonor15Years».int g.raw))
   else 0
 
 /- CGI790A bis I-III (2025 and2026): full-owned family cash, EUR100000 per same
@@ -146,29 +158,29 @@ et le31décembre2026"; §970 "100000 € par un même donateur à un même donat
 The five-year use conditions remain input undertakings; recapture is not this initial charge.
 Source SHA256 fbddc40fd6c5ccf31366fb1f0d4cc02563002ff503725c8063ed21848185d4de. -/
 def housingCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
-  let j := (arrField g.raw "transfers").getD 0 Lean.Json.null
+  let j := (TaxKernel.K.«transfers».arr g.raw).getD 0 Lean.Json.null
   (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && (t.relation == .child || t.relation == .grandchild)
     && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
-    && boolField g.raw "frHousingCashFactsComplete"
-    && boolField g.raw "frHousingSingleParentDonorConfirmed"
-    && boolField g.raw "frHousingNoOtherExemptionsOrCreditsConfirmed"
-    && boolField g.raw "frHousingNoPriorOrdinaryAcquisitions15YearsConfirmed"
-    && boolField g.raw "frHousingTaxableDomesticCashConfirmed"
-    && boolField g.raw "frHousing790AbisClaimed"
-    && boolField g.raw "frHousingNo790GCashExemptionClaimed"
-    && boolField g.raw "frHousingDatesAndPaymentsProven"
-    && boolField g.raw "frHousingDirectFullPropertyAcquisitionConfirmed"
-    && boolField g.raw "frHousingNoExcludedExpenseReliefConfirmed"
-    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
-    && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
+    && TaxKernel.K.«frHousingCashFactsComplete».bool g.raw
+    && TaxKernel.K.«frHousingSingleParentDonorConfirmed».bool g.raw
+    && TaxKernel.K.«frHousingNoOtherExemptionsOrCreditsConfirmed».bool g.raw
+    && TaxKernel.K.«frHousingNoPriorOrdinaryAcquisitions15YearsConfirmed».bool g.raw
+    && TaxKernel.K.«frHousingTaxableDomesticCashConfirmed».bool g.raw
+    && TaxKernel.K.«frHousing790AbisClaimed».bool g.raw
+    && TaxKernel.K.«frHousingNo790GCashExemptionClaimed».bool g.raw
+    && TaxKernel.K.«frHousingDatesAndPaymentsProven».bool g.raw
+    && TaxKernel.K.«frHousingDirectFullPropertyAcquisitionConfirmed».bool g.raw
+    && TaxKernel.K.«frHousingNoExcludedExpenseReliefConfirmed».bool g.raw
+    && TaxKernel.K.«fullOwnership».bool j && TaxKernel.K.«declaredValueIsNet».bool j
+    && TaxKernel.K.«assetCountry».str j == "FR" && TaxKernel.K.«assetKind».str j == "deposits"
     && giftDateForYear g j
-    && giftCalendarYmd? (strField j "date") == some (intField g.raw "frHousingGiftDateYmd" (-1))
-    && decide (intField g.raw "frHousingGiftDateYmd" (-1) >= 20250215)
-    && decide (intField g.raw "frHousingGiftDateYmd" (-1) <= 20261231)
-    && decide (intField g.raw "frHousingGiftDateYmd" (-1) / 10000 == g.year)
-    && decide (intField g.raw "frHousingQualifyingAcquisitionCashApplied" (-1) >= 0)
-    && decide (intField g.raw "frHousingPriorExemptSameDonorPeriod" (-1) >= 0)
-    && decide (intField g.raw "frHousingPriorExemptAllDonorsPeriod" (-1) >= intField g.raw "frHousingPriorExemptSameDonorPeriod")
+    && giftCalendarYmd? (TaxKernel.K.«date».str j) == some (TaxKernel.K.«frHousingGiftDateYmd».int g.raw (-1))
+    && decide (TaxKernel.K.«frHousingGiftDateYmd».int g.raw (-1) >= 20250215)
+    && decide (TaxKernel.K.«frHousingGiftDateYmd».int g.raw (-1) <= 20261231)
+    && decide (TaxKernel.K.«frHousingGiftDateYmd».int g.raw (-1) / 10000 == g.year)
+    && decide (TaxKernel.K.«frHousingQualifyingAcquisitionCashApplied».int g.raw (-1) >= 0)
+    && decide (TaxKernel.K.«frHousingPriorExemptSameDonorPeriod».int g.raw (-1) >= 0)
+    && decide (TaxKernel.K.«frHousingPriorExemptAllDonorsPeriod».int g.raw (-1) >= TaxKernel.K.«frHousingPriorExemptSameDonorPeriod».int g.raw)
 
 def housingMonthDays (year month : Int) : Int :=
   if month == 2 then
@@ -183,18 +195,18 @@ def housingSixMonthEnd (date : Int) : Int :=
   endYear * 10000 + endMonth * 100 + housingMonthDays endYear endMonth
 
 def housingCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
-  let giftDate := intField g.raw "frHousingGiftDateYmd"
-  let deedDate := intField g.raw "frHousingAcquisitionDeedDateYmd" (-1)
-  let use := strField g.raw "frHousingUseKind"
-  let qualifiedUse := use == "primary" || (use == "rental" && !boolField g.raw "frHousingTenantSameTaxHousehold")
-  if housingCashFacts25 g t && boolField g.raw "frHousingNewOrVefaAcquisitionConfirmed"
+  let giftDate := TaxKernel.K.«frHousingGiftDateYmd».int g.raw
+  let deedDate := TaxKernel.K.«frHousingAcquisitionDeedDateYmd».int g.raw (-1)
+  let use := TaxKernel.K.«frHousingUseKind».str g.raw
+  let qualifiedUse := use == "primary" || (use == "rental" && !TaxKernel.K.«frHousingTenantSameTaxHousehold».bool g.raw)
+  if housingCashFacts25 g t && TaxKernel.K.«frHousingNewOrVefaAcquisitionConfirmed».bool g.raw
       && giftCalendarInt deedDate
       && decide (deedDate > giftDate) && decide (deedDate <= housingSixMonthEnd giftDate)
-      && qualifiedUse && boolField g.raw "frHousingFiveYearUseUndertaking"
-      && !boolField g.raw "frHousingRetentionBreach" then
-    min (pos t.statutoryValue) (min (pos (intField g.raw "frHousingQualifyingAcquisitionCashApplied"))
-      (min (pos (100000 - intField g.raw "frHousingPriorExemptSameDonorPeriod"))
-        (pos (300000 - intField g.raw "frHousingPriorExemptAllDonorsPeriod"))))
+      && qualifiedUse && TaxKernel.K.«frHousingFiveYearUseUndertaking».bool g.raw
+      && !TaxKernel.K.«frHousingRetentionBreach».bool g.raw then
+    min (pos t.statutoryValue) (min (pos (TaxKernel.K.«frHousingQualifyingAcquisitionCashApplied».int g.raw))
+      (min (pos (100000 - TaxKernel.K.«frHousingPriorExemptSameDonorPeriod».int g.raw))
+        (pos (300000 - TaxKernel.K.«frHousingPriorExemptAllDonorsPeriod».int g.raw))))
   else 0
 
 /-- CGI1724, version2002-03-31 onward (official DILA LEGIARTI000006312863):
@@ -224,10 +236,10 @@ utilisation or change of incapacity status is inferred. CGI788IV, version
 2020-08-01: "A défaut d'autre abattement"; its1594EUR default is replaced
 when779II applies, rather than cumulated. -/
 def disabilityAllowance (g : CanonGlobal) (t : Transfer) : Int :=
-  let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
+  let j := ((TaxKernel.K.«transfers».arr g.raw).toList).getD 0 Lean.Json.null
   if (g.year == 2025 || g.year == 2026) && g.transfers.length == 1
       && t.prior.isEmpty
-      && boolField j "frRecipient779IIInfirmityPreventsNormalProfitWorkConfirmed" then
+      && TaxKernel.K.«frRecipient779IIInfirmityPreventsNormalProfitWorkConfirmed».bool j then
     159325 - (if t.kind == .inheritance &&
       [Relation.grandchild, .otherRelative, .unrelated].contains t.relation then 1594 else 0)
   else 0
@@ -240,9 +252,9 @@ statutory band, excluding direct-line, spouse/PACS and named sibling branches.
 An absent/invalid band is not evidence for either rate. No family-tree inference. -/
 def collateralRate? (g : CanonGlobal) (rawIndex : Nat) : Option Int :=
   if g.year != 2025 && g.year != 2026 then some 6000 else
-  let items := (arrField g.raw "transfers").toList
+  let items := (TaxKernel.K.«transfers».arr g.raw).toList
   if items.length != g.transfers.length then none else
-  match strField (items.getD rawIndex Lean.Json.null) "frCollateralKinshipBand" with
+  match TaxKernel.K.«frCollateralKinshipBand».str (items.getD rawIndex Lean.Json.null) with
   | "throughFourthDegree" => some 5500
   | "beyondFourthDegree" => some 6000
   | _ => none
@@ -288,14 +300,14 @@ def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local c
 
 def cashDateNotes (g : CanonGlobal) : List String :=
   if g.year != 2025 && g.year != 2026 then [] else
-  if !(boolField g.raw "frCashFamilyExemption790GClaimed" || boolField g.raw "frHousing790AbisClaimed") then [] else
-  (arrField g.raw "transfers").toList.filterMap fun j =>
-    if strField j "kind" != "gift" || !["child", "grandchild"].contains (strField j "relation") then none else
+  if !(TaxKernel.K.«frCashFamilyExemption790GClaimed».bool g.raw || TaxKernel.K.«frHousing790AbisClaimed».bool g.raw) then [] else
+  (TaxKernel.K.«transfers».arr g.raw).toList.filterMap fun j =>
+    if TaxKernel.K.«kind».str j != "gift" || !["child", "grandchild"].contains (TaxKernel.K.«relation».str j) then none else
     if !giftDateForYear g j then
       some "4300 cash gift dates: a calendar transfer date in the rule year is required to assess the dated cash-gift exemption"
-    else if boolField g.raw "frHousing790AbisClaimed" &&
-        (giftCalendarYmd? (strField j "date") != some (intField g.raw "frHousingGiftDateYmd" (-1)) ||
-         !giftCalendarInt (intField g.raw "frHousingAcquisitionDeedDateYmd" (-1))) then
+    else if TaxKernel.K.«frHousing790AbisClaimed».bool g.raw &&
+        (giftCalendarYmd? (TaxKernel.K.«date».str j) != some (TaxKernel.K.«frHousingGiftDateYmd».int g.raw (-1)) ||
+         !giftCalendarInt (TaxKernel.K.«frHousingAcquisitionDeedDateYmd».int g.raw (-1))) then
       some "4300 cash gift dates: CGI790A bis requires consistent gift dates and a calendar acquisition date; the housing exemption is unassessed"
     else none
 
@@ -309,17 +321,20 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
       (g.transfers.zipIdx.any fun pair => pair.1.relation == .otherRelative && (collateralRate? g pair.2).isNone)
     then ["Other-relative transfer duty is not computed: CGI777 TableauIII requires frCollateralKinshipBand throughFourthDegree or beyondFourthDegree for the actual residual collateral relationship; a generic otherRelative label does not establish the tariff."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .child } == 38194
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .spouse } == 0
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 100000, relation := .unrelated } == 59044
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 40000, relation := .sibling } == 8424
 -- art. 784: a gift of 200 000 to a child 10 years after one of 200 000 bears the tax on the second slice
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .child, prior := [(200000, 10)] } == 40000
 #guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .child, prior := [(200000, 16)] } == 18194
 -- art. 790 E, Tableau II: a 200 000 € gift to a spouse: 119 276 taxable: 403.6 + 786 + 2 389.95 + 17 482.2
 #guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .spouse } == 21062
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 900000, relation := .spouse } == 0
 -- art. 790 B: 31 865 € on a grandchild's gift; art. 788 IV: 1 594 € on other shares of an inheritance
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dmtgAmount (dmtg false) { kind := .gift, value := 31865, relation := .grandchild } == 0
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 11594, relation := .unrelated } == 6000
 #guard dmtgAmount (dmtg false) { kind := .gift, value := 10000, relation := .unrelated } == 6000

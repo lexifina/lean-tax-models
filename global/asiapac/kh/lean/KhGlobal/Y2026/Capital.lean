@@ -1,5 +1,7 @@
 import KhGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Cambodia 2026: capital gains of individuals.
 Official GDT Prakas 1130 (31 December 2025), articles 2–5, 7–10 and 18; Khmer
@@ -16,10 +18,10 @@ The ordinary case here is a private resident individual's direct disposal with
 allowable documented costs supplied by the caller. Residence/source and treaty
 exceptions, indirect transfers, full share-base/retained-income adjustments and
 self-assessment business distinctions are not fully computed. Companies use CIT.
-Owner evidence and original-language conditions
+Owner evidence and original-language conditions: global/owners/KH/EXIT_AND_CGT_LAW.md.
 The published non-immovable annex amounts are checked with explicit statutory classes.
 Earlier four `other` example inputs are retained as incomplete-classification probes.
-See; no declared-class charge is applied to unknown assets.
+See owners/KH/CAPITAL_CLASS_LAW.md; no declared-class charge is applied to unknown assets.
 -/
 
 namespace KhGlobal.Y2026
@@ -35,8 +37,8 @@ Original words, date, hash and remaining conditions: owners/KH/CAPITAL_CLASS_LAW
 def classifiedCapital (g : CanonGlobal) (d : Disposal) (k : Nat) : Bool :=
   if [AssetKind.listedShares, .unlistedShares, .bonds].contains d.kind then true
   else if d.kind == .other then
-    let j := (arrField g.raw "disposals").toList.getD k Lean.Json.null
-    ["immovableLease", "goodwill", "intellectualProperty", "foreignCurrency"].contains (strField j "kind")
+    let j := (TaxKernel.K.«disposals».arr g.raw).toList.getD k Lean.Json.null
+    ["immovableLease", "goodwill", "intellectualProperty", "foreignCurrency"].contains (TaxKernel.K.«kind».str j)
   else false
 
 def exempt (d : Disposal) : Bool :=
@@ -73,7 +75,7 @@ def cgtDisposalUnsupported26 (g : CanonGlobal) : List String :=
 /-- A household aggregate does not establish the statutory class, basis or event
 facts in Prakas1130 arts3(4),7-10,18(1). It may overlap listed disposals; preserve
 their calculation and diagnose the unresolved aggregate without another charge.
-Held official source/conditions-/
+Held official source/conditions: owners/KH/CAPITAL_AGGREGATE_NOTE.md. -/
 def cgtUnsupported26 (g : CanonGlobal) : List String :=
   cgtDisposalUnsupported26 g ++
     (if g.entity != .company && g.household.capitalGains != 0 then
@@ -83,15 +85,18 @@ def cgtUnsupported26 (g : CanonGlobal) : List String :=
 
 def gd (d : Disposal) : CanonGlobal := { id := "t", household := { id := "t" }, disposals := [d] }
 -- immovable property: 0 % in 2026 (the Prakas example, land sold 800 m, cost 300 m, gives 32 m from 2027)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cgtF.run [] (gd { kind := .land, proceeds := 800000000, cost := 300000000 }) []).map (·.due) == []
 #guard (cgtF.run [] (gd { kind := .realEstate, proceeds := 800000000, cost := 700000000 }) []).map (·.due) == []
 #guard (cgtUnsupported26 (gd { kind := .land, proceeds := 800000000, cost := 300000000 })).length == 2
 #guard (cgtUnsupported26 (gd { kind := .unlistedShares, proceeds := 800000000, cost := 300000000 })).length == 1
 -- shares: actual gain only: 20 % x 500 m = 100 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cgtF.run [] (gd { kind := .unlistedShares, proceeds := 800000000, cost := 300000000 }) []).map (·.due) == [100000000]
 -- a home, mainHome or not: nothing in 2026
 #guard (cgtF.run [] (gd { kind := .home, proceeds := 800000000, cost := 300000000, mainHome := true, heldMonths := 59 }) []).map (·.due) == []
 -- other capital, a bond: 20 % of the actual gain
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cgtF.run [] (gd { kind := .bonds, proceeds := 800000000, cost := 700000000 }) []).map (·.due) == [20000000]
 
 end KhGlobal.Y2026

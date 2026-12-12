@@ -1,5 +1,7 @@
 import CnGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # China: optional statutory inputs (absent by default)
@@ -43,26 +45,26 @@ def bizTax (x : Int) : Int :=
 
 def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 def bonusCharges (pit : List String → Canon → Int) (args : List String) (g : CanonGlobal) : List Charge :=
-  ((arrField g.household.raw "adults").toList.zipIdx.filter (fun (a, _) => has a "annualBonus")).map fun (a, i) =>
-    let b := pos (intField a "annualBonus")
+  ((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filter (fun (a, _) => TaxKernel.K.«annualBonus».hasEntry a)).map fun (a, i) =>
+    let b := pos (TaxKernel.K.«annualBonus».int a)
     let sep := bonusTax b
     -- MOF/STA2023No30 II: "并入当年综合所得"; IIT6(1) deducts actual premiums.
     -- The bonus is already in wages in this alternative: clear its separate component
     -- so Beijing assessed remuneration is counted once. Both2025/2026.
     -- Sources/conditions: owners/CN/BONUS_EMPLOYEE_ASSESSMENT_REVIEW.md.
     let combined := withWages g.household i b
-    let rawAdults := arrField combined.raw "adults"
-    let combinedRaw := combined.raw.setObjVal! "adults" (Json.arr (rawAdults.modify i fun a => a.setObjVal! "annualBonus" (toJson (0 : Int))))
+    let rawAdults := TaxKernel.K.«adults».arr combined.raw
+    let combinedRaw := combined.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (rawAdults.modify i fun a => a.setObjVal! TaxKernel.K.«annualBonus».name (toJson (0 : Int))))
     let combined := { combined with raw := combinedRaw }
     let comp := pit args combined - pit args g.household
     -- 公告2023年第30号 一: "不并入当年综合所得 ... 单独计算纳税"; 二: "也可以选择并入当年综合所得计算纳税".
     -- Adult input `bonusMergeElection` (2025 and 2026 keys; notice in force to 2027-12-31): true = merged (二),
     -- false = separate (一); absent = separate (一 is the rule, 二 "也可以选择" is the taxpayer's election).
-    let useSep := match a.getObjVal? "bonusMergeElection" with
+    let useSep := match a.getObjVal? TaxKernel.K.«bonusMergeElection».name with
       | .ok (Json.bool true) => false
       | .ok (Json.bool false) => true
       | _ => true
@@ -79,13 +81,13 @@ def soleBasicReady (g : CanonGlobal) : Bool :=
   -- 2026-11-30: one or more actual-accounting records of the one owner (two or more are combined in `soleCombined`).
   g.household.adults.length == 1 && 1 ≤ (incomesOf g "soleProprietorRevenue").length &&
   g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0) &&
-  (jArr g.household.raw "adults").all (fun a => intField a "annualBonus" == 0 && intField a "employeeShareBenefit" == 0 && !CnTax.otherComprehensivePresent a) &&
-  (jArr g.raw "incomes").all (fun j => if strField j "kind" == "cnLotteryPrize" then
-    (j.getObjValD "amount").getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
-    strField j "kind" == "soleProprietorRevenue" ||
-    intField j "amount" == 0 || ["interest", "dividend", "dividends", "rent", "rentalIncome"].contains (strField j "kind") ||
-    (strField j "kind" == "cnPersonalPensionDistribution" && intField j "person" == 0 && (CnGlobal.Capital.personalPensionDistributionBase j).isSome)) &&
-  (incomesOf g "soleProprietorRevenue").all (fun j => !boolField j "deemed" && intField j "person" == 0)
+  (jArr g.household.raw "adults").all (fun a => TaxKernel.K.«annualBonus».int a == 0 && TaxKernel.K.«employeeShareBenefit».int a == 0 && !CnTax.otherComprehensivePresent a) &&
+  (jArr g.raw "incomes").all (fun j => if TaxKernel.K.«kind».str j == "cnLotteryPrize" then
+    (j.getObjValD TaxKernel.K.«amount».name).getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
+    TaxKernel.K.«kind».str j == "soleProprietorRevenue" ||
+    TaxKernel.K.«amount».int j == 0 || ["interest", "dividend", "dividends", "rent", "rentalIncome"].contains (TaxKernel.K.«kind».str j) ||
+    (TaxKernel.K.«kind».str j == "cnPersonalPensionDistribution" && TaxKernel.K.«person».int j == 0 && (CnGlobal.Capital.personalPensionDistributionBase j).isSome)) &&
+  (incomesOf g "soleProprietorRevenue").all (fun j => !TaxKernel.K.«deemed».bool j && TaxKernel.K.«person».int j == 0)
 
 /-- MOF/STA2019No99 III(2)/(3),VI and2018Reg art19: ordinary annual business
 charity limit30% of income before donation; no deduction under deemed assessment.
@@ -94,7 +96,7 @@ Original text/hash/conditions: owners/CN/BUSINESS_DONATION_REVIEW.md. -/
 def soleDonationReady (g : CanonGlobal) : Bool :=
   soleBasicReady g && g.household.interest == 0 && g.household.dividends == 0 &&
   g.household.rentalIncome == 0 && g.household.capitalGains == 0 && g.disposals.isEmpty &&
-  (jArr g.raw "incomes").all (fun j => strField j "kind" == "soleProprietorRevenue" || intField j "amount" == 0)
+  (jArr g.raw "incomes").all (fun j => TaxKernel.K.«kind».str j == "soleProprietorRevenue" || TaxKernel.K.«amount».int j == 0)
 
 /-- 公告2024年第21号 I-II permits an actual annual contribution selected
 for business income, including a person with separate comprehensive income.
@@ -103,25 +105,25 @@ def solePensionReady (g : CanonGlobal) : Bool :=
   g.entity == .household && (jArr g.household.raw "adults").length == 1 &&
   g.household.adults.length == 1 && (incomesOf g "soleProprietorRevenue").length == 1 &&
   g.household.adults.all (fun a => a.selfEmployment == 0) &&
-  (jArr g.raw "incomes").all (fun j => if strField j "kind" == "cnLotteryPrize" then
-    (j.getObjValD "amount").getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
-    strField j "kind" == "soleProprietorRevenue" || intField j "amount" == 0 ||
-    ["interest", "dividend", "dividends", "rent", "rentalIncome", "cnPersonalPensionDistribution"].contains (strField j "kind")) &&
-  (incomesOf g "soleProprietorRevenue").all (fun j => !boolField j "deemed" && intField j "person" == 0)
+  (jArr g.raw "incomes").all (fun j => if TaxKernel.K.«kind».str j == "cnLotteryPrize" then
+    (j.getObjValD TaxKernel.K.«amount».name).getInt?.toOption == some 0 || CnGlobal.Capital.lotteryInputReady g else
+    TaxKernel.K.«kind».str j == "soleProprietorRevenue" || TaxKernel.K.«amount».int j == 0 ||
+    ["interest", "dividend", "dividends", "rent", "rentalIncome", "cnPersonalPensionDistribution"].contains (TaxKernel.K.«kind».str j)) &&
+  (incomesOf g "soleProprietorRevenue").all (fun j => !TaxKernel.K.«deemed».bool j && TaxKernel.K.«person».int j == 0)
 
 def soleChargesEach (g : CanonGlobal) : List Charge :=
   (incomesOf g "soleProprietorRevenue").zipIdx.flatMap fun (j, i) =>
-    let rev := pos (intField j "amount")
+    let rev := pos (TaxKernel.K.«amount».int j)
     -- Art15: “专项附加扣除在办理汇算清缴时减除”; existing declared child claim, both years.
     -- Original sources/conditions: owners/CN/BUSINESS_CHILD_REVIEW.md.
     let childDed := if soleBasicReady g then CnTax.childAnnual g.household else 0
-    let medicalDed := if soleBasicReady g then CnTax.medicalSelfClaim ((arrField g.household.raw "adults").getD 0 Json.null) + CnTax.medicalFamilyDeduction g.household 0 else 0
-    let degreeDed := if soleBasicReady g then CnTax.continuingDegreeDeduction ((arrField g.household.raw "adults").getD 0 Json.null) else 0
-    let certificateDed := if soleBasicReady g then CnTax.continuingCertificateDeduction g.year ((arrField g.household.raw "adults").getD 0 Json.null) else 0
-    let elderDed := if soleBasicReady g then CnTax.elderSupportDeduction ((arrField g.household.raw "adults").getD 0 Json.null) else 0
+    let medicalDed := if soleBasicReady g then CnTax.medicalSelfClaim ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) + CnTax.medicalFamilyDeduction g.household 0 else 0
+    let degreeDed := if soleBasicReady g then CnTax.continuingDegreeDeduction ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) else 0
+    let certificateDed := if soleBasicReady g then CnTax.continuingCertificateDeduction g.year ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) else 0
+    let elderDed := if soleBasicReady g then CnTax.elderSupportDeduction ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) else 0
     let loanDed := if soleBasicReady g then CnTax.homeLoanDeduction g.household 0 else 0
-    let taxableBeforePension := if boolField j "deemed" then rev * intField j "deemedRateBp" 1000 / 10000 else pos (rev - intField j "costs" - (if soleBasicReady g then 60000 else 0) - childDed - medicalDed - degreeDed - certificateDed - elderDed - loanDed)
-    let pensionDed := if solePensionReady g then min taxableBeforePension (CnTax.personalPensionBusiness ((arrField g.household.raw "adults").getD 0 Json.null)) else 0
+    let taxableBeforePension := if TaxKernel.K.«deemed».bool j then rev * TaxKernel.K.«deemedRateBp».int j 1000 / 10000 else pos (rev - TaxKernel.K.«costs».int j - (if soleBasicReady g then 60000 else 0) - childDed - medicalDed - degreeDed - certificateDed - elderDed - loanDed)
+    let pensionDed := if solePensionReady g then min taxableBeforePension (CnTax.personalPensionBusiness ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null)) else 0
     let taxable0 := taxableBeforePension - pensionDed
     -- “当年经营所得应纳税所得额的百分之三十”; both2025/2026.
     let donationDed := if soleDonationReady g then min (pos g.household.charitable) (taxable0 * 30 / 100) else 0
@@ -129,7 +131,7 @@ def soleChargesEach (g : CanonGlobal) : List Charge :=
     let t0 := bizTax taxable
     -- No12 I: “不超过200万元的部分，减半征收”; effective through2027-12-31.
     -- Keep ordinary tax on the excess. Ceil the whole-CNY relief to preserve existing below-limit flooring.
-    let t := if boolField j "individualBusiness" then t0 - (bizTax (min taxable 2000000) + 1) / 2 else t0
+    let t := if TaxKernel.K.«individualBusiness».bool j then t0 - (bizTax (min taxable 2000000) + 1) / 2 else t0
     let vat := if rev ≤ 1200000 then 0 else rev / 100
     [flatCharge .pit s!"经营所得 (business {i + 1})" t (base := taxable)
        (statute := "个人所得税法 3条, 附表二; 国税发〔2000〕16号 7条 (核定征收); 财政部 税务总局公告 2023年第12号 (个体工商户 halved)" ++ (if soleBasicReady g then "; 个人所得税法实施条例15条 (annual basic deduction CNY60000)" else "") ++ (if childDed > 0 then "; 国发〔2018〕41号 arts5-7/25/30; 国发〔2022〕8号; 国发〔2023〕13号 (declared child deduction)" else "") ++ (if medicalDed > 0 then (if CnTax.medicalFamilyDeduction g.household 0 > 0 then "; 国发〔2018〕41号 arts11-13/25/29/30; 实施条例15条 (explicit medical claimant, separate patient threshold15000/cap80000, annual expenses after reimbursement)" else "; 国发〔2018〕41号 arts11-13/25/30; 实施条例15条 (own-patient annual medical expenses after reimbursement, self claim, threshold15000/cap80000)") else "") ++ (if degreeDed > 0 then "; 国发〔2018〕41号 arts8-9/25/30; 实施条例15条 (continuing-degree own claim, China study,400 monthly with48-month period ceiling)" else "") ++ (if certificateDed > 0 then "; 国发〔2018〕41号 arts8/10/25/30; 实施条例15条 (own qualifying continuing-education certificate,3600 in award year)" else "") ++ (if elderDed > 0 then "; 国发〔2018〕41号 arts22-23/25/29/30; 国发〔2023〕13号 III-V; 实施条例15条 (elderly support,3000 monthly total/1500 shared-person ceiling)" else "") ++ (if loanDed > 0 then "; 国发〔2018〕41号 arts14-16/20/25/30; 实施条例15条 (one full home-loan claimant,1000 monthly within240 months, no rental claim)" else "") ++ (if donationDed > 0 then "; 财政部 税务总局公告2019年第99号 III/VI; 实施条例19条 (ordinary annual business charitable deduction)" else "") ++ (if pensionDed > 0 then "; 财政部 税务总局公告2024年第21号 I-II (actual personal-pension contribution selected for business income, annual personal limit12000)" else "")),
@@ -143,12 +145,12 @@ def soleChargesEach (g : CanonGlobal) : List Charge :=
 records' share of the combined net income). Deemed (核定) records stay per record; the pension and donation deductions
 are not applied to a combined income. VAT stays per record (each registered business is its own small-scale taxpayer). -/
 def soleCombined (g : CanonGlobal) (p : Int) : List Charge :=
-  let recs := ((incomesOf g "soleProprietorRevenue").zipIdx).filter (fun (j, _) => !boolField j "deemed" && intField j "person" == p)
+  let recs := ((incomesOf g "soleProprietorRevenue").zipIdx).filter (fun (j, _) => !TaxKernel.K.«deemed».bool j && TaxKernel.K.«person».int j == p)
   if recs.length < 2 then [] else
-  let netOf := fun (j : Json) => pos (intField j "amount") - intField j "costs"
+  let netOf := fun (j : Json) => pos (TaxKernel.K.«amount».int j) - TaxKernel.K.«costs».int j
   let net := sumI (recs.map (·.1)) netOf
-  let ibNet := sumI ((recs.filter (fun (j, _) => boolField j "individualBusiness")).map (·.1)) netOf
-  let a0 := (arrField g.household.raw "adults").getD 0 Json.null
+  let ibNet := sumI ((recs.filter (fun (j, _) => TaxKernel.K.«individualBusiness».bool j)).map (·.1)) netOf
+  let a0 := (TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null
   let ded := if soleBasicReady g then 60000 + CnTax.childAnnual g.household + CnTax.medicalSelfClaim a0 +
       CnTax.medicalFamilyDeduction g.household 0 + CnTax.continuingDegreeDeduction a0 +
       CnTax.continuingCertificateDeduction g.year a0 + CnTax.elderSupportDeduction a0 + CnTax.homeLoanDeduction g.household 0
@@ -162,25 +164,25 @@ def soleCombined (g : CanonGlobal) (p : Int) : List Charge :=
 
 def soleCharges (g : CanonGlobal) : List Charge :=
   let recs := (incomesOf g "soleProprietorRevenue").zipIdx
-  let nd := recs.filter (fun (j, _) => !boolField j "deemed")
-  let multiP : List Int := ((nd.map (fun (j, _) => intField j "person")).eraseDups).filter
-    (fun p => 2 ≤ (nd.filter (fun (j, _) => intField j "person" == p)).length)
-  let multiIdx : List Nat := (nd.filter (fun (j, _) => multiP.contains (intField j "person"))).map (·.2)
+  let nd := recs.filter (fun (j, _) => !TaxKernel.K.«deemed».bool j)
+  let multiP : List Int := ((nd.map (fun (j, _) => TaxKernel.K.«person».int j)).eraseDups).filter
+    (fun p => 2 ≤ (nd.filter (fun (j, _) => TaxKernel.K.«person».int j == p)).length)
+  let multiIdx : List Nat := (nd.filter (fun (j, _) => multiP.contains (TaxKernel.K.«person».int j))).map (·.2)
   let each := (soleChargesEach g).filter (fun c => !(multiIdx.any (fun i => c.tax == s!"经营所得 (business {i + 1})")))
   each ++ multiP.flatMap (soleCombined g)
 
-def personalLine (j : Json) : Bool := boolField j "personalLuggage" || boolField j "crossBorderEcommerce"
+def personalLine (j : Json) : Bool := TaxKernel.K.«personalLuggage».bool j || TaxKernel.K.«crossBorderEcommerce».bool j
 
 def importCharges (g : CanonGlobal) : List Charge :=
   let rs := (jArr g.raw "consumption").filter personalLine
   let lug := rs.filter (boolField · "personalLuggage")
-  let trips := max 1 (intField g.raw "trips" 1)
-  let lugAmt := sumI lug (fun j => pos (intField j "amount"))
+  let trips := max 1 (TaxKernel.K.«trips».int g.raw 1)
+  let lugAmt := sumI lug (fun j => pos (TaxKernel.K.«amount».int j))
   let free := 5000 * trips
   let excess := pos (lugAmt - free)
-  let rate := sumI lug (fun j => intField j "postalRateClass" 20) / max 1 lug.length
+  let rate := sumI lug (fun j => TaxKernel.K.«postalRateClass».int j 20) / max 1 lug.length
   let ecom := rs.filter (boolField · "crossBorderEcommerce")
-  let ecAmt := sumI ecom (fun j => pos (intField j "amount"))
+  let ecAmt := sumI ecom (fun j => pos (TaxKernel.K.«amount».int j))
   let ecIn := min ecAmt 26000
   (if lug.isEmpty then [] else [flatCharge .goodsOther "进境物品进口税 (personal luggage)" (excess * rate / 100) (base := lugAmt)
       (statute := "海关总署公告 2010年第54号 (5,000 per entry); 税委会〔2019〕17号 (13 / 20 / 50 %)")])
@@ -191,7 +193,7 @@ def dropPersonal (g : CanonGlobal) : CanonGlobal :=
   let rs := jArr g.raw "consumption"
   if !(rs.any personalLine) then g else
   let keep := (g.consumption.zipIdx.filter fun (_, i) => !(personalLine (rs.getD i Json.null))).map (·.1)
-  let raw := g.raw.setObjVal! "consumption" (Json.arr (rs.filter (fun j => !(personalLine j))).toArray)
+  let raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Json.arr (rs.filter (fun j => !(personalLine j))).toArray)
   { g with consumption := keep, raw := raw }
 
 def wrap (f : Family) : Family :=
@@ -203,43 +205,43 @@ def family (pit : List String → Canon → Int) : Family :=
 
 
 /- Vehicle Purchase Tax Law (2018-12-29), arts.1-6,9,12; Announcement2023 No10 I-III.
-Official held pages, hashes, Chinese quotations and conditions
+Official held pages, hashes, Chinese quotations and conditions: owners/CN/FIXES.md.
 Art.4: “税率为百分之十”; art.6(1): “不包括增值税税款” (both years).
 2025: “每辆新能源乘用车免税额不超过3万元”; 2026: “减半征收” and
 “每辆新能源乘用车减税额不超过1.5万元”. The amounts cap relief, not liability. -/
 def purchaseItems (g : CanonGlobal) : List Json :=
   (jArr g.raw "assets").filter (strField · "kind" == "vehicle") ++
-    jArr (g.raw.getObjValD "company") "vehicles"
+    jArr (g.raw.getObjValD TaxKernel.K.«company».name) "vehicles"
 
 def purchaseYear (j : Json) : Option Nat :=
-  (Qualification.dateParts (strField j "purchaseDate")).map (·.1)
+  (Qualification.dateParts (TaxKernel.K.«purchaseDate».str j)).map (·.1)
 
 def purchasePrice (j : Json) : Option Int := do
-  if has j "purchasePriceExVat" then
-    let n ← (j.getObjValD "purchasePriceExVat").getInt?.toOption
+  if TaxKernel.K.«purchasePriceExVat».hasEntry j then
+    let n ← (j.getObjValD TaxKernel.K.«purchasePriceExVat».name).getInt?.toOption
     if n < 0 then none else some n
   else
-    let gross ← (j.getObjValD "purchasePriceInclVat").getInt?.toOption
-    let vat ← (j.getObjValD "purchaseVatAmount").getInt?.toOption
+    let gross ← (j.getObjValD TaxKernel.K.«purchasePriceInclVat».name).getInt?.toOption
+    let vat ← (j.getObjValD TaxKernel.K.«purchaseVatAmount».name).getInt?.toOption
     if gross < 0 || vat < 0 || vat > gross then none else some (gross - vat)
 
 def purchaseDue (year : Nat) (j : Json) : Option Int := do
   if year != 2025 && year != 2026 then none else do
-  if purchaseYear j != some year || strField j "purchaseMethod" != "buy" then none else do
-  let kind := strField j "vehicleKind"
+  if purchaseYear j != some year || TaxKernel.K.«purchaseMethod».str j != "buy" then none else do
+  let kind := TaxKernel.K.«vehicleKind».str j
   if !["car", "truck", "bus", "trailer", "motorcycle", "tram"].contains kind then none else do
   -- Art.1: “排气量超过一百五十毫升的摩托车”.
   if kind == "motorcycle" then
-    let cc ← (j.getObjValD "engineCcm").getInt?.toOption
+    let cc ← (j.getObjValD TaxKernel.K.«engineCcm».name).getInt?.toOption
     if cc < 0 then none else if cc ≤ 150 then return 0
-  if boolField j "firstTaxedBefore" then return 0
+  if TaxKernel.K.«firstTaxedBefore».bool j then return 0
   if ["diplomatic", "military", "fire_rescue", "fixed_equipment", "urban_bus"].contains
-      (strField j "exemptionCode") then return 0
+      (TaxKernel.K.«exemptionCode».str j) then return 0
   let price ← purchasePrice j
-  if !boolField j "qualifyingNEV" then return price / 10
+  if !TaxKernel.K.«qualifyingNEV».bool j then return price / 10
   if !["car", "bus", "truck"].contains kind then none else do
   let passenger ← if kind == "truck" then some false else do
-    let seats ← (j.getObjValD "seats").getInt?.toOption
+    let seats ← (j.getObjValD TaxKernel.K.«seats».name).getInt?.toOption
     if seats < 1 then none else some (seats ≤ 9)
   if year == 2025 then return if passenger then max 0 (price / 10 - 30000) else 0
   -- Compute the half-rate before flooring to whole CNY; 100010 / 20 = 5000.
@@ -254,7 +256,7 @@ def vehiclePurchaseCharges (g : CanonGlobal) : List Charge :=
 
 def purchaseWarnings (g : CanonGlobal) : List String :=
   (purchaseItems g).zipIdx.flatMap fun (j, i) =>
-    if !has j "purchaseDate" && !has j "purchaseMethod" then []
+    if !TaxKernel.K.«purchaseDate».hasEntry j && !TaxKernel.K.«purchaseMethod».hasEntry j then []
     else if (purchaseYear j).isSome && purchaseYear j != some g.year then []
     else if (purchaseDue g.year j).isNone then
       [s!"5200 vehicle purchase {i + 1}: unsupported acquisition method, date, category or missing price/measurement facts; no purchase amount computed"]
@@ -274,18 +276,19 @@ def withCover (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map wrap ++ [family (fun args c => jsonIncomeTax (m.pit args c))]
     unsupported := fun args g => m.unsupported args g ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && CnTax.homeLoanRequested g.household && !soleBasicReady g then ["1100 incomplete: home-loan-interest deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no home-loan deduction on this record"] else []) ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.elderSupportRequested && !soleBasicReady g then ["1100 incomplete: elderly-support deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no elderly-support deduction on this record"] else []) ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingCertificateRequested && !soleBasicReady g then ["1100 incomplete: continuing-certificate deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no certificate deduction on this record"] else []) ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingDegreeRequested && !soleBasicReady g then ["1100 incomplete: continuing-degree deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no degree deduction on this record"] else []) ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && ((jArr g.household.raw "adults").any (fun a => CnTax.medicalSelfClaimAmount a > 0) || CnTax.medicalFamilyRequested g.household) && !soleBasicReady g then [if CnTax.medicalFamilyRequested g.household then "1100 incomplete: medical family election on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record" else "1100 incomplete: medical self claim on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record"] else []) ++
-      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any (fun a => intField a "cnPersonalPensionBusinessPaid" > 0) && !solePensionReady g then ["1100 incomplete: selected business personal-pension contribution on a record requires one owner, one actual-accounting business, person0 and no concurrent adult business path; record deduction not computed"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && CnTax.homeLoanRequested g.household && !soleBasicReady g then ["1100 grade C: home-loan-interest deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no home-loan deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.elderSupportRequested && !soleBasicReady g then ["1100 grade C: elderly-support deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no elderly-support deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingCertificateRequested && !soleBasicReady g then ["1100 grade C: continuing-certificate deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no certificate deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any CnTax.continuingDegreeRequested && !soleBasicReady g then ["1100 grade C: continuing-degree deduction on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no degree deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && ((jArr g.household.raw "adults").any (fun a => CnTax.medicalSelfClaimAmount a > 0) || CnTax.medicalFamilyRequested g.household) && !soleBasicReady g then [if CnTax.medicalFamilyRequested g.household then "1100 grade C: medical family election on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record" else "1100 grade C: medical self claim on a business revenue record needs the supported single-owner actual-accounting path without comprehensive income; no medical deduction on this record"] else []) ++
+      (if !(incomesOf g "soleProprietorRevenue").isEmpty && (jArr g.household.raw "adults").any (fun a => TaxKernel.K.«cnPersonalPensionBusinessPaid».int a > 0) && !solePensionReady g then ["1100 grade C: selected business personal-pension contribution on a record requires one owner, one actual-accounting business, person0 and no concurrent adult business path; record deduction not computed"] else []) ++
       (if soleDonationReady g && g.household.charitable > 0 then ["1100 business charitable deduction: qualifying donation at statutory value limited to30% of annual base before donation; recipient/evidence/year/ownership facts supplied, no duplicate cost deduction; full-deduction regimes and other-income allocation not computed"] else []) ++
       (if (incomesOf g "soleProprietorRevenue").isEmpty then [] else
         if soleBasicReady g then [(if CnTax.childAnnual g.household > 0 then "1100 business-income path: single-owner actual-accounting basic and declared child deductions applied; full-year child eligibility/claim is an input assumption; other deductions, loss carryover and multiple-business aggregation not computed" else "1100 business-income path: single-owner actual-accounting annual basic deduction applied; special/additional/other deductions, loss carryover and multiple-business aggregation not computed")] else ["1100 business-income path: input net/deemed base used per record; personal-relief sequencing, multi-business/person aggregation, loss carryover and all statutory base deductions not computed"]) }
 
 def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.model), years := [withVehiclePurchase (withCover CnGlobal.Y2026.model)] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 #guard bonusTax 36000 == 1080
 #guard bonusTax 36001 == 3390

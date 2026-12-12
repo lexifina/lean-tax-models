@@ -16,7 +16,7 @@ import os, sys, json, subprocess, copy, argparse, re, fcntl
 import concurrent.futures as cf
 
 VERSION = "cover-compose 2.2"
-H = os.path.abspath(".")
+H = os.path.expanduser("~/cmp20")
 G = f"{H}/global"
 COVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = f"{COVER}/data"
@@ -210,7 +210,7 @@ LOCK = f"{DATA}/.cache.lock"
 
 
 def _save_merge(path, upd):
-    """merge `upd` into a shared JSON cache under a lock (run the composer at once)"""
+    """merge `upd` into a shared JSON cache under a lock (several reviewers run the composer at once)"""
     try:
         with open(LOCK, "a") as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
@@ -443,7 +443,7 @@ def run_exe_plain(exe, lines, timeout=1800):
 
 
 def run_batches(batches, jobs=4):
-    """batches: {exe: [line]} -> {line id: output}; at most `jobs` exes at once"""
+    """batches: {exe: [line]} -> {line id: output}; at most `jobs` exes at once (the build server is shared)"""
     res = {}
 
     def one(item):
@@ -782,7 +782,7 @@ def pe_test(D, home, host, pres, date):
         if both("art14") and sum(months) >= lim:
             return True, f"split contracts aggregated (MLI art. 14): {sum(months)} months"
         return False, f"each site under {lim} months"
-    return False, "no fixed place and no dependent"
+    return False, "no fixed place and no dependent agent"
 
 
 def estate_tax(D, cc, value, date):
@@ -1892,7 +1892,7 @@ def heads(ts):
     return d
 
 
-GRADEC = re.compile(r"^(\d{4})\b.*incomplete")
+GRADEC = re.compile(r"^(\d{4})\b.*grade C")
 
 
 def gradec(o):
@@ -2690,7 +2690,7 @@ def compose_all(scenarios, year=2026, jobs=4, explain=False, lines=False, treati
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--year", type=int, default=2026, help="year of scenarios that give none (default 2026)")
-    ap.add_argument("--jobs", type=int, default=4, help="exes run at once (at most 4)")
+    ap.add_argument("--jobs", type=int, default=4, help="exes run at once (at most 4 on the build server)")
     ap.add_argument("--explain", action="store_true", help="list each entity's charges and unsupported notes")
     ap.add_argument("--lines", action="store_true", help="include the kernel lines that were run")
     ap.add_argument("--no-treaties", action="store_true", help="domestic withholding only (no treaty caps)")

@@ -52,7 +52,7 @@ for line in (C / 'MF7/OPEN.md').read_text().splitlines():
         disposition = 'Native participation rate and minimum base fixed (2 cycles); shared shareGain path remains W7 handoff'
         owning = ['MF8', 'W7']
     if 'NV5 PK' in title:
-        disposition = 'Current source checked: missing/invalid transferor already incomplete; ITO91 highest-taxable-income rule concerns business income, not this asset income. Remaining exemptions require facts.'
+        disposition = 'Current source checked: missing/invalid transferor already grade C; ITO91 highest-taxable-income rule concerns business income, not this asset income. Remaining exemptions require facts.'
     rows.append({'source': 'cover/MF7/OPEN.md', 'item': title, 'country': ','.join(country_codes), 'classification': 'open or bounded coverage', 'owner': ','.join(owning) or 'unassigned', 'disposition': disposition, 'original_detail': detail})
 
 mf6 = [

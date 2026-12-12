@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Inheritance valuation of self-use residential units with owned land.
 NTA No.4667, Inheritance Tax Act art.22 and directive Reiwa5 Ka-Hyo2-74,
@@ -70,7 +72,7 @@ def calculate (age floors floor site unit numerator denominator building road : 
     landFactorPpm := landFactor, adjusted := !excluded }
 
 def read (t : Json) : Except String Value := do
-  let j := t.getObjValD "residentialUnitValuation"
+  let j := t.getObjValD TaxKernel.K.«residentialUnitValuation».name
   match j with | .obj _ => pure () | _ => throw "invalid: residentialUnitValuation must be an object"
   let valued ← date j "valuationDate"
   let built ← date j "constructionDate"
@@ -96,8 +98,8 @@ def read (t : Json) : Except String Value := do
   if floors == 0 || count == 0 || unit == 0 || site == 0 || numerator == 0 || denominator == 0 || numerator > denominator || floor > floors then
     throw "invalid: building dimensions or land share"
   if tenure != "ownership" || occupancy != "selfUse" then throw "unknown: tenancy or land tenure requires further valuation rules"
-  if intField t "homeLandValue" != 0 then throw "unknown: small-land relief must be determined after unit valuation"
-  if intField t "debt" != 0 then throw "unknown: debt requires estate accounting facts"
+  if TaxKernel.K.«homeLandValue».int t != 0 then throw "unknown: small-land relief must be determined after unit valuation"
+  if TaxKernel.K.«debt».int t != 0 then throw "unknown: debt requires estate accounting facts"
   let age := valued.1-built.1 + (if valued.2.1*100+valued.2.2 > built.2.1*100+built.2.2 then 1 else 0)
   if use == "nonResidential" || !registered || floors ≤ 2 || (count ≤ 3 && family) || inventory then
     throw "not applicable: unit adjustment excluded; base valuation requires the applicable property rule"
@@ -107,12 +109,12 @@ def total? (t : Json) : Option Int :=
   match read t with | .ok v => some (v.building+v.land) | _ => none
 
 def diagnostics (g : CanonGlobal) : List String :=
-  (arrField g.raw "transfers").toList.zipIdx.filterMap fun (j,i) =>
+  (TaxKernel.K.«transfers».arr g.raw).toList.zipIdx.filterMap fun (j,i) =>
     if !present j "residentialUnitValuation" then none
-    else if strField j "kind" != "inheritance" then
-      some s!"4300 incomplete: transfer {i+1} residential unit valuation currently requires inheritance routing"
+    else if TaxKernel.K.«kind».str j != "inheritance" then
+      some s!"4300 grade C: transfer {i+1} residential unit valuation currently requires inheritance routing"
     else match read j with
       | .ok _ => none
-      | .error e => some s!"4300 incomplete: transfer {i+1} residential unit valuation {e}; existing amount remains provisional"
+      | .error e => some s!"4300 grade C: transfer {i+1} residential unit valuation {e}; existing amount remains provisional"
 
 end JpGlobal.ResidentialUnitValuation

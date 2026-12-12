@@ -3,7 +3,7 @@ import LaGlobal.Pit
 /-!
 # Lao PDR 2025: income tax on dividends, interest and rent (1100)
 
-(registry ASIA_PACIFIC.json reading; text not re-read.) Law on Income Tax No. 67/NA (2019): dividends, interest and rent 10 %.
+(B, registry ASIA_PACIFIC.json reading; text not re-read this session.) Law on Income Tax No. 67/NA (2019): dividends, interest and rent 10 %.
 -/
 
 namespace LaGlobal.Capital
@@ -28,6 +28,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .rent, amount := 100000 }] } []).map (·.due) == [10000]
 
 end LaGlobal.Capital

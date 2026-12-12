@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Cabo Verde 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cv.json`)
 
-No usable 2025 text for these headings: the 2025 State Budget law and the 2020-2021 tax laws are held; IVA and IRPC rates were not located in the extraction. (IRPC/retenções): Lei n.º 86/IX/2020 republications (CIRPC art. 84-89 from line ~10150, CIRPS art. 14, 48-52 from line ~11352) and OE 2025 (`OE-2025.flow.txt` art. 25-26, 73).
+No usable 2025 text for these headings: the 2025 State Budget law and the 2020-2021 tax laws are held; IVA and IRPC rates were not located in the extraction. Pass 10 (IRPC/retenções): Lei n.º 86/IX/2020 republications (`world/B07-west-africa-fr-pt/cv/src/Lei-86-IX-2020.flow.txt`: CIRPC art. 84-89 from line ~10150, CIRPS art. 14, 48-52 from line ~11352) and OE 2025 (`OE-2025.flow.txt` art. 25-26, 73).
 
 CIRPC (republicação, Lei n.º 86/IX/2020) "Artigo 84º Taxa geral de imposto 1. A taxa de IRPC é de 22% (vinte e dois por cento) para os sujeitos passivos enquadrados no regime de contabilidade organizada. 2. Os sujeitos passivos enquadrados no regime simplificado para micro e pequenas empresas estão sujeitos a uma taxa de 4% (quatro por cento) incidente sobre o volume de negócios, nos termos previstos no artigo 96.º." OE 2025 art. 25: "É alterado o artigo 68.º, da Lei n.º 82/VIII/2015 ... na redação que lhe foi dada pela Lei n.º 16/X/2022, de 30 de dezembro e pela Lei n.º 35/X/2023, de 31 de dezembro".
 
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", sched := Schedule.flat 2100, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2100209
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -27,6 +32,10 @@ def whtR : Wht :=
               { kind := .interest, rateBp := 2000, statute := "CIRPS art. 50.º with art. 14.º n.º 2 a): loan interest 20 %" },
               { kind := .royalty, rateBp := 2000, statute := "CIRPS art. 50.º with art. 14.º n.º 2 k): royalties 20 %" },
               { kind := .services, rateBp := 1500, statute := "CIRPS art. 48.º n.º 1 (category B) via CIRPC art. 89.º: 15 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000

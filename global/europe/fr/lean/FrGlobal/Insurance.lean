@@ -1,9 +1,11 @@
 import FrGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! France, 2025/2026: annual fire-insurance contract assessments.
 Official DILA XML, URLs, dated versions, hashes and complete conditions are in
-CGI991 (2024-01-01 onward): "montant des sommes
+owners/FR/INSURANCE_SOURCES.md. CGI991 (2024-01-01 onward): "montant des sommes
 stipulées au profit de l'assureur et de tous accessoires". The supplied amount
 is this tax-exclusive annual contractual base. Company activity does not identify
 an insurer: the existing insurerTaxable input and issuer role supply liability.
@@ -54,7 +56,7 @@ def calendarDate (s : String) : Bool :=
 def contractStatus (g : CanonGlobal) (r : Lean.Json) (i : Nat) : RecStatus :=
   match contract.statusAt g r i with
   | .go x =>
-    let date := strField r "date"
+    let date := TaxKernel.K.«date».str r
     if date != "" && !calendarDate date then .note "document date is not a calendar date"
     else .go x
   | status => status
@@ -64,13 +66,13 @@ def rate (r : Lean.Json) : Except String Int := do
   let country ← optionalText r "riskCountry" "FR"
   if country != "FR" then throw "foreign-risk formal use under CGI1000 is not assessed"
   let region ← optionalText r "riskRegion" ""
-  let cls := strField r "class"
+  let cls := TaxKernel.K.«class».str r
   let ordinary ← if cls == "fire_general" then pure 3000
     else if cls == "fire_business_property" then do
       -- CGI1001; LF2025 art113II: « conventions dont l'échéance intervient ».
       -- An annual premium assessment record's date supplies its due date;
       -- contractDueDate overrides it when the two dates differ.
-      let due ← optionalText r "contractDueDate" (strField r "date")
+      let due ← optionalText r "contractDueDate" (TaxKernel.K.«date».str r)
       if !calendarDate due then throw "contractDueDate is required for the CGI1001 transition"
       if due < "2023-12-31" || due >= "2027-01-01" then throw "contractDueDate is outside the read period"
       if due < "2025-07-01" then pure 700

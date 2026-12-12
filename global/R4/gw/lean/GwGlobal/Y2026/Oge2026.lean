@@ -1,9 +1,10 @@
 import GwGlobal.Model
+import TaxKernel.WellFormed
 
 /-!
-# Guinea-Bissau 2026: IVA, the Imposto Profissional line and the IDPC after the OGE 2026
+# Guinea-Bissau 2026: IVA, the Imposto Profissional line and the IDPC after the OGE 2026 (builder B15)
 
-and pit (the published copy of the Lei do Orçamento 2026,
+Research `y2026/research/gw.json` entry 0 and pit (reviewer R17, grade B: the published copy of the Lei do Orçamento 2026,
 Ministério das Finanças, December 2025, leaves the law number and date blank).
 * OGE 2026 art. 11 amends the Código do IVA (Lei 4/2022): art. 18 n. 1 adds a 15 % rate for supplies of electricity and
   water; Anexo I (10 %) is rewritten: cereals, rice, flours, pasta, bread, meat, fish, milk and dairy, eggs, oils, fresh
@@ -34,8 +35,12 @@ def vatX26 : Vat :=
       | .food | .nonAlcoholic | .newspapers | .transport | .restaurants | .hotels => .reduced
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX26_valid : TaxKernel.Global.Vat.wf vatX26 = true := by decide
+
 def vat26 : Family := R4.vatFamily vatX26 "Código do IVA (Lei n.º 4/2022) art. 18.º n.º 1 as amended by the Lei do Orçamento 2026 art. 11 (19 %; 15 % electricity and water; 10 % for the goods and services of Anexo I as rewritten), art. 15.º n.º 1 (isenções)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX26.embedded { good := .electricity, amount := 11500 } == 1500
 #guard GwGlobal.vatX.embedded { good := .electricity, amount := 11900 } == 1900
 #guard vatX26.embedded { good := .food, amount := 11000 } == 1000
@@ -69,6 +74,7 @@ def idpcF : Family :=
 
 def gI (ws : List Adult) : CanonGlobal := { id := "t", household := { id := "t", adults := ws } }
 -- monthly wage 250,000 (3,000,000 a year): 4,000 a month = 48,000; 40,000 a month: 6,000; band edges 41,667 / 41,668
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (idpcF.run [] (gI [{ wages := 3000000 }]) []).map (·.due) == [48000]
 #guard (idpcF.run [] (gI [{ wages := 480000 }]) []).map (·.due) == [6000]
 #guard idpcMonth 41667 == 500 && idpcMonth 41668 == 1000 && idpcMonth 1500001 == 20000
@@ -85,9 +91,10 @@ def out26 (c : Canon) : Out :=
 def k26 : Country := { GwTax.country with compute := out26, computeWith := fun _ c => out26 c }
 
 def pitEvidence26 : String :=
-  "CIP (Decreto 23/83) art. 27 monthly table (1 % to 20 %) not amended by the Lei do Orçamento 2026 (Ministério das Finanças, December 2025; arts. 13-14 amend art. 1 and add art. 27-A only); the IDPC (art. 12) is computed as its own charge (pit, B)"
+  "CIP (Decreto 23/83) art. 27 monthly table (1 % to 20 %) not amended by the Lei do Orçamento 2026 (Ministério das Finanças, December 2025; arts. 13-14 amend art. 1 and add art. 27-A only); the IDPC (art. 12) is computed as its own charge (research gw pit, reviewer R17, B; builder B15)"
 
 def hh (w : Int) : Canon := { id := "t", adults := [{ wages := w }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh 0, hh 1200000, hh 6000000, hh 30000000].all fun c => (out26 c).incomeTax == (GwTax.out c).incomeTax
 
 end GwGlobal.Y2026

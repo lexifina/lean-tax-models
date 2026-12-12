@@ -1,4 +1,5 @@
 import ThGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # Thailand 2025: employer social security (2200)
@@ -22,24 +23,24 @@ The supplied category is final legal status shared by the represented workforce.
 publicPermanent means civil servants or permanent central/regional/local government
 employees; studentOwnInstitution means students employed by their own educational
 or medical institution. Other public-sector employment is not inferred exempt.
-Both2025/2026: held OCS s.4 and current SSO Act list; TH03.
+Both2025/2026: held OCS s.4 and current SSO Act list; owners/TH/FIXES.md TH03.
 Operative words: "พระราชบัญญัตินี้ไม่ใช้บังคับแก่". -/
 def section4Excluded (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    ThTax.section4CategoryExcluded (match g.raw.getObjVal? "thSsoSection4Category" with
+    ThTax.section4CategoryExcluded (match g.raw.getObjVal? TaxKernel.K.«thSsoSection4Category».name with
       | .ok value => value.getStr?.toOption.getD ""
       | .error _ => (g.household.str? "thSsoSection4Category").getD "")
 
 /-- Social Security Act ss.33,46, both2025/2026: insured employee minimum age15;
 "ให้ลูกจ้างซึ่งมีอายุไม่ต่ำกว่าสิบห้าปีบริบูรณ์". Existing insured status
-after60 is retained under s.33 paragraph2. Held OCS/version/hash: TH07.
+after60 is retained under s.33 paragraph2. Held OCS/version/hash: owners/TH/FIXES.md TH07.
 No change to rates, wage bases or other contribution schemes. -/
 /- 2025 ordinary section33 contributions, twelve equal whole-baht wage months.
 MR7 B.E.2538 clause1: "ไม่ต่ำกว่าเดือนละหนึ่งพันหกร้อยห้าสิบบาท"
 and "ไม่เกินเดือนละหนึ่งหมื่นห้าพันบาท" (1650..15000 monthly).
 Act s46: "ตั้งแต่ห้าสิบสตางค์ขึ้นไปให้นับเป็นหนึ่งบาท" (monthly half-up).
 The existing 5% combines MR2545 schedules B/C and MR2546 clause1(2).
-Held official URL/version/hash and conditions
+Held official URL/version/hash and conditions: owners/TH/TH09_SOURCE_REVIEW.md.
 Uneven/partial employment months and special rates are not determined here. -/
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
@@ -51,7 +52,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax (3000) in Thailand. The Workmen's Compensation Fund contribution (Workmen's Compensation Act B.E. 2537 ss. 44-45, read in lexifina/thailand-law) is a social security contribution (OECD Interpretative Guide §40-41: 2200), not a payroll tax" }]
+  [{ oecd := .payroll, why := "No payroll tax (3000) in Thailand. The Workmen's Compensation Fund contribution (Workmen's Compensation Act B.E. 2537 ss. 44-45, read in lexifina/thailand-law) is a social security contribution (OECD Interpretative Guide §40-41: 2200), not a payroll tax; grade B" }]
 
 def notes : List String := []
 
@@ -60,6 +61,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["Social Security Act section4(1)-(3): supplied final category excludes the represented employees from this Act. Employee and employer contributions under this Act, and the assumed employee-contribution PIT deduction, do not apply. Contributions under other schemes are not determined."]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [9000]
 
 end ThGlobal.Social

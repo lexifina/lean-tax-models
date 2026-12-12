@@ -3,13 +3,13 @@ import CaGlobal.Pit
 /-!
 # Canada 2025: capital income and gains of households (1100), all disposals, stacked on the 1.x model
 
-routed only gains on listed shares held over 12 months into the 1.x model's `capitalGains`. Canadian law has no
+Pass 1 routed only gains on listed shares held over 12 months into the 1.x model's `capitalGains`. Canadian law has no
 holding-period or asset-class distinction: Income Tax Act s. 38 (a) (Justice Laws consolidation current to 2026-10-29,
-s. 38 (a) unchanged in 2025): "a taxpayer's taxable capital gain for a taxation year from the
+`ca/law/I-3.3.txt`; s. 38 (a) unchanged in 2025): "a taxpayer's taxable capital gain for a taxation year from the
 disposition of any property is ½ of the taxpayer's capital gain", and s. 40 (2) (b) exempts the gain on a principal
 residence. So every disposal's gain (real estate, unlisted and listed shares, any holding period) except a main home
 is routed into `capitalGains`, which the 1.x model includes at ½; interest, dividends and rent are routed as before.
-(the 1.x model's conventions; losses netted within the year).
+Grade B (the 1.x model's conventions; losses netted within the year).
 -/
 
 namespace CaGlobal.Capital
@@ -52,6 +52,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.ent
   ++ when (g.entity != .company && !g.disposals.isEmpty) "gains of the year netted against losses (no carry-over); lifetime capital gains exemption (s. 110.6) and ABIL not applied; Ontario surtax as in the 1.x model"
   ++ when (g.entity != .company && g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent && i.kind != .royalty) "additional income items other than interest, dividends and rent: not taxed by this family"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (addAll { id := "x", household := { id := "x" }, disposals := [{ kind := .realEstate, proceeds := 500, cost := 200, heldMonths := 3 }, { kind := .home, proceeds := 900, cost := 100, mainHome := true }] }).capitalGains == 300
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard (addAll { id := "x", household := { id := "x" }, incomes := [{ kind := .dividend, amount := 1000, foreign := true }, { kind := .dividend, amount := 300 }] }).interest == 1000

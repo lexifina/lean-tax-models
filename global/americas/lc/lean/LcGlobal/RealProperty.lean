@@ -8,7 +8,7 @@ Act 19/2024 s. 2, Cap. 15.13 s. 7(1)(l): “for years 2017, 2018, 2019, 2020, 20
 Residential property is exempt in both model years. Commercial property and stamp duty below retain their prior rules.
 Source for those retained rules (secondary): PwC Worldwide Tax
 Summaries, Saint Lucia, Corporate - Other taxes, reviewed 12.10.2026, significant developments only the tax amnesty
-
+(y2026/research/src/lc/r12/pwc_corporate_other-taxes.txt):
 * "Commercial property tax is assessed annually at 0.4% of the open market value of the property ... All new commercial
   properties completed after 1 April 2001 can benefit from a three-year exemption";
 * stamp duty, "Conveyance or sale of immovable property (resident or non-resident purchaser): 2%"; vendor: non-resident
@@ -76,12 +76,14 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
   t ("{\"id\":\"h\",\"year\":" ++ toString y ++ ",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]}" ++
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"marketValue\":1000000,\"use\":\"residential\"}") == [0]
 #guard dues (hh 2026 "{\"use\":\"residential\"}") == [0]
 #guard dues (hh 2026 "{\"marketValue\":1000000,\"use\":\"commercial\"}") == [4000]
 #guard (notes (hh 2026 "{\"marketValue\":1000000,\"use\":\"commercial\"}")).length == 3
 #guard dues (hh 2025 "{\"marketValue\":1000000,\"use\":\"industrial\"}") == []
 -- purchaser 2 % of 500 000; vendor at 60 000, 75 000, 100 000, 150 000, 200 000; below 50 000 listed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":500000,\"date\":\"2025-05-01\"}]}") == [10000]
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":60000,\"role\":\"seller\"},{\"price\":75000,\"role\":\"seller\"},{\"price\":100000,\"role\":\"seller\"},{\"price\":150000,\"role\":\"seller\"},{\"price\":200000,\"role\":\"seller\"}]}") == [1500, 1875, 3500, 5250, 10000]
 #guard dues (hh 2026 "{\"transfers\":[{\"price\":40000,\"role\":\"seller\"}]}") == []

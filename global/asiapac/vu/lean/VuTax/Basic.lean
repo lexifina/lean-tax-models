@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Vanuatu 2025: no income tax; Vanuatu National Provident Fund (VNPF) contribution
 
-Sources (read 2026-11-20):
+Sources (read 2026-11-20; `vu/law/`):
 * Vanuatu National Provident Fund Act, Cap. 189, Consolidated Edition 2026 (VNPF's copy, `vnpf_act_consol_2026.pdf`;
   amended last by Act 25 of 2025): s. 25(1) "a contribution to the Fund is to be paid at the rate of 12 percent of
   that remuneration of which half is to be paid by the employer and half by the employee"; s. 25(1A) (inserted by
@@ -23,6 +24,9 @@ open TaxKernel
 
 def vnpfFloor : Int := 3000 * 12
 def vnpf : Contribution := { name := "vnpf", sched := Schedule.flat 600, floor := vnpfFloor }   -- s. 25(1), (1A), (2)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vnpf_valid : TaxKernel.Contribution.wf vnpf = true := by decide
 
 def out (c : Canon) : Out :=
   let s := sumInts (c.adults.map fun a => vnpf.amount a.wages)

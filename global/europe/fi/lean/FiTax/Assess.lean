@@ -1,4 +1,5 @@
 import FiTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # Finland 2025: one person's assessment, provision by provision (cents)
@@ -80,7 +81,7 @@ Only the owned2025/2026 keys; earlier business-input conventions are unchanged. 
 def entrepreneurDed (p : Person) : Int :=
   if p.taxYear == 2025 || p.taxYear == 2026 then pctOf 500 (pos p.selfEmp) else 0 -- "viisi prosenttia";2025/2026.
 
--- TVL (1535/1992, finlex) 119 § 1 mom.: «Elinkeinotoiminnan ja maatalouden verovuoden
+-- TVL (1535/1992, finlex, held europe/fi/law/tvl_wb20250703) 119 § 1 mom.: «Elinkeinotoiminnan ja maatalouden verovuoden
 -- tappio vähennetään elinkeinotoiminnan ja maatalouden tuloksesta seuraavan 10 verovuoden aikana sitä mukaa kuin tuloa
 -- syntyy»; 2 mom.: a natural person's loss so far as it was not claimed from capital income in the loss year (59 §). A
 -- business loss (negative selfEmployment) is therefore not deducted from wages or other earned income; the carry-forward
@@ -117,6 +118,9 @@ all-or-nothing floor (a notch: `Theorems.daily_notch`). -/
 def dailyContribution : Contribution :=
   { name := "päivärahamaksu", sched := Schedule.flat dailyAllowanceRate, floor := dailyAllowanceLimit,
     round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dailyContribution_valid : TaxKernel.Contribution.wf dailyContribution = true := by decide
 
 /-- SVL 1224/2004 18:15 and 11:4: "Yrittäjätulona huomioidaan ... vahvistettu työtulo."
 The covered full-year proprietor uses confirmed work income, independently of trading profit.
@@ -197,10 +201,13 @@ def capitalTax (p : Person) : Int := capitalSchedule.tax Rule.unitHalfUp (pos p.
 def yleLevy : Surcharge :=
   { rate := yleRate, exempt := yleThreshold, deduct := yleThreshold, round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem yleLevy_valid : TaxKernel.Surcharge.wf yleLevy = true := by decide
+
 /-- 1341/1990 §3: "Korkotulo, josta on peritty ... lähdevero, ei ole ...
 tuloverotuksessa veronalaista tuloa"; 484/2012 §2(1) uses income-tax net income.
 Official texts fetched2026-11-27, hashes5a292f0546ae7505/4ffb7aff043ad904;
-full URLs/hashes/scope
+full URLs/hashes/scope: jobs/ownfi/X4e_conditions.md.
 Both2025/2026 year policies call this base. Separate source-tax cash accounting
 is outside this base correction. -/
 def yleBase (p : Person) : Int :=

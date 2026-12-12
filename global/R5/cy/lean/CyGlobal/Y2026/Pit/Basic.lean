@@ -1,7 +1,8 @@
 import TaxKernel
 import CyGlobal.Y2026.Pit.Params
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `CYTax/Basic.lean` (namespace CYTax26); only the
+-- Copied from the vendored 1.x `CYTax/Basic.lean` by y2026/tools/pit_copy.py (namespace CYTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Cyprus 2025: income tax (ITL 118(I)/2002), Special Contribution for Defence (SDC 117(I)/2002), GESY (89(I)/2001),
@@ -188,7 +189,7 @@ def singleParent (single : Bool) (n : Nat) (fam : Int) (year : Nat := 2025) : In
 
 /-- The household's taxpayers, in cents, from the raw input line. -/
 def people (c : Canon) : List Person :=
-  let adults : List Json := match c.raw.getObjVal? "adults" with
+  let adults : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
   let tot (k : String) := centsOf c.raw k
@@ -211,7 +212,7 @@ art. 3(2)(α) charges "Κάθε πρόσωπο που είναι κάτοικο�
 taxed on the same scale; dividends and interest are exempt for everyone, ITL art. 8). GESY on a non-resident's rent,
 interest and dividends (GHS Law 89(I)/2001 art. 19(1)(ζ)) is kept as for a resident: that law's text was not held. -/
 def allNonResidentCy (raw : Json) : Bool :=
-  match raw.getObjVal? "adults" with
+  match raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.size > 0 && a.all fun x =>
       (x.getObjValAs? Bool "resident").toOption == some false ||
         (x.getObjValAs? Bool "taxResident").toOption == some false
@@ -233,7 +234,7 @@ def sumBy (l : List PersonOut) (f : PersonOut → Int) : Int := l.foldl (fun a x
 def outWith (args : List String) (c : Canon) : Out :=
   let o := optsOf args c
   let ps := people c
-  -- 2026-11-30: ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026):
+  -- 2026-11-30: ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026; held `cy/law/2025_1_244.txt`):
   -- for a resident whose family income does not exceed €100,000 (up to two children), €150,000 (three or four) or €200,000
   -- (five or more), "(α) σε κάθε γονέα χίλια ευρώ (€1.000) για το πρώτο, χίλια διακόσια πενήντα ευρώ (€1.250) για το δεύτερο
   -- και χίλια πεντακόσια ευρώ (€1.500) για το τρίτο και για κάθε επιπρόσθετο εξαρτώμενο τέκνο"; doubled for a single-parent
@@ -251,7 +252,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
     if ps.length == 1 then 2 * base else base
   let ps := ps.map fun x => { x with kd := kdPer }
-  -- 2026-11-30: ITL art. 14Β(1) (Law 244(I)/2025 art. 10):
+  -- 2026-11-30: ITL art. 14Β(1) (Law 244(I)/2025 art. 10, held exchange/law/CY/lw2_cy_law_244_I_2025.txt):
   -- family income not above €100,000 (no children or up to two), €150,000 (three or four), €200,000 (five or more) or
   -- "(γ) τις σαράντα χιλιάδες ευρώ (€40.000) στην περίπτωση μονήρους προσώπου"; "(β) έως δύο χιλιάδες ευρώ (€ 2.000) σε κάθε
   -- σύζυγο ή σύμβιο ή μονήρες πρόσωπο αναφορικά με (i) δαπάνη για τόκους ... σε σχέση με εξυπηρετούμενο δάνειο για αγορά ή
@@ -266,7 +267,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     if nk == 0 then (if ps.length == 1 then 4000000 else 10000000)
     else if nk ≤ 2 then 10000000 else if nk ≤ 4 then 15000000 else 20000000
   let hbOk := o.year == 2026 && !allNonResidentCy c.raw && familyIncome ps ≤ hbLimit
-  let adultsJ : List Json := match c.raw.getObjVal? "adults" with
+  let adultsJ : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
   let ps := ps.zipIdx.map fun (x, idx) =>

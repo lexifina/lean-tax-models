@@ -1,5 +1,6 @@
 import TaxKernel
 import PlTax.Theorems
+import TaxKernel.WellFormed
 
 /-!
 # Link to the shared kernel (`kernel`, TaxKernel API v1.0)
@@ -14,29 +15,41 @@ namespace PlTax.KernelLink
 /-- art. 27 ust. 1 as kernel bands on whole złoty, before the kwota zmniejszająca (which the OECD books as a credit). -/
 def sched : TaxKernel.Schedule := TaxKernel.Schedule.ofList [(0, 1200), (120000, 3200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The same scale with the kwota zmniejszająca 3600 zł written as a 30 000 zł zero band. -/
 def schedZero : TaxKernel.Schedule := TaxKernel.Schedule.ofList [(0, 0), (30000, 1200), (120000, 3200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem schedZero_valid : TaxKernel.Schedule.wf schedZero = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+
 theorem sched_progressive : sched.progressive = true := by decide
 theorem schedZero_progressive : schedZero.progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_mono : TaxKernel.Monotone' sched.ticks :=
   TaxKernel.Schedule.ticks_mono_of_progressive _ sched_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem schedZero_mono : TaxKernel.Monotone' schedZero.ticks :=
   TaxKernel.Schedule.ticks_mono_of_progressive _ schedZero_progressive
 theorem schedZero_convex : TaxKernel.Convex schedZero.ticks :=
   TaxKernel.Schedule.ticks_convex _ schedZero_progressive
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Kernel `splitting_le_separate` for the Polish scale (art. 6 ust. 2): splitting never costs more. -/
 theorem split_ok (a b : Int) : TaxKernel.splitting schedZero.ticks a b ≤ TaxKernel.separate schedZero.ticks a b :=
   TaxKernel.splitting_le_separate _ schedZero_convex schedZero_mono a b
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Kernel `ticks_le_maxRate_mul`: at most 32 % of the base. -/
 theorem le_top {x : Int} (h : 0 ≤ x) : schedZero.ticks x ≤ 3200 * x := by
   have := TaxKernel.Schedule.ticks_le_maxRate_mul _ schedZero_progressive h
   have e : schedZero.maxRate = 3200 := by decide
   rwa [e] at this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Bridge**: on every whole-złoty base the model's art. 27 tax (grosze) is the kernel zero-band schedule's ticks
 divided by 100 (ticks are złoty × basis points; 12 % of a whole złoty is a whole number of grosze, so no rounding). -/
 theorem bridge (b : Int) (h : 0 ≤ b) : scaleTax (100 * b) = schedZero.ticks b / 100 := by

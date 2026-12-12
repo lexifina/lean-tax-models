@@ -36,7 +36,7 @@ structure CreditInputs where
   cdcc : Int := 0
   educationNonref : Int := 0
   saver : Int := 0
-  /-- §22 credit for the elderly (Schedule 3 line 6d; test set copy, round 12) -/
+  /-- §22 credit for the elderly (Schedule 3 line 6d; harness copy, round 12) -/
   elderly : Int := 0
   ctc : Int := 0            -- §24 after the phase-out (Schedule 8812 line 12)
   actcCap : Int := 0        -- §24(d)(1)(A) with (h)(5) (statute) — or n × $1,700 for the form's version
@@ -91,6 +91,7 @@ def applyCreditsCtcFirst (tax : Int) (c : CreditInputs) : Int × Int :=
   let actc := pos (min c.actcCap (min c.actcX (pos c.ctc - k)))
   (o + k, actc + pos c.eic + pos c.aotcRefundable + pos c.ptcNet)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Applying credits one after another uses exactly the lesser of the tax and their sum. -/
 theorem useAll_eq (l : Int) (cs : List Int) : useAll l cs = min (pos l) (cs.map pos).sum := by
   induction cs generalizing l with
@@ -126,7 +127,7 @@ structure CreditContext where
   aptc : Int := 0
   kiddieTax : Bool := false
 
-/-- **IRC §22 credit for the elderly** (test set copy, round 12; unindexed): 15 % of $5,000 ($7,500 for a joint return
+/-- **IRC §22 credit for the elderly** (harness copy, round 12; unindexed): 15 % of $5,000 ($7,500 for a joint return
 with two individuals aged 65 or over) less one-half of AGI over $7,500 / $10,000; no nontaxable pensions or
 disability in the household model (§22(c)(3)); taken with the other Schedule 3 credits before the CTC (Credit Limit
 Worksheet A). Whole dollars, half up. -/
@@ -169,6 +170,7 @@ def credits2025 (h : Household) (x : CreditContext) : Return :=
 -- A family the size of Form 8962's examples is not given numerically; these check the mechanics.
 -- $3,000 of tax, $600 CDCC, $4,400 CTC for two children, $6,000 earned-income amount: CDCC first ($600), then
 -- $2,400 of CTC; $2,000 of CTC unused, refundable up to the $3,400 cap: ACTC $2,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard applyCreditsDetail 3000 { cdcc := 600, ctc := 4400, actcCap := 3400, actcX := 6000 } =
   { foreignTax := 0, cdcc := 600, education := 0, saver := 0, ctcUsed := 2400, actc := 2000,
     nonrefundable := 3000, refundable := 2000 }
@@ -183,6 +185,7 @@ def exampleHousehold : Household :=
 def exampleContext : CreditContext :=
   { agi := 30000, magiCtc := 30000, magiEducation := 30000, agiSaver := 30000, householdIncome := 30000,
     earnedIncome := 30000, earnedHead := 30000, earnedSpouse := 0, taxBeforeCredits := 1000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (credits2025 exampleHousehold exampleContext).cdcc = 1000
 #guard (credits2025 exampleHousehold exampleContext).actc = 3400
 #guard (credits2025 exampleHousehold exampleContext).eitc = 5746
@@ -194,12 +197,14 @@ def ptcSeparateReturn : Household :=
     marketplacePremium := 8000 }
 def ptcSingleReturn : Household :=
   { filing := .single, head := ⟨40, false⟩, benchmarkPremium := 8000, marketplacePremium := 8000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (credits2025 ptcSeparateReturn exampleContext).ptc = 0
 #guard (credits2025 ptcSingleReturn exampleContext).ptc > 0
 #guard (credits2025 { ptcSingleReturn with canBeClaimedAsDependent := true } exampleContext).ptc = 0
 
 /-! ## Properties -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **§26(a) holds.** The nonrefundable credits used are exactly the lesser of the tax and the sum of the
 (non-negative parts of the) credits: never more than the tax, never below zero. -/
 theorem nonrefundable_eq_min (tax : Int) (c : CreditInputs) :
@@ -210,12 +215,14 @@ theorem nonrefundable_eq_min (tax : Int) (c : CreditInputs) :
   omega
 
 set_option maxHeartbeats 1600000 in
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem nonrefundable_same_either_order (tax : Int) (c : CreditInputs) :
     (applyCredits tax c).1 = (applyCreditsCtcFirst tax c).1 := by
   simp only [applyCredits, applyCreditsDetail, applyCreditsCtcFirst, useAll_eq, othersOf, List.map_cons,
     List.map_nil, List.sum_cons, List.sum_nil, used, pos]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The forms' order (CTC last) never gives a smaller refund than the CTC-first variant, which counts only the unused
 CTC in §24(d)(1)(B). (Review: the statute's (B) counts all unused subpart A credits and so does not depend on order;
 see `forms_order_matches_statute`. The CTC-first variant is a misreading, not a lawful alternative order.) -/
@@ -236,12 +243,14 @@ theorem forms_order_dominates (tax : Int) (c : CreditInputs) :
   generalize c.actcX = X
   unfold pos
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem forms_order_strictly_better :
     applyCreditsCtcFirst 2200 { cdcc := 1000, ctc := 2200, actcCap := 1700, actcX := 5000 } = (2200, 0) ∧
     applyCredits 2200 { cdcc := 1000, ctc := 2200, actcCap := 1700, actcX := 5000 } = (2200, 1000) := by
   decide +kernel
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The refundable CTC never exceeds the cap given (statute: `actcCapA`, at most $1,700 per child), and the CTC used
 plus the refundable CTC never exceed the CTC. -/
 theorem actc_le_unused (tax : Int) (c : CreditInputs) :
@@ -251,6 +260,7 @@ theorem actc_le_unused (tax : Int) (c : CreditInputs) :
     used, pos]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- (Review) **The forms' order implements the statute, which is order-free.** §24(d)(1)(B) counts the increase in the
 AGGREGATE subpart A credits, i.e. every credit left unused, not only the CTC. Applying the CTC last (and given the
 (d)(1)(A) cap is at most the CTC, as `actcCapA` is) gives exactly min(cap, earned-income amount, all unused
@@ -274,5 +284,8 @@ theorem forms_order_matches_statute (tax : Int) (c : CreditInputs) (hA0 : 0 ≤ 
   generalize pos c.ctc = C at *
   unfold pos
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := forms_order_matches_statute 3000 { ctc := 4400, actcCap := 3400, actcX := 2000 } (by decide) (by decide)
 
 end TaxCode.Individual.D

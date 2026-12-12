@@ -1,7 +1,9 @@
 import TmTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! 2025 fix TM 2025-FIX-B17 (errata "tm pit, 4"): individuals' dividends are PIT income at 10 %
+/-! 2025 fix TM 2025-FIX-B17 (builder B17; research R20 errata "tm pit, 4"): individuals' dividends are PIT income at 10 %
 (Tax Code art. 184 (1) a) with art. 192 (1)); the 15 % of art. 172 (2) is the profit-tax rate on dividends received by
 legal entities. The vendored 1.x code (TmTax/Basic.lean) is not edited: `out25` is its `out` (copied) with the dividend
 rate `divRate25` (10 %). Legacy mode (no `--global`) is the 1.x program and keeps 15 %. -/
@@ -20,7 +22,7 @@ def out25 (c : Canon) : Out :=
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let deps : Int := if i = 0 then (c.childrenUnder 18 : Int) else 0
     let ded := match bv? with | some bv => 12 * bv * (1 + deps) | none => 0
-    let simpleRegime := boolField ((arrField c.raw "adults")[i]?.getD Json.null) "simplifiedRegime"
+    let simpleRegime := boolField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null) "simplifiedRegime"
     let base := pos (pos a.wages + (if simpleRegime then 0 else pos a.selfEmployment) - ded)
     (sched.tax Rule.unitHalfUp base, base)
   let earnTax := sumInts (rows.map (·.1))
@@ -28,7 +30,7 @@ def out25 (c : Canon) : Out :=
   -- carried onto aggregate income because dependency facts are not encoded.
   let unusedPersonal : Int := match bv?, c.adults with
     | some bv, [a] =>
-      let simpleRegime := boolField ((arrField c.raw "adults")[0]?.getD Json.null) "simplifiedRegime"
+      let simpleRegime := boolField ((TaxKernel.K.«adults».arr c.raw)[0]?.getD Json.null) "simplifiedRegime"
       let ordinaryEarnings := pos a.wages + (if simpleRegime then 0 else pos a.selfEmployment)
       pos (12 * pos bv - ordinaryEarnings)
     | _, _ => 0
@@ -52,7 +54,7 @@ def out25 (c : Canon) : Out :=
       Out.dStr "note" "10 % (TC art. 192(1)); individuals' dividends 10 % (art. 184(1)(a), 192(1); art. 172(2) 15 % is the profit-tax rate of legal entities); deposit interest and pensions excluded (art. 187); no compulsory employee pension contribution (Social Protection Code)"])
     (unsupported := (if bv?.isNone then ["monthly deduction of one base value per person and per dependant (TC art. 188(1)(a),(g)) not applied: the tax-and-fee base value was not supplied as a number"] else []) ++
       ["dependants: children under 18 given to the first adult (art. 188(1)(g) allows either spouse)",
-       (if c.adults.zipIdx.any (fun (_, i) => boolField ((arrField c.raw "adults")[i]?.getD Json.null) "simplifiedRegime") then
+       (if c.adults.zipIdx.any (fun (_, i) => boolField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null) "simplifiedRegime") then
           "simplified self-employment tax is not computed; mixed simplified and ordinary business income cannot be separated"
         else "self-employment taxed at 10 % on the given profit; the simplified regime for entrepreneurs (art. 200) not modelled"),
        "capital gains and rent taxed at 10 %",
@@ -61,6 +63,7 @@ def out25 (c : Canon) : Out :=
 /-- The 1.x country with individuals' dividends at 10 % (2025 fix). -/
 def country25 : Country := { TmTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out25 { id := "m", adults := [{ wages := 36000 }], dividends := 1000 }).incomeTax == 3700
 #guard (TmTax.out { id := "m", adults := [{ wages := 36000 }], dividends := 1000 }).incomeTax == 3750
 #guard (out25 { id := "m", adults := [{ wages := 36000 }] }).incomeTax == (TmTax.out { id := "m", adults := [{ wages := 36000 }] }).incomeTax

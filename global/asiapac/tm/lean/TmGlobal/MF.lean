@@ -1,9 +1,11 @@
 import TmGlobal.Model
 import TmGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# TM: statutory corrections to the household and company lines (owners/TM; generated), 2025 and the 2026 key
+# TM: statutory corrections to the household and company lines (owners/TM; generated from owners/TM/work/cfg/tm.json), 2025 and the 2026 key
 
 TM: `incomes[]` records of the kinds no family of this model reads (dividend, rent) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. That record folding is retained.
 
@@ -11,7 +13,7 @@ Domestic company debt interest: Tax Code arts. 183, 184(1)(a): "проценты
 
 Scope: ordinary individual taxpayers, explicit payer=company and payerResident=true; records must also be domestic and name an existing adult. Bank/deposit interest, unknown payers, foreign interest and fund pension accumulation are outside this correction. Personal exemptions/reductions in art. 187(5), extra art. 188 deductions, unknown annual baseValue and foreign tax credits remain unmodelled; this is not a complete personal-tax assessment. Aggregate income uses the existing equal-spouse allocation convention; records use their person index.
 
-Official source: https://www.mejlis.gov.tm/single-code/10?lang=ru; fetched 2026-11-26, identical to held 2026-11-20 HTML, SHA256 5f853c0e47d1f051ab622cc12a5e74e59b76b953f26c063b7a86aa054347b7f0. Held text SHA256 754787d7f03e65e672ea3407934d895c2cdea4f8ebac2dac3728df950d9704fb. Relevant text last amended 2016 (184), 2008 (185), 2022 (187), 2017 (188), 2023 (192); served consolidation contains amendments through 30 September 2025. Same read provisions used for 2025 and 2026; later unconsolidated amendments not established. Source notes and generator input:The added interest is combined with the nonnegative wage amount used by the existing PIT, so a negative wage input cannot offset this interest. The interest increment also includes the same rent and dividend income records as the main PIT route, so a shared unused personal deduction cannot be applied twice.
+Official source: https://www.mejlis.gov.tm/single-code/10?lang=ru; fetched 2026-11-26, identical to held 2026-11-20 HTML, SHA256 5f853c0e47d1f051ab622cc12a5e74e59b76b953f26c063b7a86aa054347b7f0. Held text SHA256 754787d7f03e65e672ea3407934d895c2cdea4f8ebac2dac3728df950d9704fb. Relevant text last amended 2016 (184), 2008 (185), 2022 (187), 2017 (188), 2023 (192); served consolidation contains amendments through 30 September 2025. Same read provisions used for 2025 and 2026; later unconsolidated amendments not established. Source notes and generator input: owners/TM/FIXES.md and owners/TM/work/cfg/tm.json. The added interest is combined with the nonnegative wage amount used by the existing PIT, so a negative wage input cannot offset this interest. The interest increment also includes the same rent and dividend income records as the main PIT route, so a shared unused personal deduction cannot be applied twice.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -25,14 +27,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -52,9 +54,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -80,12 +82,12 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025" || m.year == "2026") then (let a := (let domestic (j : Json) : Bool := strField j "payer" == "company" && boolField j "payerResident"
-    let facts := match g.raw.getObjVal? "incomePayers" with
-      | .ok j => match j.getObjVal? "interest" with | .ok x => x | _ => Json.null
+  (if (m.year == "2025" || m.year == "2026") then (let a := (let domestic (j : Json) : Bool := TaxKernel.K.«payer».str j == "company" && TaxKernel.K.«payerResident».bool j
+    let facts := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
+      | .ok j => match j.getObjVal? TaxKernel.K.«interest».name with | .ok x => x | _ => Json.null
       | _ => Json.null
     let agg := if domestic facts then split g h.interest else []
-    let js := arrField g.raw "incomes"
+    let js := TaxKernel.K.«incomes».arr g.raw
     agg ++ g.incomes.zipIdx.filterMap fun (x, i) =>
       if x.kind == .interest && !x.foreign && domestic (js[i]?.getD Json.null) && x.person < h.adults.length then
         some (x.person, pos x.amount) else none)
@@ -93,7 +95,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let c0 := m.route g
       let d := isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount))
       let r := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
-      let raw := (c0.raw.setObjVal! "dividends" (toJson (c0.dividends + d))).setObjVal! "rentalIncome" (toJson (c0.rentalIncome + r))
+      let raw := (c0.raw.setObjVal! TaxKernel.K.«dividends».name (toJson (c0.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c0.rentalIncome + r))
       let c := if d == 0 && r == 0 then c0 else
         { c0 with dividends := c0.dividends + d, rentalIncome := c0.rentalIncome + r, raw := raw }
       let c' := a.foldl (fun c (i, x) =>
@@ -123,8 +125,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .rent] g (m.route g) }

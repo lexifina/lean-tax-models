@@ -99,6 +99,7 @@ private def testCompany26 (payroll : Int) (category : String := "eligible") : Ca
       ("kzPensionEmployerCategory", Lean.Json.str category)] }
 
 -- 2026 company checks at the same monthly-wage boundaries as the 2025 company guards.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam26.run [] (testCompany26 12000) []).map (·.due) == [51000, 35700, 360]
 #guard (companySocialTax26 (testCompany26 12000)).map (·.due) == [43596]
 #guard (fam26.run [] (testCompany26 1200000) []).map (·.due) == [54000, 42000, 36000]
@@ -107,18 +108,20 @@ private def testCompany26 (payroll : Int) (category : String := "eligible") : Ca
 
 
 -- ОПВР 3.5 % in 2026, 2.5 % in 2025; the other two unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam26.run [] (hh 1000000) []).map (·.due) == [51000, 35700, 30000]
 #guard (fam26.run [] (hh 12000) []).map (·.due) == [51000, 35700, 360]
 #guard (fam26.run [] (hhCategory 480000 "designatedService") []).map (·.due) == [51000, 14400]
 #guard (fam26.run [] (hhCategory 480000 "unknown") []).map (·.due) == [51000, 14400]
 #guard (KzGlobal.Social.fam0.run [] (hh 1000000) []).map (·.due) == [51000, 25500, 30000]
 -- art. 251 п. 2 cap: 51 000 000 a year (both sides)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard opvrCap26 == 51000000
 #guard (fam26.run [] (hh 51000000) []).map (·.due) == [357000, 1785000, 1224000]
 #guard (fam26.run [] (hh 60000000) []).map (·.due) == [357000, 1785000, 1224000]
 #guard (fam26.run [] (hh 50000000) []).map (·.due) == [357000, 1750000, 1224000]
 
-/-! ## 3000 social tax
+/-! ## 3000 social tax (research kz 12, reviewer RX, B)
 Tax Code 2025 art. 557 п. 1: 6 % of the employer's payroll from 1.1.2026 (9.5 % in 2025), no longer reduced by the social contributions;
 minimum monthly base 14 МРП (МРП 2026 = 4 325: 60 550 a month), no ceiling. Read on the year's wages: base at least 12 × 60 550 = 726 600
 (the exception for the month of hire or dismissal is not modelled). The 1.8 % rate for agricultural producers is not applied (no input). -/
@@ -146,9 +149,11 @@ def notes26 (g : CanonGlobal) : List String :=
       ["3000 social tax: the 1.8 % rate for agricultural producers and processors is not applied (no input); the minimum base of 14 МРП a month is read on the year's wages (12 months), without the exception for the month of hire or dismissal"]
      else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KzGlobal.Y2026.Social.notes26 (hhCategory 480000 "unknown")).length == 2
 
 -- 6 % of the wages, floor 726 600 a year (60 550 a month), no reduction by the social contributions (2025: 9.5 % of 90 % less 5 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard socTaxFloor26 == 726600
 #guard (socTaxF26.run [] (hh 1000000) []).map (·.due) == [52800]
 #guard (socTaxF26.run [] (hh 12000) []).map (·.due) == [43596]

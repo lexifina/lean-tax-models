@@ -88,16 +88,18 @@ def notes : List String := ["CN-HK 5121: Cap. 109 Schedule 1 read in lexifina/ho
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => x.sub == "dutiableSingleBottleValue" &&
     ((g.year != 2025 && g.year != 2026) || s.good != .spirits || s.quantity <= 0 || s.amount < 0 || s.abvBp <= 0 || s.abvBp > 10000)) then
-      ["5121 incomplete: explicit singlebottle legalvalue requires2025or2026, spirits, positivecontainerquantity andknownvalidstrength; invalid declaredfacts unpriced"] else []) ++
-  (if g.consumption.any (fun s => dutiable s.good && (dutyOn s).isNone) then ["5121 Cap. 109 duty: a cigarette, petrol or spirits line without its quantity (or the spirits' strength): not booked (incomplete)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 Cap. 109 Part II (b)-(d): cigars $4,258/kg, Chinese prepared tobacco $811/kg, other manufactured tobacco $4,005/kg: the basket's other-tobacco line has no mass: not booked (incomplete)"] else [])
+      ["5121 grade C: explicit singlebottle legalvalue requires2025or2026, spirits, positivecontainerquantity andknownvalidstrength; invalid declaredfacts unpriced"] else []) ++
+  (if g.consumption.any (fun s => dutiable s.good && (dutyOn s).isNone) then ["5121 Cap. 109 duty: a cigarette, petrol or spirits line without its quantity (or the spirits' strength): not booked (grade C)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 Cap. 109 Part II (b)-(d): cigars $4,258/kg, Chinese prepared tobacco $811/kg, other manufactured tobacco $4,005/kg: the basket's other-tobacco line has no mass: not booked (grade C)"] else [])
   ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && s.abvBp > 3000 && x.sub != "dutiableSingleBottleValue") then ["5121 liquor above 30 %: the per-litre rule (Sch. 1 Part I para. 1B-1C) on the retail value net of the duty; bottles under 1 litre pay more (para. 1A); the s. 26A value excludes the retail margin"] else [])
 
 -- 20 sticks: $66.12 -> 66
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (dutyOn { good := .cigarettes, amount := 100, quantity := 20000 }).map (·.1) == some 66
 -- 40 litres of petrol: $242.40 -> 242
 #guard (dutyOn { good := .petrol, amount := 900, quantity := 40000 }).map (·.1) == some 242
 -- 1 litre of 40 % spirits at $300 (value $150): duty 150
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (dutyOn { good := .spirits, amount := 300, quantity := 1000, abvBp := 4000 }).map (·.1) == some 150
 -- 1 litre at $730: value (730 - 180) / 1.1 = 500, duty 0.1 x 500 + 180 = 230
 #guard (dutyOn { good := .spirits, amount := 730, quantity := 1000, abvBp := 4000 }).map (·.1) == some 230

@@ -22,8 +22,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ AmerCommon.when (!g.disposals.isEmpty) "Household income tax on disposal gains not computed"
   ++ AmerCommon.when (g.incomes.any fun item => item.kind != .interest && item.kind != .dividend && item.kind != .rent)
     "additional income items other than interest, dividends and rent: not taxed by this family"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := rfl
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end TtGlobal.Capital

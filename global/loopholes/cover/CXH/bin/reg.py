@@ -4,7 +4,7 @@ Usage: python3 bin/reg.py CC"""
 import os, sys, json, re, fcntl
 
 HOME = os.path.expanduser("~")
-COVER = os.path.join(".", "global/loopholes/cover")
+COVER = os.path.join(HOME, "cmp20/global/loopholes/cover")
 CXH = os.path.join(COVER, "CXH")
 REG = os.path.join(COVER, "registry/inputs.jsonl")
 DISP = {"connectedRw": ["buyerConnected", "marketValueAtDisposal"],

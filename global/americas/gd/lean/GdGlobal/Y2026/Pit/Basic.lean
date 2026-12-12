@@ -1,11 +1,14 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `GdTax/Basic.lean` (namespace GdTax26); the
+-- Copied from the vendored 1.x `GdTax/Basic.lean` by y2026/tools/pit_copy.py (namespace GdTax26); the
 -- 2026 parameters and explicit nonresident PIT boundary are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Grenada: income tax of a resident individual and the employee's National Insurance contribution, 2025
 
-Sources (Laws of Grenada, laws.gov.gd):
+Sources (Laws of Grenada, laws.gov.gd, answered only from the laptop; files in `gd/law/`):
 * Income Tax Act Cap. 149, 2010 Continuous Revised Edition (PDF of 2016-01-13, amended to Act 2 of 2010):
   s. 13: "Any income accrued to a married woman ... shall be charged to tax in her own name"; s. 42A(1): "there shall
   be allowed as a deduction the amount of assessable income accruing to that individual from all sources not exceeding
@@ -43,6 +46,9 @@ open TaxKernel
 /-- Fifth Schedule para. (a) as amended by S.R.O. 1/2014, 2/2017, 25/2018: 10 % on the first 24,000, 28 % above. -/
 def sched : Schedule := Schedule.ofList [(0, 1000), (24000, 2800)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def allowance : Int := 36000
 
 /-- Employee's NI contribution for one month: 6.25 % to 5,200 (Part II row "January 1, 2026: 6.25 %", Part III). -/
@@ -71,10 +77,10 @@ a source in Grenada; s. 10(1)(a) identifies employment exercised in Grenada.
 An explicit adult.resident=false is an input fact, not a finding of source or WHT class.
 No statutory deduction, rate or nonresident withholding amount is entered here. -/
 def hasExplicitNonresidentIncome (c : Canon) : Bool :=
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.any fun (a, i) =>
     (a.wages > 0 || a.selfEmployment > 0) &&
-    !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)
+    !(TaxKernel.K.«resident».bool (rawAdults.getD i Lean.Json.null) true)
 
 /-- An explicit income-tax nonresident flag does not decide employed NI coverage.
 Official National Insurance Act Cap. 205, 2010 Continuous Revised Edition PDF
@@ -88,9 +94,9 @@ Persons Abroad Regulations S.R.O. 9/1983 reg. 3 requires a Grenada business-plac
 employer and ordinary Grenada residence for a continuation of employment abroad.
 Tax residence alone proves neither insurance nor exemption; the charge is uncomputed. -/
 def hasExplicitUnknownEmployedNI (c : Canon) : Bool :=
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.any fun (a, i) =>
-    a.wages > 0 && !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)
+    a.wages > 0 && !(TaxKernel.K.«resident».bool (rawAdults.getD i Lean.Json.null) true)
 
 def personForResidence (a : Adult) (isResident : Bool) : Person :=
   let p := person a
@@ -104,16 +110,16 @@ def rentToOwner (c : Canon) : List Adult :=
   c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
 
 def out (c : Canon) : Out :=
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let ps := (rentToOwner c).zipIdx.map fun (a, i) =>
     -- 2026-11-30: Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not
     -- form part of the assessable income"; s. 51(1): a person engaged in a business in Grenada paying "to a non-resident person
     -- employment income" deducts tax "at the rate specified in the third Schedule" (para. 3: "fifteen per cent of every dollar").
     -- So a non-resident's Grenada wages bear 15 % (employer taken as a Grenada business); NI stays uncomputed.
-    if boolField (rawAdults.getD i Lean.Json.null) "resident" true then personForResidence a true
+    if TaxKernel.K.«resident».bool (rawAdults.getD i Lean.Json.null) true then personForResidence a true
     else { personForResidence a false with tax := divR .down (1500 * pos a.wages) 10000 }
   let unsup :=
-    (if c.adults.zipIdx.any (fun (a, i) => a.wages > 0 && !(boolField (rawAdults.getD i Lean.Json.null) "resident" true)) then
+    (if c.adults.zipIdx.any (fun (a, i) => a.wages > 0 && !(TaxKernel.K.«resident».bool (rawAdults.getD i Lean.Json.null) true)) then
       ["nonresident wages: 15 % under Cap. 149 ss. 7(5), 51(1) and the Third Schedule para. 3 (Grenada business employer assumed; treaty rates under s. 50(5) not applied)"] else []) ++
     (if hasExplicitNonresidentIncome c then ["income tax for an individual marked nonresident is not computed for self-employment: Income Tax Act Cap. 149 ss. 7(5), 8(b) and 10(1)(a) require Grenada-source and charging-route facts, while s. 42A(1) reserves the statutory deduction for residents; annual wages or trade income do not establish the nonresident charge"] else []) ++
     (if hasExplicitUnknownEmployedNI c then ["employed National Insurance for an adult marked nonresident is not computed: National Insurance Act Cap. 205 ss. 24(1), 26(2) require insured-person status; income-tax residence does not establish registration, prescribed ordinary residence, work location or an outside-employment exception"] else []) ++
@@ -128,12 +134,15 @@ def out (c : Canon) : Out :=
       "wages assumed paid evenly over 12 months (NI ceiling is monthly)"])
 
 def country : Country := { code := "GD", name := "Grenada (Income Tax Act Cap. 149 as varied by order)", currency := "XCD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 24000 = 2400
 #guard sched.tax Rule.unitDown 34000 = 5200
 -- Y2026: 6.25 % of 5,200 = 325
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard niMonth 5200 = 325
 #guard niMonth 9000 = 325
 #guard (person { age := 15, wages := 60000 }).ni == 0

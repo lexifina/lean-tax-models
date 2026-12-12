@@ -1,4 +1,5 @@
 import ITTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # INPS employee contributions and the assegno unico universale (AUU)
@@ -24,6 +25,9 @@ def inpsContribution : Contribution :=
   { name := "INPS", sched := Schedule.ofList [(0, inpsRate), (inpsBand, inpsRate + inpsExtra)], ceiling := inpsMax,
     round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem inpsContribution_valid : TaxKernel.Contribution.wf inpsContribution = true := by decide
+
 def inps (wages : Int) : Int := if wages ≤ 0 then 0 else inpsContribution.amount wages
 
 /-- JRC CR Italy 2022–25, Table 2.17 «Monthly Minimum ... Employees»: «Min 912.05 985.96
@@ -35,6 +39,7 @@ def comparisonEmployeePay (year : Nat) (wages : Int) : Int :=
       | 2022 => 91205 | 2023 => 98596 | 2024 => 103758 | 2025 => 104755 | _ => 0
     max wages (12 * monthly)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard comparisonEmployeePay 2022 0 == 0
 #guard comparisonEmployeePay 2025 1257059 == 1257060
 #guard comparisonEmployeePay 2025 1257061 == 1257061
@@ -69,6 +74,7 @@ def auuTable2022 (amounts : Int × Int) (isee : Int) : Int :=
   let upper := auuLo + ((max 0 (isee - auuLo) + width - 1) / width) * width
   10 * divR .halfUp (auuNum amounts upper 1) ((auuHi - auuLo) * 10)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard auuTable2022 auuMinor (eur 15000) == 17500
 #guard auuTable2022 auuAdult (eur 15000 + 1) == 8480
 #guard auuTable2022 auuThird (eur 15100) == 8470
@@ -102,6 +108,7 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
   let monthly := divR .halfUp (total * fnum) (w * auuFden)
   monthly * auuMonthsY y (oecd || em)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard auuYear [8] (eur 15050) false 2022 == 174500
 #guard auuYear [8] (eur 15050) false 2022 true == 209400
 #guard auuYear [8] (eur 15050) false 2022 false true == 209700

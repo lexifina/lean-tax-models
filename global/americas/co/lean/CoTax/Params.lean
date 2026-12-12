@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Colombia 2025 (año gravable 2025): parameters with their dated sources
@@ -31,6 +32,9 @@ def art241 : List CumRow :=
 /-- The bands the table is built from (same thresholds and rates). -/
 def art241Bands : Schedule :=
   Schedule.ofList [(0, 0), (1090, 1900), (1700, 2800), (4100, 3300), (8670, 3500), (18970, 3700), (31000, 3900)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art241Bands_valid : TaxKernel.Schedule.wf art241Bands = true := by decide
 
 /-- ET art. 206 num. 10 (Ley 2277 de 2022 art. 2): "El veinticinco por ciento (25%) del valor total de los pagos
 laborales limitada anualmente a setecientos noventa (790) UVT", computed after INCR, deductions and other exempt income. -/

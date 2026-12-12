@@ -1,4 +1,6 @@
 import NoGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NO property taxes
@@ -21,11 +23,11 @@ private def dokTitleKind (kind : AssetKind) : Bool :=
   ([.home, .realEstate, .land] : List AssetKind).contains kind
 
 private def dokInheritedShareValue (g : CanonGlobal) (purchase : Purchase) (index : Nat) : Int :=
-  let rawPurchase := (arrField g.raw "purchases")[index]?.getD .null
-  let inheritance := rawPurchase.getObjValD "noInheritedTitleRegistration"
-  let exempt := intField inheritance "verifiedExemptShareValue"
+  let rawPurchase := (TaxKernel.K.«purchases».arr g.raw)[index]?.getD .null
+  let inheritance := rawPurchase.getObjValD TaxKernel.K.«noInheritedTitleRegistration».name
+  let exempt := TaxKernel.K.«verifiedExemptShareValue».int inheritance
   if g.entity == .household && dokTitleKind purchase.kind &&
-      boolField inheritance "verifiedStatutoryShareOnEstateDistribution" &&
+      TaxKernel.K.«verifiedStatutoryShareOnEstateDistribution».bool inheritance &&
       exempt > 0 && exempt <= purchase.price then exempt else 0
 
 def dokCharges (g : CanonGlobal) : List Charge :=
@@ -40,17 +42,17 @@ def dokCharges (g : CanonGlobal) : List Charge :=
         (statute := "Stortingets vedtak om dokumentavgift 2025 nr. 146 § 1: «2,5 pst. av avgiftsgrunnlaget, men minst kr 250»; FOR-1975-12-16-1 § 2-3: «Avgiftsgrunnlag avrundes nedover til nærmeste kr. 1.000»; «Avgiftsbeløp avrundes nedover til nærmeste kr. 10»." ++ inheritedStatute)
 
 private def osloPropertyInputs (g : CanonGlobal) : List (Asset × Json) :=
-  g.assets.zip (arrField g.raw "assets").toList
+  g.assets.zip (TaxKernel.K.«assets».arr g.raw).toList
 
 private inductive OsloPropertyClass where
   | residential | multiResidential (dwellingBases : List Int) | ordinaryNonResidential
 
 private def osloPropertyAssessment (entity : EntityKind) (asset : Asset) (raw : Json) :
     Option (Int × OsloPropertyClass) := do
-  let assessment := raw.getObjValD "noOsloPropertyTax"
-  let residential := boolField assessment "verifiedWholeNonBusinessDwelling"
-  let multipleDwellings := boolField assessment "verifiedWholeNonBusinessMultiDwelling"
-  let nonResidential := boolField assessment "verifiedWholeOrdinaryNonResidentialProperty"
+  let assessment := raw.getObjValD TaxKernel.K.«noOsloPropertyTax».name
+  let residential := TaxKernel.K.«verifiedWholeNonBusinessDwelling».bool assessment
+  let multipleDwellings := TaxKernel.K.«verifiedWholeNonBusinessMultiDwelling».bool assessment
+  let nonResidential := TaxKernel.K.«verifiedWholeOrdinaryNonResidentialProperty».bool assessment
   let basis ← (assessment.getObjValAs? Int "baseAfterReduction").toOption
   if asset.region != "Oslo" || basis < 0 then none
   else if multipleDwellings then
@@ -74,9 +76,9 @@ def osloUnexpensedBusinessPropertyTax (g : CanonGlobal) : Int :=
   if g.entity != .company || !(g.year == 2025 || g.year == 2026) then 0 else
   isum ((osloPropertyInputs g).filterMap fun (asset, raw) => do
     let (basis, .ordinaryNonResidential) ← osloPropertyAssessment g.entity asset raw | none
-    let assessment := raw.getObjValD "noOsloPropertyTax"
+    let assessment := raw.getObjValD TaxKernel.K.«noOsloPropertyTax».name
     let amount ← (assessment.getObjValAs? Int "unexpensedBusinessTax").toOption
-    if boolField assessment "verifiedUnexpensedBusinessTax" && amount > 0 &&
+    if TaxKernel.K.«verifiedUnexpensedBusinessTax».bool assessment && amount > 0 &&
         amount == osloPropertyDue osloOrdinaryPropertyRate basis then some amount else none)
 
 private def osloPropertyFamily (allowance rate : Int) (residentialStatute generalStatute : String) : Family :=
@@ -125,6 +127,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
       ["4400: price represents the verified market value of the acquired rights, including any declared statutory inherited share; other special cases are not separated."]
       else if !g.purchases.isEmpty then ["4400: price represents the verified positive taxable market value of the rights acquired on an ordinary taxable title registration; exemptions and special cases are not separated."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dokDuty 200000 (dokRoundedBase 200000) == 5000
 #guard dokDuty 2000000 (dokRoundedBase 2000000) == 50000
 #guard (dokCharges { (default : CanonGlobal) with purchases := [{ kind := .vehicle, price := 100000 }] }).isEmpty

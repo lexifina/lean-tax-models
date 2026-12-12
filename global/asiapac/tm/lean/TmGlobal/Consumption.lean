@@ -1,12 +1,13 @@
 import TmGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Turkmenistan 2025: VAT (5111) and excises (5121)
 
 Source: Tax Code of Turkmenistan (Russian text), mejlis.gov.tm > Codes, consolidated with the amending laws up to
-12 April 2025 (Ведомости 2025 № 1 ст. 4) (
-fetched 2026-11-20; the articles used carry no amendment after 2024).
+12 April 2025 (Ведомости 2025 № 1 ст. 4) (`world/B05-former-ussr/tm/law/mejlis_code10_taxcode_20261120.txt`,
+fetched 2026-11-20 by the 1.x TM builder; the articles used carry no amendment after 2024; sha256 in `law/SOURCES.tsv`).
 * **art. 103**: "15 процентов - в отношении других налогооблагаемых операций"; 0 % for art. 105 (exports).
 * **art. 95 (2)**: not VAT payers: "юридические лица частной формы собственности" and individual entrepreneurs under
   the simplified system. A company line with flag `private` therefore owes no VAT.
@@ -30,6 +31,9 @@ def vat : Vat :=
       | .food | .nonAlcoholic | .restaurants | .transport | .medicines | .health | .education | .insurance
       | .rent | .water | .electricity | .gas => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 /-- art. 119 domestic ad valorem rate, bp of the value before excise. -/
 def exciseBp (s : Spend) : Int :=
@@ -111,11 +115,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vatSpecialUnsupported g
   ++ importExciseUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11500 } == 1500
 #guard vat.embedded { good := .food, amount := 11500 } == 0
 -- petrol: value 100, excise 40, VAT 15 % of 140 = 21; retail 161
 #guard exciseIn { good := .petrol, amount := 161 } == 40
 -- vodka 40 %: value 100, excise 88,55, VAT 28,28; retail 216,83
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exciseIn { good := .spirits, amount := 21683, abvBp := 4000 } == 8854
 
 end TmGlobal.Consumption

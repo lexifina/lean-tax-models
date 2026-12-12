@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import PlTax.Withholding
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # `pltax`: canonical households (JSONL) in, contract outputs (JSONL) out
@@ -18,11 +20,6 @@ Output: one object per line, in the same order; amounts in whole złoty.
 open Lean PlTax
 
 def numToInt (n : JsonNumber) : Int := n.mantissa / (10 ^ n.exponent : Nat)
-
-def jInt (j : Json) (k : String) (d : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok (.num n) => numToInt n
-  | _ => d
 
 def jBool (j : Json) (k : String) (d : Bool := false) : Bool :=
   match j.getObjVal? k with
@@ -47,29 +44,29 @@ def parseZus (s : String) : ZusKind :=
   if s == "preferential" then .preferential else if s == "none" then .none else .standard
 
 def parseHousehold (j : Json) : Household :=
-  { id := jStr j "id", year := jInt j "year" 2025,
+  { id := jStr j "id", year := TaxKernel.K.«year».int j 2025,
     adults := (jArr j "adults").toList.map fun a =>
-      { age := jInt a "age" 40, wages := jInt a "wages",
-        pitOnlyEmploymentBenefit := jInt a "plPitOnlyEmploymentBenefit",
-        hasTerminationPayment := jInt a "terminationPayment" > 0,
-        health83MonthlyCarOnly := jBool a "plHealth83MonthlyCarOnly", se := jInt a "selfEmployment",
-        seRevenue := (match a.getObjVal? "plSeRevenue" with
-          | .ok _ => jInt a "plSeRevenue"
-          | .error _ => jInt a "businessRevenue"), pension := jInt a "pension",
+      { age := TaxKernel.K.«age».int a 40, wages := TaxKernel.K.«wages».int a,
+        pitOnlyEmploymentBenefit := TaxKernel.K.«plPitOnlyEmploymentBenefit».int a,
+        hasTerminationPayment := TaxKernel.K.«terminationPayment».int a > 0,
+        health83MonthlyCarOnly := jBool a "plHealth83MonthlyCarOnly", se := TaxKernel.K.«selfEmployment».int a,
+        seRevenue := (match a.getObjVal? TaxKernel.K.«plSeRevenue».name with
+          | .ok _ => TaxKernel.K.«plSeRevenue».int a
+          | .error _ => TaxKernel.K.«businessRevenue».int a), pension := TaxKernel.K.«pension».int a,
         regime := parseRegime (jStr a "plRegime" "skala"), zus := parseZus (jStr a "plZus" "standard"), zusAuto := jStr a "plZus" "" == "",
         seSickness := jBool a "plSeSickness",
         sePensionSocialElection := jBool a "plSePensionSocialElection",
-        seRevenueKnown := (match a.getObjVal? "plSeRevenue" with
+        seRevenueKnown := (match a.getObjVal? TaxKernel.K.«plSeRevenue».name with
           | .ok _ => true
-          | .error _ => (match a.getObjVal? "businessRevenue" with | .ok _ => true | .error _ => false)),
+          | .error _ => (match a.getObjVal? TaxKernel.K.«businessRevenue».name with | .ok _ => true | .error _ => false)),
         seActive := jStr a "businessActivity" "" != "" && !jBool a "businessSuspended" && !jBool a "plBusinessSuspended",
-        ryczaltBp := jInt a "plRyczaltBp" ryczaltDefaultBp, female := jStr a "plSex" "M" == "F",
+        ryczaltBp := TaxKernel.K.«plRyczaltBp».int a ryczaltDefaultBp, female := jStr a "plSex" "M" == "F",
         commuter := jBool a "plCommuter", returning := jBool a "plReturning" },
     married := jBool j "married",
-    children := (jArr j "children").toList.map fun c => jInt c "age",
-    interest := jInt j "interest", dividends := jInt j "dividends", capitalGains := jInt j "capitalGains",
-    rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
-    pensionContributions := jInt j "pensionContributions",
+    children := (jArr j "children").toList.map fun c => TaxKernel.K.«age».int c,
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
     rentalOnePerson := jBool j "plRentalOnePerson", filing := jStr j "plFiling" "best" }
 
 def ji (i : Int) : Json := toJson i

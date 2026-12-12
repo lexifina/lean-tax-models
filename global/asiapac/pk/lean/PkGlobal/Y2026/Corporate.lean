@@ -3,13 +3,13 @@ import PkGlobal.Property
 
 /-! # Pakistan 2026 = tax year 2027 (1 July 2026 - 30 June 2027): companies (1200) and advance tax on immovable property (1100)
 
-* Companies: First Schedule Part I Division II as substituted by the Income Tax (Amendment)
+* Companies (research pk.json entry 5, A): First Schedule Part I Division II as substituted by the Income Tax (Amendment)
   Act 2025: banking company "2027 and onwards 42%"; small company 20 %, any other company 29 % unchanged. Dividends and
-  payments to non-residents (Divisions III, IV; entry 6, A: pakistan-law ITO consolidation of 30-06-2026)
-  unchanged. The s. 4C super tax for tax year 2027 was not compared: no super tax charge (listed incomplete).
-* Advance tax (entry 11): the Finance Act 2026 substitutes Part IV Division X (s. 236C, seller): 2.75 % of
+  payments to non-residents (Divisions III, IV; entry 6, reviewer D, A: pakistan-law ITO consolidation of 30-06-2026)
+  unchanged. The s. 4C super tax for tax year 2027 was not compared: no super tax charge (listed grade C).
+* Advance tax (entry 11, reviewer D, A): the Finance Act 2026 substitutes Part IV Division X (s. 236C, seller): 2.75 % of
   the gross consideration, and Division XVIII (s. 236K, purchaser): 1.25 % of the fair market value, from 1 July 2026; a
-  transaction dated before keeps the Finance Act 2025 rates. (fifth session). -/
+  transaction dated before keeps the Finance Act 2025 rates. Builder 3 (fifth session). -/
 
 namespace PkGlobal.Y2026
 open TaxKernel TaxKernel.Global PkGlobal PkGlobal.Corporate
@@ -25,6 +25,7 @@ def corporate26 : Family :=
 
 def corporateFamilies26 : List Family := [corporate26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit26 { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 420000
 #guard (cit { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 430000
 #guard (cit26 { profit := 1000000 }).citTax { profit := 1000000 } == 290000
@@ -49,6 +50,7 @@ def pk236K26 : AdvanceTax :=
 def advF26 : Family := advanceTaxFamily "advance tax on immovable property (ITO ss. 236C, 236K)" [pk236C26, pk236K26]
 def propertyFamilies26 : List Family := [advF26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (pk236C26.rates.map (·.bpOf 120000000)) == [400, 550, 275]
 #guard (pk236K26.rates.map (·.bpOf 120000000)) == [400, 250, 125]
 #guard (pk236C26.rates.map (·.bpOf 30000000)) == [300, 450, 275]

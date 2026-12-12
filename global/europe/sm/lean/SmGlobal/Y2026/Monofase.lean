@@ -109,6 +109,7 @@ def dues (fs : List Family) (g : CanonGlobal) : List Int := fs.flatMap fun f => 
 def line (c : String) : CanonGlobal :=
   gl ("{\"id\":\"sm\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"sm\",\"adults\":[{\"age\":40}]},\"consumption\":[" ++ c ++ "]}")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues families (line "{\"good\":\"other\",\"amount\":11700}") == [1700]
 #guard dues families (line "{\"good\":\"food\",\"amount\":10200}") == [200]
 #guard dues families (line "{\"good\":\"food\",\"sub\":\"meat\",\"amount\":10600}") == [600]

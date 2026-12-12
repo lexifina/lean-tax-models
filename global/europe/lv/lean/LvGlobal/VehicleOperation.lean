@@ -1,4 +1,6 @@
 import LvGlobal.F2Vehicles9
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LvGlobal.VehicleOperation
 open TaxKernel TaxKernel.Global
@@ -45,15 +47,15 @@ private def truncateMeasure (record : Lean.Json) (key : String) : Lean.Json :=
 private def truncateVehicleArray (record : Lean.Json) (key : String) : Lean.Json :=
   match record.getObjVal? key with
   | .ok (.arr vehicles) => record.setObjVal! key (.arr (vehicles.map fun vehicle =>
-      if VehicleFuel.ofString (strField vehicle "fuel") == .electric then vehicle else
+      if VehicleFuel.ofString (TaxKernel.K.«fuel».str vehicle) == .electric then vehicle else
         ["co2GKm", "massKg", "engineCcm", "engineCc", "engineKw"].foldl truncateMeasure vehicle))
   | _ => record
 
 private def rateInputs (g : CanonGlobal) : CanonGlobal :=
   if !(electricYears g.year) then g else
   let raw := truncateVehicleArray g.raw "assets"
-  let raw := match raw.getObjVal? "company" with
-    | .ok (company@(.obj _)) => raw.setObjVal! "company" (truncateVehicleArray company "vehicles")
+  let raw := match raw.getObjVal? TaxKernel.K.«company».name with
+    | .ok (company@(.obj _)) => raw.setObjVal! TaxKernel.K.«company».name (truncateVehicleArray company "vehicles")
     | _ => raw
   { g with raw }
 
@@ -77,7 +79,7 @@ def notes (g : CanonGlobal) : List String :=
     vehicleTaxUnknown taxName withExemption g ++ vehicleTaxUnmatched taxName withExemption g ++
       (g.vehicles.zipIdx.filterMap fun (vehicle, index) =>
         if electricVehicle vehicle && decide (0 < vehicle.engineCcm) then
-          some s!"5200 {taxName}: vehicle {index + 1} ({vehicle.source}, {vehicle.kind}): electric fuel and positive combustion-engine displacement conflict (incomplete)"
+          some s!"5200 {taxName}: vehicle {index + 1} ({vehicle.source}, {vehicle.kind}): electric fuel and positive combustion-engine displacement conflict (grade C)"
         else none)
 
 def family : Family := { F2Vehicles9.family25 with run := fun _ g _ => charges g }

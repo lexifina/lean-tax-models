@@ -36,10 +36,12 @@ def wholeDollars (c : Int) : Int := (c / 100) * 100
 
 /-- A cents amount times a rate in basis points, rounded down to the cent. -/
 def pct (c : Int) (rateBp : Int) : Int := ticksToCents (c * rateBp)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticksToCents_mono {a b : Int} (h : a ≤ b) : ticksToCents a ≤ ticksToCents b := by
   unfold ticksToCents; exact Int.ediv_le_ediv (by omega) h
@@ -58,6 +60,7 @@ def schedTicks : List (Int × Int) → Int → Int
 def ratesNonneg : List (Int × Int) → Prop
   | [] => True
   | (_, r) :: rest => 0 ≤ r ∧ ratesNonneg rest
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem schedTicks_mono : ∀ (s : List (Int × Int)), ratesNonneg s → ∀ {x y : Int}, x ≤ y →
     schedTicks s x ≤ schedTicks s y

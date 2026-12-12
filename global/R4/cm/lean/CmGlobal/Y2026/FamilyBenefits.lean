@@ -1,4 +1,5 @@
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
 
 /-!
 # Cameroon 2026: CNPS family allowances (`allocations familiales`)
@@ -103,10 +104,10 @@ def childEligible (age : Nat) (student apprentice disabled : Bool) : Bool :=
   age < 14 || (apprentice && age < 18) || ((student || disabled) && age < 21)
 
 private def rawChildren (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjVal? "children" with
+  match g.household.raw.getObjVal? TaxKernel.K.«children».name with
   | .ok (.arr a) => a.toList
   | _ =>
-    match g.raw.getObjVal? "children" with
+    match g.raw.getObjVal? TaxKernel.K.«children».name with
     | .ok (.arr a) => a.toList
     | _ => []
 
@@ -152,28 +153,33 @@ private def mkHH (wages : List Int) (children : List Child) (raw : Json := Json.
   { id := "t", year := 2026, household := hh, raw := raw }
 
 -- 0 children: rule absent (no change to output)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount (mkHH [3600000] []) == none
 -- 1 and 3 eligible children (< 14): 54,000 and 162,000 XAF/yr
 #guard amount (mkHH [3600000] [{ age := 5 }]) == some 54000
 #guard amount (mkHH [3600000] [{ age := 4 }, { age := 8 }, { age := 12 }]) == some 162000
 -- Age boundaries (Art. 20): 13 eligible, 14 ineligible without status
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount (mkHH [3600000] [{ age := 13 }]) == some 54000
 #guard amount (mkHH [3600000] [{ age := 14 }]) == none
 -- Apprentice (< 18): 17 eligible, 18 ineligible
 #guard childEligible 17 false true false == true
 #guard childEligible 18 false true false == false
 -- Student / disabled (< 21): 20 eligible, 21 ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard childEligible 20 true false false == true
 #guard childEligible 21 true false false == false
 #guard childEligible 20 false false true == true
 #guard childEligible 21 false false true == false
 -- JSON child flags round-trip
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount (mkHH [3600000] [{ age := 16 }, { age := 19 }, { age := 18 }]
   (Json.mkObj [("children", Json.arr #[
     Json.mkObj [("age", 16), ("apprentice", true)],
     Json.mkObj [("age", 19), ("student", true)],
     Json.mkObj [("age", 18), ("apprentice", true)]])])) == some 108000
 -- SMIG general boundary: 719,999 ineligible, 720,000 eligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount (mkHH [719999] [{ age := 6 }]) == none
 #guard amount (mkHH [720000] [{ age := 6 }]) == some 54000
 -- SMIG agricultural (540,000) & state Labour Code (527,628)
@@ -182,17 +188,20 @@ private def mkHH (wages : List Int) (children : List Child) (raw : Json := Json.
 #guard amount (mkHH [527628] [{ age := 6 }] (Json.mkObj [("smigSector", "state")])) == some 54000
 #guard amount (mkHH [527627] [{ age := 6 }] (Json.mkObj [("smigSector", "state")])) == none
 -- Non-cumulation & spouse-swap symmetry (Arts. 5 (1) & 11)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount (mkHH [3600000, 3600000] [{ age := 4 }, { age := 8 }]) == some 108000
 #guard amount (mkHH [3600000, 0] [{ age := 4 }]) == amount (mkHH [0, 3600000] [{ age := 4 }])
 -- Two sub-SMIG wages do not combine to meet individual SMIG
 #guard amount (mkHH [400000, 400000] [{ age := 4 }]) == none
 -- Self-employed or pension-only (wages = 0): ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount { id := "se", year := 2026, household := { id := "se", adults := [{ wages := 0, selfEmployment := 5000000 }], children := [{ age := 5 }] } } == none
 #guard amount { id := "p", year := 2026, household := { id := "p", adults := [{ wages := 0, pension := 2000000 }], children := [{ age := 5 }] } } == none
 -- Non-resident: ineligible (Arts. 4 & 10)
 #guard amount (mkHH [3600000] [{ age := 5 }] (Json.mkObj [("nonResident", true)])) == none
 #guard amount (mkHH [3600000] [{ age := 5 }] (Json.mkObj [("resident", false)])) == none
 -- Company-only: ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amount { (mkHH [3600000] [{ age := 5 }]) with entity := .company } == none
 
 end CmGlobal.Y2026.FamilyBenefits

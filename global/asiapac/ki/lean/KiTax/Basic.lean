@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Kiribati: ordinary cash employment income, 2025 and 2026
@@ -37,10 +40,13 @@ open TaxKernel Lean
 def residentScale : Schedule :=
   Schedule.ofList [(0, 0), (5000, 2000), (15000, 2500), (30000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem residentScale_valid : TaxKernel.Schedule.wf residentScale = true := by decide
+
 /-- A non-null status input at a more specific level takes precedence over fallback. -/
 def hasResidenceFlag (j : Json) : Bool :=
-  (match j.getObjVal? "resident" with | .ok .null => false | .ok _ => true | _ => false) ||
-  (match j.getObjVal? "taxResident" with | .ok .null => false | .ok _ => true | _ => false)
+  (match j.getObjVal? TaxKernel.K.«resident».name with | .ok .null => false | .ok _ => true | _ => false) ||
+  (match j.getObjVal? TaxKernel.K.«taxResident».name with | .ok .null => false | .ok _ => true | _ => false)
 
 /-- Non-boolean, non-null residence inputs do not determine a status. -/
 def invalidResidenceFlag (j : Json) : Bool :=
@@ -52,22 +58,22 @@ def invalidResidenceFlag (j : Json) : Bool :=
   invalid "resident" || invalid "taxResident"
 
 def adultResident (c : Canon) (i : Nat) : Bool :=
-  let a := (arrField c.raw "adults")[i]?.getD Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   if hasResidenceFlag a then
-    boolField a "resident" true && boolField a "taxResident" true
+    TaxKernel.K.«resident».bool a true && TaxKernel.K.«taxResident».bool a true
   else
-    boolField c.raw "resident" true && boolField c.raw "taxResident" true
+    TaxKernel.K.«resident».bool c.raw true && TaxKernel.K.«taxResident».bool c.raw true
 
 /-- Malformed status at the applicable level does not determine residence. -/
 def residenceInvalid (c : Canon) (i : Nat) : Bool :=
-  let a := (arrField c.raw "adults")[i]?.getD Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   invalidResidenceFlag (if hasResidenceFlag a then a else c.raw)
 
 /-- Conflicting booleans at the applicable level do not determine residence. -/
 def residenceConflict (c : Canon) (i : Nat) : Bool :=
-  let a := (arrField c.raw "adults")[i]?.getD Json.null
+  let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   let j := if hasResidenceFlag a then a else c.raw
-  match j.getObjVal? "resident", j.getObjVal? "taxResident" with
+  match j.getObjVal? TaxKernel.K.«resident».name, j.getObjVal? TaxKernel.K.«taxResident».name with
   | .ok (.bool r), .ok (.bool t) => r != t
   | _, _ => false
 
@@ -78,24 +84,24 @@ def wageTax (c : Canon) (i : Nat) (a : Adult) : Int :=
 
 def unread (c : Canon) : List String :=
   (if c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && residenceInvalid c i) then
-    ["1100 employment income: non-boolean residence flag at the applicable level; wage tax for affected adults is not computed (incomplete)"] else []) ++
+    ["1100 employment income: non-boolean residence flag at the applicable level; wage tax for affected adults is not computed (grade C)"] else []) ++
   (if c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && residenceConflict c i) then
-    ["1100 employment income: conflicting residence flags at the applicable level; wage tax for affected adults is not computed (incomplete)"] else []) ++
+    ["1100 employment income: conflicting residence flags at the applicable level; wage tax for affected adults is not computed (grade C)"] else []) ++
   (if c.year == 2025 && c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && !residenceConflict c i && !residenceInvalid c i && !adultResident c i) then
-    ["1100 non-resident employment: exact 2025 rate period is not confirmed; the 30% estimate is shown (incomplete)"] else []) ++
+    ["1100 non-resident employment: exact 2025 rate period is not confirmed; the 30% estimate is shown (grade C)"] else []) ++
   (if c.adults.any (fun a => a.selfEmployment != 0) then
     ["1100 self-employment income: on the 2026 key the business profit is taxed on a line of its own, stacked on the employment income (individual return Boxes 29, 31, 34); the 2025 key shows the employment component only"] else []) ++
   (if c.adults.any (fun a => a.pension != 0) then
-    ["1100 pension and annuity income: not modelled (incomplete); only the employment component is computed"] else []) ++
+    ["1100 pension and annuity income: not modelled (grade C); only the employment component is computed"] else []) ++
   (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 || c.capitalGains != 0 then
-    ["1100 property income and gains: not modelled (incomplete); only the employment component is computed"] else []) ++
+    ["1100 property income and gains: not modelled (grade C); only the employment component is computed"] else []) ++
   (if c.pensionContributions != 0 then
-    ["1100 pension contribution treatment: not modelled (incomplete); employment income is computed before any such deduction"] else []) ++
+    ["1100 pension contribution treatment: not modelled (grade C); employment income is computed before any such deduction"] else []) ++
   (if c.charitable != 0 then
-    ["1100 charitable contribution treatment: not modelled (incomplete); the existing employment component is shown"] else []) ++
-  (if boolField c.raw "kiSpecialEmploymentTreatment" ||
-      (arrField c.raw "adults").any (fun a => boolField a "kiSpecialEmploymentTreatment") then
-    ["1100 special employment exemptions or foreign-income relief: not modelled (incomplete); ordinary gross-wage tax is shown"] else [])
+    ["1100 charitable contribution treatment: not modelled (grade C); the existing employment component is shown"] else []) ++
+  (if TaxKernel.K.«kiSpecialEmploymentTreatment».bool c.raw ||
+      (TaxKernel.K.«adults».arr c.raw).any (fun a => TaxKernel.K.«kiSpecialEmploymentTreatment».bool a) then
+    ["1100 special employment exemptions or foreign-income relief: not modelled (grade C); ordinary gross-wage tax is shown"] else [])
 
 def out (c : Canon) : Out :=
   -- 2 Dec 2026: Kiribati Provident Fund (kpf.com.ki, FAQ «How is my Provident Fund contribution calculated?»): «employee

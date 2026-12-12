@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Suriname: inkomstenbelasting of a resident natural person (wages), belastingjaar 2025
 
-Sources (Belastingdienst Suriname, belastingdienst.sr):
+Sources (Belastingdienst Suriname, belastingdienst.sr, answering only from the laptop; files in `sr/law/`):
 * Wet Inkomstenbelasting 1922 (G.B. 1921 no. 112, "geldende tekst G.B. 1960 no. 84, zoals laatstelijk gewijzigd bij
   S.B. 2024 no. 3"), the authority's consolidation `Wet-Inkomstenbelasting.pdf` (uploaded 2024-10):
   - art. 34 lid 1: "over het eerste gehele bedrag van SRD 108.000.- van het zuiver inkomen bedraagt de belasting
@@ -20,7 +21,7 @@ Sources (Belastingdienst Suriname, belastingdienst.sr):
   art. 34). No 2025 staatsbesluit was found on belastingdienst.sr.
 W5 pattern A (2026-11-20): AOV premium. Wet Algemeen Oudedagsvoorzieningsfonds (Wet van 20 maart 1981, S.B. 1981
 no. 30, "zoals laatstelijk gewijzigd bij S.B. 2002 no. 96"; Belastingdienst consolidation `Wet-AOV.pdf`, uploaded
-2024-10): art. 19 lid 1 "Premieplichtig is de ingezetene van Suriname ... die ... loon uit
+2024-10, `sr/law/w5/`): art. 19 lid 1 "Premieplichtig is de ingezetene van Suriname ... die ... loon uit
 dienstbetrekking geniet en de leeftijd van 60 jaar nog niet heeft bereikt"; art. 20 lid 1 "De grondslag van de heffing
 is het zuiver inkomen ... en - ingeval loonbelasting verschuldigd is- het zuiver loon in de zin van de Wet
 Loonbelasting"; lid 2 "De hoogte van de premie bedraagt 4% (vier percent) van de heffings-grondslag". Zuiver loon =
@@ -36,6 +37,9 @@ open TaxKernel
 
 /-- art. 34 lid 1. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (108000, 800), (150000, 1800), (192000, 2800), (234000, 3800)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- art. 18 lid 3: 4 % of wages, at most 4,800. -/
 def costs (w : Int) : Int := min 4800 (divR .down (400 * pos w) 10000)
@@ -53,6 +57,7 @@ def person (a : Adult) : Person :=
 def aov (a : Adult) : Int :=
   if a.age ≥ 60 then 0 else divR .down (400 * pos (pos a.wages - costs (pos a.wages))) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aov { age := 40, wages := 120000 } = 4608   -- (120,000 - 4,800) x 4 %
 #guard aov { age := 60, wages := 120000 } = 0
 
@@ -71,9 +76,11 @@ def out (c : Canon) : Out :=
       "consolidation 'laatstelijk gewijzigd bij S.B. 2024 no. 3': a 2025 staatsbesluit under art. 52h, if any, not reached"])
 
 def country : Country := { code := "SR", name := "Suriname (Wet Inkomstenbelasting 1922)", currency := "SRD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 150000 = 3360
 #guard sched.tax Rule.unitDown 234000 = 22680
 #guard costs 200000 = 4800

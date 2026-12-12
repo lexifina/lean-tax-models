@@ -1,11 +1,12 @@
 import SzGlobal.Social
 import SzGlobal.Y2026.PitLine
+import TaxKernel.Keys
 
 /-!
-# Eswatini 2026: ENPF employer contribution (2200) and the PIT guards, (6 and pit)
+# Eswatini 2026: ENPF employer contribution (2200) and the PIT guards, builder B16 (research sz 6 and pit, reviewer R13, B)
 
 ENPF (Statutory Contributions) Regulations 2025 (Legal Notice No. 5 of 2025, made under the Swaziland National Provident
-Fund Order 1974 ss. 14-15) reg. 2 (1), as reproduced by the Fund: "(a) Four
+Fund Order 1974 ss. 14-15) reg. 2 (1), as reproduced by the Fund (sz/law/w5/enpf_home_notice_LN5_2025.txt): "(a) Four
 Thousand Emalangeni (E4,000.00) or less during any calendar month for 2025; (b) Four Thousand Three Hundred Emalangeni
 (E4,300.00) or less during any calendar month for 2026"; Fund notice: "with effect from 1st January 2026, the maximum
 contribution per employee will increase from E400.00 to E430.00 per month" (215:215). Both keys apply the 2026 cap
@@ -18,7 +19,7 @@ namespace SzGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 def enpf26 : Family :=
-  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): wages of E4,300 or less during any calendar month for 2026, 5 % employer (Fund notice: maximum contribution E430 a month, 215:215, from 1.1.2026): 5 % of wages up to E51,600 a year, key 2026 read as calendar 2026 as the 2025 family reads 2025 (B)" (level := .social)
+  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): wages of E4,300 or less during any calendar month for 2026, 5 % employer (Fund notice: maximum contribution E430 a month, 215:215, from 1.1.2026): 5 % of wages up to E51,600 a year, key 2026 read as calendar 2026 as the 2025 family reads 2025 (research sz 6, reviewer R13, B; builder B16)" (level := .social)
 
 def families : List Family := [enpf26]
 
@@ -27,12 +28,14 @@ def co (payroll : Int) (n : Nat) : CanonGlobal :=
 def due (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 -- E96,000 of payroll for one employee: 5 % of E51,600 in 2026 (2 580) and in 2025 (2 580; declared deviation: 2026 cap applies to 2025-26)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard due enpf26 (co 96000 1) == [2580]
 #guard due SzGlobal.enpf (co 96000 1) == [2580]
 -- the boundary: E51,600 for one employee is fully counted in both keys (both capped at E51,600)
 #guard due enpf26 (co 51600 1) == [2580]
 #guard due SzGlobal.enpf (co 51600 1) == [2580]
 -- below both ceilings: equal
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard due enpf26 (co 30000 1) == due SzGlobal.enpf (co 30000 1)
 #guard due enpf26 (co 30000 1) == [1500]
 
@@ -40,16 +43,18 @@ def due (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due
 def hh (w : Nat) : Lean.Json :=
   Lean.Json.mkObj [("id", "a"), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 def it (j : Lean.Json) : Int := jsonIncomeTax j
-def es (j : Lean.Json) : Lean.Json := j.getObjValD "employeeSocial"
+def es (j : Lean.Json) : Lean.Json := j.getObjValD TaxKernel.K.«employeeSocial».name
 
 -- wages E120,000: ENPF employee E2,670 in 2026/27 (6 x 215 + 6 x 230), E2,490 in 2025/26; income tax 16 132 / 16 177
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [es (pitLine26 [] (hh 120000)), es (origLine [] (hh 120000))] == [2670, 2490]
 #guard [it (pitLine26 [] (hh 120000)), it (origLine [] (hh 120000))] == [16132, 16177]
 -- E53,400 (the 2026/27 annual ceiling), month by month: 2 625 against 2 490; income tax 1 955 / 1 982
 #guard [es (pitLine26 [] (hh 53400)), es (origLine [] (hh 53400))] == [2625, 2490]
 #guard [it (pitLine26 [] (hh 53400)), it (origLine [] (hh 53400))] == [1955, 1982]
 -- E45,000, below every ceiling: the same in both years (ENPF 2 250, tax 350)
-#guard pitLine26 [] (hh 45000) == (origLine [] (hh 45000)).setObjVal! "year" (Lean.toJson (2026 : Int)) ||
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard pitLine26 [] (hh 45000) == (origLine [] (hh 45000)).setObjVal! TaxKernel.K.«year».name (Lean.toJson (2026 : Int)) ||
   (it (pitLine26 [] (hh 45000)) == it (origLine [] (hh 45000)) && es (pitLine26 [] (hh 45000)) == es (origLine [] (hh 45000)))
 #guard [it (pitLine26 [] (hh 45000)), it (origLine [] (hh 45000))] == [350, 350]
 

@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # SA: a non-resident adult (`household.adults[0].resident = false`), 2025 and 2026 keys (G-gfr2b-SA)
@@ -8,8 +10,8 @@ The model charges no income tax on an individual's wages, dividends, interest or
 natural person who carries on no "النشاط" (activity: "النشاط التجاري بكل صوره أو المهني أو الحرفي أو أي نشاط آخر مشابه ،
 يقصد منه تحقيق الربح", نظام ضريبة الدخل المادة الأولى; employment is not an activity, so wages stay untaxed for both).
 For a non-resident the law charges withholding tax on payments from a source in the Kingdom (نظام ضريبة الدخل, held
-اللائحة التنفيذية, القرار الوزاري 1535 as amended to 2568 of 1440/8/12, held
-read 2026-11-30):
+`R5/sa/law/itl_2025.txt`; اللائحة التنفيذية, القرار الوزاري 1535 as amended to 2568 of 1440/8/12, held
+`R5/sa/law/zatca/Regulations_of_Income_Tax.pdf`; read 2026-11-30):
 * المادة الخامسة (أ) (2) and (6): income from immovable property in the Kingdom, and dividends paid by a resident company,
   arise from a source in the Kingdom.
 * المادة الثامنة والستون (أ): "يجب على كل مقيم سواء كان مكلفا أو غير مكلف بمقتضى هذا النظام ، وعلى المنشأة الدائمة في المملكة
@@ -28,30 +30,30 @@ are not separated. Social insurance is unchanged (it follows nationality, not re
 namespace SaGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
-  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   ((if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends) + sumK "dividend",
    (if foreignRec (payerFacts g "interest") then 0 else pos h.interest) + sumK "interest",
    pos h.rentalIncome + sumK "rent")
@@ -59,8 +61,8 @@ def amounts (g : CanonGlobal) : Int × Int × Int :=
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
     g.disposals.isEmpty && (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j))
 
 def wht (x : Int) : Int := divR .halfUp (500 * x) BP

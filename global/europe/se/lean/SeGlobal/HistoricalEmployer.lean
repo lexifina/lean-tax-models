@@ -59,7 +59,7 @@ def plan : YearPlan :=
   { year := 2024,
     families := fun n => if n == "2200/3000 employer contributions" then .replace [family] else .unknown,
     keepUnsupported := false,
-    unsupported := fun _ g => [if outside g then "2200/3000 employer contributions: 2024 company, negative-wage or declared private-payer profile remains unread (incomplete); no amount computed" else "2024 employer profile: household wages are ordinary Swedish-insured remuneration from one payer per adult; annual attained age or existing seEmployerBirthYear states birth year. Other reliefs, special remuneration, foreign insurance and multiple-payer bases are not represented; annual whole-SEK truncation is the existing model convention."],
+    unsupported := fun _ g => [if outside g then "2200/3000 employer contributions: 2024 company, negative-wage or declared private-payer profile remains unread (grade C); no amount computed" else "2024 employer profile: household wages are ordinary Swedish-insured remuneration from one payer per adult; annual attained age or existing seEmployerBirthYear states birth year. Other reliefs, special remuneration, foreign insurance and multiple-payer bases are not represented; annual whole-SEK truncation is the existing model convention."],
     notes := ["2024: ordinary household employer contributions only; primary SAL/LAL provisions read; other global families/PIT and historical company profiles unread"] }
 
 def dated (d : DatedModel) : DatedModel :=

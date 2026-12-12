@@ -87,6 +87,7 @@ def sched : Filing → Sched
   | .mfs => mfs2025
   | .hoh => hoh2025
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every printed base amount in Rev. Proc. 2024-40 Tables 1–4 is the exact tax at the top of the previous row.**
 (A typo in any of the 24 printed numbers would make this fail.) -/
 theorem sched_ok (f : Filing) : (sched f).Ok := by cases f <;> decide
@@ -100,6 +101,7 @@ def scheduleTax (f : Filing) (ti : Int) : Int := roundDollar (scheduleCents f ti
 /-! ## Tests: Rev. Proc. 2024-40 row values and the 2025 Tax Computation Worksheet -/
 
 -- Each row's printed base is the tax at the row's start (Rev. Proc. 2024-40 §2.01, Tables 1-4).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard scheduleCents .single 48475 = 557850        -- $5,578.50 (Table 3)
 #guard scheduleCents .single 626350 = 18876975     -- $188,769.75 (Table 3)
 #guard scheduleCents .mfj 751600 = 20215450        -- $202,154.50 (Table 1)
@@ -124,6 +126,7 @@ def tcwCents (f : Filing) (x : Int) : Int :=
     if x ≤ 103350 then 22 * x - 682500 else if x ≤ 197300 then 24 * x - 889200
     else if x ≤ 250500 then 32 * x - 2467600 else if x ≤ 626350 then 35 * x - 3219100 else 37 * x - 4471800
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The Tax Computation Worksheet agrees with the statutory schedule to the cent, for every taxable income of
 $100,000 or more and every filing status** (all 20 printed subtraction amounts are right). -/
 theorem tcw_eq_schedule (f : Filing) (x : Int) (hx : 100000 ≤ x) : tcwCents f x = scheduleCents f x := by
@@ -133,6 +136,7 @@ theorem tcw_eq_schedule (f : Filing) (x : Int) (hx : 100000 ≤ x) : tcwCents f 
 
 /-! ## Properties of every well-formed table -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- On a well-formed table, `x ≤ y` (with `0 ≤ x`) raises the tax by at least 10 and at most 37 cents a dollar. -/
 theorem Sched.lipschitz (s : Sched) (h : s.Ok) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y) :
     10 * (y - x) ≤ s.cents y - s.cents x ∧ s.cents y - s.cents x ≤ 37 * (y - x) := by
@@ -141,6 +145,7 @@ theorem Sched.lipschitz (s : Sched) (h : s.Ok) (x y : Int) (hx : 0 ≤ x) (hxy :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the top of the 22% row the marginal rate is at most 22%. -/
 theorem Sched.lipschitz22 (s : Sched) (h : s.Ok) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y) (hy : y ≤ s.e3) :
     s.cents y - s.cents x ≤ 22 * (y - x) := by
@@ -149,6 +154,7 @@ theorem Sched.lipschitz22 (s : Sched) (h : s.Ok) (x y : Int) (hx : 0 ≤ x) (hxy
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal rate *is* 37% above the last edge: the bound in `Sched.lipschitz` is attained. -/
 theorem Sched.top_rate (s : Sched) (h : s.Ok) (x : Int) (hx : s.e6 ≤ x) : s.cents (x + 1) = s.cents x + 37 := by
   unfold Sched.Ok at h
@@ -158,6 +164,7 @@ theorem Sched.top_rate (s : Sched) (h : s.Ok) (x : Int) (hx : s.e6 ≤ x) : s.ce
 
 /-! ## The 2025 schedules -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Marginal rate never exceeds 37%, for every filing status** (and is never below 10% on positive income): for
 any `0 ≤ x ≤ y`, the schedule tax on `y` exceeds that on `x` by between 10 and 37 cents per extra dollar. -/
 theorem scheduleCents_marginal (f : Filing) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y) :
@@ -165,6 +172,7 @@ theorem scheduleCents_marginal (f : Filing) (x y : Int) (hx : 0 ≤ x) (hxy : x 
       scheduleCents f y - scheduleCents f x ≤ 37 * (y - x) :=
   Sched.lipschitz _ (sched_ok f) x y hx hxy
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- In whole dollars: one more dollar of taxable income never costs more than one dollar of tax, nor less than zero
 (generalises `Legal.USTax.scheduleTax_step` to all five statuses and to the rounded amount). -/
 theorem scheduleTax_step (f : Filing) (x : Int) (hx : 0 ≤ x) :
@@ -173,6 +181,7 @@ theorem scheduleTax_step (f : Filing) (x : Int) (hx : 0 ≤ x) :
   unfold scheduleTax roundDollar
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Monotone over any distance: more taxable income never means less schedule tax. -/
 theorem scheduleTax_mono (f : Filing) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y) :
     scheduleTax f x ≤ scheduleTax f y := by
@@ -180,16 +189,22 @@ theorem scheduleTax_mono (f : Filing) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y)
   unfold scheduleTax roundDollar
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 37% bound is attained for every status (so it is the maximum, not just a bound). -/
 theorem scheduleCents_top (f : Filing) : ∃ x, scheduleCents f (x + 1) = scheduleCents f x + 37 :=
   ⟨(sched f).e6, Sched.top_rate _ (sched_ok f) _ (Int.le_refl _)⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below $100,000 (the Tax Table range) the marginal rate never exceeds 22%, for every status. -/
 theorem scheduleCents_below100k (f : Filing) (x y : Int) (hx : 0 ≤ x) (hxy : x ≤ y) (hy : y ≤ 100000) :
     scheduleCents f y - scheduleCents f x ≤ 22 * (y - x) := by
   have h3 : 100000 ≤ (sched f).e3 := by cases f <;> decide
   exact Sched.lipschitz22 _ (sched_ok f) x y hx hxy (by omega)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := scheduleCents_below100k .single 10000 50000 (by decide) (by decide) (by decide)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §1(f)(8)/§1(j)(2): the joint table's 10%, 12%, 22% and 24% edges are exactly twice the single table's (no
 marriage penalty up to $394,600), but the 32% and 35% edges are not: the joint 35% row ends at $751,600, 1.2 times
 the single $626,350. -/
@@ -198,6 +213,7 @@ theorem mfj_double_single_lower :
       mfj2025.e4 = 2 * single2025.e4 ∧ mfj2025.e5 = 2 * single2025.e5 ∧ mfj2025.e6 < 2 * single2025.e6 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- So two equal single earners pay no marriage penalty up to $375,800 each … -/
 theorem no_marriage_penalty (x : Int) (hx : 0 ≤ x) (h : x ≤ 375800) :
     scheduleCents .mfj (2 * x) = 2 * scheduleCents .single x := by
@@ -205,10 +221,12 @@ theorem no_marriage_penalty (x : Int) (hx : 0 ≤ x) (h : x ≤ 375800) :
   repeat' split
   all_goals omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- … but at $700,000 each the joint return costs $10,022 more than two single returns. -/
 theorem marriage_penalty_700k :
     scheduleCents .mfj 1400000 - 2 * scheduleCents .single 700000 = 1002200 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Married filing separately is exactly half the joint table at every income (§1(j)(2)(D) vs (A) as indexed). -/
 theorem mfs_half_mfj (x : Int) (hx : 0 ≤ x) : 2 * scheduleCents .mfs x = scheduleCents .mfj (2 * x) := by
   simp only [scheduleCents, sched, Sched.cents, mfs2025, mfj2025]

@@ -20,6 +20,7 @@ def hvCar (v : Int) : Int := divR .down (9 * pos (v - 375000)) 1000
 def hvF : Family := RoGlobal.Property.hvFamily 9
   "Legea239/2025 art.XII pct.51, effective1Jan2026; Codul fiscal art.500^1, 500^2, 500^3: 2026, 0.9% above 2500000 lei for buildings and 375000 lei for cars; full fiscal year"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hvBuilding 3000000 == 4500
 #guard hvBuilding 2500000 == 0
 #guard hvCar 500000 == 1125

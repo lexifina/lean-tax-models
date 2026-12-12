@@ -1,4 +1,6 @@
 import TaxKernel.Canon
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PtGlobal.NonresidentIncome
 open Lean TaxKernel
@@ -11,7 +13,7 @@ def isNonresident (adult : Json) : Bool :=
   flags.contains false && !flags.contains true  -- CIRS art. 71.º(4): “por não residentes”.
 
 def residenceNotes (household : Canon) : List String :=
-  if (household.year == 2025 || household.year == 2026) && (arrField household.raw "adults").any (fun adult =>
+  if (household.year == 2025 || household.year == 2026) && (TaxKernel.K.«adults».arr household.raw).any (fun adult =>
       let flags := residenceFlags adult
       flags.contains true && flags.contains false) then
     ["Conflicting resident and taxResident inputs: the ordinary IRS calculation is provisional; nonresident withholding requires consistent residence facts."]
@@ -23,8 +25,8 @@ def serviceBase (adult : Json) : Int :=
   if isNonresident adult && (adult.getObjValAs? String "businessSourceCountry").toOption == some "PT" &&
       ["services", "profession"].contains ((adult.getObjValAs? String "businessActivity").toOption.getD "") &&
       (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
-      intField adult "businessPayersRequiredToWithhold" > 0 && !boolField adult "businessTreatyRelief" then
-    max 0 (intField adult "businessRevenue")  -- CIRS arts. 18.º(1)(f), 71.º(4)(a),(8), 101.º(1): “incidem sobre os rendimentos ilíquidos”.
+      TaxKernel.K.«businessPayersRequiredToWithhold».int adult > 0 && !TaxKernel.K.«businessTreatyRelief».bool adult then
+    max 0 (TaxKernel.K.«businessRevenue».int adult)  -- CIRS arts. 18.º(1)(f), 71.º(4)(a),(8), 101.º(1): “incidem sobre os rendimentos ilíquidos”.
   else 0
 
 def domestic (adult : Json) (field : String) : Bool :=
@@ -44,23 +46,23 @@ private def monthlyOrdinaryTax (year : Nat) (household adult : Json) (annualCent
   return (payments.map fun payment => quarter (payment - limit)).sum  -- CIRS art. 71.º(5): “à parte que exceda esse valor”.
 
 def monthlyWageTax (year : Nat) (household adult : Json) (annualCents : Int) : Option Int := do
-  guard (boolField adult "pt_singlePortugueseWagePayer" && boolField adult "pt_wageWrittenDeclaration")  -- CIRS art. 71.º(5)–(6).
-  guard (intField adult "pt_overtimeWageCents" == 0)  -- CIRS art. 71.º(7).
+  guard (TaxKernel.K.«pt_singlePortugueseWagePayer».bool adult && TaxKernel.K.«pt_wageWrittenDeclaration».bool adult)  -- CIRS art. 71.º(5)–(6).
+  guard (TaxKernel.K.«pt_overtimeWageCents».int adult == 0)  -- CIRS art. 71.º(7).
   monthlyOrdinaryTax year household adult annualCents "pt_wageRegion" "pt_monthlyOrdinaryWageCents"
 
 def serviceTax (year : Nat) (household adult : Json) : Option Int := do
   let gross := 100 * serviceBase adult
-  if gross == 0 || intField adult "businessPayersRequiredToWithhold" != 1 then return quarter gross
-  if !boolField adult "pt_serviceWrittenDeclaration" then return quarter gross  -- CIRS 71.º(4)(a),(6),(8): “à taxa liberatória de 25 %”; “através de declaração escrita”.
+  if gross == 0 || TaxKernel.K.«businessPayersRequiredToWithhold».int adult != 1 then return quarter gross
+  if !TaxKernel.K.«pt_serviceWrittenDeclaration».bool adult then return quarter gross  -- CIRS 71.º(4)(a),(6),(8): “à taxa liberatória de 25 %”; “através de declaração escrita”.
   if (adult.getObjValAs? Bool "pt_servicePaidMonthly").toOption == some false then
-    guard ((adult.getObjVal? "pt_monthlyOrdinaryServiceCents").isOk == false)
+    guard ((adult.getObjVal? TaxKernel.K.«pt_monthlyOrdinaryServiceCents».name).isOk == false)
     return quarter gross  -- CIRS 71.º(5): “mensalmente pagos ou colocados à disposição”.
   guard ((adult.getObjValAs? String "pt_serviceRegion").isOk || (household.getObjValAs? String "region").isOk)
-  guard (intField adult "pt_overtimeServiceCents" == 0 && intField adult "wages" == 0)  -- CIRS 71.º(5)–(7): ordinary service stream only.
+  guard (TaxKernel.K.«pt_overtimeServiceCents».int adult == 0 && TaxKernel.K.«wages».int adult == 0)  -- CIRS 71.º(5)–(7): ordinary service stream only.
   monthlyOrdinaryTax year household adult gross "pt_serviceRegion" "pt_monthlyOrdinaryServiceCents"
 
 def serviceIncomplete (household : Canon) : Bool :=
-  (household.year == 2025 || household.year == 2026) && (arrField household.raw "adults").any fun adult =>
+  (household.year == 2025 || household.year == 2026) && (TaxKernel.K.«adults».arr household.raw).any fun adult =>
     (serviceTax household.year household.raw adult).isNone
 
 def serviceNotes (household : Canon) : List String :=

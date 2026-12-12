@@ -1,6 +1,7 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `SmTax/Params.lean` (namespace SmTax26); only the
+-- Copied from the vendored 1.x `SmTax/Params.lean` by y2026/tools/pit_copy.py (namespace SmTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # San Marino 2025: parameters (euro cents inside, whole euros out)
@@ -27,6 +28,9 @@ open TaxKernel
 def tariff : Schedule := Schedule.ofList
   [(0, 900), (1000000, 1300), (1800000, 1700), (2800000, 2100), (3800000, 2500), (5000000, 2800), (6500000, 3100), (8000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem tariff_valid : TaxKernel.Schedule.wf tariff = true := by decide
+
 /-- Art. 24 c. 4: employment income "al netto dei contributi previdenziali ed assistenziali obbligatori a carico del
 lavoratore dipendente e di un abbattimento forfettario pari al 7% e sino ad un massimo di €2.800,00". -/
 def empAbatementRate : Int := 700
@@ -35,6 +39,9 @@ def empAbatementCapC : Int := 280000
 /-- Art. 26 c. 1: pensions net of "20% per i redditi fino a 13.000,00 euro; 12% ... fino ai 19.500,00 euro; 9% ... fino
 ai 26.000,00 euro; 7% oltre i 26.000,00 euro" (a band schedule of the abatement, cents). -/
 def pensionAbatement : Schedule := Schedule.ofList [(0, 2000), (1300000, 1200), (1950000, 900), (2600000, 700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionAbatement_valid : TaxKernel.Schedule.wf pensionAbatement = true := by decide
 
 /-- Allegato C art. C1 c. 3 (2013 text, footnote 93): "si deduce un importo massimo di €9.000,00 ... per la parte
 corrispondente al rapporto tra l'ammontare di €40.000,00, diminuito del reddito ..., e l'importo di €31.000,00 ... si

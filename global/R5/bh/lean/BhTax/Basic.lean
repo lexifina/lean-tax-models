@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Bahrain 2025: no personal income tax; employee social insurance (old-age branch) and unemployment insurance
 
-Sources (Legislation and Legal Opinion Commission, lloc.gov.bh, read 2026-11-20; copies):
-* Social Insurance Law, Decree-Law No. 24 of 1976, consolidated text "with amendments" (
+Sources (Legislation and Legal Opinion Commission, lloc.gov.bh, read 2026-11-20; copies in `bh/law/`):
+* Social Insurance Law, Decree-Law No. 24 of 1976, consolidated text "with amendments" (`/FullAr/L2476.docx`,
   `lloc_full_L2476.txt`), and the amending acts' list (`/Legislation/Amendments/L2476`):
   - art. 2: applies compulsorily "على جميع العاملين دون أي تمييز في الجنس، أو الجنسية، أو السن" (private sector
     workers of any nationality); art. 3 exclusions (civil servants under the pension law, etc.);
@@ -13,7 +14,7 @@ Sources (Legislation and Legal Opinion Commission, lloc.gov.bh, read 2026-11-20;
     "الحصة التي يلتزم بها المؤمن عليه وتقع على عاتقه بواقع (7%) من أجره شهرياً" (old-age, disability and death).
   - The 2026 amendments (Decree-Law No. 44 of 2026: a minimum contribution wage for persons first registered after
     it; Law No. 19 of 2026: art. 144) do not touch art. 17 or art. 33, so the consolidated wording is the 2025 one.
-* Unemployment Insurance, Decree-Law No. 78 of 2006, consolidated: art. 2 covers private
+* Unemployment Insurance, Decree-Law No. 78 of 2006, consolidated (`/FullAr/L7806.docx`): art. 2 covers private
   sector workers insured for employment injury under the Social Insurance Law (art. 2 of that law: any
   nationality) and civil servants; art. 6(1) "1% من الأجر يدفعها المؤمن عليه شهرياً"; art. 1(17) the wage is the
   wage on which social insurance contributions are computed (so the 4,000 ceiling applies).
@@ -41,7 +42,13 @@ def oldAgeRate : Int := 700
 def unemploymentRate : Int := 100
 
 def oldAge : Contribution := Contribution.flatCapped "oldAge" oldAgeRate ceiling
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oldAge_valid : TaxKernel.Contribution.wf oldAge = true := by decide
 def unemployment : Contribution := Contribution.flatCapped "unemployment" unemploymentRate ceiling
+
+-- provenance: property (well-formedness of the parameter record)
+theorem unemployment_valid : TaxKernel.Contribution.wf unemployment = true := by decide
 
 def out (c : Canon) : Out :=
   let nat := nationality c

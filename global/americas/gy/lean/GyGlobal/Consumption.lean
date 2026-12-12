@@ -1,12 +1,13 @@
 import GyGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Guyana 2025: Value-Added Tax (5111); excise incomplete
+# Guyana 2025: Value-Added Tax (5111); excise grade C
 
-Sources: Value-Added Tax Act Cap. 81:05 (Laws of Guyana L.R.O. 1/2012, mola.gov.gy PDF, copy of 2022-07-27;
-); VAT (Amendment) Acts 3 of 2017, 2 of 2018 and 2019 (parliament.gov.gy, OCR); Fiscal
-Enactments (Amendment) Acts 2022, No. 2 of 2022 and 2 of 2024 (copies).
+Sources: Value-Added Tax Act Cap. 81:05 (Laws of Guyana L.R.O. 1/2012, mola.gov.gy PDF, an archived copy 2022-07-27;
+`gy/law/vat_cap81_05.pdf`); VAT (Amendment) Acts 3 of 2017, 2 of 2018 and 2019 (parliament.gov.gy, OCR); Fiscal
+Enactments (Amendment) Acts 2022, No. 2 of 2022 and 2 of 2024 (the 1.x builder's copies).
 Standard rate, both 2025 and 2026: VAT Act Cap. 81:05 s. 9 (1), VAT Regulations reg. 2 (Reg. 8/2016):
 "The tax imposed under section 9(1) of the Act shall be at a rate of fourteen percent (14%)."
 Official GRA consolidations, revised 29 January 2025 and 27 March 2026, printed p. 139, fetched 26 November 2026:
@@ -15,7 +16,7 @@ SHA256 9dbd20785d74f29e12d07ccb4f1855434e375acaacab9db2dfb686d89e1fed89;
 https://www.gra.gov.gy/wp-content/uploads/2026/03/VAT-Act-Regul.-Trans.-Reg.-revised-March-27-2026.pdf
 SHA256 aabcb953befd7f518af46fc89ae1a5251cc47a9328de60e3aa329cf6e118f2bc.
 The consumer basket represents ordinary taxable supplies; the detailed goods classifications below retain
-partial schedule coverage. Source copies and conditions
+partial schedule coverage. Source copies and conditions: global/owners/GY/REFEREE_NOTES.md.
 * **Schedule I (zero rated, L.R.O. 1/2012)**: (o) "a supply of water services" by Guyana Water Incorporated; (p) "a
   supply of electricity" by an authorised person; (q) basic foods (wheat flour, raw white or brown rice ...); (dd)
   "a supply of medical services"; (ee) "a supply of education services and educational materials" (printed books,
@@ -23,8 +24,9 @@ partial schedule coverage. Source copies and conditions
 * **Schedule II (exempt)**: financial services, residential rental and passenger transport read as exempt (flagged:
   the 2018 restructuring of Schedule II was not consolidated).
 
-general sales tax (5112) cited not levied: the Value-Added Tax Act Cap. 81:05 (L.R.O. 1/2012) provides for refunds net of "any unpaid amounts under the repealed Consumption Tax Act" (c. 80:02):
-the consumption tax, the general tax on goods before VAT, was repealed when VAT began (Act 10 of 2005).
+Pass 6: general sales tax (5112) cited not levied: the Value-Added Tax Act Cap. 81:05 (L.R.O. 1/2012, `gy/law/
+vat_cap81_05.txt`) provides for refunds net of "any unpaid amounts under the repealed Consumption Tax Act" (c. 80:02):
+the consumption tax, the general tax on goods before VAT, was repealed when VAT began (Act 10 of 2005). Grade A.
 -/
 
 namespace GyGlobal.Consumption
@@ -36,6 +38,9 @@ def vat : Vat :=
       | .food | .water | .electricity | .health | .education | .books | .newspapers => .zero
       | .financial | .insurance | .rent | .transport => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "VAT Act Cap. 81:05 s. 9 (1); VAT Regulations reg. 2 (Reg. 8/2016), fourteen percent (14%) in the GRA 2025 and 2026 consolidations; goods classes: Sched. I (zero), Sched. II (exempt), with detailed coverage limits noted"
 
@@ -53,6 +58,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .food) "Food VAT is not determined: the food subtype is missing and the current calculation treats food as zero-rated."
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel) "excise tax not modelled (Excise Tax Act and orders not reached)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1140 } == 140
 #guard vat.embedded { good := .electricity, amount := 1140 } == 0
 

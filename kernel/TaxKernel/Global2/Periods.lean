@@ -1,4 +1,5 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global2.Periods (2.11.0, 2026-11-22): a year key answers the dates it covers
@@ -16,7 +17,7 @@ event taxes (default: the key's calendar year). A model with periods runs `perio
   undated line uses its year's key, as in 2.10;
 * several periods contain the date: the latest-starting one (`latestStart`); **none** contains it and the date's calendar
   year is a key with a period: no key (a gap). Then nothing of that part is computed and each of its taxes is listed as
-  `"<oecd> <tax>: <date> not modelled (incomplete)"` (`datedOutK_gap`).
+  `"<oecd> <tax>: <date> not modelled (grade C)"` (`datedOutK_gap`).
 
 Guarantees (no `sorry`): with no periods the dispatch is 2.10's, byte for byte (`periodsLine_nil`); an undated line
 (no `"date"`, no `--date`: every `"year": 2025` line of the checks) is 2.10's whatever the periods (`periodsLine_undated`);
@@ -71,16 +72,19 @@ def Periods.keyAt (ps : Periods) (annual : Bool) (d : String) (y : Nat) : Option
   | some n => ps.keyAtN annual n y
   | none => some y
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No periods: the calendar year**, as 2.10. -/
 theorem Periods.keyAt_nil (annual : Bool) (d : String) (y : Nat) : Periods.keyAt [] annual d y = some y := by
   unfold Periods.keyAt
   split <;> rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A date inside exactly one period selects that key.** -/
 theorem Periods.keyAt_unique (ps : Periods) (annual : Bool) (d : String) (n y : Nat) (p : KeyPeriod)
     (hd : dateKey? d = some n) (h : ps.filter (·.holds annual n) = [p]) : ps.keyAt annual d y = some p.key := by
   simp [Periods.keyAt, hd, Periods.keyAtN, h, latestStart]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A date inside no period, in the calendar year of a listed key: no key.** -/
 theorem Periods.keyAt_gap (ps : Periods) (annual : Bool) (d : String) (n y : Nat) (hd : dateKey? d = some n)
     (h : ps.filter (·.holds annual n) = []) (hy : ps.any (·.key == y) = true) :
@@ -89,7 +93,7 @@ theorem Periods.keyAt_gap (ps : Periods) (annual : Bool) (d : String) (n y : Nat
 
 /-- The line gives a top-level `"year"`. -/
 def hasYearField (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "year" with | .ok _ => true | .error _ => false
+  match g.raw.getObjVal? TaxKernel.K.«year».name with | .ok _ => true | .error _ => false
 
 /-- The date that selects the annual key: `--date`, else the line's `"date"` when it gives no `"year"`. -/
 def annualDate? (lawDate : Option String) (g : CanonGlobal) : Option String :=
@@ -108,6 +112,7 @@ def Periods.keyBy (ps : Periods) (annual : Bool) (d? : Option String) (y : Nat) 
   match d? with
   | some d => ps.keyAt annual d y
   | none => some y
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Periods.keyBy_none (ps : Periods) (annual : Bool) (y : Nat) : ps.keyBy annual none y = some y := rfl
 
@@ -127,15 +132,18 @@ structure KeyWhen where
 def keyWhen (ps : Periods) (lawDate : Option String) (g : CanonGlobal) : KeyWhen :=
   let w := lineWhen lawDate g
   { w, annual := ps.keyBy true (annualDate? lawDate g) w.year, event := ps.keyBy false (eventDate? lawDate g) w.eventYear }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem keyWhen_w (ps : Periods) (l : Option String) (g : CanonGlobal) : (keyWhen ps l g).w = lineWhen l g := rfl
 
 theorem keyWhen_nil_annual (l : Option String) (g : CanonGlobal) :
     (keyWhen [] l g).annual = some (lineWhen l g).year := Periods.keyBy_nil _ _ _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem keyWhen_nil_event (l : Option String) (g : CanonGlobal) :
     (keyWhen [] l g).event = some (lineWhen l g).eventYear := Periods.keyBy_nil _ _ _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An undated line (no `"date"`, no `--date`) has the 2.10 keys, whatever the periods. -/
 theorem keyWhen_undated (ps : Periods) (g : CanonGlobal) (h : lineDate? g = none) :
     (keyWhen ps none g).annual = some (lineWhen none g).year ∧
@@ -156,7 +164,7 @@ def keyLabel (k : Option Nat) (d : String) : String :=
   match k with | some y => toString y | none => d
 
 /-- The `unsupported` entry of a tax at a key or date no model covers. -/
-def notModelledAt (c : Charge) (label : String) : String := s!"{c.oecd.code} {c.tax}: {label} not modelled (incomplete)"
+def notModelledAt (c : Charge) (label : String) : String := s!"{c.oecd.code} {c.tax}: {label} not modelled (grade C)"
 
 /-- `missingTaxes` with a label (a key or a date). -/
 def missingTaxesAt (base : GlobalModel) (args : List String) (g : CanonGlobal) (label : String) (event : Bool) :
@@ -167,7 +175,7 @@ def missingTaxesAt (base : GlobalModel) (args : List String) (g : CanonGlobal) (
 def keyModel (ms : YearModels) (k : Option Nat) : Option GlobalModel := k.bind ms
 
 /-- `datedOut` by keys: annual taxes from the annual key's model, event taxes from the event key's; every part without
-a model is listed as incomplete (with the date when no key covers it). -/
+a model is listed as grade C (with the date when no key covers it). -/
 def datedOutK (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal) (k : KeyWhen) :
     OutGlobal :=
   let la := keyLabel k.annual k.w.date
@@ -201,6 +209,7 @@ def datedOutK (base : GlobalModel) (ms : YearModels) (args : List String) (g : C
         ++ (if oa.isSome then [] else missingTaxesAt base args g la false)
         ++ (if oe.isSome then [] else missingTaxesAt base args g le true) }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Nothing is computed for a line no model of its keys covers**: no charge, no PIT line. -/
 theorem datedOutK_unmodelled (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal)
     (k : KeyWhen) (ha : keyModel ms k.annual = none) (he : keyModel ms k.event = none) :
@@ -209,6 +218,7 @@ theorem datedOutK_unmodelled (base : GlobalModel) (ms : YearModels) (args : List
   simp only [ha, he, Option.map_none]
   split <;> simp_all
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A date outside every period yields no charges** (and no PIT line). -/
 theorem datedOutK_gap (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal) (k : KeyWhen)
     (ha : k.annual = none) (he : k.event = none) :
@@ -222,11 +232,11 @@ def datedJsonK (o : OutGlobal) (k : KeyWhen) (ms : YearModels) : Json :=
     | some _, some y => toString y
     | _, _ => "not modelled")
   let j := o.toJson
-  let j := j.setObjVal! "taxYear" (match k.annual with | some y => toJson y | none => Json.null)
-  let j := j.setObjVal! "eventDate" (Json.str k.w.date)
-  let j := j.setObjVal! "rulesOf" (Json.mkObj [("annual", st k.annual), ("event", st k.event)])
+  let j := j.setObjVal! TaxKernel.K.«taxYear».name (match k.annual with | some y => toJson y | none => Json.null)
+  let j := j.setObjVal! TaxKernel.K.«eventDate».name (Json.str k.w.date)
+  let j := j.setObjVal! TaxKernel.K.«rulesOf».name (Json.mkObj [("annual", st k.annual), ("event", st k.event)])
   match k.w.lawDate with
-  | some d => j.setObjVal! "lawDate" (Json.str d)
+  | some d => j.setObjVal! TaxKernel.K.«lawDate».name (Json.str d)
   | none => j
 
 /-- The 2.10 answer to an entity read as `w` (the body of `yearsLine`). -/
@@ -236,6 +246,7 @@ def yearsBody (base : GlobalModel) (ms : YearModels) (args : List String) (w : L
     | some m => Json.compress (m.computeGlobal args g).toJson
     | none => Json.compress (datedJson (datedOut base ms args (w.apply g) w) w ms)
   else Json.compress (datedJson (datedOut base ms args (w.apply g) w) w ms)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem yearsLine_body (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
     (line : String) :
@@ -249,6 +260,7 @@ def periodsLine (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : Li
     if k.annual == some k.w.year && k.event == some k.w.eventYear then yearsBody base ms args k.w g
     else Json.compress (datedJsonK (datedOutK base ms args (k.apply g) k) k ms)) line
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Where the keys are the 2.10 years, the line is the 2.10 line, byte for byte.** -/
 theorem periodsLine_agree (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String)
     (lawDate : Option String) (line : String)
@@ -263,11 +275,13 @@ theorem periodsLine_agree (base : GlobalModel) (ms : YearModels) (ps : Periods) 
   obtain ⟨ha, he⟩ := h j g hp hg
   simp only [ha, he, keyWhen_w, beq_self_eq_true, Bool.and_self, ite_true]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **With no periods the dispatch equals 2.10's**, for every line and every `--date`. -/
 theorem periodsLine_nil (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
     (line : String) : periodsLine base ms [] args lawDate line = yearsLine base ms args lawDate line :=
   periodsLine_agree base ms [] args lawDate line (fun _ g _ _ => ⟨keyWhen_nil_annual lawDate g, keyWhen_nil_event lawDate g⟩)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An undated line (no `"date"`, no `--date`; every `"year": 2025` line) is answered as in 2.10**, whatever the
 periods. -/
 theorem periodsLine_undated (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String) (line : String)
@@ -275,6 +289,7 @@ theorem periodsLine_undated (base : GlobalModel) (ms : YearModels) (ps : Periods
     periodsLine base ms ps args none line = yearsLine base ms args none line :=
   periodsLine_agree base ms ps args none line (fun j g hp hg => keyWhen_undated ps g (h j g hp hg))
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A 2025 line of a dated model with periods is the 2025 model's line** (undated, read as 2025). -/
 theorem DatedModel.periodsLine_2025 (dm : DatedModel) (ps : Periods) (args : List String) (line : String)
     (hd : ∀ j g, Json.parse line = .ok j → parseGlobal j = .ok g → lineDate? g = none) (h25 : Line2025 line) :
@@ -295,14 +310,10 @@ def KeyPeriod.toJson (p : KeyPeriod) : Json :=
 /-- The kernel release that dispatches by periods (printed by `--years` of a model with periods). -/
 def kernelVersionPeriods : String := "TaxKernel 2.11.0 (2026-11-22)"
 
-partial def periodsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String)
+/-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
+def periodsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String)
     (lawDate : Option String) (h o : IO.FS.Stream) : IO Unit := do
-  let line ← h.getLine
-  if line.isEmpty then return
-  let t := line.trimAscii.toString
-  if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (periodsLine base ms ps args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
-  periodsLoop base ms ps args lawDate h o
+  lineLoop (← CrossBorder.switchIO) lawDate (periodsLine base ms ps args lawDate) h o loopFuel
 
 /-- `yearsRun` with periods; `--years` also prints the periods. -/
 def periodsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String) : IO UInt32 := do
@@ -327,6 +338,7 @@ def periodsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : Lis
 def periodMain (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (args : List String) :
     IO UInt32 :=
   if args.contains "--global" then periodsRun dm.base dm.forYear ps args else legacy args
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem periodMain_legacy (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (args : List String)
     (h : args.contains "--global" = false) : periodMain legacy dm ps args = legacy args := by

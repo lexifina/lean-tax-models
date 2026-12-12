@@ -1,22 +1,24 @@
 import LuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
-# LU 2025: Taxe sur la valeur ajoutée (5111); excises not modelled
+# LU 2025: Taxe sur la valeur ajoutée (5111); excises not modelled in this pass
 
-Source: Loi TVA, texte coordonné au 1er janvier 2025 (Administration de l'enregistrement, des domaines et de la TVA; official coordinated text, not the authentic Mémorial text), pfi.public.lu PDF.
+Source: Loi TVA, texte coordonné au 1er janvier 2025 (Administration de l'enregistrement, des domaines et de la TVA; official coordinated text, not the authentic Mémorial text), pfi.public.lu PDF (`lu/law/loi_tva_2025-01-01.pdf`); sha256 in `law/SHA256SUMS`.
 * art. 39, 3.: "Le taux normal ... est fixé à dix-sept pour cent ... Le taux réduit de la taxe est fixé à huit pour cent ... Le taux super-réduit de la taxe est fixé à trois pour cent ... Le taux intermédiaire de la taxe est fixé à quatorze pour cent"
 * annexe A (8 %): "1° Gaz liquéfiés ... 2° Énergie électrique 3° Chaleur fournie au moyen d'un réseau de chauffage ..."; annexe B (3 %): "1° Produits alimentaires destinés à la consommation humaine, à l'exclusion des boissons alcooliques ... 5° Livres, journaux et périodiques ... 7° Distribution d'eau 8° Produits pharmaceutiques ... 9° Services de restaurant ... à l'exclusion ... boissons alcooliques 10° Hébergement ... 11° Transports de personnes"; annexe C (14 %): "1° Vins de raisins frais titrant 13° ou moins ... 2° Combustibles minéraux solides ; huiles minérales ... destinés à être utilisés comme combustibles"
 * art. 57bis, 1.: exempt where "le chiffre d'affaires annuel ... n'excède pas le seuil de 50 000 euros"
 
-## FT review (2026-11-21): gas
-Same coordinated text, **Annexe A - Liste des biens et services soumis au taux
+## FT review (2026-11-21, third pass): gas
+Same coordinated text (`lu/law/loi_tva_2025-01-01.txt`), **Annexe A - Liste des biens et services soumis au taux
 réduit**: "1° Gaz liquéfiés ou à l'état gazeux, propres au chauffage, à l'éclairage et à l'alimentation de moteurs";
 "2° Énergie électrique" (art. 40: taux réduit 8 %). The model had electricity at 8 % and gas at 17 %.
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), LU excise records for the situation on 1 July 2025 (tobacco 4104, alcohol 4102, energy 4103; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), LU excise records for the situation on 1 July 2025 (tobacco 4104, alcohol 4102, energy 4103; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `lu/law/tedb_*.json`).
 * TEDB LU manufactured tobacco (1.7.2025): 22.1414 EUR per 1 000 cigarettes + 48.14 % of the retail selling price, at least 144.5 EUR per 1 000
 * TEDB LU beer (1.7.2025): 0.7933 EUR per hl and degree Plato
 * TEDB LU still wine (1.7.2025): 0 EUR per hl of product
@@ -38,13 +40,16 @@ def vat : Vat :=
       | .wine | .heatingOil => .reduced2
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Loi modifiée du 12 février 1979 concernant la TVA art. 39 (17 %, 8 %, 3 %, 14 %), art. 40 et annexes A-C, art. 44 (exonérations), art. 57bis (50 000 euros)"
 
 /-- National Luxembourg,2025/2026: TVA57bis(8) permits the ordinary regime;48-54 condition deductions.
 Sources/operative French/versions/hashes and input limits: owners/LU/VAT_BUSINESS_SOURCE_REVIEW.json.
 All-year ordinary status is supplied, never inferred from current turnover. -/
 def ordinaryBusinessScope (g : CanonGlobal) : Bool :=
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   let yes := fun k => (j.getObjValAs? Bool k).toOption == some true
   (g.year == 2025 || g.year == 2026) && g.entity == .company &&
     yes "vatOrdinaryRegimeFullYear" && yes "vatAllSuppliesDomestic" &&
@@ -58,7 +63,7 @@ def ordinaryBusinessScope (g : CanonGlobal) : Bool :=
 Complete domestic standard-supply facts; no eligibility is inferred from current turnover.
 Sources, verbatim French and conditions: owners/LU/VAT_FRANCHISE_SOURCE_REVIEW.json. -/
 def domesticFranchiseFacts (g : CanonGlobal) : Bool :=
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   let yes := fun k => (j.getObjValAs? Bool k).toOption == some true
   let no := fun k => (j.getObjValAs? Bool k).toOption == some false
   (g.year == 2025 || g.year == 2026) && g.entity == .company &&
@@ -74,7 +79,7 @@ def domesticFranchiseFacts (g : CanonGlobal) : Bool :=
 /-- TVA57bis(1),(5),(6): previous-year limit50000; current-year margin10percent.
 Full-year national franchise is supplied, with no ordinary option in force. -/
 def nationalFranchiseScope (g : CanonGlobal) : Bool :=
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   let prior := (j.getObjValAs? Int "priorVatDomesticTurnover").toOption
   domesticFranchiseFacts g &&
     (j.getObjValAs? Bool "vatNationalFranchiseFullYear").toOption == some true &&
@@ -85,7 +90,7 @@ def nationalFranchiseScope (g : CanonGlobal) : Bool :=
 /-- TVA57bis(6), first paragraph: a previous-year excess excludes the franchise
 throughout this year. Ordinary input deductions additionally require48-54 eligibility. -/
 def priorThresholdOrdinaryScope (g : CanonGlobal) : Bool :=
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
   domesticFranchiseFacts g &&
     (j.getObjValAs? Int "priorVatDomesticTurnover").toOption.any (fun p => 50000 < p) &&
     (j.getObjValAs? Bool "vatInputsFullyDeductible").toOption == some true
@@ -123,6 +128,9 @@ def excise : Excise :=
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 9051, perUnitDen := 20000, statute := "TEDB LU energy products (1.7.2025): gas oil used as propellant 452.55 EUR per 1 000 l" },
       { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 731, perUnitDen := 6250, statute := "TEDB LU energy products (1.7.2025): gas oil used as heating fuel (non-business use) 116.96 EUR per 1 000 l" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 /-- TEDB LU beer (1.7.2025): 0.7933 EUR per hl and degree Plato (kernel 2.1 `ExciseRule`, line field "platoBp"). -/
 def gxBeerRule : ExciseRule :=
   { good := .beer, name := "Excise duty on beer", perPlatoNum := 7933, perPlatoDen := 1000000,   statute := "TEDB LU beer (1.7.2025): 0.7933 EUR per hl and degree Plato" }
@@ -155,7 +163,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["LU 5111: texte coordonné 2025-01-01 (to the loi du 20 décembre 2024)", "LU 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)"]
+def notes : List String := ["LU 5111: texte coordonné 2025-01-01 (to the loi du 20 décembre 2024)", "LU 5121 gap pass: Excise duties (alcohol, tobacco, motor and heating fuel) (B, TEDB situation on 1.7.2025)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -163,10 +171,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["wine taken at 14 % (annexe C 1°: still wine of 13 % vol or less; sparkling and stronger wine 17 %)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .clothing) then ["children's clothing (annexe B 6°, 3 %) not separated: clothing at 17 %"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Loi du 17 décembre 2010 fixant les droits d'accise (not read)) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Loi du 17 décembre 2010 fixant les droits d'accise (not read)) not modelled in this pass"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 Excise duty on beer: charged by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears no beer duty"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 LU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 LU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11700 } == 1700
 #guard vat.embedded { good := .electricity, amount := 10800 } == 800
 #guard vat.embedded { good := .wine, amount := 11400 } == 1400

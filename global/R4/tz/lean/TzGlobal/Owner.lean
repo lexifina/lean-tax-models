@@ -2,12 +2,14 @@ import TzGlobal.HouseholdConcepts
 import TzGlobal.ResidentInterest
 import TzGlobal.Consumption
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Tanzania, Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A
 and Third Schedule, inserted by Finance Act 2025 No. 11 ss. 80, 82,
 effective 1 July 2025 (s. 2). Held official PDF:
-
+`world/B10-anglophone-africa/tz/law/THE_FINANCE_ACT_2025.pdf`,
 TRA Acts index `https://www.tra.go.tz/resource-center/8`,
 SHA-256 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641.
 Operative words: "a levy ... on first registration of motor vehicles";
@@ -15,7 +17,7 @@ Operative words: "a levy ... on first registration of motor vehicles";
 "1501 cc to 2500 cc 150,000", "2501 cc and above 200,000".
 Finance Act 2026 s. 57 amends only First Schedule para. 4, leaving this levy
 and its Third Schedule rates unchanged for 2026. Held official PDF:
-
+`global/R4/tz/law/tz_finance_act_2026.pdf`,
 SHA-256 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 The separate Third Schedule row reads "Machinery (Excavators, Bulldozers, Fork Lifts) Heading 84.29 and 84.27" — TZS 250,000. The named kinds receive this fixed levy from 1 July 2025 and in 2026; no engine-capacity rate is used for them.
 -/
@@ -98,9 +100,9 @@ def motorcycleRegistrationNotes (year : String) (g : CanonGlobal) : List String 
            || motorcycleRawBool? line "mvMainland" == some false
            || motorcycleRawBool? line "mvRegistrationExempt" == some true then none
       else if !motorcycleRegistrationReady line then
-        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first registration in Tanzania, Mainland or Gazette exemption status not established (incomplete)"
+        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first registration in Tanzania, Mainland or Gazette exemption status not established (grade C)"
       else if ((motorcycleRegistrationTaxes year).filter (·.computesIn g v)).isEmpty then
-        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first-registration date needed for 2026 rate (incomplete)"
+        some s!"5200 motorcycle registration tax: vehicle {k + 1} ({v.source}): first-registration date needed for 2026 rate (grade C)"
       else none
 
 def motorcycleRegistrationFamily (m : GlobalModel) : Family :=
@@ -114,7 +116,7 @@ def unhandledVehicleKinds (year : String) (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
     if v.newReg && !(["car", "motorcycle", "van", "truck", "bus", "excavator", "bulldozer", "forklift"].contains v.kind)
       && (vehicleLevy year).window? v != some false then
-      some s!"5200 first-registration levy: vehicle {k + 1} ({v.source}, {v.kind}): vehicle class not modelled (incomplete)"
+      some s!"5200 first-registration levy: vehicle {k + 1} ({v.source}, {v.kind}): vehicle class not modelled (grade C)"
     else none
 
 def vehicleLevyFamily (m : GlobalModel) : Family :=
@@ -153,24 +155,24 @@ def dateIn2026 (s : String) : Bool :=
   | none => false
 
 def ordinaryCashVat26Ready (g : CanonGlobal) : Bool :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.year == 2026 && g.entity != .company && !g.consumption.isEmpty
   && raw.size == g.consumption.length
   && (g.consumption.zipIdx).all (fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    ((s.good == .other && strField line "sub" == "tzOrdinaryDomestic")
-      || (s.good == .newspapers && strField line "sub" == "tzForeignPrintedNewspaperDomesticSale")
-      || (s.good == .water && strField line "sub" == "tzBottledWater")
-      || (s.good == .transport && strField line "sub" == "tzTaxiFare")
-      || (s.good == .rent && strField line "sub" == "tzCommercialOfficeRent")
-      || (s.good == .education && strField line "sub" == "tzNonapprovedCommercialTraining")
-      || (s.good == .financial && strField line "sub" == "tzFeeBasedFinancialService")
-      || (s.good == .food && strField line "sub" == "tzProcessedConfectionery")
-      || (s.good == .health && strField line "sub" == "tzNonqualifyingWellnessService"))
+    ((s.good == .other && TaxKernel.K.«sub».str line == "tzOrdinaryDomestic")
+      || (s.good == .newspapers && TaxKernel.K.«sub».str line == "tzForeignPrintedNewspaperDomesticSale")
+      || (s.good == .water && TaxKernel.K.«sub».str line == "tzBottledWater")
+      || (s.good == .transport && TaxKernel.K.«sub».str line == "tzTaxiFare")
+      || (s.good == .rent && TaxKernel.K.«sub».str line == "tzCommercialOfficeRent")
+      || (s.good == .education && TaxKernel.K.«sub».str line == "tzNonapprovedCommercialTraining")
+      || (s.good == .financial && TaxKernel.K.«sub».str line == "tzFeeBasedFinancialService")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzProcessedConfectionery")
+      || (s.good == .health && TaxKernel.K.«sub».str line == "tzNonqualifyingWellnessService"))
     && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.amount
-    && !boolField line "imported" false
-    && boolField line "vatPaidCash" false
-    && boolField line "vatMainlandDomestic" false)
+    && !TaxKernel.K.«imported».bool line false
+    && TaxKernel.K.«vatPaidCash».bool line false
+    && TaxKernel.K.«vatMainlandDomestic».bool line false)
 
 def ordinaryCashVat26 : Family :=
   { name := "5111 2026 ordinary domestic cash VAT", covers := [.vat],
@@ -199,29 +201,29 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def exemptCashVat26Ready (g : CanonGlobal) : Bool :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.year == 2026 && g.entity != .company && !g.consumption.isEmpty
   && raw.size == g.consumption.length
   && (g.consumption.zipIdx).all (fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    ((s.good == .books && strField line "sub" == "tzPrintedBook")
-      || (s.good == .newspapers && strField line "sub" == "tzLocalLicensedPrintedNewspaper")
-      || (s.good == .water && strField line "sub" == "tzUnpackagedWater")
-      || (s.good == .transport && strField line "sub" == "tzPublicBusPassengerFare")
-      || (s.good == .rent && strField line "sub" == "tzResidentialOccupancy")
-      || (s.good == .insurance && strField line "sub" == "tzLifeHealthInsurance")
-      || (s.good == .insurance && strField line "sub" == "tzReinsurance")
-      || (s.good == .other && strField line "sub" == "tzFuneralServices")
-      || (s.good == .water && strField line "sub" == "tzWaterAuthoritySewerage")
-      || (s.good == .other && strField line "sub" == "tzSolarPanel")
-      || (s.good == .food && strField line "sub" == "tzPasteurisedCowMilk")
-      || (s.good == .food && strField line "sub" == "tzWheatMaizeFlour")
-      || (s.good == .food && strField line "sub" == "tzUnprocessedListedVegetables")
-      || (s.good == .medicines && strField line "sub" == "tzMinisterApprovedEssentialMedicine")
-      || (s.good == .transport && strField line "sub" == "tzScheduledAirPassengerFare"))
+    ((s.good == .books && TaxKernel.K.«sub».str line == "tzPrintedBook")
+      || (s.good == .newspapers && TaxKernel.K.«sub».str line == "tzLocalLicensedPrintedNewspaper")
+      || (s.good == .water && TaxKernel.K.«sub».str line == "tzUnpackagedWater")
+      || (s.good == .transport && TaxKernel.K.«sub».str line == "tzPublicBusPassengerFare")
+      || (s.good == .rent && TaxKernel.K.«sub».str line == "tzResidentialOccupancy")
+      || (s.good == .insurance && TaxKernel.K.«sub».str line == "tzLifeHealthInsurance")
+      || (s.good == .insurance && TaxKernel.K.«sub».str line == "tzReinsurance")
+      || (s.good == .other && TaxKernel.K.«sub».str line == "tzFuneralServices")
+      || (s.good == .water && TaxKernel.K.«sub».str line == "tzWaterAuthoritySewerage")
+      || (s.good == .other && TaxKernel.K.«sub».str line == "tzSolarPanel")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzPasteurisedCowMilk")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzWheatMaizeFlour")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzUnprocessedListedVegetables")
+      || (s.good == .medicines && TaxKernel.K.«sub».str line == "tzMinisterApprovedEssentialMedicine")
+      || (s.good == .transport && TaxKernel.K.«sub».str line == "tzScheduledAirPassengerFare"))
     && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.amount
-    && !boolField line "imported" false
-    && boolField line "vatMainlandDomestic" false)
+    && !TaxKernel.K.«imported».bool line false
+    && TaxKernel.K.«vatMainlandDomestic».bool line false)
 
 def exemptCashVat26 : Family :=
   { name := "5111 2026 named exempt Mainland household supplies", covers := [.vat],
@@ -246,12 +248,12 @@ FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def exemptBankVat25Ready (g : CanonGlobal) : Bool :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.year == 2025 && g.entity != .company && !g.consumption.isEmpty
   && raw.size == g.consumption.length
   && (g.consumption.zipIdx).all (fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    let sub := strField line "sub"
+    let sub := TaxKernel.K.«sub».str line
     ((s.good == .books && sub == "tzPrintedBook")
       || (s.good == .newspapers && sub == "tzLocalLicensedPrintedNewspaper")
       || (s.good == .water && sub == "tzUnpackagedWater")
@@ -269,9 +271,9 @@ def exemptBankVat25Ready (g : CanonGlobal) : Bool :=
       || (s.good == .transport && sub == "tzScheduledAirPassengerFare"))
     && TzGlobal.tzDate (TzGlobal.tzLineDate line g)
     && (sub != "tzReinsurance" || TzGlobal.tzLineDate line g >= "2025-07-01")
-    && 0 <= s.amount && !boolField line "imported" false
-    && boolField line "vatMainlandDomestic" false)
-  && raw.any (fun line => !boolField line "vatPaidCash" false)
+    && 0 <= s.amount && !TaxKernel.K.«imported».bool line false
+    && TaxKernel.K.«vatMainlandDomestic».bool line false)
+  && raw.any (fun line => !TaxKernel.K.«vatPaidCash».bool line false)
 
 def exemptBankVat25 : Family :=
   { name := "5111 2025 named exempt Mainland household supplies, mixed or noncash payment", covers := [.vat],
@@ -285,7 +287,7 @@ def exemptBankVat25 : Family :=
 def ordinaryCashNotes26 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   let ns := m.unsupported args g
   if ordinaryCashVat26Ready g || exemptCashVat26Ready g || exemptBankVat25Ready g then
-    ns.filter (fun n => !(n.startsWith "5111 incomplete: qualified Mainland2025"
+    ns.filter (fun n => !(n.startsWith "5111 grade C: qualified Mainland2025"
       || n.startsWith "VAT Act Cap. 148 Schedule (exemptions) not read"
       || n.startsWith "VAT Act Cap. 148 s. 5 (6)"))
   else ns
@@ -297,7 +299,7 @@ item 9(3) to "Newspapers printed and published locally by a person licensed
 under the Media Services Act". Item 11(2) covers a right to "occupy and
 reside in residential premises". Item 12 also limits education to listed
 institution kinds; the broad `tzMinisterApprovedEducation` subtype remains
-incomplete without an exact listed kind in the owner education path. Item 13(3) lists "Life insurance
+grade C without an exact listed kind in the owner education path. Item 13(3) lists "Life insurance
 or health insurance"; FA2025 s. 135 adds item 13(7), "Reinsurance", from
 1 July 2025. Item 16 covers "Supply of water, except bottled or canned water";
 item 17 covers passenger transport other than taxis, rental vehicles or boat
@@ -320,39 +322,39 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def exemptCompanyVat26Active (g : CanonGlobal) : Bool :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.year == 2026 && g.entity == .company && raw.any (fun line =>
     ["tzPrintedBook", "tzLocalLicensedPrintedNewspaper", "tzUnpackagedWater",
      "tzPublicBusPassengerFare", "tzResidentialOccupancy",
      "tzLifeHealthInsurance", "tzReinsurance", "tzFuneralServices",
      "tzWaterAuthoritySewerage", "tzSolarPanel", "tzPasteurisedCowMilk",
      "tzWheatMaizeFlour", "tzUnprocessedListedVegetables",
-     "tzMinisterApprovedEssentialMedicine", "tzScheduledAirPassengerFare"].contains (strField line "sub"))
+     "tzMinisterApprovedEssentialMedicine", "tzScheduledAirPassengerFare"].contains (TaxKernel.K.«sub».str line))
 
 def exemptCompanyVat26Ready (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let raw := arrField co "sales"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let raw := TaxKernel.K.«sales».arr co
   g.year == 2026 && g.entity == .company && !g.company.sales.isEmpty
   && raw.size == g.company.sales.length
-  && boolField co "vatMainlandDomestic" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && TaxKernel.K.«vatMainlandDomestic».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && (g.company.sales.zipIdx).all (fun (s, i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    ((s.good == .books && strField line "sub" == "tzPrintedBook")
-      || (s.good == .newspapers && strField line "sub" == "tzLocalLicensedPrintedNewspaper")
-      || (s.good == .water && strField line "sub" == "tzUnpackagedWater")
-      || (s.good == .transport && strField line "sub" == "tzPublicBusPassengerFare")
-      || (s.good == .rent && strField line "sub" == "tzResidentialOccupancy")
-      || (s.good == .insurance && strField line "sub" == "tzLifeHealthInsurance")
-      || (s.good == .insurance && strField line "sub" == "tzReinsurance")
-      || (s.good == .other && strField line "sub" == "tzFuneralServices")
-      || (s.good == .water && strField line "sub" == "tzWaterAuthoritySewerage")
-      || (s.good == .other && strField line "sub" == "tzSolarPanel")
-      || (s.good == .food && strField line "sub" == "tzPasteurisedCowMilk")
-      || (s.good == .food && strField line "sub" == "tzWheatMaizeFlour")
-      || (s.good == .food && strField line "sub" == "tzUnprocessedListedVegetables")
-      || (s.good == .medicines && strField line "sub" == "tzMinisterApprovedEssentialMedicine")
-      || (s.good == .transport && strField line "sub" == "tzScheduledAirPassengerFare"))
+    ((s.good == .books && TaxKernel.K.«sub».str line == "tzPrintedBook")
+      || (s.good == .newspapers && TaxKernel.K.«sub».str line == "tzLocalLicensedPrintedNewspaper")
+      || (s.good == .water && TaxKernel.K.«sub».str line == "tzUnpackagedWater")
+      || (s.good == .transport && TaxKernel.K.«sub».str line == "tzPublicBusPassengerFare")
+      || (s.good == .rent && TaxKernel.K.«sub».str line == "tzResidentialOccupancy")
+      || (s.good == .insurance && TaxKernel.K.«sub».str line == "tzLifeHealthInsurance")
+      || (s.good == .insurance && TaxKernel.K.«sub».str line == "tzReinsurance")
+      || (s.good == .other && TaxKernel.K.«sub».str line == "tzFuneralServices")
+      || (s.good == .water && TaxKernel.K.«sub».str line == "tzWaterAuthoritySewerage")
+      || (s.good == .other && TaxKernel.K.«sub».str line == "tzSolarPanel")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzPasteurisedCowMilk")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzWheatMaizeFlour")
+      || (s.good == .food && TaxKernel.K.«sub».str line == "tzUnprocessedListedVegetables")
+      || (s.good == .medicines && TaxKernel.K.«sub».str line == "tzMinisterApprovedEssentialMedicine")
+      || (s.good == .transport && TaxKernel.K.«sub».str line == "tzScheduledAirPassengerFare"))
     && dateIn2026 (TzGlobal.tzLineDate line g) && 0 <= s.net && !s.exported)
 
 def exemptCompanyVat26 : Family :=
@@ -383,27 +385,27 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA official Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def educationVatActive (g : CanonGlobal) : Bool :=
-  let basket := arrField g.raw "consumption"
-  let sales := arrField (g.raw.getObjValD "company") "sales"
+  let basket := TaxKernel.K.«consumption».arr g.raw
+  let sales := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   (g.year == 2025 || g.year == 2026)
-  && (basket.any (fun line => strField line "sub" == "tzMinisterApprovedEducation")
-    || sales.any (fun line => strField line "sub" == "tzMinisterApprovedEducation"))
+  && (basket.any (fun line => TaxKernel.K.«sub».str line == "tzMinisterApprovedEducation")
+    || sales.any (fun line => TaxKernel.K.«sub».str line == "tzMinisterApprovedEducation"))
 
 def educationKindListed (line : Lean.Json) : Bool :=
   ["prePrimarySchool", "primarySchool", "secondarySchool", "technicalCollege",
    "communityCollege", "university", "adultEducationInstitution",
    "vocationalTrainingInstitution", "literacyInstitution",
    "technicalEducationInstitution", "disabilityEducationInstitution",
-   "sportspersonTrainingInstitution"].contains (strField line "vatEducationInstitutionKind")
+   "sportspersonTrainingInstitution"].contains (TaxKernel.K.«vatEducationInstitutionKind».str line)
 
 def educationLineReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
-  strField line "sub" == "tzMinisterApprovedEducation"
+  TaxKernel.K.«sub».str line == "tzMinisterApprovedEducation"
   -- Schedule Part I item 12: named exact qualified category carries student tuition and listed institution.
-  && (match line.getObjVal? "vatStudentTuitionOrInstruction" with
+  && (match line.getObjVal? TaxKernel.K.«vatStudentTuitionOrInstruction».name with
       | .error _ => true
       | .ok (.bool qualified) => qualified
       | _ => false)
-  && (match line.getObjVal? "vatEducationInstitutionKind" with
+  && (match line.getObjVal? TaxKernel.K.«vatEducationInstitutionKind».name with
       | .error _ => true
       | .ok _ => educationKindListed line)
   && (match isoYmd? (TzGlobal.tzLineDate line g) with
@@ -413,23 +415,23 @@ def educationLineReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
 def educationVatReady (g : CanonGlobal) : Bool :=
   if !educationVatActive g then false
   else if g.entity == .company then
-    let co := g.raw.getObjValD "company"
-    let raw := arrField co "sales"
+    let co := g.raw.getObjValD TaxKernel.K.«company».name
+    let raw := TaxKernel.K.«sales».arr co
     !g.company.sales.isEmpty && raw.size == g.company.sales.length
-      && boolField co "vatMainlandDomestic" false
-      && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+      && TaxKernel.K.«vatMainlandDomestic».bool co false
+      && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
       && (g.company.sales.zipIdx).all (fun (sale, i) =>
         let line := (raw[i]?).getD Lean.Json.null
         sale.good == .education && educationLineReady g line
           && 0 <= sale.net && !sale.exported)
   else
-    let raw := arrField g.raw "consumption"
+    let raw := TaxKernel.K.«consumption».arr g.raw
     !g.consumption.isEmpty && raw.size == g.consumption.length
       && (g.consumption.zipIdx).all (fun (supply, i) =>
         let line := (raw[i]?).getD Lean.Json.null
         supply.good == .education && educationLineReady g line
-          && boolField line "vatMainlandDomestic" false
-          && !boolField line "imported" false && 0 <= supply.amount)
+          && TaxKernel.K.«vatMainlandDomestic».bool line false
+          && !TaxKernel.K.«imported».bool line false && 0 <= supply.amount)
 
 def educationVatAmbiguous (g : CanonGlobal) : Bool :=
   educationVatActive g && !educationVatReady g
@@ -465,19 +467,19 @@ FA2025 (30 June 2025) a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e1
 FA2026 (30 June 2026) ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
 def insuranceBroadAmbiguous (g : CanonGlobal) : Bool :=
-  let basket := arrField g.raw "consumption"
-  let sales := arrField (g.raw.getObjValD "company") "sales"
+  let basket := TaxKernel.K.«consumption».arr g.raw
+  let sales := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   (g.year == 2025 || g.year == 2026)
-  && (basket.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance")
-    || sales.any (fun line => strField line "sub" == "tzNonlifePropertyInsurance"))
+  && (basket.any (fun line => TaxKernel.K.«sub».str line == "tzNonlifePropertyInsurance")
+    || sales.any (fun line => TaxKernel.K.«sub».str line == "tzNonlifePropertyInsurance"))
 
 def propertyInsuranceLines (g : CanonGlobal) : List Lean.Json :=
-  (if g.entity == .company then arrField (g.raw.getObjValD "company") "sales"
-   else arrField g.raw "consumption").toList
+  (if g.entity == .company then TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
+   else TaxKernel.K.«consumption».arr g.raw).toList
 
 def propertyInsuranceLineRate (g : CanonGlobal) (line : Lean.Json) : Option Int :=
-  if strField line "good" != "insurance" ||
-      strField line "sub" != "tzNonlifePropertyInsurance" then none
+  if TaxKernel.K.«good».str line != "insurance" ||
+      TaxKernel.K.«sub».str line != "tzNonlifePropertyInsurance" then none
   else
     let kind := (line.getObjValAs? String "vatInsuranceKind").toOption.getD "ordinaryProperty"
     if kind == "ordinaryProperty" then some 1800 -- VAT Act s. 5(1), 18%, both years.
@@ -488,22 +490,22 @@ def propertyInsuranceLineRate (g : CanonGlobal) (line : Lean.Json) : Option Int 
     else none
 
 def propertyInsuranceVatReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let lines := propertyInsuranceLines g
   insuranceBroadAmbiguous g && !lines.isEmpty &&
   (if g.entity == .company then
-    lines.length == g.company.sales.length && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0 &&
-    boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false &&
-    boolField co "vatMainlandDomestic" false && boolField co "vatBuyerRegistered" false &&
-    boolField co "vatNoWithholding" false &&
-    ["tzRegistered2025", "tzRegistered2026"].contains (strField co "vatRegime")
+    lines.length == g.company.sales.length && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0 &&
+    TaxKernel.K.«vatDomesticResident».bool co false && TaxKernel.K.«vatLiabilityEstablished».bool co false &&
+    TaxKernel.K.«vatMainlandDomestic».bool co false && TaxKernel.K.«vatBuyerRegistered».bool co false &&
+    TaxKernel.K.«vatNoWithholding».bool co false &&
+    ["tzRegistered2025", "tzRegistered2026"].contains (TaxKernel.K.«vatRegime».str co)
    else g.entity == .household && lines.length == g.consumption.length) &&
   lines.all (fun line =>
     (propertyInsuranceLineRate g line).isSome && (match isoYmd? (TzGlobal.tzLineDate line g) with | some (y, _, _) => y == g.year && (y == 2025 || y == 2026) | none => false) &&
-    !boolField line "imported" false &&
-    (if g.entity == .company then !boolField line "exported" false && 0 <= intField line "net" (-1)
-     else boolField line "vatPaidCash" false && boolField line "vatMainlandDomestic" false &&
-       0 <= intField line "amount" (-1)))
+    !TaxKernel.K.«imported».bool line false &&
+    (if g.entity == .company then !TaxKernel.K.«exported».bool line false && 0 <= TaxKernel.K.«net».int line (-1)
+     else TaxKernel.K.«vatPaidCash».bool line false && TaxKernel.K.«vatMainlandDomestic».bool line false &&
+       0 <= TaxKernel.K.«amount».int line (-1)))
 
 def propertyInsuranceVat : Family :=
   { name := "5111 nonlife property insurance supply", covers := [.vat],
@@ -537,11 +539,11 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def oilVatActive (g : CanonGlobal) : Bool :=
-  let basket := arrField g.raw "consumption"
-  let sales := arrField (g.raw.getObjValD "company") "sales"
+  let basket := TaxKernel.K.«consumption».arr g.raw
+  let sales := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   (g.year == 2025 || g.year == 2026) &&
-    (basket.any (fun line => strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds") ||
-     sales.any (fun line => strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"))
+    (basket.any (fun line => TaxKernel.K.«sub».str line == "tzLocalDoubleRefinedOilLocalSeeds") ||
+     sales.any (fun line => TaxKernel.K.«sub».str line == "tzLocalDoubleRefinedOilLocalSeeds"))
 
 def oilLineDateReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
   match isoYmd? (TzGlobal.tzLineDate line g) with
@@ -551,33 +553,33 @@ def oilLineDateReady (g : CanonGlobal) (line : Lean.Json) : Bool :=
 def oilVatReady (g : CanonGlobal) : Bool :=
   if !oilVatActive g then false
   else if g.entity == .company then
-    let co := g.raw.getObjValD "company"
-    let raw := arrField co "sales"
+    let co := g.raw.getObjValD TaxKernel.K.«company».name
+    let raw := TaxKernel.K.«sales».arr co
     !g.company.sales.isEmpty && raw.size == g.company.sales.length
-      && boolField co "vatMainlandDomestic" false
-      && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+      && TaxKernel.K.«vatMainlandDomestic».bool co false
+      && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
       && (g.company.sales.zipIdx).all (fun (sale, i) =>
         let line := (raw[i]?).getD Lean.Json.null
-        sale.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
+        sale.good == .food && TaxKernel.K.«sub».str line == "tzLocalDoubleRefinedOilLocalSeeds"
           -- Schedule Part I item 27: exact qualified category states local-manufacturer supply.
-          && (match line.getObjVal? "vatLocalManufacturer" with
+          && (match line.getObjVal? TaxKernel.K.«vatLocalManufacturer».name with
               | .error _ => true
               | .ok (.bool qualified) => qualified
               | _ => false)
           && oilLineDateReady g line && 0 <= sale.net && !sale.exported)
   else
-    let raw := arrField g.raw "consumption"
+    let raw := TaxKernel.K.«consumption».arr g.raw
     !g.consumption.isEmpty && raw.size == g.consumption.length
       && (g.consumption.zipIdx).all (fun (supply, i) =>
         let line := (raw[i]?).getD Lean.Json.null
-        supply.good == .food && strField line "sub" == "tzLocalDoubleRefinedOilLocalSeeds"
+        supply.good == .food && TaxKernel.K.«sub».str line == "tzLocalDoubleRefinedOilLocalSeeds"
           -- Schedule Part I item 27: exact qualified category states local-manufacturer supply.
-          && (match line.getObjVal? "vatLocalManufacturer" with
+          && (match line.getObjVal? TaxKernel.K.«vatLocalManufacturer».name with
               | .error _ => true
               | .ok (.bool qualified) => qualified
               | _ => false)
-          && boolField line "vatMainlandDomestic" false
-          && !boolField line "imported" false
+          && TaxKernel.K.«vatMainlandDomestic».bool line false
+          && !TaxKernel.K.«imported».bool line false
           && oilLineDateReady g line && 0 <= supply.amount)
 
 def oilVat : Family :=
@@ -599,19 +601,19 @@ The generic item 22(a)-(b) conveyance bands are not the item 22(c) rate.
 The raw `agricultural` flag distinguishes the land class. A missing flag
 cannot establish which item 22 rate applies. Even a true flag does not establish
 the instrument, exemptions, prior agreement duty or the 2026 value basis.
-Land purchases without an explicit false flag remain incomplete.
+Land purchases without an explicit false flag remain grade C.
 Held official PDF SHA-256: Stamp Duty Act
 de7601d8d59148de2f1503c6bb89989e169f5f35ee43a35839046657dea43a31;
 Finance Act 2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def unresolvedLandStampEvents (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "purchases"
+  let raw := TaxKernel.K.«purchases».arr g.raw
   if g.year != 2025 && g.year != 2026 then [] else
     g.purchases.zipIdx.filterMap fun (p, i) =>
       let line := (raw[i]?).getD Lean.Json.null
       let nonagricultural :=
-        match line.getObjVal? "agricultural" with
+        match line.getObjVal? TaxKernel.K.«agricultural».name with
         | .ok (.bool false) => true
         | _ => false
       if p.kind == .land && !nonagricultural then
@@ -658,7 +660,7 @@ government authority". Finance Act 2024 s. 112 adds only item (k);
 Finance Act 2026 ss. 2, 98 changes only item (a), leaving these three
 categorical exemptions in 2025 and 2026. A raw `sdlExempt:true` with one
 of these exact item citations suppresses the generated charge; another or
-missing item leaves the exemption unclassified (incomplete).
+missing item leaves the exemption unclassified (grade C).
 Held official PDF SHA-256: Cap. 82
 eac6e92d2f04b6782fa6f564fce518d49177d38a3715b247948a16a99b29d71e;
 FA2024 bd5951f198eafa40c37f778dcdbf6fb7b374569d557dd951c89937a60493d2d8;
@@ -666,13 +668,13 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 TRA Acts index: https://www.tra.go.tz/resource-center/8.
 -/
 def sdlExemptionStatus (line : Lean.Json) : Nat :=
-  if !boolField line "sdlExempt" false then 0
-  else if ["19(1)(b)", "19(1)(c)", "19(1)(h)"].contains (strField line "sdlExemptionItem") then 1
+  if !TaxKernel.K.«sdlExempt».bool line false then 0
+  else if ["19(1)(b)", "19(1)(c)", "19(1)(h)"].contains (TaxKernel.K.«sdlExemptionItem».str line) then 1
   else 2
 
 def sdlSuppressedEvents (g : CanonGlobal) : List String :=
   if g.entity == .company then
-    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD "company") != 0 then
+    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD TaxKernel.K.«company».name) != 0 then
       ["payroll"] else []
   else
     g.household.adults.zipIdx.filterMap fun (adult, i) =>
@@ -681,13 +683,13 @@ def sdlSuppressedEvents (g : CanonGlobal) : List String :=
 
 def sdlUnclassifiedExemptionNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then
-    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD "company") == 2 then
-      ["3000 Skills and Development Levy: payroll: claimed section 19 exemption item not established (incomplete)"]
+    if 0 < g.company.payroll && sdlExemptionStatus (g.raw.getObjValD TaxKernel.K.«company».name) == 2 then
+      ["3000 Skills and Development Levy: payroll: claimed section 19 exemption item not established (grade C)"]
     else []
   else
     g.household.adults.zipIdx.filterMap fun (adult, i) =>
       if 0 < adult.wages && sdlExemptionStatus (adultJson g i) == 2 then
-        some s!"3000 Skills and Development Levy: adult {i + 1} wages: claimed section 19 exemption item not established (incomplete)"
+        some s!"3000 Skills and Development Levy: adult {i + 1} wages: claimed section 19 exemption item not established (grade C)"
       else none
 
 def ownerSdlFamilies (year : String) (fs : List Family) : List Family :=
@@ -706,7 +708,7 @@ be exempted from liability to the duty." Section 139: an article entered
 under bond for export/transhipment/transit or aircraft/vessel stores and
 proved to the Commissioner General to have been duly exported or so used
 is exempt. Finance Acts 2025 Part VIII and 2026 Part IV leave ss. 137/139
-unchanged. Exact input facts are required; incomplete claims remain incomplete.
+unchanged. Exact input facts are required; incomplete claims remain grade C.
 Official held Cap147 PDF SHA-256
 c76627e27923c9d4a4bdced0b1e993b253c386c1f825c2d9227df61c2656fefb;
 FA2025/26 SHA-256 respectively
@@ -717,30 +719,30 @@ def exciseRawTrue (line : Lean.Json) (key : String) : Bool :=
   match line.getObjVal? key with | .ok (.bool true) => true | _ => false
 
 def exciseExemptionStatus (line : Lean.Json) : Nat :=
-  match line.getObjVal? "exciseExempt" with
+  match line.getObjVal? TaxKernel.K.«exciseExempt».name with
   | .error _ => 0
   | .ok (.bool false) => 0
   | .ok (.bool true) =>
-    let item := strField line "exciseExemptionItem"
+    let item := TaxKernel.K.«exciseExemptionItem».str line
     if item == "137" && exciseRawTrue line "imported" &&
-       ["aircraft", "vessel"].contains (strField line "exciseImportCarrier") &&
+       ["aircraft", "vessel"].contains (TaxKernel.K.«exciseImportCarrier».str line) &&
        exciseRawTrue line "exciseRemainedOnBoard" &&
        exciseRawTrue line "exciseExported" &&
        exciseRawTrue line "exciseExportedSameCarrier" then 1
     else if item == "139" && exciseRawTrue line "exciseEnteredUnderBond" &&
             ["export", "transhipment", "transit", "aircraftStores", "vesselStores"].contains
-              (strField line "exciseBondedPurpose") &&
+              (TaxKernel.K.«exciseBondedPurpose».str line) &&
             exciseRawTrue line "exciseDulyExportedOrUsed" &&
             exciseRawTrue line "exciseCommissionerSatisfied" then 1
     else 2
   | .ok _ => 2
 
 def exciseExemptionNotes (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.filterMap fun (_, i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line == 2 then
-      some s!"5121 consumption line {i + 1}: section 137/139 exemption facts not established (incomplete)"
+      some s!"5121 consumption line {i + 1}: section 137/139 exemption facts not established (grade C)"
     else none
 
 /-! Excise (Management and Tariff) Act Cap. 147 R.E. 2023 s. 130(2)
@@ -760,17 +762,17 @@ FA2026 PDF SHA-256
 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
 def exciseRemissionClaimed (line : Lean.Json) : Bool :=
-  match line.getObjVal? "exciseRemission" with
+  match line.getObjVal? TaxKernel.K.«exciseRemission».name with
   | .error _ => false
   | .ok (.bool false) => false
   | .ok _ => true
 
 def exciseRemissionNotes (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.filterMap fun (_, i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseRemissionClaimed line && exciseExemptionStatus line != 1 then
-      some s!"5121 consumption line {i + 1}: Gazette remission order, goods, period or entitlement not established (incomplete)"
+      some s!"5121 consumption line {i + 1}: Gazette remission order, goods, period or entitlement not established (grade C)"
     else none
 
 /-! Domestic beer made from 100% locally grown barley, Cap. 147 Fourth Schedule
@@ -804,11 +806,11 @@ def localBarleyActive (g : CanonGlobal) : Bool :=
 
 def localBarleyCharges (year : String) (g : CanonGlobal) : List Charge :=
   if year != "2025" && year != "2026" then [] else
-    let raw := arrField g.raw "consumption"
+    let raw := TaxKernel.K.«consumption».arr g.raw
     (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
       let line := (raw[i]?).getD Lean.Json.null
       if s.good == .beer && x.sub == "localBarley100" &&
-         (match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false) &&
+         (match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false) &&
          (dayOfYear? g.year x.date).isSome &&
          exciseExemptionStatus line == 0 && !exciseRemissionClaimed line then
         ((localBarleyRules year).filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
@@ -819,16 +821,16 @@ def localBarleyFamily (year : String) : Family :=
     run := fun _ g _ => localBarleyCharges year g }
 
 def localBarleyNotes (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
     else if s.good == .beer && x.sub == "localBarley100" &&
-       !(match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false) then
-      some s!"5121 beer line {i + 1}: domestic production not established (incomplete)"
+       !(match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false) then
+      some s!"5121 beer line {i + 1}: domestic production not established (grade C)"
     else if s.good == .beer && x.sub == "localBarley100" &&
             (dayOfYear? g.year x.date).isNone then
-      some s!"5121 beer line {i + 1}: dated supply required for the applicable rate (incomplete)"
+      some s!"5121 beer line {i + 1}: dated supply required for the applicable rate (grade C)"
     else none
 
 /-! Imported nonliquid margarine, HS 1517.10.00, under the Cap. 147
@@ -858,15 +860,15 @@ def margarineExciseRules (year : String) : List ExciseRule :=
   else []
 
 def margarineExciseReady (g : CanonGlobal) (line : Lean.Json) (x : SpendX) : Bool :=
-  (match line.getObjVal? "imported" with | .ok (.bool true) => true | _ => false) &&
-  (match line.getObjVal? "exciseRemission" with | .ok (.bool false) => true | _ => false) &&
-  (match line.getObjVal? "exciseExempt" with | .ok (.bool false) => true | _ => false) &&
-  (match line.getObjVal? "exciseMainland" with | .ok (.bool true) => true | _ => false) &&
+  (match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool true) => true | _ => false) &&
+  (match line.getObjVal? TaxKernel.K.«exciseRemission».name with | .ok (.bool false) => true | _ => false) &&
+  (match line.getObjVal? TaxKernel.K.«exciseExempt».name with | .ok (.bool false) => true | _ => false) &&
+  (match line.getObjVal? TaxKernel.K.«exciseMainland».name with | .ok (.bool true) => true | _ => false) &&
   0 < x.massG && (dayOfYear? g.year x.date).isSome
 
 def margarineExciseCharges (year : String) (g : CanonGlobal) : List Charge :=
   if year != "2025" && year != "2026" then [] else
-    let raw := arrField g.raw "consumption"
+    let raw := TaxKernel.K.«consumption».arr g.raw
     (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
       let line := (raw[i]?).getD Lean.Json.null
       if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
@@ -880,14 +882,14 @@ def margarineExciseFamily (year : String) : Family :=
     run := fun _ g _ => margarineExciseCharges year g }
 
 def margarineExciseNotes (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
     else if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
        !(g.year == 2025 && (dayOfYear? g.year x.date).isSome && x.date < "2025-07-01") &&
        !margarineExciseReady g line x then
-      some s!"5121 margarine line {i + 1}: Mainland import, positive mass, date, no-remission or no-exemption fact not established (incomplete)"
+      some s!"5121 margarine line {i + 1}: Mainland import, positive mass, date, no-remission or no-exemption fact not established (grade C)"
     else none
 
 /-! Cap. 147 Fourth Schedule HS 2203.00.10/.90 separates locally produced
@@ -907,18 +909,18 @@ def beerBaseBlocked (g : CanonGlobal) (s : Spend) (x : SpendX) (line : Lean.Json
           !(x.date.startsWith s!"{g.year}-") then true
   else if x.imported then false
   else !(x.sub == "importedBarley" &&
-    (match line.getObjVal? "imported" with | .ok (.bool false) => true | _ => false))
+    (match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false))
 
 def beerBaseNotes (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || s.good != .beer || x.sub == "localBarley100" then none
     else if (dayOfYear? g.year x.date).isNone ||
             !(x.date.startsWith s!"{g.year}-") then
-      some s!"5121 beer line {i + 1}: dated supply in the tax year required (incomplete)"
+      some s!"5121 beer line {i + 1}: dated supply in the tax year required (grade C)"
     else if beerBaseBlocked g s x line then
-      some s!"5121 beer line {i + 1}: domestic production and barley class not established (incomplete)"
+      some s!"5121 beer line {i + 1}: domestic production and barley class not established (grade C)"
     else none
 
 def ownerExciseFamilies (year : String) (fs : List Family) : List Family :=
@@ -926,13 +928,13 @@ def ownerExciseFamilies (year : String) (fs : List Family) : List Family :=
     if (year == "2025" || year == "2026") &&
        f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)" then
       { f with run := fun es g rs =>
-          let raw := arrField g.raw "consumption"
+          let raw := TaxKernel.K.«consumption».arr g.raw
           (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
             let line := (raw[i]?).getD Lean.Json.null
             if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || beerBaseBlocked g s x line then []
             else
               let one := { g with consumption := [s] }
-              let one := { one with raw := g.raw.setObjVal! "consumption" (Lean.Json.arr #[line]) }
+              let one := { one with raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Lean.Json.arr #[line]) }
               (f.run es one rs).filter (fun c => c.event != "localBarley100") }
     else f
 
@@ -963,34 +965,34 @@ https://www.tra.go.tz/resource-center/8, SHA256
 a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
 -/
 def privateShareLines (g : CanonGlobal) : List Lean.Json :=
-  (arrField g.raw "disposals").toList.filter (fun j => strField j "kind" == "unlistedShares")
+  (TaxKernel.K.«disposals».arr g.raw).toList.filter (fun j => TaxKernel.K.«kind».str j == "unlistedShares")
 
 def privateShareLineReady (g : CanonGlobal) (j : Lean.Json) : Bool :=
-  let owner := intField j "person" (-1)
-  let cost := intField j "cost" (-1)
-  let proceeds := intField j "proceeds" (-1)
-  let costs := intField j "costs" 0
+  let owner := TaxKernel.K.«person».int j (-1)
+  let cost := TaxKernel.K.«cost».int j (-1)
+  let proceeds := TaxKernel.K.«proceeds».int j (-1)
+  let costs := TaxKernel.K.«costs».int j 0
   0 <= owner && owner < Int.ofNat g.household.adults.length
   -- a typed unlistedShares disposal of a resident's household line is a domestic private shareholding unless the
   -- line says otherwise (sourceCountry another State, foreign true): ITA s. 9(2)(b), First Schedule para. 1(2)-(3)
-  && (strField j "sourceCountry" == "TZ" || strField j "sourceCountry" == "")
-  && !boolField j "listed" false && !boolField j "business" false
-  && !boolField j "dealer" false && !boolField j "reorganisation" false
-  && !boolField j "reorganization" false && !boolField j "foreign" false
+  && (TaxKernel.K.«sourceCountry».str j == "TZ" || TaxKernel.K.«sourceCountry».str j == "")
+  && !TaxKernel.K.«listed».bool j false && !TaxKernel.K.«business».bool j false
+  && !TaxKernel.K.«dealer».bool j false && !TaxKernel.K.«reorganisation».bool j false
+  && !TaxKernel.K.«reorganization».bool j false && !TaxKernel.K.«foreign».bool j false
   && 0 <= cost && 0 <= costs && cost + costs <= proceeds
-  && 0 <= intField j "taxPaid" 0 && intField j "withheld" 0 == 0
+  && 0 <= TaxKernel.K.«taxPaid».int j 0 && TaxKernel.K.«withheld».int j 0 == 0
   -- dates, when stated, must be coherent and the sale in the year of the line; undated records are the year's
-  && (strField j "acquired" == "" || (isoYmd? (strField j "acquired")).isSome)
-  && (strField j "acquired" == "" || strField j "date" == "" || strField j "acquired" <= strField j "date")
-  && (strField j "date" == "" || (match isoYmd? (strField j "date") with
+  && (TaxKernel.K.«acquired».str j == "" || (isoYmd? (TaxKernel.K.«acquired».str j)).isSome)
+  && (TaxKernel.K.«acquired».str j == "" || TaxKernel.K.«date».str j == "" || TaxKernel.K.«acquired».str j <= TaxKernel.K.«date».str j)
+  && (TaxKernel.K.«date».str j == "" || (match isoYmd? (TaxKernel.K.«date».str j) with
       | some (y, _, _) => y == g.year
       | none => false))
 
 def privateShareReady (g : CanonGlobal) : Bool :=
   let lines := privateShareLines g
   g.entity == .household && (g.year == 2025 || g.year == 2026) && !lines.isEmpty
-  && strField g.raw "region" != "zanzibar" && strField g.household.raw "region" != "zanzibar"
-  && boolField g.raw "taxResident" true && boolField g.household.raw "taxResident" true
+  && TaxKernel.K.«region».str g.raw != "zanzibar" && TaxKernel.K.«region».str g.household.raw != "zanzibar"
+  && TaxKernel.K.«taxResident».bool g.raw true && TaxKernel.K.«taxResident».bool g.household.raw true
   && lines.all (privateShareLineReady g)
   && g.incomes.all (fun x => x.kind == .interest || x.kind == .dividend || x.kind == .rent)
   && (TzGlobal.ResidentInterest.items g).all (fun (x, j, _) =>
@@ -1001,15 +1003,15 @@ def privateShareFamily : Family :=
     run := fun _ g _ =>
       if !privateShareReady g then [] else
       g.household.adults.zipIdx.flatMap fun (_, i) =>
-        let lines := (privateShareLines g).filter (fun j => intField j "person" (-1) == Int.ofNat i)
-        let gain := isum (lines.map (fun j => intField j "proceeds" 0 - intField j "cost" 0 - intField j "costs" 0))
-        let paid := isum (lines.map (fun j => intField j "taxPaid" 0))
+        let lines := (privateShareLines g).filter (fun j => TaxKernel.K.«person».int j (-1) == Int.ofNat i)
+        let gain := isum (lines.map (fun j => TaxKernel.K.«proceeds».int j 0 - TaxKernel.K.«cost».int j 0 - TaxKernel.K.«costs».int j 0))
+        let paid := isum (lines.map (fun j => TaxKernel.K.«taxPaid».int j 0))
         let interest := isum ((TzGlobal.ResidentInterest.items g).filterMap fun (x, j, _) =>
           if x.person == i && TzGlobal.ResidentInterest.scope x j == 1 then some (pos x.amount) else none)
         let ordinary := TzGlobal.ResidentInterest.ordinaryBase g i + interest
         let other := TzTax.gainSplit g.household i (TzTax.taxableCapitalGains g.household)
         let special := TzTax.gainSplit g.household i
-          (min (TzTax.taxableCapitalGains g.household) (pos (intField g.household.raw "tzShareSecurityNetGains" 0)))
+          (min (TzTax.taxableCapitalGains g.household) (pos (TaxKernel.K.«tzShareSecurityNetGains».int g.household.raw 0)))
         let gross := TzTax.taxWithGains ordinary (other + gain) (special + gain)
           - TzTax.taxWithGains ordinary other special
         let event := s!"private shares adult {i + 1}"
@@ -1033,22 +1035,22 @@ def withOwner (m : GlobalModel) : GlobalModel :=
       privateShareNotes g ++
       (if oilVatActive g || educationVatReady g then
         (ordinaryCashNotes26 m args g).filter (fun n =>
-          !(n.startsWith "5111 incomplete: qualified Mainland2025" ||
+          !(n.startsWith "5111 grade C: qualified Mainland2025" ||
             n.startsWith "VAT Act Cap. 148 Schedule (exemptions) not read" ||
             n.startsWith "VAT Act Cap. 148 s. 5 (6)"))
        else ordinaryCashNotes26 m args g) ++
       (if oilVatActive g && !oilVatReady g then
-        ["5111 edible-oil supply: local manufacturer or other exemption facts not established (incomplete)"] else []) ++
+        ["5111 edible-oil supply: local manufacturer or other exemption facts not established (grade C)"] else []) ++
       (if !(unresolvedLandStampEvents g).isEmpty then
-        ["4400 land conveyance: agricultural class, instrument, exemption or value facts not established (incomplete)"] else []) ++
+        ["4400 land conveyance: agricultural class, instrument, exemption or value facts not established (grade C)"] else []) ++
       (if !(unresolvedShareStampEvents g).isEmpty then
-        ["4400 unlisted-share transfer: Board-approved value or instrument facts not established (incomplete)"] else []) ++
+        ["4400 unlisted-share transfer: Board-approved value or instrument facts not established (grade C)"] else []) ++
       (if educationVatAmbiguous g then
-        ["5111 education supply: tuition or listed institution kind not established (incomplete)"] else []) ++
+        ["5111 education supply: tuition or listed institution kind not established (grade C)"] else []) ++
       (if insuranceBroadAmbiguous g && !propertyInsuranceVatReady g then
-        ["5111 nonlife property insurance: stated class, date or domestic liability facts not supported (incomplete)"] else []) ++
+        ["5111 nonlife property insurance: stated class, date or domestic liability facts not supported (grade C)"] else []) ++
       (if exemptCompanyVat26Active g && !exemptCompanyVat26Ready g then
-        ["5111 2026 named exempt company supplies: mixed or incomplete exemption facts (incomplete)"] else []) ++
+        ["5111 2026 named exempt company supplies: mixed or incomplete exemption facts (grade C)"] else []) ++
       (if m.year == "2025" || m.year == "2026" then
         vehicleTaxUnknown "HIV Response Levy on first registration" (levyTaxes m.year) g ++ unhandledVehicleKinds m.year g ++
         motorcycleRegistrationNotes m.year g ++ localBarleyNotes g ++ beerBaseNotes g ++ margarineExciseNotes g ++ exciseExemptionNotes g ++ exciseRemissionNotes g ++ sdlUnclassifiedExemptionNotes g

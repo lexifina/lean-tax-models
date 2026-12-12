@@ -1,8 +1,8 @@
 name = "BiGlobal"
 version = "0.1.0"
-defaultTargets = ["BiGlobal", "biglobal"]
+defaultTargets = ["BiGlobal", "biglobal", "BiTax"]  # BiTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); BiTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); BiTax = the 1.x model, vendored from world/B08-central-africa-fr/bi/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -1,11 +1,13 @@
 import SmGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# SM 2025 and 2026: plusvalenze patrimoniali (IGR art. 41, separate taxation art. 13), (2026-11-23)
+# SM 2025 and 2026: plusvalenze patrimoniali (IGR art. 41, separate taxation art. 13), reviewer G1 (2026-11-23)
 
-Source: Legge 166/2013 (IGR), san-marino-law (testo coordinato aggiornato al 2025-12-22), read; rates read by
-
+Source: Legge 166/2013 (IGR), san-marino-law (testo coordinato aggiornato al 2025-12-22), read by reviewer G1; rates read by
+reviewer R19 (research sm.json entry 0, grade A).
 * art. 13 c. 1 b): the plusvalenze patrimoniali of art. 41 are taxed separately; c. 2 b) "lettere b) e o): 10 per cento"
   (Legge 12.11.2025 n. 141 art. 4, from the 2026 tax period); to 31.12.2025 the art. 148 c. 8 transitional wording gives
   "lettera b): 8%".
@@ -55,9 +57,9 @@ def calendarDay? (text : String) : Option (Nat × Nat × Nat) := do
   if year == 0 then none else some (year, month, day)
 
 def reportedSaleDate (record : Json) (g : CanonGlobal) : Option String :=
-  match record.getObjVal? "date" with
+  match record.getObjVal? TaxKernel.K.«date».name with
   | .error _ | .ok .null =>
-    match g.raw.getObjVal? "date" with
+    match g.raw.getObjVal? TaxKernel.K.«date».name with
     | .error _ | .ok .null => none
     | .ok (.str value) => some value
     | _ => some ""
@@ -66,15 +68,15 @@ def reportedSaleDate (record : Json) (g : CanonGlobal) : Option String :=
 
 private def giftOrigin (entry : Option Json) : Bool :=
   entry.any fun record =>
-    let origin := strField record "acquiredBy"
+    let origin := TaxKernel.K.«acquiredBy».str record
     origin == "gift" || origin == "spouseGift"
 
 private def recipientHoldingWithinLimit? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
   match entry with
   | none => some (decide (sale.heldMonths ≤ 60))
   | some record =>
-    let acquiredField := match record.getObjVal? "acquisitionDate" with
-      | .error _ | .ok .null => record.getObjVal? "acquired"
+    let acquiredField := match record.getObjVal? TaxKernel.K.«acquisitionDate».name with
+      | .error _ | .ok .null => record.getObjVal? TaxKernel.K.«acquired».name
       | field => field
     match acquiredField with
     | .error _ | .ok .null => (record.getObjValAs? Nat "heldMonths").toOption.map (fun months => decide (months ≤ 60))
@@ -90,12 +92,12 @@ private def recipientHoldingWithinLimit? (sale : Disposal) (entry : Option Json)
     | _ => none
 
 def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
-  if sale.mainHome || entry.any (fun record => strField record "acquiredBy" == "inheritance") then some false else
+  if sale.mainHome || entry.any (fun record => TaxKernel.K.«acquiredBy».str record == "inheritance") then some false else
   let recipient := recipientHoldingWithinLimit? sale entry g
   if giftOrigin entry && recipient != some false then none else recipient
 
 def charges (rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
-  let entries := arrField g.raw "disposals"
+  let entries := TaxKernel.K.«disposals».arr g.raw
   let taxableSales := (g.disposals.zipIdx.filter fun (sale, index) =>
     if sale.kind.isRealEstate then (taxableHolding? sale entries[index]? g).getD false
     else inScope sale).map Prod.fst
@@ -103,7 +105,7 @@ def charges (rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
   [charge .pit name (isum (taxableSales.map (·.gain))) (fun _ => gainsInScope taxableSales) (tax rateBp)
      (event := "disposals") (statute := statute)]
 
-def familyName : String := "1100 Plusvalenze patrimoniali (IGR art. 41)"
+def familyName : String := "1100 Plusvalenze patrimoniali (IGR art. 41; reviewer G1)"
 
 set_option linter.unusedVariables false in
 def familyAt (rateBp : Int) (statute : String) : Family :=
@@ -118,7 +120,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  let entries := arrField g.raw "disposals"
+  let entries := TaxKernel.K.«disposals».arr g.raw
   let uncertain := g.disposals.zipIdx.filterMap fun (sale, index) =>
     let entry := entries[index]?
     if sale.kind.isRealEstate && (taxableHolding? sale entry g).isNone then some (giftOrigin entry) else none
@@ -132,12 +134,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["1100 " ++ name ++ ": precious metals, crypto-assets and rezoned land (kind other) not computed"] else [])
 
 -- 2025: 8 %; 2026: 10 % (the year boundary on the same gain)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax 800 100000 == 8000
 #guard tax 1000 100000 == 10000
 -- c. 6: shares netted within the year (a loss offsets), never below zero; real estate on its own
 #guard gains [{ kind := .listedShares, proceeds := 300000, cost := 200000 }, { kind := .bonds, proceeds := 50000, cost := 80000 }] == 70000
 #guard gains [{ kind := .listedShares, proceeds := 100000, cost := 200000 }, { kind := .realEstate, proceeds := 500000, cost := 400000, heldMonths := 36 }] == 100000
 -- c. 1 a): held more than five years, or the main home: exempt
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gains [{ kind := .home, proceeds := 500000, cost := 400000, heldMonths := 61 }] == 0
 #guard gains [{ kind := .home, proceeds := 500000, cost := 400000, heldMonths := 12, mainHome := true }] == 0
 #guard gains [{ kind := .land, proceeds := 500000, cost := 400000, heldMonths := 60 }] == 100000

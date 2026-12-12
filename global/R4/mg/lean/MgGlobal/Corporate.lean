@@ -1,10 +1,13 @@
 import R4Common
 import R4Common.K21
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Madagascar 2025: impôt sur les revenus of companies (1200) and withholding
 
-Source: CGI suivant la LFI 2025.
+Source: CGI suivant la LFI 2025 (`world/B08-central-africa-fr/mg/law/cdi_lfi2025.txt`).
 
 * **IR** art. 01.01.14 I A: "Le taux de l'impôt est fixé à 20p.100. … le bénéfice imposable est arrondi au millier
   d'Ariary inférieur." Minimum: "En aucun cas, l'impôt calculé au titre d'un exercice ne peut être inférieur au minimum
@@ -25,6 +28,9 @@ open TaxKernel TaxKernel.Global
 
 def ir : CorpRegime := { name := "Impôt sur les revenus (personnes morales)", sched := Schedule.flat 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ir_valid : TaxKernel.Global.CorpRegime.wf ir = true := by decide
+
 def minimumOf (co : Company) : R4.MinTax :=
   if co.flags.contains "petroleum" then { fixed := 1000000, bp := 70 }
   else if co.flags.contains "fuelRetail" then { bp := 10 }
@@ -38,20 +44,23 @@ def retenues : Wht :=
               { kind := .royalty, rateBp := 1000, statute := "CGI art. 01.01.14 II C (10 %)" },
               { kind := .services, rateBp := 1000, statute := "CGI art. 01.01.14 II A (10 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem retenues_valid : TaxKernel.Global.Wht.wf retenues = true := by decide
+
 def serviceWithholdingExemption (year : Nat) (record : Lean.Json) : Option String :=
-  let subtype := strField record "sub"
-  let asset := strField record "assetKind"
+  let subtype := TaxKernel.K.«sub».str record
+  let asset := TaxKernel.K.«assetKind».str record
   if subtype == "foreignSatelliteCommunication" then
     some s!"DGI CDI-LFI{year} art. 01.01.03(10°): remuneration for communications services supplied from abroad via satellite is exempt from IR."
   else if subtype == "carrierAssetServices" && (asset == "aircraft" || asset == "vessel") &&
-      boolField record "ownedByNationalMalagasyCarrier" && boolField record "performedAbroad" &&
-      boolField record "unavailableInMadagascar" then
+      TaxKernel.K.«ownedByNationalMalagasyCarrier».bool record && TaxKernel.K.«performedAbroad».bool record &&
+      TaxKernel.K.«unavailableInMadagascar».bool record then
     some s!"DGI CDI-LFI{year} art. 01.01.03(7°): services performed abroad on aircraft or vessels owned by a national Malagasy air or maritime carrier and unavailable locally are exempt from IR."
   else none
 
 def withholdingCharges (g : CanonGlobal) : List Charge :=
-  let company := g.raw.getObjVal? "company" |>.toOption |>.getD Lean.Json.null
-  let records := arrField company "paymentsAbroad"
+  let company := g.raw.getObjVal? TaxKernel.K.«company».name |>.toOption |>.getD Lean.Json.null
+  let records := TaxKernel.K.«paymentsAbroad».arr company
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let statute := if payment.kind == .services then
       serviceWithholdingExemption g.year (records[index]?.getD Lean.Json.null)
@@ -80,12 +89,14 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ++ ["CGI art. 01.01.14 I A: the Ar 500 000 minimum applies to agricultural, craft, industrial, mining, hotel and tourism activities (flag agriIndustryTourism)"]
 
 -- 20 % of 100 000 999 Ar rounded down: 20 000 000; minimum 1 000 000 + 1 % of 500 M = 6 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax ir (minimumOf {}) { profit := 100000999, turnover := 500000000 } 1000 == 20000000
 #guard R4.corpTax ir (minimumOf {}) { profit := 0, turnover := 500000000 } 1000 == 6000000
 #guard R4.corpTax ir (minimumOf { flags := ["agriIndustryTourism"] }) { profit := 0, turnover := 500000000 } 1000 == 5500000
 
 
 -- kernel 2.1 `CorpRule` gives the R4 figures (each minimum regime)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [([], 100000999, 500000000), ([], 0, 500000000), (["agriIndustryTourism"], 0, 500000000), (["petroleum"], 0, 900000000), (["fuelRetail"], 5000, 900000000)].all fun (f, p, t) => (R4.corpRule ir (minimumOf { flags := f }) 1000).tax 10000 { profit := p, turnover := t, flags := f } == R4.corpTax ir (minimumOf { flags := f }) { profit := p, turnover := t, flags := f } 1000
 
 end MgGlobal

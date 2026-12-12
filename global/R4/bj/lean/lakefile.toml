@@ -1,8 +1,8 @@
 name = "BjGlobal"
 version = "0.1.0"
-defaultTargets = ["BjGlobal", "bjglobal"]
+defaultTargets = ["BjGlobal", "bjglobal", "BjTax"]  # BjTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); BjTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); BjTax = the 1.x model, vendored from world/B07-west-africa-fr-pt/bj/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -2,9 +2,9 @@ import R4Common
 import TaxKernel.Global2
 
 /-! # Mali: the impôt spécial sur certains produits (ISCP) at the rates of Décret n° 2025-0732/PT-RM du 29.10.2025
-(2025 fix ML 2025-FIX-2)
+(2025 fix ML 2025-FIX-2, builder B9)
 
-(errata and progress row ML 1, after's note-only ML 2025-FIX-1): the decree, published in the
+Reviewer R8 (errata and progress row ML 1, after builder B8's note-only ML 2025-FIX-1): the decree, published in the
 Journal officiel 2025-31 bis of 21.11.2025 (pp. 1350-1353, research/src/ml/r7/jo/mali-jo-2025-31-bis.full.txt), sets
 "les taux de l'Impôt spécial sur certains Produits (ISCP) applicables aux Produits visés à l'article 240 (nouveau) et
 l'article 240 A du Code général des Impôts ... tels qu'ils figurent en annexe" (art. 1er), "La base taxable de l'ISCP est
@@ -84,6 +84,7 @@ def iscpNotes (g : CanonGlobal) : List String :=
   ["the ISCP on coffee (10 %), kola nuts (20 %), cosmetics (10 %), plastic bags (10 %) and other annex products is not modelled (no basket line)"]
 
 -- 11 800 F paid (VAT 18 % incl.): net 10 000; spirits value 10 000 / 1,5 = 6 666, 50 % = 3 333;
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (iscpRule .spirits 5000 "").dutyOn { good := .spirits, amount := 11800, quantity := 1000 } {} == 3333
 -- the window: 64 days of 2025 (29.10-31.12), all of 2026, none of 2024
 #guard (iscpRule .beer 5000 "").windowDays 2025 == 64
@@ -94,6 +95,7 @@ def iscpT (y : Nat) : CanonGlobal :=
   { id := "h", year := y, household := { id := "h" },
     consumption := [{ good := .spirits, amount := 11800, quantity := 1000, abvBp := 4000 },
                     { good := .food, amount := 11800 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (iscp.run [] (iscpT 2026) []).map (·.due) == [3333]
 #guard (iscp.run [] (iscpT 2024) []).map (·.due) == []
 #guard ((iscp.run [] (iscpT 2025) []).map (·.due)).length == 1

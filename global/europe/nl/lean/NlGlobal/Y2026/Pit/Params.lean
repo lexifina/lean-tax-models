@@ -1,6 +1,6 @@
 import TaxKernel
 
--- Copied from the vendored 1.x `NLTax/Params.lean` (namespace NLTax26); only the
+-- Copied from the vendored 1.x `NLTax/Params.lean` by y2026/tools/pit_copy.py (namespace NLTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NLTax26.Params: every 2025 parameter, with its provision

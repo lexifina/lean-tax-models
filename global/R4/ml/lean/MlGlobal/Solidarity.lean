@@ -1,9 +1,10 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.Keys
 
-/-! # Mali: the two contributions of Ordonnance n° 2025-007/PT-RM du 7 février 2025 (2025 fix ML 2025-FIX-1)
+/-! # Mali: the two contributions of Ordonnance n° 2025-007/PT-RM du 7 février 2025 (2025 fix ML 2025-FIX-1, builder B8)
 
-erratum 'ml pit, 1, 2, 4 (2025-model gaps)' (JO 2025-03 pp. 90-91, research/src/ml/r7/jo/mali-jo-2025-03.full.txt):
+Reviewer R7 erratum 'ml pit, 1, 2, 4 (2025-model gaps)' (JO 2025-03 pp. 90-91, research/src/ml/r7/jo/mali-jo-2025-03.full.txt):
 
 * chapter I, arts. 1-9: the **Contribution spéciale de Solidarité** (CSS), "assise sur le chiffre d'affaires hors taxe
   réalisé par les entreprises relevant de l'impôt sur les bénéfices industriels et commerciaux ou de l'impôt sur les
@@ -17,7 +18,7 @@ erratum 'ml pit, 1, 2, 4 (2025-model gaps)' (JO 2025-03 pp. 90-91, research/src/
   basket line (`imported`, else local) and takes 328/365 of an undated 2025 line.
 
 Neither is in the CGI; the ordinance (published in the JO of 7.2.2025) sets no other date. No 2025-26 act amends it
-('s complete JO 2025-26 screen). Both apply in full from 2026 (`cssDays`, `validFrom`), none before 2025. -/
+(reviewer R7's complete JO 2025-26 screen). Both apply in full from 2026 (`cssDays`, `validFrom`), none before 2025. -/
 
 namespace MlGlobal
 open TaxKernel TaxKernel.Global
@@ -28,6 +29,7 @@ def ord2025_007 : String := "2025-02-07"
 /-- Days of `year` on which the CSS is due: 0 before 2025, 328 in 2025, the whole year from 2026. -/
 def cssDays (year : Nat) : Nat := daysInYear year - startDay year ord2025_007
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cssDays 2024 == 0
 #guard cssDays 2025 == 328
 #guard cssDays 2026 == 365
@@ -52,18 +54,18 @@ def cssDate? (value : Lean.Json) (year : Nat) : Option String := do
 
 def cssAssessment (input : CanonGlobal) : Except String (List Charge) := do
   if input.entity != .company then return []
-  let firm := (propVal input.raw "company").getD Lean.Json.null
+  let firm := (TaxKernel.K.«company».propVal input.raw).getD Lean.Json.null
   let year := (lineWhen none input).eventYear
-  match propVal firm "turnoverPeriodStart", propVal firm "turnoverPeriodEnd" with
+  match TaxKernel.K.«turnoverPeriodStart».propVal firm, TaxKernel.K.«turnoverPeriodEnd».propVal firm with
   | none, none =>
-    let annualYear := ((propVal input.raw "year").bind fun value => value.getNat?.toOption).getD year
+    let annualYear := ((TaxKernel.K.«year».propVal input.raw).bind fun value => value.getNat?.toOption).getD year
     if annualYear != year && input.company.turnover > 0 then throw "annual turnover belongs to a different year"
     return cssCharges year input.company
   | some first, some last =>
     let some start := cssDate? first year | throw "invalid turnover period start or wrong event year"
     let some finish := cssDate? last year | throw "invalid turnover period end or wrong event year"
     if start > finish then throw "turnover period ends before it starts"
-    let some amount := (propVal firm "turnover").bind (fun value => value.getNat?.toOption)
+    let some amount := (TaxKernel.K.«turnover».propVal firm).bind (fun value => value.getNat?.toOption)
       | throw "period turnover excluding tax must be a nonnegative whole XOF amount"
     if amount == 0 then return []
     if finish < ord2025_007 then throw "turnover precedes the signed instrument; no assessment under that instrument"
@@ -83,6 +85,7 @@ def css : Family :=
 def cssT (y : Nat) : CanonGlobal :=
   { id := "c", year := y, entity := .company, household := { id := "c" },
     company := { turnover := 365000000, profit := 10000000 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (css.run [] (cssT 2025) []).map (·.due) == [1640000]
 #guard (css.run [] (cssT 2026) []).map (·.due) == [1825000]
 #guard (css.run [] (cssT 2024) []).map (·.due) == []
@@ -153,6 +156,7 @@ def alcT (y : Nat) : CanonGlobal :=
                     { good := .beer, amount := 20000, quantity := 10000, abvBp := 800 }],
     raw := (Lean.Json.parse "{\"consumption\": [{\"good\": \"spirits\", \"imported\": true, \"hs\": \"2207\"}, {\"good\": \"beer\"}, {\"good\": \"wine\"}, {\"good\": \"beer\"}]}").toOption.getD Lean.Json.null }
 -- 2026: imported spirits 10 l x 6 000; beer 5 % vol pays nothing; local wine 3,65 l x 1 000; local beer 8 % 10 l x 1 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (alcohol.run [] (alcT 2026) []).map (·.due) == [60000, 3650, 10000]
 -- 2025: 328/365 of each undated annual line
 #guard (alcohol.run [] (alcT 2025) []).map (·.due) == [53916, 3280, 8986]

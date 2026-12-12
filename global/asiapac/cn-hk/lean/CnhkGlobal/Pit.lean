@@ -1,7 +1,7 @@
 import CnhkGlobal.Salaries
 
 /-! # Hong Kong SAR: no 1.x PIT model (PLAN.md §2: a new entity). The PIT line is the salaries tax of the year of
-assessment 2025/26 (key 2025), written in kernel 2.0 (`CnhkGlobal/Salaries.lean`; 2025 fix, FINDINGS
+assessment 2025/26 (key 2025), written in kernel 2.0 (`CnhkGlobal/Salaries.lean`; 2025 fix by builder W2, FINDINGS
 CN-HK 2025-FIX-W2: the stub line before it computed nothing). The SAR's other taxes are families of this project. -/
 
 namespace CnhkGlobal

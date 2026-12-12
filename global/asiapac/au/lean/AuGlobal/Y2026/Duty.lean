@@ -1,25 +1,41 @@
 import AuGlobal.Property
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# Australia (NSW) 2026 events: transfer duty (4400)
+# Australia (NSW) 2026 events: transfer duty (4400) (builder 4; research reviewer H errata, A)
 Duties Act 1997 (NSW) s. 32 (rates unchanged) with the thresholds indexed from 1 July 2026 (Revenue NSW 2026/27):
 $18,000 / $38,000 / $103,000 / $387,000 / $1,290,000, bases $225 / $525 / $1,662 / $11,602 / $52,237, premium (s. 32A)
 above $3,870,000 ($194,137 + $7 per $100). A purchase dated before 1 July 2026 keeps the 2025-26 thresholds (`duty25`);
 an undated ordinary household uses its declared income-year; premium date handling remains separate. Purchases in one arrangement are one dutiable transaction
-(Duties Act s. 25; `AuGlobal.Property.aggregate`, 22.11.2026). Surcharge purchaser duty on a foreign
+(Duties Act s. 25; `AuGlobal.Property.aggregate`, builder 6, 22.11.2026). Surcharge purchaser duty on a foreign
 person's home acquisition (s. 104U) is 9%, as on the 2025 key. Non-home purchases require residential status
-before this surcharge is computed; they remain listed incomplete.
+before this surcharge is computed; they remain listed grade C.
 -/
 
 namespace AuGlobal.Y2026.Duty
 open TaxKernel TaxKernel.Global AuGlobal.Property
 
 def duty26 : TransferDuty := { duty with sched := Schedule.ofList [(0, 125), (18000, 150), (38000, 175), (103000, 350), (387000, 450), (1290000, 550)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty26_valid : TaxKernel.Global.TransferDuty.wf duty26 = true := by decide
 def dutyHome26 : TransferDuty := { dutyHome with sched := Schedule.ofList [(0, 125), (18000, 150), (38000, 175), (103000, 350), (387000, 450), (1290000, 550), (3870000, 700)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHome26_valid : TaxKernel.Global.TransferDuty.wf dutyHome26 = true := by decide
 def dutyHomeFH26 : TransferDuty := { dutyHome26 with firstHomeCap := 800000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHomeFH26_valid : TaxKernel.Global.TransferDuty.wf dutyHomeFH26 = true := by decide
 def dutyLandFH26 : TransferDuty := { duty26 with kinds := [.land], firstHomeCap := 350000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyLandFH26_valid : TaxKernel.Global.TransferDuty.wf dutyLandFH26 = true := by decide
 def dutyReFH26 : TransferDuty := { duty26 with kinds := [.realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyReFH26_valid : TaxKernel.Global.TransferDuty.wf dutyReFH26 = true := by decide
 
 /-- The line's event date as yyyymmdd. -/
 def eventDay (g : CanonGlobal) : Nat := (((eventDate g).replace "-" "").toNat?).getD 0
@@ -36,7 +52,7 @@ Foreign purchasers are excluded under s. 73(5).
 Formula: `A = N - (D * (U - V) / S)`, where `N` is ordinary duty on dutiable value `V`, `D` is ordinary duty at
 the full-exemption cap (`$800,000` home / `$350,000` land), `U` is the upper threshold (`$1,000,000` / `$450,000`),
 and `S = U - cap` (`$200,000` / `$100,000`).
-Source: Duties Act 1997 (NSW) ss. 73(5), 74(3), 78A(1)-(2A) (
+Source: Duties Act 1997 (NSW) ss. 73(5), 74(3), 78A(1)-(2A) (held au/law/nsw_duties_wb20250430.txt,
 SHA256 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8) and Revenue NSW 2026-27 table
 (https://www.nsw.gov.au/housing-and-construction/home-buying-assistance/first-home-buyers-assistance-scheme). -/
 def publishedAmount26 (d : TransferDuty) (bands : List (Int × Int × Int)) (p : Purchase) : Int :=
@@ -83,7 +99,7 @@ def dutyF26 : Family :=
       -- Duties Act 1997 (NSW) s. 273 (1)-(2): "the amount of duty chargeable is $20".
       -- Same minimum as the 2025 key; source as in force 2025-04-30:
       -- https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123
-      -- Held:, SHA256
+      -- Held: au/law/nsw_duties_wb20250430.txt, SHA256
       -- 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8.
       -- Ordinary resident transactions; first-home exemptions remain zero.
       let ordinary := if g.purchases.all (fun p => !p.nonResident) then
@@ -103,7 +119,7 @@ def dutyF26 : Family :=
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
-    ["4400 Surcharge purchaser duty (NSW): non-home residential status not specified (incomplete)"] else [])
+    ["4400 Surcharge purchaser duty (NSW): non-home residential status not specified (grade C)"] else [])
   ++ (if (txns g).any (fun (p, d) => d.isNone && !ordinaryAssessment g p) then
     ["transfer duty: potential s.32A premium assessment needs execution date; event-date fallback retained (B)"] else [])
   ++ (if g.purchases.any (fun p => duty.kinds.contains p.kind || dutyHome.kinds.contains p.kind) then
@@ -112,12 +128,14 @@ def unsupported26 (g : CanonGlobal) : List String :=
   ++ aggNotes g
 
 -- 2026/27 bases: $225 at 18 000, $525 at 38 000, $11,602.50 at 387 000 (Revenue NSW)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty26.amount { kind := .land, price := 18000 } == 225
 #guard duty26.amount { kind := .land, price := 38000 } == 525
 -- a home of $1,000,100: 2026/27 $39,192 (2025-26 $39,417)
 #guard dutyHome26.amount { kind := .home, price := 1000100 } == 39192
 #guard dutyHome25.amount { kind := .home, price := 1000100 } == 39417
 -- premium band above $3,870,000: $194,137.50 + 7 % of 130 050
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyHome26.amount { kind := .home, price := 4000050 } == 203241
 #guard dutyHomeFH26.amount { kind := .home, price := 800000, firstHome := true } == 0
 
@@ -128,16 +146,19 @@ def splitEq26 (k : AssetKind) (v : Int) (d : Nat) : Bool :=
   dueOn26 ((txnsOf [({ kind := k, price := v / 2 }, some d, "x"), ({ kind := k, price := v - v / 2 }, some d, "x")]).map fun (p, e) => (p, e.getD d))
     == dueOn26 [(up100 { kind := k, price := v }, d)]
 -- s. 25: both sides of every 2026-27 threshold, and of the 2025-26 ones before 1 July 2026, and of both premium thresholds
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [18000, 38000, 103000, 387000, 1290000].all fun t => splitEq26 .land t 20260801 && splitEq26 .land (t + 100) 20260801
 #guard [17000, 37000, 99000, 372000, 1240000].all fun t => splitEq26 .land t 20260301 && splitEq26 .land (t + 100) 20260301
 #guard splitEq26 .home 3870000 20260801 && splitEq26 .home 3870100 20260801 && splitEq26 .home 3721000 20260301 && splitEq26 .home 3721100 20260301
 -- theory 2026 case: A$10,867,400 home as two halves on 1.7.2026: one arrangement 683,955; separate purchases 2 x 303,596
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 5433700 }, some 20260701, "a"), ({ kind := .home, price := 5433700 }, some 20260701, "a")])) == 683955
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 5433700 }, some 20260701, ""), ({ kind := .home, price := 5433700 }, some 20260701, "")])) == 607192
 -- s. 25 (4A): parts dated 10.7.2026 and 20.6.2026 take the 2025-26 thresholds; both after 1.7.2026 the 2026-27 ones
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260620, "a")])) == 39417
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260720, "a")])) == 39192
 -- s. 78A (1)-(2A) on the aggregate value and sliding-scale concessions (2025-26 and 2026-27)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a")])) == 0
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20260801, "a")])) == 20
 #guard dueOn26 [({ kind := .home, price := 860000, firstHome := true }, 20250915)] == 11824

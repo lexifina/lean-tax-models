@@ -1,9 +1,11 @@
 import NaGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Namibia 2026: youth internship allowance, Income Tax Act 1981 s. 17E (inserted by s. 2 of Act 4 of 2024)
 
-Source: NamibLII consolidation at 2024-09-16:
+Source: NamibLII consolidation at 2024-09-16 (held `R4/na/law/namiblii_ita_2024-09-16_wayback20260212.txt`):
 "(2) In addition to actual costs deductions allowable in terms of this Act, where an intern and employer are parties to a
 registered internship agreement during a year of assessment there shall ... be allowed to be deducted an internship
 allowance from the income derived by such employer from the trade ... (3) The internship allowance ... shall be determined
@@ -29,24 +31,24 @@ namespace NaGlobal.Y2026.Interns
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 def interns (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "naInterns").toList
+  if g.entity != .company then [] else (TaxKernel.K.«naInterns».arr (cj g)).toList
 
 /-- "B": the company's rate per cent, in hundredths (3000 = 30). -/
 def rateH (g : CanonGlobal) : Int :=
-  let s := strField (cj g) "sector" ""
+  let s := TaxKernel.K.«sector».str (cj g) ""
   if s == "diamondMining" then 5500 else if s == "mining" then 3750 else 3000
 
 /-- s. 17E (3)-(5) for one intern, A read as 50 per cent: (50 / B) x C - C = C x (50 - B) / B, C at most N$50 000,
 prorated by months, within 36 months. -/
 def allowanceOf (bH : Int) (j : Lean.Json) : Int :=
-  let c := min (pos (intField j "cost")) 50000
-  let months := min 12 (pos (intField j "months" 12))
-  let allowed := min months (pos (36 - pos (intField j "priorMonths")))
+  let c := min (pos (TaxKernel.K.«cost».int j)) 50000
+  let months := min 12 (pos (TaxKernel.K.«months».int j 12))
+  let allowed := min months (pos (36 - pos (TaxKernel.K.«priorMonths».int j)))
   let full := pos (divR .down (c * (5000 - bH)) bH)
   divR .down (full * allowed) 12
 
@@ -69,6 +71,7 @@ private def i1 (cost : Int) (m : Int := 12) (pm : Int := 0) : Lean.Json :=
   Lean.Json.mkObj [("cost", Lean.toJson cost), ("months", Lean.toJson m), ("priorMonths", Lean.toJson pm)]
 
 -- at 30 %: C 50 000 -> 33 333; C 40 000 -> 26 666; C 60 000 capped at 50 000; 6 months: half; 30 months before: 6 of 12
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3000 (i1 50000) == 33333
 #guard allowanceOf 3000 (i1 40000) == 26666
 #guard allowanceOf 3000 (i1 60000) == 33333
@@ -76,6 +79,7 @@ private def i1 (cost : Int) (m : Int := 12) (pm : Int := 0) : Lean.Json :=
 #guard allowanceOf 3000 (i1 40000 12 30) == 13333
 #guard allowanceOf 3000 (i1 40000 12 36) == 0
 -- mining 37,5 %: C/3; diamond mining 55 %: none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowanceOf 3750 (i1 40000) == 13333
 #guard allowanceOf 5500 (i1 40000) == 0
 

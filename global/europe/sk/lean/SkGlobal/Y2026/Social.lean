@@ -1,16 +1,16 @@
 import SkGlobal.Social
 
 /-!
-# SK 2026: employer contributions (2200) (y2026 S3)
+# SK 2026: employer contributions (2200) (builder 2, y2026 S3)
 
 Employer health: zákon 580/2004 § 38ezk písm. c), effective 2026-2027:
 "pre zamestnávateľa 11 % z vymeriavacieho základu"; disability rate "5,5 %" (not modelled).
 This overrides § 12 ods. 1 písm. d). Official Slov-Lex versions 2026-01-01 and 2026-07-01 read:
 https://static.slov-lex.sk/static/SK/ZZ/2004/580/20260101.html (SHA256 eab1c41eac892a6cf1d0d838afdee01d3d625145558ef874d18f13fdc99ce9d0);
 https://static.slov-lex.sk/static/SK/ZZ/2004/580/20260701.html (SHA256 d06c38b39598a19a6ce47127be600dada4e5401996ed5c969ebda1fdf332af51). The social-insurance items of zákon 461/2003 (§§ 130-137: nemocenské, starobné,
-invalidné, úrazové, garančné, v nezamestnanosti, podpora, rezervný fond) were not read for 2026: not charged, incomplete.
+invalidné, úrazové, garančné, v nezamestnanosti, podpora, rezervný fond) were not read for 2026: not charged, grade C.
 
-(sk 13-20): zákon 461/2003 §§ 130-137 in the slovakia-law versions of 1.7.2025 and 1.9.2026
+Builder 5 (errata reviewer L sk 13-20): zákon 461/2003 §§ 130-137 in the slovakia-law versions of 1.7.2025 and 1.9.2026
 (diff read): the employer rates 1,4 / 14 / 3 / 0,8 / 0,25 / 0,5 / 0,5 / 4,75 % are unchanged; charged for 2026 as in 2025
 (the § 138 maximum assessment base is not applied, as in 2025).
 -/
@@ -19,14 +19,14 @@ namespace SkGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global SkGlobal.Social
 
 def contribs26 : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "zákon 461/2003 Z. z. § 130 písm. b): 1,4 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c1, .sscEmployer, "zákon 461/2003 Z. z. § 131 ods. 1 písm. b): 14 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c2, .sscEmployer, "zákon 461/2003 Z. z. § 132 písm. b): 3 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c3, .sscEmployer, "zákon 461/2003 Z. z. § 133: 0,8 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c4, .sscEmployer, "zákon 461/2003 Z. z. § 135: 0,25 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c5, .sscEmployer, "zákon 461/2003 Z. z. § 136 písm. b) bod 1: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c6, .sscEmployer, "zákon 461/2003 Z. z. § 136a: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+  [(c0, .sscEmployer, "zákon 461/2003 Z. z. § 130 písm. b): 1,4 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c1, .sscEmployer, "zákon 461/2003 Z. z. § 131 ods. 1 písm. b): 14 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c2, .sscEmployer, "zákon 461/2003 Z. z. § 132 písm. b): 3 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c3, .sscEmployer, "zákon 461/2003 Z. z. § 133: 0,8 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c4, .sscEmployer, "zákon 461/2003 Z. z. § 135: 0,25 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c5, .sscEmployer, "zákon 461/2003 Z. z. § 136 písm. b) bod 1: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c6, .sscEmployer, "zákon 461/2003 Z. z. § 136a: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
+   (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (errata reviewer L sk 13-20, A)"),
    (c8, .sscEmployer, "zákon 580/2004 Z. z. § 38ezk písm. c), § 12 ods. 1 písm. d): 11 % (2026); official Slov-Lex versions 1.1.2026 and 1.7.2026")]
 
 /-- Annual employer estimate in cents, retaining each contribution's cent rounding.
@@ -91,9 +91,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ ["Employer pension class: canonical pension > 0 or skStatutoryPensionAtYearStart oldAge/earlyOldAge removes disability/unemployment premiums on full-year statutory old-age pension status (ZSP § 19(3)(b), § 128(4) 2025 / § 128(3) 2026); ordinary support financing (§ 136a) remains; set skStatutoryPensionAtYearStart to another value for non-old-age or midyear awards. Other pension types, midyear changes, special insured classes and company pensioner payroll allocation are not modelled."]
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezk písm. c)) and cross-border insurance status not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c8.amount 50000 == 5500
 
 -- 2026 = 2025 for every employer item: 50 000 of wages, 9 items, 1 400 starobné, 2 375 rezervný fond
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contribs26.length == 9
 #guard (contribs26.map (·.1.name)) == (SkGlobal.Social.contribs.map (·.1.name))
 #guard (contribs26.map fun (c, _, _) => c.amount 50000) == (SkGlobal.Social.contribs.map fun (c, _, _) => c.amount 50000)

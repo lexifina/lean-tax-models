@@ -1,5 +1,7 @@
 import CzGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 namespace CzGlobal.AssetTreatmentConcepts
 open TaxKernel TaxKernel.Global Lean
 def disposalEnabled : Bool := true
@@ -18,14 +20,14 @@ def adjustPurchase (p : Purchase) (j : Json) : Purchase := if purchaseEnabled &&
 def alignD : List Disposal → List Json → List Disposal | x::xs,j::jj => adjustDisposal x j::alignD xs jj | xs,_ => xs
 def alignT : List Transfer → List Json → List Transfer | x::xs,j::jj => adjustTransfer x j::alignT xs jj | xs,_ => xs
 def alignP : List Purchase → List Json → List Purchase | x::xs,j::jj => adjustPurchase x j::alignP xs jj | xs,_ => xs
-def adjustDisposalJ (j : Json) : Json := if disposalEnabled && marked j "incomeTaxExempt" then j.setObjVal! "proceeds" (toJson (intField j "cost" + intField j "costs")) else j
-def adjustTransferJ (j : Json) : Json := if transferEnabled && marked j "estateTaxExempt" then (j.setObjVal! "value" (toJson (0:Int))).setObjVal! "assessed" (toJson (0:Int)) else j
-def adjustPurchaseJ (j : Json) : Json := if purchaseEnabled && marked j "transactionTaxExempt" then (j.setObjVal! "price" (toJson (0:Int))).setObjVal! "assessed" (toJson (0:Int)) else j
+def adjustDisposalJ (j : Json) : Json := if disposalEnabled && marked j "incomeTaxExempt" then j.setObjVal! TaxKernel.K.«proceeds».name (toJson (TaxKernel.K.«cost».int j + TaxKernel.K.«costs».int j)) else j
+def adjustTransferJ (j : Json) : Json := if transferEnabled && marked j "estateTaxExempt" then (j.setObjVal! TaxKernel.K.«value».name (toJson (0:Int))).setObjVal! TaxKernel.K.«assessed».name (toJson (0:Int)) else j
+def adjustPurchaseJ (j : Json) : Json := if purchaseEnabled && marked j "transactionTaxExempt" then (j.setObjVal! TaxKernel.K.«price».name (toJson (0:Int))).setObjVal! TaxKernel.K.«assessed».name (toJson (0:Int)) else j
 def adjusted (g : CanonGlobal) : CanonGlobal :=
  let dj:=js g "disposals";let tj:=js g "transfers";let pj:=js g "purchases"
- let r1:=g.raw.setObjVal! "disposals" (Json.arr (dj.map adjustDisposalJ).toArray)
- let r2:=r1.setObjVal! "transfers" (Json.arr (tj.map adjustTransferJ).toArray)
- let r3:=r2.setObjVal! "purchases" (Json.arr (pj.map adjustPurchaseJ).toArray)
+ let r1:=g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr (dj.map adjustDisposalJ).toArray)
+ let r2:=r1.setObjVal! TaxKernel.K.«transfers».name (Json.arr (tj.map adjustTransferJ).toArray)
+ let r3:=r2.setObjVal! TaxKernel.K.«purchases».name (Json.arr (pj.map adjustPurchaseJ).toArray)
  {g with disposals:=alignD g.disposals dj,transfers:=alignT g.transfers tj,purchases:=alignP g.purchases pj,raw:=r3}
 def affected (g : CanonGlobal) (c : Charge) : Bool :=
  (disposalActive g && (c.oecd==.pit || c.oecd==.cit)) || (transferActive g && c.oecd==.estate) || (purchaseActive g && c.oecd==.transactions)

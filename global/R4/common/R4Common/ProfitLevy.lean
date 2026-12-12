@@ -1,6 +1,6 @@
 import R4Common.Stamp
 
-/-! # R4Common: a levy at a flat rate on a company's profit (P7 "high" items).
+/-! # R4Common: a levy at a flat rate on a company's profit (twelfth pass, P7 "high" items).
 
 One charge (event `year`) on the company line's `profit` (the input's profit before tax; losses brought forward are not
 deducted), at `rateBp`, when the company's turnover exceeds `minTurnover` and its profit exceeds `minProfit` (−1: no
@@ -22,6 +22,7 @@ def profitLevyFamily (oecd : Oecd) (name : String) (rateBp : Int) (statute : Str
         (statute := statute)] }
 
 def tPL (t p : Int) : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := t, profit := p } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((profitLevyFamily .cit "t" 500 "s" 24000000 24000000).run [] (tPL 30000000 25000000) []).map (·.due) == [1250000]
 #guard ((profitLevyFamily .cit "t" 500 "s" 24000000 24000000).run [] (tPL 30000000 24000000) []).map (·.due) == []
 #guard ((profitLevyFamily .cit "t" 250 "s").run [] (tPL 0 1000000) []).map (·.due) == [25000]

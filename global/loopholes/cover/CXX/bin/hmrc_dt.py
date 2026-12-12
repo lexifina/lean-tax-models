@@ -12,7 +12,7 @@ os.makedirs(os.path.dirname(OUT), exist_ok=True)
 def get(path):
     for k in range(3):
         try:
-            req = urllib.request.Request(BASE + path, headers={"User-Agent": "statute-research"})
+            req = urllib.request.Request(BASE + path, headers={"User-Agent": "cmp20-statute-research"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode())
         except Exception as e:

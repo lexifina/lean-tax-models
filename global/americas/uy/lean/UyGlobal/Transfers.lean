@@ -1,9 +1,9 @@
 import UyGlobal.Pit
 
 /-!
-# UY 2025: Transfers family — no dated statute text reached (incomplete)
+# UY 2025: Transfers family — no dated statute text reached (grade C)
 
-* Transfer, stamp and recurrent property taxes (T.O. Título 16 (ITP 2 %); contribución inmobiliaria (departamental)): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (T.O. Título 16 (ITP 2 %); contribución inmobiliaria (departamental)): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 -/
 
 namespace UyGlobal.Transfers

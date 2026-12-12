@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: 2026 state excises on household consumption, parameter engine (nix plan, 30 Nov 2026)
@@ -82,13 +84,13 @@ def eventKeys : List String :=
 def isStateCode (s : String) : Bool := s.length == 2 && s.all Char.isUpper
 
 def lineState (h j : Json) : String :=
-  let r := strField j "region"
-  if isStateCode r then r else strField h "usState"
+  let r := TaxKernel.K.«region».str j
+  if isStateCode r then r else TaxKernel.K.«usState».str h
 
 def lineDate (g : CanonGlobal) (j : Json) : Nat :=
-  match dateKey? (strField j "date") with
+  match dateKey? (TaxKernel.K.«date».str j) with
   | some k => k
-  | none => (dateKey? (strField g.raw "date")).getD 20260101
+  | none => (dateKey? (TaxKernel.K.«date».str g.raw)).getD 20260101
 
 def tierFor (ts : List Tier) (abv : Int) : Option Tier :=
   ts.find? (fun t => t.maxAbvBp <= 0 || abv <= t.maxAbvBp)
@@ -108,7 +110,7 @@ def mk (p : ExciseParams) (what : String) (s : Spend) (i : Nat) (cite detail : S
     (statute := s!"{cite}; tax year 2026; parameter engine ExciseEngine26: {p.state} {detail}")
 
 def lineCharges (p : ExciseParams) (g : CanonGlobal) (s : Spend) (j : Json) (i : Nat) : List Charge :=
-  let sub := strField j "sub"
+  let sub := TaxKernel.K.«sub».str j
   match s.good with
   | .cigarettes =>
     if p.cigPack <= 0 then [] else
@@ -132,22 +134,22 @@ def lineCharges (p : ExciseParams) (g : CanonGlobal) (s : Spend) (j : Json) (i :
     [mk p what s i cite s!"{s.quantity} ml on {lineDate g j} at {r} micro-dollars per gallon"
       (divR .halfUp (pos s.quantity * r) galL)]
   | .tobaccoOther =>
-    if p.otpE8 <= 0 || !hasKey j "wholesalePrice" then [] else
-    let w := pos (intField j "wholesalePrice")
+    if p.otpE8 <= 0 || !TaxKernel.K.«wholesalePrice».has j then [] else
+    let w := pos (TaxKernel.K.«wholesalePrice».int j)
     [mk p "other tobacco products tax" s i p.otpCite s!"wholesale price {w} at {p.otpE8} x 1e-8"
       (divR .halfUp (w * p.otpE8) 100000000)]
   | .other =>
     if sub != "cannabis" || p.cannabisE8 <= 0 then [] else
-    let amt := if hasKey j "taxExclusivePrice" then divR .halfUp (pos (intField j "taxExclusivePrice") * p.cannabisE8) 100000000
+    let amt := if TaxKernel.K.«taxExclusivePrice».has j then divR .halfUp (pos (TaxKernel.K.«taxExclusivePrice».int j) * p.cannabisE8) 100000000
       else divR .halfUp (pos s.amount * p.cannabisE8) (100000000 + p.cannabisE8)
-    [mk p "cannabis excise" s i p.cannabisCite s!"retail price {if hasKey j "taxExclusivePrice" then intField j "taxExclusivePrice" else s.amount} ({if hasKey j "taxExclusivePrice" then "tax-exclusive" else "amount with this excise inside"}) at {p.cannabisE8} x 1e-8" amt]
+    [mk p "cannabis excise" s i p.cannabisCite s!"retail price {if TaxKernel.K.«taxExclusivePrice».has j then TaxKernel.K.«taxExclusivePrice».int j else s.amount} ({if TaxKernel.K.«taxExclusivePrice».has j then "tax-exclusive" else "amount with this excise inside"}) at {p.cannabisE8} x 1e-8" amt]
   | _ => []
 
 def lookup (table : List (String × ExciseParams)) (st : String) : Option ExciseParams :=
   (table.find? (fun e => e.1 == st)).map (·.2)
 
 def lines (g : CanonGlobal) : List ((Spend × Json) × Nat) :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then (g.consumption.zip js).zipIdx else []
 
 def engineCharges (table : List (String × ExciseParams)) (g : CanonGlobal) : List Charge :=
@@ -166,7 +168,7 @@ def engineNotes (table : List (String × ExciseParams)) (g : CanonGlobal) : List
     if eventKeys.any (hasKey j ·) then none else lookup table (lineState h j)
   let uniq := ps.foldl (fun acc p => if acc.any (·.state == p.state) then acc else acc ++ [p]) []
   uniq.map fun p =>
-    s!"5121 incomplete: {p.stateName} 2026 excises on consumption lines by the parameter engine (UsGlobal/ExciseEngine26.lean), borne by the household inside the price; other tobacco only with wholesalePrice; local excises not modelled" ++
+    s!"5121 grade C: {p.stateName} 2026 excises on consumption lines by the parameter engine (UsGlobal/ExciseEngine26.lean), borne by the household inside the price; other tobacco only with wholesalePrice; local excises not modelled" ++
       (if p.notModelled.isEmpty then "" else "; not modelled: " ++ "; ".intercalate p.notModelled)
 
 end UsGlobal.ExciseEngine26

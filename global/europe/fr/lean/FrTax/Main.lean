@@ -23,7 +23,7 @@ def parseDecl (year : Nat) (s : String) : Decl :=
     match kv.splitOn "=" with
     | [k, v] => (v.trimAscii.toString.toInt?).map fun n => (k.trimAscii.toString, n)
     | _ => none
-  { year, boxes := pairs.foldl (fun m (k, v) => m.insert k v) {} }
+  Decl.ofPairs year pairs
 
 def fmtParts (q : Int) : String :=
   let w := q / 4

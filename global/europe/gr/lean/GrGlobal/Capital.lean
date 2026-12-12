@@ -1,4 +1,6 @@
 import GrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # GR 2025: capital gain on securities
@@ -6,7 +8,7 @@ import GrGlobal.Pit
 * 1100 Gains of individuals on securities (disposals): ΚΦΕ ν. 4172/2013 άρθρα 42(1), 43, official codification ΑΔΑ Ε7ΔΠΗ-Φ32 (06.04.2026). Listed shares require at least 0.5 % holding and acquisition from 1 January 2009; the listed venue is represented by the canonical listedShares kind.
 
 
-## 1100 Φόρος υπεραξίας από μεταβίβαση μετοχών
+## 1100 Φόρος υπεραξίας από μεταβίβαση μετοχών (pass 6)
 Source: official KFE codification ΑΔΑ Ε7ΔΠΗ-Φ32, 06.04.2026, arts. 42(1)(β), 43; held SHA-256 167f10cf4bf77f297d3dc9736a090c3a1c0d922cd617985478a30edc78441f39. Art. 42: «ποσοστό τουλάχιστον μισό τοις εκατό (0,5%)» and «αποκτηθεί από την1η Ιανουαρίου 2009 και εξής». Art. 43: «δεκαπέντε τοις εκατό (15%)».
 * unlisted shares 15 %; listed shares 15 % only with holding ≥ 0.5 % and acquisition from 2009, when those facts are known
 * 4400 share-sale tax from the January 2024 settlement window: ν. 5073/2023 art. 50
@@ -33,24 +35,24 @@ def p6cgCharges (g : CanonGlobal) : List Charge :=
 
 /-- Recorded listed-share sales; listing venue describes the security, not the place of execution. -/
 def rawShareSales (g : CanonGlobal) : List Lean.Json :=
-  ((arrField g.raw "disposals").toList).filter (fun d => strField d "kind" == "listedShares")
+  ((TaxKernel.K.«disposals».arr g.raw).toList).filter (fun d => TaxKernel.K.«kind».str d == "listedShares")
 
 /-- ν.2579/1998 art.9(2)(a)-(b): a Greek regulated market or MTF and a recorded sale value.
     A missing price needs the statutory closing-price basis, which is not supplied by a gain alone. -/
 def shareSaleReady (d : Lean.Json) : Bool :=
-  strField d "listedMarketCountry" == "GR" &&
-    (strField d "listedMarketType" == "regulatedMarket" || strField d "listedMarketType" == "multilateralTradingFacility") &&
+  TaxKernel.K.«listedMarketCountry».str d == "GR" &&
+    (TaxKernel.K.«listedMarketType».str d == "regulatedMarket" || TaxKernel.K.«listedMarketType».str d == "multilateralTradingFacility") &&
     (d.getObjValAs? Int "proceeds").isOk
 
 /-- ν.5073/2023 arts.50,59(9), from January2024 settlements: «ένα τοις χιλίοις (1‰)».
     ν.4799/2021 art.112(b): «επί της αξίας πώλησης ... βαρύνει τον πωλητή».
     The special-exemption status is a caller-supplied legal classification under art.9(2)(a)'s last sentence.
     Official sources: https://api.et.gr/apilaw/1/2023/5073/pdf SHA256 a8b1bad639b3e5cb073f8552d44b37a5e9a8fc6c85cd451e8879ac06bdde442f;
-    Gazette A78/18.05.2021 art.112, SHA256 8a138fe365cd9a2a2dd7dc1bd5622ec385fc66e8bdded1f18b7b110732a43f3c. -/
+    Gazette A78/18.05.2021 art.112, held gr/law/fek_a78_2021_n4799.pdf SHA256 8a138fe365cd9a2a2dd7dc1bd5622ec385fc66e8bdded1f18b7b110732a43f3c. -/
 def shareSaleBase (g : CanonGlobal) : Int :=
   if g.year < 2024 then 0 else
-    isum (((rawShareSales g).filter (fun d => shareSaleReady d && !boolField d "gr_shareSaleExempt")).map
-      (fun d => pos (intField d "proceeds")))
+    isum (((rawShareSales g).filter (fun d => shareSaleReady d && !TaxKernel.K.«gr_shareSaleExempt».bool d)).map
+      (fun d => pos (TaxKernel.K.«proceeds».int d)))
 
 def shareSaleCharges (g : CanonGlobal) : List Charge :=
   let base := shareSaleBase g
@@ -81,6 +83,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 real estate gains (tax suspended) not modelled"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12, stakeBp := 50, acquiredYear := 2009 }]) == 15000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, stakeBp := 49, acquiredYear := 2020 }] == 0
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, stakeBp := 50, acquiredYear := 2008 }] == 0

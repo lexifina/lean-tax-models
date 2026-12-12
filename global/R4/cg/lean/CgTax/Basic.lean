@@ -1,8 +1,9 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Republic of the Congo: IRPP with the family quotient, Code général des impôts tome I (finances.gouv.cg,
-"CGI Tome I.pdf", posted 2021-03-28), and the social-security rates of the 2025 finance law,
+"CGI Tome I.pdf", posted 2021-03-28, `cg/law/cgi_tome1.pdf`), and the social-security rates of the 2025 finance law,
 tax year 2025
 
 * art. 4: "Chaque chef de famille est imposable tant en raison de ses revenus personnels que de ceux de sa femme ...
@@ -35,6 +36,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 95 I. -/
 def sched : Schedule := Schedule.ofList [(0, 100), (200000, 1500), (800000, 3000), (2500000, 4500), (8000000, 5000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def deduction : Int := 2000        -- art. 41
 def floorGlobal : Int := 265000    -- art. 95 I last sentence
 def cnssRate : Int := 455          -- LF 2025 art. 9
@@ -90,11 +94,13 @@ def out (c : Canon) : Out :=
       "taxe d'occupation des locaux (TOL) withheld with the IRPP: not modelled (CGI tome II not read)"])
 
 def country : Country := { code := "CG", name := "Republic of the Congo (IRPP quotient)", currency := "XAF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: single, wages 3 000 000: social 136 500 + 68 100 = 204 600; net 2 795 400; less 20 % (559 080) =
    2 236 320 -> 2 236 000; one part: 2 000 + 90 000 + 30 % x 1 436 000 = 522 800. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g", adults := [{ wages := 3000000 }] }).incomeTax = 522800
 /- The 265 000 threshold is all-or-nothing: 264 999 of taxable income pays nothing, 265 000 pays 2 000 + 9 750. -/
 #guard irpp 2 264999 = 0 ∧ irpp 2 265000 = 11750

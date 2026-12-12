@@ -2,7 +2,7 @@ import InGlobal.Pit
 
 /-!
 # India FY 2025-26: securities transaction tax and the capital gains tax on listed equity (4400, 1100)
-(rates as amended by the Finance (No. 2) Act 2024, read by the registry.) Finance (No. 2) Act 2004 Chapter VII s. 98:
+(B: rates as amended by the Finance (No. 2) Act 2024, read by the registry.) Finance (No. 2) Act 2004 Chapter VII s. 98:
 delivery-based sale of equity shares 0.1 % payable by the seller (and 0.1 % by the buyer). Income-tax Act 1961 s. 111A:
 short-term gains on listed equity (STT paid) 20 %; s. 112A: long-term (held > 12 months) 12.5 % of gains above Rs 1.25 lakh
 a year; health and education cess 4 % on top (Finance Act 2025). Surcharge on high incomes not modelled.
@@ -41,6 +41,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun d => d.kind != .listedShares) then ["gains on other assets (s. 112: 12.5 % without indexation after 24 months) left to the 1.x line"] else [])
   ++ (if g.incomes.any (fun i => i.kind == .dividend) then ["dividends are taxed at slab rates (1.x line); TDS s. 194 is a prepayment"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [1000]
 #guard eqTax 100000 225000 == 33800
 

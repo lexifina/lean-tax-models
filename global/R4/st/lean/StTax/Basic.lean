@@ -1,10 +1,11 @@
 import TaxKernel.World
 import TaxKernel.Tariff
+import TaxKernel.WellFormed
 
 /-!
 # São Tomé and Príncipe: Imposto sobre o Rendimento de Pessoas Singulares (IRS), 2025
 
-Access tier C (rescue, 2026-11-20). **Version: law as of the OGE 2025 bill (Proposta de Lei n.º 33/XII/5.ª/2025, Diário da Assembleia Nacional II
+Access tier C (rescue pass 3, 2026-11-20). **Version: law as of the OGE 2025 bill (Proposta de Lei n.º 33/XII/5.ª/2025, Diário da Assembleia Nacional II
 série n.º 15, 26 Feb 2025, art. 22: effects from 1 Jan 2025); the enacted OGE 2025 text was not reached.** On the bill
 the 2016 table applies (it does not repeat the OGE 2024 30 % band, whose changes lasted only "até a aprovação e
 publicação" of the next budget law, OGE 2024 art. 8(14)) and the IERS is kept (bill art. 8(18)). Had the enacted
@@ -47,7 +48,7 @@ printed; whole dobras down.
 W5 pattern A (2026-11-20): employee INSS 4 % of gross remuneration, deducted from Category A under art. 44(a).
 **Regulamentação da Protecção Social Obrigatória (REPSO), Decreto-Lei n.º 19/2022 (DR n.º 53, 15/07/2022) as amended
 by Decreto-Lei n.º 25/2022 (DR n.º 101, 30/12/2022)**, INSS consolidated text (inss.gov.st/assets/Leis/Lei_n_19_2022.pdf,
-copy of 2024-11-11), art. 101.º 3: "A taxa de contribuição dos trabalhadores e demais
+Internet Archive capture 2024-11-11; `st/law/w5/`), art. 101.º 3: "A taxa de contribuição dos trabalhadores e demais
 pessoas singulares abrangidas é de 4% e a taxa de contribuição das entidades empregadoras é de 6%"; art. 102.º 1: the
 contributions fall on the remuneration "sendo considerado sempre o valor ilíquido e livre de quaisquer descontos"
 (no ceiling); art. 102.º 6-7: declared pay is at least the minimum wage (1 UCSS without one), not applied (the model's
@@ -65,8 +66,14 @@ def rows2016 : List SubRow :=
 def rows2024 : List SubRow := rows2016 ++ [⟨420000, 3000, 45048⟩]
 /-- The 2016 table read as marginal bands. -/
 def bands2016 : Schedule := Schedule.ofList [(0, 0), (11700, 1000), (50000, 1300), (100000, 1500), (150000, 2000), (240000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bands2016_valid : TaxKernel.Schedule.wf bands2016 = true := by decide
 def bands2024 : Schedule := Schedule.ofList
   [(0, 0), (11700, 1000), (50000, 1300), (100000, 1500), (150000, 2000), (240000, 2500), (420000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bands2024_valid : TaxKernel.Schedule.wf bands2024 = true := by decide
 /-- The 2009 table (Lei 11/2009, old dobras), for the record. -/
 def rows2009old : List SubRow :=
   [⟨0, 0, 0⟩, ⟨11700001, 1000, 881250⟩, ⟨50000001, 1300, 1380000⟩, ⟨100000001, 1500, 1875000⟩,
@@ -86,23 +93,27 @@ def iers (annualIncome irs : Int) : Int := 12 * (pos ((pos annualIncome - irs) /
 
 -- The statute's own figures.
 -- DL 16/2016: the parcelas make the table equal to its marginal bands (old dobras / 1.000) ...
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard subAgrees rows2016 bands2016 [0, 11700, 11701, 50000, 50001, 100000, 100001, 150000, 150001, 240000, 240001, 1000000]
 -- ... in old dobras exactly: 1.170.000 = 10 % x 11.700.000; 2.670.000 = 1.170.000 + 3 % x 50.000.000; etc.
 #guard 11700000 * 10 / 100 = 1170000 ∧ 1170000 + 50000000 * 3 / 100 = 2670000 ∧ 2670000 + 100000000 * 2 / 100 = 4670000
 #guard 4670000 + 150000000 * 5 / 100 = 12170000 ∧ 12170000 + 240000000 * 5 / 100 = 24170000
 -- Lei 11/2009 (2009-2016): the printed parcelas made the tax jump at each edge: +288.750 old dobras at 11.700.001.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (Rule.downTo 1).ofTicks (subTicks rows2009old 11700001) = 288750
 -- OGE 2024: the 30 % band's parcela is 122 short of the 25 % row's (45.170 would be continuous).
 #guard 24170 + 420000 * 5 / 100 = 45170
 #guard irsOn rows2024 420000 - (420000 * 25 / 100 - 24170) = 122
 #guard subAgrees rows2024 bands2024 [419999] ∧ subAgrees rows2024 bands2024 [420000] (tol := 121 * BP) = false
 -- art. 6(1)(b) / 44(d): a pension one dobra above 24.000 a year is half englobed.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionPart 24000 = 0 ∧ pensionPart 24001 = 12001
 
-/-- W5 pattern A: REPSO art. 101.º 3, 4 % of gross remuneration (no ceiling). -/
+/-- W5 pattern A: REPSO art. 101.º 3, the worker's 4 % of gross remuneration (no ceiling). -/
 def inssWorkerBp : Int := 400
 def inssWorker (w : Int) : Int := pos w * inssWorkerBp / 10000
 -- art. 101.º 3: 4 % worker + 6 % employer.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inssWorkerBp + 600 = 1000 ∧ inssWorker 120000 = 4800
 
 def out (c : Canon) : Out :=
@@ -128,6 +139,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains (Category D): not modelled"] else []))
 
 def country : Country := { code := "ST", name := "Sao Tome and Principe", currency := "STN", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bands2016_progressive : bands2016.progressive = true := by decide
 

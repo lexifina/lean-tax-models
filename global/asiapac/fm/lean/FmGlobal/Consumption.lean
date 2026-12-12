@@ -1,4 +1,6 @@
 import FmGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Micronesia: historical inactive state functions and current national import duties (2025/2026)
@@ -10,7 +12,7 @@ No VAT: the FSM has no national tax on general sales; the states levy sales taxe
 goods. Historical pre-audit research treated Pohnpei (the capital Palikir) as modelled; Chuuk, Kosrae and Yap have their own codes (not modelled).
 
 **Pohnpei sales tax.** Code of the State of Pohnpei, 2012 edition (advance copy, fsmlaw.org
-),
+`pohnpei/code/pdf/pohnpei state 2012 code.pdf`; `fm/law/fm_pohnpei_code2012_t12ch2.txt`, sha256 in `SHA256SUMS`),
 Title 12 ch. 2 (S.L. No. 4L-35-97 as amended):
 * **12 PC 2-102**: "levied on the first commercial sale in Pohnpei State a sale tax … on the sale price": (1) tobacco
   and alcohol products 25 %; (2) fuels (gasoline, diesel, kerosene, LP gas) 2 %; (3) motor vehicles 7 %; (4) food and
@@ -19,8 +21,8 @@ Title 12 ch. 2 (S.L. No. 4L-35-97 as amended):
   (2-101 (3)): not taxed. In the basket the tax is taken inside the household's price (rate / (1 + rate)); the first
   commercial sale is usually the importer's or wholesaler's, so this overstates the tax in a retail price.
 
-**National import duties.** FSM Code (2014 edition, fsmlaw.org;
-), Title 54 **§ 221** (PL 9-139 § 9): cigarettes 25 % ad valorem; other tobacco 50 %;
+**National import duties.** FSM Code (2014 edition, fsmlaw.org `fsm/code/title54/T54_Ch02.htm`;
+`fm/law/fm_code2014_t54ch2.txt`), Title 54 **§ 221** (PL 9-139 § 9): cigarettes 25 % ad valorem; other tobacco 50 %;
 soft drinks and non-alcoholic beverages 25 %; beer 25 %; distilled spirits $10 per gallon; wine 25 %; foodstuffs 3 %
 (fresh citrus 25 %); gasoline and diesel 5 cents per gallon; all other imports 4 %. Booked as 5120 (customs duties,
 OECD 5123) on the goods taken as imported: the ad valorem duties on the value before both taxes
@@ -80,7 +82,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
       (bearer := .consumer) (statute := "Pohnpei Code 2012, 12 PC 2-102 (on the first commercial sale of merchandise in Pohnpei)")]
   else []
 
-/-- Session 11: kept for a re-cite; not run (year-in-force audit, incomplete). -/
+/-- Session 11: kept for a re-cite; not run (year-in-force audit, grade C). -/
 def familiesPre11 : List Family :=
   [{ name := "5112 Pohnpei sales tax; 5120 national import duties", covers := [.salesTax, .goodsOther],
      run := fun _ g _ => basketCharges g.consumption ++ businessCharges g }]
@@ -109,22 +111,22 @@ fmImportDutyExempt states a fully qualified section 222 exemption/waiver/refund,
 -/
 def importBp (s : Spend) (j : Lean.Json := Lean.Json.null) : Int :=
   match s.good with
-  | .nonAlcoholic => if intField j "fruitJuiceBp" ≥ 2500 then 300 else 2500
+  | .nonAlcoholic => if TaxKernel.K.«fruitJuiceBp».int j ≥ 2500 then 300 else 2500
   | .wine => 3000
   | .tobaccoOther => 5000
   | .food => if ["freshFish", "frozenFish", "freshSeafood", "frozenSeafood", "coffee", "coffeeGreen",
-      "coffeeRoasted", "coffeeExtract", "tea", "drinkMix", "drinkPreparation"].contains (strField j "sub") then 2500 else 300
+      "coffeeRoasted", "coffeeExtract", "tea", "drinkMix", "drinkPreparation"].contains (TaxKernel.K.«sub».str j) then 2500 else 300
   | .clothing | .medicines | .books | .newspapers | .heatingOil | .gas => 400
-  | .other | .recreation => if ["perfumery", "cosmetics", "toiletries", "laundryBarSoap"].contains (strField j "sub") then 2500 else 400
+  | .other | .recreation => if ["perfumery", "cosmetics", "toiletries", "laundryBarSoap"].contains (TaxKernel.K.«sub».str j) then 2500 else 400
   | _ => 0
 
 /-- Heating-oil classification remains unresolved: the broad consumption category does not establish the
     residual product class in section 221(11). No current regulatory fuel classification is asserted.
-    Both-year scope and sources
+    Both-year scope and sources: owners/FM/HEATING_SCOPE_REVIEW.md.
     The general food class means ordinary food, with named statutory exceptions. A mixed/unspecified other
     category cannot establish merchandise or its tariff. Subclasses carry product facts, not tax elections. -/
 def importClassKnown (s : Spend) (j : Lean.Json) : Bool :=
-  let sub := strField j "sub"
+  let sub := TaxKernel.K.«sub».str j
   match s.good with
   | .heatingOil => false
   | .food => ["", "ordinaryFood", "rice", "flour", "freshCitrus", "cannedFish", "freshFish", "frozenFish",
@@ -144,26 +146,26 @@ def importSpecific (g : Good) : Int × Int :=
 
 def importInScope (s : Spend) (j : Lean.Json) : Bool :=
   (importBp s j > 0 || (importSpecific s.good).1 > 0) &&
-  boolField j "imported" true && !( ["FM", "fm", "domestic"].contains (strField j "origin")) &&
-  !(boolField j "fmImportDutyExempt")
+  TaxKernel.K.«imported».bool j true && !( ["FM", "fm", "domestic"].contains (TaxKernel.K.«origin».str j)) &&
+  !(TaxKernel.K.«fmImportDutyExempt».bool j)
 
 def importReady (s : Spend) (j : Lean.Json) : Bool :=
   importClassKnown s j && ((importSpecific s.good).1 == 0 || s.quantity > 0) &&
   (s.good != .nonAlcoholic ||
-    (0 ≤ intField j "fruitJuiceBp" && intField j "fruitJuiceBp" ≤ 10000 &&
-      (!( ["juice", "fruitJuice"].contains (strField j "sub")) || (j.getObjVal? "fruitJuiceBp").isOk)))
+    (0 ≤ TaxKernel.K.«fruitJuiceBp».int j && TaxKernel.K.«fruitJuiceBp».int j ≤ 10000 &&
+      (!( ["juice", "fruitJuice"].contains (TaxKernel.K.«sub».str j)) || (j.getObjVal? TaxKernel.K.«fruitJuiceBp».name).isOk)))
 
 def dutyIn25 (s : Spend) (j : Lean.Json := Lean.Json.null) : Int :=
   let (n, d) := importSpecific s.good
   let bp := importBp s j
-  let adv := if intField j "customsValue" > 0 then divR .down (intField j "customsValue" * bp) BP
+  let adv := if TaxKernel.K.«customsValue».int j > 0 then divR .down (TaxKernel.K.«customsValue».int j * bp) BP
     else divR .down (pos s.amount * bp) (BP + bp)
   divR .down (pos s.quantity * n) (d * 1000) + adv
 
 def families : List Family :=
   [{ name := "5120 FSM national import duties", covers := [.goodsOther],
      run := fun _ g _ => g.consumption.zipIdx.filterMap fun (s, k) =>
-       let j := (arrField g.raw "consumption").toList.getD k Lean.Json.null
+       let j := (TaxKernel.K.«consumption».arr g.raw).toList.getD k Lean.Json.null
        if importInScope s j && importReady s j then
          some (charge .goodsOther "FSM national import duties" s.amount id (fun _ => dutyIn25 s j)
            (event := s.good.name) (bearer := .consumer)
@@ -182,7 +184,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["national import duties: ordinary lines treated as imports unless stated domestic; customsValue is CIF when positive, otherwise tax-inclusive import-price approximation; state taxes/margins excluded; section 222 requires qualified exemption facts",
      "national import duties: ordinary food excludes named statutory exceptions; unclassified other/recreation or ambiguous food subcategories are unsupported; US-volume conversion uses NIST rounded table values"] else []) ++
   g.consumption.zipIdx.filterMap fun (s, k) =>
-    let j := (arrField g.raw "consumption").toList.getD k Lean.Json.null
+    let j := (TaxKernel.K.«consumption».arr g.raw).toList.getD k Lean.Json.null
     if importInScope s j && !importReady s j then
       some (if s.good == .heatingOil then
         s!"national import duty, line {k + 1} (heatingOil): product and current tariff classification unresolved; no charge computed"
@@ -190,15 +192,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
         s!"national import duty, line {k + 1} ({s.good.name}): product classification, positive quantity or valid fruit-juice percentage needed; no charge computed")
     else none
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salesTaxIn { good := .clothing, amount := 1050 } == 50
 #guard salesTaxIn { good := .beer, amount := 1250 } == 250
 #guard salesTaxIn { good := .rent, amount := 1000 } == 0
 -- 1 562.5 of cigarettes: before the 25 % sales tax 1 250, before the 25 % duty 1 000, duty 250
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyIn { good := .cigarettes, amount := 1562 } == 249
 -- 10 litres of spirits: $10 per gallon = 26.4 dollars
 #guard dutyIn { good := .spirits, amount := 400, quantity := 10000 } == 26
 #guard absent.length == 1
 -- PL13-60 examples: compilation guards, not independent referee evidence.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyIn25 { good := .cigarettes, amount := 1250, quantity := 1000000 } == 50
 #guard dutyIn25 { good := .tobaccoOther, amount := 1500 } == 500
 #guard dutyIn25 { good := .wine, amount := 1300 } == 300
@@ -207,6 +212,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard dutyIn25 { good := .petrol, amount := 150, quantity := 100000 } == 1
 #guard importReady { good := .beer, amount := 1250 } Lean.Json.null == false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyIn25 { good := .food, amount := 1030 } == 30
 #guard dutyIn25 { good := .clothing, amount := 1040 } == 40
 #guard importReady { good := .other, amount := 1040 } Lean.Json.null == false

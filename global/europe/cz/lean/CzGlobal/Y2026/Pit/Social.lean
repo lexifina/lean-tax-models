@@ -1,6 +1,6 @@
 import CzGlobal.Y2026.Pit.Tax
 
--- Copied from the vendored 1.x `CzTax/Social.lean` (namespace CzTax26); only the
+-- Copied from the vendored 1.x `CzTax/Social.lean` by y2026/tools/pit_copy.py (namespace CzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Contributions (2025)
@@ -71,6 +71,7 @@ def eeHealthOecdAt (minWageM : Int) (minBase : Bool) (w : Int) : Int :=
   let third := (2 * w * healthRate + 3 * 10000) / (2 * 3 * 10000)
   let short := if minBase && w < 12 * minWageM then bpCeil (12 * minWageM - w) healthRate else 0
   third + short
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem eeSocialAt_2025 (w : Int) : eeSocialAt eeSocialRate socialCeiling w = eeSocial w := rfl
 theorem eeHealthAt_2025 (b : Bool) (w : Int) : eeHealthAt healthMinBaseEe b w = eeHealth b w := rfl
@@ -118,6 +119,7 @@ def seHealthY (y : Int) (profit : Int) (side : Bool) : Int :=
   let base := if side then base else max base (12 * seHealthMinMonthlyY y)
   bpCeil base healthRate
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 100000, 400000, 3000000].all (fun p => seSocialY 2025 p false 0 == seSocial p false 0 && seSocialY 2025 p true 0 == seSocial p true 0
   && seHealthY 2025 p false == seHealth p false && seHealthY 2024 p false == seHealth p false)
 -- monitor:end
@@ -139,9 +141,11 @@ def pausalBandFor (receipts ratePct : Int) : Nat :=
   if receipts ≤ pausalLimit 1 ratePct then 1
   else if receipts ≤ pausalLimit 2 ratePct then 2
   else if receipts ≤ pausalLimit 3 ratePct then 3 else 0
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem pausal_band1_month : pausalTax 1 + bpCeil (pausalSocialBase 1) seSocialRate
     + bpCeil (pausalHealthYear 1 / 12) healthRate = 8716 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem pausal_band2_month : pausalTax 2 + bpCeil (pausalSocialBase 2) seSocialRate
     + bpCeil (pausalHealthYear 2 / 12) healthRate = 16745 := by decide
 theorem pausal_band3_month : pausalTax 3 + bpCeil (pausalSocialBase 3) seSocialRate

@@ -12,7 +12,7 @@ for cc, fs in by.items():
     errs = "; ".join(sorted(set(f["error"].split(" (")[0] for f in fs)))
     rows.append(f"| {cc} | {errs} | {d['total']['lines']} | {d['total']['moved']} | {d['total']['explained']} | {d['unexplained']} |")
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-T = f"""# MF2 report: statutory corrections to the tax models
+T = f"""# MF2 report: statutory corrections to the tax models, second pass
 
 {now}. Brief: `cover/MF/BRIEF.md` (same rules) with the MF2 item list. Fix log: `FIXED.jsonl` ({len(fx)} lines,
 {len(by)} countries); evidence per country: `changes/<cc>.md` (JP source fix: `changes/jp_homeloan.md`).
@@ -32,25 +32,25 @@ T = f"""# MF2 report: statutory corrections to the tax models
 * Item 3: CM business and rental income (CGI art. 69 (2), 17, 71, 48: 33 %, rent net of 30 %); GA rent (the model's own
   taxe spéciale immobilière sur les loyers now reads the household rent); VC personal income tax (Cap. 435 Fifth
   Schedule as amended 2023, allowance XCD 25,000) replaces the stub.
-* Item 4 (blind5): BS9 1: GM 2025 and KI 2025/2026 list their income-tax stub as incomplete in `unsupported`
-  ("1100 incomeTax: <year> not modelled (incomplete ...)"); VC now computes the tax.
-* Maintainer: JP `homeLoanBalance` reaches the housing-loan credit (source fix in HouseholdConcepts.lean, act
+* Item 4 (blind5): BS9 1: GM 2025 and KI 2025/2026 list their income-tax stub as grade C in `unsupported`
+  ("1100 incomeTax: <year> not modelled (grade C ...)"); VC now computes the tax.
+* reviewer: JP `homeLoanBalance` reaches the housing-loan credit (source fix in HouseholdConcepts.lean, act
   `aliasAdult`; class and move-in year stay adult keys).
-* Maintainer: US 2026 key: the federal 1 % floor on corporate contributions (P.L. 119-21 § 70426) no longer lowers
+* reviewer: US 2026 key: the federal 1 % floor on corporate contributions (P.L. 119-21 § 70426) no longer lowers
   the California franchise-tax deduction (R&TC § 24357, no floor): source fix in CxeConcepts.lean (`params26CA`,
   `wrapCA`); 2026 company lines with contributions move on the California charge only.
 
 ## How
 
-* The MF layers are extended, not replaced: `cover/MF2/work/cfg/<cc>.json` is MF's config plus the MF2 fixes
-  (`"by": "MF2"`), `cover/MF2/bin/mf_gen.py` (MF's generator; adds `doc2` and incomplete `unsupported` notes) rewrites
+* The MF layers are extended, not bypassed: `cover/MF2/work/cfg/<cc>.json` is MF's config plus the MF2 fixes
+  (`"by": "MF2"`), `cover/MF2/bin/mf_gen.py` (MF's generator; adds `doc2` and grade-C `unsupported` notes) rewrites
   `<Ns>/MF.lean`; Main.lean keeps running `<Ns>.MF.dated` (new layers the same way where MF had none: IT, ES, TR, CM,
   PK, VC, GA, GM, KI). Every rule reads the year's own model, so the 2025 model and the 2026 key are both corrected.
-* Tests: every input set of the compat test set (legacy grid, global grid, kernel extras, results/cases, FT grids; each
+* Tests: every input set of the compat harness (legacy grid, global grid, kernel extras, results/cases, FT grids; each
   global set also moved to 2026), the MF probe lines and fix-specific lines (`_extra_lines`), run with the exe before
   MF2 (`.preMF2`) and the current exe (`bin/finalize2.py` -> `mf_diff.py`). A moved line is explained only when a
   fix's trigger holds and every moved charge is that fix's; otherwise only `covered`/`notModelled` (a heading newly
-  covered) or `unsupported` (incomplete note) may move. Unexplained moved outputs: 0 in every model above. Each country's
+  covered) or `unsupported` (grade-C note) may move. Unexplained moved outputs: 0 in every model above. Each country's
   edit-build-test cycle held `cover/locks/<cc>.lock` and the CC spelling.
 
 ## Published figures the fixes may move
@@ -66,7 +66,7 @@ T = f"""# MF2 report: statutory corrections to the tax models
 
 ## Not fixed (open), with the reason
 
-* FR self-employed contributions: the official rate pages (URSSAF; the regime has
+* FR self-employed contributions: the official rate pages (URSSAF, CLEISS) refused the connection; the regime has
   eight contributions and the 2025/2026 assiette reform, not done from memory.
 * Other models without self-employed contributions: DE (health insurance compulsory but the choice of a private
   insurer; no statutory pension for most self-employed), CN, MX, TH, VN (voluntary schemes), AR (monthly indexed
@@ -80,7 +80,7 @@ T = f"""# MF2 report: statutory corrections to the tax models
   misstate them; BJ, BF, ML, NE, GN, CI, TG, GW, GQ: codes not held or not legible.
 * Employer pension-contribution cap: the flow is the composer's (`cover/bin`, held by CP): not editable now.
 * ER 2025 stub: its Main.lean runs `globalMain` (not a dated model), so the layer generator cannot wrap it; needs the
-  same incomplete note by hand or by the model's owner.
+  same grade-C note by hand or by the model's owner.
 * BS8 (generic candidates: negative totals, ladders) were not individually actionable in the box; BS9 items 2-8 are
   composer issues (CP).
 """

@@ -1,12 +1,14 @@
 import RsGlobal.Y2026.Pit.Params
 import RsGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Serbia 2026: 70 % PIT & SSC base reduction for newly settled taxpayers (ZPDG arts. 12a(2), 15v; ZDOSO art. 15a)
 
 Official held sources (Ministry of Finance of the Republic of Serbia, editorial consolidations through Sl. glasnik RS 80/2026;
 2026 dinar thresholds adjusted by Sl. glasnik RS 115/2025, effective 2026-01-01):
-* Закон о порезу на доходак грађана (ЗПДГ)
+* Закон о порезу на доходак грађана (ЗПДГ): `exchange/law/RS/RS_MFIN_PIT_80_26.docx`
   (URL `https://www.mfin.gov.rs//upload/media/MOq4eO_6aa14ac8c7a47.docx`, fetched 2026-11-27,
   SHA-256 `a2d30e02d6bcb05e409da77786768afe224794840b06bff8bcdc6786f8ab522c`).
   - чл. 12а ст. 2 (Сл. гласник РС 86/2019): «Динарски износи месечних зарада из члана 15в ст. 5. и 6. овог закона
@@ -28,7 +30,7 @@ Official held sources (Ministry of Finance of the Republic of Serbia, editorial 
   - чл. 15в ст. 7: settles in RS concurrently or within a reasonable time; RS tax resident by centre of vital
     interests and under applicable double-tax treaties.
   - чл. 15в ст. 8: 5-year period from contract signing while conditions of paras. 5, 6 and 7 continue to be met.
-* Закон о доприносима за обавезно социјално осигурање (ЗДОСО)
+* Закон о доприносима за обавезно социјално осигурање (ЗДОСО): `exchange/law/RS/RS_MFIN_SSC_80_26.docx`
   (URL `https://www.mfin.gov.rs//upload/media/c59gCf_6aa14bd2e2c04.docx`, fetched 2026-11-27,
   SHA-256 `94cf81b877872e566af4c4233b2a28cbf8ae5bf046b9cd4c2e9728810bd50af8`).
   - чл. 15а ст. 1: «Основица доприноса за запослене и за послодавце, за новонастањеног обвезника по основу чије зараде
@@ -90,13 +92,13 @@ def intOpt (j : Lean.Json) (k : String) : Option Int :=
   | _ => none
 
 def adultRaw (hhRaw : Lean.Json) (i : Nat) : Lean.Json :=
-  (arrField hhRaw "adults").toList.getD i Lean.Json.null
+  (TaxKernel.K.«adults».arr hhRaw).toList.getD i Lean.Json.null
 
 def literalArt12a2 (adultJ hhJ : Lean.Json) : Bool :=
   (boolOpt adultJ "rs_literalArt12a2").getD ((boolOpt hhJ "rs_literalArt12a2").getD false)
 
 def category (adultJ : Lean.Json) : Int :=
-  if intField adultJ "rs_newlySettledCategory" 1 == 2 then 2 else 1
+  if TaxKernel.K.«rs_newlySettledCategory».int adultJ 1 == 2 then 2 else 1
 
 /-- Monthly gross-wage threshold (strictly exceeded, «већа од») for Category 1 or 2.
 When `literal` is `false`, applies the published Sl. glasnik RS 115/2025 amounts for art. 15v(5)-(6)
@@ -127,7 +129,7 @@ def yearsOk (adultJ : Lean.Json) : Bool :=
 
 /-- All non-wage statutory conditions under ZPDG art. 15v(1)–(4), (7)–(8). -/
 def nonWageConditionsOk (adultJ : Lean.Json) : Bool :=
-  boolField adultJ "rs_newlySettled" &&
+  TaxKernel.K.«rs_newlySettled».bool adultJ &&
   boolDefault adultJ "rs_indefiniteContract" true &&
   boolDefault adultJ "rs_qualifiedEmployer" true &&
   boolDefault adultJ "rs_treatyResident" true &&
@@ -247,29 +249,35 @@ def unsupported26 (g : CanonGlobal) : List String :=
 -- Statutory unit proofs (#guard)
 -- =============================================================================
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 2 * avgMonthlySalary26 == twoAvgMonthly26
 #guard 3 * avgMonthlySalary26 == threeAvgMonthly26
 
 -- Threshold mapping: published Sl. glasnik RS 115/2025 vs literal ZPDG art. 12a(2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyThreshold 1 false == 439692
 #guard monthlyThreshold 2 false == 293128
 #guard monthlyThreshold 1 true == 293128
 #guard monthlyThreshold 2 true == 439692
 
 -- Bare example (no rs_newlySettled): ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35)]) Lean.Json.null 5300000 == false
 
 -- Published Cat 1 above 439,692/mo (5,300,000/yr = 441,666..441,667/mo): eligible; PIT = 146,676
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true)]) Lean.Json.null 5300000 == true
 #guard salaryTaxNsWithPen 5300000 0 == 146676
 
 -- Strict boundary checks ("већа од")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 1)]) Lean.Json.null (12 * 439692) == false
 #guard pitEligibleJ (Lean.Json.mkObj [("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 1)]) Lean.Json.null (12 * 439693) == true
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null (12 * 293128) == false
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null (12 * 293129) == true
 
 -- ZPDG art. 12a(2) swap band (350,000/mo = 4,200,000/yr): opposite eligibility for Cat 1 and Cat 2
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 1)]) Lean.Json.null 4200000 == false
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 1), ("rs_literalArt12a2", Lean.Json.bool true)]) Lean.Json.null 4200000 == true
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 35), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null 4200000 == true
@@ -278,15 +286,18 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard salaryTaxNsWithPen 4200000 0 == 113676
 
 -- Category 2 age < 40 (art. 15v(4)(2)) and 5-year duration limit (art. 15v(8))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 40), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null 4200000 == false
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 42), ("rs_ageAtContract", Lean.Json.num 39), ("rs_yearsSinceContract", Lean.Json.num 4), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null 4200000 == true
 #guard pitEligibleJ (Lean.Json.mkObj [("age", Lean.Json.num 42), ("rs_ageAtContract", Lean.Json.num 39), ("rs_yearsSinceContract", Lean.Json.num 6), ("rs_newlySettled", Lean.Json.bool true), ("rs_newlySettledCategory", Lean.Json.num 2)]) Lean.Json.null 4200000 == false
 
 -- Independent ZDOSO art. 15a(2) SSC treaty-insured condition
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitEligibleJ (Lean.Json.mkObj [("rs_newlySettled", Lean.Json.bool true), ("rs_sscTreatyInsured", Lean.Json.bool false)]) Lean.Json.null 5300000 == true
 #guard sscEligibleJ (Lean.Json.mkObj [("rs_newlySettled", Lean.Json.bool true), ("rs_sscTreatyInsured", Lean.Json.bool false)]) Lean.Json.null 5300000 == false
 
 -- Employer SSC per-month 30 % base on 5,300,000/yr (132,500/mo): PIO 159,000 + Health 81,888 = 240,888
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empContribYearNs 1000 (some BP) 5300000 == 159000
 #guard empContribYearNs 515 (some BP) 5300000 == 81888
 

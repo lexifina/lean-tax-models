@@ -1,8 +1,8 @@
 name = "OmGlobal"
 version = "0.1.0"
-defaultTargets = ["OmGlobal", "omglobal"]
+defaultTargets = ["OmGlobal", "omglobal", "OmTax"]  # OmTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); OmTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); OmTax = the 1.x model, vendored from world/B15-no-pit/om/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

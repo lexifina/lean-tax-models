@@ -1,10 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Kenya: income tax on employment income, Income Tax Act (Cap. 470), year of income 2025 (calendar year)
 
-Sources (Kenya Law, the official law reporter):
-* Income Tax Act, consolidated version 2025-07-01 (`ita_2025-07-01.html`, copy of 2025-07-31 of
+Sources (Kenya Law, the official law reporter; archived copies of its pages because kenyalaw.org answers scripts with
+an AWS WAF challenge, which was not bypassed; files in `ke/law/`):
+* Income Tax Act, consolidated version 2025-07-01 (`ita_2025-07-01.html`, Internet Archive capture 2025-07-31 of
   new.kenyalaw.org/akn/ke/act/1973/16/eng@2025-07-01). Third Schedule Head B para. 1 (history note ends "Act No. 9 of
   2025, s. 30(a)"): "On the first Ksh. 288,000 | 10% | On the next Ksh. 100,000 | 25% | On the next Ksh. 5,612,000 |
   30% | On the next Ksh. 3,600,000 | 32.5% | On all income over 9,600,000 | 35%". Head A para. 1: "The amount of the
@@ -37,10 +39,10 @@ Earnings; the NSSF's own notices give the NAE through the other years' limits: "
 accordance with the Third Schedule ... Upper Limit (Tier 2) 36,000.00" (= 1 x NAE, from February 2024; poster of
 12 Jan 2024) and "Year 4 (2026) ... Upper Earning Limit (Tier 2) 108,000.00" (= 3 x NAE; notice of 18 Feb 2026, which
 also says "Year 3 contribution rates ended on 31st January, 2026"), so NAE = 36,000 at both ends of year 3 and the year-3
-UEL = 72,000 (reading: the year-3 notice itself was not found; official secondary). January 2025 still
+UEL = 72,000 (reading: the year-3 notice itself was not found; official secondary). `ke/law/w5/`. January 2025 still
 fell in year 2: with the switch on, January uses the year-2 limits (LEL 7,000, UEL 36,000, the NSSF's year-2 notice)
 and February-December year 3 (the year-4 notice of 18 Feb 2026: "the implementation of Year 3 contribution rates ended on
-31st January, 2026", so year 3 began in February 2025; 3 row 127, gaa.go.ke copy).
+31st January, 2026", so year 3 began in February 2025; Reviewer 3 pass 3 row 127, gaa.go.ke copy in `ke/law/w5/`).
 -/
 
 namespace KeTax
@@ -49,6 +51,9 @@ open TaxKernel
 /-- Third Schedule Head B para. 1 (annual; bands as last set by Act No. 4 of 2023, s. 26(b)(i) per the history note; unchanged in 2025). -/
 def sched : Schedule :=
   Schedule.ofList [(0, 1000), (288000, 2500), (388000, 3000), (6000000, 3250), (9600000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- Head A para. 1. -/
 def personalRelief : Int := 28800
 /-- s. 22A(1)(b), (c). -/
@@ -80,6 +85,7 @@ structure Person where
 
 /-- W5 pattern A: NSSF year 2 (January 2025): LEL 7,000, UEL 1 x NAE = 36,000. -/
 def nssfMonthYear2 (m : Int) : Int := pct nssfRate (min (pos m) 36000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonthYear2 5000 = 300 ∧ nssfMonthYear2 100000 = 2160
 
 def person (uel : Int) (a : Adult) (w5 : Bool := false) : Person :=
@@ -96,6 +102,7 @@ def person (uel : Int) (a : Adult) (w5 : Bool := false) : Person :=
 /-- W5 pattern A: year-3 UEL = 2 x NAE 36,000 (NSSF notices for years 2 and 4: 36,000 = 1 x NAE, 108,000 = 3 x NAE). -/
 def nssfUELYear3 : Int := 2 * 36000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonth nssfUELYear3 100000 = 4320 ∧ nssfMonth nssfUELYear3 50000 = 3000
 
 def out (c : Canon) : Out :=
@@ -119,14 +126,17 @@ def out (c : Canon) : Out :=
       "wages paid evenly over 12 months (NSSF, SHIF minimum and AHL are monthly)"])
 
 def country : Country := { code := "KE", name := "Kenya (Income Tax Act Cap. 470)", currency := "KES", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed from Head B: tax on 388,000 = 28,800 + 25,000 = 53,800; on 6,000,000 = 53,800 + 30 % x 5,612,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 388000 = 53800
 #guard sched.tax Rule.unitDown 6000000 = 53800 + 1683600
 #guard sched.tax Rule.unitDown 9600000 = 53800 + 1683600 + 1170000
 /- The personal relief exactly cancels the 10 % band: no tax at or below 288,000 of taxable income. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 288000 = personalRelief
 /- SHIF minimum: 300 a month below 10,909 a month of salary (2.75 % x 10,909 = 299.99). -/
 #guard shifMonth 10000 = 300 ∧ shifMonth 20000 = 550 ∧ shifMonth 0 = 0

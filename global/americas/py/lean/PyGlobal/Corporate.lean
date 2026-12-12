@@ -1,9 +1,11 @@
 import PyGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Paraguay 2025: IRE and withholding on non-residents (1200)
 
-Source: Ley 6380/19 (DNIT text of the act as enacted).
+Source: Ley 6380/19 (DNIT text of the act as enacted; `world/.../py/src/l6380page.txt`): grade B.
 * **art. 21**: "La tasa del IRE será del 10% (diez por ciento), sobre la renta neta".
 * Dividends (IDU, art. 43): "15% (quince por ciento) cuando el perceptor … sea … no residente".
 * **art. 76** (INR): "La tasa del INR será del 15% (quince por ciento)" on the net income the act presumes for each
@@ -25,6 +27,9 @@ def regime : CorpRegime :=
   { name := "Impuesto a la Renta Empresarial (IRE)", sched := Schedule.flat 1000,
     lossFull := 0, lossExcessBp := 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "Ley 6380/19 art. 21 (10 %)"
 
 /-- Primary national rule for2025/2026, Ley6380/2019 (25September2019) art75(4):
@@ -38,6 +43,9 @@ transport and performing-art categories are not represented by this generic serv
 The effective rate1050bp is70% times15%; no annual indexed amount. -/
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1500, statute := "Ley 6380/19 art. 43 2 (IDU 15 %, non-resident)" }, { kind := .interest, toCompany := some true, rateBp := 450, statute := "Ley6380/2019 arts75(1)(a),76: ordinary unrelated foreign-entity credit;30% presumed net income at15% INR =4.5% of gross excluding IVA" }, { kind := .interest, toCompany := some false, rateBp := 1500, statute := "Ley6380/2019 arts75(7),76: ordinary direct credit from an individual,100% residual base at15% INR; qualifying securities and exemptions not inferred" }, { kind := .royalty, rateBp := 1500, statute := "Ley 6380/19 art. 76 (INR 15 %; presumed base not applied)" }, { kind := .services, toCompany := some false, rateBp := 1050, statute := "Ley6380/2019 arts75(4),76: ordinary personal services,70% presumed net income at15% INR =10.5% of gross before withholding, excluding IVA" }, { kind := .services, rateBp := 1500, statute := "Ley6380/2019 arts75(7),76: ordinary company services,100% residual base at15% INR; special service categories not inferred" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- National fixed provisions for2025/2026.
 Ley6380/2019 (25September2019), art75(1): "El30% (treinta por ciento) ... del importe bruto";
@@ -53,7 +61,7 @@ held current HTML SHA256b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8edd
 DNIT binding consultation, January-June2021 catalogue, official PDF SHA256
 17d0ce053999ec3981a58ab3e5e4d0213f7af92aa1c5448273a4089d56847004, read2026-11-27:
 "supeditada a la concurrencia del factor de vinculación ... y no al objeto social de estos,
-ni al destino de los préstamos". Full URL, quotes and conditions
+ni al destino de los préstamos". Full URL, quotes and conditions: owners/PY/CREDIT_REVIEW.md.
 Existing paymentsAbroad[] relatedParty/headOffice flags: absent/false means no under the registered
 input convention; true selects related treatment. Generic stakeBp is not voting control and does
 not determine relation. Invalid supplied flags do not establish the ordinary condition.
@@ -79,8 +87,11 @@ def relatedWht : Wht :=
         { r with rateBp := 1500, statute := "Ley6380/2019 arts75(6),76: stated related-company or head-office credit;100% gross base at15% INR, excluding IVA" }
       else r) }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem relatedWht_valid : TaxKernel.Global.Wht.wf relatedWht = true := by decide
+
 def paymentJson (g : CanonGlobal) : Array Lean.Json :=
-  arrField ((g.raw.getObjVal? "company").toOption.getD Lean.Json.null) "paymentsAbroad"
+  arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null) "paymentsAbroad"
 
 def creditCharges (g : CanonGlobal) : List Charge :=
   let js := paymentJson g
@@ -125,6 +136,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company) "IRE SIMPLE / RESIMPLE regimes not modelled; category-specific INR coverage is stated beside each payment rule."
   ++ when (g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .interest || p.kind == .royalty || p.kind == .services || p.kind == .dividend)) "payments abroad of a kind without a rule read get no withholding"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 100000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 45000
@@ -134,6 +146,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
 #guard wht.amount { kind := .services, amount := 1000000, toCompany := false } == 105000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000, lossesForward := 1000000 } == 80000
 #guard regime.citTax { profit := 1000000, lossesForward := 10000 } == 99000
 #guard regime.citTax { profit := 1000000, lossesForward := 0 } == 100000

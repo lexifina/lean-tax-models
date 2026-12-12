@@ -6,10 +6,10 @@ import KrGlobal.Y2026.Other
 
 국민연금법 부칙 제4조①1 (in force 2026-01-01): 9.5 % in 2026, half (4.75 %) on the employer; 기준소득월액 상한 6,370,000
 January-June 2026 (the 2025-07 notice) and 6,590,000 from July 2026 (보건복지부고시 제2026-31호, 2026-02-02; research
-kr.json entry 12 and errata 2026-11-22). Wages spread evenly over the year, as in 2025.
+kr.json entry 12 and errata 2026-11-22, A). Wages spread evenly over the year, as in 2025.
 
-`employer`:'s 2026 건강보험 / 장기요양 family (`Y2026.Other.social`) plus 고용보험 실업급여, employer half 0.9 %
-(고용보험료징수법 시행령 제12조①2, 1천분의 18, version in force from 2025-12-23, unchanged; errata 2026-11-22). The
+`employer`: builder 1's 2026 건강보험 / 장기요양 family (`Y2026.Other.social`) plus 고용보험 실업급여, employer half 0.9 %
+(고용보험료징수법 시행령 제12조①2, 1천분의 18, version in force from 2025-12-23, unchanged; errata 2026-11-22, A). The
 고용안정·직업능력개발사업 premium (제12조①1, 0.25 % below 150 employees in 2025) actualcurrentDecree12(1)read:25/45/65/85per10000, with3yearsizegrandfather rule. Householddefaultbelow150retained; largercompanycategoriesrequirefacts. Builder3; y26bprimaryread26November2026. -/
 
 namespace KrGlobal.Y2026.Social
@@ -35,6 +35,7 @@ def npF : Family :=
 
 def hh (w : Int) : CanonGlobal := { id := "h", household := { id := "h", adults := [{ age := 40, wages := w }] } }
 /- 60 m: 2 850 000 (2025: 2 700 000); 120 m: 4.75 % x (38.22 m + 39.54 m) = 3 693 600 (2025: 4.5 % x 75.24 m = 3 385 800). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((npF.run [] (hh 60000000) []).map (·.due)) == [2850000]
 #guard ((KrGlobal.Social.npF.run [] (hh 60000000) []).map (·.due)) == [2700000]
 #guard ((npF.run [] (hh 120000000) []).map (·.due)) == [3693600]
@@ -64,9 +65,11 @@ def unsupported (g : CanonGlobal) : List String :=
      "2200 산재보험: 고용노동부고시 제2025-91호 2026 사업종류별 평균 1.41 % + 출퇴근재해 0.06 % (industry rate via krIacIndustryRateBp; merit rating §15② not modelled)"] else []
 
 /- 50 m: 건강보험 1 797 500, 장기요양 236 200, 실업급여 450 000, 고용안정 125 000, 산재보험 735 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((employer.run [] (hh 50000000) []).map (·.due)) == [1797500, 236200, 450000, 125000, 735000]
 
 -- Same source/ordinarymembership as2025, with independently read2026figures.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((npF.run [] (hh 1) []).map (·.due)) == [230850]
 #guard ((npF.run [] { (hh 50000000) with household := { id := "h", adults := [{ age := 60, wages := 50000000 }] } } []).map (·.due)) == [0]
 #guard npBase 1 == 4860000

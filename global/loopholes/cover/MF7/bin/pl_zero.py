@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;d=G/'europe/pl/lean';ops=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;d=G/'europe/pl/lean';ops=[]
 for p in [d/'PlTax/Legacy.lean',d/'PlGlobal/Y2026/Pit/Legacy.lean']:
  ops.append({'path':str(p),'reps':[['seRevenue := jInt a "plSeRevenue",',
  '''seRevenue := (match a.getObjVal? "plSeRevenue" with

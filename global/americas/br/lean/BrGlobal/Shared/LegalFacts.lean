@@ -1,5 +1,6 @@
 -- installed from cover/shared/lean/LegalFacts.lean by install_shared.py; edit the source, not this copy
 import Lean
+import TaxKernel.Keys
 
 /-! Closed fact shapes. Schema validity and legal eligibility are separate.
 No tax rate, tax base or entitlement is supplied by this module. -/
@@ -78,12 +79,12 @@ def fieldPresent (j : Json) (key : String) : Bool :=
   (j.getObjVal? key).isOk
 
 def calendarIssues (j : Json) (year : Int) (path : String) : List Issue :=
-  match getInteger (j.getObjValD "month"), getNumber (j.getObjValD "days") with
+  match getInteger (j.getObjValD TaxKernel.K.«month».name), getNumber (j.getObjValD TaxKernel.K.«days».name) with
   | some month, some days =>
     if month < 1 || month > 12 then [] else
     let limit := daysInMonth year month
     if !numberLE days (.fromInt limit) ||
-        (j.getObjValD "wholeMonth" == .bool true && getInteger (j.getObjValD "days") != some limit)
+        (j.getObjValD TaxKernel.K.«wholeMonth».name == .bool true && getInteger (j.getObjValD TaxKernel.K.«days».name) != some limit)
     then issue (path ++ ".days") "inconsistent calendar month" else []
   | _, _ => []
 
@@ -152,3 +153,30 @@ def validateRecord (shape : Shape) (j : Json) (year : Int) (path : String := "$"
   else if j == .null then ⟨false, []⟩ else ⟨true, validateNode shape j year path⟩
 
 end SharedFacts
+
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: decimal arithmetic, 3.00 (mantissa 300, exponent 2) is the integer 3; 2.50 is not an integer)
+#guard SharedFacts.getInteger (.num ⟨300, 2⟩) == some 3
+#guard SharedFacts.getInteger (.num ⟨250, 2⟩) == none
+#guard SharedFacts.getInteger (.num ⟨-1200, 1⟩) == some (-120)
+-- provenance: property (independent expected value: decimal arithmetic, 1.5 = 1.50 <= 1.50, 1.6 > 1.50, 12 <= 120.0)
+#guard SharedFacts.numberLE ⟨15, 1⟩ ⟨150, 2⟩ && SharedFacts.numberLE ⟨150, 2⟩ ⟨15, 1⟩
+#guard !SharedFacts.numberLE ⟨16, 1⟩ ⟨150, 2⟩
+#guard SharedFacts.numberLE ⟨12, 0⟩ ⟨1200, 1⟩ && !SharedFacts.numberLE ⟨1201, 1⟩ ⟨12, 0⟩
+-- provenance: property (independent expected value: Gregorian calendar, 2024 and 2000 are leap years; 2025, 1900 and 2100 are not)
+example : SharedFacts.daysInMonth 2024 2 = 29 := by decide
+example : SharedFacts.daysInMonth 2000 2 = 29 := by decide
+example : SharedFacts.daysInMonth 2025 2 = 28 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+example : SharedFacts.daysInMonth 1900 2 = 28 := by decide
+example : SharedFacts.daysInMonth 2100 2 = 28 := by decide
+-- provenance: property (independent expected value: calendar month lengths, April, June, September and November 30 days, the others 31)
+example : [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map (SharedFacts.daysInMonth 2026) = [31, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] := by decide
+-- provenance: property (independent expected value: Gregorian calendar and the YYYY-MM-DD form of the input schema)
+#guard SharedFacts.validDate "2024-02-29" && !SharedFacts.validDate "2025-02-29" && SharedFacts.validDate "2026-12-31" && !SharedFacts.validDate "2026-04-31"
+#guard !SharedFacts.validDate "2026-13-01" && !SharedFacts.validDate "2026-01-00" && SharedFacts.validDate "9999-12-31" && !SharedFacts.validDate "2026-1-01"
+-- provenance: property (independent expected value: calendar, 2000 is a leap year and 1900 is not)
+#guard SharedFacts.validDate "2000-02-29" && !SharedFacts.validDate "1900-02-29"
+-- B1 helper tests: end

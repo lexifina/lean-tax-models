@@ -17,14 +17,14 @@ private def later : RecordLevy :=
   { withholding with
     validFrom := "2025-07-01"
     validTo := ""
-    unpriced := some "no enacted successor read from 1 July 2025 (incomplete)" }
+    unpriced := some "no enacted successor read from 1 July 2025 (grade C)" }
 
 private def otherKinds : RecordLevy :=
   { withholding with
     kinds := ["bingo", "raffle", "promotion", "online", "other"]
     validFrom := ""
     validTo := ""
-    unpriced := some "game type outside modelled scope (incomplete)" }
+    unpriced := some "game type outside modelled scope (grade C)" }
 
 private def notes (canon : CanonGlobal) : List String :=
   match readRecs canon.raw .gambling with

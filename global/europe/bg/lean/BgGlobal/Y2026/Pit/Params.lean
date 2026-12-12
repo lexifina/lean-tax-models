@@ -1,6 +1,6 @@
 import TaxKernel
 
--- Copied from the vendored 1.x `BgTax/Params.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Params.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Bulgaria 2025: parameters, each with its provision and a short quotation
@@ -9,7 +9,7 @@ Money is in **stotinki** (1 лв. = 100 ст.): the statutes and the payroll com
 stotinka (ЗДДФЛ чл. 48, ал. 8 rounds only the balance due after advance payments to the whole lev). Inputs of the
 canonical household are whole leva and are multiplied by 100. Rates are basis points (`1000` = 10 %).
 
-Sources (texts):
+Sources (texts saved under `southeast/bg/law/`):
 * ЗДДФЛ = Закон за данъците върху доходите на физическите лица (ДВ 95/2006, consolidated text as amended to
   ДВ 85/2026, Ciela free zone; the 2025 wording is read from the dated amendment notes).
 * ЗДБРБ 2025 = Закон за държавния бюджет на Република България за 2025 г. (ДВ 26/2025), ПЗР § 3 and чл. 64.
@@ -59,7 +59,7 @@ def childRelief : Nat → Int
   | 1 => 6000 * LEV
   | 2 => 12000 * LEV
   | _ => 18000 * LEV
--- Y2026: ЗДБРБ 2026 ПЗР § 3 (ДВ 69/31.07.2026; secondary): 3 067,75 / 6 135,50 / 9 203,25 EUR, in cents
+-- Y2026 (builder 2): ЗДБРБ 2026 ПЗР § 3 (ДВ 69/31.07.2026; secondary, B): 3 067,75 / 6 135,50 / 9 203,25 EUR, in cents
 def childRelief26 : Nat → Int
   | 0 => 0
   | 1 => 306775
@@ -143,7 +143,7 @@ def maxInsurableY (y m : Nat) : Int :=
   if y ≤ 2022 then (if m < 3 then 3000 * LEV else 3400 * LEV)
   else if y = 2023 then 3400 * LEV
   else if y = 2024 then 3750 * LEV
-  -- Y2026: EUR cents, 2 111,64 to 31.7.2026 (extension law), 2 300 from 1.8.2026 (ЗБДОО 2026; B)
+  -- Y2026 (builder 2): EUR cents, 2 111,64 to 31.7.2026 (extension law), 2 300 from 1.8.2026 (ЗБДОО 2026; B)
   else if y = 2026 then (if m < 7 then 211164 else 230000)
   else maxInsurable m
 
@@ -152,15 +152,17 @@ def minSelfInsuredY (y m : Nat) : Int :=
   if y ≤ 2022 then (if m < 3 then 650 * LEV else 710 * LEV)
   else if y = 2023 then (if m < 7 then 710 * LEV else 780 * LEV)
   else if y = 2024 then 933 * LEV
-  -- Y2026: EUR cents, 550,66 to 31.7.2026, 620,20 from 1.8.2026
+  -- Y2026 (builder 2): EUR cents, 550,66 to 31.7.2026, 620,20 from 1.8.2026 (B)
   else if y = 2026 then (if m < 7 then 55066 else 62020)
   else minSelfInsured m
 
 def maxInsurableYearY (y : Nat) : Int := months.foldl (fun a m => a + maxInsurableY y m) 0
 def minSelfInsuredYearY (y : Nat) : Int := months.foldl (fun a m => a + minSelfInsuredY y m) 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableY_2025 (m : Nat) : maxInsurableY 2025 m = maxInsurable m := by simp [maxInsurableY]
 theorem minSelfInsuredY_2025 (m : Nat) : minSelfInsuredY 2025 m = minSelfInsured m := by simp [minSelfInsuredY]
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem maxInsurableYear_2022_2024 :
     maxInsurableYearY 2022 = 39600 * LEV ∧ maxInsurableYearY 2023 = 40800 * LEV ∧
     maxInsurableYearY 2024 = 45000 * LEV := by decide
@@ -170,7 +172,7 @@ def minWageY (y m : Nat) : Int :=
   if y ≤ 2022 then (if m < 3 then 650 * LEV else 710 * LEV)
   else if y = 2023 then 780 * LEV
   else if y = 2024 then 933 * LEV
-  -- Y2026: EUR cents, minimum wage 620,20 from 1.1.2026
+  -- Y2026 (builder 2): EUR cents, minimum wage 620,20 from 1.1.2026 (B)
   else if y = 2026 then 62020
   else minWage
 

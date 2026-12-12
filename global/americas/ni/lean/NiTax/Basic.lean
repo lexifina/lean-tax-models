@@ -1,9 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Nicaragua 2025: IR de rentas del trabajo (Ley 822, Ley de Concertacion Tributaria)
 
-Sources:
+Sources (DGI Nicaragua documents, Internet Archive copies: dgi.gob.ni answers "Request Rejected" to scripts and the
+Asamblea's Normaweb has no index reachable; not bypassed):
 * Ley 822, La Gaceta No. 241 of 17-12-2012 (`dgi.gob.ni/documentos/GACETA_241_Ley_822_Ley_de_Concert._Tributaria.pdf`,
   capture 2013-01-23, sha256 c00a85dfa4136...): art. 21 (deductions: social-security contributions, pension-fund
   contributions, 25 % of education/health/professional expenses capped at C$ 20.000 from 2017), art. 23 (tarifa
@@ -13,7 +15,7 @@ Sources:
   ... a. Ultimo parrafo del articulo 23" (the clause that would have lowered the tariff one point a year from 2016).
 Later reforms (Ley 987 of 2019 and after) were not reached: access B.
 * Art. 19 (Exenciones objetivas) num. 2 (same Gaceta, src/ley822_g241.txt sha256 017bb80b…): "El décimo tercer mes, o
-  aguinaldo, hasta por la suma que no exceda lo dispuesto por el Código del Trabajo" is exempt (W5). The
+  aguinaldo, hasta por la suma que no exceda lo dispuesto por el Código del Trabajo" is exempt (W5 review pass 2). The
   contract's annual wage does not say whether it includes the décimo tercer mes: input `niThirteenthMonth` (default
   false: no aguinaldo in `wages`); true = `wages` is thirteen equal monthly salaries, the thirteenth exempt (one month's
   salary, the Código del Trabajo amount, is taken as wages / 13; the Código's text itself was not read).
@@ -26,6 +28,9 @@ open TaxKernel
 def art23 : List CumRow :=
   [⟨0, 0, 0⟩, ⟨100000, 0, 1500⟩, ⟨200000, 15000, 2000⟩, ⟨350000, 45000, 2500⟩, ⟨500000, 82500, 3000⟩]
 def art23Bands : Schedule := Schedule.ofList [(0, 0), (100000, 1500), (200000, 2000), (350000, 2500), (500000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art23Bands_valid : TaxKernel.Schedule.wf art23Bands = true := by decide
 /-- Art. 21 num. 1: 25 % of education, health and professional-service expenses, "hasta alcanzar un monto de veinte
 mil cordobas (C$20,000.00) en el ano 2017". -/
 def expenseRate : Int := 2500
@@ -50,12 +55,13 @@ def businessTax (net : Int) : Int :=
   let x := pos net
   let bp : Int := if x ≤ 100000 then 1000 else if x ≤ 200000 then 1500 else if x ≤ 350000 then 2000 else if x ≤ 500000 then 2500 else 3000
   divR .down (x * bp) BP
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 626719 = 188015 ∧ businessTax 1662500 = 498750 ∧ businessTax 21875 = 2187
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  -- 2026-11-30: Decreto 975 art. 11(2) as reformed by Decreto 06-2019:
+  -- 2026-11-30: Decreto 975 art. 11(2) as reformed by Decreto 06-2019 (held `ni/law/decreto_06_2019_leybook22702.txt`):
   -- Régimen Integral worker share "A cargo del trabajador: 4.75%" (IVM) + "A cargo del Trabajador 2.25%" (EM) = 7 %; art. 16:
   -- "no existirá límite máximo". The employer family already takes the Régimen Integral; without `niInss` the 2026 key now
   -- takes 7 % of the wages (deductible, Ley 822 art. 21 num. 2) instead of 0.
@@ -63,7 +69,7 @@ def out (c : Canon) : Out :=
   let exps := (c.int? "niExpenses").getD 0
   let thirteen := (c.bool? "niThirteenthMonth").getD false
   let taxableWage (w : Int) : Int := if thirteen then w - divR .down (pos w) 13 else w
-  /- W5: art. 21 num. 2 deducts each person's own contributions from that person's rentas del trabajo; the
+  /- W5 review pass 2: art. 21 num. 2 deducts each person's own contributions from that person's rentas del trabajo; the
   household total `niInss` is allotted in proportion to wages (the first adult takes the remainder), not halved (a
   halved total gave a one-earner couple half its deduction). -/
   let wsum := sumInts (c.adults.map fun a => pos a.wages)
@@ -107,12 +113,14 @@ def country : Country :=
   { code := "NI", name := "Nicaragua (IR rentas del trabajo, Ley 822)", currency := "NIO", year := "2025",
     compute := out }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 100000 0 0).tax == 0
 #guard (person 200000 0 0).tax == 15000
 
 end NiTax
 
-/- W5: 13 salaries of 10,000 (wages 130,000), no INSS: the thirteenth is exempt (art. 19 num. 2), base
+/- W5 review pass 2: 13 salaries of 10,000 (wages 130,000), no INSS: the thirteenth is exempt (art. 19 num. 2), base
 120,000, tax 15 % x 20,000 = 3,000; without the input the base is 130,000 and the tax 4,500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NiTax.person (130000 - 130000 / 13) 0 0).tax = 3000 ∧ (NiTax.person 130000 0 0).tax = 4500
 

@@ -1,6 +1,6 @@
 import IsGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `IsTax/Basic.lean` (namespace IsTax26); only the
+-- Copied from the vendored 1.x `IsTax/Basic.lean` by y2026/tools/pit_copy.py (namespace IsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Iceland (Reykjavík), income year 2025: the assessment (álagning) of a household
@@ -141,7 +141,7 @@ def rentTaxable (r : Int) : Int := pos r - rentExemptBp * pos r / BP
 def capBase (k : Capital) (exemption : Int) : Int :=
   pos k.interest + pos k.dividends + pos k.gains + rentTaxable k.rent - capExemptUsed k exemption
 
--- Y2026
+-- Y2026 (builder 2)
 /-- Income year 2026: lög 90/2003 66. gr. 3. mgr. as in lagasafn 158a: "ekki reikna tekjuskatt af [25%] af tekjum manns
 af útleigu íbúðarhúsnæðis" (L. 103/2025, 2. gr.; 50 % before). -/
 def capBaseY (q : YearP) (k : Capital) (exemption : Int) : Int :=
@@ -228,10 +228,10 @@ def singleUnit (o : Opts) (p : Person) (k : Capital) : UnitResult :=
   let ut := utsvarOf o.utsvar ti
   let cr := if 16 ≤ p.age then o.yp.pers else 0
   let u := useCredit cr st ut
-  -- Y2026: rent exemption by year
+  -- Y2026 (builder 2): rent exemption by year
   let cb := capBaseY o.yp k capExemption
   let ct := capTaxOf cb
-  -- Y2026: 67. gr. A 2. mgr. removed for 2026 (L. 99/2025, 31. gr.)
+  -- Y2026 (builder 2): 67. gr. A 2. mgr. removed for 2026 (L. 99/2025, 31. gr.)
   let cc := if o.yp.year != 2026 && o.capCreditSingles then capCredit u.left ct else 0
   let lev := ti + cb
   let pr : PersonResult :=
@@ -255,10 +255,10 @@ def jointUnit (o : Opts) (pa pb : Person) (k : Capital) : UnitResult :=
   let ca := if 16 ≤ pa.age then o.yp.pers else 0
   let cb' := if 16 ≤ pb.age then o.yp.pers else 0
   let (cra, crb, left) := coupleCredits o.creditTransfer ca cb' sa sb ua ub
-  -- Y2026: rent exemption by year
+  -- Y2026 (builder 2): rent exemption by year
   let cbase := capBaseY o.yp k (2 * capExemption)
   let ct := capTaxOf cbase
-  -- Y2026: 67. gr. A 2. mgr. removed for 2026 (L. 99/2025, 31. gr.)
+  -- Y2026 (builder 2): 67. gr. A 2. mgr. removed for 2026 (L. 99/2025, 31. gr.)
   let cc := if o.yp.year = 2026 then 0 else capCredit left ct
   let levA := ta + half1 cbase
   let levB := tb + half2 cbase
@@ -282,7 +282,7 @@ def optsOf (args : List String) (c : Canon) : Opts :=
   { utsvar := if avg then q.utsvarAvg else q.utsvarRvk,
     levies := if a25 then leviesAssess2025 else q.levies,
     yp := q,
-    -- Y2026: 66. gr. 1. mgr. 4. tölul. repealed for 2026 (L. 99/2025, 30. gr.)
+    -- Y2026 (builder 2): 66. gr. 1. mgr. 4. tölul. repealed for 2026 (L. 99/2025, 30. gr.)
     bandTransfer := q.year != 2026 && !(args.contains "--no-band-transfer" || c.bool? "noBandTransfer" == some true),
     creditTransfer := !(args.contains "--no-credit-transfer" || c.bool? "noCreditTransfer" == some true),
     forceSeparate := args.contains "--separate" || c.bool? "separate" == some true,
@@ -399,10 +399,10 @@ def compute (args : List String) (c : Canon) : Out :=
       Out.dStr "note" "Reykjavik 2025; levies of income year 2025 (assessed 2026); employeeSocial = gjald i Framkvaemdasjod aldradra (as the OECD); the 4 % pension contribution is a deduction, not a tax"])
     (unsupported := unsupportedList ++ (if c.year < 2025 then ["income years 2022-2024: Reykjavík útsvar 2022 (14,52 %) not sourced; "
       ++ "withholding detail and barnabaeturGross detail use 2025"] else [])
-      -- Y2026: the 2026 values not read
+      -- Y2026 (builder 2): the 2026 values not read
       ++ (if c.year = 2026 then ["income year 2026: Reykjavík útsvar 14,97 % (the maximum, unchanged; the city's 2026 rate "
       ++ "not read), útvarpsgjald, Framkvæmdasjóður aldraðra and barnabætur of the 2027 assessment at the 2025 amounts "
-      ++ "(incomplete); children's own income: 6 % above 300.000 kr. from 2026; withholding mode uses the 2025 bands"] else []))
+      ++ "(grade C); children's own income: 6 % above 300.000 kr. from 2026; withholding mode uses the 2025 bands"] else []))
 
 def country : Country :=
   { code := "IS", name := "Iceland (Reykjavík)", currency := "ISK", year := "2025",

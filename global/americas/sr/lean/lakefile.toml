@@ -1,8 +1,8 @@
 name = "SrGlobal"
 version = "0.1.0"
-defaultTargets = ["SrGlobal", "srglobal"]
+defaultTargets = ["SrGlobal", "srglobal", "SrTax"]  # SrTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); SrTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); SrTax = the 1.x model, vendored from world/B13-caribbean/sr/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

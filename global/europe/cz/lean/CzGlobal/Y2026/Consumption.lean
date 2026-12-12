@@ -1,10 +1,11 @@
 import CzGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-! # Czechia 2026: VAT and excise
 
 Official e-Sbírka, Act 353/2003, versions 2025-01-01, 2025-07-01 and 2026-01-01;
 the requested 2026-11-01 text resolves to 2026-01-01. Sources, hashes and conditions:
-and EXCISE_QUOTES.md.
+owners/CZ/EXCISE_LAW.md and EXCISE_QUOTES.md.
 
 § 70 (1): ordinary spirits "41 050 Kč/hl etanolu" in 2026; 2025 "39 100 Kč/hl etanolu".
 Act 349/2023, Article LIV point 22 and Article CXIV(g): effective 1 January 2026.
@@ -34,6 +35,9 @@ def excise : Excise :=
       if r.good == .cigarettes then { r with perUnitNum := 239, minNum := 466, statute := cigStatute }
       else if r.good == .spirits then { r with perUnitNum := 41050, perUnitDen := 100, statute := spiritsStatute }
       else r }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- § 104 (3), (4), (7): combine the specific and retail components before final rounding. -/
 def cigaretteDue2026 (s : Spend) : Int :=
@@ -70,17 +74,20 @@ def families : List Family :=
        ++ spiritsCharges g ++ cigaretteCharges g ++ CzGlobal.Consumption.beerCharges g ++ CzGlobal.Consumption.electricityCharges g).map fun ch => if isYearSpecific ch then ch else { ch with statute := ch.statute ++ "; 2026: " ++ ev } }]
 
 -- 2026: 1 000 cigarettes at 5 000 Kč: 1 500 + 2 390 < 4 660 (the minimum binds); at 9 000 Kč: 2 700 + 2 390 = 5 090
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 4660
 #guard excise.duty { good := .cigarettes, amount := 9000, quantity := 1000000 } == 5090
 -- the year boundary: the 2025 definition on the same cases (minimum 4 440; 2 700 + 2 280)
 #guard CzGlobal.Consumption.excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 4440
 #guard CzGlobal.Consumption.excise.duty { good := .cigarettes, amount := 9000, quantity := 1000000 } == 4980
 -- around the 2026 minimum (7 566,67 Kč): 7 500 Kč binds (2 250 + 2 390 = 4 640 < 4 660), 8 000 Kč does not (4 790)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 7500, quantity := 1000000 } == 4660
 #guard excise.duty { good := .cigarettes, amount := 8000, quantity := 1000000 } == 4790
 -- 2025 at 7 500 Kč: 2 250 + 2 280 = 4 530 > 4 440 (no minimum)
 #guard CzGlobal.Consumption.excise.duty { good := .cigarettes, amount := 7500, quantity := 1000000 } == 4530
 -- Other retained excise definitions
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .petrol, amount := 40000, quantity := 1000000 } == 12840
 #guard excise.duty { good := .diesel, amount := 40000, quantity := 1000000 } == 9950
 

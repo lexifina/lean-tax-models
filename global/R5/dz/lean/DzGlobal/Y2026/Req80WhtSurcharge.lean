@@ -7,20 +7,20 @@ import DzGlobal.Corporate
 
 Tax year: **2026 only** (wired into `DzGlobal.Y2026.plan.extra` and `plan.unsupported`; 2025 unchanged).
 
-## Official primary sources verified (held)
-1. **DGI CIDTA 2023 (French official edition)**
+## Official primary sources verified (held on the build server)
+1. **DGI CIDTA 2023 (French official edition)**: `global/R5/dz/law/dgi_cidta_2023_fr.pdf`
    (SHA-256 `3733654f081d9bd47de725bfcca8115665bb86248e3961f4c9da1303b572ceec`).
-2. **DGI CIDTA 2025 (Arabic official edition)**
+2. **DGI CIDTA 2025 (Arabic official edition)**: `global/R5/dz/law/dgi_cidta_2025_ar.pdf`
    (SHA-256 `8086fdc85990f46d05f0163a0d66d7f5a7e899ae7dd9c9a014f5cf10c0332f22`).
 3. **LF 2024 — Loi n° 23-22, JO n° 86 of 24 Dec 2023**: `joradp.dz/ftp/jo-francais/2023/f2023086.pdf`
-   (SHA-256 `b7d03bc0b7fbd13554dc7cec527379c3a6c0f13391368a71f72c26fe44cd8faa`):
+   (held `exchange/law/DZ/F2023086.pdf`, SHA-256 `b7d03bc0b7fbd13554dc7cec527379c3a6c0f13391368a71f72c26fe44cd8faa`):
    - **Art. 7**: amends CIDTA **art. 121** to replace `l'article 54` with `l'article 104 du présent code`;
      does not amend arts. 54, 122, 134-2, or 354.
 4. **LF 2025 — Loi n° 24-08, JO n° 84 of 2024**: `joradp.dz/ftp/jo-francais/2024/f2024084.pdf`
-   (SHA-256 `d0da2a51d5375e4ebe15e7aa6faf99b9606039c307feb5a7f8758a1431cf2ba1`):
+   (held `exchange/law/DZ/F2024084.exchange.pdf`, SHA-256 `d0da2a51d5375e4ebe15e7aa6faf99b9606039c307feb5a7f8758a1431cf2ba1`):
    - **Art. 8**: amends CIDTA art. 104-II-5 only; arts. 54, 122, 134-2, 354 unchanged.
 5. **LF 2026 — Loi n° 25-17 of 14 Dec 2025, JO n° 88 of 31 Dec 2025**: `joradp.dz/ftp/jo-francais/2025/f2025088.pdf`
-   (SHA-256 `e1f074005b7b3504029f06e972dd1f2550f2f1bf1fdc845dc7bfaaf81e977be2`):
+   (held `exchange/law/DZ/F2025088.pdf`, SHA-256 `e1f074005b7b3504029f06e972dd1f2550f2f1bf1fdc845dc7bfaaf81e977be2`):
    - **Art. 11**: amends CIDTA **art. 104-II-4-a** to reduce resident dividend withholding (`produits des actions ou
      parts sociales et revenus assimilés, visés aux articles 45 à 48 du présent code`) from 15 % to **10 % libératoire
      d'impôt** for 2026; art. 104-II-4-b and art. 104-III restated `sans changement`.
@@ -86,7 +86,7 @@ Read from `company.<key>` (for `entity == "company"`, falling back to top-level 
 - `whtPayeeResident` : Bool (default `true`; affects dividend rate: 10 % resident vs 15 % non-resident)
 - `whtInterestKind` : String (default `"ordinary"`: `"ordinary"` 10 % | `"bearer"` 50 % | `"savings"` 1 % ≤ 50k / 10 % > 50k)
 - `whtRequired` : Int (default `0`, DZD; overrides derived WHT when `> 0`; required for `art74`)
-- `whtWithheld` : Int (default `0`, DZD; WHT actually withheld)
+- `whtWithheld` : Int (default `0`, DZD; WHT actually withheld by reviewer)
 - `whtIncludePrincipal` : Bool (default `true`; include unwithheld principal alongside surcharge per art. 134-2 al. 1)
 - `whtLateRemittance` : Bool (default `false`; late bordereau/payment past 20th of following month, art. 134-2 al. 2)
 - `whtMiseEnDemeure` : Bool (default `false`; formal notice with 1-month cure served, art. 134-2 al. 3 -> 25 %)
@@ -315,46 +315,56 @@ private def baseInp : WhtInput :=
     supplementaryRole := false, fraudulent := false }
 
 -- 1. Inactive baseline emits no charges
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (whtChargesOf baseInp).isEmpty
 
 -- 2. Art. 54 / Art. 104-II-4-a resident dividends (2026 10% rate, LF 2026 art. 11): 2,000,000 DA gross
 --    Purposive: 200,000 principal + 50,000 (25% surcharge) = 250,000 DA (immediate exigibility)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000 }) == 250000
 --    Literal (abrogated art. 54): 200,000 principal + 0 surcharge = 200,000 DA (delta = 50,000 DA)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, literalCitation := true }) == 200000
 --    Literal with whtIncludePrincipal := false -> 0 DA vs purposive 50,000 DA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, includePrincipal := false }) == 50000
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, includePrincipal := false, literalCitation := true }) == 0
 
 -- 3. Art. 54 / Art. 104-III non-resident individual dividends (15% rate): 2,000,000 DA gross
 --    Purposive: 300,000 + 75,000 = 375,000 DA; Literal: 300,000 DA (delta = 75,000 DA)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, payeeResident := false }) == 375000
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, payeeResident := false, literalCitation := true }) == 300000
 
 -- 4. Art. 33 / Art. 104-III non-resident services/royalties (24% rate): 1,000,000 DA gross -> 240,000 + 60,000 = 300,000 DA (active in both modes)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art33, grossPayment := 1000000 }) == 300000
 #guard sumDue (whtChargesOf { baseInp with article := .art33, grossPayment := 1000000, literalCitation := true }) == 300000
 
 -- 5. Art. 60 / Art. 104-II-4-b interest: ordinary 10%, bearer 50%, household savings 1% <=50k + 10% excess
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art60, grossPayment := 1000000 }) == 125000
 #guard sumDue (whtChargesOf { baseInp with article := .art60, grossPayment := 1000000, interestKind := "bearer" }) == 625000
 #guard sumDue (whtChargesOf { baseInp with article := .art60, grossPayment := 200000, interestKind := "savings" }) == 19375
 #guard sumDue (whtChargesOf { baseInp with article := .art60, grossPayment := 50000, interestKind := "savings" }) == 625
 
 -- 6. Art. 74 payroll IRG partial withholding: required 400,000, withheld 100,000 -> shortfall 300,000 + 75,000 = 375,000 DA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art74, explicitRequired := 400000, withheld := 100000 }) == 375000
 
 -- 7. Full withholding remitted late (art. 134-2 al. 2: 10%; al. 3 mise en demeure: 25%)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, withheld := 200000, lateRemittance := true }) == 20000
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, withheld := 200000, lateRemittance := true, miseEnDemeure := true }) == 50000
 
 -- 8. Combined under-withholding + late remittance of withheld portion (no double counting):
 --    req 200,000, withheld 80,000 -> shortfall 120,000 + 30,000 (25%) + late 80,000 * 10% (8,000) = 158,000 DA
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, withheld := 80000, lateRemittance := true }) == 158000
 --    Same under literal art. 54: shortfall 120,000 + 0 (no 25% surcharge) + late 8,000 = 128,000 DA
 #guard sumDue (whtChargesOf { baseInp with article := .art54Div, grossPayment := 2000000, withheld := 80000, lateRemittance := true, literalCitation := true }) == 128000
 
 -- 9. Art. 354 exigibility labels
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exigibilityLabel true false == "immediate exigibility (CIDTA art. 354 last al.)"
 #guard exigibilityLabel false false == "general role exigibility: 1st day of 3rd month (CIDTA art. 354 al. 1; art. 54 abrogated)"
 #guard exigibilityLabel false true == "30-day supplementary role exigibility (CIDTA art. 354 al. 5; art. 54 abrogated)"

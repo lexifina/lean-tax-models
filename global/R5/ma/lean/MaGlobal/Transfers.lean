@@ -1,10 +1,11 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Morocco 2025: droits d'enregistrement on real-estate transfers (4400)
 
-CGI 2025, art. 133-I (rates of the proportional registration duties):
+CGI 2025 (`law/cgi2025fr.txt`), art. 133-I (rates of the proportional registration duties):
 * F-1° (4 %): the acquisition, by natural or legal persons, of built premises (locaux construits) for dwelling,
   commercial, professional or administrative use, with the land they stand on up to five times the covered area;
 * G-1° (5 %): acts acquiring, for consideration or free of charge, bare land or land with buildings to be demolished;
@@ -22,10 +23,19 @@ open TaxKernel TaxKernel.Global R5Common
 
 def deBuilt : TransferDuty :=
   { name := "Droits d'enregistrement (locaux construits)", sched := Schedule.flat 400, kinds := [.home, .realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem deBuilt_valid : TaxKernel.Global.TransferDuty.wf deBuilt = true := by decide
 def deLand : TransferDuty :=
   { name := "Droits d'enregistrement (terrains)", sched := Schedule.flat 500, kinds := [.land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem deLand_valid : TaxKernel.Global.TransferDuty.wf deLand = true := by decide
 def deBusiness : TransferDuty :=
   { name := "Droits d'enregistrement (fonds de commerce)", sched := Schedule.flat 600, kinds := [.business] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem deBusiness_valid : TaxKernel.Global.TransferDuty.wf deBusiness = true := by decide
 
 def transfers : Family :=
   { name := "4400 droits d'enregistrement", covers := [.transactions],
@@ -37,6 +47,7 @@ def transfers : Family :=
 def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (·.firstHome) then ["first-home and social-housing reductions (art. 129, 133) not modelled"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deBuilt.amount { kind := .home, price := 1000000 } == 40000
 #guard deBuilt.amount { kind := .land, price := 1000000 } == 0
 #guard deLand.amount { kind := .land, price := 500000 } == 25000

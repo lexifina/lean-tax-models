@@ -1,17 +1,20 @@
 import AtGlobal.Pit
 import AtGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # AT 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: RIS Fassung vom 01.07.2025: ASVG (the 1.x model's `asvg_2025-07-01`), FLAG 1967; Höchstbeitragsgrundlage from the 1.x model's parameters (ASVG § 45, § 54).
+Source: RIS Fassung vom 01.07.2025: ASVG (the 1.x model's `asvg_2025-07-01`), FLAG 1967 (`at/law/flag_2025-07-01.html`); Höchstbeitragsgrundlage from the 1.x model's parameters (ASVG § 45, § 54).
 * ASVG § 51: "beläuft sich der Beitragsteil des/der Versicherten auf 3,87%, des Dienstgebers/der Dienstgeberin auf 3,78%"; "in der Pensionsversicherung ... des Dienstgebers auf 12,55%"
 * AtTax.Params: Höchstbeitragsgrundlage "6 450 € per month"; Sonderzahlungen to "60fachen" daily amount (12 900 €): annual 12 × 6 450 + 12 900 = 90 300 €
 * FLAG § 41 (5): "Ab dem Kalenderjahr 2025 beträgt der Beitrag 3,7 v.H. der Beitragsgrundlage"
 
-## FT review (2026-11-21): the other employer contributions and the Kommunalsteuer
-RIS Fassung vom 01.07.2025 (`iesg_*`, `iesg_zuschlagsvo_*`, `wbfbg_*`; ASVG the 1.x model's
-KommStG 1993 fetched 2026-11-21, Gesetzesnummer 10004841,
+## FT review (2026-11-21, third pass): the other employer contributions and the Kommunalsteuer
+RIS Fassung vom 01.07.2025 (`at/law/ampfg_*`, `iesg_*`, `iesg_zuschlagsvo_*`, `wbfbg_*`; ASVG the 1.x model's
+`germanic/at/law/asvg_2025-07-01.txt`; KommStG 1993 fetched 2026-11-21, Gesetzesnummer 10004841, `at/law/kommstg1993_2025-07-01.html`;
 the `kommstg_2025-07-01.*` saved earlier is another act):
 * **ASVG § 51 (1) Z 2**: "in der Unfallversicherung 1,1% der allgemeinen Beitragsgrundlage"; (3): borne "zur Gänze vom
   Dienstgeber"; **(6)**: for persons "die das 60. Lebensjahr vollendet haben" paid "aus Mitteln der Unfallversicherung".
@@ -103,7 +106,13 @@ namespace AtGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Krankenversicherung (Dienstgeber)", sched := Schedule.flat 378, ceiling := 90300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Pensionsversicherung (Dienstgeber)", sched := Schedule.flat 1255, ceiling := 90300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 /- FLAG 1967 § 41 (5), 2025 and 2026: "Ab dem Kalenderjahr 2025 beträgt der Beitrag 3,7 v.H. der Beitragsgrundlage".
 RIS 2025-07-01: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008220&FassungVom=2025-07-01
 SHA256 370b009ebffd35daf1a0bbfbef9b2e9ee715a184a64f22920daed38bfb7b0f75.
@@ -113,8 +122,17 @@ The model uses whole euros: nearest is an approximation of the rate, not a statu
 The existing age and employer-wide allowance qualifications remain unchanged. -/
 def c2 : Contribution := { name := "Dienstgeberbeitrag zum FLAF", sched := Schedule.flat 370, ceiling := -1, round := Rule.unitHalfUp }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
+
 def c3 : Contribution := { name := "Arbeitslosenversicherung (Dienstgeber)", sched := Schedule.flat 295, ceiling := 90300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 def c4 : Contribution := { name := "IESG-Zuschlag", sched := Schedule.flat 10, ceiling := 90300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 /- KommStG 1993 § 9, 2025 and 2026: "Die Steuer beträgt 3% der Bemessungsgrundlage."
 RIS 2025-07-01: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004841&FassungVom=2025-07-01
 SHA256 9267f62c93122b3c0abc7879a7e34fa6f96eb18f64a7bf9ec02c67db5c6f4ad6.
@@ -123,7 +141,13 @@ SHA256 1fc4faa58f35a2f106d2ac5f4f84ec9b97fcb2f8735135bfe24382c114bdb9b3.
 Municipal tax applies nationwide, including Vienna. Nearest whole euro is a model approximation,
 not a statutory rounding rule. Section 9's allowance is supported only with confirmed employer-wide facts. -/
 def c5 : Contribution := { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
 def cUV : Contribution := { name := "Unfallversicherung (Dienstgeber)", sched := Schedule.flat 110, ceiling := 90300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cUV_valid : TaxKernel.Contribution.wf cUV = true := by decide
 /- ASVG § 53a (1), § 54 (5), § 5 (2) (BGBl. II Nr. 417/2024: 551,10 € for 2025; ASVG § 810 (3): unchanged for 2026):
 "Der Dienstgeber hat für alle bei ihm nach § 5 Abs. 2 beschäftigten Personen einen Beitrag zur Unfallversicherung in der Höhe von 1,1% der allgemeinen Beitragsgrundlage zu leisten."
 "Der Pauschalbeitrag nach § 53a ist unter Bedachtnahme auf die Abs. 1, 2 und 4 auch von den Sonderzahlungen zu leisten."
@@ -131,7 +155,13 @@ RIS 2025-01-01 (§ 53a): https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bund
 RIS 2026-01-01 (§ 53a): https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008147&FassungVom=2026-01-01&Paragraf=53a SHA256 575f9d5af4f02a74cc5025a673c4c2844c6ce97a9cf85f9160e5a2342db257f3.
 The model outputs whole euros: nearest whole euro is a model approximation of the 1,1% rate (matching FLAG § 41(5), KommStG § 9 and DAG § 1), not a statutory rounding rule. -/
 def cUVg : Contribution := { cUV with ceiling := -1, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cUVg_valid : TaxKernel.Contribution.wf cUVg = true := by decide
 def cWBF : Contribution := { name := "Wohnbauförderungsbeitrag (Dienstgeber)", sched := Schedule.flat 50, ceiling := 77400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cWBF_valid : TaxKernel.Contribution.wf cWBF = true := by decide
 /-- WBFBG § 3: on the allgemeine Beitragsgrundlage (no Sonderzahlungen): 12/14 of the year's pay. -/
 def regularPay (w : Int) : Int := w * 12 / 14
 
@@ -152,18 +182,18 @@ def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
 /-- ASVG §§ 45, 54: a confirmed, separately assessed special share award does
 not increase the contribution ceiling on the twelve regular payments. -/
 def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Json) : Bool :=
-  let wageConv := boolField raw "atPensionWageConversionTaxable" ||
-    (raw.getObjValD "atPensionWageConversionTaxable" != Lean.Json.bool false &&
-      raw.getObjValD "atPensionAdditionalDomesticFundConfirmed" != Lean.Json.bool true)
+  let wageConv := TaxKernel.K.«atPensionWageConversionTaxable».bool raw ||
+    (raw.getObjValD TaxKernel.K.«atPensionWageConversionTaxable».name != Lean.Json.bool false &&
+      raw.getObjValD TaxKernel.K.«atPensionAdditionalDomesticFundConfirmed».name != Lean.Json.bool true)
   let confirmed := wageConv &&
-    (!(raw.getObjVal? "atPensionConvertedWages").isOk ||
+    (!(raw.getObjVal? TaxKernel.K.«atPensionConvertedWages».name).isOk ||
       (HouseholdConcepts.pensionSplitYearOk g && HouseholdConcepts.pensionSplitValid raw))
   -- ASVG §§ 45, 49 Abs. 3 Z 18 lit. b, 54: an excluded employer payment is not a special wage payment.
   let regularRaw := if confirmed || HouseholdConcepts.additionalPensionEligible args g raw then
-    raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
+    raw.setObjVal! TaxKernel.K.«employerPensionContribution».name (Lean.toJson (0 : Int)) else raw
   -- ASVG §§ 45, 49(3) Z 7, 54: an excluded termination payment does not reopen the regular wage ceiling.
   let regularRaw := if (TerminationAssessment.amount (toString g.year) args g raw).isSome then
-    regularRaw.setObjVal! "terminationPayment" (Lean.toJson (0 : Int)) else regularRaw
+    regularRaw.setObjVal! TaxKernel.K.«terminationPayment».name (Lean.toJson (0 : Int)) else regularRaw
   AtTax.deferralUnmixed regularRaw || (g.entity == .household &&
     HouseholdConcepts.shareSpecialSchedule args g && HouseholdConcepts.shareSpecialEligible raw g.household.raw)
 
@@ -181,19 +211,19 @@ def cappedEqualBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
 at one Vienna workplace, twelve equal regular payments and up to two equal
 special payments with explicit months. At age 60 the FLAG dates must agree; from age 61 FLAG is exempt. -/
 def smallPayrollEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
-  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
   let pay := equalPayments args g
-  let m1 := intField raw "atPayrollSpecialPaymentMonth1"
-  let m2 := intField raw "atPayrollSpecialPaymentMonth2"
+  let m1 := TaxKernel.K.«atPayrollSpecialPaymentMonth1».int raw
+  let m2 := TaxKernel.K.«atPayrollSpecialPaymentMonth2».int raw
   let specialOk := if pay == 12 then m1 == 0 && m2 == 0
     else if pay == 13 then 1 ≤ m1 && m1 ≤ 12 && m2 == 0
     else pay == 14 && 1 ≤ m1 && m1 ≤ 12 && 1 ≤ m2 && m2 ≤ 12
-  let birthday := intField raw "atFlafBirthdayMonth"
+  let birthday := TaxKernel.K.«atFlafBirthdayMonth».int raw
   let ageOk := a.age != 60 || (a.age == 60 && 1 ≤ birthday && birthday ≤ 12 &&
     !((g.household.bool? "atFlafAgeExemptFullYear").getD false) &&
-    intField raw "atFlafSpecialPaymentMonth1" == m1 && intField raw "atFlafSpecialPaymentMonth2" == m2)
-  g.entity == .household && (g.year == 2025 || g.year == 2026) && intField raw "age" > 0 && a.age > 0 && ageOk && specialOk &&
-    boolField raw "atViennaSoleEmployeeFullYear" && AtTax.deferralUnmixed raw &&
+    TaxKernel.K.«atFlafSpecialPaymentMonth1».int raw == m1 && TaxKernel.K.«atFlafSpecialPaymentMonth2».int raw == m2)
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«age».int raw > 0 && a.age > 0 && ageOk && specialOk &&
+    TaxKernel.K.«atViennaSoleEmployeeFullYear».bool raw && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay
 
 /-- Monthly bases at or below EUR 1,460 are reduced by EUR 1,095; a larger
@@ -202,12 +232,12 @@ Whole-euro conversion is an approximation. -/
 def smallPayrollBase (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat)
     (flaf : Bool) (wages : Int) : Int :=
   if smallPayrollEligible args g a i then
-    let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+    let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
     let pay := equalPayments args g
     let payCents := divR .halfUp (100 * wages) pay
-    let m1 := intField raw "atPayrollSpecialPaymentMonth1"
-    let m2 := intField raw "atPayrollSpecialPaymentMonth2"
-    let last := if flaf && a.age > 60 then 0 else if flaf && a.age == 60 then intField raw "atFlafBirthdayMonth" else 12
+    let m1 := TaxKernel.K.«atPayrollSpecialPaymentMonth1».int raw
+    let m2 := TaxKernel.K.«atPayrollSpecialPaymentMonth2».int raw
+    let last := if flaf && a.age > 60 then 0 else if flaf && a.age == 60 then TaxKernel.K.«atFlafBirthdayMonth».int raw else 12
     let total := ((List.range 12).map fun n => Int.ofNat n + 1).foldl (fun acc month =>
       if month > last then acc else
       let extra1 : Int := if pay ≥ 13 && month == m1 then 1 else 0
@@ -219,7 +249,7 @@ def smallPayrollBase (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat
 
 def unsupportedSmallPayroll (args : List String) (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
-      boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atViennaSoleEmployeeFullYear" &&
+      boolField (((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null) "atViennaSoleEmployeeFullYear" &&
         !(smallPayrollEligible args g a i)) then
     ["FLAG § 41(4), KommStG § 9: requested sole-employee Vienna allowance outside the known-age, dated equal-payment, confirmed age-60 and unmixed scope is not computed"]
   else []
@@ -227,10 +257,10 @@ def unsupportedSmallPayroll (args : List String) (g : CanonGlobal) : List String
 /-- FLAG § 41 Abs. 3 and Abs. 4 lit. f: wages are included through the
 60th-birthday month. Equal special payments require their explicit months. -/
 def flafBirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
-  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-  let month := intField raw "atFlafBirthdayMonth"
-  let m1 := intField raw "atFlafSpecialPaymentMonth1"
-  let m2 := intField raw "atFlafSpecialPaymentMonth2"
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
+  let month := TaxKernel.K.«atFlafBirthdayMonth».int raw
+  let m1 := TaxKernel.K.«atFlafSpecialPaymentMonth1».int raw
+  let m2 := TaxKernel.K.«atFlafSpecialPaymentMonth2».int raw
   let pay := equalPayments args g
   let specialOk := if pay == 12 then m1 == 0 && m2 == 0
     else if pay == 13 then 1 ≤ m1 && m1 ≤ 12 && m2 == 0
@@ -245,8 +275,8 @@ birthday month; the annual whole-euro base is a model rounding approximation. -/
 def flafPayableBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
     (wages birthday : Int) : Int :=
   let pay := equalPayments args g
-  let m1 := intField raw "atFlafSpecialPaymentMonth1"
-  let m2 := intField raw "atFlafSpecialPaymentMonth2"
+  let m1 := TaxKernel.K.«atFlafSpecialPaymentMonth1».int raw
+  let m2 := TaxKernel.K.«atFlafSpecialPaymentMonth2».int raw
   let n1 : Int := if pay ≥ 13 && m1 ≤ birthday then 1 else 0
   let n2 : Int := if pay ≥ 14 && m2 ≤ birthday then 1 else 0
   wages * (birthday + n1 + n2) / pay
@@ -254,9 +284,9 @@ def flafPayableBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
 /-- Do not silently infer special-payment months or reconcile contradictory flags. -/
 def unsupportedFlafBirthday (args : List String) (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
-      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-      (intField raw "atFlafBirthdayMonth" != 0 || intField raw "atFlafSpecialPaymentMonth1" != 0 ||
-        intField raw "atFlafSpecialPaymentMonth2" != 0) && flafBirthdayMonth args g a i == 0) then
+      let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
+      (TaxKernel.K.«atFlafBirthdayMonth».int raw != 0 || TaxKernel.K.«atFlafSpecialPaymentMonth1».int raw != 0 ||
+        TaxKernel.K.«atFlafSpecialPaymentMonth2».int raw != 0) && flafBirthdayMonth args g a i == 0) then
     ["FLAG § 41 Abs. 4 lit. f: supplied birthday or special-payment months outside the dated equal-payment, unmixed, non-conflicting scope are not computed"]
   else []
 
@@ -264,20 +294,20 @@ def unsupportedFlafBirthday (args : List String) (g : CanonGlobal) : List String
 attests that every wage month follows the 63rd birthday and the person's
 applicable minimum corridor-pension age is 62 (2025/2026 cohort). -/
 def avAge63Exempt (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
-  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
   g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age == 63 &&
-    boolField raw "atAvAge63FullYearExempt" && intField raw "atAvAge63BirthdayMonth" == 0
+    TaxKernel.K.«atAvAge63FullYearExempt».bool raw && TaxKernel.K.«atAvAge63BirthdayMonth».int raw == 0
 
 def explicitYear (j : Lean.Json) : Bool :=
-  match j.getObjVal? "year" with | .ok Lean.Json.null => false | .ok _ => true | .error _ => false
+  match j.getObjVal? TaxKernel.K.«year».name with | .ok Lean.Json.null => false | .ok _ => true | .error _ => false
 
 /-- A dated fact is usable only when explicit global and household years agree. -/
 def avAge63YearOk (g : CanonGlobal) : Bool :=
-  let h := match g.raw.getObjVal? "household" with | .ok j => j | .error _ => g.raw
+  let h := match g.raw.getObjVal? TaxKernel.K.«household».name with | .ok j => j | .error _ => g.raw
   (g.year == 2025 || g.year == 2026) && g.household.year == g.year &&
     (explicitYear g.raw || explicitYear h || g.raw.compress == g.household.raw.compress) &&
-    (!(explicitYear g.raw) || intField g.raw "year" == (g.year : Int)) &&
-    (!(explicitYear h) || intField h "year" == (g.year : Int))
+    (!(explicitYear g.raw) || TaxKernel.K.«year».int g.raw == (g.year : Int)) &&
+    (!(explicitYear h) || TaxKernel.K.«year».int h == (g.year : Int))
 
 /-- Federal DAG § 1(1),(3), 2025/26: «19,4% der Beitragsgrundlage», if marginal regular payroll
 «das Eineinhalbfache ... übersteigt»; the base is «einschließlich der Sonderzahlungen».
@@ -288,12 +318,12 @@ part attributable to this worker, in the model's nearest whole euros. -/
 def marginalLevy (args : List String) (g : CanonGlobal) (raw : Lean.Json) (wages : Int)
     (event : String) : List Charge := Id.run do
   unless g.entity == .household && avAge63YearOk g &&
-      (raw.getObjValD "atDagOrdinaryAsvgYear").getInt?.toOption == some (g.year : Int) &&
-      (raw.getObjValD "wages").getInt?.toOption == some wages && 0 < wages &&
-      AtTax.deferralUnmixed raw && !boolField raw "atViennaSoleEmployeeFullYear" do return []
-  let some employerCents := (raw.getObjValD "atDagEmployerRegularCentsEachMonth").getInt?.toOption | return []
+      (raw.getObjValD TaxKernel.K.«atDagOrdinaryAsvgYear».name).getInt?.toOption == some (g.year : Int) &&
+      (raw.getObjValD TaxKernel.K.«wages».name).getInt?.toOption == some wages && 0 < wages &&
+      AtTax.deferralUnmixed raw && !TaxKernel.K.«atViennaSoleEmployeeFullYear».bool raw do return []
+  let some employerCents := (raw.getObjValD TaxKernel.K.«atDagEmployerRegularCentsEachMonth».name).getInt?.toOption | return []
   let pay := equalPayments args g
-  if let .ok declared := g.household.raw.getObjVal? "atPayments" then
+  if let .ok declared := g.household.raw.getObjVal? TaxKernel.K.«atPayments».name then
     unless declared.getInt?.toOption == some pay do return []
   if let some requested := (AtTax.parseOpts args).payments then
     unless requested == pay do return []
@@ -306,10 +336,10 @@ def marginalLevy (args : List String) (g : CanonGlobal) (raw : Lean.Json) (wages
 
 /-- AlVG Art. I § 1 Abs. 2 lit. e; IESG § 12 Abs. 2: month-based case. -/
 def avAge63BirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
-  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
   if g.entity == .household && avAge63YearOk g && a.age == 63 &&
       AtTax.avAge63BirthdayEligible g.year (equalPayments args g) g.household.raw raw then
-    intField raw "atAvAge63BirthdayMonth" else 0
+    TaxKernel.K.«atAvAge63BirthdayMonth».int raw else 0
 
 /-- AMPFG § 2 Abs. 2, ASVG § 54: regular months and chronological special
 payments use separate ceilings; only amounts before the exemption are included. -/
@@ -320,8 +350,8 @@ def avAge63BirthdayBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
   let cap := 100 * monthCap
   let first := if pay >= 13 then min monthly (2 * cap) else 0
   let second := if pay >= 14 then min monthly (max 0 (2 * cap - first)) else 0
-  let m1 := intField raw "atAvAge63SpecialMonth1"
-  let m2 := intField raw "atAvAge63SpecialMonth2"
+  let m1 := TaxKernel.K.«atAvAge63SpecialMonth1».int raw
+  let m2 := TaxKernel.K.«atAvAge63SpecialMonth2».int raw
   let base := birthday * min monthly cap + (if m1 > 0 && m1 <= birthday then first else 0) +
     (if m2 > 0 && m2 <= birthday then second else 0)
   divR .halfUp base 100
@@ -336,12 +366,12 @@ def avAge63FactSupplied (j : Lean.Json) (k : String) : Bool :=
 
 def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
-      boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
+      boolField (((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
         !(avAge63Exempt g a i)) then
     ["AlVG Art. I § 1(2)(e), IESG § 12(2): requested full-year age-63 exemption outside the 2025/2026 age-63 scope is not computed"]
   else []) ++
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
-      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+      let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
       -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 2 Abs. 2: incomplete dated facts are not computed.
       (["atAvAge63BirthdayConfirmed", "atAvAge63BirthdayMonth", "atAvAge63SpecialPaymentsConfirmed",
         "atAvAge63SpecialMonth1", "atAvAge63SpecialMonth2", "atAvAge63RoundedEqualPaymentsConfirmed"].any
@@ -354,25 +384,25 @@ def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
 def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List String :=
   let payments := (AtTax.parseOpts args).payments
   if g.entity == .household && g.household.adults.zipIdx.any (fun (_, i) =>
-      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-      boolField raw "atCombinedSocialCeilingConfirmed" &&
+      let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
+      TaxKernel.K.«atCombinedSocialCeilingConfirmed».bool raw &&
         !(avAge63YearOk g && (AtTax.combinedEmploymentBase? g.year payments g.household.raw raw (AtTax26.ypOf g.year).hbglMonth).isSome)) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling outside the confirmed full-year scope is not computed"]
   else if g.entity == .household && g.household.adults.zipIdx.any (fun (_, i) =>
-      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-      let h := if !(g.household.raw.getObjVal? "atPayments").isOk && payments.isNone then
-        g.household.raw.setObjVal! "atPayments" (Lean.toJson (14 : Int)) else g.household.raw
-      intField raw "selfEmployment" > 0 && !(boolField raw "atCombinedSocialCeilingConfirmed") && avAge63YearOk g &&
+      let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
+      let h := if !(g.household.raw.getObjVal? TaxKernel.K.«atPayments».name).isOk && payments.isNone then
+        g.household.raw.setObjVal! TaxKernel.K.«atPayments».name (Lean.toJson (14 : Int)) else g.household.raw
+      TaxKernel.K.«selfEmployment».int raw > 0 && !(TaxKernel.K.«atCombinedSocialCeilingConfirmed».bool raw) && avAge63YearOk g &&
         (AtTax.combinedEmploymentBase? g.year payments g.household.raw raw (AtTax26.ypOf g.year).hbglMonth).isNone &&
-        (AtTax.combinedEmploymentBase? g.year payments h (raw.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool true))
+        (AtTax.combinedEmploymentBase? g.year payments h (raw.setObjVal! TaxKernel.K.«atCombinedSocialCeilingConfirmed».name (Lean.Json.bool true))
           (AtTax26.ypOf g.year).hbglMonth).isSome) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling is not computed without full-year confirmation"] else []
 
 /-- ASVG § 51 Abs. 7: the confirmed qualifying months belong to the household's stated assessment year, not the date of a separate event. -/
 def pensionDeferralYearOk (g : CanonGlobal) : Bool :=
   -- The event-only evaluation can have a different g.year; a date override rewrites the top-level annual key.
-  let annual := (g.raw.getObjValD "year").getInt?.toOption.getD ((lineWhen none g).year : Int)
-  match (g.raw.getObjValD "household").getObjVal? "year" with
+  let annual := (g.raw.getObjValD TaxKernel.K.«year».name).getInt?.toOption.getD ((lineWhen none g).year : Int)
+  match (g.raw.getObjValD TaxKernel.K.«household».name).getObjVal? TaxKernel.K.«year».name with
   | .error _ | .ok Lean.Json.null => true
   | .ok stated => stated.getInt?.toOption == some annual
 
@@ -380,15 +410,15 @@ def pensionDeferralYearOk (g : CanonGlobal) : Bool :=
 with 12 equal regular payments and at most two expressly confirmed equal special
 payments; the ordinary and special bases have separate statutory ceilings. -/
 def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
-  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
   let pay := (AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14)
   let pay := clamp 12 14 pay
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    pensionDeferralYearOk g && boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
+    pensionDeferralYearOk g && TaxKernel.K.«atPensionDeferralFullYear».bool raw && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay &&
-    (pay == 12 || boolField raw "atPensionDeferralSpecialPaymentsConfirmed") &&
+    (pay == 12 || TaxKernel.K.«atPensionDeferralSpecialPaymentsConfirmed».bool raw) &&
     !(marginalEmployment args g a.wages) &&
-    (a.wages ≤ pay * monthCap || boolField raw "atPensionDeferralSingleEmploymentConfirmed")
+    (a.wages ≤ pay * monthCap || TaxKernel.K.«atPensionDeferralSingleEmploymentConfirmed».bool raw)
 
 /-- ASVG §§ 45 and 54: separate annual ordinary and special-payment PV bases. -/
 def pensionDeferralBase (wages pay monthCap : Int) : Int :=
@@ -412,7 +442,7 @@ def pensionDeferralEmployer (wages pay monthCap : Int) : Int :=
 /-- A requested deferral outside the narrow supported input is not silently treated as ordinary. -/
 def unsupportedDeferral (args : List String) (g : CanonGlobal) (monthCap : Int) : List String :=
   if (g.household.adults.zipIdx).any (fun (a, i) =>
-      boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+      boolField (((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
       !(pensionDeferralEligible args g a i monthCap)) then
     if !pensionDeferralYearOk g then
       ["ASVG § 51 Abs. 7: the supplied household year does not match the annual assessment; pension deferral is not applied"]
@@ -430,7 +460,7 @@ def contribs : List (Contribution × Oecd × String) :=
 /- FLAG2025ageexemption: FLAG1967 §41(4)(f) excludes wages from the month
 following the worker's60th birthday; §41(5) otherwise sets3.7% in2025.
 https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008220&FassungVom=2025-07-01
-Held official text: The annual household profile
+Held official text: at/law/flag_2025-07-01.html. The annual household profile
 holds age constant: age60orabove denotes all months after the birthdaymonth.
 A birthday during the year needs monthly facts; no within-year proration
 is inferred. Other employer contributions and company age mix are unchanged. -/
@@ -438,7 +468,7 @@ is inferred. Other employer contributions and company age mix are unchanged. -/
 def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+    let raw := ((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null
     let birthday := flafBirthdayMonth args g a i
     let avBirthday := avAge63BirthdayMonth args g a i
     if marginalEmployment args g a.wages then
@@ -461,12 +491,12 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
 /-- A stated sole-employee schedule denotes twelve full regular months of ordinary
 insured pay, with any further equal installments qualifying under ASVG § 54. -/
 def companyPays? (args : List String) (g : CanonGlobal) : Option Int := do
-  let raw := g.raw.getObjValD "company"
+  let raw := g.raw.getObjValD TaxKernel.K.«company».name
   guard (g.year == 2025 || g.year == 2026)
-  guard ((raw.getObjValD "employees").getInt?.toOption == some 1)
-  guard ((raw.getObjValD "payroll").getInt?.toOption == some g.company.payroll)
+  guard ((raw.getObjValD TaxKernel.K.«employees».name).getInt?.toOption == some 1)
+  guard ((raw.getObjValD TaxKernel.K.«payroll».name).getInt?.toOption == some g.company.payroll)
   let cli := (AtTax.parseOpts args).payments
-  let pay ← if let .ok field := raw.getObjVal? "atPayments" then do
+  let pay ← if let .ok field := raw.getObjVal? TaxKernel.K.«atPayments».name then do
     let given ← field.getInt?.toOption
     guard (cli.isNone || cli == some given)
     pure given
@@ -513,7 +543,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["ASVG §§ 5(2), 53a(1): marginal employment. DAG § 1: the levy attributable to this job is charged to the employer only for a dated ordinary ASVG job with confirmed qualifying marginal payroll in every month."] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): without an explicit supported 60th-birthday month, the 2025 annual profile treats workers aged60 as exempt all year. The statutory exemption starts the following month. Company age mix, disability relief and most employer-wide small-payroll allowances remain uncomputed."] else [])
-  ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(separateCeilingsApply args g (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
+  ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(separateCeilingsApply args g (((TaxKernel.K.«adults».arr g.household.raw).toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
   ++ unsupportedSmallPayroll args g
   ++ unsupportedFlafBirthday args g
   ++ unsupportedAvAge63 args g
@@ -521,6 +551,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ unsupportedDeferral args g 6450
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 1890
 #guard c0.amount 200000 == 3413
 #guard c1.amount 50000 == 6275

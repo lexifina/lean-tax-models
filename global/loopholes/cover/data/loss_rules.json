@@ -1,5 +1,5 @@
 {
- "about": "losses across years, applied by the composer to what a scenario states on the company (lossBroughtForward, lossSetAgainst, deductionsAllowance, capitalGainsOfYear, capitalLossesOfYear, capitalLossBroughtForward, priorYearProfits, priorYearCapitalGains, lossCarryBackClaimed; switch eng4l). rules.<CC> = [{forwardCapBp (share of the profit above forwardAllowance that brought-forward losses may cover; forwardCapMode 'greaterOf': the greater of the allowance and that share of the whole profit), forwardAllowance (model currency), carryBackYears, carryBackCap, capitalRingFenced (capital losses only against capital gains), capitalCarryBackYears, capitalCarryForwardYears, statute, read, url, from, until}]. Not expressed: streams of losses by kind beyond lossSetAgainst, expiry of old losses, change of ownership rules, the repayment of an earlier year's tax on a carry-back (memo amount only). The kernel key company.lossesForward is another thing: it goes to the country model unchanged.",
+ "about": "ENG4: losses across years, applied by the composer to what a scenario states on the company (lossBroughtForward, lossSetAgainst, deductionsAllowance, capitalGainsOfYear, capitalLossesOfYear, capitalLossBroughtForward, priorYearProfits, priorYearCapitalGains, lossCarryBackClaimed; switch eng4l). rules.<CC> = [{forwardCapBp (share of the profit above forwardAllowance that brought-forward losses may cover; forwardCapMode 'greaterOf': the greater of the allowance and that share of the whole profit), forwardAllowance (model currency), carryBackYears, carryBackCap, capitalRingFenced (capital losses only against capital gains), capitalCarryBackYears, capitalCarryForwardYears, statute, read, url, from, until}]. Not expressed: streams of losses by kind beyond lossSetAgainst, expiry of old losses, change of ownership rules, the repayment of an earlier year's tax on a carry-back (memo amount only). The kernel key company.lossesForward is another thing: it goes to the country model unchanged.",
  "rules": {
   "UK": [
    {
@@ -7,7 +7,7 @@
     "forwardAllowance": 5000000,
     "from": "2017-04-01",
     "statute": "CTA 2010 s. 269ZB (2), (5): the deductions for carried-forward trading losses (s. 45 (4) (b), s. 45B) may not exceed the relevant maximum: 50 % of the company's relevant trading profits plus its trading profits deductions allowance; s. 269ZF: relevant profits are the qualifying profits less the allowance; s. 269ZR (2), (4): the deductions allowance is at most GBP 5,000,000, reduced in proportion for a period under 12 months; s. 37 (3) (b): a trade loss may be set against the total profits of previous accounting periods falling within the 12 months before the loss-making period",
-    "read": "legislation.gov.uk read 2026-11-26: s. 269ZB (1)-(8); s. 269ZR (2) and (4) (the GBP 5,000,000 limit and its reduction for short periods; the formula of subsection (3) for a group's share is an image on the page: a scenario gives a company's share as deductionsAllowance); s. 37 (1)-(3) (carry-back 12 months: carryBackYears 1, as a memo). Not read: s. 269ZD (total profits), s. 45A and s. 45F (which losses may be set against total profits), the three-year carry-back on cessation (s. 39)",
+    "read": "ENG4: legislation.gov.uk read 2026-11-26: s. 269ZB (1)-(8); s. 269ZR (2) and (4) (the GBP 5,000,000 limit and its reduction for short periods; the formula of subsection (3) for a group's share is an image on the page: a scenario gives a company's share as deductionsAllowance); s. 37 (1)-(3) (carry-back 12 months: carryBackYears 1, as a memo). Not read: s. 269ZD (total profits), s. 45A and s. 45F (which losses may be set against total profits), the three-year carry-back on cessation (s. 39)",
     "url": "https://www.legislation.gov.uk/ukpga/2010/4/section/269ZB",
     "carryBackYears": 1
    }
@@ -21,7 +21,7 @@
     "capitalCarryBackYears": 3,
     "capitalCarryForwardYears": 5,
     "statute": "IRC s. 172 (a) (2) (B): losses arising after 2017 are deducted up to 80 % of taxable income computed without the deduction; s. 1211 (a): a corporation's capital losses only to the extent of capital gains; s. 1212 (a) (1): a net capital loss is carried back 3 years and forward 5, as a short-term loss",
-    "read": "s. 172 (a) (2) in the text; s. 1212 (a) (1) read on govinfo.gov (US Code, most recent) 2026-11-26; s. 1211 (a) read on govinfo.gov 2026-11-26 ('In the case of a corporation, losses from sales or exchanges of capital assets shall be allowed only to the extent of gains from such sales or exchanges': the page's opening words, the rest through the fetch tool's paraphrase). Losses of years before 2018 (no 80 % limit, s. 172 (a) (1)) are not distinguished: give them as a lower profit",
+    "read": "ENG4: s. 172 (a) (2) in the held text americas/us/law/usc26_172.txt; s. 1212 (a) (1) read on govinfo.gov (US Code, most recent) 2026-11-26; s. 1211 (a) read on govinfo.gov 2026-11-26 ('In the case of a corporation, losses from sales or exchanges of capital assets shall be allowed only to the extent of gains from such sales or exchanges': the page's opening words, the rest through the fetch tool's paraphrase). Losses of years before 2018 (no 80 % limit, s. 172 (a) (1)) are not distinguished: give them as a lower profit",
     "url": "https://www.govinfo.gov/link/uscode/26/1212"
    }
   ],
@@ -32,7 +32,7 @@
     "carryBackYears": 2,
     "carryBackCap": 1000000,
     "statute": "EStG § 10d Abs. 2 Satz 1 (Verlustvortrag: bis zu einem Gesamtbetrag der Einkünfte von 1 Million Euro unbeschränkt, darüber hinaus bis zu 70 Prozent des übersteigenden Gesamtbetrags); Abs. 1 Satz 1-2 (Verlustrücktrag bis 1 000 000 Euro in den unmittelbar vorangegangenen und den zweiten vorangegangenen Veranlagungszeitraum)",
-    "read": "text, read 2026-11-26. The held version reads 70 Prozent (the percentage of other years is not in it). For corporations through KStG § 8 Abs. 1 (not held: not read). Gewerbesteuer (GewStG § 10a) has its own carry-forward and no carry-back: not applied"
+    "read": "ENG4: held text europe/de/law/estg___10d.txt, read 2026-11-26. The held version reads 70 Prozent (the percentage of other years is not in it). For corporations through KStG § 8 Abs. 1 (not held: not read). Gewerbesteuer (GewStG § 10a) has its own carry-forward and no carry-back: not applied"
    }
   ],
   "ES": [
@@ -41,7 +41,7 @@
     "forwardAllowance": 1000000,
     "forwardCapMode": "greaterOf",
     "statute": "Ley 27/2014 art. 26.1: compensación con el límite del 70 por ciento de la base imponible previa; en todo caso hasta 1 millón de euros",
-    "read": "text, art. 26.1, read 2026-11-26. Not read: disposición adicional decimoquinta (50 % and 25 % for companies with a turnover of 20 and 60 million euros)"
+    "read": "ENG4: held text europe/es/law/lis.txt, art. 26.1, read 2026-11-26. Not read: disposición adicional decimoquinta (50 % and 25 % for companies with a turnover of 20 and 60 million euros)"
    }
   ],
   "IT": [
@@ -49,7 +49,7 @@
     "forwardCapBp": 8000,
     "forwardAllowance": 0,
     "statute": "TUIR art. 84 c. 1: la perdita è computata in diminuzione del reddito dei periodi successivi in misura non superiore all'ottanta per cento del reddito imponibile di ciascuno di essi",
-    "read": "text, art. 84 c. 1 first sentence, read 2026-11-26. Not read: c. 2 (losses of the first three periods: in full)"
+    "read": "ENG4: held text europe/it/law/tuir917_akn20250701.xml, art. 84 c. 1 first sentence, read 2026-11-26. Not read: c. 2 (losses of the first three periods: in full)"
    }
   ],
   "NL": [
@@ -58,7 +58,7 @@
     "forwardAllowance": 1000000,
     "carryBackYears": 1,
     "statute": "Wet Vpb 1969 art. 20 lid 2: een verlies wordt verrekend met de belastbare winsten van het voorafgaande jaar en de volgende jaren, in een jaar tot € 1.000.000 vermeerderd met 50 % van de belastbare winst nadat die is verminderd met € 1.000.000",
-    "read": "text, art. 20 lid 2, read 2026-11-26. The limit also applies to the year a loss is carried back to: the composer's carry-back memo does not apply it"
+    "read": "ENG4: held text europe/nl/law/vpb_g2025.txt, art. 20 lid 2, read 2026-11-26. The limit also applies to the year a loss is carried back to: the composer's carry-back memo does not apply it"
    }
   ],
   "AT": [
@@ -66,7 +66,7 @@
     "forwardCapBp": 7500,
     "forwardAllowance": 0,
     "statute": "KStG 1988 § 8 Abs. 4 Z 2 lit. a: der Verlustabzug steht nur im Ausmaß von 75 % des Gesamtbetrages der Einkünfte zu",
-    "read": "text, read 2026-11-26. Not applied: lit. b (kinds of income for which the limit does not hold)"
+    "read": "ENG4: held text europe/at/law/kstg_2025-07-01.txt, read 2026-11-26. Not applied: lit. b (kinds of income for which the limit does not hold)"
    }
   ],
   "KR": [
@@ -74,7 +74,7 @@
     "forwardCapBp": 8000,
     "forwardAllowance": 0,
     "statute": "법인세법 제13조 제1항 단서: 이월결손금 공제는 각 사업연도 소득의 100분의 80을 한도로 한다 (중소기업 등은 100분의 100); 제1호 가목: 15년 이내에 개시한 사업연도의 결손금",
-    "read": "text, art. 13 (1), read 2026-11-26. A small or medium company (100 %) gives lossSetAgainst or a lower lossBroughtForward; the 15-year age of losses is not tested"
+    "read": "ENG4: held text asiapac/kr/law/lawgo/법인세법_20260701.txt, art. 13 (1), read 2026-11-26. A small or medium company (100 %) gives lossSetAgainst or a lower lossBroughtForward; the 15-year age of losses is not tested"
    }
   ],
   "SL": [
@@ -87,7 +87,7 @@
     "until": "2026-12-31",
     "scope": "Ordinary company in the two reviewed years only; use one eligible same-taxpayer dated loss stock and apply the annual ceiling on positive adjusted pre-loss chargeable income after s.35, subject to s.88 ownership/continuity restrictions and original vintage expiry, without duplicating the native deduction or folding in a partnership loss, sector regime or MAT.",
     "addedBy": "eng45",
-    "read": "s. 32A (2) and (5) read in the fetched Income Tax Act 2000 as amended to Finance Act 2017 (copy =; same text): 'a maximum of 10 years after the year of assessment in which the loss was originally incurred'; 'shall not exceed 50% of the chargeable income for the year of assessment calculated as if no deduction for a carried forward loss is made'. The held Finance Acts 2018-2026 were searched for '32A': Finance Act 2024 (s. 7A) still refers to an allowable loss under s. 32A; none amends it. Start date is the row's (the modelled window), s. 32A dates from Finance Act 2017.",
+    "read": "ENG45: s. 32A (2) and (5) read in the fetched Income Tax Act 2000 as amended to Finance Act 2017 (ENG45/work/fetch copy = ENG44/work/fetch/c2f6bde76da5.pdf; same text held world/B10-anglophone-africa/sl/law): 'a maximum of 10 years after the year of assessment in which the loss was originally incurred'; 'shall not exceed 50% of the chargeable income for the year of assessment calculated as if no deduction for a carried forward loss is made'. The held Finance Acts 2018-2026 were searched for '32A': Finance Act 2024 (s. 7A) still refers to an allowable loss under s. 32A; none amends it. Start date is the row's (the modelled window), s. 32A dates from Finance Act 2017.",
     "request": "E-ff24a43e",
     "stagedBy": "er1"
    }
@@ -101,7 +101,7 @@
     "until": "2026-12-31",
     "scope": "Ordinary assessed trading losses only; preserve oldest-first order, mining exception, income and activity ring-fences, continuity and insolvency conditions, and avoid duplicate deductions; a generic cap or carryback is not established.",
     "addedBy": "eng45",
-    "read": "s. 15 (3) proviso read in the fetched ZIMRA Income Tax Act updated to 1 December 2024 (copy =): 'no part of an assessed loss shall be deducted which was first determined in respect of a year of assessment more than 6 years before the year of assessment in which the deduction is' claimed; losses from mining operations are excepted (not expressed in the row). Start date is the row's (the modelled window).",
+    "read": "ENG45: s. 15 (3) proviso read in the fetched ZIMRA Income Tax Act updated to 1 December 2024 (ENG45/work/fetch copy = ENG44/work/fetch/2452f9c37ed8.pdf): 'no part of an assessed loss shall be deducted which was first determined in respect of a year of assessment more than 6 years before the year of assessment in which the deduction is' claimed; losses from mining operations are excepted (not expressed in the row). Start date is the row's (the modelled window).",
     "request": "E-04de2da3",
     "stagedBy": "er2"
    }
@@ -116,7 +116,7 @@
     "until": "2026-12-31",
     "scope": "Only assessed business/rental losses against business/rental income, oldest vintage first, excluding holiday-period losses; carryback was not established, and later amendments must be fully checked before use; Act dated 2015-09-04 SHA-256 720d7d108a2b51c7ce15a7d6371e370c333852be7e4193cb58f5aafb0965b5d0.",
     "addedBy": "eng45",
-    "read": "Income Tax (Amendment) Act 27 of 2015 read in the copy the assessed loss is '(a) allowed as a deduction in ascertaining the assessable income of the subsequent year of assessment but only to the extent of the business and rental income' and '(b) carried forward and deducted in like manner in ascertaining the assessable income of the next following six years of assessment' = 1 + 6 = 7 years; no percentage cap. No other held Grenada act names an assessed loss. Start date is the row's (the modelled window); the act is of 2015.",
+    "read": "ENG45: Income Tax (Amendment) Act 27 of 2015 read in the held copy world/B13-caribbean/gd/law/acts/a818.txt: the assessed loss is '(a) allowed as a deduction in ascertaining the assessable income of the subsequent year of assessment but only to the extent of the business and rental income' and '(b) carried forward and deducted in like manner in ascertaining the assessable income of the next following six years of assessment' = 1 + 6 = 7 years; no percentage cap. No other held Grenada act names an assessed loss. Start date is the row's (the modelled window); the act is of 2015.",
     "request": "E-4d2f13b0",
     "stagedBy": "er4"
    }
@@ -129,7 +129,7 @@
     "scope": "Reviewed 2025 and 2026 assessment years only, not a claimed original enactment date; use same-taxpayer unused assessable-trade losses in earliest available year, with actual vintages, prior use, special-rate apportionment and final-tax export exclusions not computable from a scalar and no duplicate country deduction.",
     "forwardYears": 6,
     "addedBy": "eng45",
-    "read": "s. 30 (2) read in the fetched Income Tax Act, Cap. 35, 2024 edition (copy =): 'the amount of a loss similarly incurred by him in any such trade, business, profession or vocation during any of the 6 years preceding the year of assessment which has not been allowed against his statutory income of a prior year'. Start date is the row's (the modelled window).",
+    "read": "ENG45: s. 30 (2) read in the fetched Income Tax Act, Cap. 35, 2024 edition (ENG45/work/fetch copy = ENG44/work/fetch/0c3cf060f4ab.pdf): 'the amount of a loss similarly incurred by him in any such trade, business, profession or vocation during any of the 6 years preceding the year of assessment which has not been allowed against his statutory income of a prior year'. Start date is the row's (the modelled window).",
     "request": "E-61c08df3",
     "stagedBy": "er5"
    }
@@ -143,7 +143,7 @@
     "forwardCapBp": 2000,
     "forwardYears": 5,
     "addedBy": "eng45",
-    "read": "art. 18 read in the fetched Ley 6380/2019 on dnit.gov.py (copy =): 'se podra compensar con las rentas netas de los proximos ejercicios hasta un maximo de cinco'; 'hasta el importe que represente el 20% (veinte por ciento) de la renta neta de futuros ejercicios fiscales'; 'regira para las perdidas fiscales que se generen a partir de la vigencia del presente impuesto'. Start 2020-01-01 is the row's; the commencement clause was not read.",
+    "read": "ENG45: art. 18 read in the fetched Ley 6380/2019 on dnit.gov.py (ENG45/work/fetch copy = ENG44/work/fetch/8e621fa63722.html): 'se podra compensar con las rentas netas de los proximos ejercicios hasta un maximo de cinco'; 'hasta el importe que represente el 20% (veinte por ciento) de la renta neta de futuros ejercicios fiscales'; 'regira para las perdidas fiscales que se generen a partir de la vigencia del presente impuesto'. Start 2020-01-01 is the row's; the commencement clause was not read.",
     "request": "E-3fe94de2",
     "stagedBy": "er5"
    }
@@ -157,7 +157,7 @@
     "until": "2026-12-31",
     "scope": "Ordinary eligible domestic business loss of the same taxpayer offsets up to all eligible business income with no expiry (forwardYears omitted) and no carry-back; tax-loss amount and qualifying business income are inputs, while loss origin, pre-change vintage, underlying ownership and the same-business and purpose exceptions and separate resident foreign business/nonbusiness pools are not modelled by this row; dates are the 2025/2026 review window.",
     "addedBy": "eng45",
-    "read": "s. 37 (1)-(2) read in the fetched Income Tax Act, Cap. 11.05, 2020 Revised Edition (copy =): 'carried forward to the following fiscal year and allowed as a deduction against the business income'; 'the excess shall be carried forward to the next following fiscal year ... and so on until the loss is fully deducted': no time limit, no percentage cap. Start date is the row's (the modelled window).",
+    "read": "ENG45: s. 37 (1)-(2) read in the fetched Income Tax Act, Cap. 11.05, 2020 Revised Edition (ENG45/work/fetch copy = ENG44/work/fetch/535624112b94.pdf): 'carried forward to the following fiscal year and allowed as a deduction against the business income'; 'the excess shall be carried forward to the next following fiscal year ... and so on until the loss is fully deducted': no time limit, no percentage cap. Start date is the row's (the modelled window).",
     "request": "E-3afc7f51",
     "stagedBy": "er7"
    }
@@ -173,7 +173,7 @@
     "scope": "Ordinary cap is EUR 1m plus 50% of excess profit, not 50% of all profit; qualifying insolvency debt waivers can increase allowance; separate optional one-year carryback concerns undistributed profit, is capped at EUR 1m and generates a conditional tax credit rather than immediate refund; prevent duplicate national and composer deduction.",
     "carryBackYears": 1,
     "addedBy": "eng45",
-    "read": "art. 7 (1) and 7 bis read in the fetched consolidated Ordonnance souveraine 3.152 on legimonaco.mc (copy =): 'dans la limite d'un montant de 1 000 000 euros majore de 50 % du montant correspondant au benefice imposable dudit exercice excedant ce premier montant'; 'l'excedent du deficit est reporte dans les memes conditions sur les exercices suivants'; carry-back 'sur option ... charge deductible de l'exercice precedent dans la limite de la fraction non distribuee de ce benefice' (that limit is not expressed in the row). In force: art. 4 of Ordonnance 4.335 of 13 June 2013, financial years closed from 31 December 2012.",
+    "read": "ENG45: art. 7 (1) and 7 bis read in the fetched consolidated Ordonnance souveraine 3.152 on legimonaco.mc (ENG45/work/fetch copy = ENG44/work/fetch/282657cf1bb4.html): 'dans la limite d'un montant de 1 000 000 euros majore de 50 % du montant correspondant au benefice imposable dudit exercice excedant ce premier montant'; 'l'excedent du deficit est reporte dans les memes conditions sur les exercices suivants'; carry-back 'sur option ... charge deductible de l'exercice precedent dans la limite de la fraction non distribuee de ce benefice' (that limit is not expressed in the row). In force: art. 4 of Ordonnance 4.335 of 13 June 2013, financial years closed from 31 December 2012.",
     "request": "E-12bd21e1",
     "stagedBy": "er8"
    }
@@ -187,7 +187,7 @@
     "until": "2026-12-31",
     "scope": "2026 ordinary documented eligible pool only, with neither time limit nor carryback; 2025 ordinary cap/term was separately 80%/three later periods (https://www.consigliograndeegenerale.sm/on-line/home/archivio-leggi-decreti-e-regolamenti/documento17062620.html, SHA-256 3ba7cadca8f7db62aa79b655c3fb15f2a9e518ae1a59d36cc9bb14708bf80cf2); expired-vintage revival and 2025 Article 72 exceptional eligibility or annual cap are not determined by this row.",
     "addedBy": "eng45",
-    "read": "art. 16 and art. 54 read in the fetched Legge 141/2025 of 12 November 2025 (copy =): art. 46 (5) of Legge 166/2013 now reads 'puo essere computata senza alcun limite di tempo in diminuzione del reddito dei periodi d'imposta successivi in misura non superiore al 70 per cento del reddito imponibile'; art. 54: 'si applicano a decorrere dal periodo d'imposta 2026'. 2026 only (the 2025 rule, 80 % within three periods, is not tabled).",
+    "read": "ENG45: art. 16 and art. 54 read in the fetched Legge 141/2025 of 12 November 2025 (ENG45/work/fetch copy = ENG44/work/fetch/0f683108eacd.pdf): art. 46 (5) of Legge 166/2013 now reads 'puo essere computata senza alcun limite di tempo in diminuzione del reddito dei periodi d'imposta successivi in misura non superiore al 70 per cento del reddito imponibile'; art. 54: 'si applicano a decorrere dal periodo d'imposta 2026'. 2026 only (the 2025 rule, 80 % within three periods, is not tabled).",
     "request": "E-5ca6f22c",
     "stagedBy": "er9"
    }
@@ -203,7 +203,7 @@
     "addedBy": "eng45",
     "request": "E-b20e0d93",
     "stagedBy": "BR owner",
-    "read": "Lei 8.981/1995 art. 42 read in the copy 'A partir de 1o de janeiro de 1995, para efeito de determinar o lucro real, o lucro liquido ajustado ... podera ser reduzido em, no maximo, trinta por cento'; art. 58 (CSLL) the same limit; Decreto 9.580/2018 art. 580 read in the fetched camara.leg.br page: 'observado o limite maximo, para compensacao, de trinta por cento do referido lucro liquido ajustado (Lei 9.065/1995 art. 15)'. No time limit and no carry-back in these articles. In force from 1 January 1995 (art. 42 itself); the row's window is 2025-2026."
+    "read": "ENG45: Lei 8.981/1995 art. 42 read in the held copy global/americas/br/law/l8981.txt: 'A partir de 1o de janeiro de 1995, para efeito de determinar o lucro real, o lucro liquido ajustado ... podera ser reduzido em, no maximo, trinta por cento'; art. 58 (CSLL) the same limit; Decreto 9.580/2018 art. 580 read in the fetched camara.leg.br page (ENG44/work/fetch/bc92095a29fa.html): 'observado o limite maximo, para compensacao, de trinta por cento do referido lucro liquido ajustado (Lei 9.065/1995 art. 15)'. No time limit and no carry-back in these articles. In force from 1 January 1995 (art. 42 itself); the row's window is 2025-2026."
    }
   ]
  }

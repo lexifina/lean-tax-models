@@ -1,16 +1,16 @@
 import MxGlobal.Consumption
 
 /-!
-# MX 2026: IEPS (5121) on tobacco and flavoured drinks (y2026 S3)
+# MX 2026: IEPS (5121) on tobacco and flavoured drinks (builder 2, y2026 S3)
 
-Source: research entry 4: Decreto que reforma la LIEPS (DOF, in force 2026-01-01)
-and the Acuerdo DOF 22.12.2025 (official):
+Source: research `y2026/research/mx.json` entry 4 (grade B): Decreto que reforma la LIEPS (DOF, in force 2026-01-01)
+and the Acuerdo DOF 22.12.2025 (official; the consolidated LIEPS on diputados.gob.mx was unreachable):
 * art. 2o I C): cigarettes "cuota por cigarro" $0.8516 (2025: $0.6445); cigarros y tabacos labrados 200 % (2025: 160 %;
   the research takes the rate from the reform, the consolidated text not read: B);
 * art. 2o I G): flavoured drinks with added sugars $3.0818 per litre (2025: $1.6451); with non-caloric sweeteners (new)
   $1.5000 per litre. The basket's `nonAlcoholic` good is read as sugared (as in 2025; flagged).
 Alcoholic drinks (ad valorem 26.5/30/53 %, not checked for 2026) and fuels (2026 cuotas not transcribed) are not in
-the 2026 family: listed incomplete in `unsupported`.
+the 2026 family: listed grade C in `unsupported`.
 -/
 
 namespace MxGlobal.Y2026.Consumption
@@ -25,16 +25,16 @@ def lines26 : List ExLine :=
    -- https://dof.gob.mx/nota_detalle_popup.php?codigo=5776844, fetched 2026-11-26): Artículo Segundo "Gasolina menor a
    -- 91 octanos 6.7001 pesos por litro", "Diésel 7.3634 pesos por litro"; Artículo Tercero "Gasolinas y gasavión 17.7591
    -- centavos por litro", "Diésel 21.5491 centavos por litro"; Artículo Cuarto (art. 2o.-A) "Gasolina menor a 91 octanos
-   -- 59.1390 centavos por litro", "Diésel 49.0817 centavos por litro". Sums: 7.468081 and 8.069708 pesos per litre
+   -- 59.1390 centavos por litro", "Diésel 49.0817 centavos por litro". Sums: 7.469081 and 8.069708 pesos per litre (A11 11 Dec: the petrol sum was written 7.468081; 6.7001 + 0.177591 + 0.591390 = 7.469081, LIEPS art. 2o I D) 1 a., H) 3 and art. 2o-A I, Global law mexico-law@7acf88ed, state in force 2026-01-01)
    -- (2025: 7.196402 and 7.775118; every quota x 1.0379). Petrol is read as under 91 octane, as in 2025.
-   { good := .petrol, name := "IEPS (gasolina + combustibles fósiles)", num := 7468081, den := 1000000, statute := "LIEPS art. 2o I D) 1 a. (6.7001 per litre) + H) 3 (17.7591 centavos per litre) + art. 2o-A I (59.1390 centavos per litre): 2026 quotas, Acuerdo DOF 22.12.2025" },
+   { good := .petrol, name := "IEPS (gasolina + combustibles fósiles)", num := 7469081, den := 1000000, statute := "LIEPS art. 2o I D) 1 a. (6.7001 per litre) + H) 3 (17.7591 centavos per litre) + art. 2o-A I (59.1390 centavos per litre): 2026 quotas, Acuerdo DOF 22.12.2025" },
    { good := .diesel, name := "IEPS (diésel + combustibles fósiles)", num := 8069708, den := 1000000, statute := "LIEPS art. 2o I D) 1 c. (7.3634 per litre) + H) 5 (21.5491 centavos per litre) + art. 2o-A III (49.0817 centavos per litre): 2026 quotas, Acuerdo DOF 22.12.2025" }]
 
 def families : List Family :=
   [{ name := "5121 excises", covers := [.excise],
      run := fun _ g _ => exciseCharges lines26 g.consumption }]
 
-/-- 2026 (/I3 entry 11): ISAN with the RMF 2026 Anexo 15 tariff (DOF 28.12.2025):
+/-- 2026 (builder 5, research I2/I3 c2025/mx.json entry 11): ISAN with the RMF 2026 Anexo 15 tariff (DOF 28.12.2025):
 up to 383 940.35: 2 %; 7 678.67 + 5 %; 11 518.25 + 10 % from 460 728.36; 19 197.04 + 15 % from 537 516.65; 42 233.35 +
 17 % from 691 092.35; less 7 % above 1 060 189.93; art. 8 II exempt to 356 934.05, 50 % to 452 116.48. -/
 def isanVeh26 : List VehicleTax :=
@@ -63,28 +63,32 @@ def isanF26 : Family :=
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   isanNotes isanVeh26 2026 g ++
-  when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits) "5121 IEPS (alcoholic drinks, cerveza): carried forward, 2026 unverified (incomplete: rates not checked for 2026)"
+  when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits) "5121 IEPS (alcoholic drinks, cerveza): carried forward, 2026 unverified (grade C: rates not checked for 2026)"
   ++ when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "5121 IEPS fuels: 2026 quotas of the Acuerdo DOF 22.12.2025; petrol read as under 91 octane (91 and over: 5.6579 per litre + 72.1605 centavos); the weekly estímulo fiscal decrees that lower the art. 2o I D) quota are not applied"
   ++ when (g.consumption.any fun s => s.good == .nonAlcoholic) "IEPS flavoured drinks: read as drinks with added sugars ($3.0818 per litre); drinks with only non-caloric sweeteners pay $1.5000 (LIEPS art. 2o I G) 2026)"
-  ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther) "IEPS ad valorem base read from the consumer price net of IEPS and IVA; 2026 tobacco rate 200 % taken from the reform (consolidated LIEPS not read)"
+  ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther) "IEPS ad valorem base read from the consumer price net of IEPS and IVA; 2026 tobacco rate 200 % taken from the reform (consolidated LIEPS not read: grade B)"
 
 -- 20 cigarettes: $0.8516 each = 17.03 (2025: $0.6445 each = 12.89)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines26.find? (·.good == .cigarettes)).get!.specific { good := .cigarettes, amount := 100, quantity := 20000 } == 17
 #guard (lines.find? (·.good == .cigarettes)).get!.specific { good := .cigarettes, amount := 100, quantity := 20000 } == 12
 -- 20 cigarettes at $100: 200 % ad valorem plus the quota (2026) vs 160 % plus the quota (2025)
 #guard (lines26.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 100, quantity := 20000 } == 63
 #guard (lines.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 100, quantity := 20000 } == 56
 -- 100 litres: petrol 746.81 (2025: 719.64), diesel 806.97 (2025: 777.51)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines26.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 2400, quantity := 100000 } == 746
 #guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 2400, quantity := 100000 } == 719
 #guard (lines26.find? (·.good == .diesel)).get!.duty { good := .diesel, amount := 2400, quantity := 100000 } == 806
 -- 10 litres of flavoured drinks: 30.818 (2025: 16.451)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines26.find? (·.good == .nonAlcoholic)).get!.duty { good := .nonAlcoholic, amount := 200, quantity := 10000 } == 30
 #guard (lines.find? (·.good == .nonAlcoholic)).get!.duty { good := .nonAlcoholic, amount := 200, quantity := 10000 } == 16
 
---: ISAN 2026 and the year boundary. 350 000: exempt in 2026, 3 500 in 2025; 400 000: (7 679 + 5 % x 16 060)
+-- builder 5: ISAN 2026 and the year boundary. 350 000: exempt in 2026, 3 500 in 2025; 400 000: (7 679 + 5 % x 16 060)
 -- / 2 = 4 241 (2026) vs (7 415 + 1 462) / 2 = 4 438 (2025; parts rounded down); 600 000: 19 197 + 15 % x 62 484 = 28 569.6, 28 569 (2025:
 -- 30 681); 1 200 000: 42 233 + 17 % x 369 097 + 10 % x 139 811 = 118 960 (statute 128 747.65 - 9 786.70 = 118 960.95) (2025: 118 997)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isanOn isanVeh26 2026 { kind := "car", listPrice := 350000, fuel := .petrol, firstRegYear := 2026, newReg := true } == 0
 #guard isanOn isanVeh25 2025 { kind := "car", listPrice := 350000, fuel := .petrol, firstRegYear := 2025, newReg := true } == 3500
 #guard isanOn isanVeh26 2026 { kind := "car", listPrice := 400000, fuel := .petrol, firstRegYear := 2026, newReg := true } == 4241

@@ -1,12 +1,13 @@
 import RsGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # RS 2025 & 2026: 2200 Employer SSC (ПИО 10 %, здравство 5,15 %) & 2300 Self-Employed SSC (ПИО 24 %, здравство 10,3 %, незапосленост 0,75 %)
 
 Source: Закон о доприносима за обавезно социјално осигурање ("Службени гласник РС" 84/2004 ... 94/2024, 109/2025),
-official PIO Fund PDF (SHA-256 `c6600853...`), 2024/2025 parliamentary
+official PIO Fund PDF (`owners/RS/law/pio_zakon_o_doprinosima_2023.pdf`, SHA-256 `c6600853...`), 2024/2025 parliamentary
 amendments (`parlament_zdoso_2578_24.pdf`, `parlament_zdoso_2165_25.pdf`), and official PIO Fund published bases
-(``, `pio_osnovice_2026.html`, `pio_najvise_godisnje_2003_2026.pdf`):
+(`pio_osnovice_2025_wb20250204.html`, `pio_osnovice_2026.html`, `pio_najvise_godisnje_2003_2026.pdf`):
 * чл. 7(1)(6), 8(1)(6), 9(1)(6): entrepreneurs (preduzetnici) are insured persons for PIO, health, and unemployment.
 * чл. 12(1): concurrent employment + self-employment pays PIO across all bases up to the highest annual base (чл. 43, 66);
   health and unemployment are not duplicated when already mandatorily insured through employment (`wages > 0`).
@@ -37,9 +38,9 @@ def months : List Int := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1) / 12
 
 def workingTimeBpJson? (j : Lean.Json) : Option Int :=
-  match j.getObjVal? "rs_workingTimeBp" with
+  match j.getObjVal? TaxKernel.K.«rs_workingTimeBp».name with
   | .ok (.num n) => some (min BP (max 0 (numToInt n)))
-  | _ => match j.getObjVal? "rs_fullTime" with
+  | _ => match j.getObjVal? TaxKernel.K.«rs_fullTime».name with
     | .ok (.bool true) => some BP
     | _ => none
 
@@ -157,13 +158,13 @@ def selfCharges (minB maxB : Int) (g : CanonGlobal) (inclLoss : Bool := false) :
 
 set_option linter.unusedVariables false in
 def family25 : Family :=
-  { name := "2200 employer contributions (gap)", covers := [.sscEmployer],
+  { name := "2200 employer contributions (gap pass)", covers := [.sscEmployer],
     run := fun args g prev =>
       gxHouseholdCharges minMonthlyBase25 maxMonthlyBase25 g ++ pensionPayerCharges maxMonthlyBase25 g ++ gxCompanyCharges minMonthlyBase25 maxMonthlyBase25 g }
 
 set_option linter.unusedVariables false in
 def family26 : Family :=
-  { name := "2200 employer contributions (gap)", covers := [.sscEmployer],
+  { name := "2200 employer contributions (gap pass)", covers := [.sscEmployer],
     run := fun args g prev =>
       gxHouseholdCharges minMonthlyBase26 maxMonthlyBase26 g ++ pensionPayerCharges maxMonthlyBase26 g ++ gxCompanyCharges minMonthlyBase26 maxMonthlyBase26 g }
 
@@ -199,7 +200,7 @@ def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List St
   (if g.entity != .company && g.household.adults.any (fun a => 0 < a.pension) then ["2200 pension-payer health contribution uses domestic compulsory-insurance pensions (arts. 8(4), 20); foreign/private pension payers and special coverage elections are not represented; monthly maximum uses twelve evenly allocated payments (art. 41)"] else []) ++
   (if hasSelf && g.household.adults.any (fun a => 0 < a.selfEmployment && 0 < a.pension) then ["2300 entrepreneur health is excluded when a domestic compulsory pension supplies the priority health-insurance basis (Health Insurance Act arts. 11(1)(18),(24), 15(1)); foreign/private pensions and coverage elections are not represented; the unemployment contribution has not been independently validated for retired entrepreneurs"] else []) ++
   (if hasSelf then ["2300 self-employed SSC assumes book-keeping entrepreneur taxed on actual profit without personal salary (art. 22(1)(2)); lump-sum (paušalno) regime (art. 22(3)) and personal-salary election (lična zarada, art. 22(1)(1)) not modelled"] else []) ++
-  (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
+  (if g.entity == .company && g.company.payroll > 0 then ["2200 (gap pass): company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   unsupportedFor minMonthlyBase25 args g
@@ -208,6 +209,7 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   unsupportedFor minMonthlyBase26 args g
 
 -- 2025 employer SSC guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 1200000 == 120000
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 515 none 1200000 == 61800
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 10000 == 996
@@ -219,12 +221,14 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 515 none 10000000 == 405672
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 0 == 0
 -- 2026 employer SSC guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 none 360000 == 36000
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 (some BP) 360000 == 61560
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 (some 5000) 120000 == 30780
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 none 10000000 == 879384
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 515 none 10000000 == 452880
 -- 2025 & 2026 self-employed SSC (2300) guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s1", household := { id := "s1", adults := [{ selfEmployment := 2000000 }] } }).map (·.due) == [480000, 206000, 15000]
 #guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s2", household := { id := "s2", adults := [{ selfEmployment := 10000000 }] } }).map (·.due) == [1890504, 811341, 59078]
 #guard (selfCharges minMonthlyBase26 maxMonthlyBase26 { id := "s3", year := 2026, household := { id := "s3", adults := [{ selfEmployment := 10000000 }] } }).map (·.due) == [2110522, 905766, 65954]

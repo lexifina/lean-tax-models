@@ -1,10 +1,11 @@
 import R4Common
 import TaxKernel.Global2.Sector
+import TaxKernel.WellFormed
 
 /-!
-# Benin 2025: impôt sur les sociétés (1200) and withholding — (2023 edition)
+# Benin 2025: impôt sur les sociétés (1200) and withholding — grade B (2023 edition)
 
-Source: CGI 2023.
+Source: CGI 2023 (`world/B07-west-africa-fr-pt/bj/src/CGI-2023.txt`).
 
 * art. 46 1): "Le taux de l'impôt est fixé à : a) 25 % du bénéfice imposable pour les personnes morales ayant une
   activité industrielle, à l'exception des industries extractives; les écoles privées …; b) 30 %" otherwise.
@@ -31,6 +32,9 @@ def wht : Wht :=
               { kind := .dividend, rateBp := 500, statute := "CGI 2023 art. 86 1) (IRCM 5 % on dividends distributed to non-resident partners)" },
               { kind := .interest, rateBp := 1500, statute := "CGI 2023 art. 71, 85, 88 (IRCM 15 % on interest from claims, deposits and current accounts)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def corporate : Family :=
   { name := "1200 impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ =>
@@ -47,6 +51,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["Benin: CGI 2023 edition; LF 2024-2025 changes not available",
    "IRVM on dividends and interest paid abroad: rate article not read (no charge)"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax (isOf {}) (minOf {}) { profit := 1000000, turnover := 10000000 } == 300000
 #guard R4.corpTax (isOf {}) (minOf {}) { profit := 0, turnover := 10000000 } == 250000
 

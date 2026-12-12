@@ -2,7 +2,7 @@ name = "VcGlobal"
 version = "0.1.0"
 defaultTargets = ["VcGlobal", "vcglobal"]
 
-# kernel-2.0 project (global/DESIGN.md §6); VcTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); VcTax = the 1.x model, vendored from world/B13-caribbean/vc/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

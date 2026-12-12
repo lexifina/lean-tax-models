@@ -1,16 +1,19 @@
 import TaxKernel.World
 import TaxKernel.Global.Types
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Equatorial Guinea: Impuesto sobre Sueldos y Salarios (ISS), 2025
 
-Access tier B (rescue, 2026-11-20). Statute text: **Ley núm. 1/2024, de fecha 19 de noviembre, General Tributaria
+Access tier B (rescue pass 3, 2026-11-20). Statute text: **Ley núm. 1/2024, de fecha 19 de noviembre, General Tributaria
 de la República de Guinea Ecuatorial**, as printed by the Boletín Oficial del Estado ("Imprime: Dirección General del
 BOE, Presidencia del Gobierno", 268 pages, signed in Malabo on 19 November 2024; in force on publication, Disposición
 final; it repeals Ley 4/2004, Disposición derogatoria primera). The copy reached is a scan of that BOE print with a law
 firm's watermark on every page, published by the firm on its own site (`jonesandsacristan.es/assets/uploads/
 leytributaria.pdf`, found through the site's own public law search; sha256 442b86ac…; OCR spa + page images;
-). Why B and not A: secondary host (the Ministry of Finance's current site, minhacienda-gob.com,
+`gq/law/rescue3/`). Why B and not A: secondary host (the Ministry of Finance's current site, minhacienda-gob.com,
 still offers only Ley 4/2004 under "Ley Tributaria"), and the 2025 budget law was not reached (the 2026 budget law,
 Ley 9/2025, cites Ley 1/2024 art. 94 only). Version: Ley 1/2024 as enacted (19 Nov 2024), no later amendment seen.
 
@@ -41,6 +44,9 @@ open TaxKernel
 /-- Ley 1/2024 art. 130(1): annual baremo (FCFA; each rate applies above the lower bound). -/
 def baremo : Schedule := Schedule.ofList [(0, 0), (1400000, 1000), (5000000, 1500), (12500000, 2000), (20000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem baremo_valid : TaxKernel.Schedule.wf baremo = true := by decide
+
 def issTax (base : Int) : Int := baremo.tax (Rule.downTo 1) (pos base)
 
 /-- art. 105(1)(a): residents' capital-income withholding, 10 %. -/
@@ -49,16 +55,21 @@ def ircmTax (x : Int) : Int := pos x * 10 / 100
 /-- Repealed Ley 4/2004 art. 252(1) baremo (comparison only). -/
 def baremo2004 : Schedule := Schedule.ofList
   [(0, 0), (1000000, 1000), (3000000, 1500), (5000000, 2000), (10000000, 2500), (15000000, 3000), (20000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem baremo2004_valid : TaxKernel.Schedule.wf baremo2004 = true := by decide
 /-- Ley 4/2004 art. 252(2) read as a 20 % professional-expense deduction from the base (comparison only). -/
 def tax2004 (gross : Int) : Int := baremo2004.tax (Rule.downTo 1) (pos gross - pos gross * 20 / 100)
 
 -- The statute's own figures: art. 130(1) "Impuesto" column = cumulative tax at each band's top.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard issTax 1400000 = 0
 #guard issTax 5000000 = 360000
 #guard issTax 12500000 = 1485000
 #guard issTax 20000000 = 2985000
 #guard issTax 20000001 - issTax 20000000 = 0 ∧ issTax 20000004 - issTax 20000000 = 1
 -- Ley 4/2004 art. 252(1) printed column (200.000; 500.000; 1.500.000; 2.750.000; 4.250.000).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [3000000, 5000000, 10000000, 15000000, 20000000].map (baremo2004.tax (Rule.downTo 1)) =
   [200000, 500000, 1500000, 2750000, 4250000]
 -- The 2024 reform without the optional DGRA: dearer below ~12 M, cheaper above (2004 reading with the 20 % deduction).
@@ -73,25 +84,25 @@ not a pension-fund contribution or an employer contribution. Rates, coverage,
 monthly minimum bases and payment evidence are supplied facts, not inferred.
 The same non-indexed deduction provision is used on the 2025 and 2026 keys. -/
 def employeeContributions (c : Canon) (i : Nat) : Int :=
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
   | some a =>
-    /- Decreto 13/1985 arts. 1-2 (INSESO official compilation): « La Cuota de la
+    /- Decreto 13/1985 arts. 1-2 (INSESO official compilation, owners/GQ/law/inseso_social.txt): « La Cuota de la
     Seguridad Social correspondiente al Régimen General-Trabajadores por cuenta Ajena ... se fija en el 26% sobre los
     Salarios »; « Aportación del Asegurado » 4,5: when the amount actually withheld is not supplied, the employee
     share is 4,5 % of this adult's wages (no ceiling in the decree). -/
-    (if (a.getObjVal? "insesoEmployeeContributions").toOption.isSome then pos (intField a "insesoEmployeeContributions")
+    (if (a.getObjVal? TaxKernel.K.«insesoEmployeeContributions».name).toOption.isSome then pos (TaxKernel.K.«insesoEmployeeContributions».int a)
      else pos ((c.adults.getD i {}).wages) * 45 / 1000) +
-              pos (intField a "workerProtectionEmployeeContributions")
+              pos (TaxKernel.K.«workerProtectionEmployeeContributions».int a)
 
 /-- The registered adult tax-residence fact; absence is the resident profile.
 The composer supplies false on a GQ-source wage line for a nonresident. -/
 def adultTaxResident (c : Canon) (i : Nat) : Bool :=
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => true
   -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
   -- is (Ley 1/2024 arts. 126(1)(b), 130(3), 103-105); 2025 unchanged
-  | some a => boolField a "taxResident" true && !(decide (c.year ≥ 2026) && a.getObjValD "resident" == Lean.Json.bool false)
+  | some a => TaxKernel.K.«taxResident».bool a true && !(decide (c.year ≥ 2026) && a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
 /-- Ley 1/2024 art. 124(4)(a): "Las asignaciones y subsidios pagados por
 el Estado, las Corporaciones Locales o las Instituciones Públicas"; "Las
@@ -103,9 +114,9 @@ never wages or another adult. Fixed 2025 rule carried on 2026, unverified.
 Held BOE19November2024, https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
 def stateSocialPensionExempt (c : Canon) (i : Nat) (a : Adult) : Int :=
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
-  | some j => min (pos a.pension) (pos (intField j "gqStateSocialSecurityPensionAmount"))
+  | some j => min (pos a.pension) (pos (TaxKernel.K.«gqStateSocialSecurityPensionAmount».int j))
 
 /-- Ley 1/2024 art. 129(1): "retenciones hechas por el empleador ... fondo
 de pensión ... empleados expatriados residentes ... límite de 50% ... cotización
@@ -120,10 +131,10 @@ https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
 def expatFundDeductionTwice (c : Canon) (i : Nat) : Int :=
   if !(adultTaxResident c i) then 0 else
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
-  | some a => min (2 * pos (intField a "gqResidentExpatPensionFundRetention"))
-      (pos (intField a "insesoEmployeeContributions"))
+  | some a => min (2 * pos (TaxKernel.K.«gqResidentExpatPensionFundRetention».int a))
+      (pos (TaxKernel.K.«insesoEmployeeContributions».int a))
 
 /-- The existing baremo in half-franc base units; final tax remains whole XAF.
 No intermediate cap/base rounding is introduced. -/
@@ -149,7 +160,7 @@ net rent received before this withholding. Amounts already included in taxable
 CIT/IBN business profits are an exception, not an additional IRCI base.
 Both keys use the fixed provision; 2026 amendments remain unverified. -/
 def rentalTax (c : Canon) : Int :=
-  if boolField c.raw "rentalIncomeIncludedInBusinessProfit" then 0
+  if TaxKernel.K.«rentalIncomeIncludedInBusinessProfit».bool c.raw then 0
   else pos c.rentalIncome * 5 / 100
 
 /-- Ley 1/2024 arts. 110, 112-114, 116-117, 120: national IRCI on
@@ -169,9 +180,9 @@ SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
 def propertySaleReason (c : Canon) (j : Lean.Json) : String :=
   let d := TaxKernel.Global.parseDisposal j
   if d.person >= max 1 c.adults.length then "seller outside household; not modelled"
-  else if boolField j "foreign" then "foreign-property nexus and credits; not modelled"
-  else if boolField j "includedInBusinessProfit" then "included in taxable business profits; separate IRCI excluded (art. 110)"
-  else if boolField j "gift" then "gratuitous-transfer market basis; not modelled"
+  else if TaxKernel.K.«foreign».bool j then "foreign-property nexus and credits; not modelled"
+  else if TaxKernel.K.«includedInBusinessProfit».bool j then "included in taxable business profits; separate IRCI excluded (art. 110)"
+  else if TaxKernel.K.«gift».bool j then "gratuitous-transfer market basis; not modelled"
   else if d.mainHome && d.heldMonths == 0 then "main-home holding duration missing; not modelled"
   else if d.mainHome && d.heldMonths >= 60 then "statutory main home held at least five years; exempt (art. 113)"
   else if d.cost <= 0 || d.proceeds < 0 then "actual acquisition basis or consideration missing/invalid; not modelled"
@@ -179,14 +190,14 @@ def propertySaleReason (c : Canon) (j : Lean.Json) : String :=
   else ""
 
 def propertySales (c : Canon) : List Lean.Json :=
-  (arrField c.raw "disposals").toList.filter fun j =>
+  (TaxKernel.K.«disposals».arr c.raw).toList.filter fun j =>
     (TaxKernel.Global.parseDisposal j).kind.isRealEstate
 
 def propertyGainTax (c : Canon) : Int :=
   sumInts ((propertySales c).map fun j =>
     let d := TaxKernel.Global.parseDisposal j
     if !(propertySaleReason c j).isEmpty then 0
-    else pos (max d.proceeds (intField j "marketValue" (-1)) - d.cost) * 10 / 100)
+    else pos (max d.proceeds (TaxKernel.K.«marketValue».int j (-1)) - d.cost) * 10 / 100)
 
 def propertyGainNotes (c : Canon) : List String :=
   if (propertySales c).isEmpty then [] else
@@ -208,39 +219,39 @@ def isSecuritySale (j : Lean.Json) : Bool :=
   k.isShares || k == .bonds
 
 def securitiesSales (c : Canon) : List Lean.Json :=
-  (arrField c.raw "disposals").toList.filter isSecuritySale
+  (TaxKernel.K.«disposals».arr c.raw).toList.filter isSecuritySale
 
 /-- Art. 102(5): securities of a company listed on BVMAC. An ordinary
 listedShares sale declared on BVMAC or the issuer-specific exception fact
 establishes this condition; listing elsewhere does not. -/
 def issuerBvmac (j : Lean.Json) : Bool :=
-  boolField j "issuerListedBvmac" ||
+  TaxKernel.K.«issuerListedBvmac».bool j ||
     ((TaxKernel.Global.parseDisposal j).kind == .listedShares &&
-      (TaxKernel.Global.strField j "exchange").toUpper == "BVMAC")
+      (TaxKernel.K.«exchange».str j).toUpper == "BVMAC")
 
 /-- Art. 104(9) permits eligible losses against later gains through the end
 of the third following year. Unclassified reported carry-forward or a possible
 same-seller loss requires eligibility/age/order facts; no offset is denied by
 charging all positive sales without those facts. -/
 def securitiesLossUnresolved (c : Canon) (person : Nat) : Bool :=
-  c.capitalGains < 0 || intField c.raw "capitalLossBroughtForward" > 0 ||
-    (match (arrField c.raw "adults")[person]? with
+  c.capitalGains < 0 || TaxKernel.K.«capitalLossBroughtForward».int c.raw > 0 ||
+    (match (TaxKernel.K.«adults».arr c.raw)[person]? with
      | none => false
-     | some a => intField a "capitalLossBroughtForward" > 0) ||
+     | some a => TaxKernel.K.«capitalLossBroughtForward».int a > 0) ||
     (securitiesSales c).any (fun j =>
       let d := TaxKernel.Global.parseDisposal j
       d.person == person && d.cost > 0 && d.proceeds >= 0 &&
         d.proceeds < d.cost && !(issuerBvmac j) &&
-        !(boolField j "includedInBusinessProfit"))
+        !(TaxKernel.K.«includedInBusinessProfit».bool j))
 
 def securitiesSaleReason (c : Canon) (j : Lean.Json) : String :=
   let d := TaxKernel.Global.parseDisposal j
   if d.person >= max 1 c.adults.length then "seller outside household; not modelled"
   else if !(adultTaxResident c d.person) then "nonresident GQ-issuer nexus, 183-day holding or 25% stake (art. 103(2)); not modelled"
-  else if boolField j "includedInBusinessProfit" then "included in taxable business profits; separate IRCM excluded (arts. 96, 102(6))"
+  else if TaxKernel.K.«includedInBusinessProfit».bool j then "included in taxable business profits; separate IRCM excluded (arts. 96, 102(6))"
   else if issuerBvmac j then "securities of issuer listed on BVMAC; exempt (art. 102(5))"
-  else if boolField j "foreign" then "foreign-security nexus and convention-dependent credit (art. 104(10)); not modelled"
-  else if boolField j "gift" then "gratuitous-transmission market basis (art. 104(8)); not modelled"
+  else if TaxKernel.K.«foreign».bool j then "foreign-security nexus and convention-dependent credit (art. 104(10)); not modelled"
+  else if TaxKernel.K.«gift».bool j then "gratuitous-transmission market basis (art. 104(8)); not modelled"
   else if d.cost <= 0 || d.proceeds < 0 then "actual acquisition/net basis or consideration missing/invalid; not modelled"
   else if d.costs != 0 then "mixed acquisition/selling costs not classified in statutory net basis; not modelled"
   else if securitiesLossUnresolved c d.person then "possible securities-loss offset requires eligible class, age and sequence (art. 104(9)); not modelled"
@@ -258,7 +269,7 @@ def securitiesGainNotes (c : Canon) : List String :=
     ((securitiesSales c).zipIdx.filterMap fun (j, i) =>
       let reason := securitiesSaleReason c j
       if reason.isEmpty then none else some s!"IRCM securities sale {i + 1}: {reason}")) ++
-  (if (arrField c.raw "disposals").any (fun j =>
+  (if (TaxKernel.K.«disposals».arr c.raw).any (fun j =>
       !(TaxKernel.Global.parseDisposal j).kind.isRealEstate && !(isSecuritySale j)) then
     ["disposal gains outside direct property/shares/bonds classes: legal income classification not modelled; no tariff assigned to an unhandled asset class"] else [])
 
@@ -266,11 +277,11 @@ def securitiesGainNotes (c : Canon) : List String :=
 existing MF route still includes their amounts in gross aggregates. No tax
 amount, new confirmation flag or recipient-residence inference is supplied. -/
 def capitalRecordRows (c : Canon) : List Lean.Json :=
-  (arrField c.raw "_gqCapitalRecords").toList
+  (TaxKernel.K.«_gqCapitalRecords».arr c.raw).toList
 
 def capitalRecordTotal (c : Canon) (kind : String) : Int :=
   sumInts ((capitalRecordRows c).filterMap fun j =>
-    if TaxKernel.Global.strField j "kind" == kind then some (intField j "amount") else none)
+    if TaxKernel.K.«kind».str j == kind then some (TaxKernel.K.«amount».int j) else none)
 
 def scalarCapitalAmount (c : Canon) (kind : String) : Int :=
   (if kind == "dividend" then c.dividends else c.interest) - capitalRecordTotal c kind
@@ -283,18 +294,18 @@ def scalarCapitalRate (c : Canon) : Int :=
   else 0
 
 def capitalRecordReason (c : Canon) (j : Lean.Json) : String :=
-  let i := natField j "person"
+  let i := TaxKernel.K.«person».nat j
   if i >= c.adults.length then "recipient outside household; not modelled"
-  else if intField j "amount" < 0 then "negative capital receipt/correction; not classified"
-  else if boolField j "foreign" && !(adultTaxResident c i) then
+  else if TaxKernel.K.«amount».int j < 0 then "negative capital receipt/correction; not classified"
+  else if TaxKernel.K.«foreign».bool j && !(adultTaxResident c i) then
     "nonresident foreign capital receipt: GQ payor/source nexus under art. 103(1) not established"
-  else if boolField j "foreign" && intField j "withheld" > 0 then
+  else if TaxKernel.K.«foreign».bool j && TaxKernel.K.«withheld».int j > 0 then
     "foreign capital tax credit requires convention and eligible paid tax under art. 104(10); not modelled"
   else ""
 
 def capitalRecordRate (c : Canon) (j : Lean.Json) : Int :=
   if !(capitalRecordReason c j).isEmpty then 0
-  else if adultTaxResident c (natField j "person") then 10 else 15
+  else if adultTaxResident c (TaxKernel.K.«person».nat j) then 10 else 15
 
 /-- Ley 1/2024 arts. 103(1), 104(1),(2),(5), 105(1)(a),(b): "10% ...
 personas fisicas residentes" / "15% ... personas fisicas y juridicas no
@@ -312,8 +323,8 @@ def capitalIncomeTax (c : Canon) : Int :=
     [10, 15].map fun rate =>
       let scalar := if scalarCapitalRate c == rate then pos (scalarCapitalAmount c kind) else 0
       let records := sumInts ((capitalRecordRows c).filterMap fun j =>
-        if TaxKernel.Global.strField j "kind" == kind && capitalRecordRate c j == rate then
-          some (pos (intField j "amount")) else none)
+        if TaxKernel.K.«kind».str j == kind && capitalRecordRate c j == rate then
+          some (pos (TaxKernel.K.«amount».int j)) else none)
       (scalar + records) * rate / 100)
 
 def capitalIncomeNotes (c : Canon) : List String :=
@@ -333,17 +344,17 @@ receipts within that line, so it is under the IBN; a smaller profit is under the
 (option of art. 91 (2)), otherwise it stays uncomputed (REAM / Patente Tributario Único table not read). The 1,5 %
 minimum of art. 87 (3) / 75 (3) needs the receipts and is applied when `businessRevenue` is given on the adult. -/
 def ibn (c : Canon) (i : Nat) (a : Adult) : Int :=
-  let j := (arrField c.raw "adults")[i]?.getD Lean.Json.null
-  let rev := pos (intField j "businessRevenue")
+  let j := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
+  let rev := pos (TaxKernel.K.«businessRevenue».int j)
   if a.selfEmployment ≤ 0 then 0
-  else if a.selfEmployment > 30000000 || rev > 30000000 || boolField j "gqIbn" then
+  else if a.selfEmployment > 30000000 || rev > 30000000 || TaxKernel.K.«gqIbn».bool j then
     max ((a.selfEmployment / 1000) * 1000 * 25 / 100) (rev * 15 / 1000)
   else 0
 
 /-- INSESO Subsidio Familiar (2026 key): Decreto Núm. 104/1984 (Ley de Seguridad Social)
 Cap. VIII arts. 53-54 and Decreto Núm. 100/1990 (Reglamento del Régimen General)
 Cap. 9 arts. 73-81 (INSESO official compilation, https://www.inseso.org/descargas/normativas/seguridad-social,
-), together with the 2026 published INSESO
+held at owners/GQ/law/inseso_social.txt), together with the 2026 published INSESO
 schedule (https://www.inseso.org/prestacion/prestaciones-familiares, © 2026 INSESO):
 - Art. 73 & INSESO Q03: insured employees in active affiliation/contribution ("en situación de alta");
   an adult is insured when explicit `insesoEmployeeContributions > 0`, or when absent and `wages > 0`.
@@ -357,20 +368,20 @@ schedule (https://www.inseso.org/prestacion/prestaciones-familiares, © 2026 INS
 - Art. 81(2) & Ley 1/2024 art. 124(4)(a): exempt from income tax and contributions.
 - Guarded to `c.year ≥ 2026`; 2025 outputs are unchanged. -/
 def adultInsuredInseso (c : Canon) (i : Nat) : Bool :=
-  match (arrField c.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | some a =>
-    if (a.getObjVal? "insesoEmployeeContributions").toOption.isSome then
-      intField a "insesoEmployeeContributions" > 0
+    if (a.getObjVal? TaxKernel.K.«insesoEmployeeContributions».name).toOption.isSome then
+      TaxKernel.K.«insesoEmployeeContributions».int a > 0
     else (c.adults.getD i {}).wages > 0
   | none => (c.adults.getD i {}).wages > 0
 
 def childQualifiesForSubsidio (c : Canon) (i : Nat) (ch : Child) : Bool :=
   if ch.age < 14 then true
   else if ch.age ≤ 19 then
-    match (arrField c.raw "children")[i]? with
+    match (TaxKernel.K.«children».arr c.raw)[i]? with
     | some j =>
-      boolField j "student" || boolField j "studying" ||
-        boolField j "disabled" || boolField j "incapacitated"
+      TaxKernel.K.«student».bool j || TaxKernel.K.«studying».bool j ||
+        TaxKernel.K.«disabled».bool j || TaxKernel.K.«incapacitated».bool j
     | none => false
   else false
 
@@ -389,10 +400,12 @@ def subsidioFamiliar (c : Canon) : Int :=
     let k := (c.children.zipIdx.filter fun (ch, i) => childQualifiesForSubsidio c i ch).length
     subsidioFamiliarPoints c.married k * 1000 * 12
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard subsidioFamiliarPoints false 0 = 0
 #guard subsidioFamiliarPoints true 0 = 5
 #guard [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map (subsidioFamiliarPoints false) =
   [6, 7, 8, 10, 13, 16, 19, 22, 25, 30, 35]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard subsidioFamiliar ({ id := "t25", year := 2025, married := true, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 0
 #guard subsidioFamiliar ({ id := "t26s0", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [] } : Canon) = 0
 #guard subsidioFamiliar ({ id := "t26m0", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [] } : Canon) = 60000
@@ -425,8 +438,8 @@ def out (c : Canon) : Out :=
         [Out.d "pensionGross" (sumInts (c.adults.map (fun a => a.pension))),
          Out.d "stateSocialSecurityPensionExempt"
            (sumInts (c.adults.zipIdx.map (fun (a, i) => stateSocialPensionExempt c i a)))] else []) ++
-      (if (arrField c.raw "adults").any (fun a =>
-          intField a "gqResidentExpatPensionFundRetention" > 0) then
+      (if (TaxKernel.K.«adults».arr c.raw).any (fun a =>
+          TaxKernel.K.«gqResidentExpatPensionFundRetention».int a > 0) then
         [Out.d "expatPensionFundDeductionTwiceXaf"
           (sumInts (c.adults.zipIdx.map (fun (_, i) => expatFundDeductionTwice c i))),
          Out.dStr "expatPensionFundScope"
@@ -442,13 +455,14 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employment: Impuesto sobre Beneficios de Negocios 25 % (arts. 81, 87) computed for a profit above 30 000 000 FCFA, receipts above it (businessRevenue) or gqIbn = true; below, the REAM liberatory quota (arts. 90-94, Patente Tributario Único table) is not computed; the 1,5 % minimum needs businessRevenue; INSESO cover of the self-employed (Ley de Seguridad Social art. 7 c): contribution base not read"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["ordinary pensions under Ley 1/2024 arts. 123/128(1); actual qualifying GQ public social-security pension amount supplied within the same pension excluded under art. 124(4)(a), capped to that payment; automatic award/age/provider eligibility, other pension exemptions and foreign credits not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then
-        (if boolField c.raw "rentalIncomeIncludedInBusinessProfit" then
+        (if TaxKernel.K.«rentalIncomeIncludedInBusinessProfit».bool c.raw then
           ["rental income included in taxable business profits (art. 110): separate IRCI excluded; business-profit tax treatment is not computed by this PIT component"]
         else ["IRCI (arts. 110, 114-119): net taxable domestic rental receipts supplied; expense/collection evidence, special exemptions, foreign-rent treaty credit, DGRA and monthly payment procedure not modelled"])
       else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []) ++ propertyGainNotes c ++ securitiesGainNotes c)
 
 def country : Country := { code := "GQ", name := "Equatorial Guinea", currency := "XAF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem baremo_progressive : baremo.progressive = true := by decide
 

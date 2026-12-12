@@ -5,7 +5,7 @@ import QaTax.Basic
 /-!
 # Qatar 2025 and 2026: employer social insurance contribution (2200)
 
-Social Insurance Law No. 1 of 2022 (Al Meezan, 1.x), art. 11: the
+Social Insurance Law No. 1 of 2022 (Al Meezan, 1.x `law/law-2022-1_social_insurance.txt`), art. 11: the
 contribution on the contribution salary "بما لا يزيد على (100,000) مائة ألف ريال", 21 %, of which
 "(14%) أربعة عشر في المائة، تُسددها جهة العمل". Insured persons are Qatari (art. 2-3); the household's `nationality`
 (1.x convention: `national` default) selects them. Ceiling 100 000 a month = 1 200 000 a year.

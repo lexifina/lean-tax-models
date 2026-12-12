@@ -7,7 +7,7 @@ Money is in **stotinki** (1 лв. = 100 ст.): the statutes and the payroll com
 stotinka (ЗДДФЛ чл. 48, ал. 8 rounds only the balance due after advance payments to the whole lev). Inputs of the
 canonical household are whole leva and are multiplied by 100. Rates are basis points (`1000` = 10 %).
 
-Sources (texts):
+Sources (texts saved under `southeast/bg/law/`):
 * ЗДДФЛ = Закон за данъците върху доходите на физическите лица (ДВ 95/2006, consolidated text as amended to
   ДВ 85/2026, Ciela free zone; the 2025 wording is read from the dated amendment notes).
 * ЗДБРБ 2025 = Закон за държавния бюджет на Република България за 2025 г. (ДВ 26/2025), ПЗР § 3 and чл. 64.
@@ -146,9 +146,11 @@ def minSelfInsuredY (y m : Nat) : Int :=
 
 def maxInsurableYearY (y : Nat) : Int := months.foldl (fun a m => a + maxInsurableY y m) 0
 def minSelfInsuredYearY (y : Nat) : Int := months.foldl (fun a m => a + minSelfInsuredY y m) 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxInsurableY_2025 (m : Nat) : maxInsurableY 2025 m = maxInsurable m := by simp [maxInsurableY]
 theorem minSelfInsuredY_2025 (m : Nat) : minSelfInsuredY 2025 m = minSelfInsured m := by simp [minSelfInsuredY]
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem maxInsurableYear_2022_2024 :
     maxInsurableYearY 2022 = 39600 * LEV ∧ maxInsurableYearY 2023 = 40800 * LEV ∧
     maxInsurableYearY 2024 = 45000 * LEV := by decide

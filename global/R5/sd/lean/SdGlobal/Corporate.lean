@@ -5,7 +5,7 @@ import R5Common
 # Sudan 2025: business profits tax of companies (1200)
 
 The Income Tax Act, 1986, Ministry of Justice English consolidation (amendment footnotes up to Act No 34 of 2015;
-copied from the SSA build's folder), s. 29(1): business profits are taxed at the rates of Schedule III, Sector (A). Schedule III Sector (A)(c):
+`law/sd_income_tax_act_1986_moj_en.txt`, copied from the SSA build's folder), s. 29(1): business profits are taxed at the rates of Schedule III, Sector (A). Schedule III Sector (A)(c):
 (1) agricultural companies (animals and plants, poultry, dairy) zero; (2) private and public companies (banks, insurers,
 fund-investment and mining companies, and sellers of petrol and gas direct to consumers) 15 % of net income; (3) industrial companies
 10 %; (4) oil and gas exploration, production and distribution companies and petroleum service sub-contractors 35 %;
@@ -18,7 +18,7 @@ The Income Tax Amendment Act 2022 §2(6)(b) changes Schedule III(A)(c)(1) and de
 classification to the Secretary General. The applicable classifications and rates are unread for both
 2025 and 2026, so agricultural companies do not use the historic exemption or the ordinary tariff.
 Flags computed from the 2015 consolidation: `industrial` 10 %, `oil` 35 %, `tobacco` 30 %, `bank` 30 %, otherwise 15 %.
-for the remaining computed rates: the consolidation stops at 2015; the later Finance Acts were not read.
+**Grade B** for the remaining computed rates: the consolidation stops at 2015; the later Finance Acts were not read.
 -/
 
 namespace SdGlobal
@@ -52,6 +52,7 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
       ["telecom business profits tax (Income Tax Act Schedule III(A)(c)(6)): the applicable rate and tax base for 2025 and 2026 are not verified; no charge is computed"] else [])
   ++ ["business profits tax: Finance Acts after 2015 not read (rates as consolidated to Act 34/2015)"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bptRate { flags := ["agriculture"] } == none
 #guard (bptRate {}).map (bpt { profit := 1000000 }) == some 150000
 #guard (bptRate { flags := ["industrial"] }).map (bpt { profit := 1000000 }) == some 100000

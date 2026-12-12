@@ -1,9 +1,12 @@
 import ThGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Thailand 2025: corporate income tax and withholding on foreign companies (1200)
 
-Revenue Code: the official text on rd.go.th was not read for this package (rates from the RD tables).
+Revenue Code: the official text on rd.go.th was not read for this package (B, rates from the RD tables).
 * **s. 67 + Royal Decree No. 530 (B.E. 2554, extended)**: 20 % of net profit; SMEs (paid-up ≤ 5 m baht, revenue ≤ 30 m;
   flag `sme`): 0 % to 300,000, 15 % to 3 m, 20 % above (`citSme`).
 * **s. 70**: foreign juristic companies not carrying on business in Thailand: 15 % on s. 40 (2)-(6) income (interest,
@@ -17,6 +20,9 @@ def cit : CorpRegime :=
   { name := "Corporate income tax",
     sched := Schedule.flat 2000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "ประมวลรัษฎากร มาตรา 67; บัญชีอัตราภาษีเงินได้ (2) (ก) ร้อยละ 20 (พ.ร.บ. แก้ไขเพิ่มเติมประมวลรัษฎากร (ฉบับที่ 42) พ.ศ. 2559)"
 
 def wht : Wht :=
@@ -26,7 +32,13 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "ประมวลรัษฎากร มาตรา 70; บัญชีอัตราภาษีเงินได้ (2) (ข): ร้อยละ 15 (มาตรา 40 (3))" },
       { kind := .services, rateBp := 1500, statute := "ประมวลรัษฎากร มาตรา 70; บัญชีอัตราภาษีเงินได้ (2) (ข): ร้อยละ 15 (มาตรา 40 (2), paid from or in Thailand)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citSme : CorpRegime := { name := "Corporate income tax (SME)", sched := Schedule.ofList [(0, 0), (300000, 1500), (3000000, 2000)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citSme_valid : TaxKernel.Global.CorpRegime.wf citSme = true := by decide
 
 /- G-gft2-TH (30 Nov 2026). พระราชกฤษฎีกาออกตามความในประมวลรัษฎากร ว่าด้วยการลดอัตราและยกเว้นรัษฎากร (ฉบับที่ 530)
 พ.ศ. 2554 as amended (rd.go.th/28271.html, read 30 Nov 2026):
@@ -41,7 +53,7 @@ from 2012) is not distinguished. -/
 def smeApplies (g : CanonGlobal) : Bool :=
   (g.company.flags.contains "sme" || decide (0 < g.company.turnover))
     && decide (g.company.turnover ≤ 30000000)
-    && decide (intField (g.raw.getObjValD "company") "paidUpCapital" 0 ≤ 5000000)
+    && decide (TaxKernel.K.«paidUpCapital».int (g.raw.getObjValD TaxKernel.K.«company».name) 0 ≤ 5000000)
     && !g.company.flags.contains "notSme"
 
 def citFor (g : CanonGlobal) : CorpRegime := if smeApplies g then citSme else cit
@@ -63,7 +75,7 @@ read in the Royal Gazette copies published by the Revenue Department (rd.go.th, 
 The stated profit is the profit before these exemptions. -/
 def decreeExemptions (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let p (k : String) : Int := let v := intField co k 0; if v > 0 then v else 0
   (if g.year ≥ 2026 && g.year ≤ 2028 then p "thFiveStarEquipmentCost" * 50 / 100 else 0)
   + (if g.year ≥ 2026 && g.year ≤ 2027 then p "thEtaxSystemInvestment" + p "thEtaxServiceFees" else 0)
@@ -85,6 +97,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["the top-up tax (Emergency Decree B.E. 2567) not modelled"] else [])
   ++ (if smeApplies g then ["SME rates (RD 530 s. 6-8): turnover taken as revenue from sales of goods and services; paid-up capital from paidUpCapital (not stated: taken as within 5 m baht); the any-period test of s. 8 not distinguished"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 200000
 #guard citSme.citTax { profit := 1000000 } == 105000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 100

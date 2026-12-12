@@ -1,5 +1,7 @@
 import FiGlobal.Model
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory excise classification
 
@@ -10,28 +12,28 @@ Only `.excise` charges are taken from the adjusted run; VAT and every other char
 namespace FiGlobal.ExciseConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+def consumptionJs (g : CanonGlobal) : List Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
 def adjustedSpend (s : Spend) (j : Json) : Spend :=
-  if boolField j "exciseExempt" then { s with amount := 0, quantity := 0 }
-  else match j.getObjVal? "exciseGood" with
+  if TaxKernel.K.«exciseExempt».bool j then { s with amount := 0, quantity := 0 }
+  else match j.getObjVal? TaxKernel.K.«exciseGood».name with
     | .ok (.str good) => { s with good := Good.ofString good }
     | _ => s
 
 def adjustedJson (j : Json) : Json :=
-  if boolField j "exciseExempt" then j.setObjVal! "massG" (toJson (0 : Int)) else j
+  if TaxKernel.K.«exciseExempt».bool j then j.setObjVal! TaxKernel.K.«massG».name (toJson (0 : Int)) else j
 
 def align : List Spend → List Json → List Spend
   | s :: ss, j :: js => adjustedSpend s j :: align ss js
   | ss, _ => ss
 
 def active (g : CanonGlobal) : Bool :=
-  (consumptionJs g).any fun j => boolField j "exciseExempt" || (strField j "exciseGood" != "")
+  (consumptionJs g).any fun j => TaxKernel.K.«exciseExempt».bool j || (TaxKernel.K.«exciseGood».str j != "")
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let js := consumptionJs g
   { g with consumption := align g.consumption js,
-           raw := g.raw.setObjVal! "consumption" (Json.arr (js.map adjustedJson).toArray) }
+           raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Json.arr (js.map adjustedJson).toArray) }
 
 def wrapFamily (f : Family) : Family :=
   if f.covers.contains .excise then

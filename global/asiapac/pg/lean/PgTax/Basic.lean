@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Papua New Guinea: salary or wages tax on residents, 2025
 
-Access tier A for the rate table (rescue): certified prints on the National Parliament's legislation service
+Access tier A for the rate table (rescue pass 2): certified prints on the National Parliament's legislation service
 (parliament.gov.pg "Acts and Legislation" -> PDIS API `pdis.parliament.gov.pg/uploads/<uuid>`; files in
-scans read by OCR and checked on the page images):
+`pg/law/rescue2/`, sha256 in SHA256SUMS; scans read by OCR and checked on the page images):
 * Income Tax (Salary or Wages Tax)(Rates)(2024 Budget)(Amendment) Act 2023 (No. 25 of 2023 (number handwritten on the print), certified 16 Jan 2024,
   "to come into operation on 1 January 2024"), inserting Part 7 in Schedule 1 of the Income Tax (Salary or Wages Tax)
   (Rates) Act 1979: "TABLE 1. - Resident Salary and Wages Tax Rates for the period 1 January 2024 and onwards":
@@ -32,9 +33,13 @@ open TaxKernel
 /-- Part 7, Table 1 (2024 Budget amendment), annual kina. -/
 def table1 : Schedule := Schedule.ofList [(0, 0), (20000, 3000), (33000, 3500), (70000, 4000), (250000, 4200)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem table1_valid : TaxKernel.Schedule.wf table1 = true := by decide
+
 def swt (wages : Int) : Int := table1.tax Rule.unitDown (pos wages)
 
 -- The table's own bands: tax at each printed upper bound.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard swt 20000 = 0
 #guard swt 33000 = 13000 * 30 / 100
 #guard swt 70000 = 13000 * 30 / 100 + 37000 * 35 / 100
@@ -52,6 +57,7 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exemptions of ITA s. 29 not modelled"] else []))
 
 def country : Country := { code := "PG", name := "Papua New Guinea", currency := "PGK", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem table1_progressive : table1.progressive = true := by decide
 

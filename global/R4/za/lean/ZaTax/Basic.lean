@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # South Africa: normal tax on individuals, 2026 year of assessment (1 March 2025 - 28 February 2026), and UIF
@@ -6,7 +7,7 @@ import TaxKernel.World
 Access tier B. The Income Tax Act 58 of 1962 is not in Global law and SARS serves it only through a LexisNexis portal;
 the rates for each year are fixed by Parliament (s. 5 (2)) in the annual Rates and Monetary Amounts Act, which was not
 found for 2026 on gov.za's act list (the 2024-2025 acts there amend customs/excise and retirement rules). Every amount
-below is therefore taken from SARS's own published tables, cited as official secondary (pages,
+below is therefore taken from SARS's own published tables, cited as official secondary (pages saved in `za/law/`,
 2026-11-20); the facts are restated here, not quoted:
 * SARS, Rates of Tax for Individuals (sars_ind.html): the 2026 year of assessment (March 2025 to February 2026) and
   the 2025 year both keep the 2024 table. Bands: 18 % up to R237 100; 26 % to R370 500 (R42 678 due at the band's
@@ -28,7 +29,11 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 1800), (237100, 2600), (370500, 3100), (512800, 3600), (673000, 3900), (857900, 4100), (1817000, 4500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- SARS's cumulative amount at each band start (R42 678 at R237 100, …) equals the band sum. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(237100, 42678), (370500, 77362), (512800, 121475), (673000, 179147), (857900, 251258), (1817000, 644489)].all
   fun (t, base) => sched.ticks t = base * BP
 
@@ -39,12 +44,16 @@ def interestExempt (age : Nat) : Int := if age ≥ 65 then 34500 else 23800
 def dividendsTaxRate : Int := 2000
 def uif : Contribution := Contribution.flatCapped "UIF" 100 212544
 
+-- provenance: property (well-formedness of the parameter record)
+theorem uif_valid : TaxKernel.Contribution.wf uif = true := by decide
+
 def rebate (age : Nat) : Int := primary + (if age ≥ 65 then secondary else 0) + (if age ≥ 75 then tertiary else 0)
 
 /-- Tax of one person on taxable income `ti` (rand, rounded down to the rand). -/
 def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - rebate age)
 
 /- SARS printed thresholds: the income at which tax before rebates equals the rebates (tax 0 at or below). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 40 95750 = 0 ∧ personTax 40 95756 > 0
 #guard personTax 65 148217 = 0 ∧ personTax 65 148223 > 0
 #guard personTax 75 165689 = 0 ∧ personTax 75 165695 > 0
@@ -69,6 +78,7 @@ def out (c : Canon) : Out :=
        "amounts from SARS's published tables (official secondary): the 2026 Rates and Monetary Amounts Act text was not reached"])
 
 def country : Country := { code := "ZA", name := "South Africa (2026 year of assessment)", currency := "ZAR", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

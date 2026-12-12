@@ -1,5 +1,7 @@
 import UsGlobal.Pit
 import Compare.Extra
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: employer payroll charges on the wages the optional adult inputs define (both years)
@@ -13,7 +15,7 @@ namespace UsGlobal.SocialX
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def rawAdults (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjVal? "adults" with
+  match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -29,7 +31,7 @@ def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j =>
 -- plan qualification failure alone does not establish taxable vested pay.
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
-  -- IRC 3121(b)(8)(A): ministry exclusion preserves covered job.
+  -- IRC 3121(b)(8)(A): ministry exclusion preserves the worker's covered job.
   -- IRC402(a),(b)(1),83(a),3111(a)-(b),3121(a): allocation funding
   -- alone establishes neither actual remuneration nor taxable vested rights
   -- in a nonexempt trust. Preserve declared salary and section83 income.
@@ -45,9 +47,9 @@ def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
     + Compare.Extra.nonexemptEmployerPlan (Compare.Extra.yp year) a.wages a.selfEmployment x
 
 -- Level: Federal (social) | Years in force: 2025 and 2026
--- Held law: (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapB-sec3111.htm, sha256=0c9979c8f3b95c9b642eac2dbebffce687aed3634e9bbef03ff49a059fb50757):
+-- Held law: exchange/law/US/us_usc2024_3111.html (USCODE-2024 Title 26, https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapB-sec3111.htm, sha256=0c9979c8f3b95c9b642eac2dbebffce687aed3634e9bbef03ff49a059fb50757):
 --   26 U.S.C. § 3111(a): "6.2 percent of the wages (as defined in section 3121(a)) paid by the employer with respect to employment"; § 3111(b): "1.45 percent of the wages (as defined in section 3121(a))".
--- Held law: (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapC-sec3121.htm, sha256=17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab):
+-- Held law: exchange/law/US/us_usc2024_3121.html (https://www.govinfo.gov/content/pkg/USCODE-2024-title26/html/USCODE-2024-title26-subtitleC-chap21-subchapC-sec3121.htm, sha256=17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab):
 --   26 U.S.C. § 3121(a)(1): excludes remuneration after remuneration "equal to the contribution and benefit base (as determined under section 230 of the Social Security Act) with respect to employment has been paid to an individual by an employer during the calendar year" ($176,100 in 2025 per SSA 89 FR 85276; $184,500 in 2026 per SSA FR 2025-19763 / IRS Topic 751; FUTA $7,000 per 26 U.S.C. § 3306(b)(1)).
 -- Conditions: per-individual employer remuneration ceiling [modelled via employeeWages list or worker count]; multi-employer successor tacking under § 3121(a)(1) [not modelled]; minister exclusion § 3121(b)(8)(A) [input flag minister].
 def jsonWage (v : Json) : Option Int :=
@@ -61,9 +63,9 @@ def jsonWage (v : Json) : Option Int :=
   | _ => none
 
 def coEmpWages (g : CanonGlobal) : List Int :=
-  let cj := g.raw.getObjValD "company"
-  let a := arrField cj "employeeWages"
-  let arr := if a.isEmpty then arrField g.raw "employeeWages" else a
+  let cj := g.raw.getObjValD TaxKernel.K.«company».name
+  let a := TaxKernel.K.«employeeWages».arr cj
+  let arr := if a.isEmpty then TaxKernel.K.«employeeWages».arr g.raw else a
   arr.toList.filterMap jsonWage
 
 /-- 26 U.S.C. §§ 3111(a)-(b), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker list or worker count when `employees` is 0. -/
@@ -71,7 +73,7 @@ def coEmpCount (g : CanonGlobal) : Nat :=
   if g.company.employees > 0 then g.company.employees else
   let ws := coEmpWages g
   if !ws.isEmpty then ws.length else
-  let cj := g.raw.getObjValD "company"
+  let cj := g.raw.getObjValD TaxKernel.K.«company».name
   let n := Compare.Extra.gi cj "employeeCount"
     (Compare.Extra.gi cj "headcount"
     (Compare.Extra.gi cj "workerCount"

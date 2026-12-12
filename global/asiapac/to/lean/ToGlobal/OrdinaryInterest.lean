@@ -1,4 +1,6 @@
 import ToGlobal.FinalWages
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ToGlobal.OrdinaryInterest
 open TaxKernel TaxKernel.Global Lean
@@ -6,12 +8,12 @@ open TaxKernel TaxKernel.Global Lean
 def field (raw : Json) (key : String) : Json := (raw.getObjVal? key).toOption.getD Json.null
 
 def privatePayer (raw : Json) : Bool :=
-  field raw "payer" == .str "individual" && field raw "payerResident" == .bool true
+  field raw TaxKernel.K.«payer».name == .str "individual" && field raw TaxKernel.K.«payerResident».name == .bool true
 
 def inScope (input : CanonGlobal) : Bool :=
   let household := input.household
-  input.entity == .household && (arrField household.raw "adults").all (fun adult =>
-    ((adult.getObjVal? "resident").toOption.isNone || field adult "resident" == .bool true) &&
+  input.entity == .household && (TaxKernel.K.«adults».arr household.raw).all (fun adult =>
+    ((adult.getObjVal? TaxKernel.K.«resident».name).toOption.isNone || field adult TaxKernel.K.«resident».name == .bool true) &&
     FinalWages.onlyFacts adult ["age", "wages", "resident", "toNrbfNotifiedRetirementAge", "toNrbfAgeEligibleWages"]) &&
     FinalWages.onlyFacts household.raw ["year", "id", "adults", "children", "married", "interest", "rentalIncome", "toSector"] &&
     FinalWages.personalHomeScope input &&
@@ -28,14 +30,14 @@ private def allocation? (input : CanonGlobal) : Option Allocation := do
   let records := input.incomes.zipIdx.filter fun (item, _) => item.amount != 0 || item.withheld != 0
   guard (inScope input && (count == 1 || count == 2))
   if interest != 0 then
-    let payer := field (field input.raw "incomePayers") "interest"
+    let payer := field (field input.raw TaxKernel.K.«incomePayers».name) TaxKernel.K.«interest».name
     guard (count == 1 && interest > 0 && records.isEmpty && privatePayer payer && FinalWages.onlyFacts payer ["payer", "payerResident"])
     return { shares := [interest] }
   guard (!records.isEmpty)
   if count == 2 then
-    guard (input.household.rentalIncome == 0 && (arrField input.household.raw "children").all (fun child => FinalWages.onlyFacts child ["age"]) &&
-      FinalWages.neutral (field input.raw "incomePayers"))
-  let rawItems := arrField input.raw "incomes"
+    guard (input.household.rentalIncome == 0 && (TaxKernel.K.«children».arr input.household.raw).all (fun child => FinalWages.onlyFacts child ["age"]) &&
+      FinalWages.neutral (field input.raw TaxKernel.K.«incomePayers».name))
+  let rawItems := TaxKernel.K.«incomes».arr input.raw
   let wages := records.filter fun (item, _) => item.kind == .wages
   let records ← if wages.isEmpty then pure records else do
     let property := records.filter fun (item, _) => item.kind != .wages
@@ -43,12 +45,12 @@ private def allocation? (input : CanonGlobal) : Option Allocation := do
       ["interest", "rentalIncome"].all (fun key => FinalWages.neutral (field input.household.raw key)))
     guard (wages.all fun (item, idx) =>
       let raw := rawItems[idx]?.getD .null
-      let adult := (arrField input.household.raw "adults")[item.person]?.getD .null
+      let adult := (TaxKernel.K.«adults».arr input.household.raw)[item.person]?.getD .null
       item.person < count && item.amount > 0 && item.withheld >= 0 && item.withheld <= item.amount &&
-        FinalWages.neutral (field adult "wages") && !item.foreign &&
-        ((raw.getObjVal? "foreign").toOption.isNone || field raw "foreign" == .bool false) &&
-        ((raw.getObjVal? "payer").toOption.isNone || ["individual", "company"].contains (strField raw "payer")) &&
-        ((raw.getObjVal? "payerResident").toOption.isNone || field raw "payerResident" == .bool true) &&
+        FinalWages.neutral (field adult TaxKernel.K.«wages».name) && !item.foreign &&
+        ((raw.getObjVal? TaxKernel.K.«foreign».name).toOption.isNone || field raw TaxKernel.K.«foreign».name == .bool false) &&
+        ((raw.getObjVal? TaxKernel.K.«payer».name).toOption.isNone || ["individual", "company"].contains (TaxKernel.K.«payer».str raw)) &&
+        ((raw.getObjVal? TaxKernel.K.«payerResident».name).toOption.isNone || field raw TaxKernel.K.«payerResident».name == .bool true) &&
         FinalWages.onlyFacts raw ["kind", "amount", "person", "foreign", "withheld", "payer", "payerResident", "date"] &&
         property.all (fun (other, _) => other.person != item.person))
     pure property
@@ -61,11 +63,11 @@ private def allocation? (input : CanonGlobal) : Option Allocation := do
   guard (records.all fun (item, idx) =>
     let raw := rawItems[idx]?.getD Json.null
     let ordinary := (item.kind == .interest && privatePayer raw) ||
-      (item.kind == .rent && ["individual", "company"].contains (strField raw "payer"))
+      (item.kind == .rent && ["individual", "company"].contains (TaxKernel.K.«payer».str raw))
     ordinary && item.amount > 0 && item.person < count && !item.foreign && item.withheld == 0 &&
-    ((count == 1 && (raw.getObjVal? "person").toOption.isNone) || (field raw "person").getNat?.toOption == some item.person) &&
-    ((raw.getObjVal? "foreign").toOption.isNone || field raw "foreign" == .bool false) &&
-    ((raw.getObjVal? "withheld").toOption.isNone || field raw "withheld" == toJson (0 : Int)) &&
+    ((count == 1 && (raw.getObjVal? TaxKernel.K.«person».name).toOption.isNone) || (field raw TaxKernel.K.«person».name).getNat?.toOption == some item.person) &&
+    ((raw.getObjVal? TaxKernel.K.«foreign».name).toOption.isNone || field raw TaxKernel.K.«foreign».name == .bool false) &&
+    ((raw.getObjVal? TaxKernel.K.«withheld».name).toOption.isNone || field raw TaxKernel.K.«withheld».name == toJson (0 : Int)) &&
     FinalWages.onlyFacts raw ["kind", "amount", "person", "foreign", "withheld", "payer", "payerResident", "date"])
   let timed := records.map fun (item, idx) => (item, FinalWages.receiptInYear? input (rawItems[idx]?.getD .null))
   let shares := (List.range count).map fun person => isum (timed.filterMap fun (item, period) =>
@@ -83,7 +85,7 @@ def routed (model : GlobalModel) (input : CanonGlobal) : Canon :=
     { household with
       interest := 0
       rentalIncome := input.household.rentalIncome + amount
-      raw := (household.raw.setObjVal! "interest" (toJson (0 : Int))).setObjVal! "rentalIncome" (toJson (input.household.rentalIncome + amount)) }
+      raw := (household.raw.setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (input.household.rentalIncome + amount)) }
   | some [first, second] => { household with raw := household.raw.setObjVal! routedShares (toJson [first, second]) }
   | _ => if (household.raw.getObjVal? routedShares).isOk then { household with raw := household.raw.setObjVal! routedShares .null } else household
 
@@ -91,15 +93,15 @@ def assess (pit : List String → Canon → Json) (args : List String) (househol
   let result := pit args household
   let shares := arrField household.raw routedShares
   if shares.size != 2 || household.adults.length != 2 then return result
-  let adults := arrField household.raw "adults"
+  let adults := TaxKernel.K.«adults».arr household.raw
   let returns := household.adults.zipIdx.map fun (adult, idx) =>
     let share := (shares[idx]?.getD .null).getInt?.toOption.getD 0
-    let facts := (household.raw.setObjVal! "adults" (.arr #[adults[idx]?.getD .null])).setObjVal! "rentalIncome" (toJson share)
-    let facts := (facts.setObjVal! "married" (.bool false)).setObjVal! "children" (.arr #[])
+    let facts := (household.raw.setObjVal! TaxKernel.K.«adults».name (.arr #[adults[idx]?.getD .null])).setObjVal! TaxKernel.K.«rentalIncome».name (toJson share)
+    let facts := (facts.setObjVal! TaxKernel.K.«married».name (.bool false)).setObjVal! TaxKernel.K.«children».name (.arr #[])
     pit args { household with adults := [adult], rentalIncome := share, married := false, children := [], raw := facts }
-  let taxable := isum (returns.map fun row => intField (field row "detail") "taxableIncome")
-  let detail := ((field result "detail").setObjVal! "taxableIncome" (toJson taxable)).setObjVal! "ordinaryPropertyByAdult" (.arr shares)
-  return (result.setObjVal! "incomeTax" (toJson (isum (returns.map fun row => intField row "incomeTax")))).setObjVal! "detail" detail
+  let taxable := isum (returns.map fun row => TaxKernel.K.«taxableIncome».int (field row TaxKernel.K.«detail».name))
+  let detail := ((field result TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«taxableIncome».name (toJson taxable)).setObjVal! TaxKernel.K.«ordinaryPropertyByAdult».name (.arr shares)
+  return (result.setObjVal! TaxKernel.K.«incomeTax».name (toJson (isum (returns.map fun row => TaxKernel.K.«incomeTax».int row)))).setObjVal! TaxKernel.K.«detail».name detail
 
 def withInterest (model : GlobalModel) : GlobalModel :=
   { model with

@@ -1,4 +1,6 @@
 import CaGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace CaGlobal.EmploymentBenefits
 open TaxKernel TaxKernel.Global Lean
@@ -15,7 +17,7 @@ def withIncome (rs : List CaGlobal.HouseholdConcepts.Rule) (c : Canon) : Canon :
       else if r.acts.any (fun a => match a with | .add "companyCarStandbyBenefit" _ => true | _ => false)
       then "companyCarStandbyBenefit" else ""
     if r.who != .adult || field == "" then h else
-    (arr c.raw "adults").zipIdx.foldl (fun h (p, i) =>
+    ((TaxKernel.K.«adults».arr c.raw).toList).zipIdx.foldl (fun h (p, i) =>
       if has p r.key then mapIdx h "adults" i (fun a => addI a field (r.taxable p c.raw)) else h) h) c.raw
   if h == c.raw then c else
   match parseCanon h with
@@ -28,7 +30,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
       let rs := if c.year ≥ 2026 then rules26 else rules25
       let c' := withIncome rs c
       if c'.raw == c.raw then j else
-      j.setObjVal! "benefits" (toJson (intField (m.pit args c') "benefits")) }
+      j.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int (m.pit args c'))) }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

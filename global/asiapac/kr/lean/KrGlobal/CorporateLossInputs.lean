@@ -1,11 +1,13 @@
 import KrGlobal.Y2026.Corporate
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Corporate losses brought forward, 2025 and 2026
 
 법인세법 제13조(1): "각 사업연도 소득의 100분의 80", with
 "중소기업 ... 회생계획을 이행 중인 기업 등 대통령령으로 정하는 법인의 경우는 100분의 100".
-Both dated acts: and _2026.json.
+Both dated acts: global/owners/KR/sources/corporate_loss_act_2025.json and _2026.json.
 The separately fetched in-force decree art.10 lists the qualifying categories; see
 corporate_decree_articles_2025.json and _2026.json. 지방세법 제103조의19(1):
 "법인세의 과세표준 ... 과 동일한 금액" (both years, corporate_loss_local_*.json).
@@ -29,18 +31,18 @@ and touches only the national and local ordinary corporate-income charges.
 namespace KrGlobal.CorporateLossInputs
 open TaxKernel TaxKernel.Global Lean
 
-def coRaw (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coRaw (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def national (cs : List Charge) : Option Charge :=
   cs.find? fun c => c.tax == Corporate.cit.name && c.level == .central && c.bearer == .entity
 
 def taxBase (g : CanonGlobal) (n : Charge) : Int :=
   let co := coRaw g
-  let stated := intField co "krLossLimitIncome"
+  let stated := TaxKernel.K.«krLossLimitIncome».int co
   let income := if 0 < stated then stated else n.base
   -- 법인세법 제13조 제1항 제1호 (2025 lsiSeq=267551 sha256 39b9ef1b..., 2026 lsiSeq=280349 sha256 e9c7db86...):
   -- 중소기업(entityKind="smallCompany")·회생기업 등은 각 사업연도 소득의 100분의 100, 일반법인은 100분의 80 한도
-  let share := if boolField co "krFullLossOffset" || strField co "entityKind" == "smallCompany" || strField g.raw "entityKind" == "smallCompany" then 10000 else 8000
+  let share := if TaxKernel.K.«krFullLossOffset».bool co || TaxKernel.K.«entityKind».str co == "smallCompany" || TaxKernel.K.«entityKind».str g.raw == "smallCompany" then 10000 else 8000
   pos (n.base - min (pos g.company.lossesForward) (divR .down (pos income * share) BP))
 
 def grossNational (year : Nat) (b : Int) : Int :=

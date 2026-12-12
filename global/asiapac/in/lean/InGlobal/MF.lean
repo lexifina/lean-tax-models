@@ -6,6 +6,8 @@ import InGlobal.Cover
 import InGlobal.HouseholdConcepts
 import InGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # IN: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -28,14 +30,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -55,9 +57,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -112,8 +114,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   if i == 0 && d == 0 && r == 0 then c else
   let folded : Canon :=
     { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-             raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-               (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+             raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+               (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
   /- India, final assessed ordinary deposit-interest ownership, both model years.
   ITA2025 ss92(1),202(2): "Income of every kind which is not to be excluded from
   the total income"; "the total income of the assessee shall be computed".
@@ -132,27 +134,27 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   capital gains, agricultural income, business losses and optional other-source
   deltas stay outside this narrow route. Explicit allocation inputs take precedence. -/
   let n := c.adults.length
-  let records := (arrField g.raw "incomes").toList.filter (fun j => strField j "kind" == "interest")
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList.filter (fun j => TaxKernel.K.«kind».str j == "interest")
   let explicitAllocation :=
-    (match c.raw.getObjVal? "inInvestmentIncomeByAdult" with | .ok _ => true | .error _ => false) ||
-    (match c.raw.getObjVal? "inInvestmentIncomeByAdultConfirmed" with | .ok _ => true | .error _ => false)
+    (match c.raw.getObjVal? TaxKernel.K.«inInvestmentIncomeByAdult».name with | .ok _ => true | .error _ => false) ||
+    (match c.raw.getObjVal? TaxKernel.K.«inInvestmentIncomeByAdultConfirmed».name with | .ok _ => true | .error _ => false)
   let completeOwners := records.all (fun j =>
     (match j.getObjValAs? Int "amount" with | .ok x => x >= 0 | .error _ => false) &&
     (match j.getObjValAs? Nat "person" with | .ok p => p < n | .error _ => false))
   let ordinaryScope := (g.year == 2025 || g.year == 2026) && n > 0 &&
     c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
     d == 0 && r == 0 && i > 0 && InGlobal.Cover.otherIncome g == 0 &&
-    (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" == 0 &&
-      intField a "farmIncome" == 0 && intField a "selfEmployment" >= 0)
+    (TaxKernel.K.«adults».arr c.raw).all (fun a => TaxKernel.K.«agriculturalIncome».int a == 0 &&
+      TaxKernel.K.«farmIncome».int a == 0 && TaxKernel.K.«selfEmployment».int a >= 0)
   if explicitAllocation || !ordinaryScope || !completeOwners ||
-      isum (records.map (fun j => intField j "amount")) != i then folded else
+      isum (records.map (fun j => TaxKernel.K.«amount».int j)) != i then folded else
   let byAdult := (List.range n).map fun who =>
     let owned := records.filter (fun j =>
       match j.getObjValAs? Nat "person" with | .ok p => p == who | .error _ => false)
-    Json.mkObj [("interest", toJson (isum (owned.map (fun j => intField j "amount")))),
+    Json.mkObj [("interest", toJson (isum (owned.map (fun j => TaxKernel.K.«amount».int j)))),
       ("dividends", toJson (0 : Int)), ("rentalIncome", toJson (0 : Int))]
-  { folded with raw := (folded.raw.setObjVal! "inInvestmentIncomeByAdult"
-      (Json.arr byAdult.toArray)).setObjVal! "inInvestmentIncomeByAdultConfirmed" (toJson true) }
+  { folded with raw := (folded.raw.setObjVal! TaxKernel.K.«inInvestmentIncomeByAdult».name
+      (Json.arr byAdult.toArray)).setObjVal! TaxKernel.K.«inInvestmentIncomeByAdultConfirmed».name (toJson true) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }

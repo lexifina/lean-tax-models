@@ -1,10 +1,12 @@
 import EsGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Spain 2026: Sistema Especial para Empleados de Hogar (30 Nov 2026)
 
 LGSS (RDLeg 8/2015) arts. 250-251: domestic workers employed directly by the head of a household are in the special
-system of the Régimen General. Orden PJC/297/2026:
+system of the Régimen General. Orden PJC/297/2026 (held `exchange/law/ES/boe_pjc297_2026.html`):
 * art. 15.1: the contribution base by monthly pay bracket (pay including the prorated extra payments, LGSS art.
   147.1): up to 329,00 -> 306,00; to 510,00 -> 436,00; to 693,00 -> 602,00; to 877,00 -> 785,00; to 1.061,00 ->
   970,00; to 1.242,00 -> 1.151,00; to 1.424,40 -> 1.424,40; above: the monthly pay (within the general maximum base
@@ -43,13 +45,13 @@ def monthly (r : Int) (temporal : Bool) : Int × Int :=
   (employee, employer)
 
 def flagged (g : CanonGlobal) (i : Nat) : Bool :=
-  boolField ((arrField g.household.raw "adults").getD i Json.null) "esEmpleadoHogar"
+  boolField ((TaxKernel.K.«adults».arr g.household.raw).getD i Json.null) "esEmpleadoHogar"
 
 /-- The Régimen General employee contributions the 2026 PIT line computes for adult `i` alone (euros). -/
 def rgEmployee (args : List String) (g : CanonGlobal) (i : Nat) : Int :=
-  let a := (arrField g.household.raw "adults").getD i Json.null
+  let a := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
   let hh := Json.mkObj [("id", Json.str "solo"), ("year", toJson (2026 : Nat)), ("adults", Json.arr #[a])]
-  TaxKernel.Global.jInt (EsGlobal.Y2026.pitLine26 args hh) "employeeSocial"
+  TaxKernel.K.«employeeSocial».int (EsGlobal.Y2026.pitLine26 args hh)
 
 def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   if g.entity != .household then [] else
@@ -57,7 +59,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
   (List.range n).flatMap fun i =>
     if !flagged g i then [] else
     let a := g.household.adults.getD i default
-    let temporal := boolField ((arrField g.household.raw "adults").getD i Json.null) "esContratoTemporal"
+    let temporal := boolField ((TaxKernel.K.«adults».arr g.household.raw).getD i Json.null) "esContratoTemporal"
     let r := divR .halfUp (pos a.wages * 100) 12
     let (ee, er) := monthly r temporal
     let ev := s!"adult {i + 1}"
@@ -84,6 +86,7 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- 1.500 € a month, indefinido: base 1.500 (tramo 8); employee 70,50 + 2,25 + 23,25 = 96,00;
 -- employer 354,00 - 70,80 + 11,25 + 82,50 + 3,00 + 22,50 = 402,45
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthly 150000 false == (9600, 40245)
 -- 600 € a month: base 602,00 (tramo 3): employee 28,29 + 0,90 + 9,33 = 38,52
 #guard base 60000 == 60200 && (monthly 60000 false).1 == 3852

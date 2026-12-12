@@ -1,13 +1,13 @@
 import SiGlobal.Pit
 
 /-!
-# SI 2025: Capital family not reached (incomplete)
+# SI 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (ZDoh-2 96-97. člen): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (ZDoh-2 96-97. člen): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 Dohodnina od dobička iz kapitala
-Source: PwC Worldwide Tax Summaries, Slovenia, Individual - Income determination, accessed 2025-07-11 (archived copy).
+## 1100 Dohodnina od dobička iz kapitala (pass 6)
+Source: PwC Worldwide Tax Summaries, Slovenia, Individual - Income determination, accessed 2025-07-11 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * final tax by holding period: 0-5 years 25 %; 5-10 20 %; 10-15 15 %; > 15 years 0 %
 -/
 
@@ -41,13 +41,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["SI 1100 Dohodnina od dobička iz kapitala: PwC WWTS Individual - Income determination, 2025-07-11 (archived copy)"]
+def notes : List String := ["SI 1100 Dohodnina od dobička iz kapitala: PwC WWTS Individual - Income determination, 2025-07-11 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.disposals.any (fun d => d.heldMonths >= 60 && d.heldMonths < 180) then ["1100 each disposal is taxed at its holding-period rate (25/20/15 %) and losses offset at their own rates; the act's loss rules (ZDoh-2 98. člen) were not read"] else [])
+  (if g.disposals.any (fun d => d.heldMonths >= 60 && d.heldMonths < 180) then ["1100 pass 7: each disposal is taxed at its holding-period rate (25/20/15 %) and losses offset at their own rates; the act's loss rules (ZDoh-2 98. člen) were not read"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTaxD [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }] == 25000
 #guard p6cgSecTaxD [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 72 }] == 20000
 #guard p6cgSecTaxD [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 150 }] == 15000

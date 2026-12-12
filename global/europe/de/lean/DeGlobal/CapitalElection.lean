@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import DeTax.CapitalProof
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Capital-income assessment application
@@ -48,20 +50,20 @@ cannot establish membership. The existing confirmed voluntary inputs retain
 §240(4)'s minimum base; unconfirmed coverage is not a statutory zero. -/
 def membershipUnsupported (g : CanonGlobal) : List String :=
   let h := g.household.raw
-  let adults := (arrField h "adults").toList
+  let adults := (TaxKernel.K.«adults».arr h).toList
   if g.entity != .company && (g.year == 2025 || g.year == 2026) && adults.any (fun a =>
-        intField a "selfEmployment" > 0 &&
-        intField a "wages" == 0 && intField a "pension" == 0 &&
-        a.getObjValD "voluntaryGkvNoSickPay" != Lean.Json.bool true) then
+        TaxKernel.K.«selfEmployment».int a > 0 &&
+        TaxKernel.K.«wages».int a == 0 && TaxKernel.K.«pension».int a == 0 &&
+        a.getObjValD TaxKernel.K.«voluntaryGkvNoSickPay».name != Lean.Json.bool true) then
     ["Health and care insurance not determined: business income alone does not establish family insurance or voluntary membership; confirmed coverage and fund rate are required"]
   else []
 
 /-- SGB V §5(5): income equality is not a principal-occupation test. -/
 def principalUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company && (g.year == 2025 || g.year == 2026) &&
-      (arrField g.household.raw "adults").toList.any (fun a =>
-        intField a "wages" > 0 && intField a "selfEmployment" > 0 &&
-        (match a.getObjVal? "voluntaryGkvMainSelfEmployment" with
+      (TaxKernel.K.«adults».arr g.household.raw).toList.any (fun a =>
+        TaxKernel.K.«wages».int a > 0 && TaxKernel.K.«selfEmployment».int a > 0 &&
+        (match a.getObjVal? TaxKernel.K.«voluntaryGkvMainSelfEmployment».name with
          | .ok (.bool _) => false | _ => true)) then
     ["Principal self-employment status not determined from relative income; supply confirmed voluntaryGkvMainSelfEmployment status"]
   else []
@@ -69,25 +71,25 @@ def principalUnsupported (g : CanonGlobal) : List String :=
 /-- Selbstzahler §5(2) S.4: do not present an unassessed contribution as a statutory zero. -/
 def capitalProofUnsupported (g : CanonGlobal) : List String :=
   let home := g.household.raw
-  let capital := intField home "interest" + intField home "dividends" + intField home "capitalGains"
+  let capital := TaxKernel.K.«interest».int home + TaxKernel.K.«dividends».int home + TaxKernel.K.«capitalGains».int home
   -- SGB V §240(4), Selbstzahler §§2,3,5: missing assessment facts are not a contribution exemption.
-  if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" > 0 &&
-      (arrField home "adults").size == 1 && (arrField home "adults").any (fun person =>
-        person.getObjValD "voluntaryGkvNoSickPay" == Lean.Json.bool true &&
-        (person.getObjValD "voluntaryGkvAssessedIncomeComplete" != Lean.Json.bool true ||
-         person.getObjValD "voluntaryGkvEvenMonthlyIncome" != Lean.Json.bool true ||
-         person.getObjValD "voluntaryGkvFundSupplementKnown" != Lean.Json.bool true ||
-         intField person "voluntaryGkvHealthBp" ≤ intField person "voluntaryGkvFundSupplementBp")) then
+  if g.entity == .household && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«rentalIncome».int home > 0 &&
+      (TaxKernel.K.«adults».arr home).size == 1 && (TaxKernel.K.«adults».arr home).any (fun person =>
+        person.getObjValD TaxKernel.K.«voluntaryGkvNoSickPay».name == Lean.Json.bool true &&
+        (person.getObjValD TaxKernel.K.«voluntaryGkvAssessedIncomeComplete».name != Lean.Json.bool true ||
+         person.getObjValD TaxKernel.K.«voluntaryGkvEvenMonthlyIncome».name != Lean.Json.bool true ||
+         person.getObjValD TaxKernel.K.«voluntaryGkvFundSupplementKnown».name != Lean.Json.bool true ||
+         TaxKernel.K.«voluntaryGkvHealthBp».int person ≤ TaxKernel.K.«voluntaryGkvFundSupplementBp».int person)) then
     ["Voluntary health and care contributions on rental income undetermined, not zero: the continuing member's minimum applies; supply the assessed income, applicable months and actual fund rate"]
-  else if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" == 0 &&
-      (arrField home "adults").size == 1 && (arrField home "adults").any (fun person =>
+  else if g.entity == .household && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«rentalIncome».int home == 0 &&
+      (TaxKernel.K.«adults».arr home).size == 1 && (TaxKernel.K.«adults».arr home).any (fun person =>
         let verified := GermanCapitalProof.amount person
-        let full := person.getObjValD "voluntaryGkvCapitalProofFullYear" == Lean.Json.bool true
-        let net := max 0 (capital - max 51 (intField person "voluntaryGkvCapitalExpenses"))
-        (capital > 0 || verified.isSome || full) && intField person "selfEmployment" == 0 &&
-        intField person "pension" == 0 && person.getObjValD "voluntaryGkvNoSickPay" == Lean.Json.bool true &&
+        let full := person.getObjValD TaxKernel.K.«voluntaryGkvCapitalProofFullYear».name == Lean.Json.bool true
+        let net := max 0 (capital - max 51 (TaxKernel.K.«voluntaryGkvCapitalExpenses».int person))
+        (capital > 0 || verified.isSome || full) && TaxKernel.K.«selfEmployment».int person == 0 &&
+        TaxKernel.K.«pension».int person == 0 && person.getObjValD TaxKernel.K.«voluntaryGkvNoSickPay».name == Lean.Json.bool true &&
         (GermanCapitalProof.assessed net (capital > 0)
-          (person.getObjValD "voluntaryGkvPriorCapitalEqualsCurrent" == Lean.Json.bool true) full verified).isNone) then
+          (person.getObjValD TaxKernel.K.«voluntaryGkvPriorCapitalEqualsCurrent».name == Lean.Json.bool true) full verified).isNone) then
     ["Voluntary health and care contributions undetermined, not zero: standalone capital requires the last verified annual assessment and its period of application; the statutory minimum applies to continuing membership"]
   else []
 

@@ -1,8 +1,8 @@
 name = "LaGlobal"
 version = "0.1.0"
-defaultTargets = ["LaGlobal", "laglobal"]
+defaultTargets = ["LaGlobal", "laglobal", "LaTax"]  # LaTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); LaTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); LaTax = the 1.x model, vendored from world/B03-asia-east-se/la/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

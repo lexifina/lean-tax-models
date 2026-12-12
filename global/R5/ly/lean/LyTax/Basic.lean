@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Libya: Income Tax Law No. 7 of 2010 (tax on income from work), 2025
@@ -7,7 +8,7 @@ Authority and source: the Tax Authority (مصلحة الضرائب, Tripoli; `ta
 modern tax legislation" (موسوعة التشريعات الضريبية الحديثة, 2016, `tax.gov.ly/assets/m2016.pdf`, 227 scanned pages,
 sha256 in FINDINGS), "النافذة والحديثة الإلغاء". Law 7/2010 predates the 2014 division of authority and is applied
 by both; no amendment of the articles below after 2016 was found, but the post-2016 record could not be read
-(access B). Text read by Arabic and checked on the page images.
+(access B). Text read by Arabic OCR (tools/ocrx.sh) and checked on the page images.
 * Art. 35 (د): a schedular tax on "الدخل الناتج عن العمل وما في حكمه".
 * Art. 36: exempt "(1800) … إذا كان أعزب أو (2400) … إذا كان متزوجاً وليس له أطفال يعولهم فضلا عن تمتعه بإعفاء
   قدره (300) … عن كل طفل أو طفلة من أطفاله القصر"; widowed or divorced with children as married; "يستنزل مبلغ
@@ -30,6 +31,9 @@ open TaxKernel
 
 /-- Art. 58 (bp), on income above the art. 36 exemption. -/
 def sched : Schedule := Schedule.ofList [(0, 500), (12000, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 def exemption (married : Bool) (kids : Nat) : Int :=
   (if married || kids > 0 then 2400 else 1800) + 300 * kids
@@ -66,12 +70,15 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "LY", name := "Libya (Income Tax Law 7/2010)", currency := "LYD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard workTax 14200 1800 = 0 + (pos (14200 - 532 - 1800)) * 5 / 100   -- 11,868 at 5 %
 #guard sched.tax Rule.unitDown 12000 = 600 ∧ sched.tax Rule.unitDown 22000 = 1600
 /- Jihad tax notches: 100 a month → 2; 101 → 3.03 (whole-income rates). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jihadMonthly 100 = 2 ∧ jihadMonthly 101 = 3 ∧ jihadMonthly 50 = 0 ∧ jihadMonthly 51 = 1
 
 end LyTax

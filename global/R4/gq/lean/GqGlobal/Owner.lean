@@ -1,10 +1,13 @@
 import GqGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # GQ owner corrections, 2025 and 2026
 
 Ley 1/2024 (19 November 2024), BOE print held at
-official copy, secondary host:
+world/B08-central-africa-fr/gq/law/rescue3/; official copy, secondary host:
 https://jonesandsacristan.es/assets/uploads/leytributaria.pdf
 SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27.
 Art. 248: "El Impuesto sobre Sucesiones y Donaciones, es un tributo ... que grava
@@ -49,9 +52,9 @@ def itpNote : String :=
 
 /-- Article 110(1) business-profit inclusion is an exception on this record. -/
 def rentInBusiness (g : CanonGlobal) (i : Nat) : Bool :=
-  match (arrField g.raw "incomes")[i]? with
+  match (TaxKernel.K.«incomes».arr g.raw)[i]? with
   | none => false
-  | some r => boolField r "includedInBusinessProfit"
+  | some r => TaxKernel.K.«includedInBusinessProfit».bool r
 
 /-- Articles 114(1), 115(1), 117(1): domestic ordinary net rent records are
 additive to the canonical net-rent aggregate. Foreign records require their
@@ -60,7 +63,7 @@ def foldRentRecords (g : CanonGlobal) (c : Canon) : Canon :=
   let rent := sumInts ((g.incomes.zipIdx.filter (fun (r, i) =>
     r.kind == .rent && !r.foreign && !(rentInBusiness g i))).map (fun (r, _) => r.amount))
   if rent == 0 then c else
-    { c with rentalIncome := c.rentalIncome + rent, raw := c.raw.setObjVal! "rentalIncome" (Lean.toJson (c.rentalIncome + rent)) }
+    { c with rentalIncome := c.rentalIncome + rent, raw := c.raw.setObjVal! TaxKernel.K.«rentalIncome».name (Lean.toJson (c.rentalIncome + rent)) }
 
 def rentNotes (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
@@ -162,9 +165,9 @@ def wealthOwnerNotes (g : CanonGlobal) : List String :=
 Top-level records take precedence; a 1.x household retains its own records.
 No new confirmation input is required for an ordinary complete sale. -/
 def foldPropertySales (g : CanonGlobal) (c : Canon) : Canon :=
-  let records := arrField g.raw "disposals"
+  let records := TaxKernel.K.«disposals».arr g.raw
   if records.isEmpty then c else
-    { c with raw := c.raw.setObjVal! "disposals" (.arr records) }
+    { c with raw := c.raw.setObjVal! TaxKernel.K.«disposals».name (.arr records) }
 
 def isdSourceNote : String :=
   "4300 Impuesto sobre Sucesiones y Donaciones: not modelled; Ley 1/2024 art. 256(1)(a)-(d) rates read as 0.5% in held BOE page 167 (PDF page 168); unresolved national nexus, recipient relationship/legitimacy, whole inheritance share, debts/exemptions, repeat transfers and gift aggregation/cross-reference conditions (arts. 248-255); fixed 2025 source, 2026 amendments unverified; https://jonesandsacristan.es/assets/uploads/leytributaria.pdf, SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27"
@@ -178,9 +181,9 @@ def pensionRecordsOf (g : CanonGlobal) (person : Nat) : List (Income × Nat) :=
     r.kind == .pension && r.person == person && !r.foreign && r.amount >= 0)
 
 def pensionRecordExempt (g : CanonGlobal) (r : Income) (i : Nat) : Int :=
-  match (arrField g.raw "incomes")[i]? with
+  match (TaxKernel.K.«incomes».arr g.raw)[i]? with
   | none => 0
-  | some j => min (pos r.amount) (pos (intField j "gqStateSocialSecurityPensionAmount"))
+  | some j => min (pos r.amount) (pos (TaxKernel.K.«gqStateSocialSecurityPensionAmount».int j))
 
 def foldPensionRecords (g : CanonGlobal) (c : Canon) : Canon :=
   if !(g.incomes.any (fun r => r.kind == .pension && !r.foreign &&
@@ -188,22 +191,22 @@ def foldPensionRecords (g : CanonGlobal) (c : Canon) : Canon :=
   let data := c.adults.zipIdx.map fun (a, i) =>
     let records := pensionRecordsOf g i
     let extra := sumInts (records.map (fun (record : Income × Nat) => record.1.amount))
-    let rawAdult := match (arrField c.raw "adults")[i]? with
+    let rawAdult := match (TaxKernel.K.«adults».arr c.raw)[i]? with
       | some (.obj j) => Lean.Json.obj j
       | _ => Lean.Json.mkObj [("age", Lean.toJson a.age), ("wages", Lean.toJson a.wages),
           ("selfEmployment", Lean.toJson a.selfEmployment), ("pension", Lean.toJson a.pension)]
     -- Clamp the original aggregate claim before adding new ordinary records.
     let originalExempt := min (pos a.pension)
-      (pos (intField rawAdult "gqStateSocialSecurityPensionAmount"))
+      (pos (TaxKernel.K.«gqStateSocialSecurityPensionAmount».int rawAdult))
     let exempt := originalExempt + sumInts (records.map (fun (r, n) => pensionRecordExempt g r n))
     let adult := { a with pension := a.pension + extra }
-    let updated := (rawAdult.setObjVal! "pension" (Lean.toJson adult.pension)).setObjVal!
-      "gqStateSocialSecurityPensionAmount" (Lean.toJson exempt)
+    let updated := (rawAdult.setObjVal! TaxKernel.K.«pension».name (Lean.toJson adult.pension)).setObjVal!
+      TaxKernel.K.«gqStateSocialSecurityPensionAmount».name (Lean.toJson exempt)
     (adult, updated)
   let raw := match c.raw with | .obj _ => c.raw | _ => Lean.Json.mkObj []
   { c with
     adults := data.map (fun x => x.1),
-    raw := raw.setObjVal! "adults" (.arr ((data.map (fun x => x.2)).toArray)) }
+    raw := raw.setObjVal! TaxKernel.K.«adults».name (.arr ((data.map (fun x => x.2)).toArray)) }
 
 def pensionRecordNotes (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
@@ -232,7 +235,7 @@ def capitalRecordFacts (g : CanonGlobal) (c : Canon) : Canon :=
     Lean.Json.mkObj [("kind", Lean.toJson r.kind.name), ("amount", Lean.toJson r.amount),
       ("person", Lean.toJson r.person), ("foreign", Lean.toJson r.foreign),
       ("withheld", Lean.toJson r.withheld)]
-  { c with raw := c.raw.setObjVal! "_gqCapitalRecords" (Lean.Json.arr records.toArray) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«_gqCapitalRecords».name (Lean.Json.arr records.toArray) }
 
 /-- Ley 1/2024 art. 171(2)(d) lists actual client telecom services;
 art. 176(5): "un 10% sobre cualquier servicio facturado al cliente, IVA excluido".
@@ -241,10 +244,10 @@ service class, never a confirmation flag. Ordinary domestic client invoices
 only; wholesale/resale, equipment, unallocated bundles and other classes are
 not inferred. Fixed 2025 provision carried on 2026, amendments unverified. -/
 def telecomInvoiceSub (g : CanonGlobal) (i : Nat) : String :=
-  match g.raw.getObjVal? "company" with
-  | .ok c => match (arrField c "sales")[i]? with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok c => match (TaxKernel.K.«sales».arr c)[i]? with
     | none => ""
-    | some r => strField r "sub"
+    | some r => TaxKernel.K.«sub».str r
   | _ => ""
 
 def telecomClassKnown (sub : String) : Bool :=
@@ -292,6 +295,9 @@ def householdUtilityVat : Vat :=
   { GqGlobal.vatX with classOf := fun gd =>
       if householdUtilityGood gd then .reduced else GqGlobal.vatX.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem householdUtilityVat_valid : TaxKernel.Global.Vat.wf householdUtilityVat = true := by decide
+
 def householdUtilityVatSource : String :=
   "Ley 1/2024 (19 November 2024), art. 155(2)-(3): ordinary household domestic gas/electricity 5%, other ordinary current classes 15%; Suministro de agua, gas y electricidad para el consumo domestico; existing tax-inclusive household basket, integer rounding retained; water supply class, other reduced/exempt goods and diplomatic refunds not modelled; held BOE https://jonesandsacristan.es/assets/uploads/leytributaria.pdf, SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27; fixed 2025 provision carried on 2026, amendments unverified"
 
@@ -301,10 +307,10 @@ ingresos por publicidad". Existing newspapers is the ordinary goods class;
 sub=advertising states the actual advertising exception, not an eligibility
 confirmation. Fixed 2025 rule carried on 2026, amendments unverified. -/
 def mediaSupplySub (g : CanonGlobal) (key : String) (i : Nat) : String :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok c => match (arrField c key)[i]? with
     | none => ""
-    | some r => strField r "sub"
+    | some r => TaxKernel.K.«sub».str r
   | _ => ""
 
 def mediaBasket (g : CanonGlobal) : List Spend :=
@@ -324,9 +330,15 @@ def newspaperVat : Vat :=
   { GqGlobal.vatX with classOf := fun gd =>
       if gd == .newspapers then .exempt else GqGlobal.vatX.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem newspaperVat_valid : TaxKernel.Global.Vat.wf newspaperVat = true := by decide
+
 def householdMediaVat : Vat :=
   { householdUtilityVat with classOf := fun gd =>
       if gd == .newspapers then .exempt else householdUtilityVat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem householdMediaVat_valid : TaxKernel.Global.Vat.wf householdMediaVat = true := by decide
 
 def mediaRecords (g : CanonGlobal) : Bool :=
   g.consumption.any (fun s => s.good == .newspapers) ||
@@ -403,9 +415,15 @@ def textbookVat : Vat :=
   { newspaperVat with classOf := fun gd =>
       if gd == .books then .zero else newspaperVat.classOf gd }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem textbookVat_valid : TaxKernel.Global.Vat.wf textbookVat = true := by decide
+
 def householdTextbookVat : Vat :=
   { householdMediaVat with classOf := fun gd =>
       if gd == .books then .zero else householdMediaVat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem householdTextbookVat_valid : TaxKernel.Global.Vat.wf householdTextbookVat = true := by decide
 
 def textbookCreditUnknown (g : CanonGlobal) : Bool :=
   let co := textbookCompany g
@@ -448,6 +466,9 @@ def pipedWaterBasket (g : CanonGlobal) : List Spend :=
 def householdPipedWaterVat : Vat :=
   { householdTextbookVat with classOf := fun gd =>
       if gd == .water then .reduced else householdTextbookVat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem householdPipedWaterVat_valid : TaxKernel.Global.Vat.wf householdPipedWaterVat = true := by decide
 
 def pipedWaterVatSource : String :=
   "Ley 1/2024 (19 November 2024), art.155(3): Tipo reducido de 5%; Suministro de agua, gas y electricidad para el consumo domestico; actual good=water/sub=pipedWater in the ordinary domestic household basket5%; generic/bottled/mineral origin and business customer use not inferred; existing utility, school textbook and newspaper/advertising classes retained under arts.155(3)-(4)(e),141(5); existing tax-inclusive prices and whole-XAF calculation retained; held BOE https://jonesandsacristan.es/assets/uploads/leytributaria.pdf, SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27; fixed 2025 carried on 2026, consolidation unverified"

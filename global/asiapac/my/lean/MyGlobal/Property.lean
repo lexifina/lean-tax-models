@@ -1,4 +1,5 @@
 import MyGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Malaysia 2025 (Kuala Lumpur): stamp duty on property transfers (4400); quit rent and assessment rates not reached
@@ -24,9 +25,15 @@ open TaxKernel TaxKernel.Global
 def duty0 : TransferDuty :=
   { name := "Stamp duty on transfers (item 32 (a))", sched := (Schedule.ofList [(0, 100), (100000, 200), (500000, 300), (1000000, 400)]), kinds := [.home, .realEstate, .land], higherOfAssessed := true }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
+
 /-- Flat 4 %: item 32 (aa) for non-citizen individuals (excl. permanent residents) and foreign companies -/
 def dutyForeign25 : TransferDuty :=
   { name := "Stamp duty on transfers (item 32 (aa), non-citizen buyer)", sched := Schedule.flat 400, kinds := [.home, .realEstate, .land], higherOfAssessed := true }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyForeign25_valid : TaxKernel.Global.TransferDuty.wf dutyForeign25 = true := by decide
 
 /-- Stamp Act 1949 (Act 378) First Schedule item 32 (a)/(aa)/(ab) (official AGC reprint
 https://lom.agc.gov.my/ilims/upload/portal/akta/LOM/EN/Act%20378.pdf, SHA-256
@@ -77,10 +84,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 /- Guards -/
 -- Progressive scale unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .home, price := 600000 } == 1000 + 8000 + 3000
 -- Non-first-home at RM 500,000: progressive scale RM 1,000 + RM 8,000 = RM 9,000
 #guard duty0.amount { kind := .home, price := 500000 } == 1000 + 8000
 -- Non-resident: flat 4 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyForeign25.amount { kind := .home, price := 100000 } == 4000
 #guard dutyForeign25.amount { kind := .land, price := 1000000 } == 40000
 -- firstHomeExempt: only resident + home + firstHome + price ≤ 500 000
@@ -89,10 +98,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard !firstHomeExempt { kind := .home, price := 496905, firstHome := true, nonResident := true }
 #guard !firstHomeExempt { kind := .land, price := 496905, firstHome := true }
 -- Stamp Act 1949 (Act 378) First Schedule item 32(a)/(aa): per RM100 or fractional part of max(price, assessed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .realEstate, price := 911936 }] } []).map (·.due) == [21360]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 42582, nonResident := true }] } []).map (·.due) == [1704]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500000, assessed := 600001 }] } []).map (·.due) == [12003]
 -- First-home exemption applies to Malaysian citizen individuals (0), never companies (RM 9,000 under item 32 (a))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", entity := .household, household := { id := "t" }, purchases := [{ kind := .home, price := 500000, firstHome := true }] } []).map (·.due) == []
 #guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, purchases := [{ kind := .home, price := 500000, firstHome := true }] } []).map (·.due) == [9000]
 

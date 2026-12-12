@@ -72,6 +72,9 @@ import UsGlobal.StateParamsHand26
 import UsGlobal.MinnesotaDependentExemption
 import UsGlobal.IndianaRegistrationFees
 import UsGlobal.AlaskaVehicleRegistration
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -97,7 +100,7 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def co (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def bp (x r : Int) : Int := divR .down (x * r) BP
 def hr (g : CanonGlobal) : Json := g.household.raw
 
@@ -154,7 +157,7 @@ def noWageTax : List String := ["TX", "FL", "NV", "WA", "SD", "WY", "AK", "TN", 
 /-- Household income (the 1.x gross plus extra income items); `ingTrustIncome` is the part of it earned in an
 incomplete-gift trust. -/
 -- 26 U.S.C. § 61(a)(10); 35 ILCS 5/203(a)(2)(F): federal AGI base includes household retirementIncome before state subtraction
-def gross (g : CanonGlobal) : Int := g.household.gross + pos (intField (hr g) "retirementIncome") + isum (g.incomes.map (·.amount))
+def gross (g : CanonGlobal) : Int := g.household.gross + pos (TaxKernel.K.«retirementIncome».int (hr g)) + isum (g.incomes.map (·.amount))
 
 /-- O.C.G.A. § 48-7-27(a)(5): Georgia retirement income exclusion for taxpayers age 62 or older.
   - Age 65+: up to $65,000 of retirement income
@@ -214,30 +217,33 @@ these facts: the tax is computed as for a full-year resident (a wage-only filer 
 the state; e.g. K.S.A. 79-32,110(b) taxes a nonresident on Kansas taxable income times the ratio of Kansas
 source income to Kansas AGI). The fact is accepted rather than dropping the state tax. -/
 def stPartYearFact (g : CanonGlobal) : Bool :=
-  (arr ((hr g).getObjValD "adults")).any (fun a =>
-    (match a.getObjVal? "departureDate" with | .ok _ => true | _ => false)
-    || (match a.getObjVal? "arrivalDate" with | .ok _ => true | _ => false)
-    || (match a.getObjVal? "yearsSinceArrival" with | .ok _ => intField a "yearsSinceArrival" == 0 | _ => false)
-    || !(boolField a "resident" true) || !(boolField a "taxResident" true))
+  (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).any (fun a =>
+    (match a.getObjVal? TaxKernel.K.«departureDate».name with | .ok _ => true | _ => false)
+    || (match a.getObjVal? TaxKernel.K.«arrivalDate».name with | .ok _ => true | _ => false)
+    || (match a.getObjVal? TaxKernel.K.«yearsSinceArrival».name with | .ok _ => TaxKernel.K.«yearsSinceArrival».int a == 0 | _ => false)
+    || !(TaxKernel.K.«resident».bool a true) || !(TaxKernel.K.«taxResident».bool a true))
 
 def stPartYearNote (g : CanonGlobal) (state : String) : List String :=
   when (stPartYearFact g && g.year == 2025)  -- 2026: the note comes from StateEngine26.engineNotes
-    s!"1100 incomplete: {state} part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration) is not modelled; the tax is computed as for a full-year resident on all the income"
+    s!"1100 grade C: {state} part-year/nonresident filer: the state-source allocation (income earned while resident or from sources in the state, and any proration) is not modelled; the tax is computed as for a full-year resident on all the income"
 
 def mdSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
-    && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "capitalGains", "mdExcludedCapitalGain"]
-    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id"]
-      && intField a "age" >= 18 && intField a "age" < 65)
+    && mdOnlyKeys h [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«usState».name, TaxKernel.K.«county».name, TaxKernel.K.«adults».name, TaxKernel.K.«capitalGains».name, TaxKernel.K.«mdExcludedCapitalGain».name]
+    && adults.all (fun a => mdOnlyKeys a [TaxKernel.K.«age».name, TaxKernel.K.«wages».name, TaxKernel.K.«id».name]
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 65)
 
 /-- Md. Tax-General 10-105(a)(1), Ch.604 Sections3,34: single brackets,
 including "4.75% ... $3,001 through $100,000", applicable from taxable2025. -/
 def mdSingleRate : Schedule := Schedule.ofList
   [(0, 200), (1000, 300), (2000, 400), (3000, 475), (100000, 500),
    (125000, 525), (150000, 550), (250000, 575), (500000, 625), (1000000, 650)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mdSingleRate_valid : TaxKernel.Schedule.wf mdSingleRate = true := by decide
 
 /-- 10-211(b)(1),(c)(1): "$3,200 for each exemption", phased to1600/800/0
 above100000/125000/150000 federal AGI. -/
@@ -265,23 +271,23 @@ def mdCharges (g : CanonGlobal) : List Charge :=
   let gain := pos g.household.capitalGains
   regular ++ (if gain == 0 then [] else
     [charge .pit "Maryland net capital gain surtax" agi
-      (fun _ => pos (gain - pos (intField h "mdExcludedCapitalGain")))
-      (fun _ => mdCapitalSurtax agi gain (intField h "mdExcludedCapitalGain"))
+      (fun _ => pos (gain - pos (TaxKernel.K.«mdExcludedCapitalGain».int h)))
+      (fun _ => mdCapitalSurtax agi gain (TaxKernel.K.«mdExcludedCapitalGain».int h))
       (level := .state)
       (statute := "Md. Tax-General 10-105(a)(3)(i)-(ii),(4);2025 Ch.604 Sections3,34: additional2% of taxable brokerage net capital gain when federal AGI>350000; excluded statutory asset-class gain declared separately;2025/2026")])
 
 def mdNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "MD" then [] else
-  when (!mdSimpleScope g) "1100 incomplete: Maryland state income tax requires further modelling for the supplied household facts; current resident single calculation covers wage and ordinary brokerage-gain inputs without other adjustments, dependents or age65 relief" ++
-  when (g.year == 2026) "1100 incomplete: Maryland2026 regular state income tax is unresolved: the Comptroller's indexed standard deduction under Tax-General10-217(c) has not been read. The separately priced net-capital-gain surtax is not the complete state tax" ++
-  when (g.year != 2025 && g.year != 2026) "1100 incomplete: Maryland state income tax is read only for2025 and2026" 
+  if TaxKernel.K.«usState».str (hr g) != "MD" then [] else
+  when (!mdSimpleScope g) "1100 grade C: Maryland state income tax requires further modelling for the supplied household facts; current resident single calculation covers wage and ordinary brokerage-gain inputs without other adjustments, dependents or age65 relief" ++
+  when (g.year == 2026) "1100 grade C: Maryland2026 regular state income tax is unresolved: the Comptroller's indexed standard deduction under Tax-General10-217(c) has not been read. The separately priced net-capital-gain surtax is not the complete state tax" ++
+  when (g.year != 2025 && g.year != 2026) "1100 grade C: Maryland state income tax is read only for2025 and2026" 
 
 /-- HRS235-51(c), table for taxable years beginning after December31,2024:
 "The tax shall be" uses the printed whole-dollar base amounts (not a sum of
 marginal bands). The next rate table starts after December31,2026.
 Official Department of Taxation compilation as of2025-12-31:
 https://files.hawaii.gov/tax/legal/hrs/hrs_235.pdf
-Held
+Held: exchange/law/US/hi_hrs235_2025_official.pdf
 SHA256:9daa0d9a9b1d68af45670dab0514ac6d2b2270f674e0e6c36f9e4bc17edd234d. -/
 def hiSingleTax (taxable : Int) : Int :=
   let x := pos taxable
@@ -304,12 +310,12 @@ dependent; wage-only, no other adjustments or dependents. Extra facts are left
 unpriced. Refundable credits are separate from this regular gross assessment. -/
 def hiSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
-    && g.incomes.isEmpty && !boolField h "claimedAsDependent"
-    && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent"]
-    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id", "departureDate", "arrivalDate", "yearsSinceArrival", "resident", "taxResident"]
-      && intField a "age" >= 18 && intField a "age" < 65)
+    && g.incomes.isEmpty && !TaxKernel.K.«claimedAsDependent».bool h
+    && mdOnlyKeys h [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«usState».name, TaxKernel.K.«county».name, TaxKernel.K.«adults».name, TaxKernel.K.«claimedAsDependent».name]
+    && adults.all (fun a => mdOnlyKeys a [TaxKernel.K.«age».name, TaxKernel.K.«wages».name, TaxKernel.K.«id».name, TaxKernel.K.«departureDate».name, TaxKernel.K.«arrivalDate».name, TaxKernel.K.«yearsSinceArrival».name, TaxKernel.K.«resident».name, TaxKernel.K.«taxResident».name]
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 65)
 
 private def hiSchedSingle : List (Int × Int) :=
   -- HRS § 235-51(c) (post-2024; Act 46 SLH 2024): Single and MFS 12-bracket table (1.40% to 11.00% over $325,000)
@@ -354,80 +360,80 @@ Pease/2% misc, SALT threshold, casualty/NOL/§179/no 72(t), exclusions, nonresid
 credit, child care credit, or top-level flat wage inputs). -/
 def hiNeedsCustom (g : CanonGlobal) : Bool :=
   let h := hr g
-  let ent := (strField h "entityType").toLower
-  let fs := (strField h "filingStatus").toLower
+  let ent := (TaxKernel.K.«entityType».str h).toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   ent == "estate" || ent == "trust"
     || fs == "mfs" || fs == "marriedfilingseparately" || fs == "hoh" || fs == "headofhousehold"
-    || boolField h "headOfHousehold" || boolField h "survivingSpouse"
-    || boolField h "claimedAsDependent"
-    || boolField h "blind" || boolField h "deaf" || boolField h "totallyDisabled"
-    || boolField h "spouseBlind" || boolField h "spouseDeaf" || boolField h "spouseTotallyDisabled"
-    || intField h "longTermCapitalGains" > 0 || intField h "netCapitalGain" > 0
-    || intField h "miscItemizedDeductions" > 0
-    || (intField h "itemizedDeductions" > 0 && (g.household.gross > 83400 || intField h "wages" > 83400))
-    || intField h "propertyTaxPaid" > 0 || intField h "stateIncomeTaxPaid" > 0
-    || intField h "localIncomeTaxPaid" > 0 || intField h "salesTaxPaid" > 0
-    || intField h "casualtyLoss" > 0 || intField h "earlyRetirementDistribution" > 0
-    || intField h "nolCarryforward" > 0 || intField h "section179Expensing" > 0
-    || intField h "publicPension" > 0 || intField h "ersPension" > 0
-    || intField h "qualifiedPension" > 0 || intField h "reservePay" > 0
-    || (has h "socialSecurity" && intField h "socialSecurity" > 0)
-    || (has h "usInterest" && intField h "usInterest" > 0)
-    || (has h "resident" && !boolField h "resident")
-    || boolField h "partYear"
-    || has h "hiSourceWages" || has h "hiSourceIncome"
-    || intField h "otherStateTaxPaid" > 0
-    || intField h "childCareExpenses" > 0
-    || intField h "rentPaid" > 0
-    || boolField h "claimFoodCredit"
-    || intField h "realPropertySaleProceeds" > 0 || intField h "harptaAmountRealized" > 0
-    || boolField h "ptetElection"
-    || (g.year == 2026 && (intField h "ptetCredit" > 0 || intField h "ptetCreditCarryforward" > 0
-        || intField h "ptetAddback" > 0 || intField h "otherStatePtetCredit" > 0
-        || intField h "otherStatePtetTaxPaid" > 0))
-    || (has h "wages" && intField h "wages" > 0 && g.household.gross == 0)
+    || TaxKernel.K.«headOfHousehold».bool h || TaxKernel.K.«survivingSpouse».bool h
+    || TaxKernel.K.«claimedAsDependent».bool h
+    || TaxKernel.K.«blind».bool h || TaxKernel.K.«deaf».bool h || TaxKernel.K.«totallyDisabled».bool h
+    || TaxKernel.K.«spouseBlind».bool h || TaxKernel.K.«spouseDeaf».bool h || TaxKernel.K.«spouseTotallyDisabled».bool h
+    || TaxKernel.K.«longTermCapitalGains».int h > 0 || TaxKernel.K.«netCapitalGain».int h > 0
+    || TaxKernel.K.«miscItemizedDeductions».int h > 0
+    || (TaxKernel.K.«itemizedDeductions».int h > 0 && (g.household.gross > 83400 || TaxKernel.K.«wages».int h > 83400))
+    || TaxKernel.K.«propertyTaxPaid».int h > 0 || TaxKernel.K.«stateIncomeTaxPaid».int h > 0
+    || TaxKernel.K.«localIncomeTaxPaid».int h > 0 || TaxKernel.K.«salesTaxPaid».int h > 0
+    || TaxKernel.K.«casualtyLoss».int h > 0 || TaxKernel.K.«earlyRetirementDistribution».int h > 0
+    || TaxKernel.K.«nolCarryforward».int h > 0 || TaxKernel.K.«section179Expensing».int h > 0
+    || TaxKernel.K.«publicPension».int h > 0 || TaxKernel.K.«ersPension».int h > 0
+    || TaxKernel.K.«qualifiedPension».int h > 0 || TaxKernel.K.«reservePay».int h > 0
+    || (TaxKernel.K.«socialSecurity».has h && TaxKernel.K.«socialSecurity».int h > 0)
+    || (TaxKernel.K.«usInterest».has h && TaxKernel.K.«usInterest».int h > 0)
+    || (TaxKernel.K.«resident».has h && !TaxKernel.K.«resident».bool h)
+    || TaxKernel.K.«partYear».bool h
+    || TaxKernel.K.«hiSourceWages».has h || TaxKernel.K.«hiSourceIncome».has h
+    || TaxKernel.K.«otherStateTaxPaid».int h > 0
+    || TaxKernel.K.«childCareExpenses».int h > 0
+    || TaxKernel.K.«rentPaid».int h > 0
+    || TaxKernel.K.«claimFoodCredit».bool h
+    || TaxKernel.K.«realPropertySaleProceeds».int h > 0 || TaxKernel.K.«harptaAmountRealized».int h > 0
+    || TaxKernel.K.«ptetElection».bool h
+    || (g.year == 2026 && (TaxKernel.K.«ptetCredit».int h > 0 || TaxKernel.K.«ptetCreditCarryforward».int h > 0
+        || TaxKernel.K.«ptetAddback».int h > 0 || TaxKernel.K.«otherStatePtetCredit».int h > 0
+        || TaxKernel.K.«otherStatePtetTaxPaid».int h > 0))
+    || (TaxKernel.K.«wages».has h && TaxKernel.K.«wages».int h > 0 && g.household.gross == 0)
 
 /-- Full Hawaii 2025/2026 personal and fiduciary income tax per HRS Chapter 235. -/
 def hiPitCustom (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
   let h := hr g
-  let ent := (strField h "entityType").toLower
+  let ent := (TaxKernel.K.«entityType».str h).toLower
   -- HRS § 235-51.5(a)-(b) (2026): Elective Pass-Through Entity Tax (PTET) at 9% on qualified members'
   -- distributive shares and guaranteed payments of Hawaii taxable income, with net loss carryforward.
-  if g.year == 2026 && boolField h "ptetElection"
+  if g.year == 2026 && TaxKernel.K.«ptetElection».bool h
       && (ent == "" || ent == "partnership" || ent == "scorp" || ent == "s_corp" || ent == "s-corp" || ent == "llc") then
-    let qualInc := pos (intField h "qualifiedMemberIncome") + pos (intField h "distributiveShare")
-      + pos (intField h "guaranteedPayments") + pos (intField h "hiTaxableIncome") + pos (intField h "income")
-    let lossCf := pos (intField h "ptetLossCarryforward") + pos (intField h "lossCarryforward")
-      + pos (intField h "nolCarryforward")
+    let qualInc := pos (TaxKernel.K.«qualifiedMemberIncome».int h) + pos (TaxKernel.K.«distributiveShare».int h)
+      + pos (TaxKernel.K.«guaranteedPayments».int h) + pos (TaxKernel.K.«hiTaxableIncome».int h) + pos (TaxKernel.K.«income».int h)
+    let lossCf := pos (TaxKernel.K.«ptetLossCarryforward».int h) + pos (TaxKernel.K.«lossCarryforward».int h)
+      + pos (TaxKernel.K.«nolCarryforward».int h)
     let netBase := pos (qualInc - lossCf)
     let ptetTax := divR .halfUp (netBase * 900) BP
     [charge .pit "Hawaii pass-through entity tax" qualInc (fun _ => netBase) (fun _ => ptetTax) (level := .state)
       (statute := s!"HRS § 235-51.5(a)-(b) (2026): elective PTET 9% on qualified member income {qualInc} less loss carryforward {lossCf} = {netBase}, tax {ptetTax}")]
   -- Estates and trusts: HRS § 235-51(d) 9-bracket rates and § 235-54(b) exemptions ($400/$200/$80)
   else if ent == "estate" || ent == "trust" then
-    let inc := pos (intField h "income") + pos (intField h "wages")
-      + pos (intField h "interest") + pos (intField h "dividends")
-      + pos (intField h "capitalGains") + pos (intField h "longTermCapitalGains")
-      + pos (intField h "netCapitalGain") + g.household.gross + isum (g.incomes.map (·.amount))
-    let usEx := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest") + pos (intField h "usInterest")
+    let inc := pos (TaxKernel.K.«income».int h) + pos (TaxKernel.K.«wages».int h)
+      + pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«dividends».int h)
+      + pos (TaxKernel.K.«capitalGains».int h) + pos (TaxKernel.K.«longTermCapitalGains».int h)
+      + pos (TaxKernel.K.«netCapitalGain».int h) + g.household.gross + isum (g.incomes.map (·.amount))
+    let usEx := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h) + pos (TaxKernel.K.«usInterest».int h)
     let fidAgi := pos (inc - usEx)
     let fidEx : Int :=
       if ent == "estate" then 400
-      else if (strField h "trustType").toLower == "simple" then 200
+      else if (TaxKernel.K.«trustType».str h).toLower == "simple" then 200
       else 80
-    let ncg := pos (intField h "longTermCapitalGains") + pos (intField h "netCapitalGain")
+    let ncg := pos (TaxKernel.K.«longTermCapitalGains».int h) + pos (TaxKernel.K.«netCapitalGain».int h)
     let preNol := pos (fidAgi - fidEx)
-    let nolDed := min (pos (intField h "nolCarryforward")) (divR .halfUp (preNol * 8000) BP)
+    let nolDed := min (pos (TaxKernel.K.«nolCarryforward».int h)) (divR .halfUp (preNol * 8000) BP)
     let taxable := pos (preNol - nolDed)
     let tax := hiRateTax hiSchedFiduciary 20000 ncg taxable
     [charge .pit "Hawaii fiduciary income tax" fidAgi (fun _ => taxable) (fun _ => tax) (level := .state)
       (statute := s!"HRS §§ 235-51(d), (f), 235-54(b) ({g.year}): entity {ent}, exemption {fidEx}, taxable {taxable}, tax {tax}")]
   else
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   let isMfs := fs == "mfs" || fs == "marriedfilingseparately"
-  let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly" || boolField h "survivingSpouse")
-  let isHoh := !isMfs && !isMfj && (fs == "hoh" || fs == "headofhousehold" || boolField h "headOfHousehold" || !g.household.children.isEmpty)
+  let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly" || TaxKernel.K.«survivingSpouse».bool h)
+  let isHoh := !isMfs && !isMfj && (fs == "hoh" || fs == "headofhousehold" || TaxKernel.K.«headOfHousehold».bool h || !g.household.children.isEmpty)
   let filing := if isMfj then "mfj" else if isHoh then "hoh" else if isMfs then "mfs" else "single"
   let sched := if isMfj then hiSchedMfj else if isHoh then hiSchedHoh else hiSchedSingle
   let below725 : Int := if isMfj then 96000 else if isHoh then 72000 else 48000
@@ -435,37 +441,37 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   -- Income aggregation (supports both canonical adults[] and top-level flat household keys)
   let adWages := isum (g.household.adults.map (·.wages))
   let adSe := isum (g.household.adults.map (·.selfEmployment))
-  let wages := if adWages > 0 then adWages else pos (intField h "wages")
-  let selfEmp := if adSe > 0 then adSe else pos (intField h "selfEmployment")
+  let wages := if adWages > 0 then adWages else pos (TaxKernel.K.«wages».int h)
+  let selfEmp := if adSe > 0 then adSe else pos (TaxKernel.K.«selfEmployment».int h)
   let interest := pos g.household.interest
   let dividends := pos g.household.dividends
   let capGains := pos g.household.capitalGains
-  let ltcg := pos (intField h "longTermCapitalGains")
-  let ncgIn := pos (intField h "netCapitalGain")
+  let ltcg := pos (TaxKernel.K.«longTermCapitalGains».int h)
+  let ncgIn := pos (TaxKernel.K.«netCapitalGain».int h)
   let ncg := ltcg + ncgIn
-  let earlyDist := pos (intField h "earlyRetirementDistribution") -- HRS § 235-2.4(d): no 10% IRC § 72(t) penalty
+  let earlyDist := pos (TaxKernel.K.«earlyRetirementDistribution».int h) -- HRS § 235-2.4(d): no 10% IRC § 72(t) penalty
   let extraInc := isum (g.incomes.map (·.amount))
-  let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+  let addMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
 
   -- HRS § 235-7(a)(1)-(3),(5),(7): Exclusions (US interest, Social Security, ERS/public/qualified pensions, Reserve pay)
-  let usIntRaw := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest") + pos (intField h "usInterest")
+  let usIntRaw := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h) + pos (TaxKernel.K.«usInterest».int h)
   let usEx := min usIntRaw interest
   -- Reserve / Hawaii National Guard drill + annual training pay exclusion (E-5 >8 yrs 48 drills + 15 days ≈ $8,000 cap)
-  let resPay := pos (intField h "reservePay")
+  let resPay := pos (TaxKernel.K.«reservePay».int h)
   let resEx := min resPay 8000
   -- HRS § 235-2.4(o): IRC § 179 expensing limited to $25,000 phased out over $200,000 property cost
-  let s179Req := pos (intField h "section179Expensing")
-  let s179Cost := pos (intField h "section179PropertyCost")
+  let s179Req := pos (TaxKernel.K.«section179Expensing».int h)
+  let s179Cost := pos (TaxKernel.K.«section179PropertyCost».int h)
   let s179Limit := pos (25000 - pos (s179Cost - 200000))
   let s179Ded := min s179Req s179Limit
 
   -- HRS § 235-51.5(e) (2026): qualified member claiming HI PTET credit must add back the share of PTET paid.
-  let ptetCredIn := if g.year == 2026 then pos (intField h "ptetCredit") else 0
-  let ptetCredCf := if g.year == 2026 then pos (intField h "ptetCreditCarryforward") else 0
+  let ptetCredIn := if g.year == 2026 then pos (TaxKernel.K.«ptetCredit».int h) else 0
+  let ptetCredCf := if g.year == 2026 then pos (TaxKernel.K.«ptetCreditCarryforward».int h) else 0
   let ptetAddback :=
     if g.year == 2026 then
-      if has h "ptetAddback" then pos (intField h "ptetAddback")
-      else if boolField h "ptetAddbackIncluded" then 0
+      if TaxKernel.K.«ptetAddback».has h then pos (TaxKernel.K.«ptetAddback».int h)
+      else if TaxKernel.K.«ptetAddbackIncluded».bool h then 0
       else ptetCredIn
     else 0
 
@@ -475,13 +481,13 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   let fedAgiForSalt := totalAgi + usEx + resEx
 
   -- Nonresident / part-year sourcing: HRS §§ 235-4(b)-(c), 235-5(b)-(d)
-  let isNonres := (has h "resident" && !boolField h "resident") || boolField h "nonresident"
-  let isPartYear := boolField h "partYear"
+  let isNonres := (TaxKernel.K.«resident».has h && !TaxKernel.K.«resident».bool h) || TaxKernel.K.«nonresident».bool h
+  let isPartYear := TaxKernel.K.«partYear».bool h
   let isProrated := isNonres || isPartYear
   let hiAgi :=
     if isProrated then
-      if has h "hiSourceWages" || has h "hiSourceIncome" then
-        pos (intField h "hiSourceWages") + pos (intField h "hiSourceIncome") + ptetAddback
+      if TaxKernel.K.«hiSourceWages».has h || TaxKernel.K.«hiSourceIncome».has h then
+        pos (TaxKernel.K.«hiSourceWages».int h) + pos (TaxKernel.K.«hiSourceIncome».int h) + ptetAddback
       else totalAgi
     else totalAgi
 
@@ -491,23 +497,23 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
       if isMfj then 16000 else if isHoh then 12000 else 8000
     else
       if isMfj then 8800 else if isHoh then 6424 else 4400
-  let isDep := boolField h "claimedAsDependent"
+  let isDep := TaxKernel.K.«claimedAsDependent».bool h
   let earned := wages + selfEmp
   let stdDed := if isDep then min baseStd (max 500 earned) else baseStd
 
   -- Itemized deductions:
   -- HRS § 235-2.4(b): 2% AGI floor on misc itemized deductions (IRC § 67(g) inoperative)
-  let miscRaw := pos (intField h "miscItemizedDeductions")
+  let miscRaw := pos (TaxKernel.K.«miscItemizedDeductions».int h)
   let miscAllowed := pos (miscRaw - divR .halfUp (totalAgi * 200) BP)
   -- HRS § 235-2.4(k)(1)-(2): no $10k SALT cap; state/local income & sales taxes disallowed at fed AGI >= $100k/$150k/$200k
-  let propTax := pos (intField h "propertyTaxPaid")
-  let saltIncSales := pos (intField h "stateIncomeTaxPaid") + pos (intField h "localIncomeTaxPaid") + pos (intField h "salesTaxPaid")
+  let propTax := pos (TaxKernel.K.«propertyTaxPaid».int h)
+  let saltIncSales := pos (TaxKernel.K.«stateIncomeTaxPaid».int h) + pos (TaxKernel.K.«localIncomeTaxPaid».int h) + pos (TaxKernel.K.«salesTaxPaid».int h)
   let saltLimit : Int := if isMfj then 200000 else if isHoh then 150000 else 100000
   let saltIncAllowed := if fedAgiForSalt < saltLimit then saltIncSales else 0
   -- HRS § 235-2.4(l): non-disaster personal casualty loss deductible over $100 and 10% of AGI (exempt from Pease per IRC § 68(c)(3))
-  let casRaw := pos (intField h "casualtyLoss")
+  let casRaw := pos (TaxKernel.K.«casualtyLoss».int h)
   let casAllowed := if casRaw > 0 then pos (casRaw - 100 - divR .halfUp (totalAgi * 1000) BP) else 0
-  let baseItem := pos (intField h "itemizedDeductions")
+  let baseItem := pos (TaxKernel.K.«itemizedDeductions».int h)
   let peaseReducible := baseItem + miscAllowed + propTax + saltIncAllowed
   -- HRS § 235-2.4(c): IRC § 68 Pease limitation with 2009 thresholds ($166,800 S/MFJ/HoH, $83,400 MFS)
   let peaseThr : Int := if isMfs then 83400 else 166800
@@ -521,11 +527,11 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   -- Personal exemptions: HRS § 235-54(a) ($1,144 + $1,144 age 65+; $0 if dependent) and § 235-54(c) ($7,000 blind/deaf/totally disabled in lieu)
   let ad0Age := match g.household.adults.head? with | some a => a.age | none => 0
   let ad1Age := match g.household.adults.drop 1 |>.head? with | some a => a.age | none => 0
-  let topAge := intField h "age"
+  let topAge := TaxKernel.K.«age».int h
   let tpAge := if topAge > 0 then topAge else ad0Age
-  let spAge := if intField h "spouseAge" > 0 then intField h "spouseAge" else ad1Age
-  let tpDis := boolField h "blind" || boolField h "deaf" || boolField h "totallyDisabled"
-  let spDis := isMfj && (boolField h "spouseBlind" || boolField h "spouseDeaf" || boolField h "spouseTotallyDisabled")
+  let spAge := if TaxKernel.K.«spouseAge».int h > 0 then TaxKernel.K.«spouseAge».int h else ad1Age
+  let tpDis := TaxKernel.K.«blind».bool h || TaxKernel.K.«deaf».bool h || TaxKernel.K.«totallyDisabled».bool h
+  let spDis := isMfj && (TaxKernel.K.«spouseBlind».bool h || TaxKernel.K.«spouseDeaf».bool h || TaxKernel.K.«spouseTotallyDisabled».bool h)
   let nKids : Int := g.household.children.length
   let fullExemp : Int :=
     if isDep then 0
@@ -546,13 +552,13 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
 
   -- HRS § 235-2.4(n): post-2017 NOL carryforward limited to 80% of pre-NOL taxable income
   let preNol := pos (hiAgi - ded - exemp)
-  let nolDed := min (pos (intField h "nolCarryforward")) (divR .halfUp (preNol * 8000) BP)
+  let nolDed := min (pos (TaxKernel.K.«nolCarryforward».int h)) (divR .halfUp (preNol * 8000) BP)
   let taxable := pos (preNol - nolDed)
   let grossTax := hiRateTax sched below725 ncg taxable
 
   -- HRS § 235-55(a)-(b): Resident nonrefundable credit for income tax paid to another state/territory/country
-  let otherPaid := pos (intField h "otherStateTaxPaid")
-  let otherInc := pos (intField h "otherStateIncome")
+  let otherPaid := pos (TaxKernel.K.«otherStateTaxPaid».int h)
+  let otherInc := pos (TaxKernel.K.«otherStateIncome».int h)
   let otherCap :=
     if otherInc > 0 then
       let hiOnlyTaxable := pos (pos (hiAgi - otherInc) - ded - exemp - nolDed)
@@ -561,9 +567,9 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   let otherCredit := if !isNonres && otherPaid > 0 then min (min otherPaid otherCap) grossTax else 0
 
   -- HRS § 235-55.6(a)-(d): Resident refundable child and dependent care credit (15%-25%, up to $10k/$20k, not MFS/dependent)
-  let careExp := pos (intField h "childCareExpenses")
+  let careExp := pos (TaxKernel.K.«childCareExpenses».int h)
   let qualKids : Nat :=
-    if intField h "qualifyingIndividuals" > 0 then (intField h "qualifyingIndividuals").toNat
+    if TaxKernel.K.«qualifyingIndividuals».int h > 0 then (TaxKernel.K.«qualifyingIndividuals».nat h)
     else (g.household.children.filter (fun c => c.age < 13)).length
   let careCredit :=
     if isNonres || isDep || isMfs || careExp <= 0 || qualKids == 0 then 0
@@ -599,7 +605,7 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   -- HRS § 235-55.7(b)-(c) (2026): Refundable low-income household renters credit.
   -- Resident (physically resided >9 mos), not dependent, AGI < $30,000, rent > $1,000:
   -- $50 per qualified exemption (2x for taxpayer/spouse age 65+; no multiple exemption for disability).
-  let rentPaid := pos (intField h "rentPaid")
+  let rentPaid := pos (TaxKernel.K.«rentPaid».int h)
   let rentQualEx : Int := 1 + (if tpAge >= 65 then 1 else 0)
     + (if isMfj then 1 + (if spAge >= 65 then 1 else 0) else 0) + nKids
   let rentCredit :=
@@ -625,7 +631,7 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
     if g.year == 2026 && !isProrated && !isDep then foodPerEx * foodQualEx else 0
 
   -- HRS § 235-68(b) (2026): HARPTA 7.25% withholding on amount realized by nonresident person on disposition of Hawaii real property.
-  let harptaProceeds := pos (intField h "realPropertySaleProceeds") + pos (intField h "harptaAmountRealized")
+  let harptaProceeds := pos (TaxKernel.K.«realPropertySaleProceeds».int h) + pos (TaxKernel.K.«harptaAmountRealized».int h)
   let harptaCharge : List Charge :=
     if g.year == 2026 && isNonres && harptaProceeds > 0 then
       [charge .pit "Hawaii HARPTA nonresident real property withholding" harptaProceeds id
@@ -640,7 +646,7 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   -- HRS § 235-51.5(f) (2026): Resident/part-year resident nonrefundable credit for substantially similar PTET
   -- paid to another state or D.C. (excess is neither refundable nor carried forward).
   let otherPtetIn :=
-    if g.year == 2026 then pos (intField h "otherStatePtetCredit") + pos (intField h "otherStatePtetTaxPaid") else 0
+    if g.year == 2026 then pos (TaxKernel.K.«otherStatePtetCredit».int h) + pos (TaxKernel.K.«otherStatePtetTaxPaid».int h) else 0
   let otherPtetUsed :=
     if g.year == 2026 && !isNonres then min otherPtetIn (pos (grossTax - otherCredit - ptetCredUsed))
     else 0
@@ -660,17 +666,17 @@ def hiPtetCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
   let c := co g
   let (elected, qualInc, lossCf) :=
-    if has c "hiPtet" then
-      let j := c.getObjValD "hiPtet"
-      (!has j "elected" || boolField j "elected",
-        pos (intField j "qualifiedMemberIncome") + pos (intField j "distributiveShare")
-          + pos (intField j "guaranteedPayments") + pos (intField j "taxableIncome"),
-        pos (intField j "ptetLossCarryforward") + pos (intField j "lossCarryforward") + pos (intField j "nolCarryforward"))
-    else if strField c "usState" == "HI" && (boolField c "ptetElection" || boolField c "hiPtetElected") then
+    if TaxKernel.K.«hiPtet».has c then
+      let j := c.getObjValD TaxKernel.K.«hiPtet».name
+      (!TaxKernel.K.«elected».has j || TaxKernel.K.«elected».bool j,
+        pos (TaxKernel.K.«qualifiedMemberIncome».int j) + pos (TaxKernel.K.«distributiveShare».int j)
+          + pos (TaxKernel.K.«guaranteedPayments».int j) + pos (TaxKernel.K.«taxableIncome».int j),
+        pos (TaxKernel.K.«ptetLossCarryforward».int j) + pos (TaxKernel.K.«lossCarryforward».int j) + pos (TaxKernel.K.«nolCarryforward».int j))
+    else if TaxKernel.K.«usState».str c == "HI" && (TaxKernel.K.«ptetElection».bool c || TaxKernel.K.«hiPtetElected».bool c) then
       (true,
-        pos (intField c "qualifiedMemberIncome") + pos (intField c "distributiveShare")
-          + pos (intField c "guaranteedPayments") + pos (intField c "taxableIncome"),
-        pos (intField c "ptetLossCarryforward") + pos (intField c "lossCarryforward") + pos (intField c "nolCarryforward"))
+        pos (TaxKernel.K.«qualifiedMemberIncome».int c) + pos (TaxKernel.K.«distributiveShare».int c)
+          + pos (TaxKernel.K.«guaranteedPayments».int c) + pos (TaxKernel.K.«taxableIncome».int c),
+        pos (TaxKernel.K.«ptetLossCarryforward».int c) + pos (TaxKernel.K.«lossCarryforward».int c) + pos (TaxKernel.K.«nolCarryforward».int c))
     else (false, 0, 0)
   let netBase := pos (qualInc - lossCf)
   if !elected || netBase == 0 then [] else
@@ -694,31 +700,31 @@ private def hiEstateSched : List (Int × Int) :=
 def hiEstateCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := hr g
-  let sub := if has h "hiEstate" then h.getObjValD "hiEstate" else h
+  let sub := if TaxKernel.K.«hiEstate».has h then h.getObjValD TaxKernel.K.«hiEstate».name else h
   let triggered :=
-    has h "hiEstate"
-    || (strField h "usState" == "HI" && (intField sub "taxableEstate" > 0
-        || intField sub "federalTaxableEstate" > 0 || intField sub "estateValue" > 0
-        || intField sub "hiTaxableEstate" > 0 || intField sub "gstTaxableTransfer" > 0
-        || intField sub "hiGstTransfer" > 0))
+    TaxKernel.K.«hiEstate».has h
+    || (TaxKernel.K.«usState».str h == "HI" && (TaxKernel.K.«taxableEstate».int sub > 0
+        || TaxKernel.K.«federalTaxableEstate».int sub > 0 || TaxKernel.K.«estateValue».int sub > 0
+        || TaxKernel.K.«hiTaxableEstate».int sub > 0 || TaxKernel.K.«gstTaxableTransfer».int sub > 0
+        || TaxKernel.K.«hiGstTransfer».int sub > 0))
   if !triggered then [] else
   let fedTaxable :=
-    let v := pos (intField sub "taxableEstate") + pos (intField sub "federalTaxableEstate")
-      + pos (intField sub "estateValue") + pos (intField sub "hiTaxableEstate")
+    let v := pos (TaxKernel.K.«taxableEstate».int sub) + pos (TaxKernel.K.«federalTaxableEstate».int sub)
+      + pos (TaxKernel.K.«estateValue».int sub) + pos (TaxKernel.K.«hiTaxableEstate».int sub)
     v
-  let priorGifts := pos (intField sub "priorTaxableGifts") + pos (intField sub "taxableGifts")
+  let priorGifts := pos (TaxKernel.K.«priorTaxableGifts».int sub) + pos (TaxKernel.K.«taxableGifts».int sub)
   let baseExcl := pos (5490000 - priorGifts)
-  let isNonres := (has sub "resident" && !boolField sub "resident") || boolField sub "nonresident"
-  let hiProp := pos (intField sub "hiProperty")
-  let grossEst := pos (intField sub "federalGrossEstate")
+  let isNonres := (TaxKernel.K.«resident».has sub && !TaxKernel.K.«resident».bool sub) || TaxKernel.K.«nonresident».bool sub
+  let hiProp := pos (TaxKernel.K.«hiProperty».int sub)
+  let grossEst := pos (TaxKernel.K.«federalGrossEstate».int sub)
   let (hiTaxable, hiExcl) :=
     if isNonres && hiProp > 0 && grossEst > 0 then
       (divR .halfUp (fedTaxable * hiProp) grossEst, divR .halfUp (baseExcl * hiProp) grossEst)
     else (fedTaxable, baseExcl)
   let netTaxable := pos (hiTaxable - hiExcl)
   let grossEstTax := if netTaxable > 0 then divR .halfUp (hiBracketBp hiEstateSched netTaxable) BP else 0
-  let otherDeathTax := pos (intField sub "otherStateDeathTax")
-  let otherProp := pos (intField sub "otherStateProperty")
+  let otherDeathTax := pos (TaxKernel.K.«otherStateDeathTax».int sub)
+  let otherProp := pos (TaxKernel.K.«otherStateProperty».int sub)
   let otherDeathCredit :=
     if !isNonres && otherDeathTax > 0 && grossEstTax > 0 then
       let cap := if otherProp > 0 && grossEst > 0 then divR .halfUp (grossEstTax * otherProp) grossEst else grossEstTax
@@ -730,15 +736,15 @@ def hiEstateCharges (g : CanonGlobal) : List Charge :=
         (credit := otherDeathCredit) (level := .state)
         (statute := s!"HRS §§ 236E-6 to 236E-8 (2026): HI taxable estate {hiTaxable}, exclusion {hiExcl}, net taxable {netTaxable}, tax {grossEstTax}, other-state credit {otherDeathCredit}")]
     else []
-  let gstTransfer := pos (intField sub "gstTaxableTransfer") + pos (intField sub "hiGstTransfer")
-  let totalGst := pos (intField sub "totalGstTransfer")
-  let inclBp := if has sub "inclusionRatioBp" then pos (intField sub "inclusionRatioBp") else BP
+  let gstTransfer := pos (TaxKernel.K.«gstTaxableTransfer».int sub) + pos (TaxKernel.K.«hiGstTransfer».int sub)
+  let totalGst := pos (TaxKernel.K.«totalGstTransfer».int sub)
+  let inclBp := if TaxKernel.K.«inclusionRatioBp».has sub then pos (TaxKernel.K.«inclusionRatioBp».int sub) else BP
   let gstBase :=
-    if gstTransfer > 0 && totalGst > 0 && intField sub "hiGstTransfer" > 0 then
-      divR .halfUp (gstTransfer * intField sub "hiGstTransfer") totalGst
+    if gstTransfer > 0 && totalGst > 0 && TaxKernel.K.«hiGstTransfer».int sub > 0 then
+      divR .halfUp (gstTransfer * TaxKernel.K.«hiGstTransfer».int sub) totalGst
     else gstTransfer
   let gstGross := if gstBase > 0 then divR .halfUp (divR .halfUp (gstBase * 225) BP * inclBp) BP else 0
-  let otherGstCredit := min (pos (intField sub "otherStateGstTax")) gstGross
+  let otherGstCredit := min (pos (TaxKernel.K.«otherStateGstTax».int sub)) gstGross
   let gstCharge : List Charge :=
     if gstTransfer > 0 then
       [charge .estate "Hawaii generation-skipping transfer tax" gstTransfer (fun _ => gstBase) (fun _ => gstGross)
@@ -749,7 +755,7 @@ def hiEstateCharges (g : CanonGlobal) : List Charge :=
 
 def hiCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   -- HRS §§ 235-51(a), 235-2.4(a)(2)(E)(i), 235-54(a): 2025 MFJ 12-bracket table (1.40%-11.00%), $8,800 std ded, $1,144/exemption
   let isMfj2025 := g.year == 2025 && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly")
   if g.year == 2025 && !hiSimpleScope g && (hiNeedsCustom g || isMfj2025) then hiPitCustom g
@@ -765,16 +771,16 @@ def hiCharges (g : CanonGlobal) : List Charge :=
     (statute := s!"HRS235-51(c) post2024 rate table;235-2.4(a)(2)(E)(iii)/(F)(iii):{g.year} standard deduction{deduction};235-54(a) personal exemption1144; resident single under65, wage-only, not another taxpayer's dependent; regular gross state component before refundable credits")]
 
 def hiNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "HI" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "HI" then [] else
   let h := hr g
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   let pricedCustom2025 := g.year == 2025 && !hiSimpleScope g &&
     (hiNeedsCustom g || g.household.married || fs == "mfj" || fs == "marriedfilingjointly")
   stPartYearNote g "Hawaii" ++
   when (!pricedCustom2025 && (!hiSimpleScope g || (g.year != 2025 && g.year != 2026)))
-    "1100 incomplete: Hawaii resident state income tax requires further modelling for the supplied facts; current regular calculation covers2025/2026 single wage-only residents under65 who are not dependents" ++
+    "1100 grade C: Hawaii resident state income tax requires further modelling for the supplied facts; current regular calculation covers2025/2026 single wage-only residents under65 who are not dependents" ++
   when (hiSimpleScope g && (g.year == 2025 || g.year == 2026))
-    "1100 incomplete: Hawaii regular gross state income tax is priced; state refundable credits and other adjustments are not modelled"
+    "1100 grade C: Hawaii regular gross state income tax is priced; state refundable credits and other adjustments are not modelled"
 
 /-- S.C.Code12-6-1140(15)(a)(i),(b)(i),(iv),(c), 2026 Act110:
 "fifteen thousand dollars" single; AGI "exceeds forty thousand dollars";
@@ -814,13 +820,13 @@ def scCharges (g : CanonGlobal) : List Charge :=
   else []
 
 def scNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "SC" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "SC" then [] else
     when (g.year != 2025 && g.year != 2026)
-      "1100 incomplete: South Carolina regular income tax for this year is unresolved" ++
+      "1100 grade C: South Carolina regular income tax for this year is unresolved" ++
     when ((g.year == 2025 || g.year == 2026) && !hiSimpleScope g)
-      "1100 incomplete: South Carolina regular income tax requires further modelling for these facts; current calculation covers full-year resident single wage-only filers aged18-64 without dependents, dependent status or other adjustments" ++
+      "1100 grade C: South Carolina regular income tax requires further modelling for these facts; current calculation covers full-year resident single wage-only filers aged18-64 without dependents, dependent status or other adjustments" ++
     when ((g.year == 2025 || g.year == 2026) && hiSimpleScope g)
-      "1100 incomplete: South Carolina regular gross state income tax is priced before credits; credits and other state adjustments are not modelled"
+      "1100 grade C: South Carolina regular gross state income tax is priced before credits; credits and other state adjustments are not modelled"
 
 /-- uso91 (2026-12-04): S.C. Code § 12-6-545(B)(2), (G)(1)-(9) (2021 Act No. 61; 2025-2026 unchanged
 per SCDOR Information Letter #26-23). Elective pass-through entity tax on active trade or business income
@@ -830,18 +836,18 @@ at 3% ("after 2013: 3 percent"). Qualified owners exclude the taxed income from 
 def scPtetCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "SC" then [] else
-  if !(boolField o "ptetElection" || boolField o "scPtetElected") then [] else
-  let et := (strField o "entityType").toLower
-  if has o "entityType" && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through", "pte"] : List String).contains et then [] else
-  let hasBase := has o "scSourceIncome" || has o "scActiveTradeBusinessIncome" || has o "activeTradeBusinessIncome" || has o "scPtetIncome" || has o "ptetIncome"
+  if TaxKernel.K.«usState».str o != "SC" then [] else
+  if !(TaxKernel.K.«ptetElection».bool o || TaxKernel.K.«scPtetElected».bool o) then [] else
+  let et := (TaxKernel.K.«entityType».str o).toLower
+  if TaxKernel.K.«entityType».has o && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through", "pte"] : List String).contains et then [] else
+  let hasBase := TaxKernel.K.«scSourceIncome».has o || TaxKernel.K.«scActiveTradeBusinessIncome».has o || TaxKernel.K.«activeTradeBusinessIncome».has o || TaxKernel.K.«scPtetIncome».has o || TaxKernel.K.«ptetIncome».has o
   if !hasBase then [] else
   let inc := pos (
-    if has o "scSourceIncome" then intField o "scSourceIncome"
-    else if has o "scActiveTradeBusinessIncome" then intField o "scActiveTradeBusinessIncome"
-    else if has o "activeTradeBusinessIncome" then intField o "activeTradeBusinessIncome"
-    else if has o "scPtetIncome" then intField o "scPtetIncome"
-    else intField o "ptetIncome")
+    if TaxKernel.K.«scSourceIncome».has o then TaxKernel.K.«scSourceIncome».int o
+    else if TaxKernel.K.«scActiveTradeBusinessIncome».has o then TaxKernel.K.«scActiveTradeBusinessIncome».int o
+    else if TaxKernel.K.«activeTradeBusinessIncome».has o then TaxKernel.K.«activeTradeBusinessIncome».int o
+    else if TaxKernel.K.«scPtetIncome».has o then TaxKernel.K.«scPtetIncome».int o
+    else TaxKernel.K.«ptetIncome».int o)
   [charge .cit "South Carolina pass-through entity tax (SC PTET)" inc id
     (fun b => divR .halfUp (b * 300) BP)
     (level := .state)
@@ -853,14 +859,14 @@ Root income/adjustment keys outside the native stated facts are unresolved. -/
 def iaSimpleScope (g : CanonGlobal) : Bool :=
   -- usbaws1 30 Nov: as hiSimpleScope, plus the § 422.8(1) credit inputs read by UsGlobal/StateCredits.lean
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   (adults.length == 1 && !g.household.married && g.household.children.isEmpty
-    && g.incomes.isEmpty && !boolField h "claimedAsDependent"
+    && g.incomes.isEmpty && !TaxKernel.K.«claimedAsDependent».bool h
     && mdOnlyKeys h ["id", "year", "usState", "county", "adults", "claimedAsDependent",
          "otherState", "otherStateTaxPaid", "otherStateIncome", "otherStateSourceIncome", "otherStatePtetPaid", "otherStatePtetStatement"]
-    && adults.all (fun a => mdOnlyKeys a ["age", "wages", "id", "departureDate", "arrivalDate", "yearsSinceArrival", "resident", "taxResident"]
-      && intField a "age" >= 18 && intField a "age" < 65))
-  && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
+    && adults.all (fun a => mdOnlyKeys a [TaxKernel.K.«age».name, TaxKernel.K.«wages».name, TaxKernel.K.«id».name, TaxKernel.K.«departureDate».name, TaxKernel.K.«arrivalDate».name, TaxKernel.K.«yearsSinceArrival».name, TaxKernel.K.«resident».name, TaxKernel.K.«taxResident».name]
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 65))
+  && mdOnlyKeys g.raw [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«country».name, TaxKernel.K.«entity».name, TaxKernel.K.«household».name]
 
 def iaCharges (g : CanonGlobal) : List Charge :=
   if !iaSimpleScope g || (g.year != 2025 && g.year != 2026) then [] else
@@ -881,17 +887,17 @@ def iaCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"IowaCode{g.year}422.5(1)(a),(2)(a),422.7,422.12(2)(a)(1);IRC63(c),IRSRevProc2025-32Sections3.01/4.14: full-year resident single aged18-64, wages-only, no dependents or other adjustments, federal standard deduction{deduction},3.8percent rate,40personal credit capped at tax; state regular component only")]
 
 def iaNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "IA" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "IA" then [] else
   stPartYearNote g "Iowa" ++
     when (!iaSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Iowa state income tax is unresolved for these facts; current2025/2026 calculation covers full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
+      "1100 grade C: Iowa state income tax is unresolved for these facts; current2025/2026 calculation covers full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
     when (iaSimpleScope g && (g.year == 2025 || g.year == 2026))
-      "1100 incomplete: Iowa regular state income tax and personal exemption credit are priced; other credits, local school/emergency surtaxes and adjustments are not modelled"
+      "1100 grade C: Iowa regular state income tax and personal exemption credit are priced; other credits, local school/emergency surtaxes and adjustments are not modelled"
 
 /-- 68 O.S.2355(C)(1),(D)(1),2358(E)(1)(a),(2)(g)(1).
 Official current Title68 compilation, read2026-11-28, includes HB2764 Section2:
 https://www.oklegislature.gov/OK_Statutes/CompleteTitles/os68.pdf
-Held
+Held exchange/law/US/ok_us_title68.pdf
 SHA256 bb2890857cdcb6657864ee29fa79eae59966a810563de329932d9a1e5067dadb.
 HB2764 enrolled, effective2025-11-01,2026 brackets first apply tax year2026:
 https://www.oklegislature.gov/cf_pdf/2025-26%20ENR/hB/HB2764%20ENR.PDF
@@ -917,7 +923,7 @@ def okSingleTax (year : Nat) (taxable : Int) : Int :=
 /-- Full-year resident single wage-only facts supplied by X-43f068f8;
 other residency, adjustments, credits, blindness and dependent facts unresolved. -/
 def okSimpleScope (g : CanonGlobal) : Bool :=
-  iaSimpleScope g && !has (hr g) "county"
+  iaSimpleScope g && !TaxKernel.K.«county».has (hr g)
 
 /-- 68 O.S. § 2355(C)(2) (2025) and § 2355(D)(2) (2026+, HB 2764 § 2): Oklahoma MFJ/QW/HOH brackets. -/
 def okJointTax (year : Nat) (taxable : Int) : Int :=
@@ -938,7 +944,7 @@ def okJointTax (year : Nat) (taxable : Int) : Int :=
 -- "MFS" / "mfs" routes to single/MFS brackets (0.25%-4.75% TY 2025; 0%-4.5% TY 2026+).
 def okFiling (g : CanonGlobal) : String :=
   let h := hr g
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   if fs == "mfs" || fs == "marriedfilingseparately" || fs == "married_separate" then "mfs"
   else if fs == "qw" || fs == "qualifyingwidow" || fs == "qualifyingsurvivingspouse" then "qw"
   else if fs == "hoh" || fs == "headofhousehold" || fs == "head_of_household" then "hoh"
@@ -955,9 +961,9 @@ def okTax (year : Nat) (filing : String) (taxable : Int) : Int :=
 /-- True when an Oklahoma-specific statutory rule beyond StateEngine26/simple-scope applies. -/
 def okHasExt (g : CanonGlobal) : Bool :=
   let h := hr g
-  let res := strField h "residency"
-  let ent := (strField h "entityType").toLower
-  let fs := (strField h "filingStatus").toLower
+  let res := TaxKernel.K.«residency».str h
+  let ent := (TaxKernel.K.«entityType».str h).toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   let adults := g.household.adults
   let filers := if g.household.married then adults.take 2 else adults.take 1
   let n65 := (filers.filter (fun (a : Adult) => a.age ≥ 65)).length
@@ -970,62 +976,62 @@ def okHasExt (g : CanonGlobal) : Bool :=
   let fagiApprox := match UsGlobal.StateEngine26.fed26? g g.raw with
     | some f => f.agi
     | none => gross g
-  let fagiExclRoth := pos (fagiApprox - pos (intField h "rothConversion"))
-  boolField h "nonresidentAlien" || boolField h "okNonresidentAlien"
-    || ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || boolField h "okFiduciary"
+  let fagiExclRoth := pos (fagiApprox - pos (TaxKernel.K.«rothConversion».int h))
+  TaxKernel.K.«nonresidentAlien».bool h || TaxKernel.K.«okNonresidentAlien».bool h
+    || ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || TaxKernel.K.«okFiduciary».bool h
     || fs == "mfs" || fs == "marriedfilingseparately" || fs == "married_separate" || fs == "qw" || fs == "qualifyingwidow" || fs == "qualifyingsurvivingspouse"
     || (n65 > 0 && fagiExclRoth ≤ age65Lim)
-    || res == "partYear" || boolField h "okProrateDed"
-    || res == "nonresident" || boolField h "okProrateTax"
-    || (has h "itemizedDeductions" && pos (intField h "itemizedDeductions") > 17000)
-    || has h "itemizedSalt" || has h "stateIncomeTaxDeducted"
-    || has h "militaryPay" || has h "militaryRetirement"
-    || has h "fedCivilServiceRetirement"
-    || has h "ok529Contribution" || has h "okAbleContribution"
-    || has h "okOrganDonation"
-    || has h "okQualifyingCapGains"
-    || has h "fosterCareExpenses"
-    || has h "otherStateTax" || has h "otherStateTaxPaid"
-    || has h "fedChildCareCredit" || has h "fedChildTaxCredit"
+    || res == "partYear" || TaxKernel.K.«okProrateDed».bool h
+    || res == "nonresident" || TaxKernel.K.«okProrateTax».bool h
+    || (TaxKernel.K.«itemizedDeductions».has h && pos (TaxKernel.K.«itemizedDeductions».int h) > 17000)
+    || TaxKernel.K.«itemizedSalt».has h || TaxKernel.K.«stateIncomeTaxDeducted».has h
+    || TaxKernel.K.«militaryPay».has h || TaxKernel.K.«militaryRetirement».has h
+    || TaxKernel.K.«fedCivilServiceRetirement».has h
+    || TaxKernel.K.«ok529Contribution».has h || TaxKernel.K.«okAbleContribution».has h
+    || TaxKernel.K.«okOrganDonation».has h
+    || TaxKernel.K.«okQualifyingCapGains».has h
+    || TaxKernel.K.«fosterCareExpenses».has h
+    || TaxKernel.K.«otherStateTax».has h || TaxKernel.K.«otherStateTaxPaid».has h
+    || TaxKernel.K.«fedChildCareCredit».has h || TaxKernel.K.«fedChildTaxCredit».has h
     -- 68 O.S. § 2357.601 (2026+): nonrecurring adoption expenses credit
-    || (g.year ≥ 2026 && has h "adoptionExpenses")
+    || (g.year ≥ 2026 && TaxKernel.K.«adoptionExpenses».has h)
     -- 68 O.S. § 2357.801: family caregiver credit
-    || (g.year ≥ 2026 && has h "caregiverExpenses")
+    || (g.year ≥ 2026 && TaxKernel.K.«caregiverExpenses».has h)
     -- 68 O.S. § 2358.7: volunteer firefighter credit
-    || (g.year ≥ 2026 && (boolField h "volunteerFirefighter" || boolField h "volunteerFirefighterContinuing" || has h "volunteerFirefighterTier"))
+    || (g.year ≥ 2026 && (TaxKernel.K.«volunteerFirefighter».bool h || TaxKernel.K.«volunteerFirefighterContinuing».bool h || TaxKernel.K.«volunteerFirefighterTier».has h))
     -- 68 O.S. §§ 5011, 5012, 5013: sales tax relief credit ($40/exemption, gross hh <= $20k or $50k w/ dep/65+/disabled)
-    || (g.year ≥ 2026 && res != "partYear" && res != "nonresident" && !boolField h "okProrateDed" && !boolField h "okProrateTax" &&
-        (let adultSS := ((arrField h "adults").toList.map (fun a => pos (intField a "socialSecurity"))).foldl (· + ·) 0
-         let hhSS := pos (intField h "socialSecurity")
-         let adultUnemp := ((arrField h "adults").toList.map (fun a => pos (intField a "unemployment"))).foldl (· + ·) 0
-         let hhUnemp := pos (intField h "unemployment")
-         let nontaxInc := pos (intField h "nontaxableIncome") + pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState") + pos (intField h "muniInterest") + pos (intField h "taxExemptInterest")
-         let okGrossHh := if has h "grossHouseholdIncome" then pos (intField h "grossHouseholdIncome")
+    || (g.year ≥ 2026 && res != "partYear" && res != "nonresident" && !TaxKernel.K.«okProrateDed».bool h && !TaxKernel.K.«okProrateTax».bool h &&
+        (let adultSS := ((TaxKernel.K.«adults».arr h).toList.map (fun a => pos (TaxKernel.K.«socialSecurity».int a))).foldl (· + ·) 0
+         let hhSS := pos (TaxKernel.K.«socialSecurity».int h)
+         let adultUnemp := ((TaxKernel.K.«adults».arr h).toList.map (fun a => pos (TaxKernel.K.«unemployment».int a))).foldl (· + ·) 0
+         let hhUnemp := pos (TaxKernel.K.«unemployment».int h)
+         let nontaxInc := pos (TaxKernel.K.«nontaxableIncome».int h) + pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h) + pos (TaxKernel.K.«muniInterest».int h) + pos (TaxKernel.K.«taxExemptInterest».int h)
+         let okGrossHh := if TaxKernel.K.«grossHouseholdIncome».has h then pos (TaxKernel.K.«grossHouseholdIncome».int h)
            else gross g + adultSS + hhSS + adultUnemp + hhUnemp + nontaxInc
-         let strLim : Int := if g.household.children.length > 0 || n65 > 0 || boolField h "physicallyDisabled" || boolField h "disabled" then 50000 else 20000
+         let strLim : Int := if g.household.children.length > 0 || n65 > 0 || TaxKernel.K.«physicallyDisabled».bool h || TaxKernel.K.«disabled».bool h then 50000 else 20000
          okGrossHh ≤ strLim))
     -- 68 O.S. §§ 2385.2(C), 2385.7, 2385.9, 2385.13: gambling withholding & estimated tax underpayment
-    || (g.year ≥ 2026 && (has h "withholding" || has h "stateWithholding" || has h "estimatedTaxPaid"
-        || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0 || has h "gamblingWinnings"))
+    || (g.year ≥ 2026 && (TaxKernel.K.«withholding».has h || TaxKernel.K.«stateWithholding».has h || TaxKernel.K.«estimatedTaxPaid».has h
+        || TaxKernel.K.«computeUnderpaymentPenalty».bool h || TaxKernel.K.«underpaymentDays».int h > 0 || TaxKernel.K.«gamblingWinnings».has h))
 
 /-- Full Oklahoma income tax covering 68 O.S. §§ 2355(C)-(D),(G),(J), 2357(B)(1)-(2), 2357.43,
 2358(A),(E),(F), 2358.5-1, and 2362 (HB 2764 § 2 for TY 2025/2026 brackets). -/
 def okPitFull (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let res := strField h "residency"
-  let ent := (strField h "entityType").toLower
-  let fs := (strField h "filingStatus").toLower
+  let res := TaxKernel.K.«residency».str h
+  let ent := (TaxKernel.K.«entityType».str h).toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   -- 68 O.S. § 2355(G): nonresident alien flat 8% on Oklahoma taxable income
-  if boolField h "nonresidentAlien" || boolField h "okNonresidentAlien" then
-    let base := if has h "okTaxableIncome" then pos (intField h "okTaxableIncome")
-      else if has h "taxableIncome" then pos (intField h "taxableIncome")
+  if TaxKernel.K.«nonresidentAlien».bool h || TaxKernel.K.«okNonresidentAlien».bool h then
+    let base := if TaxKernel.K.«okTaxableIncome».has h then pos (TaxKernel.K.«okTaxableIncome».int h)
+      else if TaxKernel.K.«taxableIncome».has h then pos (TaxKernel.K.«taxableIncome».int h)
       else pos (gross g)
     [charge .pit "Oklahoma nonresident alien income tax" base id (fun x => divR .halfUp (pos x * 800) BP) (level := .state)
       (statute := "68 O.S. § 2355(G) (HB 2764 § 2): 8% tax on Oklahoma taxable income of nonresident aliens")]
   -- 68 O.S. § 2355(J): trust/estate fiduciary at single individual rates
-  else if ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || boolField h "okFiduciary" then
-    let base := if has h "okTaxableIncome" then pos (intField h "okTaxableIncome")
-      else if has h "taxableIncome" then pos (intField h "taxableIncome")
+  else if ent == "fiduciary" || ent == "trust" || ent == "estate" || fs == "fiduciary" || TaxKernel.K.«okFiduciary».bool h then
+    let base := if TaxKernel.K.«okTaxableIncome».has h then pos (TaxKernel.K.«okTaxableIncome».int h)
+      else if TaxKernel.K.«taxableIncome».has h then pos (TaxKernel.K.«taxableIncome».int h)
       else pos (gross g)
     [charge .pit "Oklahoma fiduciary income tax" base id (okSingleTax g.year) (level := .state)
       (statute := "68 O.S. § 2355(J) (HB 2764 § 2): trust and estate Oklahoma taxable income taxed at single individual rates")]
@@ -1043,20 +1049,20 @@ def okPitFull (g : CanonGlobal) : List Charge :=
         let ss := match UsGlobal.StateEngine26.fed26? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
           | some fNo => pos (f.agi - fNo.agi)
           | none => 0
-        (if has h "fagi" then pos (intField h "fagi") else f.agi, ss)
-      | none => (if has h "fagi" then pos (intField h "fagi") else gross g, 0)
+        (if TaxKernel.K.«fagi».has h then pos (TaxKernel.K.«fagi».int h) else f.agi, ss)
+      | none => (if TaxKernel.K.«fagi».has h then pos (TaxKernel.K.«fagi».int h) else gross g, 0)
     -- 68 O.S. § 2358(A)(1): out-of-state municipal bond interest addback
-    let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+    let addMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
     -- US obligations exclusion
     let interest := pos (g.household.interest + ra.interest)
-    let usEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+    let usEx := min (pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)) interest
     -- 68 O.S. § 2358(E)(5),(E)(17): 100% military pay and military retirement exclusion
-    let milPayEx := pos (intField h "militaryPay")
-    let milRetEx := pos (intField h "militaryRetirement")
+    let milPayEx := pos (TaxKernel.K.«militaryPay».int h)
+    let milRetEx := pos (TaxKernel.K.«militaryRetirement».int h)
     -- 68 O.S. § 2358(E)(9),(E)(18): 100% SS + federal civil service retirement in lieu of SS
-    let csrEx := pos (intField h "fedCivilServiceRetirement")
+    let csrEx := pos (TaxKernel.K.«fedCivilServiceRetirement».int h)
     -- 68 O.S. § 2358(E)(8),(E)(13): $10,000 per-person retirement exclusion on remaining non-exempt pension
-    let retInc := pos (intField h "retirementIncome")
+    let retInc := pos (TaxKernel.K.«retirementIncome».int h)
     let pensionOf := fun (i : Nat) => ((adults.drop i).head?.map (fun (a : Adult) => pos a.pension)).getD 0 + (if i == 0 then retInc else 0)
     let totalPen := (idx.map pensionOf).foldl (· + ·) 0
     let alreadyExPen := min totalPen (csrEx + milRetEx)
@@ -1067,21 +1073,21 @@ def okPitFull (g : CanonGlobal) : List Charge :=
         min (pos (totalPen - alreadyExPen)) remRatioCap
     -- 68 O.S. § 2358(E)(16),(E)(24): OK 529 and ABLE contributions up to $10,000 ($20,000 MFJ) each
     let planCap : Int := if filing == "mfj" then 20000 else 10000
-    let ok529Ex := min (pos (intField h "ok529Contribution")) planCap
-    let okAbleEx := min (pos (intField h "okAbleContribution")) planCap
+    let ok529Ex := min (pos (TaxKernel.K.«ok529Contribution».int h)) planCap
+    let okAbleEx := min (pos (TaxKernel.K.«okAbleContribution».int h)) planCap
     -- 68 O.S. § 2358(E)(19): organ donation unreimbursed expenses up to $10,000
-    let organEx := min (pos (intField h "okOrganDonation")) 10000
+    let organEx := min (pos (TaxKernel.K.«okOrganDonation».int h)) 10000
     -- 68 O.S. § 2358(F): Oklahoma-situs qualifying capital gains deduction
     let gain := pos (g.household.capitalGains + ra.capitalGains)
-    let qcgRaw := pos (intField h "okQualifyingCapGains")
+    let qcgRaw := pos (TaxKernel.K.«okQualifyingCapGains».int h)
     let qcgEx := if gain > 0 then min qcgRaw gain else qcgRaw
     -- 68 O.S. § 2358.5-1: foster child care expenses up to $5,000 ($2,500 MFS), prorated by months/12 if < 6 months
     let fosterCap : Int := if filing == "mfs" then 2500 else 5000
     let fosterLim : Int :=
-      if has h "fosterCareMonths" && intField h "fosterCareMonths" < 6 then
-        divR .halfUp (fosterCap * pos (intField h "fosterCareMonths")) 12
+      if TaxKernel.K.«fosterCareMonths».has h && TaxKernel.K.«fosterCareMonths».int h < 6 then
+        divR .halfUp (fosterCap * pos (TaxKernel.K.«fosterCareMonths».int h)) 12
       else fosterCap
-    let fosterEx := min (pos (intField h "fosterCareExpenses")) fosterLim
+    let fosterEx := min (pos (TaxKernel.K.«fosterCareExpenses».int h)) fosterLim
     let stAgi := pos (fagi + addMuni - ssIncl - usEx - milPayEx - milRetEx - csrEx - penEx
       - ok529Ex - okAbleEx - organEx - qcgEx - fosterEx)
     -- 68 O.S. § 2358(E)(2)(g): standard deduction
@@ -1090,10 +1096,10 @@ def okPitFull (g : CanonGlobal) : List Charge :=
       else if filing == "hoh" then 9350
       else 6350
     -- 68 O.S. § 2358(E)(3)(b),(E)(23): itemized deductions less SALT addback, $17,000 cap excluding charitable and medical
-    let rawItem := pos (intField h "itemizedDeductions")
-    let saltAddback := pos (intField h "itemizedSalt") + pos (intField h "stateIncomeTaxDeducted")
+    let rawItem := pos (TaxKernel.K.«itemizedDeductions».int h)
+    let saltAddback := pos (TaxKernel.K.«itemizedSalt».int h) + pos (TaxKernel.K.«stateIncomeTaxDeducted».int h)
     let afterSalt := pos (rawItem - saltAddback)
-    let exemptItem := min afterSalt (pos (intField h "charitable") + pos (intField h "charitableContributions") + pos (intField h "medicalExpenses"))
+    let exemptItem := min afterSalt (pos (TaxKernel.K.«charitable».int h) + pos (TaxKernel.K.«charitableContributions».int h) + pos (TaxKernel.K.«medicalExpenses».int h))
     let nonExemptItem := pos (afterSalt - exemptItem)
     let okItem := min nonExemptItem 17000 + exemptItem
     let ded := max stdAmt okItem
@@ -1107,14 +1113,14 @@ def okPitFull (g : CanonGlobal) : List Charge :=
       else if filing == "hoh" then 19000
       else if filing == "mfs" then 12500
       else 15000
-    let fagiExclRoth := pos (fagi - pos (intField h "rothConversion"))
+    let fagiExclRoth := pos (fagi - pos (TaxKernel.K.«rothConversion».int h))
     let exAge65 : Int := if fagiExclRoth ≤ age65Lim then 1000 * n65 else 0
     let exemp : Int := 1000 * (nFilers + nKids + nBlind) + exAge65
     -- Residency proration: § 2358(E)(3)(a) part-year deduction/exemption proration vs § 2362 nonresident tax proration
-    let isPartYear := res == "partYear" || boolField h "okProrateDed"
-    let isNonres := res == "nonresident" || boolField h "okProrateTax"
-    let okSrc := if has h "okAgi" then pos (intField h "okAgi")
-      else if has h "okSourceIncome" then pos (intField h "okSourceIncome")
+    let isPartYear := res == "partYear" || TaxKernel.K.«okProrateDed».bool h
+    let isNonres := res == "nonresident" || TaxKernel.K.«okProrateTax».bool h
+    let okSrc := if TaxKernel.K.«okAgi».has h then pos (TaxKernel.K.«okAgi».int h)
+      else if TaxKernel.K.«okSourceIncome».has h then pos (TaxKernel.K.«okSourceIncome».int h)
       else stAgi
     -- 68 O.S. § 2368(C)(1)-(2), (H)(1)-(2): resident filing threshold > std + exemp; nonresident >= $1,000 OK gross
     let nrBelowThresh := g.year ≥ 2026 && isNonres && okSrc < 1000
@@ -1133,16 +1139,16 @@ def okPitFull (g : CanonGlobal) : List Charge :=
         let ti := pos (stAgi - ded - exemp)
         (ti, okTax g.year filing ti)
     -- 68 O.S. § 2357(B)(1): credit for income tax paid to another state
-    let otherTax := max (pos (intField h "otherStateTax")) (pos (intField h "otherStateTaxPaid"))
-    let otherInc := max (pos (intField h "otherStateWages")) (pos (intField h "otherStateIncome"))
+    let otherTax := max (pos (TaxKernel.K.«otherStateTax».int h)) (pos (TaxKernel.K.«otherStateTaxPaid».int h))
+    let otherInc := max (pos (TaxKernel.K.«otherStateWages».int h)) (pos (TaxKernel.K.«otherStateIncome».int h))
     let otherCap := if stAgi > 0 && otherInc > 0 then divR .halfUp (grossTax * min otherInc stAgi) stAgi else grossTax
     let otherCr := if isNonres then 0 else min otherTax (min otherCap grossTax)
     let afterOther := pos (grossTax - otherCr)
     -- 68 O.S. § 2357(B)(2): nonrefundable credit = greater of 20% fed CDCC or 5% fed CTC if FAGI <= $100,000
     let rawChildCr :=
       if fagi ≤ 100000 then
-        max (divR .halfUp (pos (intField h "fedChildCareCredit") * 2000) BP)
-            (divR .halfUp (pos (intField h "fedChildTaxCredit") * 500) BP)
+        max (divR .halfUp (pos (TaxKernel.K.«fedChildCareCredit».int h) * 2000) BP)
+            (divR .halfUp (pos (TaxKernel.K.«fedChildTaxCredit».int h) * 500) BP)
       else 0
     let prChildCr :=
       if (isPartYear || isNonres) && fagi > 0 then divR .halfUp (rawChildCr * min okSrc fagi) fagi
@@ -1154,7 +1160,7 @@ def okPitFull (g : CanonGlobal) : List Charge :=
     let adoptCap : Int := if filing == "mfj" then 6000 else 3000
     let rawAdoptCr :=
       if g.year ≥ 2026 && !isNonres then
-        min (divR .halfUp (pos (intField h "adoptionExpenses") * 1500) BP) adoptCap
+        min (divR .halfUp (pos (TaxKernel.K.«adoptionExpenses».int h) * 1500) BP) adoptCap
       else 0
     let adoptCr := min rawAdoptCr afterChild
     let afterAdopt := pos (afterChild - adoptCr)
@@ -1163,16 +1169,16 @@ def okPitFull (g : CanonGlobal) : List Charge :=
     let cgLim : Int := if filing == "mfj" then 150000 else 75000
     let rawCgCr :=
       if g.year ≥ 2026 && fagi < cgLim then
-        min (divR .halfUp (pos (intField h "caregiverExpenses") * 5000) BP) 3000
+        min (divR .halfUp (pos (TaxKernel.K.«caregiverExpenses».int h) * 5000) BP) 3000
       else 0
     let cgCr := min rawCgCr afterAdopt
     let afterCg := pos (afterAdopt - cgCr)
     -- 68 O.S. § 2358.7(A)(1)-(2) (am. Laws 2023, c. 364, § 1): volunteer firefighter credit ($300 initial / $600 continuing, nonrefundable)
-    let vfTier := strField h "volunteerFirefighterTier"
+    let vfTier := TaxKernel.K.«volunteerFirefighterTier».str h
     let rawVfCr : Int :=
       if g.year ≥ 2026 then
-        if boolField h "volunteerFirefighterContinuing" || vfTier == "continuing" then 600
-        else if boolField h "volunteerFirefighter" || vfTier == "initial" then 300
+        if TaxKernel.K.«volunteerFirefighterContinuing».bool h || vfTier == "continuing" then 600
+        else if TaxKernel.K.«volunteerFirefighter».bool h || vfTier == "initial" then 300
         else 0
       else 0
     let vfCr := min rawVfCr afterCg
@@ -1190,14 +1196,14 @@ def okPitFull (g : CanonGlobal) : List Charge :=
       else 0
     -- 68 O.S. §§ 5011(C)-(D), 5012, 5013(A): sales tax relief credit $40/exemption (excl. blind/65+),
     -- full-year resident with gross household income <= $20,000 (or <= $50,000 w/ dependent, disabled, or 65+), refundable
-    let adultSS := ((arrField h "adults").toList.map (fun a => pos (intField a "socialSecurity"))).foldl (· + ·) 0
-    let hhSS := pos (intField h "socialSecurity")
-    let adultUnemp := ((arrField h "adults").toList.map (fun a => pos (intField a "unemployment"))).foldl (· + ·) 0
-    let hhUnemp := pos (intField h "unemployment")
-    let nontaxInc := pos (intField h "nontaxableIncome") + pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState") + pos (intField h "muniInterest") + pos (intField h "taxExemptInterest")
-    let okGrossHh := if has h "grossHouseholdIncome" then pos (intField h "grossHouseholdIncome")
+    let adultSS := ((TaxKernel.K.«adults».arr h).toList.map (fun a => pos (TaxKernel.K.«socialSecurity».int a))).foldl (· + ·) 0
+    let hhSS := pos (TaxKernel.K.«socialSecurity».int h)
+    let adultUnemp := ((TaxKernel.K.«adults».arr h).toList.map (fun a => pos (TaxKernel.K.«unemployment».int a))).foldl (· + ·) 0
+    let hhUnemp := pos (TaxKernel.K.«unemployment».int h)
+    let nontaxInc := pos (TaxKernel.K.«nontaxableIncome».int h) + pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h) + pos (TaxKernel.K.«muniInterest».int h) + pos (TaxKernel.K.«taxExemptInterest».int h)
+    let okGrossHh := if TaxKernel.K.«grossHouseholdIncome».has h then pos (TaxKernel.K.«grossHouseholdIncome».int h)
       else gross g + adultSS + hhSS + adultUnemp + hhUnemp + nontaxInc
-    let strLim : Int := if nKids > 0 || n65 > 0 || boolField h "physicallyDisabled" || boolField h "disabled" then 50000 else 20000
+    let strLim : Int := if nKids > 0 || n65 > 0 || TaxKernel.K.«physicallyDisabled».bool h || TaxKernel.K.«disabled».bool h then 50000 else 20000
     let strCr : Int :=
       if g.year ≥ 2026 && !isPartYear && !isNonres && okGrossHh ≤ strLim then 40 * (nFilers + nKids)
       else 0
@@ -1213,7 +1219,7 @@ def okPitFull (g : CanonGlobal) : List Charge :=
         charge .pit "Oklahoma individual income tax" stAgi (fun _ => taxable) (fun _ => netTax) (level := .state)
           (statute := s!"68 O.S. §§ 2355(C)-(D), 2357(B)(1)-(2), 2357.43, 2358(A),(E),(F), 2358.5-1, 2362 (HB 2764 § 2): {g.year} Oklahoma income tax ({filing})")
     -- 68 O.S. § 2385.2(C): 4% Oklahoma income tax withholding on gambling winnings
-    let gWin := pos (intField h "gamblingWinnings")
+    let gWin := pos (TaxKernel.K.«gamblingWinnings».int h)
     let gambleCharges :=
       if g.year ≥ 2026 && gWin > 0 then
         [charge .pit "Oklahoma gambling winnings withholding" gWin id (fun x => divR .halfUp (pos x * 400) BP)
@@ -1222,21 +1228,21 @@ def okPitFull (g : CanonGlobal) : List Charge :=
       else []
     -- 68 O.S. §§ 2385.7(A), 2385.9(A)-(B), 2385.13(A)-(C): estimated tax underpayment penalty (20% p.a.)
     -- required annual payment = lesser of 70% current tax or 100% prior-year tax; exempt if tax < $1,000, tax - wh < $500, or $0 prior-year resident tax
-    let checkPen := g.year ≥ 2026 && (has h "withholding" || has h "stateWithholding" || has h "estimatedTaxPaid"
-      || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0)
+    let checkPen := g.year ≥ 2026 && (TaxKernel.K.«withholding».has h || TaxKernel.K.«stateWithholding».has h || TaxKernel.K.«estimatedTaxPaid».has h
+      || TaxKernel.K.«computeUnderpaymentPenalty».bool h || TaxKernel.K.«underpaymentDays».int h > 0)
     let penCharges :=
-      if !checkPen || boolField h "farmer" then []
+      if !checkPen || TaxKernel.K.«farmer».bool h then []
       else
         let netTaxPos := pos (grossTax - totalCr)
-        let wh := pos (intField h "stateWithholding") + pos (intField h "withholding")
-        let estPaid := pos (intField h "estimatedTaxPaid")
-        let zeroPriorOk := has h "priorYearTax" && pos (intField h "priorYearTax") == 0 && !isPartYear && !isNonres
+        let wh := pos (TaxKernel.K.«stateWithholding».int h) + pos (TaxKernel.K.«withholding@amount».int h)
+        let estPaid := pos (TaxKernel.K.«estimatedTaxPaid».int h)
+        let zeroPriorOk := TaxKernel.K.«priorYearTax».has h && pos (TaxKernel.K.«priorYearTax».int h) == 0 && !isPartYear && !isNonres
         if netTaxPos < 1000 || pos (netTaxPos - wh) < 500 || zeroPriorOk then []
         else
           let req70 := divR .halfUp (netTaxPos * 70) 100
-          let reqAnnual := if has h "priorYearTax" then min req70 (pos (intField h "priorYearTax")) else req70
+          let reqAnnual := if TaxKernel.K.«priorYearTax».has h then min req70 (pos (TaxKernel.K.«priorYearTax».int h)) else req70
           let underpay := pos (reqAnnual - wh - estPaid)
-          let days := if intField h "underpaymentDays" > 0 then intField h "underpaymentDays" else 365
+          let days := if TaxKernel.K.«underpaymentDays».int h > 0 then TaxKernel.K.«underpaymentDays».int h else 365
           let pen := if underpay ≤ 0 then 0 else divR .halfUp (underpay * 2000 * days) (BP * 365)
           if pen ≤ 0 then []
           else
@@ -1260,19 +1266,19 @@ def okCharges (g : CanonGlobal) : List Charge :=
   else okPitFull g
 
 def okNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "OK" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "OK" then [] else
   stPartYearNote g "Oklahoma" ++
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Oklahoma state income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
+      "1100 grade C: Oklahoma state income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
-      "1100 incomplete: Oklahoma regular gross state income tax is priced before credits using statutory brackets and whole-dollar interface rounding; state tax-table rounding, credits and other adjustments are not modelled"
+      "1100 grade C: Oklahoma regular gross state income tax is priced before credits using statutory brackets and whole-dollar interface rounding; state tax-table rounding, credits and other adjustments are not modelled"
 
 /-- LouisianaR.S.47:32(A),293(9)(a),294(A)-(B),295(A),Act11(2024ThirdES)
 Sections2,6: "rate of three percent on any amount ... of net income";
 "applicable to taxable periods beginning on and after January1,2025".
 Official enrolled HB10/Act11,read2026-11-28,operative strikes inspected:
 https://legis.la.gov/Legis/ViewDocument.aspx?d=1391418
-Held,
+Held exchange/law/US/la_us_act11_243es.pdf,
 SHA256496851ee53f73119f2e4189fc5857ced29d45d9e96dda7334b30b7b3044ac664.
 2026 indexed amount from official DepartmentofRevenue IT540ESi2026,page2:
 https://dam.ldr.la.gov/taxforms/IT540ESi-2026.pdf,fetched2026-11-28,
@@ -1304,33 +1310,33 @@ def laCharges (g : CanonGlobal) : List Charge :=
     fields are present so existing 2026 household cases are unchanged. -/
 def laCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let ent := strField h "entityType"
-  let isFiduciary := ent == "trust" || ent == "estate" || boolField h "foreignTrustGrossElection"
-  let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident"
+  let ent := TaxKernel.K.«entityType».str h
+  let isFiduciary := ent == "trust" || ent == "estate" || TaxKernel.K.«foreignTrustGrossElection».bool h
+  let isNonres := TaxKernel.K.«residency».str h == "nonresident" || TaxKernel.K.«nonresident».bool h
   let hasExt :=
-    has h "pensionIncome" || has h "spousePensionIncome" ||
-    has h "outOfStateMuniInterest" ||
-    isNonres || has h "laWages" || has h "laIncome" ||
-    has h "bonusDepreciation" || has h "reAmortization" || has h "researchAmortization" ||
-    has h "sBankIncome" || has h "ptetIncome" || has h "pteExclusion" || has h "militarySurvivorBenefit" ||
+    TaxKernel.K.«pensionIncome».has h || TaxKernel.K.«spousePensionIncome».has h ||
+    TaxKernel.K.«outOfStateMuniInterest».has h ||
+    isNonres || TaxKernel.K.«laWages».has h || TaxKernel.K.«laIncome».has h ||
+    TaxKernel.K.«bonusDepreciation».has h || TaxKernel.K.«reAmortization».has h || TaxKernel.K.«researchAmortization».has h ||
+    TaxKernel.K.«sBankIncome».has h || TaxKernel.K.«ptetIncome».has h || TaxKernel.K.«pteExclusion».has h || TaxKernel.K.«militarySurvivorBenefits».has h ||
     isFiduciary ||
-    has h "estimatedTaxPaid" || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0 ||
-    has h "historicRehabCredit" || has h "filmCredit" || has h "motionPictureCredit" ||
-    has h "rdCredit" || has h "researchCredit" || has h "angelInvestorCredit" ||
-    has h "soundRecordingCredit" || has h "inventoryTaxCredit"
+    TaxKernel.K.«estimatedTaxPaid».has h || TaxKernel.K.«computeUnderpaymentPenalty».bool h || TaxKernel.K.«underpaymentDays».int h > 0 ||
+    TaxKernel.K.«historicRehabCredit».has h || TaxKernel.K.«filmCredit».has h || TaxKernel.K.«motionPictureCredit».has h ||
+    TaxKernel.K.«rdCredit».has h || TaxKernel.K.«researchCredit».has h || TaxKernel.K.«angelInvestorCredit».has h ||
+    TaxKernel.K.«soundRecordingCredit».has h || TaxKernel.K.«inventoryTaxCredit».has h
   if !hasExt then
     UsGlobal.StateParams26.charges26 "LA" g
   else if isFiduciary then
     -- La. R.S. 47:300.1, 47:300.3(3); Act 11 (2024 3rd ES) §2: flat 3% on fiduciary taxable income
     -- (or optional 3% on LA gross income for qualifying foreign trusts under R.S. 47:300.3(3)).
-    let useGross := boolField h "foreignTrustGrossElection"
-    let base := if useGross then pos (intField h "laGrossIncome") else pos (intField h "taxableIncome")
+    let useGross := TaxKernel.K.«foreignTrustGrossElection».bool h
+    let base := if useGross then pos (TaxKernel.K.«laGrossIncome».int h) else pos (TaxKernel.K.«taxableIncome».int h)
     let tax := divR .halfUp (base * 300) BP
     let nonref :=
-      pos (intField h "historicRehabCredit") + pos (intField h "filmCredit") +
-      pos (intField h "motionPictureCredit") + pos (intField h "rdCredit") +
-      pos (intField h "researchCredit") + pos (intField h "angelInvestorCredit") +
-      pos (intField h "soundRecordingCredit")
+      pos (TaxKernel.K.«historicRehabCredit».int h) + pos (TaxKernel.K.«filmCredit».int h) +
+      pos (TaxKernel.K.«motionPictureCredit».int h) + pos (TaxKernel.K.«rdCredit».int h) +
+      pos (TaxKernel.K.«researchCredit».int h) + pos (TaxKernel.K.«angelInvestorCredit».int h) +
+      pos (TaxKernel.K.«soundRecordingCredit».int h)
     let cr := min tax nonref
     [charge .pit "Louisiana fiduciary income tax" base id (fun _ => tax)
       (credit := cr) (refundable := false) (level := .state)
@@ -1339,23 +1345,23 @@ def laCharges26 (g : CanonGlobal) : List Charge :=
     let married := g.household.married
     let adults := g.household.adults
     let kids := g.household.children
-    let isHoh := !married && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh" ||
+    let isHoh := !married && (TaxKernel.K.«headOfHousehold».bool h || TaxKernel.K.«filingStatus».str h == "hoh" ||
       (adults.length == 1 && kids.any (fun c => c.age < 19)))
     -- 2026 LDR IT-540ESi: standard deduction $12,875 (Single/MFS), $25,750 (MFJ/HOH)
     let stdDed : Int := if married || isHoh then 25750 else 12875
-    let topWages := pos (intField h "wages")
-    let topBiz := pos (intField h "businessIncome")
-    let topPen := pos (intField h "pensionIncome")
-    let topSpousePen := pos (intField h "spousePensionIncome")
+    let topWages := pos (TaxKernel.K.«wages».int h)
+    let topBiz := pos (TaxKernel.K.«businessIncome».int h)
+    let topPen := pos (TaxKernel.K.«pensionIncome».int h)
+    let topSpousePen := pos (TaxKernel.K.«spousePensionIncome».int h)
     let fedAgi := g.household.gross + topWages + topBiz + topPen + topSpousePen
     -- La. R.S. 47:44.1(A); Act 11 (2024 3rd ES) §2; LDR RIB 26-019 (Sept 28, 2026):
     -- 2026 retirement income exemption is $12,324 per individual age 65+ (indexed from $12,000 by 2.7% CPI-U).
     let age1 : Int := match adults with
       | a :: _ => a.age
-      | [] => intField h "age"
+      | [] => TaxKernel.K.«age».int h
     let age2 : Int := match adults with
       | _ :: b :: _ => b.age
-      | _ => intField h "spouseAge"
+      | _ => TaxKernel.K.«spouseAge».int h
     let pen1 := topPen + (match adults with | a :: _ => pos a.pension | [] => 0)
     let pen2 := topSpousePen + (match adults with | _ :: b :: _ => pos b.pension | _ => 0)
     let retExcl :=
@@ -1363,21 +1369,21 @@ def laCharges26 (g : CanonGlobal) : List Charge :=
       (if married && age2 >= 65 then min 12324 pen2 else 0)
     -- La. R.S. 47:293(9)(a): add post-1980 non-Louisiana municipal bond interest to federal AGI.
     let addMuni :=
-      (if boolField h "muniBondPre1980" then 0 else pos (intField h "outOfStateMuniInterest")) +
-      pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+      (if TaxKernel.K.«muniBondPre1980».bool h then 0 else pos (TaxKernel.K.«outOfStateMuniInterest».int h)) +
+      pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
     -- La. R.S. 47:297.25; Act 11 (2024 3rd ES) §2; LDR RIB 25-012:
     -- 100% bonus depreciation (IRC §168(k)) and R&E amortization (IRC §174) deduction.
-    let deprDed := pos (intField h "bonusDepreciation") + pos (intField h "reAmortization") +
-      pos (intField h "researchAmortization")
+    let deprDed := pos (TaxKernel.K.«bonusDepreciation».int h) + pos (TaxKernel.K.«reAmortization».int h) +
+      pos (TaxKernel.K.«researchAmortization».int h)
     -- La. R.S. 47:293(9)(a)(vii),(xviii),(xxi); 47:297.3, 47:297.14, 47:297.17; LDR RIB 26-007:
     -- S-bank income, PTET-taxed pass-through income, and military survivor benefit exclusions.
-    let specialExcl := pos (intField h "sBankIncome") + pos (intField h "ptetIncome") +
-      pos (intField h "pteExclusion") + pos (intField h "militarySurvivorBenefit")
+    let specialExcl := pos (TaxKernel.K.«sBankIncome».int h) + pos (TaxKernel.K.«ptetIncome».int h) +
+      pos (TaxKernel.K.«pteExclusion».int h) + pos (TaxKernel.K.«militarySurvivorBenefits».int h)
     let (baseInc, taxable) :=
       if isNonres then
         -- La. R.S. 47:293(10): nonresident tax table income = LA income less proportionate
         -- deductions and R.S. 47:294 standard deduction (ratio = min(1, LA income / federal AGI)).
-        let laInc := pos (intField h "laWages") + pos (intField h "laIncome")
+        let laInc := pos (TaxKernel.K.«laWages».int h) + pos (TaxKernel.K.«laIncome».int h)
         let denom := max laInc fedAgi
         let totalDed := stdDed + deprDed + specialExcl + retExcl
         let proratedDed := if denom <= 0 then 0 else divR .halfUp (totalDed * min laInc denom) denom
@@ -1389,15 +1395,15 @@ def laCharges26 (g : CanonGlobal) : List Charge :=
     let regTax := divR .halfUp (taxable * 300) BP
     -- La. R.S. 47:6007, 47:6015, 47:6019, 47:6020, 47:6023: nonrefundable business/transferable credits.
     let nonrefCredits :=
-      pos (intField h "historicRehabCredit") + pos (intField h "filmCredit") +
-      pos (intField h "motionPictureCredit") + pos (intField h "rdCredit") +
-      pos (intField h "researchCredit") + pos (intField h "angelInvestorCredit") +
-      pos (intField h "soundRecordingCredit")
+      pos (TaxKernel.K.«historicRehabCredit».int h) + pos (TaxKernel.K.«filmCredit».int h) +
+      pos (TaxKernel.K.«motionPictureCredit».int h) + pos (TaxKernel.K.«rdCredit».int h) +
+      pos (TaxKernel.K.«researchCredit».int h) + pos (TaxKernel.K.«angelInvestorCredit».int h) +
+      pos (TaxKernel.K.«soundRecordingCredit».int h)
     let nonrefApplied := min regTax nonrefCredits
     let taxAfterNonref := regTax - nonrefApplied
     -- La. R.S. 47:6006; LDR RIB 26-011: inventory tax credit for individuals/PTEs
     -- (100% refundable of excess if <= $10,000; 75% refundable of excess if <= $1,000,000).
-    let invCr := pos (intField h "inventoryTaxCredit")
+    let invCr := pos (TaxKernel.K.«inventoryTaxCredit».int h)
     let invOffset := min taxAfterNonref invCr
     let invExcess := invCr - invOffset
     let invRefund :=
@@ -1412,21 +1418,21 @@ def laCharges26 (g : CanonGlobal) : List Charge :=
         (statute := "La. R.S. 47:32(A), 47:44.1(A), 47:293(9)-(10), 47:294, 47:297.3, 47:297.14, 47:297.17, 47:297.25, 47:6006-47:6023; Act 11 (2024 3rd ES); LDR RIB 25-012, RIB 26-007, RIB 26-011, RIB 26-019; 2026 IT-540ESi")
     -- La. R.S. 47:116, 47:118; 2026 IT-540ESi: estimated tax underpayment penalty (12% per annum)
     -- when tax after credits and withholding exceeds $1,000 ($2,000 MFJ).
-    let checkPen := has h "estimatedTaxPaid" || boolField h "computeUnderpaymentPenalty" || intField h "underpaymentDays" > 0
+    let checkPen := TaxKernel.K.«estimatedTaxPaid».has h || TaxKernel.K.«computeUnderpaymentPenalty».bool h || TaxKernel.K.«underpaymentDays».int h > 0
     if !checkPen then
       [mainCharge]
     else
       let netTaxAfterCr := pos (regTax - totalCredit)
-      let wh := pos (intField h "stateWithholding") + pos (intField h "withholding")
+      let wh := pos (TaxKernel.K.«stateWithholding».int h) + pos (TaxKernel.K.«withholding@amount».int h)
       let threshold : Int := if married then 2000 else 1000
       if pos (netTaxAfterCr - wh) <= threshold then
         [mainCharge]
       else
-        let estPaid := pos (intField h "estimatedTaxPaid")
+        let estPaid := pos (TaxKernel.K.«estimatedTaxPaid».int h)
         let req90 := divR .halfUp (netTaxAfterCr * 90) 100
-        let reqAnnual := if has h "priorYearTax" then min req90 (pos (intField h "priorYearTax")) else req90
+        let reqAnnual := if TaxKernel.K.«priorYearTax».has h then min req90 (pos (TaxKernel.K.«priorYearTax».int h)) else req90
         let underpay := pos (reqAnnual - wh - estPaid)
-        let days := if intField h "underpaymentDays" > 0 then intField h "underpaymentDays" else 365
+        let days := if TaxKernel.K.«underpaymentDays».int h > 0 then TaxKernel.K.«underpaymentDays».int h else 365
         let pen := if underpay <= 0 then 0 else divR .halfUp (underpay * 1200 * days) (BP * 365)
         if pen <= 0 then [mainCharge]
         else
@@ -1436,26 +1442,26 @@ def laCharges26 (g : CanonGlobal) : List Charge :=
              (statute := "La. R.S. 47:116, 47:118; 2026 LDR IT-540ESi: 12% per annum penalty on estimated tax underpayment (required annual payment lesser of 90% current tax or 100% prior-year tax when net tax after withholding exceeds $1,000 single / $2,000 MFJ)")]
 
 def laNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "LA" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "LA" then [] else
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Louisiana income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
+      "1100 grade C: Louisiana income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents or other adjustments" ++
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
-      s!"1100 incomplete: Louisiana regular gross state income tax beforecredits is {pos (gross g - laSingleDeduction g.year) * 3} cents; charge fields use integerUSD display rounding. Tax-table rounding,credits and other adjustments are not modelled;2026deduction is the publishedLDRestimated-tax amount"
+      s!"1100 grade C: Louisiana regular gross state income tax beforecredits is {pos (gross g - laSingleDeduction g.year) * 3} cents; charge fields use integerUSD display rounding. Tax-table rounding,credits and other adjustments are not modelled;2026deduction is the publishedLDRestimated-tax amount"
 
 /-- K.S.A.79-32,110(a)(2)(B),116,119(c)(2),121(a)(2): state-level Kansas
 resident single ordinary wage income in 2025 and 2026, no special adjustments.
 Official Revisor current consolidations read2026-11-28; nonindexed amounts:
 https://ksrevisor.gov/statutes/chapters/ch79/079_032_0110.html
-Held,
+Held exchange/law/US/ks_us_law32110.body,
 SHA256824d6a2e7996da647e12c4041cc57c7f909ca61bbf52be1a673ea837109dbae0.
 https://www.ksrevisor.gov/statutes/chapters/ch79/079_032_0116.html
-Held,fetched2026-11-28,
+Held jobs/ownus/ks-32116.html,fetched2026-11-28,
 SHA256f8156e5a0ab0757cc837d8cad1239470bd6bb1c7ece36f1a38d5409dc026d425.
 https://ksrevisor.gov/statutes/chapters/ch79/079_032_0119.html
-Held,
+Held exchange/law/US/ks_us_law32119.body,
 SHA2563269ac2b683e8403647b4eb33cfa2e593a120282cf60623be71b3202f75be00c.
 https://ksrevisor.gov/statutes/chapters/ch79/079_032_0121.html
-Held,
+Held exchange/law/US/ks_us_law32121.body,
 SHA256e77bd7c12fa44bc981e6b2555129b48abb619d64568d48cd75fe901878d2998e.
 Current110/119 statutory history includes2024SpecialSession,ch1; current121
 includes2026ch155Section24,July1; quoted single exemption expressly applies
@@ -1478,12 +1484,12 @@ def ksCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"K.S.A.79-32,110(a)(2)(B),116,119(c)(2),121(a)(2):{g.year}full-year resident single wage-only aged18-64,no dependents or other adjustments,3605standard deduction,9160personal exemption,5.2percent first23000taxable then5.58percent;regular gross state component before credits,integerUSD display rounding")]
 
 def ksNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "KS" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "KS" then [] else
   stPartYearNote g "Kansas" ++
     when (!okSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Kansas income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents,dependent status or other adjustments" ++
+      "1100 grade C: Kansas income tax is unresolved for these facts; calculation covers2025/2026 full-year resident single wage-only filers aged18-64 without dependents,dependent status or other adjustments" ++
     when (okSimpleScope g && (g.year == 2025 || g.year == 2026))
-      "1100 incomplete: Kansas regular state income tax is priced from statutory brackets under stated full-year residency; other residency/source facts,credits,additional exemptions,other adjustments and statutory tax-table settlement rounding are not modelled;integerUSD charge fields use half-up display rounding"
+      "1100 grade C: Kansas regular state income tax is priced from statutory brackets under stated full-year residency; other residency/source facts,credits,additional exemptions,other adjustments and statutory tax-table settlement rounding are not modelled;integerUSD charge fields use half-up display rounding"
 
 /-- Typed end-of-year household blindness fact; absence and non-Booleans remain unknown.
 30Del.C.1108(b)(3): "taxpayer who is blind at the close of the taxable year";
@@ -1493,14 +1499,14 @@ Official held Delaware sc02 SHA2567a336a49f12f9deb685a088634974c34df460487e553b6
 GPOUSCODE2024sec63 SHA2561f095b810947b437cbac8e1e2b2321a8257697a377645a837f036d69eb1e470d;
 read2026-11-28. No year-indexed additional amount is priced here. -/
 def stateBlindStatus (g : CanonGlobal) : Option Bool :=
-  match (hr g).getObjValD "blind" with
+  match (hr g).getObjValD TaxKernel.K.«blind».name with
   | .bool b => some b
   | _ => none
 
 def stateBlindNotes (g : CanonGlobal) (state provision : String) : List String :=
   match stateBlindStatus g with
-  | none => [s!"1100 incomplete: {state} income tax unresolved: household blind must explicitly be a Boolean stating blindness at the close of the tax year under{provision}; missing charge does not determine zero liability"]
-  | some true => [s!"1100 incomplete: {state} income tax unresolved for blind=true: the additional deduction under{provision} is not modelled; missing charge does not determine zero liability"]
+  | none => [s!"1100 grade C: {state} income tax unresolved: household blind must explicitly be a Boolean stating blindness at the close of the tax year under{provision}; missing charge does not determine zero liability"]
+  | some true => [s!"1100 grade C: {state} income tax unresolved for blind=true: the additional deduction under{provision} is not modelled; missing charge does not determine zero liability"]
   | some false => []
 
 /-- Montana resident single regular tax, ordinary wages and ordinary net long-term gains only.
@@ -1520,18 +1526,18 @@ def jsonZeroOrAbsent (j : Json) (k : String) : Bool :=
 
 def mtSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
-    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household", "schema", "kind"]
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«country».name, TaxKernel.K.«entity».name, TaxKernel.K.«household».name, TaxKernel.K.«schema».name, TaxKernel.K.«kind».name]
     && mdOnlyKeys h ["id", "year", "country", "kind", "usState", "adults", "capitalGains", "married", "children", "blind",
       "interest", "dividends", "rentalIncome", "charitable", "pensionContributions"]
     && ["interest", "dividends", "rentalIncome", "charitable", "pensionContributions"].all (jsonZeroOrAbsent h)
     && stateBlindStatus g == some false -- IRC63(f)(2)(A), MCA15-30-2120(1); both2025/2026.
-    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages", "selfEmployment", "pension", "companyCarListPrice"]
+    && adults.all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name, TaxKernel.K.«age».name, TaxKernel.K.«wages».name, TaxKernel.K.«selfEmployment».name, TaxKernel.K.«pension».name, TaxKernel.K.«companyCarListPrice».name]
       && ["selfEmployment", "pension", "companyCarListPrice"].all (jsonZeroOrAbsent a)
-      && intField a "age" >= 18 && intField a "age" < 65 && intField a "wages" >= 0)
-    && intField h "capitalGains" >= 0
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 65 && TaxKernel.K.«wages».int a >= 0)
+    && TaxKernel.K.«capitalGains».int h >= 0
 
 def mtBracketNumerator (year : Nat) (threshold taxable netGain : Int) : Int :=
   let gain := min (pos taxable) (pos netGain)
@@ -1549,8 +1555,8 @@ def mtSingleNumerator (year : Nat) (taxable netGain : Int) : Int :=
 
 def mtCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let isMfs := g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "mfs")
-  let isExplicitHoh := !g.household.married && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh")
+  let isMfs := g.household.married && (TaxKernel.K.«filingSeparately».bool h || TaxKernel.K.«filingStatus».str h == "mfs")
+  let isExplicitHoh := !g.household.married && (TaxKernel.K.«headOfHousehold».bool h || TaxKernel.K.«filingStatus».str h == "hoh")
   if g.year == 2025 && isMfs then
     -- MCA 15-30-2103(1)(d), (2)(d) (2023 SB 121 sec 1): 2025 married filing separately uses the $21,100
     -- first-bracket threshold (4.7% up to $21,100, 5.9% over $21,100; net LTCG 3.0% / 4.1%).
@@ -1621,17 +1627,17 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
   let ra := routedAdd g
-  let mfs := g.household.married && (boolField h "filingSeparately" || strField h "filingStatus" == "mfs")
+  let mfs := g.household.married && (TaxKernel.K.«filingSeparately».bool h || TaxKernel.K.«filingStatus».str h == "mfs")
   let autoHoh := !g.household.married && g.household.adults.length == 1 && g.household.children.any (fun c => c.age < 19)
-  let explicitHoh := !g.household.married && !autoHoh && (boolField h "headOfHousehold" || strField h "filingStatus" == "hoh")
-  let isNonres := boolField h "nonresident" ||
-    (match h.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
-  let mtGrossSales := pos (intField h "mtGrossSales")
-  let hasSalesElec := (isNonres || boolField h "mtSalesOnly") && mtGrossSales > 0 && mtGrossSales ≤ 100000
-  let ltcgField := max (pos (intField h "ltcg")) (max (pos (intField h "netLongTermCapitalGains")) (pos (intField h "longTermCapitalGains")))
+  let explicitHoh := !g.household.married && !autoHoh && (TaxKernel.K.«headOfHousehold».bool h || TaxKernel.K.«filingStatus».str h == "hoh")
+  let isNonres := TaxKernel.K.«nonresident».bool h ||
+    (match h.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false)
+  let mtGrossSales := pos (TaxKernel.K.«mtGrossSales».int h)
+  let hasSalesElec := (isNonres || TaxKernel.K.«mtSalesOnly».bool h) && mtGrossSales > 0 && mtGrossSales ≤ 100000
+  let ltcgField := max (pos (TaxKernel.K.«ltcg».int h)) (max (pos (TaxKernel.K.«netLongTermCapitalGains».int h)) (pos (TaxKernel.K.«longTermCapitalGains».int h)))
   let hasGain := ltcgField > 0
-  let hasItemAdd := intField h "stateIncomeTaxPaid" > 0 || intField h "stateIncomeTaxDeducted" > 0
-  let hasOtherCr := intField h "otherStateTaxPaid" > 0
+  let hasItemAdd := TaxKernel.K.«stateIncomeTaxPaid».int h > 0 || TaxKernel.K.«stateIncomeTaxDeducted».int h > 0
+  let hasOtherCr := TaxKernel.K.«otherStateTaxPaid».int h > 0
   let modKeys := [
     "qbiDeduction", "ptetAddback", "scorpFederalTaxPaid",
     "nonqualifiedMsaWithdrawal", "nonqualifiedHomebuyerWithdrawal",
@@ -1642,12 +1648,12 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
     "mobileHomeParkSaleGain", "ammoManufacturingIncome", "ammoLoanIncome"
   ]
   let hasMods := modKeys.any (fun k => intField h k > 0)
-  let adultsJson := arr (h.getObjValD "adults")
-  let blindAdultCount := (adultsJson.filter (fun a => boolField a "blind")).length
-  let blindCount : Nat := if blindAdultCount > 0 then blindAdultCount else if boolField h "blind" then 1 else 0
+  let adultsJson := arr (h.getObjValD TaxKernel.K.«adults».name)
+  let blindAdultCount := (adultsJson.filter (fun a => TaxKernel.K.«blind».bool a)).length
+  let blindCount : Nat := if blindAdultCount > 0 then blindAdultCount else if TaxKernel.K.«blind».bool h then 1 else 0
   let hasBlind := blindCount > 0
-  let volAdultCount := (adultsJson.filter (fun a => boolField a "volunteerFirefighter" || boolField a "volunteerEmt" || boolField a "volunteerEmergencyCareProvider")).length
-  let volFfCount : Nat := if volAdultCount > 0 then volAdultCount else if boolField h "volunteerFirefighter" || boolField h "volunteerEmt" || boolField h "volunteerEmergencyCareProvider" then 1 else 0
+  let volAdultCount := (adultsJson.filter (fun a => TaxKernel.K.«volunteerFirefighter».bool a || TaxKernel.K.«volunteerEmt».bool a || TaxKernel.K.«volunteerEmergencyCareProvider».bool a)).length
+  let volFfCount : Nat := if volAdultCount > 0 then volAdultCount else if TaxKernel.K.«volunteerFirefighter».bool h || TaxKernel.K.«volunteerEmt».bool h || TaxKernel.K.«volunteerEmergencyCareProvider».bool h then 1 else 0
   let hasVolFf := volFfCount > 0
   let hasMtExt := mfs || explicitHoh || isNonres || hasSalesElec || hasGain || hasItemAdd || hasOtherCr || hasMods || hasBlind || hasVolFf
   if !hasMtExt then UsGlobal.StateParams26.charges26 "MT" g
@@ -1670,7 +1676,7 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
       let blindAdd : Int := Int.ofNat blindCount * blindAddPer
       let fedStd : Int := if mfs then 16100 else if explicitHoh then 24150 else f.std
       let fedStdWithBlind : Int := fedStd + blindAdd
-      let rawItem := pos (intField h "itemizedDeductions")
+      let rawItem := pos (TaxKernel.K.«itemizedDeductions».int h)
       let effItem := max (pos f.itemized) rawItem
       let extraLtcg := pos (ltcgField - pos (g.household.capitalGains + ra.capitalGains))
       let effAgi := f.agi + extraLtcg
@@ -1680,32 +1686,32 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
         if mfs || explicitHoh || extraLtcg > 0 then pos (effAgi - newDed)
         else pos (f.ti - pos (newDed - origDed))
       -- MCA 15-30-2120(2) additions to federal taxable income
-      let addMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
-      let addScorp := pos (intField h "scorpFederalTaxPaid")
-      let addNonqual := pos (intField h "nonqualifiedMsaWithdrawal") + pos (intField h "nonqualifiedHomebuyerWithdrawal")
-      let addQbi := pos (intField h "qbiDeduction")
-      let sitDed := max (pos (intField h "stateIncomeTaxPaid")) (pos (intField h "stateIncomeTaxDeducted"))
+      let addMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
+      let addScorp := pos (TaxKernel.K.«scorpFederalTaxPaid».int h)
+      let addNonqual := pos (TaxKernel.K.«nonqualifiedMsaWithdrawal».int h) + pos (TaxKernel.K.«nonqualifiedHomebuyerWithdrawal».int h)
+      let addQbi := pos (TaxKernel.K.«qbiDeduction».int h)
+      let sitDed := max (pos (TaxKernel.K.«stateIncomeTaxPaid».int h)) (pos (TaxKernel.K.«stateIncomeTaxDeducted».int h))
       let addSit := if effItem > fedStd then min sitDed (pos (effItem - fedStdWithBlind)) else 0
-      let addPtet := pos (intField h "ptetAddback")
+      let addPtet := pos (TaxKernel.K.«ptetAddback».int h)
       let additions := addMuni + addScorp + addNonqual + addQbi + addSit + addPtet
       -- MCA 15-30-2120(3), (5), (6), (8)-(9) subtractions from federal taxable income
-      let usInt := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")
+      let usInt := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)
       let totInt := pos (g.household.interest + ra.interest)
       let subUsBond := if totInt > 0 then min usInt totInt else usInt
-      let subRailroad := pos (intField h "railroadRetirement")
-      let subMilActive := pos (intField h "activeDutyMilitaryPay")
-      let subMsa := min 4500 (pos (intField h "mtMsaContribution")) + pos (intField h "mtMsaEarnings") + pos (intField h "mtHomebuyerEarnings")
-      let mtWages := if intField h "mtSourceWages" > 0 then pos (intField h "mtSourceWages")
+      let subRailroad := pos (TaxKernel.K.«railroadRetirement».int h)
+      let subMilActive := pos (TaxKernel.K.«activeDutyMilitaryPay».int h)
+      let subMsa := min 4500 (pos (TaxKernel.K.«mtMsaContribution».int h)) + pos (TaxKernel.K.«mtMsaEarnings».int h) + pos (TaxKernel.K.«mtHomebuyerEarnings».int h)
+      let mtWages := if TaxKernel.K.«mtSourceWages».int h > 0 then pos (TaxKernel.K.«mtSourceWages».int h)
         else isum (g.household.adults.map (fun a => pos a.wages))
-      let subMilPen := min mtWages (pos (intField h "militaryPension") / 2) + pos (intField h "militarySurvivorBenefits") / 2
+      let subMilPen := min mtWages (pos (TaxKernel.K.«militaryPension».int h) / 2) + pos (TaxKernel.K.«militarySurvivorBenefits».int h) / 2
       let cap529 : Int := if mfj then 9000 else 4500
-      let sub529 := min cap529 (pos (intField h "plan529Contribution"))
+      let sub529 := min cap529 (pos (TaxKernel.K.«plan529Contribution».int h))
       let capAble : Int := if mfj then 6000 else 3000
-      let subAble := min capAble (pos (intField h "ableContribution"))
+      let subAble := min capAble (pos (TaxKernel.K.«ableContribution».int h))
       -- MCA 15-30-2120(3)(o), (7), (10) (2025 HB 129, eff. TY 2026); MT DOR Publication 1 (2026) pp. 1, 9:
       -- "$3,000" subtraction per qualified volunteer firefighter or volunteer emergency care provider.
       let subVolFf : Int := Int.ofNat volFfCount * 3000
-      let subSpecial := pos (intField h "mobileHomeParkSaleGain") + pos (intField h "ammoManufacturingIncome") + pos (intField h "ammoLoanIncome") + subVolFf
+      let subSpecial := pos (TaxKernel.K.«mobileHomeParkSaleGain».int h) + pos (TaxKernel.K.«ammoManufacturingIncome».int h) + pos (TaxKernel.K.«ammoLoanIncome».int h) + subVolFf
       let subtractions := subUsBond + subRailroad + subMilActive + subMsa + subMilPen + sub529 + subAble + subSpecial
       let mtTaxable := pos (baseTi + additions - subtractions)
       -- MCA 15-30-2103(1)-(2), 2025 HB 337 sec 1: ordinary 4.7%/5.65%, net LTCG 3.0%/4.1%
@@ -1718,7 +1724,7 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
       let totInc := max (pos effAgi) (pos (gross g + extraLtcg))
       if isNonres then
         -- MCA 15-30-2104(1)(a): nonresident ratio of Montana-source income to total income
-        let mtSrc := pos (intField h "mtSourceIncome") + pos (intField h "mtSourceWages")
+        let mtSrc := pos (TaxKernel.K.«mtSourceIncome».int h) + pos (TaxKernel.K.«mtSourceWages».int h)
         let nrTax := if totInc ≤ 0 then 0 else divR .halfUp (resGross * min mtSrc totInc) totInc
         [charge .pit "Montana income tax (nonresident)" mtSrc (fun _ => mtTaxable) (fun _ => nrTax)
           (level := .state)
@@ -1727,8 +1733,8 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
         -- MCA 15-30-2318 (HB 337 sec 3): refundable MT EITC = 20% of federal EITC (residents, not MFS)
         let mtEitc : Int := if mfs then 0 else divR .halfUp (pos f.eitc * 2000) BP
         -- MCA 15-30-2302: nonrefundable resident credit for income tax paid to another state
-        let otherPaid := pos (intField h "otherStateTaxPaid")
-        let otherInc := pos (intField h "otherStateIncome") + pos (intField h "otherStateSourceIncome")
+        let otherPaid := pos (TaxKernel.K.«otherStateTaxPaid».int h)
+        let otherInc := pos (TaxKernel.K.«otherStateIncome».int h) + pos (TaxKernel.K.«otherStateSourceIncome».int h)
         let otherCap := if otherInc > 0 && totInc > 0 then divR .halfUp (resGross * min otherInc totInc) totInc else resGross
         let otherCr := min otherPaid (min otherCap resGross)
         let totalCr := otherCr + mtEitc
@@ -1737,12 +1743,12 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
           (statute := s!"MCA 15-30-2103(1)-(2), 15-30-2120, 15-30-2302, 15-30-2318; 2025 HB 337 secs 1, 3, 4 (2026): filing {filing}, base FTI {baseTi}, additions {additions}, subtractions {subtractions}, MT taxable {mtTaxable} (ordinary {ordinary}, net LTCG {netGain}), gross tax {resGross}, other-state credit {otherCr}, refundable EITC {mtEitc}")]
 
 def mtNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "MT" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "MT" then [] else
     stateBlindNotes g "Montana" "IRC63(f)(2)(A),MCA15-30-2120(1)" ++
     when (!mtSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Montana income tax unresolved for these facts; current2025/2026 regular calculation covers full-year resident single filers aged18-64 with explicit blind=false, ordinary wages/net long-term gains, federal standard deduction and no state adjustments; missing charge does not determine zero liability" ++
+      "1100 grade C: Montana income tax unresolved for these facts; current2025/2026 regular calculation covers full-year resident single filers aged18-64 with explicit blind=false, ordinary wages/net long-term gains, federal standard deduction and no state adjustments; missing charge does not determine zero liability" ++
     when (mtSimpleScope g && (g.year == 2025 || g.year == 2026))
-      "1100 incomplete: Montana charge is gross regular state tax before credits underMCA15-30-2103; EITC and other credits, special gains under15-30-3704, residency/source allocation and other adjustments require separate facts and provisions; integerUSD half-up display is an interface convention, not a statutory return-rounding determination"
+      "1100 grade C: Montana charge is gross regular state tax before credits underMCA15-30-2103; EITC and other credits, special gains under15-30-3704, residency/source allocation and other adjustments require separate facts and provisions; integerUSD half-up display is an interface convention, not a statutory return-rounding determination"
 
 /-- Delaware ordinary resident single wage return above the Director's tax-table range.
 30Del.C.1102(a)(14),(d),1105,1108(a)(3),1110(b)-(c), unchanged nonindexed provisions in2025/2026.
@@ -1753,15 +1759,15 @@ Read2026-11-28;1102(a)(14) applies to "taxable years beginning after December31,
 The ordinary scenario declares full-year residency, independent single status and standard deduction; nonblind status requires the explicit typed household blind=false fact under1108(b)(3). -/
 def deSimpleScope (g : CanonGlobal) : Bool :=
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   adults.length == 1 && !g.household.married && g.household.children.isEmpty
     && g.incomes.isEmpty
-    && mdOnlyKeys g.raw ["id", "year", "country", "entity", "household"]
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«country».name, TaxKernel.K.«entity».name, TaxKernel.K.«household».name]
     && mdOnlyKeys h ["id", "year", "usState", "adults", "married", "children", "blind",
          "otherState", "otherStateTaxPaid", "otherStateIncome", "otherStateSourceIncome"] -- usbaws1: § 1111 inputs (StateCredits.lean)
     && stateBlindStatus g == some false -- 30Del.C.1108(b)(3); both2025/2026.
-    && adults.all (fun a => mdOnlyKeys a ["id", "age", "wages"]
-      && intField a "age" >= 18 && intField a "age" < 60 && intField a "wages" >= 0)
+    && adults.all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name, TaxKernel.K.«age».name, TaxKernel.K.«wages».name]
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 60 && TaxKernel.K.«wages».int a >= 0)
 
 def deSingleNumerator (taxable : Int) : Int :=
   let x := pos taxable
@@ -1788,14 +1794,14 @@ def deCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"30Del.C.1102(a)(14),(d),1105,1108(a)(3),1110(b)(1),(c);{g.year}: ordinary full-year resident independent nonblind single aged18-59,wages only,standard deduction3250,one personal credit110 capped at regular tax; taxable income above60000 Director-table range;state only,integerUSD display rounding")]
 
 def deNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "DE" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "DE" then [] else
     stateBlindNotes g "Delaware" "30Del.C.1108(b)(3)" ++
     when (!deSimpleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Delaware income tax unresolved for these facts; current2025/2026 calculation requires ordinary full-year resident independent nonblind single status,age18-59,wages only,standard deduction and one personal credit; other income,residency,dependent status,age60 relief and credits need their facts and provisions; missing charge does not determine zero liability" ++
+      "1100 grade C: Delaware income tax unresolved for these facts; current2025/2026 calculation requires ordinary full-year resident independent nonblind single status,age18-59,wages only,standard deduction and one personal credit; other income,residency,dependent status,age60 relief and credits need their facts and provisions; missing charge does not determine zero liability" ++
     when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) <= 60000)
-      "1100 incomplete: Delaware taxable income at or below60000 requires the Director's year-specific tables under30Del.C.1102(d); tables unread,amount unresolved and missing charge does not determine zero liability" ++
+      "1100 grade C: Delaware taxable income at or below60000 requires the Director's year-specific tables under30Del.C.1102(d); tables unread,amount unresolved and missing charge does not determine zero liability" ++
     when (deSimpleScope g && (g.year == 2025 || g.year == 2026) && pos (gross g - 3250) > 60000)
-      "1100 incomplete: Delaware regular state income tax includes one personal credit on the stated ordinary independent resident facts; additional credits and Wilmington municipal income tax are not modelled; integerUSD half-up display is an interface convention without a statutory settlement-rounding determination"
+      "1100 grade C: Delaware regular state income tax includes one personal credit on the stated ordinary independent resident facts; additional credits and Wilmington municipal income tax are not modelled; integerUSD half-up display is an interface convention without a statutory settlement-rounding determination"
 
 /-- Miss.Code27-7-5(1)(a)(i)6,(b)(i)-(ii)2-3, HB1(2025)sec1:
 "four and four-tenths percent (4.4%)" for2025, "four percent (4%)" for2026,
@@ -1806,8 +1812,8 @@ DOR80-100-25 p6,80-105 lines11/14/16/17: Single exemption6000,standard2300.
 Official sources/hashes and conditions: ownus/MS-pit-law.md. State Mississippi only. -/
 def msSingleScope (g : CanonGlobal) : Bool :=
   hiSimpleScope g
-    && mdOnlyKeys g.raw ["id", "year", "entity", "country", "household"]
-    && (arr ((hr g).getObjValD "adults")).all (fun a =>
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name, TaxKernel.K.«year».name, TaxKernel.K.«entity».name, TaxKernel.K.«country».name, TaxKernel.K.«household».name]
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a =>
       match a.getObjValAs? Int "wages" with
       | .ok w => decide (w >= 0)
       | .error _ => false)
@@ -1824,15 +1830,15 @@ def msPitCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"Miss.Code27-7-5(1)(a)(i)6,(b)(i)-(ii)2-3,HB1(2025)sec1;DOR80-100-25p6/80-105lines11,14,16,17;89-700revised2026-01-13p1;{g.year}:single full-year Mississippi resident18-64,wages-only,standard2300/exemption6000,zero first10000taxable,rate{rate}bp thereafter;nearest-dollar filing presentation under80-100-25;specialcredits/nonresident/itemization/otherincome outside this calculation")]
 
 def msPitNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "MS" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "MS" then [] else
   stPartYearNote g "Mississippi" ++
     when (!msSingleScope g || (g.year != 2025 && g.year != 2026))
-      "1100 incomplete: Mississippi regular income tax unresolved for these facts; current2025/2026 calculation requires one single full-year resident18-64, nonnegative declared wages only, standard deduction and one exemption. Other income, part-year/nonresident status, married or older filers, itemized deductions, special credits and other years need their facts and provisions; missing charge does not determine zero liability"
+      "1100 grade C: Mississippi regular income tax unresolved for these facts; current2025/2026 calculation requires one single full-year resident18-64, nonnegative declared wages only, standard deduction and one exemption. Other income, part-year/nonresident status, married or older filers, itemized deductions, special credits and other years need their facts and provisions; missing charge does not determine zero liability"
 
 
 /-- Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a):
 ordinary full-year Virginia resident single wage-only return,2025 and2026.
-Official current Code pages,read2026-11-28:
+Official current Code pages held in exchange/law/US,read2026-11-28:
 https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-320/
 SHA256 f8b7e5fd34341b5440fa33022c4652ce2ed538ae64bc07d9f8cf150f14e77e69;
 https://law.lis.virginia.gov/vacode/title58.1/chapter3/section58.1-321/
@@ -1844,23 +1850,23 @@ vaFullYearResident=false is outside it. Nonresident/part-year,dependent,blind,
 aged,joint,itemized,other-income and modification facts remain unresolved. -/
 def vaSingleScope (g : CanonGlobal) : Bool :=
   let h := hr g
-  let adults := arr (h.getObjValD "adults")
+  let adults := arr (h.getObjValD TaxKernel.K.«adults».name)
   g.entity == .household && (g.year == 2025 || g.year == 2026)
-    && intField h "year" == Int.ofNat g.year
-    && adults.length == 1 && h.getObjValD "married" == .bool false
+    && TaxKernel.K.«year».int h == Int.ofNat g.year
+    && adults.length == 1 && h.getObjValD TaxKernel.K.«married».name == .bool false
     && !g.household.married && g.household.children.isEmpty && g.incomes.isEmpty
-    && !boolField h "claimedAsDependent" && !boolField h "blind"
-    && boolField h "vaFullYearResident" true
-    && mdOnlyKeys g.raw ["id","year","entity","country","household"]
+    && !TaxKernel.K.«claimedAsDependent».bool h && !TaxKernel.K.«blind».bool h
+    && TaxKernel.K.«vaFullYearResident».bool h true
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«entity».name,TaxKernel.K.«country».name,TaxKernel.K.«household».name]
     && mdOnlyKeys h ["id","year","usState","married","adults","children",
       "claimedAsDependent","blind","vaFullYearResident"]
     && adults.all (fun a =>
-      mdOnlyKeys a ["id","age","wages","blind","claimedAsDependent"]
-      && !boolField a "blind" && !boolField a "claimedAsDependent"
-      && (SharedFacts.getInteger (a.getObjValD "age")).isSome
-      && intField a "age" >= 18 && intField a "age" < 65
-      && (SharedFacts.getInteger (a.getObjValD "wages")).isSome
-      && intField a "wages" >= 0)
+      mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name,TaxKernel.K.«wages».name,TaxKernel.K.«blind».name,TaxKernel.K.«claimedAsDependent».name]
+      && !TaxKernel.K.«blind».bool a && !TaxKernel.K.«claimedAsDependent».bool a
+      && (SharedFacts.getInteger (a.getObjValD TaxKernel.K.«age».name)).isSome
+      && TaxKernel.K.«age».int a >= 18 && TaxKernel.K.«age».int a < 65
+      && (SharedFacts.getInteger (a.getObjValD TaxKernel.K.«wages».name)).isSome
+      && TaxKernel.K.«wages».int a >= 0)
 
 /-- 58.1-320:"Two percent" through3000,"Three percent" through5000,
 "Five percent" through17000,"Five and three-quarters percent" above17000,
@@ -1888,11 +1894,11 @@ def vaPitCharges (g : CanonGlobal) : List Charge :=
       (statute := s!"Va.Code58.1-320,321(A)(1),322,322.03(1)(b)(v),(2)(a);{g.year}:stipulated full-year resident single wage-only,age18-64,nonblind,independent,nonitemizer,no modifications or other credits;standard8750,personal exemption930;2/3/5/5.75percent brackets;strict11950gross exclusion;integerUSD display convention")]
 
 def vaPitNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "VA" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "VA" then [] else
     when (!vaSingleScope g)
-      "1100 incomplete: Virginia regular income tax is unresolved outside the stipulated full-year resident single wage-only scenario;requires explicit married=false,one adult18-64,nonnegative integer wages,no dependent/blind/aged/itemized/other-income or modification facts,and2025/2026;part-year/nonresident,joint,credits and other years require their facts and provisions;missing charge does not determine zero liability" ++
+      "1100 grade C: Virginia regular income tax is unresolved outside the stipulated full-year resident single wage-only scenario;requires explicit married=false,one adult18-64,nonnegative integer wages,no dependent/blind/aged/itemized/other-income or modification facts,and2025/2026;part-year/nonresident,joint,credits and other years require their facts and provisions;missing charge does not determine zero liability" ++
     when (vaSingleScope g)
-      s!"1100 incomplete: Virginia regular statutory state tax before return presentation is {vaTaxNumerator g}/10000 USD under58.1-320,321(A)(1),322.03(1)(b)(v),(2)(a);the integerUSD interface uses half-up dollar display without a statutory settlement-rounding determination;other credits and nonordinary adjustments are not modelled"
+      s!"1100 grade C: Virginia regular statutory state tax before return presentation is {vaTaxNumerator g}/10000 USD under58.1-320,321(A)(1),322.03(1)(b)(v),(2)(a);the integerUSD interface uses half-up dollar display without a statutory settlement-rounding determination;other credits and nonordinary adjustments are not modelled"
 
 /-- O.C.G.A.48-7-27(a),HB463/AP2026sec2-3:"the taxpayer's federal adjusted
  gross income";2025IT-511line8:"Enter Federal adjusted gross income from Form1040".
@@ -1940,26 +1946,26 @@ def gaOvertimeKnown (a : Json) : Bool :=
 
 def gaCompensationExclusion (g : CanonGlobal) : Int :=
   if g.year != 2026 then 0 else
-  (arr ((hr g).getObjValD "adults")).foldl (fun total a => total
+  (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).foldl (fun total a => total
     --HB463sec2-4,48-7-27(a)(16)(A)/(17)(A):each category "up to $1,750.00";
     --sec5-1 appliesfrom2026;both paragraphs sunsetDecember31,2028.
-    + (if gaTipsKnown a then min 1750 (pos (intField a "tips")) else 0)
-    + (if gaOvertimeKnown a then min 1750 (pos (intField a "overtimePremium")) else 0)) 0
+    + (if gaTipsKnown a then min 1750 (pos (TaxKernel.K.«tips».int a)) else 0)
+    + (if gaOvertimeKnown a then min 1750 (pos (TaxKernel.K.«overtimePremium».int a)) else 0)) 0
 
 def gaPitNotes (g : CanonGlobal) : List String :=
-  if strField (hr g) "usState" != "GA" then [] else
+  if TaxKernel.K.«usState».str (hr g) != "GA" then [] else
   if !(g.year == 2025 || g.year == 2026) then
-    [s!"1100 incomplete: Georgia {g.year} amount unresolved;HB463sections2-1/2-2/2-3 impose year-specific future changes and December1 OfficeofPlanningandBudget revenue/reserve delay determinations;only2025/2026 figures are read,no future-year rate/deduction/dependent amount is projected"]
+    [s!"1100 grade C: Georgia {g.year} amount unresolved;HB463sections2-1/2-2/2-3 impose year-specific future changes and December1 OfficeofPlanningandBudget revenue/reserve delay determinations;only2025/2026 figures are read,no future-year rate/deduction/dependent amount is projected"]
   else if (gaFederalAgi? g).isNone then
-    ["1100 incomplete: Georgia amount unresolved because the matching-year federal AGI cannot be parsed;no gross-income fallback is used"]
+    ["1100 grade C: Georgia amount unresolved because the matching-year federal AGI cannot be parsed;no gross-income fallback is used"]
   else
-    (arr ((hr g).getObjValD "adults")).zipIdx.flatMap fun (a,i) =>
-      when (g.year == 2026 && intField a "tips" > 0 && !gaTipsKnown a)
-        s!"1100 incomplete: Georgia adult{i+1} cash-tip exclusion unresolved;retain tips in federal AGI unless gaTipsCashDefinitionMet,gaTipsTreasuryOccupationEligible,gaTipsEmployerReportingComplete=true establish48-7-27(a)(17) voluntary/nonnegotiated/payor-determined cash/charged/shared tip definition,eligible Treasury occupation excludingIRC63and employer reporting;maximum1750 perworker" ++
-      when (g.year == 2026 && intField a "overtimePremium" > 0 && !gaOvertimeKnown a)
-        s!"1100 incomplete: Georgia adult{i+1} overtime exclusion unresolved;retain compensation in federal AGI unless gaOvertimeFullTimeHourlyEmployee,gaOvertimeSection225Qualified,gaOvertimeEmployerReportingComplete=true establish48-7-27(a)(16)(A),(C);maximum1750 perworker;railway collective-agreement alternative under(B) requires its separate facts" ++
-      when (g.year == 2026 && (intField a "tips" > 0 || intField a "overtimePremium" > 0))
-        s!"1100 incomplete: Georgia2026 statutory regular tax starts with federal AGI{(gaFederalAgi? g).getD 0},qualified compensation exclusion{gaCompensationExclusion g};4.99percent applies after elected standard/qualified dependent/retirement deductions;wholeUSD display is a convention,2026 settlement rounding not read;standard-versus-itemized election/dependent claim facts and other modifications retain their separate limits"
+    (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).zipIdx.flatMap fun (a,i) =>
+      when (g.year == 2026 && TaxKernel.K.«tips».int a > 0 && !gaTipsKnown a)
+        s!"1100 grade C: Georgia adult{i+1} cash-tip exclusion unresolved;retain tips in federal AGI unless gaTipsCashDefinitionMet,gaTipsTreasuryOccupationEligible,gaTipsEmployerReportingComplete=true establish48-7-27(a)(17) voluntary/nonnegotiated/payor-determined cash/charged/shared tip definition,eligible Treasury occupation excludingIRC63and employer reporting;maximum1750 perworker" ++
+      when (g.year == 2026 && TaxKernel.K.«overtimePremium».int a > 0 && !gaOvertimeKnown a)
+        s!"1100 grade C: Georgia adult{i+1} overtime exclusion unresolved;retain compensation in federal AGI unless gaOvertimeFullTimeHourlyEmployee,gaOvertimeSection225Qualified,gaOvertimeEmployerReportingComplete=true establish48-7-27(a)(16)(A),(C);maximum1750 perworker;railway collective-agreement alternative under(B) requires its separate facts" ++
+      when (g.year == 2026 && (TaxKernel.K.«tips».int a > 0 || TaxKernel.K.«overtimePremium».int a > 0))
+        s!"1100 grade C: Georgia2026 statutory regular tax starts with federal AGI{(gaFederalAgi? g).getD 0},qualified compensation exclusion{gaCompensationExclusion g};4.99percent applies after elected standard/qualified dependent/retirement deductions;wholeUSD display is a convention,2026 settlement rounding not read;standard-versus-itemized election/dependent claim facts and other modifications retain their separate limits"
 
 
 /-- Alabama 2026 PIT extensions (Ala. Code § 40-18-15(a)(13), (a)(23), (a)(28), (a)(29) as amended by
@@ -2001,8 +2007,8 @@ def alDepExemptionPer26 (agi : Int) : Int :=
 /-- Compute 2026 federal income tax paid/accrued for Alabama Form 40 Line 12 deduction (Ala. Const. Amend. 225; Ala. Code § 40-18-15(c)):
 Form 1040 Line 22 + NIIT - refundable credits, floored at $0. -/
 def alFedTaxDed26 (h : Json) (isMfj : Bool) (wages : Int) (nDeps : Int) : Int :=
-  if has h "federalIncomeTax" then pos (intField h "federalIncomeTax")
-  else if has h "federalTaxPaid" then pos (intField h "federalTaxPaid")
+  if TaxKernel.K.«federalIncomeTax».has h then pos (TaxKernel.K.«federalIncomeTax».int h)
+  else if TaxKernel.K.«federalTaxPaid».has h then pos (TaxKernel.K.«federalTaxPaid».int h)
   else
     let synthKids : List Compare26.Child := List.replicate nDeps.toNat { age := 5 }
     let c1 : Compare26.Canon :=
@@ -2020,31 +2026,31 @@ def alCharges26 (g : CanonGlobal) : List Charge :=
   let adults := g.household.adults
   let filers := if married then adults.take 2 else adults.take 1
   let adWages := isum (filers.map (fun a => pos a.wages))
-  let topWages := pos (intField h "wages")
+  let topWages := pos (TaxKernel.K.«wages».int h)
   let addWages := if adWages == 0 then topWages else 0
-  let medExp := pos (intField h "medicalExpenses")
-  let empBizExp := pos (intField h "employeeBusinessExpenses") + pos (intField h "unreimbursedEmployeeBusinessExpenses")
-  let al529 := pos (intField h "al529Contribution") + pos (intField h "alPactContribution")
-  let al529Nq := pos (intField h "al529NonqualifiedWithdrawal")
-  let qualOt := pos (intField h "qualifiedOvertime") + pos (intField h "alQualifiedOvertime")
+  let medExp := pos (TaxKernel.K.«medicalExpenses».int h)
+  let empBizExp := pos (TaxKernel.K.«employeeBusinessExpenses».int h) + pos (TaxKernel.K.«unreimbursedEmployeeBusinessExpenses».int h)
+  let al529 := pos (TaxKernel.K.«al529Contribution».int h) + pos (TaxKernel.K.«alPactContribution».int h)
+  let al529Nq := pos (TaxKernel.K.«al529NonqualifiedWithdrawal».int h)
+  let qualOt := pos (TaxKernel.K.«qualifiedOvertime».int h) + pos (TaxKernel.K.«alQualifiedOvertime».int h)
   let hasAlExt := medExp > 0 || empBizExp > 0 || al529 > 0 || al529Nq > 0 || qualOt > 0
-  let et := (strField h "entityType").toLower
+  let et := (TaxKernel.K.«entityType».str h).toLower
   -- Ala. Code § 40-18-25 (2026): Fiduciary & estate income tax (Form 41): filing threshold $1,500, exemption $1,500, 2%/4%/5% brackets
-  if (et == "trust" || et == "estate") && (has h "netIncome" || has h "alNetIncome") then
-    let inc := if has h "netIncome" then pos (intField h "netIncome") else pos (intField h "alNetIncome")
+  if (et == "trust" || et == "estate") && (TaxKernel.K.«netIncome».has h || TaxKernel.K.«alNetIncome».has h) then
+    let inc := if TaxKernel.K.«netIncome».has h then pos (TaxKernel.K.«netIncome».int h) else pos (TaxKernel.K.«alNetIncome».int h)
     if inc < 1500 then [] else
     let taxable := pos (inc - 1500)
     let tax := alBracketTax26 false taxable
     [charge .pit "Alabama fiduciary income tax" inc (fun _ => taxable) (fun _ => tax) (level := .state)
       (statute := "Ala. Code § 40-18-25 (2026): fiduciary/estate income tax (Form 41); $1,500 filing threshold, $1,500 exemption, 2%/4%/5% brackets")]
   -- Suppress PIT on pure employer withholding calls (handled by alWithholdingCharges)
-  else if adWages == 0 && (boolField h "withholding" || has h "alWithholdingExemptions" || has h "overtimeWages") then
+  else if adWages == 0 && (TaxKernel.K.«withholding».bool h || TaxKernel.K.«alWithholdingExemptions».has h || TaxKernel.K.«overtimeWages».has h) then
     []
   -- Explicit statutory Form 40 PIT inputs (top-level wages without adults-array wages, not HB 527 extension):
   -- Ala. Code § 40-18-27 (filing thresholds), § 40-18-19(a)(8)-(9) (personal & AGI-tiered dependent exemptions),
   -- § 40-18-15(c) (federal income tax deduction), § 40-18-15(b) (standard deduction), § 40-18-5 (2%/4%/5% brackets).
   else if !hasAlExt && adWages == 0 && topWages > 0 then
-    let rawFs := (strField h "filingStatus").toLower
+    let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
     let fs :=
       if rawFs == "mfj" || rawFs == "married_joint" || (rawFs == "" && married) then "mfj"
       else if rawFs == "mfs" || rawFs == "married_separate" then "mfs"
@@ -2060,7 +2066,7 @@ def alCharges26 (g : CanonGlobal) : List Charge :=
         (statute := s!"Ala. Code § 40-18-27 (2026): below Alabama filing threshold ({threshold} for {fs})")]
     else
       let isMfj := fs == "mfj"
-      let nDeps := if has h "dependents" then pos (intField h "dependents") else Int.ofNat g.household.children.length
+      let nDeps := if TaxKernel.K.«dependents».has h then pos (TaxKernel.K.«dependents».int h) else Int.ofNat g.household.children.length
       let stdDed := alStdDed26 fs topWages
       let fedDed := alFedTaxDed26 h isMfj topWages nDeps
       let persEx := if fs == "mfj" || fs == "hof" then 3000 else 1500
@@ -2093,7 +2099,7 @@ def alCharges26 (g : CanonGlobal) : List Charge :=
       else r.2.1
     | none => 0
   -- Itemized deductions: medical excess over 4.0% of AGI (§ 40-18-15(a)(13)); unreimbursed employee business expenses excess over 2.0% of AGI (§ 40-18-15(a)(23))
-  let baseItem := if (h.getObjVal? "itemizedDeductions").toOption.isSome then pos (intField h "itemizedDeductions") else 0
+  let baseItem := if (h.getObjVal? TaxKernel.K.«itemizedDeductions».name).toOption.isSome then pos (TaxKernel.K.«itemizedDeductions».int h) else 0
   let medDed := pos (medExp - divR .halfUp (stAgi * 400) BP)
   let empBizDed := pos (empBizExp - divR .halfUp (stAgi * 200) BP)
   let itemTot := baseItem + medDed + empBizDed
@@ -2115,16 +2121,16 @@ Excise Tax (6.5%; Ala. Code §§ 40-16-1 to 40-16-11). -/
 def alCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
   let c := co g
-  if strField c "usState" != "AL" then [] else
-  if boolField c "ptetElection" || boolField c "alPtetElected" || has c "nonresidentPartnerShare" then [] else
+  if TaxKernel.K.«usState».str c != "AL" then [] else
+  if TaxKernel.K.«ptetElection».bool c || TaxKernel.K.«alPtetElected».bool c || TaxKernel.K.«nonresidentPartnerShare».has c then [] else
   let hasAlCo := ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales"].any (has c ·)
   if !hasAlCo then [] else
-  let et := strField c "entityType"
-  let inc := if has c "netIncome" then pos (intField c "netIncome") else pos (intField c "alNetIncome")
+  let et := TaxKernel.K.«entityType».str c
+  let inc := if TaxKernel.K.«netIncome».has c then pos (TaxKernel.K.«netIncome».int c) else pos (TaxKernel.K.«alNetIncome».int c)
   let sBp :=
-    if has c "alSalesShare" then alShareBp c "alSalesShare" 10000
-    else if pos (intField c "totalSales") > 0 && has c "alSales" then
-      min 10000 (pos (divR .halfUp (pos (intField c "alSales") * 10000) (pos (intField c "totalSales"))))
+    if TaxKernel.K.«alSalesShare».has c then alShareBp c "alSalesShare" 10000
+    else if pos (TaxKernel.K.«totalSales».int c) > 0 && TaxKernel.K.«alSales».has c then
+      min 10000 (pos (divR .halfUp (pos (TaxKernel.K.«alSales».int c) * 10000) (pos (TaxKernel.K.«totalSales».int c))))
     else 10000
   if et == "financial_institution" || et == "bank" || et == "fiet" then
     let alInc := divR .halfUp (inc * sBp) BP
@@ -2133,7 +2139,7 @@ def alCompanyCharges (g : CanonGlobal) : List Charge :=
       (statute := "Ala. Code §§ 40-16-1 to 40-16-11 (2026): Financial Institution Excise Tax at 6.5% of taxable net income")]
   else if et == "c_corp" || et == "corporation" || et == "" then
     let alInc := divR .halfUp (inc * sBp) BP
-    let fedTax := if has c "fedTax" then pos (intField c "fedTax") else pos (intField c "federalIncomeTax")
+    let fedTax := if TaxKernel.K.«fedTax».has c then pos (TaxKernel.K.«fedTax».int c) else pos (TaxKernel.K.«federalIncomeTax».int c)
     let fedDed := divR .halfUp (fedTax * sBp) BP
     let taxable := pos (alInc - fedDed)
     let tax := divR .halfUp (taxable * 650) BP
@@ -2147,12 +2153,12 @@ overtime reporting does not reduce W-2 withholding wages). -/
 def alWithholdingCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := hr g
-  if strField h "usState" != "AL" then [] else
-  if !(boolField h "withholding" || has h "alWithholdingExemptions" || has h "overtimeWages") then [] else
-  let gi := pos (intField h "wages")
+  if TaxKernel.K.«usState».str h != "AL" then [] else
+  if !(TaxKernel.K.«withholding».bool h || TaxKernel.K.«alWithholdingExemptions».has h || TaxKernel.K.«overtimeWages».has h) then [] else
+  let gi := pos (TaxKernel.K.«wages».int h)
   if gi ≤ 0 then [] else
-  let rawFs := (strField h "filingStatus").toLower
-  let exCode := (strField h "alWithholdingExemptions").toLower
+  let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
+  let exCode := (TaxKernel.K.«alWithholdingExemptions».str h).toLower
   let fs :=
     if exCode == "m" || rawFs == "mfj" || (rawFs == "" && exCode == "" && g.household.married) then "mfj"
     else if exCode == "h" || rawFs == "hof" || rawFs == "hoh" then "hof"
@@ -2160,9 +2166,9 @@ def alWithholdingCharges (g : CanonGlobal) : List Charge :=
     else "single"
   let isMfj := fs == "mfj"
   let stdDed := alStdDed26 fs gi
-  let nDeps := if has h "dependents" then pos (intField h "dependents") else Int.ofNat g.household.children.length
+  let nDeps := if TaxKernel.K.«dependents».has h then pos (TaxKernel.K.«dependents».int h) else Int.ofNat g.household.children.length
   let fedWh :=
-    if has h "federalWithholding" then pos (intField h "federalWithholding")
+    if TaxKernel.K.«federalWithholding».has h then pos (TaxKernel.K.«federalWithholding».int h)
     else alFedTaxDed26 h isMfj gi nDeps
   let persEx :=
     if exCode == "0" then 0
@@ -2171,7 +2177,7 @@ def alWithholdingCharges (g : CanonGlobal) : List Charge :=
   let depEx := nDeps * alDepExemptionPer26 gi
   let taxable := pos (gi - stdDed - fedWh - persEx - depEx)
   let tax := alBracketTax26 isMfj taxable
-  let otNote := if pos (intField h "overtimeWages") > 0 then s!"; Box 12 Code TT overtime {pos (intField h "overtimeWages")} reported without reducing W-2 withholding wages (Act 2026-604)" else ""
+  let otNote := if pos (TaxKernel.K.«overtimeWages».int h) > 0 then s!"; Box 12 Code TT overtime {pos (TaxKernel.K.«overtimeWages».int h)} reported without reducing W-2 withholding wages (Act 2026-604)" else ""
   [charge .payroll "Alabama employer income tax withholding" gi (fun _ => taxable) (fun _ => tax) (level := .state)
     (statute := s!"Ala. Code § 40-18-71; ALDOR Jan 2026 Withholding Formula p.7{otNote}: stdDed {stdDed}, fedWh {fedWh}, persEx {persEx}, depEx {depEx}, taxable {taxable}")]
 
@@ -2180,16 +2186,16 @@ Act 2021-1 / Act 2021-423) and Nonresident Composite Return (Form PTE-C, 5%; Ala
 def alPtetCompositeCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let j := if g.entity == .company then co g else hr g
-  if strField j "usState" != "AL" then [] else
-  let ptet := boolField j "ptetElection" || boolField j "alPtetElected"
+  if TaxKernel.K.«usState».str j != "AL" then [] else
+  let ptet := TaxKernel.K.«ptetElection».bool j || TaxKernel.K.«alPtetElected».bool j
   if ptet then
-    let inc := if has j "netIncome" then pos (intField j "netIncome") else pos (intField j "alNetIncome")
+    let inc := if TaxKernel.K.«netIncome».has j then pos (TaxKernel.K.«netIncome».int j) else pos (TaxKernel.K.«alNetIncome».int j)
     if inc ≤ 0 then [] else
     let tax := divR .halfUp (inc * 500) BP
     [charge .cit "Alabama electing pass-through entity tax" inc id (fun _ => tax) (level := .state)
       (statute := "Ala. Code §§ 40-18-1, 40-18-24, 40-18-160, 40-18-161; Act 2021-1 / Act 2021-423 (2026): Electing Pass-Through Entity Tax at 5% of Alabama net income (exempt from Form PTE-C composite return)")]
-  else if has j "nonresidentPartnerShare" then
-    let share := pos (intField j "nonresidentPartnerShare")
+  else if TaxKernel.K.«nonresidentPartnerShare».has j then
+    let share := pos (TaxKernel.K.«nonresidentPartnerShare».int j)
     if share ≤ 0 then [] else
     let tax := divR .halfUp (share * 500) BP
     [charge .cit "Alabama pass-through entity nonresident composite tax" share id (fun _ => tax) (level := .state)
@@ -2284,81 +2290,81 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
   ]
   let hasMoExt :=
     extKeys.any (has h ·)
-    || (has h "wages" && g.household.gross == 0)
-    || (has h "otherStateTaxPaid" && g.household.gross == 0)
+    || (TaxKernel.K.«wages».has h && g.household.gross == 0)
+    || (TaxKernel.K.«otherStateTaxPaid».has h && g.household.gross == 0)
   if !hasMoExt then UsGlobal.StateParams26.charges26 "MO" g else
   let adults := g.household.adults
   let married := g.household.married
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   let isMfs := fs == "mfs" || fs == "married_separate" || fs == "marriedseparate"
-  let isMfc := !isMfs && (married || boolField h "combinedReturn" || boolField h "marriedFilingCombined"
+  let isMfc := !isMfs && (married || TaxKernel.K.«combinedReturn».bool h || TaxKernel.K.«marriedFilingCombined».bool h
     || fs == "mfj" || fs == "mfc" || fs == "marriedjoint" || fs == "married_joint"
     || fs == "married_combined" || fs == "marriedfilingcombined"
-    || has h "spouseWages" || has h "spouseAgi" || has h "spouse2Agi")
-  let isQw := !isMfc && !isMfs && (boolField h "survivingSpouse" || fs == "qw" || fs == "surviving_spouse" || fs == "widowed")
-  let isHoh := !isMfc && !isMfs && !isQw && (boolField h "headOfHousehold" || fs == "hoh" || fs == "headofhousehold" || fs == "head_of_household")
+    || TaxKernel.K.«spouseWages».has h || TaxKernel.K.«spouseAgi».has h || TaxKernel.K.«spouse2Agi».has h)
+  let isQw := !isMfc && !isMfs && (TaxKernel.K.«survivingSpouse».bool h || fs == "qw" || fs == "surviving_spouse" || fs == "widowed")
+  let isHoh := !isMfc && !isMfs && !isQw && (TaxKernel.K.«headOfHousehold».bool h || fs == "hoh" || fs == "headofhousehold" || fs == "head_of_household")
   let filers := if isMfc then adults.take 2 else adults.take 1
   let fedOpt := UsGlobal.StateEngine26.fed26? g g.raw
   let fAgi := match fedOpt with | some f => f.agi | none => 0
   let fStd := match fedOpt with | some f => f.std | none => 0
   let fEitc := match fedOpt with | some f => f.eitc | none => 0
-  let topWages := pos (intField h "wages") + pos (intField h "spouseWages")
-  let topEarned := pos (intField h "earnedIncome")
-  let topMoWages := pos (intField h "moWages")
-  let topPubPen := pos (intField h "publicPension") + pos (intField h "spousePublicPension")
-  let topPrivPen := pos (intField h "pension") + pos (intField h "privatePension") + pos (intField h "spousePrivatePension")
-  let topSs := pos (intField h "socialSecurity")
-  let topInt := pos (intField h "interest") + pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest")
-  let topDiv := pos (intField h "dividends")
-  let topCg := pos (intField h "capitalGains")
-  let topInv := pos (intField h "investmentIncome")
+  let topWages := pos (TaxKernel.K.«wages».int h) + pos (TaxKernel.K.«spouseWages».int h)
+  let topEarned := pos (TaxKernel.K.«earnedIncome».int h)
+  let topMoWages := pos (TaxKernel.K.«moWages».int h)
+  let topPubPen := pos (TaxKernel.K.«publicPension».int h) + pos (TaxKernel.K.«spousePublicPension».int h)
+  let topPrivPen := pos (TaxKernel.K.«pension».int h) + pos (TaxKernel.K.«privatePension».int h) + pos (TaxKernel.K.«spousePrivatePension».int h)
+  let topSs := pos (TaxKernel.K.«socialSecurity».int h)
+  let topInt := pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h) + pos (TaxKernel.K.«usBondInterest».int h)
+  let topDiv := pos (TaxKernel.K.«dividends».int h)
+  let topCg := pos (TaxKernel.K.«capitalGains».int h)
+  let topInv := pos (TaxKernel.K.«investmentIncome».int h)
   let topWork := if topWages > 0 then topWages else if topEarned > 0 then topEarned else topMoWages
-  let topBiz := pos (intField h "moBusinessIncome") + pos (intField h "businessIncome")
-  let topMil := pos (intField h "militaryPay") + pos (intField h "activeDutyMilitaryPay")
-    + pos (intField h "reserveMilitaryPay") + pos (intField h "nationalGuardPay")
+  let topBiz := pos (TaxKernel.K.«moBusinessIncome».int h) + pos (TaxKernel.K.«businessIncome».int h)
+  let topMil := pos (TaxKernel.K.«militaryPay».int h) + pos (TaxKernel.K.«activeDutyMilitaryPay».int h)
+    + pos (TaxKernel.K.«reserveMilitaryPay».int h) + pos (TaxKernel.K.«nationalGuardPay».int h)
   let otherForSs := topWork + topBiz + (if topWork == 0 then topMil else 0)
     + topPubPen + topPrivPen + topInt + topDiv + topCg + topInv
   let topTaxableSs := moTaxableSs isMfc otherForSs topSs
-  let rawAdults := (arr (h.getObjValD "adults")).take (if isMfc then 2 else 1)
-  let adSsGross := isum (rawAdults.map (fun a => pos (intField a "socialSecurity")))
+  let rawAdults := (arr (h.getObjValD TaxKernel.K.«adults».name)).take (if isMfc then 2 else 1)
+  let adSsGross := isum (rawAdults.map (fun a => pos (TaxKernel.K.«socialSecurity».int a)))
   let adOtherForSs := pos (fAgi - adSsGross)
   let adTaxableSs := if adSsGross > 0 then moTaxableSs isMfc adOtherForSs adSsGross else 0
   let fedAgi :=
-    if has h "agi" then pos (intField h "agi")
+    if TaxKernel.K.«agi».has h then pos (TaxKernel.K.«agi».int h)
     else if g.household.gross > 0 && fAgi > 0 then fAgi
     else otherForSs + topTaxableSs
-  let isNonres := (has h "resident" && !boolField h "resident") || boolField h "nonresident"
-    || (strField h "residency").toLower == "nonresident"
-  let isPartYear := !isNonres && (boolField h "partYear" || (strField h "residency").toLower == "part_year")
-    && !boolField h "electFullYearResident"
+  let isNonres := (TaxKernel.K.«resident».has h && !TaxKernel.K.«resident».bool h) || TaxKernel.K.«nonresident».bool h
+    || (TaxKernel.K.«residency».str h).toLower == "nonresident"
+  let isPartYear := !isNonres && (TaxKernel.K.«partYear».bool h || (TaxKernel.K.«residency».str h).toLower == "part_year")
+    && !TaxKernel.K.«electFullYearResident».bool h
   -- RSMo § 143.121.2(1)-(6) additions
-  let fedRefAdd := pos (pos (intField h "federalRefundPriorYear") - pos (intField h "covidRefundPortion"))
-  let nonMoMuniRaw := pos (intField h "nonMoMuniInterest") + pos (intField h "otherStateMuniInterest")
-    + pos (intField h "municipalBondInterestOutOfState") + pos (intField h "muniInterest")
-  let muniExp := pos (intField h "muniBondExpenses265")
+  let fedRefAdd := pos (pos (TaxKernel.K.«federalRefundPriorYear».int h) - pos (TaxKernel.K.«covidRefundPortion».int h))
+  let nonMoMuniRaw := pos (TaxKernel.K.«nonMoMuniInterest».int h) + pos (TaxKernel.K.«otherStateMuniInterest».int h)
+    + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h) + pos (TaxKernel.K.«muniInterest».int h)
+  let muniExp := pos (TaxKernel.K.«muniBondExpenses265».int h)
   let muniAdd := pos (nonMoMuniRaw - (if muniExp >= 500 then muniExp else 0))
-  let otherAdd := pos (intField h "bonusDepreciation2002Addback") + pos (intField h "nolCarryback")
-    + pos (intField h "excessNol")
-    + (if isNonres then pos (intField h "nonresidentPropertyTaxDeducted") else 0)
-    + pos (intField h "irc163jCarryforward")
+  let otherAdd := pos (TaxKernel.K.«bonusDepreciation2002Addback».int h) + pos (TaxKernel.K.«nolCarryback».int h)
+    + pos (TaxKernel.K.«excessNol».int h)
+    + (if isNonres then pos (TaxKernel.K.«nonresidentPropertyTaxDeducted».int h) else 0)
+    + pos (TaxKernel.K.«irc163jCarryforward».int h)
   -- RSMo § 143.121.3(1), (11), (14)(a) subtractions
-  let usObligSub := pos (intField h "usTreasuryInterest") + pos (intField h "usBondInterest")
+  let usObligSub := pos (TaxKernel.K.«usTreasuryInterest».int h) + pos (TaxKernel.K.«usBondInterest».int h)
   let capGainSub := max topCg (pos g.household.capitalGains)
-  let sec163jSub := pos (intField h "irc163jDisallowed")
+  let sec163jSub := pos (TaxKernel.K.«irc163jDisallowed».int h)
   let moAgiBeforeRet := pos (fedAgi + fedRefAdd + muniAdd + otherAdd - usObligSub - capGainSub - sec163jSub)
   -- RSMo §§ 143.124, 143.125 Social Security and public/private pension exemptions
-  let age1 := if has h "age" then intField h "age" else (match adults.head? with | some a => a.age | none => 0)
+  let age1 := if TaxKernel.K.«age».has h then TaxKernel.K.«age».int h else (match adults.head? with | some a => a.age | none => 0)
   let age2 := match adults.drop 1 |>.head? with | some a => a.age | none => 0
-  let ssEligible := age1 >= 62 || age2 >= 62 || boolField h "disabled" || pos (intField h "ssdi") > 0
+  let ssEligible := age1 >= 62 || age2 >= 62 || TaxKernel.K.«disabled».bool h || pos (TaxKernel.K.«ssdi».int h) > 0
   let ssTaxable := if adSsGross > 0 then adTaxableSs else topTaxableSs
   let ssExcl := if ssEligible then min ssTaxable moAgiBeforeRet else 0
-  let maxSs := if has h "maxSsBenefit" then pos (intField h "maxSsBenefit") else 47633
-  let pub1 := pos (intField h "publicPension")
-  let pub2 := pos (intField h "spousePublicPension")
+  let maxSs := if TaxKernel.K.«maxSsBenefit».has h then pos (TaxKernel.K.«maxSsBenefit».int h) else 47633
+  let pub1 := pos (TaxKernel.K.«publicPension».int h)
+  let pub2 := pos (TaxKernel.K.«spousePublicPension».int h)
   let pubExcl := min pub1 (pos (maxSs - ssExcl)) + min pub2 maxSs
-  let priv1 := pos (intField h "pension") + pos (intField h "privatePension")
-    + (if adults.isEmpty then 0 else isum (rawAdults.map (fun a => pos (intField a "pension"))))
-  let priv2 := pos (intField h "spousePrivatePension")
+  let priv1 := pos (TaxKernel.K.«pension».int h) + pos (TaxKernel.K.«privatePension».int h)
+    + (if adults.isEmpty then 0 else isum (rawAdults.map (fun a => pos (TaxKernel.K.«pension».int a))))
+  let priv2 := pos (TaxKernel.K.«spousePrivatePension».int h)
   let privThresh := if isMfc then 32000 else if isMfs then 16000 else 25000
   let agiForPriv := pos (moAgiBeforeRet - ssExcl)
   let privPhase := pos (agiForPriv - privThresh)
@@ -2369,59 +2375,59 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
   let extra65 := (if age1 >= 65 then (if isMfc || isQw || isMfs then 1650 else 2050) else 0)
     + (if isMfc && age2 >= 65 then 1650 else 0)
   let moStd :=
-    if !has h "filingStatus" && !has h "age" && !has h "headOfHousehold" && !has h "survivingSpouse"
-       && !has h "combinedReturn" && !has h "marriedFilingCombined" && !has h "spouseWages"
-       && !has h "spouseAgi" && !has h "spouse2Agi" && !adults.isEmpty && fStd > 0
+    if !TaxKernel.K.«filingStatus».has h && !TaxKernel.K.«age».has h && !TaxKernel.K.«headOfHousehold».has h && !TaxKernel.K.«survivingSpouse».has h
+       && !TaxKernel.K.«combinedReturn».has h && !TaxKernel.K.«marriedFilingCombined».has h && !TaxKernel.K.«spouseWages».has h
+       && !TaxKernel.K.«spouseAgi».has h && !TaxKernel.K.«spouse2Agi».has h && !adults.isEmpty && fStd > 0
     then fStd else std26Base + extra65
-  let rawItem := pos (intField h "itemizedDeductions")
-  let stTaxDed := pos (intField h "stateIncomeTaxDeducted") + pos (intField h "otherStateIncomeTaxDeducted")
-  let moItem := pos (rawItem - stTaxDed) + pos (intField h "ficaTaxPaid") + pos (intField h "culturalContributions")
+  let rawItem := pos (TaxKernel.K.«itemizedDeductions».int h)
+  let stTaxDed := pos (TaxKernel.K.«stateIncomeTaxDeducted».int h) + pos (TaxKernel.K.«otherStateIncomeTaxDeducted».int h)
+  let moItem := pos (rawItem - stTaxDed) + pos (TaxKernel.K.«ficaTaxPaid».int h) + pos (TaxKernel.K.«culturalContributions».int h)
   let moDed := max moStd moItem
   -- RSMo §§ 143.151, 143.161 exemptions ($0 regular while IRC § 151 is $0; $1,400 HOH/QW; $1,000 senior 65+ dependent)
-  let irc151 := pos (intField h "irc151Amount")
-  let nDeps : Int := if has h "dependents" then pos (intField h "dependents") else (g.household.children.length : Int)
+  let irc151 := pos (TaxKernel.K.«irc151Amount».int h)
+  let nDeps : Int := if TaxKernel.K.«dependents».has h then pos (TaxKernel.K.«dependents».int h) else (g.household.children.length : Int)
   let regEx := if irc151 > 0 then
       (if isMfc then 4200 else 2100) + (if moAgi < 20000 then (if isMfc then 1000 else 500) else 0) + 1200 * nDeps
     else 0
   let hohQwEx := if isHoh || isQw then 1400 else 0
-  let srDepEx := 1000 * (pos (intField h "dependentsAge65") + pos (intField h "seniorDependents"))
+  let srDepEx := 1000 * (pos (TaxKernel.K.«dependentsAge65».int h) + pos (TaxKernel.K.«seniorDependents».int h))
   let moEx := regEx + hohQwEx + srDepEx
   -- RSMo § 143.171 partial federal income tax deduction
-  let fedTax := pos (intField h "federalTaxPaid") + pos (intField h "federalIncomeTax")
+  let fedTax := pos (TaxKernel.K.«federalTaxPaid».int h) + pos (TaxKernel.K.«federalIncomeTax».int h)
   let fedPct := if moAgi <= 25000 then 35 else if moAgi <= 50000 then 25 else if moAgi <= 100000 then 15 else if moAgi <= 125000 then 5 else 0
   let fedCap := if isMfc then 10000 else 5000
   let fedTaxDed := min fedCap (divR .halfUp (fedTax * fedPct) 100)
   -- RSMo § 143.022 20% business income deduction (maximum 20% in effect for 2025-2026)
-  let bizInc := topBiz + (if boolField h "applyMoBusinessDeduction" then
-    pos (intField h "selfEmployment") + isum (adults.map (fun a => pos a.selfEmployment)) else 0)
+  let bizInc := topBiz + (if TaxKernel.K.«applyMoBusinessDeduction».bool h then
+    pos (TaxKernel.K.«selfEmployment».int h) + isum (adults.map (fun a => pos a.selfEmployment)) else 0)
   let bizDed := min moAgi (divR .halfUp (bizInc * 20) 100)
   -- RSMo §§ 143.174, 143.175 100% active-duty, National Guard, and Reserve military pay deduction
   let milDed := min moAgi topMil
   -- RSMo § 143.1170 foster parent direct care expenses deduction (up to $5,000 / $2,500 MFS; Form 5870 proration)
   -- Note: RSMo §§ 143.1150 (first-time home buyer) and 143.1160 (long-term dignity) sunset 2024-12-31 ($0 in 2026).
-  let fosterExp := pos (intField h "fosterParentExpenses") + pos (intField h "fosterCareExpenses")
+  let fosterExp := pos (TaxKernel.K.«fosterParentExpenses».int h) + pos (TaxKernel.K.«fosterCareExpenses».int h)
   let fosterBaseCap := if isMfs then 2500 else 5000
   let fosterCap :=
-    if has h "fosterDays" then
-      let d := pos (intField h "fosterDays")
+    if TaxKernel.K.«fosterDays».has h then
+      let d := pos (TaxKernel.K.«fosterDays».int h)
       if d >= 183 then fosterBaseCap
       else
         let pct := divR .halfUp (d * 100) 183
         divR .halfUp (fosterBaseCap * pct) 100
-    else if has h "fosterMonths" then
-      let m := pos (intField h "fosterMonths")
+    else if TaxKernel.K.«fosterMonths».has h then
+      let m := pos (TaxKernel.K.«fosterMonths».int h)
       if m >= 6 then fosterBaseCap else divR .halfUp (fosterBaseCap * m) 6
     else fosterBaseCap
   let fosterDed := min fosterCap fosterExp
   let taxable := pos (moAgi - moDed - moEx - fedTaxDed - bizDed - milDed - fosterDed)
   -- RSMo § 143.031 married filing combined separate-spouse tax computation
   let resTax :=
-    if isMfc && (has h "spouseWages" || has h "spouseAgi" || has h "spouse1Agi" || has h "spouse2Agi") then
-      let sp2 := if has h "spouse2Agi" then pos (intField h "spouse2Agi")
-        else if has h "spouseAgi" then pos (intField h "spouseAgi")
-        else pos (intField h "spouseWages")
-      let sp1 := if has h "spouse1Agi" then pos (intField h "spouse1Agi")
-        else if has h "wages" then pos (intField h "wages")
+    if isMfc && (TaxKernel.K.«spouseWages».has h || TaxKernel.K.«spouseAgi».has h || TaxKernel.K.«spouse1Agi».has h || TaxKernel.K.«spouse2Agi».has h) then
+      let sp2 := if TaxKernel.K.«spouse2Agi».has h then pos (TaxKernel.K.«spouse2Agi».int h)
+        else if TaxKernel.K.«spouseAgi».has h then pos (TaxKernel.K.«spouseAgi».int h)
+        else pos (TaxKernel.K.«spouseWages».int h)
+      let sp1 := if TaxKernel.K.«spouse1Agi».has h then pos (TaxKernel.K.«spouse1Agi».int h)
+        else if TaxKernel.K.«wages».has h then pos (TaxKernel.K.«wages».int h)
         else pos (moAgi - sp2)
       let totSp := sp1 + sp2
       if totSp > 0 then
@@ -2434,29 +2440,29 @@ def moCharges26 (g : CanonGlobal) : List Charge :=
   -- RSMo §§ 143.041, 143.051 nonresident / part-year resident MO-source ratio apportionment
   let taxBeforeCr :=
     if isNonres || isPartYear then
-      let moSrc := if has h "moSourceAgi" then pos (intField h "moSourceAgi")
-        else if has h "moSourceIncome" then pos (intField h "moSourceIncome")
-        else if has h "moWages" then pos (intField h "moWages")
+      let moSrc := if TaxKernel.K.«moSourceAgi».has h then pos (TaxKernel.K.«moSourceAgi».int h)
+        else if TaxKernel.K.«moSourceIncome».has h then pos (TaxKernel.K.«moSourceIncome».int h)
+        else if TaxKernel.K.«moWages».has h then pos (TaxKernel.K.«moWages».int h)
         else moAgi
       if moAgi <= 0 then 0 else divR .halfUp (resTax * min moSrc moAgi) moAgi
     else resTax
   -- RSMo § 143.081 resident credit for income tax / PTET paid to another state
-  let otherTaxIn := pos (intField h "otherStateTax") + pos (intField h "otherStatePtetCredit")
-    + (if g.household.gross == 0 then pos (intField h "otherStateTaxPaid") else 0)
-  let otherInc := if has h "otherStateIncome" then pos (intField h "otherStateIncome") else moAgi
+  let otherTaxIn := pos (TaxKernel.K.«otherStateTax».int h) + pos (TaxKernel.K.«otherStatePtetCredit».int h)
+    + (if g.household.gross == 0 then pos (TaxKernel.K.«otherStateTaxPaid».int h) else 0)
+  let otherInc := if TaxKernel.K.«otherStateIncome».has h then pos (TaxKernel.K.«otherStateIncome».int h) else moAgi
   let otherCap := if moAgi <= 0 then 0 else divR .halfUp (taxBeforeCr * min otherInc moAgi) moAgi
   let otherCr := if isNonres || isPartYear then 0 else min taxBeforeCr (min otherTaxIn otherCap)
   let afterOther := pos (taxBeforeCr - otherCr)
   -- RSMo § 143.436.8-.10 nonrefundable individual PTET member credit
-  let ptetCrIn := pos (intField h "ptetCredit") + pos (intField h "moPtetCredit")
+  let ptetCrIn := pos (TaxKernel.K.«ptetCredit».int h) + pos (TaxKernel.K.«moPtetCredit».int h)
   let ptetCr := min afterOther ptetCrIn
   let afterPtet := pos (afterOther - ptetCr)
   -- RSMo § 143.177 Missouri Working Family Tax Credit (20% of federal EIC, nonrefundable, after all other credits, inv <= $4,400)
-  let wftcEligible := !isNonres && !isPartYear && !isMfs && !boolField h "claimedAsDependent" && topInv <= 4400
+  let wftcEligible := !isNonres && !isPartYear && !isMfs && !TaxKernel.K.«claimedAsDependent».bool h && topInv <= 4400
   let fedEicVal :=
-    if has h "federalEic" || has h "federalEitc" then pos (intField h "federalEic") + pos (intField h "federalEitc")
+    if TaxKernel.K.«federalEic».has h || TaxKernel.K.«federalEitc».has h then pos (TaxKernel.K.«federalEic».int h) + pos (TaxKernel.K.«federalEitc».int h)
     else if !adults.isEmpty && fEitc > 0 then fEitc
-    else if has h "earnedIncome" || boolField h "applyMoWftc" then
+    else if TaxKernel.K.«earnedIncome».has h || TaxKernel.K.«applyMoWftc».bool h then
       moEic26 nDeps.toNat isMfc (if topEarned > 0 then topEarned else topWages) moAgi
     else 0
   let wftc := if wftcEligible then min afterPtet (divR .halfUp (fedEicVal * 20) 100) else 0
@@ -2473,27 +2479,27 @@ corporate PTET member credit against 4% MO CIT (RSMo §§ 143.071, 143.436.9-.10
 def moCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
   let c := co g
-  if strField c "usState" != "MO" then [] else
-  let ptetElected := boolField c "ptetElection" || boolField c "moPtetElected" || boolField c "moPtet"
-  let et := (strField c "entityType").toLower
+  if TaxKernel.K.«usState».str c != "MO" then [] else
+  let ptetElected := TaxKernel.K.«ptetElection».bool c || TaxKernel.K.«moPtetElected».bool c || TaxKernel.K.«moPtet».bool c
+  let et := (TaxKernel.K.«entityType».str c).toLower
   if ptetElected then
-    if et == "c_corp" || et == "corporation" || boolField c "publiclyTradedPartnership" then [] else
-    let inc := if has c "passThroughIncome" then pos (intField c "passThroughIncome")
-      else if has c "businessIncome" then pos (intField c "businessIncome")
-      else pos (intField c "moNetIncome")
-    let optOut := pos (intField c "optOutMemberShare")
+    if et == "c_corp" || et == "corporation" || TaxKernel.K.«publiclyTradedPartnership».bool c then [] else
+    let inc := if TaxKernel.K.«passThroughIncome».has c then pos (TaxKernel.K.«passThroughIncome».int c)
+      else if TaxKernel.K.«businessIncome».has c then pos (TaxKernel.K.«businessIncome».int c)
+      else pos (TaxKernel.K.«moNetIncome».int c)
+    let optOut := pos (TaxKernel.K.«optOutMemberShare».int c)
     let afterOpt := pos (inc - optOut)
     -- RSMo § 143.436.3-.4, § 143.022.4: 20% Missouri business income deduction (after opt-out removal, Form MO-PTE Line 6)
-    let sec143022 := if boolField c "skip143022" then 0 else divR .halfUp (afterOpt * 20) 100
-    let base := pos (afterOpt - sec143022 + pos (intField c "moAdditions") - pos (intField c "moSubtractions")
-      - pos (intField c "ptetLossCarryforward"))
+    let sec143022 := if TaxKernel.K.«skip143022».bool c then 0 else divR .halfUp (afterOpt * 20) 100
+    let base := pos (afterOpt - sec143022 + pos (TaxKernel.K.«moAdditions».int c) - pos (TaxKernel.K.«moSubtractions».int c)
+      - pos (TaxKernel.K.«ptetLossCarryforward».int c))
     let tax := divR .halfUp (base * 470) BP
     [charge .cit "Missouri pass-through entity tax (SALT Parity Act)" inc (fun _ => base) (fun _ => tax) (level := .state)
       (statute := s!"RSMo §§ 143.436.1-.7, 143.022, 143.011 (2026): elective PTET at 4.7% top individual rate on MO net income {base} after 20% § 143.022 deduction ({sec143022})")]
-  else if has c "moCorporateIncome" || has c "ptetCredit" || has c "moPtetCredit" then
-    let corpInc := if has c "moCorporateIncome" then pos (intField c "moCorporateIncome") else pos (intField c "netIncome")
+  else if TaxKernel.K.«moCorporateIncome».has c || TaxKernel.K.«ptetCredit».has c || TaxKernel.K.«moPtetCredit».has c then
+    let corpInc := if TaxKernel.K.«moCorporateIncome».has c then pos (TaxKernel.K.«moCorporateIncome».int c) else pos (TaxKernel.K.«netIncome».int c)
     let grossCit := divR .halfUp (corpInc * 400) BP
-    let cr := min grossCit (pos (intField c "ptetCredit") + pos (intField c "moPtetCredit"))
+    let cr := min grossCit (pos (TaxKernel.K.«ptetCredit».int c) + pos (TaxKernel.K.«moPtetCredit».int c))
     let netCit := pos (grossCit - cr)
     [charge .cit "Missouri corporate income tax" corpInc (fun _ => corpInc) (fun _ => netCit) (level := .state)
       (statute := s!"RSMo §§ 143.071, 143.436.9-.10 (2026): 4.0% Missouri corporate income tax less nonrefundable PTET member credit ({cr})")]
@@ -2522,8 +2528,8 @@ def guWithholdTax26 (status : String) (wages : Int) : Int :=
   sched.tax {} taxable
 
 def guEmployerWithholdingCharges (_g : CanonGlobal) (j : Json) : List Charge :=
-  let w := pos (intField j "wages")
-  let st := strField j "filingStatus" "single"
+  let w := pos (TaxKernel.K.«wages».int j)
+  let st := TaxKernel.K.«filingStatus».str j "single"
   [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
     (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
 
@@ -2540,52 +2546,52 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
   let adults := g.household.adults
   let filers := if married then adults.take 2 else adults.take 1
   let kids := g.household.children
-  let entType := (strField h "entityType").toLower
+  let entType := (TaxKernel.K.«entityType».str h).toLower
   let isEsbt := entType == "esbt"
-  let isAbe := boolField h "abeElection"
-  let abeCredit := pos (intField h "idahoAbeTaxCredit") + pos (intField h "abeTaxCredit")
-  let otherStAbeTax := pos (intField h "otherStateAbeTaxPaid")
-  let isCorp := entType == "corporation" || has h "apportionableIncome" || has h "idahoCorporateIncome"
-  let nrOwnerInc := pos (intField h "nonresidentOwnerIdahoIncome")
+  let isAbe := TaxKernel.K.«abeElection».bool h
+  let abeCredit := pos (TaxKernel.K.«idahoAbeTaxCredit».int h) + pos (TaxKernel.K.«abeTaxCredit».int h)
+  let otherStAbeTax := pos (TaxKernel.K.«otherStateAbeTaxPaid».int h)
+  let isCorp := entType == "corporation" || TaxKernel.K.«apportionableIncome».has h || TaxKernel.K.«idahoCorporateIncome».has h
+  let nrOwnerInc := pos (TaxKernel.K.«nonresidentOwnerIdahoIncome».int h)
   let isComposite := nrOwnerInc > 0
-  let bonusDep := intField h "bonusDepreciationDiff"
-  let usGovInt := pos (intField h "usGovInterest")
-  let lottery := pos (intField h "idahoLotteryPrize")
-  let stRefund := pos (intField h "stateTaxRefund")
-  let resInc := pos (intField h "reservationIncome")
-  let saltAdd := pos (intField h "itemizedSaltDeduction") + pos (intField h "stateIncomeTaxDeducted")
-  let energyUpg := pos (intField h "energyUpgradeExpense")
-  let altEnergy := pos (intField h "altEnergyDeviceExpense")
-  let qualCapGain := pos (intField h "idahoQualCapGain")
-  let adoptExp := pos (intField h "adoptionExpenses")
-  let msaContrib := pos (intField h "idahoMsaContrib")
-  let residency := strField h "residency"
+  let bonusDep := TaxKernel.K.«bonusDepreciationDiff».int h
+  let usGovInt := pos (TaxKernel.K.«usGovInterest».int h)
+  let lottery := pos (TaxKernel.K.«idahoLotteryPrize».int h)
+  let stRefund := pos (TaxKernel.K.«stateTaxRefund».int h)
+  let resInc := pos (TaxKernel.K.«reservationIncome».int h)
+  let saltAdd := pos (TaxKernel.K.«itemizedSaltDeduction».int h) + pos (TaxKernel.K.«stateIncomeTaxDeducted».int h)
+  let energyUpg := pos (TaxKernel.K.«energyUpgradeExpense».int h)
+  let altEnergy := pos (TaxKernel.K.«altEnergyDeviceExpense».int h)
+  let qualCapGain := pos (TaxKernel.K.«idahoQualCapGain».int h)
+  let adoptExp := pos (TaxKernel.K.«adoptionExpenses».int h)
+  let msaContrib := pos (TaxKernel.K.«idahoMsaContrib».int h)
+  let residency := TaxKernel.K.«residency».str h
   let isPartYear := residency == "part_year"
   let isNonres := residency == "nonresident"
-  let otherStTax := pos (intField h "otherStateTaxPaid")
-  let eduContrib := pos (intField h "idahoEduContrib")
-  let bizInv := pos (intField h "businessInvestment")
-  let muniExp := pos (intField h "muniBondExpenses")
+  let otherStTax := pos (TaxKernel.K.«otherStateTaxPaid».int h)
+  let eduContrib := pos (TaxKernel.K.«idahoEduContrib».int h)
+  let bizInv := pos (TaxKernel.K.«businessInvestment».int h)
+  let muniExp := pos (TaxKernel.K.«muniBondExpenses».int h)
   -- 2026 additional credits, residency/thresholds, PBF, trust donations, and withholding keys
-  let resExp := pos (intField h "idahoResearchExpense")
-  let resBase := pos (intField h "idahoResearchBaseAmount")
-  let resBasic := pos (intField h "idahoBasicResearchPayments")
-  let youthContrib := pos (intField h "idahoYouthFacilityContrib")
-  let broadbandCost := pos (intField h "broadbandEquipCost")
-  let organExp := pos (intField h "liveOrganDonationExpense")
-  let wasteEquip := pos (intField h "postconsumerWasteEquipCost")
-  let emp529 := pos (intField h "employer529Contrib")
-  let emp529N := max 1 (intField h "employer529Employees" 1)
-  let hasQualKids := has h "qualifyingChildren"
-  let trustDon := pos (intField h "trustDonation")
-  let hasPbfTrigger := has h "resident" || boolField h "includePbf" || has h "pl86272Exempt"
-  let scraSpouse := boolField h "scraMilitarySpouse" || boolField h "militarySpouseNonresident"
-  let daysAbsent15 := pos (intField h "daysAbsent15Months")
-  let daysInId := intField h "daysInIdaho" 0
+  let resExp := pos (TaxKernel.K.«idahoResearchExpense».int h)
+  let resBase := pos (TaxKernel.K.«idahoResearchBaseAmount».int h)
+  let resBasic := pos (TaxKernel.K.«idahoBasicResearchPayments».int h)
+  let youthContrib := pos (TaxKernel.K.«idahoYouthFacilityContrib».int h)
+  let broadbandCost := pos (TaxKernel.K.«broadbandEquipCost».int h)
+  let organExp := pos (TaxKernel.K.«liveOrganDonationExpense».int h)
+  let wasteEquip := pos (TaxKernel.K.«postconsumerWasteEquipCost».int h)
+  let emp529 := pos (TaxKernel.K.«employer529Contrib».int h)
+  let emp529N := max 1 (TaxKernel.K.«employer529Employees».int h 1)
+  let hasQualKids := TaxKernel.K.«qualifyingChildren».has h
+  let trustDon := pos (TaxKernel.K.«trustDonation».int h)
+  let hasPbfTrigger := TaxKernel.K.«resident».has h || TaxKernel.K.«includePbf».bool h || TaxKernel.K.«pl86272Exempt».has h
+  let scraSpouse := TaxKernel.K.«scraMilitarySpouse».bool h || TaxKernel.K.«militarySpouseNonresident».bool h
+  let daysAbsent15 := pos (TaxKernel.K.«daysAbsent15Months».int h)
+  let daysInId := TaxKernel.K.«daysInIdaho».int h 0
   let safeHarborNr := daysAbsent15 ≥ 445 && daysInId ≤ 60
-  let explicitNonres := has h "resident" && !boolField h "resident"
-  let hasWh := has h "idahoWorkdays" || has h "totalWorkdays" || boolField h "idahoWithholding"
-    || boolField h "nonresidentMilitary" || boolField h "interstateCarrier"
+  let explicitNonres := TaxKernel.K.«resident».has h && !TaxKernel.K.«resident».bool h
+  let hasWh := TaxKernel.K.«idahoWorkdays».has h || TaxKernel.K.«totalWorkDays».has h || TaxKernel.K.«idahoWithholding».bool h
+    || TaxKernel.K.«nonresidentMilitary».bool h || TaxKernel.K.«interstateCarrier».bool h
   let hasIdExt := isEsbt || isAbe || abeCredit > 0 || otherStAbeTax > 0 || isCorp || isComposite || bonusDep != 0 || usGovInt > 0 || lottery > 0
     || stRefund > 0 || resInc > 0 || saltAdd > 0 || energyUpg > 0 || altEnergy > 0 || qualCapGain > 0
     || adoptExp > 0 || msaContrib > 0 || isPartYear || isNonres || otherStTax > 0
@@ -2596,7 +2602,7 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
   if !hasIdExt then UsGlobal.StateParams26.charges26 "ID" g
   else if isEsbt then
     -- Idaho Code § 63-3024; IDAPA 35.01.01.075, .078: ESBT S-corporation portion taxed separately at 5.3% flat rate
-    let sCorp := pos (intField h "sCorpIncome")
+    let sCorp := pos (TaxKernel.K.«sCorpIncome».int h)
     let esbtTax := divR .halfUp (sCorp * 530) 10000
     [charge .pit "Idaho income tax (ESBT)" sCorp (fun _ => sCorp) (fun _ => esbtTax)
       (level := .state)
@@ -2606,15 +2612,15 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
     -- Electing partnership or S corporation Affected Business Entity (ABE) pays 5.3% corporate rate
     -- on Idaho-source ABE income (excluding exempt entity members' share), less allowable entity credits,
     -- plus $10 Permanent Building Fund tax per nonresident individual member when stated.
-    let rawAbeInc := pos (if has h "idahoIncome" then intField h "idahoIncome" else intField h "abeIncome")
-    let exemptBp := min 10000 (pos (intField h "exemptMemberShareBp"))
+    let rawAbeInc := pos (if TaxKernel.K.«idahoIncome».has h then TaxKernel.K.«idahoIncome».int h else TaxKernel.K.«abeIncome».int h)
+    let exemptBp := min 10000 (pos (TaxKernel.K.«exemptMemberShareBp».int h))
     let exemptPart := divR .halfUp (rawAbeInc * exemptBp) 10000
-    let abeMods := intField h "idahoModifications"
+    let abeMods := TaxKernel.K.«idahoModifications».int h
     let abeBase := pos (rawAbeInc - exemptPart + abeMods)
     let abeGross := divR .halfUp (abeBase * 530) 10000
-    let abeEntCredits := pos (intField h "abeCredits")
+    let abeEntCredits := pos (TaxKernel.K.«abeCredits».int h)
     let abeDue := pos (abeGross - abeEntCredits)
-    let nrMembers := pos (intField h "nonresidentMembers")
+    let nrMembers := pos (TaxKernel.K.«nonresidentMembers».int h)
     let abePbf := nrMembers * 10
     [charge .cit "Idaho affected business entity (ABE) tax" rawAbeInc (fun _ => abeBase) (fun _ => abeDue)
       (level := .state)
@@ -2626,30 +2632,30 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
         else [])
   else if isCorp then
     -- Idaho Code §§ 63-3025(1)(h), 63-3025(3), 63-3027(10)(a)-(b), 63-3082(1); IDAPA 35.01.01.310.02, .600, .855
-    if boolField h "pl86272Exempt" then
+    if TaxKernel.K.«pl86272Exempt».bool h then
       [charge .cit "Idaho corporate income tax" 0 (fun _ => 0) (fun _ => 0) (level := .state)
         (statute := "15 U.S.C. §§ 381-384 (P.L. 86-272); Idaho Code § 63-3025; IDAPA 35.01.01.855.03 (2026): exempt from corporate income tax and PBF"),
        charge .cit "Idaho Permanent Building Fund tax" 0 (fun _ => 0) (fun _ => 0) (level := .state)
         (statute := "Idaho Code § 63-3082; IDAPA 35.01.01.855.03 (2026): P.L. 86-272 exempt")]
     else
-      let appInc := pos (intField h "apportionableIncome")
-      let nonbizInc := pos (intField h "nonbusinessIdahoIncome")
-      let directCorpInc := pos (intField h "idahoCorporateIncome")
-      let idSales := pos (intField h "idahoSales")
-      let totSales := pos (intField h "totalSales")
-      let threeF := boolField h "threeFactorElection"
+      let appInc := pos (TaxKernel.K.«apportionableIncome».int h)
+      let nonbizInc := pos (TaxKernel.K.«nonbusinessIdahoIncome».int h)
+      let directCorpInc := pos (TaxKernel.K.«idahoCorporateIncome».int h)
+      let idSales := pos (TaxKernel.K.«idahoSales».int h)
+      let totSales := pos (TaxKernel.K.«totalSales».int h)
+      let threeF := TaxKernel.K.«threeFactorElection».bool h
       let idTaxable :=
         if appInc > 0 then
           let appBp :=
             if threeF then
               let sHas := totSales > 0
               let sBp := if sHas then divR .halfUp (idSales * 10000) totSales else 0
-              let idProp := pos (intField h "idahoProperty")
-              let totProp := pos (intField h "totalProperty")
+              let idProp := pos (TaxKernel.K.«idahoProperty».int h)
+              let totProp := pos (TaxKernel.K.«totalProperty».int h)
               let pHas := totProp > 0
               let pBp := if pHas then divR .halfUp (idProp * 10000) totProp else 0
-              let idPay := pos (intField h "idahoPayroll")
-              let totPay := pos (intField h "totalPayroll")
+              let idPay := pos (TaxKernel.K.«idahoPayroll».int h)
+              let totPay := pos (TaxKernel.K.«totalPayroll».int h)
               let wHas := totPay > 0
               let wBp := if wHas then divR .halfUp (idPay * 10000) totPay else 0
               let nFac : Int := (if sHas then 1 else 0) + (if pHas then 1 else 0) + (if wHas then 1 else 0)
@@ -2659,7 +2665,7 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
           pos (divR .halfUp (appInc * appBp) 10000 + nonbizInc)
         else directCorpInc
       let corpTax := max 20 (divR .halfUp (idTaxable * 530) 10000)
-      let unitaryN := max 1 (intField h "unitaryMembers" 1)
+      let unitaryN := max 1 (TaxKernel.K.«unitaryMembers».int h 1)
       let pbfDue := unitaryN * 10
       [charge .cit "Idaho corporate income tax" (if appInc > 0 then appInc else idTaxable) (fun _ => idTaxable) (fun _ => corpTax)
         (level := .state)
@@ -2670,7 +2676,7 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
   else if isComposite then
     -- Idaho Code §§ 63-3022L(1), 63-3025(1)(h), 63-3082(2); IDAPA 35.01.01.291.02
     let compTax := divR .halfUp (nrOwnerInc * 530) 10000
-    let nrOwners := max 1 (intField h "nonresidentOwners" 1)
+    let nrOwners := max 1 (TaxKernel.K.«nonresidentOwners».int h 1)
     let compPbf := nrOwners * 10
     [charge .pit "Idaho pass-through composite tax" nrOwnerInc (fun _ => nrOwnerInc) (fun _ => compTax)
       (level := .state)
@@ -2693,10 +2699,10 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
         | some f => pos (f.agi - f.ti)
         | none => 0
       let interest := pos g.household.interest
-      let prevUsEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+      let prevUsEx := min (pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)) interest
       -- Additions (Idaho Code §§ 63-3022, 63-3022O; IDAPA 35.01.01.105.02, .121.02; Form 39R Part A)
       let bonusAdd := if bonusDep > 0 then bonusDep else 0
-      let itemDed := pos (intField h "itemizedDeductions")
+      let itemDed := pos (TaxKernel.K.«itemizedDeductions».int h)
       let stdApprox := if married then 32200 else 16100
       let saltAddback := if itemDed > 0 then min saltAdd (pos (itemDed - stdApprox)) else saltAdd
       -- Subtractions (Idaho Code §§ 63-3022, 63-3022B, 63-3022C, 63-3022H, 63-3022I, 63-3022K, 63-3022O, 67-7439; Form 39R Part B)
@@ -2706,24 +2712,24 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
       let refundSub := stRefund
       let resSub := resInc
       let energySub := energyUpg
-      let altYr := intField h "altEnergyYear" 1
+      let altYr := TaxKernel.K.«altEnergyYear».int h 1
       let altPct := if altYr == 1 then 40 else if 2 ≤ altYr && altYr ≤ 4 then 20 else 0
       let altEnergySub := min 5000 (divR .halfUp (altEnergy * altPct) 100)
       let capGainSub := divR .halfUp (qualCapGain * 60) 100
-      let adoptSub := min 10000 (pos (adoptExp - pos (intField h "adoptionAid")))
+      let adoptSub := min 10000 (pos (adoptExp - pos (TaxKernel.K.«adoptionAid».int h)))
       let msaCap := if married then 20000 else 10000
       let msaSub := min msaCap msaContrib
-      let muniTot := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
+      let muniTot := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
       let muniExpSub := min muniTot muniExp
       let netAdj := bonusAdd + saltAddback - bonusSub - usGovSub - lotterySub - refundSub - resSub
         - energySub - altEnergySub - capGainSub - adoptSub - msaSub - muniExpSub
       let totalAdj := pos (r.stAgi + fedDed + netAdj)
-      let idMonths := min 12 (pos (intField h "idahoMonths"))
+      let idMonths := min 12 (pos (TaxKernel.K.«idahoMonths».int h))
       let (baseShow, taxable) :=
         if isPartYear || effNonres then
           -- Idaho Code § 63-3026A; IDAPA 35.01.01.250-.256 (Form 43): Idaho percentage rounded to 4 decimals (basis points)
           let idAdj :=
-            if (h.getObjVal? "idahoSourceIncome").toOption.isSome then pos (intField h "idahoSourceIncome")
+            if (h.getObjVal? TaxKernel.K.«idahoSourceIncome».name).toOption.isSome then pos (TaxKernel.K.«idahoSourceIncome».int h)
             else if isPartYear && idMonths > 0 then divR .halfUp (totalAdj * idMonths) 12
             else 0
           let pctBp := if totalAdj ≤ 0 then 0 else min 10000 (divR .halfUp (idAdj * 10000) totalAdj)
@@ -2733,7 +2739,7 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
           (pos (r.stAgi + netAdj), pos (r.stAgi + netAdj))
       let gross := divR .halfUp (taxable * 530) 10000
       -- Idaho Code §§ 63-3029, 63-3026B(7)(b); IDAPA 35.01.01.700.04: nonrefundable credit for income tax (including PTE/ABE entity tax) paid to another state
-      let otherStInc := pos (intField h "otherStateIncome")
+      let otherStInc := pos (TaxKernel.K.«otherStateIncome».int h)
       let otherStCap := if otherStInc > 0 && totalAdj > 0 then divR .halfUp (gross * min otherStInc totalAdj) totalAdj else gross
       let otherStTot := otherStTax + otherStAbeTax
       let otherStCr := if effNonres then 0 else min otherStTot (min otherStCap gross)
@@ -2784,13 +2790,13 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
       let pbfCharges :=
         if !hasPbfTrigger then []
         else
-          let isHoh := !married && (kids.length > 0 || (strField h "filingStatus").toLower == "hoh")
+          let isHoh := !married && (kids.length > 0 || (TaxKernel.K.«filingStatus».str h).toLower == "hoh")
           let over65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
           let resThresh := (if married then 32200 else if isHoh then 24150 else 16100)
             + (if married then over65 * 1650 else if over65 > 0 then 2050 else 0)
           let grossInc := pos g.household.gross
           let reqFile :=
-            if boolField h "pl86272Exempt" then false
+            if TaxKernel.K.«pl86272Exempt».bool h then false
             else if isPartYear || effNonres then baseShow > 2500
             else grossInc ≥ resThresh
           let pbfDue : Int := if reqFile then 10 else 0
@@ -2809,10 +2815,10 @@ def idCharges26 (g : CanonGlobal) : List Charge :=
         if !hasWh then []
         else
           let adultW := adults.foldl (fun acc a => acc + pos a.wages) 0
-          let wTot := if has h "wages" then pos (intField h "wages") else adultW
-          let idDays := pos (intField h "idahoWorkdays")
-          let totDays := pos (intField h "totalWorkdays")
-          let exemptCarrier := boolField h "nonresidentMilitary" || boolField h "interstateCarrier"
+          let wTot := if TaxKernel.K.«wages».has h then pos (TaxKernel.K.«wages».int h) else adultW
+          let idDays := pos (TaxKernel.K.«idahoWorkdays».int h)
+          let totDays := pos (TaxKernel.K.«totalWorkDays».int h)
+          let exemptCarrier := TaxKernel.K.«nonresidentMilitary».bool h || TaxKernel.K.«interstateCarrier».bool h
           let idWages :=
             if exemptCarrier then 0
             else if totDays > 0 then divR .halfUp (wTot * min idDays totDays) totDays
@@ -2834,20 +2840,20 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
   -- 20% reduced tax rate for qualifying seniors age >= 55 (§ 24110) or disabled citizens (§ 24112);
   -- 100% exemption for 100% disabled veterans (§ 24401.1) and Gold Star spouses/parents (§ 24401.2).
   let rptCharges : List Charge :=
-    let propVal := pos (intField h "propertyValue")
-    let landIn := pos (intField h "landValue")
-    let imprIn := pos (intField h "improvementValue") + pos (intField h "buildingValue")
+    let propVal := pos (TaxKernel.K.«propertyValue».int h)
+    let landIn := pos (TaxKernel.K.«landValue».int h)
+    let imprIn := pos (TaxKernel.K.«improvementValue».int h) + pos (TaxKernel.K.«buildingValue».int h)
     if propVal == 0 && landIn == 0 && imprIn == 0 then []
     else
-      let solarExcl := pos (intField h "solarValue") + pos (intField h "photovoltaicValue")
-      let landOnly := boolField h "landOnly"
+      let solarExcl := pos (TaxKernel.K.«solarValue».int h) + pos (TaxKernel.K.«photovoltaicValue».int h)
+      let landOnly := TaxKernel.K.«landOnly».bool h
       let rawImpr := if imprIn > 0 then imprIn else if landOnly then 0 else propVal
       let rawLand := if landIn > 0 then landIn else if landOnly then propVal else 0
       let apprImpr := pos (rawImpr - solarExcl)
       let apprLand := rawLand
       let totalAppr := apprImpr + apprLand
-      let isHome := boolField h "homestead" || boolField h "primaryResidence" || boolField h "ownerOccupied"
-      let fullExempt := isHome && (boolField h "disabledVeteran" || boolField h "disabledVeteran100" || boolField h "goldStar")
+      let isHome := TaxKernel.K.«homestead».bool h || TaxKernel.K.«primaryResidence».bool h || TaxKernel.K.«ownerOccupied».bool h
+      let fullExempt := isHome && (TaxKernel.K.«disabledVeteran».bool h || TaxKernel.K.«disabledVeteran100».bool h || TaxKernel.K.«goldStar».bool h)
       let imprValFull := divR .halfUp (apprImpr * 90) 100
       let landValFull := divR .halfUp (apprLand * 90) 100
       let imprNum : Int := if imprValFull ≥ 1000000 then 14 else 7
@@ -2858,7 +2864,7 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
       let landTax := divR .halfUp (effLand * 7) 8000
       let imprTax := divR .halfUp (effImpr * imprNum) 2000
       let baseTax := landTax + imprTax
-      let isReduced20 := isHome && (boolField h "senior" || boolField h "seniorCitizen" || boolField h "disabled" || boolField h "disabledCitizen")
+      let isReduced20 := isHome && (TaxKernel.K.«senior».bool h || TaxKernel.K.«seniorCitizen».bool h || TaxKernel.K.«disabled».bool h || TaxKernel.K.«disabledCitizen».bool h)
       let rptDue :=
         if fullExempt then 0
         else if isReduced20 then divR .halfUp (baseTax * 20) 100
@@ -2866,15 +2872,15 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
       [charge .propertyRecurrent "Guam real property tax" totalAppr (fun _ => imprValFull + landValFull) (fun _ => rptDue) (level := .state)
         (statute := "11 GCA Ch. 24 §§ 24102(f), 24103(a)-(b), 24105(b), 24110, 24112, 24401.1, 24401.2, 24402(a) (2026): value = 90% of appraised value; 7/72% land, 7/18% improvements (+7/18% when improvement value >= $1,000,000); $50,000 Home Tax Exemption; 20% reduced rate for qualifying seniors/disabled; 100% exemption for 100% disabled veterans and Gold Star families")]
   let pitCharges : List Charge :=
-    if boolField h "guEmployerWithholding" then
-      let w := pos (intField h "wages" (if g.household.gross > 0 then g.household.gross else 0))
-      let st := strField h "filingStatus" (if g.household.married then "mfj" else "single")
+    if TaxKernel.K.«guEmployerWithholding».bool h then
+      let w := pos (TaxKernel.K.«wages».int h (if g.household.gross > 0 then g.household.gross else 0))
+      let st := TaxKernel.K.«filingStatus».str h (if g.household.married then "mfj" else "single")
       [charge .pit "Guam wage withholding (Form W-1 / W-2GU)" w (fun b => b) (fun b => guWithholdTax26 st b) (level := .state)
         (statute := "48 U.S.C. § 1421i(d)(1); 26 U.S.C. § 3402(a)(1); IRS Pub. 15-T (2026) Worksheet 1A Standard Withholding Rate Schedule (Guam DRT Form W-1 / W-2GU)")]
-    else if boolField h "nonresidentAlien" then
-      let fdap := pos (intField h "guamSourceDividends") + pos (intField h "guamSourceFdap") + pos (intField h "guamSourceInterest") + pos (intField h "guamSourceRoyalties")
-      let rebated := boolField h "guamPayorRebated"
-      let treatyBp := intField h "treatyRateBp" (-1)
+    else if TaxKernel.K.«nonresidentAlien».bool h then
+      let fdap := pos (TaxKernel.K.«guamSourceDividends».int h) + pos (TaxKernel.K.«guamSourceFdap».int h) + pos (TaxKernel.K.«guamSourceInterest».int h) + pos (TaxKernel.K.«guamSourceRoyalties».int h)
+      let rebated := TaxKernel.K.«guamPayorRebated».bool h
+      let treatyBp := TaxKernel.K.«treatyRateBp».int h (-1)
       let rateBp : Int := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then treatyBp else 3000
       [charge .pit "Guam nonresident alien FDAP withholding" fdap (fun b => b) (fun b => bp b rateBp) (level := .state)
         (statute := if !rebated && treatyBp ≥ 0 && treatyBp < 3000 then
@@ -2883,13 +2889,13 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
           "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate (treaty reduction inapplicable where Guam payor taxes were rebated under Guam law)"
         else
           "48 U.S.C. § 1421i(d)(3); 26 U.S.C. §§ 871(a)(1), 1441(a): 30% statutory rate on Guam-source FDAP income")]
-    else if (has h "bonaFideResident" && !boolField h "bonaFideResident" && !boolField h "resident")
-        || (has h "resident" && !boolField h "resident" && !boolField h "bonaFideResident") then
+    else if (TaxKernel.K.«bonaFideResident».has h && !TaxKernel.K.«bonaFideResident».bool h && !TaxKernel.K.«resident».bool h)
+        || (TaxKernel.K.«resident».has h && !TaxKernel.K.«resident».bool h && !TaxKernel.K.«bonaFideResident».bool h) then
       []
     else
-      let topW := pos (intField h "wages")
-      let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
-      let nKids := pos (intField h "children")
+      let topW := pos (TaxKernel.K.«wages».int h)
+      let topSe := pos (TaxKernel.K.«selfEmploymentIncome».int h) + pos (TaxKernel.K.«selfEmployment».int h)
+      let nKids := pos (TaxKernel.K.«children@count».int h)
       let synthKids : List Compare26.Child := List.replicate nKids.toNat { age := 5 }
       let cOpt : Option Compare26.Canon :=
         match Compare26.parseCanon g.raw with
@@ -2916,16 +2922,16 @@ def guCharges26 (g : CanonGlobal) : List Charge :=
         -- on qualified classroom expenses exceeding $250, "less any unreimbursed employee expenses upon which a
         -- deduction from adjusted gross income is based" (IRC § 62(a)(2)(D) deduction applied in Compare26.Us.out:
         -- up to $300 single / $600 MFJ).
-        let educExp := pos (intField h "educatorExpenses")
+        let educExp := pos (TaxKernel.K.«educatorExpenses».int h)
         let fedEducDed := min educExp (if c1.married then 600 else 300)
         let qualEducExp := pos (educExp - max 250 fedEducDed)
         let educRebate :=
-          if qualEducExp > 0 && (!has h "eligibleEducator" || boolField h "eligibleEducator") && mirrorTax > 0 then
+          if qualEducExp > 0 && (!TaxKernel.K.«eligibleEducator».has h || TaxKernel.K.«eligibleEducator».bool h) && mirrorTax > 0 then
             min (min 500 qualEducExp) mirrorTax
           else 0
         -- 11 GCA Ch. 34 §§ 34101-34104 (Tax Rebates): 75% PIT rebate on foreign-source earned income
         -- derived outside Guam, the U.S., its states, territories, or possessions.
-        let fei := pos (intField h "guForeignEarnedIncome")
+        let fei := pos (TaxKernel.K.«guForeignEarnedIncome».int h)
         let totEarned := isum (c1.adults.map (fun a => pos a.wages + pos a.selfEmployment))
         let afterEduc := mirrorTax - educRebate
         let feiRebate :=
@@ -2979,12 +2985,12 @@ def mpRebateOffset26 (rebateBase : Int) : Int :=
   26 U.S.C. § 3402; IRS Pub. 15-T Worksheet 1A), and $0 UI (excluded from FUTA under 26 U.S.C. § 3306(j)). -/
 def mpCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let topW := pos (intField h "wages")
+  let topW := pos (TaxKernel.K.«wages».int h)
   let adultW := isum (g.household.adults.map (fun a => pos a.wages))
   let wagesTot := if adultW > 0 then adultW else topW
-  let fSt := strField h "filingStatus" (if g.household.married then "mfj" else "single")
+  let fSt := TaxKernel.K.«filingStatus».str h (if g.household.married then "mfj" else "single")
   let isMarried := g.household.married || fSt == "mfj" || fSt == "marriedJoint" || fSt == "married"
-  if boolField h "mpEmployerWithholding" || boolField h "employerWithholding" then
+  if TaxKernel.K.«mpEmployerWithholding».bool h || TaxKernel.K.«employerWithholding».bool h then
     let w := if wagesTot > 0 then wagesTot else pos g.household.gross
     [ charge .pit "CNMI Chapter 2 wage withholding (4 CMC § 1821)" w (fun b => b) (fun b => mpWageTax26 b) (level := .state)
         (statute := "4 CMC §§ 1201, 1204, 1821(a); CNMI Form OS-3710 Col. 1A (2026): employer withholding of Chapter 2 Wage and Salary Tax (0%/2%/3%/4%/5%/6%/7%/8%/9% cliff rate on total wages)")
@@ -2995,7 +3001,7 @@ def mpCharges26 (g : CanonGlobal) : List Charge :=
     ]
   else
     let wageTaxGross := mpWageTax26 wagesTot
-    let eduCr := min 5000 (pos (intField h "educationTaxCredit"))
+    let eduCr := min 5000 (pos (TaxKernel.K.«educationTaxCredit».int h))
     let eduCrApplied := min eduCr wageTaxGross
     let wageTaxNet := wageTaxGross - eduCrApplied
     let wageCharges : List Charge :=
@@ -3004,8 +3010,8 @@ def mpCharges26 (g : CanonGlobal) : List Charge :=
           (credit := eduCrApplied) (level := .state)
           (statute := s!"4 CMC §§ 1201, 1202, 1204, 1205; CNMI Form 1040NMI (2026): cliff tax on total CNMI wages ({wagesTot}), gross={wageTaxGross}, § 1205 education credit={eduCrApplied}, net={wageTaxNet}")]
       else []
-    let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
-    let nKids := pos (intField h "children")
+    let topSe := pos (TaxKernel.K.«selfEmploymentIncome».int h) + pos (TaxKernel.K.«selfEmployment».int h)
+    let nKids := pos (TaxKernel.K.«children@count».int h)
     let synthKids : List Compare26.Child := List.replicate nKids.toNat { age := 5 }
     let cOpt : Option Compare26.Canon :=
       match Compare26.parseCanon g.raw with
@@ -3027,8 +3033,8 @@ def mpCharges26 (g : CanonGlobal) : List Charge :=
         let o := Compare26.Us.out c1
         let niit := isum (o.surtaxes.map (·.2))
         let grossNmtit := o.incomeTax + niit
-        let nonCnmiBp := min 10000 (pos (intField h "nonCnmiSourceRatioBp"))
-        let bgrtCr := pos (intField h "bgrtCredit")
+        let nonCnmiBp := min 10000 (pos (TaxKernel.K.«nonCnmiSourceRatioBp».int h))
+        let bgrtCr := pos (TaxKernel.K.«bgrtCredit».int h)
         let nonrefCr := wageTaxNet + bgrtCr
         let (crApplied, rebateBase, rebateAmt, netNmtit) :=
           if grossNmtit <= 0 then (0, 0, 0, grossNmtit)
@@ -3056,16 +3062,16 @@ def mnNiitCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
   let niiBase :=
-    if has h "netInvestmentIncome" then pos (intField h "netInvestmentIncome")
+    if TaxKernel.K.«netInvestmentIncome».has h then pos (TaxKernel.K.«netInvestmentIncome».int h)
     else pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
-  let agExcl := pos (intField h "class2aAgGain")
+  let agExcl := pos (TaxKernel.K.«class2aAgGain».int h)
   let nii := pos (niiBase - agExcl)
   let excess := pos (nii - 1000000)
   if excess <= 0 then [] else
   let fullTax := divR .halfUp (excess * 100) BP
   let tax :=
-    if has h "mnNetInvestmentIncome" && nii > 0 then
-      divR .halfUp (fullTax * min nii (pos (intField h "mnNetInvestmentIncome"))) nii
+    if TaxKernel.K.«mnNetInvestmentIncome».has h && nii > 0 then
+      divR .halfUp (fullTax * min nii (pos (TaxKernel.K.«mnNetInvestmentIncome».int h))) nii
     else fullTax
   if tax <= 0 then [] else
   [charge .pit "Minnesota net investment income tax" nii (fun b => pos (b - 1000000)) (fun _ => tax) (level := .state)
@@ -3081,7 +3087,7 @@ def mnAmtCharges (g : CanonGlobal) : List Charge :=
   | none => []
   | some r =>
     let h := hr g
-    let rawFs := (strField h "filingStatus").toLower
+    let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
     let filing :=
       if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
       else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
@@ -3091,13 +3097,13 @@ def mnAmtCharges (g : CanonGlobal) : List Charge :=
     let adults := g.household.adults
     let filers := if g.household.married then adults.take 2 else adults.take 1
     let adWages := isum (filers.map (fun a => pos a.wages))
-    let addWages := if adWages == 0 then pos (intField h "wages") else 0
+    let addWages := if adWages == 0 then pos (TaxKernel.K.«wages».int h) else 0
     let stAgi := r.stAgi + addWages
     let amtDed :=
-      (if pos (intField h "itemizedDeductions") > 0 then pos g.household.charitable else 0)
-      + pos (intField h "amtAllowableItemized")
-    let amti := pos (stAgi + pos (intField h "amtPreferences") + pos (intField h "amtAdjustments")
-      + pos (intField h "privateActivityBondInterest") - amtDed)
+      (if pos (TaxKernel.K.«itemizedDeductions».int h) > 0 then pos g.household.charitable else 0)
+      + pos (TaxKernel.K.«amtAllowableItemized».int h)
+    let amti := pos (stAgi + pos (TaxKernel.K.«amtPreferences».int h) + pos (TaxKernel.K.«amtAdjustments».int h)
+      + pos (TaxKernel.K.«privateActivityBondInterest».int h) - amtDed)
     let baseEx := if filing == "mfj" then 97470 else if filing == "mfs" then 48740 else 73100
     let poThresh := if filing == "mfj" then 150000 else if filing == "mfs" then 75000 else 112500
     let ex := pos (baseEx - divR .halfUp (pos (amti - poThresh) * 2500) BP)
@@ -3119,7 +3125,7 @@ def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
   | none => []
   | some r =>
     let h := hr g
-    let rawFs := (strField h "filingStatus").toLower
+    let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
     let filing :=
       if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
       else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
@@ -3127,17 +3133,17 @@ def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
       else if rawFs == "single" then "single"
       else r.filing
     let invInc := pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
-    if filing == "mfs" || boolField h "nonresident" || boolField h "claimedAsDependent" || invInc > 12200 then [] else
+    if filing == "mfs" || TaxKernel.K.«nonresident».bool h || TaxKernel.K.«claimedAsDependent».bool h || invInc > 12200 then [] else
     let adults := g.household.adults
     let filers := if g.household.married then adults.take 2 else adults.take 1
     let adWages := isum (filers.map (fun a => pos a.wages))
-    let addWages := if adWages == 0 then pos (intField h "wages") else 0
+    let addWages := if adWages == 0 then pos (TaxKernel.K.«wages».int h) else 0
     let earned := isum (filers.map (fun a => pos a.wages + pos a.selfEmployment)) + addWages
     let youngKids : Nat :=
-      if has h "dependentsUnder18" || has h "qualifyingOlderChildren" then (pos (intField h "dependentsUnder18")).toNat
+      if TaxKernel.K.«dependentsUnder18».has h || TaxKernel.K.«qualifyingOlderChildren».has h then (pos (TaxKernel.K.«dependentsUnder18».int h)).toNat
       else (g.household.children.filter (fun c => c.age < 18)).length
     let olderKids : Nat :=
-      if has h "dependentsUnder18" || has h "qualifyingOlderChildren" then (pos (intField h "qualifyingOlderChildren")).toNat
+      if TaxKernel.K.«dependentsUnder18».has h || TaxKernel.K.«qualifyingOlderChildren».has h then (pos (TaxKernel.K.«qualifyingOlderChildren».int h)).toNat
       else (g.household.children.filter (fun c => 18 <= c.age && c.age <= 23)).length
     let ctc : Int := Int.ofNat youngKids * 1800
     let hasEligibleAge := filers.any (fun a => 19 <= a.age && a.age < 65)
@@ -3155,8 +3161,8 @@ def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
     let reduction := divR .halfUp (pos (poBase - thresh) * rateBp) BP
     let net0 := pos (totalCredit - reduction)
     let netCredit :=
-      if has h "mnSourceIncome" && fagi > 0 then
-        divR .halfUp (net0 * min fagi (pos (intField h "mnSourceIncome"))) fagi
+      if TaxKernel.K.«mnSourceIncome».has h && fagi > 0 then
+        divR .halfUp (net0 * min fagi (pos (TaxKernel.K.«mnSourceIncome».int h))) fagi
       else net0
     if netCredit <= 0 then [] else
     [charge .pit "Minnesota child and working family tax credit" poBase id (fun _ => 0)
@@ -3174,11 +3180,11 @@ on qualifying owners' Minnesota income plus 1% net investment income tax (§ 290
 def mnCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .company then [] else
   let c := co g
-  if strField c "usState" != "MN" || !boolField c "ptetElection" then [] else
-  let ent := (strField c "entity").toLower
+  if TaxKernel.K.«usState».str c != "MN" || !TaxKernel.K.«ptetElection».bool c then [] else
+  let ent := (TaxKernel.K.«entity».str c).toLower
   if ent == "c_corp" || ent == "ccorp" || ent == "corporation" then [] else
-  let inc := if has c "qualifyingOwnerIncome" then pos (intField c "qualifyingOwnerIncome") else pos (intField c "netIncome")
-  let niitEx := pos (pos (intField c "netInvestmentIncome") - 1000000)
+  let inc := if TaxKernel.K.«qualifyingOwnerIncome».has c then pos (TaxKernel.K.«qualifyingOwnerIncome».int c) else pos (TaxKernel.K.«netIncome».int c)
+  let niitEx := pos (pos (TaxKernel.K.«netInvestmentIncome».int c) - 1000000)
   let niitTax := if niitEx > 0 then divR .halfUp (niitEx * 100) BP else 0
   let tax := divR .halfUp (inc * 985) BP + niitTax
   if tax <= 0 then [] else
@@ -3221,8 +3227,8 @@ private def asTax2000 (status : String) (ti : Int) : Int :=
 PL 37-2 repealing the 2% wage tax). Guarded to tax year 2026. -/
 def asCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let topW := pos (intField h "wages")
-  let topSe := pos (intField h "selfEmploymentIncome") + pos (intField h "selfEmployment")
+  let topW := pos (TaxKernel.K.«wages».int h)
+  let topSe := pos (TaxKernel.K.«selfEmploymentIncome».int h) + pos (TaxKernel.K.«selfEmployment».int h)
   let baseGross := if g.household.gross > 0 || !g.incomes.isEmpty then gross g else topW + topSe
   let seInc := isum (g.household.adults.map (·.selfEmployment)) + (if g.household.gross == 0 then topSe else 0)
   let earnedInc :=
@@ -3242,7 +3248,7 @@ def asCharges26 (g : CanonGlobal) : List Charge :=
     if g.household.married then "mfj"
     else if nKids > 0 then "hoh"
     else "single"
-  let status := strField h "filingStatus" defaultStatus
+  let status := TaxKernel.K.«filingStatus».str h defaultStatus
   -- AS Form 390 Line 36: Standard Deduction (Single $4,400, HoH $6,450, MFJ/QSS $7,350, MFS $3,675)
   let stdDed : Int :=
     if status == "mfj" || status == "qss" then 7350
@@ -3296,7 +3302,7 @@ def utCharges (g : CanonGlobal) : List Charge :=
   let fNoSs := (UsGlobal.StatePitB3.fed? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw)).getD f
   let fedTaxableSs := pos (f.agi - fNoSs.agi)
   let adWages := isum (g.household.adults.map (fun a => pos a.wages))
-  let topWages := if adWages == 0 then pos (intField h "wages") else 0
+  let topWages := if adWages == 0 then pos (TaxKernel.K.«wages».int h) else 0
   let nAdults := max 1 g.household.adults.length
   let milPen := isum ((List.range nAdults).map (fun i =>
     pos (UsGlobal.StatePitB3.adultKey h i "militaryPension") +
@@ -3304,7 +3310,7 @@ def utCharges (g : CanonGlobal) : List Charge :=
   let adPension := isum (g.household.adults.map (fun a => pos a.pension))
   let fagi := f.agi + topWages + (if adPension == 0 then milPen else 0)
   -- Filing status
-  let fsRaw := (strField h "filingStatus").toLower
+  let fsRaw := (TaxKernel.K.«filingStatus».str h).toLower
   let fs :=
     if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "marriedfilingseparately" then "mfs"
     else if fsRaw == "hoh" || fsRaw == "head_of_household" || fsRaw == "headofhousehold" then "hoh"
@@ -3315,36 +3321,36 @@ def utCharges (g : CanonGlobal) : List Charge :=
     else "single"
   -- Dependents (Utah Code § 59-10-1018(1)(g), (2)(b))
   let nDeps := max (g.household.children.length : Int)
-    (pos (intField h "dependents") + pos (intField h "qualifyingDependents"))
-  let birthYearDeps := pos (intField h "birthYearDependents")
+    (pos (TaxKernel.K.«dependents».int h) + pos (TaxKernel.K.«qualifyingDependents».int h))
+  let birthYearDeps := pos (TaxKernel.K.«birthYearDependents».int h)
   -- PTET owner credit (Utah Code § 59-10-1045, TC-40A Part 4 Code AP) & addback (§ 59-10-114(1)(i))
-  let ptetCreditIn := pos (intField h "ptetCredit") + pos (intField h "utPtetCredit")
-  let hasExplicitPtetAdd := has h "utPtetAddback" || has h "ptetAddback"
+  let ptetCreditIn := pos (TaxKernel.K.«ptetCredit».int h) + pos (TaxKernel.K.«utPtetCredit».int h)
+  let hasExplicitPtetAdd := TaxKernel.K.«utPtetAddback».has h || TaxKernel.K.«ptetAddback».has h
   let ptetAddback :=
-    if hasExplicitPtetAdd then pos (intField h "utPtetAddback") + pos (intField h "ptetAddback")
+    if hasExplicitPtetAdd then pos (TaxKernel.K.«utPtetAddback».int h) + pos (TaxKernel.K.«ptetAddback».int h)
     else ptetCreditIn
   -- Additions (Utah Code § 59-10-114(1))
-  let addLump := pos (intField h "lumpSumDistribution")
-  let add529 := pos (intField h "nonqualified529Withdrawal")
-  let addMuni := pos (intField h "otherStateMuniInterest") +
-    pos (intField h "municipalBondInterestOutOfState") +
-    pos (intField h "nonUtahMuniInterest")
+  let addLump := pos (TaxKernel.K.«lumpSumDistribution».int h)
+  let add529 := pos (TaxKernel.K.«nonqualified529Withdrawal».int h)
+  let addMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) +
+    pos (TaxKernel.K.«municipalBondInterestOutOfState».int h) +
+    pos (TaxKernel.K.«nonUtahMuniInterest».int h)
   let additions := addLump + add529 + addMuni + ptetAddback
   -- Subtractions (Utah Code § 59-10-114(2))
-  let rawUsGov := pos (intField h "usGovInterest") +
-    pos (intField h "usBondInterest") +
-    pos (intField h "usTreasuryInterest")
+  let rawUsGov := pos (TaxKernel.K.«usGovInterest».int h) +
+    pos (TaxKernel.K.«usBondInterest».int h) +
+    pos (TaxKernel.K.«usTreasuryInterest».int h)
   let usGovSub :=
     if g.household.interest > 0 then min rawUsGov g.household.interest
     else min rawUsGov (pos fagi)
-  let subRefund := pos (intField h "stateTaxRefund")
-  let subRr := pos (intField h "railroadRetirement")
-  let subMilSpouse := pos (intField h "utMilitarySpouseIncome")
-  let subTribal := pos (intField h "utTribalIncome")
+  let subRefund := pos (TaxKernel.K.«stateTaxRefund».int h)
+  let subRr := pos (TaxKernel.K.«railroadRetirement».int h)
+  let subMilSpouse := pos (TaxKernel.K.«utMilitarySpouseIncome».int h)
+  let subTribal := pos (TaxKernel.K.«utTribalIncome».int h)
   let subtractions := usGovSub + subRefund + subRr + subMilSpouse + subTribal
   let utTaxable := pos (fagi + additions - subtractions)
   -- Modified Adjusted Gross Income (Utah Code §§ 59-10-104.1(1)(c), 59-10-1019(1)(b), 59-10-1042(1)(c))
-  let taxExemptInt := pos (intField h "taxExemptInterest") + pos (intField h "muniInterest")
+  let taxExemptInt := pos (TaxKernel.K.«taxExemptInterest».int h) + pos (TaxKernel.K.«muniInterest».int h)
   let utMagi := pos (fagi + taxExemptInt + additions)
   -- Flat rate (Utah Code § 59-10-104(2)(b): 4.5% for 2025, 4.45% for 2026 Ch. 250)
   let rateBp : Int := if y == 2026 then 445 else 450
@@ -3356,16 +3362,16 @@ def utCharges (g : CanonGlobal) : List Charge :=
       if fs == "mfj" then 31500 else if fs == "hoh" then 23625 else 15750
   -- Refundable Adoption Expense Credit (Utah Code § 59-10-1114, eff. 5/3/2023, TC-40A Code ME; 2026)
   -- Conditions: domestic adoption of qualifying child; not MFS; FAGI < $55,000 (MFJ) or < $27,500 (single/HOH); up to $3,500.
-  let utAdoptExp := pos (intField h "utAdoptionExpenses") + pos (intField h "adoptionExpenses")
+  let utAdoptExp := pos (TaxKernel.K.«utAdoptionExpenses».int h) + pos (TaxKernel.K.«adoptionExpenses».int h)
   let refAdoptCr : Int :=
     if y == 2026 && utAdoptExp > 0 && fs != "mfs" &&
       ((fs == "mfj" && fagi < 55000) || (fs != "mfj" && fagi < 27500)) then
       min 3500 utAdoptExp
     else 0
   -- Elective Pass-Through Entity Tax on household input (Utah Code § 59-10-1403.2(2), eff. 1/1/2026; rate 4.45%)
-  let hhPtetInc := pos (intField h "passThroughIncome")
+  let hhPtetInc := pos (TaxKernel.K.«passThroughIncome».int h)
   let hhPtetCharges : List Charge :=
-    if y == 2026 && (boolField h "ptetElection" || boolField h "utPtetElected") && hhPtetInc > 0 then
+    if y == 2026 && (TaxKernel.K.«ptetElection».bool h || TaxKernel.K.«utPtetElected».bool h) && hhPtetInc > 0 then
       [flatCharge .cit "Utah pass-through entity tax" (divR .halfUp (hhPtetInc * rateBp) 10000) (level := .state)
         (statute := s!"Utah Code § 59-10-1403.2(2) ({y}): elective PTET at {rateBp}bp on {hhPtetInc}")]
     else []
@@ -3377,11 +3383,11 @@ def utCharges (g : CanonGlobal) : List Charge :=
     else
       let grossTax := divR .halfUp (utTaxable * rateBp) 10000
       -- Taxpayer Tax Credit (Utah Code § 59-10-1018, Ch. 299 eff. 1/1/2026)
-      let rawItemized := if has h "itemizedDeductions" then pos (intField h "itemizedDeductions") else f.itemized
-      let stateIncTaxDed := pos (intField h "stateIncomeTax") +
-        pos (intField h "stateIncomeTaxDeducted") +
-        pos (intField h "saltIncomeTax")
-      let qbiDed := pos (intField h "qbiDeduction")
+      let rawItemized := if TaxKernel.K.«itemizedDeductions».has h then pos (TaxKernel.K.«itemizedDeductions».int h) else f.itemized
+      let stateIncTaxDed := pos (TaxKernel.K.«stateIncomeTax».int h) +
+        pos (TaxKernel.K.«stateIncomeTaxDeducted».int h) +
+        pos (TaxKernel.K.«saltIncomeTax».int h)
+      let qbiDed := pos (TaxKernel.K.«qbiDeduction».int h)
       let fedStdBase := if f.std > 0 then f.std else lowIncLimit
       let utDedBase :=
         if rawItemized > fedStdBase then pos (rawItemized - stateIncTaxDed - qbiDed)
@@ -3403,7 +3409,7 @@ def utCharges (g : CanonGlobal) : List Charge :=
         ((List.range filers.length).filter (fun i =>
           let byr := UsGlobal.StatePitB3.adultKey h i "birthYear"
           let ageI :=
-            if i == 0 && has h "age" then intField h "age"
+            if i == 0 && TaxKernel.K.«age».has h then TaxKernel.K.«age».int h
             else (filers.getD i { age := 0 }).age
           if byr > 0 then byr <= 1952 else ageI >= retMinAge)).length
       let retThresh : Int :=
@@ -3429,8 +3435,8 @@ def utCharges (g : CanonGlobal) : List Charge :=
       -- $1,000 per qualifying child under age 6, reduced by $0.10/$1 MAGI over $30,500 MFS / $49,000 SGL-HOH / $61,000 MFJ.
       let nChildU6FromList : Int := (g.household.children.filter (fun c => c.age < 6)).length
       let nChildU6FromKey : Int :=
-        if nChildU6FromList == 0 && has h "childAge" && intField h "childAge" >= 0 && intField h "childAge" < 6 then 1 else 0
-      let nChildU6 : Int := max (max nChildU6FromList nChildU6FromKey) (pos (intField h "utQualifyingChildrenUnder6"))
+        if nChildU6FromList == 0 && TaxKernel.K.«childAge».has h && TaxKernel.K.«childAge».int h >= 0 && TaxKernel.K.«childAge».int h < 6 then 1 else 0
+      let nChildU6 : Int := max (max nChildU6FromList nChildU6FromKey) (pos (TaxKernel.K.«utQualifyingChildrenUnder6».int h))
       let ctcThresh : Int := if fs == "mfs" then 30500 else if fs == "mfj" then 61000 else 49000
       let utCtcCr : Int :=
         if y == 2026 && nChildU6 > 0 then
@@ -3451,7 +3457,7 @@ def utCharges (g : CanonGlobal) : List Charge :=
         else 0
       -- Code 20: my529 Higher Education Savings Credit (§ 59-10-1017, § 53H-10-205(1)(e)-(f)):
       -- Qualified investment (up to Form TC-675H per-beneficiary CPI-indexed limit) * § 59-10-104(2) rate (4.45% in 2026).
-      let my529In := pos (intField h "my529Contribution") + pos (intField h "ut529Contribution")
+      let my529In := pos (TaxKernel.K.«my529Contribution».int h) + pos (TaxKernel.K.«ut529Contribution».int h)
       let my529Cr : Int := if y == 2026 && my529In > 0 then divR .halfUp (my529In * rateBp) 10000 else 0
       -- Code AS: Nonrefundable Adoption Expense Credit (§ 59-10-1046, eff. 5/3/2023):
       -- Not MFS; FAGI >= $55,000 and < $110,000 (MFJ) or >= $27,500 and < $55,000 (single/HOH); up to $3,500.
@@ -3462,68 +3468,68 @@ def utCharges (g : CanonGlobal) : List Charge :=
         else 0
       -- Code 04: Utah Small Business Capital Gain Transactions Credit (§ 59-10-1022):
       -- 4.45% of qualifying capital gain reinvested >=70% in Utah small business stock within 12 months.
-      let capGainIn := pos (intField h "utSmallBizCapitalGain") + pos (intField h "utCapitalGainCreditBase")
+      let capGainIn := pos (TaxKernel.K.«utSmallBizCapitalGain».int h) + pos (TaxKernel.K.«utCapitalGainCreditBase».int h)
       let capGainCr : Int := if y == 2026 && capGainIn > 0 then divR .halfUp (capGainIn * rateBp) 10000 else 0
       -- Code 23: Health Benefit Plan Credit (§ 59-10-1023):
       -- 4.45% of premiums paid, capped at $300 (single), $600 (MFJ), or $900 (with dependents).
-      let hbpIn := pos (intField h "utHealthBenefitPremiums") + pos (intField h "healthBenefitPlanPremiums")
+      let hbpIn := pos (TaxKernel.K.«utHealthBenefitPremiums».int h) + pos (TaxKernel.K.«healthBenefitPlanPremiums».int h)
       let hbpCap : Int := if nDeps > 0 then 900 else if fs == "mfj" then 600 else 300
       let hbpCr : Int := if y == 2026 && hbpIn > 0 then min hbpCap (divR .halfUp (hbpIn * rateBp) 10000) else 0
       -- Code 26: Gold and Silver Coin / Legal Tender Sale Credit (§ 59-10-1028, eff. 5/6/2026 Ch. 324):
       -- 4.45% of qualifying short/long-term capital gain from sale of legal tender.
-      let coinIn := pos (intField h "utLegalTenderGain") + pos (intField h "utGoldSilverCoinGain")
+      let coinIn := pos (TaxKernel.K.«utLegalTenderGain».int h) + pos (TaxKernel.K.«utGoldSilverCoinGain».int h)
       let coinCr : Int := if y == 2026 && coinIn > 0 then divR .halfUp (coinIn * rateBp) 10000 else 0
       -- Codes AW & AX: Employer Child Care Credits (§ 59-10-1048, eff. 1/1/2026):
       -- AW: 20% of child care facility expenditure; AX: 30% (small business) or 10% (other) of third-party child care cost.
-      let ccFacCr : Int := if y == 2026 then divR .halfUp (pos (intField h "utChildcareFacilityExp") * 20) 100 else 0
-      let ccEmpRate : Int := if boolField h "utSmallBusiness" then 30 else 10
-      let ccEmpCr : Int := if y == 2026 then divR .halfUp (pos (intField h "utEmployerChildcareExp") * ccEmpRate) 100 else 0
+      let ccFacCr : Int := if y == 2026 then divR .halfUp (pos (TaxKernel.K.«utChildcareFacilityExp».int h) * 20) 100 else 0
+      let ccEmpRate : Int := if TaxKernel.K.«utSmallBusiness».bool h then 30 else 10
+      let ccEmpCr : Int := if y == 2026 then divR .halfUp (pos (TaxKernel.K.«utEmployerChildcareExp».int h) * ccEmpRate) 100 else 0
       let appCr26 := utCtcCr + utEitcCr + my529Cr + nonrefAdoptCr + capGainCr + hbpCr + coinCr + ccFacCr + ccEmpCr
       -- Apportionable nonrefundable credits capped at grossTax (§ 59-10-1002.2, § 59-10-1018(3), etc.)
       let appCr := min grossTax (ttc + retireOrSsMil + appCr26)
       -- Part-year & nonresident apportionment (Utah Code § 59-10-116, TC-40B Line 25)
-      let resStr := (strField h "residency").toLower
+      let resStr := (TaxKernel.K.«residency».str h).toLower
       let isPartOrNon := resStr == "part_year" || resStr == "partyear" || resStr == "nonresident" ||
         UsGlobal.StatePitB.partYearAny h || UsGlobal.StatePitB.nonresidentAny h
       let ratioBp : Int :=
         if !isPartOrNon then 10000
-        else if has h "utApportionmentRatioBp" then min 10000 (pos (intField h "utApportionmentRatioBp"))
-        else if (has h "utSourceIncome" || has h "utahSourceIncome") && utTaxable > 0 then
-          let utSrc := pos (intField h "utSourceIncome") + pos (intField h "utahSourceIncome")
+        else if TaxKernel.K.«utApportionmentRatioBp».has h then min 10000 (pos (TaxKernel.K.«utApportionmentRatioBp».int h))
+        else if (TaxKernel.K.«utSourceIncome».has h || TaxKernel.K.«utahSourceIncome».has h) && utTaxable > 0 then
+          let utSrc := pos (TaxKernel.K.«utSourceIncome».int h) + pos (TaxKernel.K.«utahSourceIncome».int h)
           min 10000 (divR .halfUp (utSrc * 10000) utTaxable)
-        else if has h "utMonths" then
-          min 10000 (divR .halfUp (min 12 (pos (intField h "utMonths")) * 10000) 12)
+        else if TaxKernel.K.«utMonths».has h then
+          min 10000 (divR .halfUp (min 12 (pos (TaxKernel.K.«utMonths».int h)) * 10000) 12)
         else 10000
       let taxAfterApp :=
         if ratioBp == 10000 then pos (grossTax - appCr)
         else divR .halfUp (pos (grossTax - appCr) * ratioBp) 10000
       -- 2026 Nonapportionable Nonrefundable Credits (TC-40A Part 4)
       -- Code 01: At-Home Parent Credit (§ 59-10-1005, eff. 5/6/2026 Ch. 155): $100/qualifying child <=12mo, FAGI <= $50,000, at-home parent income <= $3,000.
-      let atHomeKids := pos (intField h "utAtHomeParentChildren")
-      let atHomeIncOk := !has h "atHomeParentIncome" || pos (intField h "atHomeParentIncome") <= 3000
+      let atHomeKids := pos (TaxKernel.K.«utAtHomeParentChildren».int h)
+      let atHomeIncOk := !TaxKernel.K.«atHomeParentIncome».has h || pos (TaxKernel.K.«atHomeParentIncome».int h) <= 3000
       let atHomeCr : Int := if y == 2026 && atHomeKids > 0 && fagi <= 50000 && atHomeIncOk then 100 * atHomeKids else 0
       -- Code 17: Resident Credit for Income Tax Paid to Another State (§ 59-10-1003): residents only, capped at UT tax on out-of-state income.
-      let otherTaxIn := pos (intField h "otherStateTax") + pos (intField h "otherStateIncomeTax")
-      let otherIncIn := pos (intField h "otherStateIncome")
+      let otherTaxIn := pos (TaxKernel.K.«otherStateTax».int h) + pos (TaxKernel.K.«otherStateIncomeTax».int h)
+      let otherIncIn := pos (TaxKernel.K.«otherStateIncome».int h)
       let otherStateCr : Int :=
         if y == 2026 && !isPartOrNon && otherTaxIn > 0 then
           if otherIncIn > 0 then min otherTaxIn (divR .halfUp (otherIncIn * rateBp) 10000) else otherTaxIn
         else 0
       -- Code 21: Residential Clean Energy Systems Credit (§ 59-10-1014, eff. 1/1/2025): 25% capped at $2,000 (non-PV systems installed before 1/1/2028; PV = $0 on/after 1/1/2024).
-      let cleanEnergyIn := pos (intField h "utCleanEnergyCost")
+      let cleanEnergyIn := pos (TaxKernel.K.«utCleanEnergyCost».int h)
       let cleanEnergyCr : Int :=
-        if y == 2026 && cleanEnergyIn > 0 && !boolField h "utCleanEnergyPhotovoltaic" then
+        if y == 2026 && cleanEnergyIn > 0 && !TaxKernel.K.«utCleanEnergyPhotovoltaic».bool h then
           min 2000 (divR .halfUp (cleanEnergyIn * 25) 100)
         else 0
       -- Code 63: ABLE Account Contribution Credit (§ 59-10-1035): 4.45% of qualified ABLE contributions.
       let ableCr : Int :=
-        if y == 2026 then divR .halfUp ((pos (intField h "utAbleContribution") + pos (intField h "ableContribution")) * rateBp) 10000 else 0
+        if y == 2026 then divR .halfUp ((pos (TaxKernel.K.«utAbleContribution».int h) + pos (TaxKernel.K.«ableContribution».int h)) * rateBp) 10000 else 0
       -- Code AA: Military Survivor Benefits Credit (§ 59-10-1036): 4.45% of survivor benefit plan payments.
       let milSurvCr : Int :=
-        if y == 2026 then divR .halfUp ((pos (intField h "utMilitarySurvivorBenefits") + pos (intField h "militarySurvivorBenefits")) * rateBp) 10000 else 0
+        if y == 2026 then divR .halfUp ((pos (TaxKernel.K.«utMilitarySurvivorBenefits».int h) + pos (TaxKernel.K.«militarySurvivorBenefits».int h)) * rateBp) 10000 else 0
       -- Code AG: Carson Smith Opportunity Scholarship Program Credit (§ 59-10-1041, eff. 1/1/2026 Ch. 217): 100% of qualified donation.
       let scholarCr : Int :=
-        if y == 2026 then pos (intField h "utScholarshipDonation") + pos (intField h "carsonSmithDonation") else 0
+        if y == 2026 then pos (TaxKernel.K.«utScholarshipDonation».int h) + pos (TaxKernel.K.«carsonSmithDonation».int h) else 0
       -- Total nonapportionable nonrefundable credits (including PTET Code AP § 59-10-1045)
       let nonAppCr := min taxAfterApp (ptetCreditIn + atHomeCr + otherStateCr + cleanEnergyCr + ableCr + milSurvCr + scholarCr)
       let chargeGross := if ratioBp == 10000 then grossTax else taxAfterApp
@@ -3540,20 +3546,20 @@ def utPtetCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || (g.year != 2025 && g.year != 2026) then [] else
   let c := co g
   let rateBp : Int := if g.year == 2026 then 445 else 450
-  if has c "utPtet" then
-    let j := c.getObjValD "utPtet"
-    let elected := !has j "elected" || boolField j "elected"
-    let ti := if has j "voluntaryTaxableIncome" then pos (intField j "voluntaryTaxableIncome")
-      else if has j "passThroughIncome" then pos (intField j "passThroughIncome")
-      else pos (intField j "taxableIncome")
+  if TaxKernel.K.«utPtet».has c then
+    let j := c.getObjValD TaxKernel.K.«utPtet».name
+    let elected := !TaxKernel.K.«elected».has j || TaxKernel.K.«elected».bool j
+    let ti := if TaxKernel.K.«voluntaryTaxableIncome».has j then pos (TaxKernel.K.«voluntaryTaxableIncome».int j)
+      else if TaxKernel.K.«passThroughIncome».has j then pos (TaxKernel.K.«passThroughIncome».int j)
+      else pos (TaxKernel.K.«taxableIncome».int j)
     if !elected || ti == 0 then [] else
     [flatCharge .cit "Utah pass-through entity tax" (divR .halfUp (ti * rateBp) 10000) (level := .state)
       (statute := s!"Utah Code § 59-10-1403.2(2) ({g.year}): elective PTET at {rateBp}bp on {ti}")]
-  else if strField c "usState" == "UT" then
-    let elected := boolField c "ptetElection" || boolField c "utPtetElected"
-    let ti := if has c "voluntaryTaxableIncome" then pos (intField c "voluntaryTaxableIncome")
-      else if has c "passThroughIncome" then pos (intField c "passThroughIncome")
-      else pos (intField c "taxableIncome")
+  else if TaxKernel.K.«usState».str c == "UT" then
+    let elected := TaxKernel.K.«ptetElection».bool c || TaxKernel.K.«utPtetElected».bool c
+    let ti := if TaxKernel.K.«voluntaryTaxableIncome».has c then pos (TaxKernel.K.«voluntaryTaxableIncome».int c)
+      else if TaxKernel.K.«passThroughIncome».has c then pos (TaxKernel.K.«passThroughIncome».int c)
+      else pos (TaxKernel.K.«taxableIncome».int c)
     if !elected || ti == 0 then [] else
     [flatCharge .cit "Utah pass-through entity tax" (divR .halfUp (ti * rateBp) 10000) (level := .state)
       (statute := s!"Utah Code § 59-10-1403.2(2) ({g.year}): elective PTET at {rateBp}bp on {ti}")]
@@ -3574,9 +3580,9 @@ structure WiEval26 where
 def wiCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  let ptetFlag := boolField h "ptetElection" false || boolField h "wiPtet" false
-  let pInc := pos (intField h "partnershipIncome")
-  let sInc := pos (intField h "sCorpIncome")
+  let ptetFlag := TaxKernel.K.«ptetElection».bool h false || TaxKernel.K.«wiPtet».bool h false
+  let pInc := pos (TaxKernel.K.«partnershipIncome».int h)
+  let sInc := pos (TaxKernel.K.«sCorpIncome».int h)
   let ptetCharges : List Charge :=
     (if ptetFlag && pInc > 0 then
       let pTax := divR .halfUp (pInc * 790) BP
@@ -3596,7 +3602,7 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
     let married := g.household.married
     let adults := g.household.adults
     let kids := g.household.children
-    let fsRaw := (strField h "filingStatus").toLower
+    let fsRaw := (TaxKernel.K.«filingStatus».str h).toLower
     let filing : String :=
       if fsRaw == "mfs" || fsRaw == "separate" || fsRaw == "marriedfilingseparately" || fsRaw == "married_filing_separately" then "mfs"
       else if fsRaw == "hoh" || fsRaw == "headofhousehold" || fsRaw == "head_of_household" then "hoh"
@@ -3607,14 +3613,14 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
       else "single"
     let filers := if filing == "mfj" then adults.take 2 else adults.take 1
     let ssEx :=
-      if (arr (h.getObjValD "adults")).any (fun a => intField a "socialSecurity" > 0) then
+      if (arr (h.getObjValD TaxKernel.K.«adults».name)).any (fun a => TaxKernel.K.«socialSecurity».int a > 0) then
         match UsGlobal.StateEngine26.fed26? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
         | some f0 => pos (f.agi - f0.agi)
         | none => 0
       else 0
-    let usOblig := pos (intField h "usGovInterest") + pos (intField h "usTreasuryInterest")
+    let usOblig := pos (TaxKernel.K.«usGovInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)
     let cg := pos g.household.capitalGains
-    let farmCgRaw := pos (intField h "farmCapitalGains") + pos (intField h "farmAssetCapitalGains")
+    let farmCgRaw := pos (TaxKernel.K.«farmCapitalGains».int h) + pos (TaxKernel.K.«farmAssetCapitalGains».int h)
     let farmPortion := min cg farmCgRaw
     let cgEx := divR .halfUp ((cg - farmPortion) * 3000 + farmPortion * 6000) BP
     let both67 := filing == "mfj" && filers.length >= 2 && filers.all (fun a => a.age >= 67)
@@ -3626,14 +3632,14 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
       if f.agi < pen17Lim then
         isum (filers.map (fun a => if a.age >= 65 then min 5000 (pos a.pension) else 0))
       else 0
-    let propTax := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxesPaid") + pos (intField h "propertyTax")
-    let rentPaid := pos (intField h "rentPaid")
-    let rentEquiv := divR .halfUp (rentPaid * (if boolField h "heatIncluded" false then 20 else 25)) 100
+    let propTax := pos (TaxKernel.K.«propertyTaxPaid».int h) + pos (TaxKernel.K.«propertyTaxesPaid».int h) + pos (TaxKernel.K.«propertyTax».int h)
+    let rentPaid := pos (TaxKernel.K.«rentPaid».int h)
+    let rentEquiv := divR .halfUp (rentPaid * (if TaxKernel.K.«heatIncluded».bool h false then 20 else 25)) 100
     let propRentTotal := propTax + rentEquiv
     let wiItemAmt :=
-      if has h "wiItemizedDeductions" then pos (intField h "wiItemizedDeductions")
-      else if has h "itemizedDeductions" then pos (intField h "itemizedDeductions")
-      else pos (intField h "mortgageInterest") + pos (intField h "charitableContributions") + pos g.household.charitable
+      if TaxKernel.K.«wiItemizedDeductions».has h then pos (TaxKernel.K.«wiItemizedDeductions».int h)
+      else if TaxKernel.K.«itemizedDeductions».has h then pos (TaxKernel.K.«itemizedDeductions».int h)
+      else pos (TaxKernel.K.«mortgageInterest».int h) + pos (TaxKernel.K.«charitableContributions».int h) + pos g.household.charitable
     let earnedTot := isum (filers.map (fun a => pos a.wages + pos a.selfEmployment))
     let evalWi := fun (useLine16 : Bool) =>
       let penEx := if useLine16 then pen16 else pen17
@@ -3674,7 +3680,7 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
         let hhInc := pos (wiAgi + ssEx - 500 * kids.length)
         let homesteadElig := propRentTotal > 0 && hhInc < 24680
           && filers.any (fun a => a.age >= 18)
-          && (filers.any (fun a => a.age >= 62) || boolField h "disabled" false || earnedTot > 0)
+          && (filers.any (fun a => a.age >= 62) || TaxKernel.K.«disabled».bool h false || earnedTot > 0)
         let homesteadCr : Int :=
           if !homesteadElig then 0 else
           let propBase : Int := min (1460 : Int) propRentTotal
@@ -3707,16 +3713,16 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
 def wiCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
   let c := co g
-  if strField c "usState" != "WI" then [] else
-  let ptet := boolField c "ptetElection" false || boolField c "wiPtet" false
+  if TaxKernel.K.«usState».str c != "WI" then [] else
+  let ptet := TaxKernel.K.«ptetElection».bool c false || TaxKernel.K.«wiPtet».bool c false
   if !ptet then [] else
-  let et := (strField c "entityType").toLower
-  let pInc := pos (intField c "partnershipIncome")
-  let sInc := pos (intField c "sCorpIncome")
+  let et := (TaxKernel.K.«entityType».str c).toLower
+  let pInc := pos (TaxKernel.K.«partnershipIncome».int c)
+  let sInc := pos (TaxKernel.K.«sCorpIncome».int c)
   let genInc :=
-    if has c "wiNetIncome" then pos (intField c "wiNetIncome")
-    else if has c "netIncome" then pos (intField c "netIncome")
-    else pos (intField c "taxableIncome")
+    if TaxKernel.K.«wiNetIncome».has c then pos (TaxKernel.K.«wiNetIncome».int c)
+    else if TaxKernel.K.«netIncome».has c then pos (TaxKernel.K.«netIncome».int c)
+    else pos (TaxKernel.K.«taxableIncome».int c)
   if pInc > 0 || sInc > 0 then
     (if pInc > 0 then
       let pTax := divR .halfUp (pInc * 790) BP
@@ -3753,10 +3759,10 @@ def wiCompanyCharges (g : CanonGlobal) : List Charge :=
     Delegates unchanged to StateParams26.charges26 "DC" when neither rentPaid nor property tax is provided. -/
 def dcCharges26 (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let rentPaid := pos (intField h "rentPaid")
-  let propTax := pos (intField h "propertyTaxPaid") + pos (intField h "propertyTaxesPaid") + pos (intField h "realEstateTax")
-  let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident" false || !(boolField h "resident" true)
-  let isPartYear := strField h "residency" == "partYear" || strField h "residency" == "part_year" || boolField h "partYear" false
+  let rentPaid := pos (TaxKernel.K.«rentPaid».int h)
+  let propTax := pos (TaxKernel.K.«propertyTaxPaid».int h) + pos (TaxKernel.K.«propertyTaxesPaid».int h) + pos (TaxKernel.K.«realEstateTax».int h)
+  let isNonres := TaxKernel.K.«residency».str h == "nonresident" || TaxKernel.K.«nonresident».bool h false || !(TaxKernel.K.«resident».bool h true)
+  let isPartYear := TaxKernel.K.«residency».str h == "partYear" || TaxKernel.K.«residency».str h == "part_year" || TaxKernel.K.«partYear».bool h false
   if g.year != 2026 || (rentPaid == 0 && propTax == 0) || isNonres || isPartYear then
     UsGlobal.StateParams26.charges26 "DC" g
   else
@@ -3766,15 +3772,15 @@ def dcCharges26 (g : CanonGlobal) : List Charge :=
       let filers := if g.household.married then g.household.adults.take 2 else g.household.adults.take 1
       let isSenior := filers.any (fun a => a.age >= 70)
       let any65 := filers.any (fun a => a.age >= 65)
-      let isDep := boolField h "dependent" false || boolField h "claimedAsDependent" false
-      let exemptHome := boolField h "exemptProperty" false || boolField h "publicHousing" false || boolField h "taxExemptHome" false
+      let isDep := TaxKernel.K.«dependent».bool h false || TaxKernel.K.«claimedAsDependent».bool h false
+      let exemptHome := TaxKernel.K.«exemptProperty».bool h false || TaxKernel.K.«publicHousing».bool h false || TaxKernel.K.«taxExemptHome».bool h false
       let unitAgi := pos r.fedAgi
       let limit := if isSenior then 92100 else 67600
       let eligible := !exemptHome && (!isDep || any65) && unitAgi <= limit
       let pct := if isSenior then 3 else if unitAgi <= 24999 then 3 else if unitAgi <= 51999 then 4 else 5
       let agiPct := divR .halfUp (unitAgi * pct) 100
       let taxBase := if propTax > 0 then propTax else divR .halfUp (rentPaid * 20) 100
-      let rentalSupp := pos (intField h "rentalSupplement") + pos (intField h "rentalSupplements")
+      let rentalSupp := pos (TaxKernel.K.«rentalSupplements».int h)  -- L051: one concept, read once (alias declared)
       let schedH := if eligible then pos (min 1475 (pos (taxBase - agiPct)) - rentalSupp) else 0
       if schedH == 0 then
         UsGlobal.StateParams26.charges26 "DC" g
@@ -3810,7 +3816,7 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   let p := UsGlobal.StateParams26.pNE
   let adults := g.household.adults
   let kids := (g.household.children.filter (·.age < 19)).length
-  let fs := (strField h "filingStatus").toLower
+  let fs := (TaxKernel.K.«filingStatus».str h).toLower
   let isMfs := fs == "mfs" || fs == "married_separate" || fs == "marriedseparate"
   let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "married_joint" || fs == "marriedjoint")
   let isHoh := !isMfj && !isMfs && (kids > 0 || fs == "hoh" || fs == "head_of_household" || fs == "headofhousehold")
@@ -3818,10 +3824,10 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   let filers := if isMfj then adults.take 2 else adults.take 1
   -- Income base: support both standard adults[] and top-level wages/military fields
   let adultWages := adults.foldl (fun s a => s + pos a.wages) 0
-  let topWages := pos (intField h "wages") + pos (intField h "spouseWages")
+  let topWages := pos (TaxKernel.K.«wages».int h) + pos (TaxKernel.K.«spouseWages».int h)
   let wagesTotal := if adultWages > 0 then adultWages else topWages
-  let explicitMilPay := pos (intField h "militaryPay") + pos (intField h "activeDutyMilitaryPay")
-  let milRet := pos (intField h "militaryRetirement") + pos (intField h "militaryPension")
+  let explicitMilPay := pos (TaxKernel.K.«militaryPay».int h) + pos (TaxKernel.K.«activeDutyMilitaryPay».int h)
+  let milRet := pos (TaxKernel.K.«militaryRetirement».int h) + pos (TaxKernel.K.«militaryPension».int h)
   let fedOpt := UsGlobal.StateEngine26.fed26? g g.raw
   let fEitc := match fedOpt with | some f => f.eitc | none => 0
   let baseAgi :=
@@ -3830,34 +3836,34 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
       | some f =>
         -- StateEngine26 NE starts at federal AGI minus Social Security + out-of-state muni - US Treasury interest
         let ssTaxed := pos (f.agi - g.household.gross)
-        let outMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
-        let usBond := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")
+        let outMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
+        let usBond := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)
         pos (f.agi - ssTaxed + outMuni - usBond)
       | none => g.household.gross
     else
       let otherInc :=
-        pos (intField h "interest") + pos (intField h "dividends") +
-        pos (intField h "capitalGains") + pos (intField h "businessIncome") +
-        pos (intField h "pension") + pos (intField h "rentalIncome")
-      let outMuni := pos (intField h "otherStateMuniInterest") + pos (intField h "municipalBondInterestOutOfState")
-      let usBond := pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")
+        pos (TaxKernel.K.«interest».int h) + pos (TaxKernel.K.«dividends».int h) +
+        pos (TaxKernel.K.«capitalGains».int h) + pos (TaxKernel.K.«businessIncome».int h) +
+        pos (TaxKernel.K.«pension».int h) + pos (TaxKernel.K.«rentalIncome».int h)
+      let outMuni := pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h)
+      let usBond := pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)
       pos (wagesTotal + (if wagesTotal == 0 then explicitMilPay else 0) + otherInc + outMuni - usBond)
   -- Ensure militaryRetirement passed as a standalone top-level field (not already in adults pension) is handled cleanly:
   -- If adults[].pension already includes it (or gross > 0 and milRet > 0 with pension >= milRet), subtract milRet from baseAgi;
   -- if milRet was supplied only as a top-level field alongside adults wages (so not in baseAgi), baseAgi already excludes it.
   let adultPen := adults.foldl (fun s a => s + pos a.pension) 0
-  let penInBase := if g.household.gross > 0 then adultPen else pos (intField h "pension")
+  let penInBase := if g.household.gross > 0 then adultPen else pos (TaxKernel.K.«pension».int h)
   let milRetExcl := min milRet penInBase
   -- Nonresident & Form 9N military / spouse exemptions (50 U.S.C. § 4001; Neb. Rev. Stat. § 77-2733)
-  let explicitRes := boolField h "resident" || (strField h "residency").toLower == "resident"
-  let isNonres := !explicitRes && (boolField h "nonresident" || (strField h "residency").toLower == "nonresident" || boolField h "nonresidentMilitary")
-  let isMilActive := isNonres && (boolField h "military" || boolField h "nonresidentMilitary" || explicitMilPay > 0)
+  let explicitRes := TaxKernel.K.«resident».bool h || (TaxKernel.K.«residency».str h).toLower == "resident"
+  let isNonres := !explicitRes && (TaxKernel.K.«nonresident».bool h || (TaxKernel.K.«residency».str h).toLower == "nonresident" || TaxKernel.K.«nonresidentMilitary».bool h)
+  let isMilActive := isNonres && (TaxKernel.K.«military».bool h || TaxKernel.K.«nonresidentMilitary».bool h || explicitMilPay > 0)
   let milActiveExcl :=
     if !isMilActive then 0
     else if explicitMilPay > 0 then min explicitMilPay baseAgi
     else min wagesTotal baseAgi
-  let isForm9n := !explicitRes && !(boolField h "spouseLeftOrders") && (boolField h "form9N" || boolField h "militarySpouseExempt" || (isNonres && boolField h "militarySpouse"))
-  let spouseWages := pos (intField h "spouseWages")
+  let isForm9n := !explicitRes && !(TaxKernel.K.«spouseLeftOrders».bool h) && (TaxKernel.K.«form9N».bool h || TaxKernel.K.«militarySpouseExempt».bool h || (isNonres && TaxKernel.K.«militarySpouse».bool h))
+  let spouseWages := pos (TaxKernel.K.«spouseWages».int h)
   let form9nExcl :=
     if !isForm9n then 0
     else if spouseWages > 0 then min spouseWages (pos (baseAgi - milActiveExcl))
@@ -3870,7 +3876,7 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   let extraBl := Int.ofNat nBl * (if isMfj then p.stdExtraBlindMfj else p.stdExtraBlindSingle)
   let stdBase := if isMfj then p.stdMfj else if isHoh then p.stdHoh else if isMfs then p.stdMfs else p.stdSingle
   let stdDed := stdBase + extra65 + extraBl
-  let itemDed := pos (intField h "itemizedDeductions")
+  let itemDed := pos (TaxKernel.K.«itemizedDeductions».int h)
   let ded := if itemDed > stdDed then itemDed else stdDed
   let taxable := pos (adjAgi - ded)
   -- Gross tax via 2026 NE brackets (StateParams26.pNE)
@@ -3882,7 +3888,7 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   -- Schedule III nonresident allocation when nonresident or Form 9N applies
   let (grossTax, exCreditApplied, taxAfterNonref) :=
     if isNonres || isForm9n then
-      let neSrc := if has h "neSourceIncome" then pos (intField h "neSourceIncome") else adjAgi
+      let neSrc := if TaxKernel.K.«neSourceIncome».has h then pos (TaxKernel.K.«neSourceIncome».int h) else adjAgi
       if neSrc == 0 || adjAgi == 0 then (0, 0, 0)
       else if neSrc ≥ adjAgi then (grossTaxFull, min grossTaxFull exCreditFull, taxAfterExFull)
       else
@@ -3895,18 +3901,18 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   let neEitc := if isNonres || isForm9n then 0 else divR .halfUp (fEitc * 1000) 10000
   -- 2. Volunteer Emergency Responders Incentive Act: $250 refundable credit per qualifying certified
   --    volunteer member (Neb. Rev. Stat. §§ 77-3101 to 77-3106; DOR General Information Guide, 3/25/2026)
-  let volFlag := boolField h "volunteerResponder" || pos (intField h "neVolunteerResponders") > 0 || boolField h "spouseVolunteerResponder"
-  let hourlyDisq := boolField h "volunteerHourlyWage"
-  let yearsOk := if has h "volunteerQualifyingYears" then intField h "volunteerQualifyingYears" ≥ 2 else true
-  let pointsOk := if has h "volunteerPoints" then intField h "volunteerPoints" ≥ 50 else true
-  let certOk := if has h "volunteerCertified" then boolField h "volunteerCertified" else true
+  let volFlag := TaxKernel.K.«volunteerResponder».bool h || pos (TaxKernel.K.«neVolunteerResponders».int h) > 0 || TaxKernel.K.«spouseVolunteerResponder».bool h
+  let hourlyDisq := TaxKernel.K.«volunteerHourlyWage».bool h
+  let yearsOk := if TaxKernel.K.«volunteerQualifyingYears».has h then TaxKernel.K.«volunteerQualifyingYears».int h ≥ 2 else true
+  let pointsOk := if TaxKernel.K.«volunteerPoints».has h then TaxKernel.K.«volunteerPoints».int h ≥ 50 else true
+  let certOk := if TaxKernel.K.«volunteerCertified».has h then TaxKernel.K.«volunteerCertified».bool h else true
   let volCount : Int :=
     if !volFlag || hourlyDisq || !yearsOk || !pointsOk || !certOk then 0
-    else if pos (intField h "neVolunteerResponders") > 0 then
-      min (pos (intField h "neVolunteerResponders")) (if isMfj then 2 else 1)
+    else if pos (TaxKernel.K.«neVolunteerResponders».int h) > 0 then
+      min (pos (TaxKernel.K.«neVolunteerResponders».int h)) (if isMfj then 2 else 1)
     else
-      (if boolField h "volunteerResponder" then 1 else 0) +
-      (if isMfj && boolField h "spouseVolunteerResponder" then 1 else 0)
+      (if TaxKernel.K.«volunteerResponder».bool h then 1 else 0) +
+      (if isMfj && TaxKernel.K.«spouseVolunteerResponder».bool h then 1 else 0)
   let volCredit := volCount * 250
   let totalCredit := exCreditApplied + neEitc + volCredit
   [charge .pit "Nebraska income tax" adjAgi (fun _ => taxable) (fun _ => grossTax)
@@ -3945,43 +3951,43 @@ def maCharges26 (g : CanonGlobal) : List Charge :=
     | none => UsGlobal.StateParams26.charges26 "MA" g
     | some r =>
       let p := UsGlobal.StateParams26.pMA
-      let isNonres := strField h "residency" == "nonresident" || boolField h "nonresident" false || !(boolField h "resident" true)
-      let isPartYear := strField h "residency" == "partYear" || strField h "residency" == "part_year" || boolField h "partYear" false
+      let isNonres := TaxKernel.K.«residency».str h == "nonresident" || TaxKernel.K.«nonresident».bool h false || !(TaxKernel.K.«resident».bool h true)
+      let isPartYear := TaxKernel.K.«residency».str h == "partYear" || TaxKernel.K.«residency».str h == "part_year" || TaxKernel.K.«partYear».bool h false
       let isFullRes := !isNonres && !isPartYear
       -- Statutory MA AGI (M.G.L. c. 62, § 2(d)) is before the § 3(B)(a)(3) FICA deduction (payrollDedMax = $2,000/filer).
       let filers := if g.household.married && r.filing == "mfj" then g.household.adults.take 2 else g.household.adults.take 1
       let payDed := isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000)))
       let stAgi := pos (r.stAgi + payDed)
       -- 1a. College tuition deduction (M.G.L. c. 62, § 3(B)(a)(11)): residents only; excess over 25% of MA AGI.
-      let rawTuition := pos (intField h "maCollegeTuition") + pos (intField h "collegeTuition") + pos (intField h "tuitionPaid")
-      let aid := pos (intField h "collegeScholarships") + pos (intField h "scholarships") + pos (intField h "financialAid")
+      let rawTuition := pos (TaxKernel.K.«maCollegeTuition».int h) + pos (TaxKernel.K.«collegeTuition».int h) + pos (TaxKernel.K.«tuitionPaid».int h)
+      let aid := pos (TaxKernel.K.«collegeScholarships».int h) + pos (TaxKernel.K.«scholarships».int h) + pos (TaxKernel.K.«financialAid».int h)
       let netTuition := pos (rawTuition - aid)
       let tuitionDed := if isFullRes && netTuition > 0 then pos (netTuition - divR .halfUp (stAgi * 25) 100) else 0
       -- 1b. MA 529 college savings / prepaid tuition deduction (M.G.L. c. 62, § 3(B)(a)(19)): $1,000 ($2,000 MFJ).
-      let contrib529 := pos (intField h "ma529Contribution") + pos (intField h "collegeSavingsContribution") + pos (intField h "maCollegeSavings")
+      let contrib529 := pos (TaxKernel.K.«ma529Contribution».int h) + pos (TaxKernel.K.«collegeSavingsContribution».int h) + pos (TaxKernel.K.«maCollegeSavings».int h)
       let cap529 := if r.filing == "mfj" then 2000 else 1000
       let ded529 := min cap529 contrib529
       -- 2. Net capital loss offset against Part A interest & dividends (M.G.L. c. 62, § 2(c)(2), (4)): max $2,000/yr.
-      let stcgLoss := pos (- (intField h "shortTermCapitalGains"))
-      let explCapLoss := pos (intField h "maCapitalLoss") + pos (intField h "capitalLoss") + pos (intField h "netCapitalLoss")
+      let stcgLoss := pos (- (TaxKernel.K.«shortTermCapitalGains».int h))
+      let explCapLoss := pos (TaxKernel.K.«maCapitalLoss».int h) + pos (TaxKernel.K.«capitalLoss».int h) + pos (TaxKernel.K.«netCapitalLoss».int h)
       let capLoss := stcgLoss + explCapLoss
       let partAIntDiv := pos g.household.interest + pos g.household.dividends
       let capLossDed := min 2000 (min capLoss partAIntDiv)
       -- 4a. Undergraduate student loan interest deduction (M.G.L. c. 62, § 3(B)(a)(12)): full amount paid.
-      let stuLoanDed := pos (intField h "maStudentLoanInterest") + pos (intField h "undergraduateStudentLoanInterest") + pos (intField h "studentLoanInterest")
+      let stuLoanDed := pos (TaxKernel.K.«maStudentLoanInterest».int h) + pos (TaxKernel.K.«undergraduateStudentLoanInterest».int h) + pos (TaxKernel.K.«studentLoanInterest».int h)
       -- 4b. Charitable contribution deduction (M.G.L. c. 62, § 3(B)(a)(13)): allowed in 2026 (2025 Part B rate was 5.0%);
       -- non-itemizers eligible; excludes household goods & used clothing; IRC § 170(b)(1)(G) 60% AGI limit.
-      let rawChar := pos (intField h "maCharitableContributions") + pos (intField h "charitableContributions")
-      let exclChar := pos (intField h "householdGoodsCharitable") + pos (intField h "usedClothingCharitable")
+      let rawChar := pos (TaxKernel.K.«maCharitableContributions».int h) + pos (TaxKernel.K.«charitableContributions».int h)
+      let exclChar := pos (TaxKernel.K.«householdGoodsCharitable».int h) + pos (TaxKernel.K.«usedClothingCharitable».int h)
       let charDed := min (pos (rawChar - exclChar)) (divR .halfUp (stAgi * 60) 100)
       let extraDed := tuitionDed + ded529 + capLossDed + stuLoanDed + charDed
       let adjTaxable := pos (r.taxable - extraDed)
       let adjGross := divR .halfUp (UsGlobal.StateEngine26.taxBp p r.filing adjTaxable) 10000
       -- 3. Resident credit for income taxes paid to other states/territories/Canada (M.G.L. c. 62, § 6(a)).
-      let rawOtherTax := pos (intField h "otherStateTaxPaid") + pos (intField h "otherStateIncomeTaxPaid") + pos (intField h "foreignIncomeTaxPaid")
-      let fedFtc := pos (intField h "federalForeignTaxCredit")
+      let rawOtherTax := pos (TaxKernel.K.«otherStateTaxPaid».int h) + pos (TaxKernel.K.«otherStateIncomeTaxPaid».int h) + pos (TaxKernel.K.«foreignIncomeTaxPaid».int h)
+      let fedFtc := pos (TaxKernel.K.«federalForeignTaxCredit».int h)
       let netOtherTax := pos (rawOtherTax - fedFtc)
-      let otherIncRaw := pos (intField h "otherStateIncome") + pos (intField h "otherStateWages") + pos (intField h "otherStateSourceIncome")
+      let otherIncRaw := pos (TaxKernel.K.«otherStateIncome».int h) + pos (TaxKernel.K.«otherStateWages».int h) + pos (TaxKernel.K.«otherStateSourceIncome».int h)
       let otherIncNum := if otherIncRaw > 0 then min otherIncRaw stAgi else stAgi
       let osCap := if stAgi > 0 then divR .down (adjGross * otherIncNum) stAgi else 0
       let osCr := if !isNonres && netOtherTax > 0 then min adjGross (min netOtherTax osCap) else 0
@@ -4013,40 +4019,40 @@ Guarded strictly to tax year 2026 so 2022-2025 rows are untouched. -/
 def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  let workSt : String := (strField h "workState").toUpper
-  let empSt : String := (strField h "employerState").toUpper
-  let formerSt : String := (strField h "formerState").toUpper
+  let workSt : String := (TaxKernel.K.«workState».str h).toUpper
+  let empSt : String := (TaxKernel.K.«employerState».str h).toUpper
+  let formerSt : String := (TaxKernel.K.«formerState».str h).toUpper
   let adultWages : Int := isum (g.household.adults.map (·.wages))
-  let hhWages : Int := if adultWages > 0 then adultWages else pos (intField h "wages")
+  let hhWages : Int := if adultWages > 0 then adultWages else pos (TaxKernel.K.«wages».int h)
   let worldX : Int := max x hhWages
   -- 49 U.S.C. §§ 11502, 14503, 40116(f): interstate rail/motor carrier crew exempt from nonresident wage tax;
   -- air carrier crew subject to nonresident tax only in a state where >50% of pay/duty is earned.
-  let railOrMotor : Bool := boolField h "railEmployee" || boolField h "motorCarrierEmployee"
-  let isAir : Bool := boolField h "airlineCrew"
+  let railOrMotor : Bool := TaxKernel.K.«railEmployee».bool h || TaxKernel.K.«motorCarrierEmployee».bool h
+  let isAir : Bool := TaxKernel.K.«airlineCrew».bool h
   let nonresWagesOk : Bool := !railOrMotor && !isAir
   -- 4 U.S.C. § 114(b)(1)(I): nonqualified deferred compensation exempt from nonresident state tax when paid
   -- over life/life expectancy or substantially equal periodic payments for >= 10 years.
-  let nqdcAmt : Int := pos (intField h "periodicDeferredComp")
-  let nqdcYears : Int := intField h "payoutYears"
-  let nqdcTaxableNr : Bool := nqdcAmt > 0 && !boolField h "lifeAnnuity" && nqdcYears > 0 && nqdcYears < 10
-  let bonaFide : Bool := boolField h "bonaFideEmployerOffice"
-  let remDays : Int := pos (intField h "remoteDays")
+  let nqdcAmt : Int := pos (TaxKernel.K.«periodicDeferredComp».int h)
+  let nqdcYears : Int := TaxKernel.K.«payoutYears».int h
+  let nqdcTaxableNr : Bool := nqdcAmt > 0 && !TaxKernel.K.«lifeAnnuity».bool h && nqdcYears > 0 && nqdcYears < 10
+  let bonaFide : Bool := TaxKernel.K.«bonaFideEmployerOffice».bool h
+  let remDays : Int := pos (TaxKernel.K.«remoteDays».int h)
   -- 1. California nonresident (Cal. R&TC §§ 17041(b),(i), 17951, 17952, 18002; 4 U.S.C. § 114; 49 U.S.C. § 40116(f))
   let caNr : List Charge :=
     if effSt == "CA" then [] else
-    let caDuty : Int := pos (intField h "caDutyPct")
+    let caDuty : Int := pos (TaxKernel.K.«caDutyPct».int h)
     let caAirWages : Int :=
       if isAir && caDuty > 50 then
-        if has h "caSourceWages" then pos (intField h "caSourceWages")
+        if TaxKernel.K.«caSourceWages».has h then pos (TaxKernel.K.«caSourceWages».int h)
         else divR .halfUp (hhWages * caDuty) 100
       else 0
     -- R&TC § 17952: income of nonresidents from intangible personal property (e.g., brokerage interest) is not
     -- CA-source unless the property has acquired a business situs in California (`businessSitusCA = true`).
-    let caIntang : Int := if boolField h "businessSitusCA" then pos (intField h "caBrokerageInterest") else 0
+    let caIntang : Int := if TaxKernel.K.«businessSitusCA».bool h then pos (TaxKernel.K.«caBrokerageInterest».int h) else 0
     -- 4 U.S.C. § 114(a): qualified pensions (`caSourcePension`) are completely exempt; NQDC only if <10 yr non-life.
     let caNqdc : Int := if formerSt == "CA" && nqdcTaxableNr then nqdcAmt else 0
-    let caWagePart : Int := if nonresWagesOk then pos (intField h "caSourceWages") else 0
-    let caSrc : Int := pos (intField h "caSourceIncome") + caWagePart + caAirWages + caIntang + caNqdc
+    let caWagePart : Int := if nonresWagesOk then pos (TaxKernel.K.«caSourceWages».int h) else 0
+    let caSrc : Int := pos (TaxKernel.K.«caSourceIncome».int h) + caWagePart + caAirWages + caIntang + caNqdc
     if caSrc ≤ 0 then [] else
     let caWorld : Int := max (max caBase worldX) caSrc
     let baseCharges := CaPit.charges g caWorld
@@ -4058,23 +4064,23 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
       let nrNetBeforeRev : Int := pos (nrGross - nrBaseCr)
       -- R&TC § 18002 & FTB Schedule S Instructions: reverse credit for AZ, GU, OR, VA residents (IN ended 2017).
       let revEligible : Bool := ["AZ", "GU", "OR", "VA"].contains effSt
-      let revCr : Int := if revEligible then min nrNetBeforeRev (pos (intField h "homeStateTaxPaid")) else 0
+      let revCr : Int := if revEligible then min nrNetBeforeRev (pos (TaxKernel.K.«homeStateTaxPaid».int h)) else 0
       [charge .pit "California personal income tax (nonresident)" caSrc (fun _ => min caSrc (pos c.relieved))
         (fun _ => nrGross) (credit := nrBaseCr + revCr) (level := .state)
         (statute := s!"Cal. R&TC §§ 17041(b),(i), 17951, 17952, 18002; 4 U.S.C. § 114; 49 U.S.C. § 40116(f) (2026): CA-source {caSrc} / worldwide {caWorld}, prorated gross {nrGross}, base credit {nrBaseCr}, reverse credit {revCr}")]
   -- 2. Virginia statutory residency & nonresident (Va. Code §§ 58.1-302, 58.1-325)
   let vaNr : List Charge :=
     if effSt == "VA" then [] else
-    if intField h "vaDaysPresent" ≥ 183 then
+    if TaxKernel.K.«vaDaysPresent».int h ≥ 183 then
       UsGlobal.StatePitB3.vaCharges g
     else
       let vaRecip : Bool := ["DC", "KY", "MD", "PA", "WV"].contains effSt
       let vaWageSrc : Int :=
         if vaRecip || !nonresWagesOk then 0
-        else if has h "vaSourceWages" then pos (intField h "vaSourceWages")
-        else if workSt == "VA" && !has h "vaSourceIncome" then hhWages
+        else if TaxKernel.K.«vaSourceWages».has h then pos (TaxKernel.K.«vaSourceWages».int h)
+        else if workSt == "VA" && !TaxKernel.K.«vaSourceIncome».has h then hhWages
         else 0
-      let vaSrc : Int := pos (intField h "vaSourceIncome") + vaWageSrc
+      let vaSrc : Int := pos (TaxKernel.K.«vaSourceIncome».int h) + vaWageSrc
       if vaSrc ≤ 0 then [] else
       match UsGlobal.StatePitB3.vaComputeRes g with
       | none => []
@@ -4088,19 +4094,19 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
   -- 3. New York statutory residency, nonresident & convenience rule (N.Y. Tax Law §§ 601(e), 605(b)(1)(B), 631; 20 NYCRR § 132.18(a))
   let nyNr : List Charge :=
     if effSt == "NY" then [] else
-    if intField h "nyAbodeMonths" > 11 && intField h "nyDaysPresent" ≥ 184 then
+    if TaxKernel.K.«nyAbodeMonths».int h > 11 && TaxKernel.K.«nyDaysPresent».int h ≥ 184 then
       NyPit.charges g worldX
     else
       let nyCoeWages : Int :=
-        if !nonresWagesOk || empSt != "NY" || has h "nySourceWages" || has h "nySourceIncome" then 0
+        if !nonresWagesOk || empSt != "NY" || TaxKernel.K.«nySourceWages».has h || TaxKernel.K.«nySourceIncome».has h then 0
         else if !bonaFide then hhWages
         else
-          let nyDays : Int := pos (intField h "nyWorkDays")
+          let nyDays : Int := pos (TaxKernel.K.«nyWorkDays».int h)
           let totDays : Int := nyDays + remDays
           if totDays > 0 then divR .halfUp (hhWages * nyDays) totDays else hhWages
-      let nyWageSrc : Int := (if nonresWagesOk then pos (intField h "nySourceWages") else 0) + nyCoeWages
+      let nyWageSrc : Int := (if nonresWagesOk then pos (TaxKernel.K.«nySourceWages».int h) else 0) + nyCoeWages
       let nyNqdc : Int := if formerSt == "NY" && nqdcTaxableNr then nqdcAmt else 0
-      let nySrc : Int := pos (intField h "nySourceIncome") + nyWageSrc + nyNqdc
+      let nySrc : Int := pos (TaxKernel.K.«nySourceIncome».int h) + nyWageSrc + nyNqdc
       if nySrc ≤ 0 then [] else
       let nyWorld : Int := max worldX nySrc
       let nyBase := NyPit.charges g nyWorld
@@ -4118,14 +4124,14 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
     let njRecip : Bool := effSt == "PA"
     let njCoeStates : Bool := ["DE", "NE", "NY"].contains effSt
     let njCoeWages : Int :=
-      if njRecip || !nonresWagesOk || empSt != "NJ" || has h "njSourceWages" || has h "njSourceIncome" then 0
+      if njRecip || !nonresWagesOk || empSt != "NJ" || TaxKernel.K.«njSourceWages».has h || TaxKernel.K.«njSourceIncome».has h then 0
       else if njCoeStates && !bonaFide then hhWages
       else
-        let njDays : Int := pos (intField h "njWorkDays")
+        let njDays : Int := pos (TaxKernel.K.«njWorkDays».int h)
         let totDays : Int := njDays + remDays
         if totDays > 0 then divR .halfUp (hhWages * njDays) totDays else hhWages
-    let njWageSrc : Int := (if njRecip || !nonresWagesOk then 0 else pos (intField h "njSourceWages")) + njCoeWages
-    let njSrc : Int := pos (intField h "njSourceIncome") + njWageSrc
+    let njWageSrc : Int := (if njRecip || !nonresWagesOk then 0 else pos (TaxKernel.K.«njSourceWages».int h)) + njCoeWages
+    let njSrc : Int := pos (TaxKernel.K.«njSourceIncome».int h) + njWageSrc
     if njSrc ≤ 0 then [] else
     let njWorld : Int := max worldX njSrc
     let njBase := NjPit.charges g
@@ -4142,14 +4148,14 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
     if effSt == "CT" then [] else
     let ctCoeStates : Bool := ["DE", "NE", "NY", "PA"].contains effSt
     let ctCoeWages : Int :=
-      if !nonresWagesOk || empSt != "CT" || has h "ctSourceWages" || has h "ctSourceIncome" then 0
+      if !nonresWagesOk || empSt != "CT" || TaxKernel.K.«ctSourceWages».has h || TaxKernel.K.«ctSourceIncome».has h then 0
       else if ctCoeStates && !bonaFide then hhWages
       else
-        let ctDays : Int := pos (intField h "ctWorkDays")
+        let ctDays : Int := pos (TaxKernel.K.«ctWorkDays».int h)
         let totDays : Int := ctDays + remDays
         if totDays > 0 then divR .halfUp (hhWages * ctDays) totDays else hhWages
-    let ctWageSrc : Int := (if !nonresWagesOk then 0 else pos (intField h "ctSourceWages")) + ctCoeWages
-    let ctSrc : Int := pos (intField h "ctSourceIncome") + ctWageSrc
+    let ctWageSrc : Int := (if !nonresWagesOk then 0 else pos (TaxKernel.K.«ctSourceWages».int h)) + ctCoeWages
+    let ctSrc : Int := pos (TaxKernel.K.«ctSourceIncome».int h) + ctWageSrc
     if ctSrc ≤ 0 then [] else
     match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pCT g with
     | none => []
@@ -4164,7 +4170,7 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
   -- (Explicit iaSourceWages/iaSourceIncome are already handled by StateParams26.nonres26.)
   let iaNr : List Charge :=
     if effSt == "IA" || effSt == "IL" || !nonresWagesOk then [] else
-    if workSt != "IA" || has h "iaSourceWages" || has h "iaSourceIncome" || hhWages ≤ 0 then [] else
+    if workSt != "IA" || TaxKernel.K.«iaSourceWages».has h || TaxKernel.K.«iaSourceIncome».has h || hhWages ≤ 0 then [] else
     match UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pIA g with
     | none => []
     | some r =>
@@ -4178,9 +4184,9 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
   -- (Explicit deSourceWages/deSourceIncome are already handled by StateParams26.nonres26.)
   let deNr : List Charge :=
     if effSt == "DE" then [] else
-    if intField h "deDaysPresent" > 183 && !has h "deSourceWages" && !has h "deSourceIncome" then
+    if TaxKernel.K.«deDaysPresent».int h > 183 && !TaxKernel.K.«deSourceWages».has h && !TaxKernel.K.«deSourceIncome».has h then
       UsGlobal.DelawarePit26.charges g
-    else if nonresWagesOk && workSt == "DE" && !has h "deSourceWages" && !has h "deSourceIncome" && hhWages > 0 then
+    else if nonresWagesOk && workSt == "DE" && !TaxKernel.K.«deSourceWages».has h && !TaxKernel.K.«deSourceIncome».has h && hhWages > 0 then
       let deBase := UsGlobal.DelawarePit26.charges g
       match deBase.head? with
       | none => []
@@ -4194,16 +4200,16 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
   -- 8. Maryland statutory residency (183+ days + abode) & nonresident (Md. Code, Tax-Gen. §§ 10-101(k), 10-210)
   let mdNr : List Charge :=
     if effSt == "MD" then [] else
-    if intField h "mdDaysPresent" ≥ 183 && (boolField h "mdPlaceOfAbode" || intField h "mdAbodeMonths" ≥ 6) then
+    if TaxKernel.K.«mdDaysPresent».int h ≥ 183 && (TaxKernel.K.«mdPlaceOfAbode».bool h || TaxKernel.K.«mdAbodeMonths».int h ≥ 6) then
       UsGlobal.StatePitA2.mdCharges g
     else
       let mdRecip : Bool := ["DC", "PA", "VA", "WV"].contains effSt
       let mdWageSrc : Int :=
         if mdRecip || !nonresWagesOk then 0
-        else if has h "mdSourceWages" then pos (intField h "mdSourceWages")
-        else if workSt == "MD" && !has h "mdSourceIncome" then hhWages
+        else if TaxKernel.K.«mdSourceWages».has h then pos (TaxKernel.K.«mdSourceWages».int h)
+        else if workSt == "MD" && !TaxKernel.K.«mdSourceIncome».has h then hhWages
         else 0
-      let mdSrc : Int := pos (intField h "mdSourceIncome") + mdWageSrc
+      let mdSrc : Int := pos (TaxKernel.K.«mdSourceIncome».int h) + mdWageSrc
       if mdSrc ≤ 0 then [] else
       let mdBase := UsGlobal.StatePitA2.mdCharges g
       match mdBase.head? with
@@ -4218,14 +4224,14 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
   -- (Explicit paSourceIncome is already handled by PaPit.nonresCharges.)
   let paNr : List Charge :=
     if effSt == "PA" then [] else
-    if intField h "paDaysPresent" ≥ 183 && (boolField h "paPermanentAbode" || intField h "paAbodeMonths" ≥ 6) then
+    if TaxKernel.K.«paDaysPresent».int h ≥ 183 && (TaxKernel.K.«paPermanentAbode».bool h || TaxKernel.K.«paAbodeMonths».int h ≥ 6) then
       PaPit.charges g
     else
       let paRecip : Bool := ["IN", "MD", "NJ", "OH", "VA", "WV"].contains effSt
       let paWageSrc : Int :=
         if paRecip || !nonresWagesOk then 0
-        else if has h "paSourceWages" then pos (intField h "paSourceWages")
-        else if workSt == "PA" && !has h "paSourceIncome" then hhWages
+        else if TaxKernel.K.«paSourceWages».has h then pos (TaxKernel.K.«paSourceWages».int h)
+        else if workSt == "PA" && !TaxKernel.K.«paSourceIncome».has h then hhWages
         else 0
       if paWageSrc ≤ 0 then [] else
       let nrTax : Int := divR .halfUp (paWageSrc * 307) 10000
@@ -4237,10 +4243,10 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
     let ilRecip : Bool := ["IA", "KY", "MI", "WI"].contains effSt
     let ilWageSrc : Int :=
       if ilRecip || !nonresWagesOk then 0
-      else if has h "ilSourceWages" then pos (intField h "ilSourceWages")
-      else if workSt == "IL" && !has h "ilSourceIncome" then hhWages
+      else if TaxKernel.K.«ilSourceWages».has h then pos (TaxKernel.K.«ilSourceWages».int h)
+      else if workSt == "IL" && !TaxKernel.K.«ilSourceIncome».has h then hhWages
       else 0
-    let ilSrc : Int := pos (intField h "ilSourceIncome") + ilWageSrc
+    let ilSrc : Int := pos (TaxKernel.K.«ilSourceIncome».int h) + ilWageSrc
     if ilSrc ≤ 0 then [] else
     let ilBase := UsGlobal.StatePitB.ilCharges g
     match ilBase.head? with
@@ -4253,7 +4259,7 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
         (statute := s!"35 ILCS 5/301, 5/302(b) (2026): IL-source {ilSrc} / worldwide {denom}, prorated {nrTax}")]
   caNr ++ vaNr ++ nyNr ++ njNr ++ ctNr ++ iaNr ++ deNr ++ mdNr ++ paNr ++ ilNr
 
-/-! ### Home-state credit for the nonresident taxes this model computes
+/-! ### Home-state credit for the nonresident taxes this model computes 
 
 `interstatePit26` charges a resident of one state the nonresident income tax of another (CA, VA, NY, NJ, CT, IA, DE,
 MD, PA, IL). The home states' own credits for taxes paid to other states read the tax from an input
@@ -4306,21 +4312,21 @@ def computedOtherStateCredit (g : CanonGlobal) (home : String) (resPit nrPit : L
 
 def statePit (g : CanonGlobal) : List Charge :=
   let h := hr g
-  let rawSt := strField h "usState"
+  let rawSt := TaxKernel.K.«usState».str h
   -- 50 U.S.C. § 4001(a)(2)-(3) (SCRA / MSRRA / VBTA 2022): military servicemember and spouse may elect
   -- domicile of servicemember, domicile of spouse, or permanent duty station (`electedTaxState` / `domicileState`).
   let st :=
-    if g.year == 2026 && (boolField h "militarySpouse" || boolField h "activeDutyMilitary") then
-      let el := (strField h "electedTaxState").toUpper
-      let dom := (strField h "domicileState").toUpper
+    if g.year == 2026 && (TaxKernel.K.«militarySpouse».bool h || TaxKernel.K.«activeDutyMilitary».bool h) then
+      let el := (TaxKernel.K.«electedTaxState».str h).toUpper
+      let dom := (TaxKernel.K.«domicileState».str h).toUpper
       if el != "" then el else if dom != "" then dom else rawSt
     else rawSt
   let y := g.year
   let married := g.household.married
   let x := gross g
-  let ing := pos (intField h "ingTrustIncome")
+  let ing := pos (TaxKernel.K.«ingTrustIncome».int h)
   -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
-  let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
+  let caBase := if TaxKernel.K.«ingRulesBefore2023».bool h || decide (TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str h "9999-12-31") < "2023-01-01") then x - ing else x
   let resPit : List Charge :=
    if g.year == 2026 && st == "DE" then UsGlobal.DelawarePit26.charges g
   else if g.year == 2026 && st == "ID" then idCharges26 g  -- uso31: ID 2026 extensions
@@ -4366,8 +4372,8 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if st == "MI" then UsGlobal.StatePitB3.miCharges g  -- usb2c 30 Nov: Michigan 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "AZ" then UsGlobal.StatePitB3.azCharges g  -- usb2c 30 Nov: Arizona 2025-26 in UsGlobal/StatePitUsb2c.lean
   else if st == "IN" then UsGlobal.StatePitB3.inCharges g  -- usb2c 30 Nov: Indiana 2025-26 in UsGlobal/StatePitUsb2c.lean
-  else if g.year < 2026 && noWageTax.contains st && has h "caSourceIncome" then
-    let src := pos (intField h "caSourceIncome")
+  else if g.year < 2026 && noWageTax.contains st && TaxKernel.K.«caSourceIncome».has h then
+    let src := pos (TaxKernel.K.«caSourceIncome».int h)
     let t := caTax married x
     [charge .pit "California personal income tax (nonresident, California-source income)" src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
       (statute := "R&TC § 17041 (b), (i): a nonresident pays the tax on total income times California-source income over total income; § 17951 (sourcing)")]
@@ -4378,7 +4384,10 @@ def statePit (g : CanonGlobal) : List Charge :=
 def nyRates : Schedule := Schedule.ofList [(0, 306), (500000, 500), (1000000, 550), (1500000, 650), (2100000, 800), (2600000, 880),
   (3100000, 960), (3600000, 1040), (4100000, 1120), (5100000, 1200), (6100000, 1280), (7100000, 1360), (8100000, 1440), (9100000, 1520), (10100000, 1600)]
 
-/-- Tax Law § 952 (c): the basic exclusion amount ($7,160,000 for 2025; 2026 indexed to $7,350,000) removes the tax up to
+-- provenance: property (well-formedness of the parameter record)
+theorem nyRates_valid : TaxKernel.Schedule.wf nyRates = true := by decide
+
+/-- Tax Law § 952 (c): the basic exclusion amount ($7,160,000 for 2025; 2026 indexed to $7,350,000, B) removes the tax up to
 it, phases out to 105 % and is lost above. -/
 def nyEstateTax (y : Nat) (e : Int) : Int :=
   let bea : Int := if y ≥ 2026 then 7350000 else 7160000
@@ -4414,26 +4423,26 @@ def stateRate (st : String) : Int :=
   else if st == "WY" then 400 else 0
 
 def salesExempt (p : Json) (st : String) : Bool :=
-  let ex := strField p "exemption"
+  let ex := TaxKernel.K.«exemption».str p
   if ex == "dataCenter" then
     -- Va.Code58.1-609.3(18)(a), in force 2026 (through June 30,2035): "at least $150 million" and "at least 50 new jobs";
     -- "reduced to 10 new jobs if the data center is located in a distressed locality" and "$150 million ... reduced to $70 million".
     -- Input flags: exemption=dataCenter asserts computer equipment/enabling software, MOU with VEDP, 1.5x wage; distressedLocality per (18)(b).
-    (st == "VA" && (if boolField p "distressedLocality" then intField p "investment" ≥ 70000000 && intField p "newJobs" ≥ 10
-                    else intField p "investment" ≥ 150000000 && intField p "newJobs" ≥ 50))
+    (st == "VA" && (if TaxKernel.K.«distressedLocality».bool p then TaxKernel.K.«investment».int p ≥ 70000000 && TaxKernel.K.«newJobs».int p ≥ 10
+                    else TaxKernel.K.«investment».int p ≥ 150000000 && TaxKernel.K.«newJobs».int p ≥ 50))
     -- Tex.Tax Code 151.359 (in force 2025/2026; tcss.legis.texas.gov TX.151.htm read 2026-11-30, sha256 0c78e7560e88c502):
     -- (a)(2) "at least 100,000 square feet of space in a single building"; (a)(5) qualifying job "pays at least 120 percent
     -- of the county average weekly wage"; (d)(2) "at least 20 qualifying jobs" and "capital investment ... of at least $200 million";
     -- (f) exemption expires on the "10th anniversary" (investment below $250 million) or "15th anniversary" of certification;
     -- (k) not eligible if subject to a former Chapter 313 appraised-value agreement. Input flags: qualifyingWage, yearsSinceCertified, ch313Agreement.
-    || (st == "TX" && intField p "investment" ≥ 200000000 && intField p "newJobs" ≥ 20
-        && intField p "sqFt" ≥ 100000 && boolField p "qualifyingWage"
-        && intField p "yearsSinceCertified" < (if intField p "investment" ≥ 250000000 then 15 else 10)
-        && !boolField p "ch313Agreement")
-    || (st == "GA" && intField p "investment" ≥ 100000000)
+    || (st == "TX" && TaxKernel.K.«investment».int p ≥ 200000000 && TaxKernel.K.«newJobs».int p ≥ 20
+        && TaxKernel.K.«sqFt».int p ≥ 100000 && TaxKernel.K.«qualifyingWage».bool p
+        && TaxKernel.K.«yearsSinceCertified».int p < (if TaxKernel.K.«investment».int p ≥ 250000000 then 15 else 10)
+        && !TaxKernel.K.«ch313Agreement».bool p)
+    || (st == "GA" && TaxKernel.K.«investment».int p ≥ 100000000)
   -- Tex.Tax Code 151.1551(b), 2025/2026: "a registration number issued by the comptroller must be stated on the exemption certificate".
-  else if ex == "agriculture" then boolField p "registered" (st != "TX")
-  else if st == "CA" && has p "monthsOutsideCA" then intField p "monthsOutsideCA" ≥ 6
+  else if ex == "agriculture" then TaxKernel.K.«registered».bool p (st != "TX")
+  else if st == "CA" && TaxKernel.K.«monthsOutsideCA».has p then TaxKernel.K.«monthsOutsideCA».int p ≥ 6
   else false
 
 /-- IowaCode2025/2026,423.2(1): "sales of tangible personal property,
@@ -4442,62 +4451,62 @@ The ordinary purchase class supplies those facts; special classes/exemptions
 and a nonzero local-rate component are outside this state-only calculation. -/
 -- Iowa Code § 423.3(47),(57),(60),(68): 2026 statutory sales tax exemptions.
 def iaSalesExempt26 (p : Json) : Bool :=
-  let ex := (strField p "exemption").toLower
-  let k := (strField p "kind").toLower
-  let foodEx := boolField p "preparedFood" false || boolField p "candy" false || boolField p "softDrink" false
-    || boolField p "alcoholicBeverage" false || boolField p "dietarySupplement" false
-    || boolField p "vendingMachine" false || boolField p "tobacco" false
+  let ex := (TaxKernel.K.«exemption».str p).toLower
+  let k := (TaxKernel.K.«kind».str p).toLower
+  let foodEx := TaxKernel.K.«preparedFood».bool p false || TaxKernel.K.«candy».bool p false || TaxKernel.K.«softDrink».bool p false
+    || TaxKernel.K.«alcoholicBeverage».bool p false || TaxKernel.K.«dietarySupplement».bool p false
+    || TaxKernel.K.«vendingMachine».bool p false || TaxKernel.K.«tobacco».bool p false
   ex == "grocery" || ex == "groceries" || ex == "food" || ex == "food_and_food_ingredients"
     || ex == "rx" || ex == "prescription" || ex == "prescription_drug" || ex == "prescription_drugs"
     || ex == "manufacturing" || ex == "manufacturing_machinery"
-    || ((ex == "holiday" || ex == "clothing_holiday" || ex == "back_to_school" || ex == "sales_tax_holiday") && intField p "price" < 100)
+    || ((ex == "holiday" || ex == "clothing_holiday" || ex == "back_to_school" || ex == "sales_tax_holiday") && TaxKernel.K.«price».int p < 100)
     || (k == "food" && !foodEx)
 
 def iaSalesKnown (p : Json) (year : Nat) : Bool :=
   if year == 2025 then
-    strField p "region" == "IA" && strField p "kind" == "other"
+    TaxKernel.K.«region».str p == "IA" && TaxKernel.K.«kind».str p == "other"
     -- Iowa423.2(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
-    && has p "kind" && has p "region" && has p "exemption"
-    && boolField p "usOrdinaryTaxableRetail"
-    && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p && TaxKernel.K.«exemption».has p
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && mdOnlyKeys p [TaxKernel.K.«id».name, TaxKernel.K.«kind».name, TaxKernel.K.«price».name, TaxKernel.K.«region».name, TaxKernel.K.«salesTaxState».name, TaxKernel.K.«localRateBp».name, TaxKernel.K.«exemption».name, TaxKernel.K.«usOrdinaryTaxableRetail».name]
   else if year == 2026 then
-    strField p "region" == "IA"
-    && (strField p "kind" == "other" || strField p "kind" == "food")
-    && has p "kind" && has p "region"
-    && has p "price" && intField p "price" >= 0
-    && intField p "localRateBp" == 0
-    && (if strField p "kind" == "other" && strField p "exemption" == "" then
-          has p "exemption" && boolField p "usOrdinaryTaxableRetail"
+    TaxKernel.K.«region».str p == "IA"
+    && (TaxKernel.K.«kind».str p == "other" || TaxKernel.K.«kind».str p == "food")
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«localRateBp».int p == 0
+    && (if TaxKernel.K.«kind».str p == "other" && TaxKernel.K.«exemption».str p == "" then
+          TaxKernel.K.«exemption».has p && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
         else
-          iaSalesExempt26 p || strField p "kind" == "food")
+          iaSalesExempt26 p || TaxKernel.K.«kind».str p == "food")
     && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail",
       "preparedFood", "candy", "softDrink", "alcoholicBeverage", "dietarySupplement", "vendingMachine", "tobacco"]
   else false
 
 def iaSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
-    when (strField p "salesTaxState" == "IA" && !iaSalesKnown p g.year)
-      s!"5112 incomplete purchase {i + 1}: Iowa sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p, i) =>
+    when (TaxKernel.K.«salesTaxState».str p == "IA" && !iaSalesKnown p g.year)
+      s!"5112 grade C purchase {i + 1}: Iowa sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for the supplied facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail purchases kind=other, region=IA, localRateBp=0. Special goods/services, exemption conditions, nonzero local rates and other years require their applicable provision; no zero-liability determination"
 
 /-- 68O.S.1354(A)(1): "four and one-half percent (4.5%)" on
 "Tangible personal property, except newspapers and periodicals".
 1354rate is nonindexed and unchanged for2025/2026 in held currentTitle68:
 https://www.oklegislature.gov/OK_Statutes/CompleteTitles/os68.pdf
-Held,read2026-11-28;
+Held exchange/law/US/ok_us_title68.pdf,read2026-11-28;
 SHA256 bb2890857cdcb6657864ee29fa79eae59966a810563de329932d9a1e5067dadb.
 The supplied ordinary in-state retail class excludes special goods and exemptions. -/
 def okSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && strField p "region" == "OK" && strField p "kind" == "other"
+    && TaxKernel.K.«region».str p == "OK" && TaxKernel.K.«kind».str p == "other"
     
     -- 68O.S.1354(A)(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
-    && has p "kind" && has p "region" && has p "exemption"
-    && boolField p "usOrdinaryTaxableRetail"
-    && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p && TaxKernel.K.«exemption».has p
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && mdOnlyKeys p [TaxKernel.K.«id».name, TaxKernel.K.«kind».name, TaxKernel.K.«price».name, TaxKernel.K.«region».name, TaxKernel.K.«salesTaxState».name, TaxKernel.K.«localRateBp».name, TaxKernel.K.«exemption».name, TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 /-- 68O.S.1362(B): "rounded to a whole cent"; "rounds up to the next
 cent whenever the third decimal place is greater than four",bothyears.
@@ -4505,12 +4514,12 @@ Compute the statutory cents before the interface's integerUSD rounding. -/
 def okSalesCents (price : Int) : Int := divR .halfUp (pos price * 450) 100
 
 def okSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
-    if strField p "salesTaxState" != "OK" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p, i) =>
+    if TaxKernel.K.«salesTaxState».str p != "OK" then [] else
       when (!okSalesKnown p g.year)
-        s!"5112 incomplete purchase {i + 1}: Oklahoma sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other, region=OK, localRateBp=0. Special goods/services, exemptions, local rates and other years require their provisions; no zero-liability determination" ++
-      when (okSalesKnown p g.year && okSalesCents (intField p "price") % 100 != 0)
-        s!"5112 incomplete purchase {i + 1}: Oklahoma statutory state sales tax is {okSalesCents (intField p "price")} cents under68O.S.1354(A)(1),1362(B); charge fields use integerUSD half-up display rounding and do not preserve cents"
+        s!"5112 grade C purchase {i + 1}: Oklahoma sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other, region=OK, localRateBp=0. Special goods/services, exemptions, local rates and other years require their provisions; no zero-liability determination" ++
+      when (okSalesKnown p g.year && okSalesCents (TaxKernel.K.«price».int p) % 100 != 0)
+        s!"5112 grade C purchase {i + 1}: Oklahoma statutory state sales tax is {okSalesCents (TaxKernel.K.«price».int p)} cents under68O.S.1354(A)(1),1362(B); charge fields use integerUSD half-up display rounding and do not preserve cents"
 
 /-- Louisiana R.S.47:302(A)(1): "two percent of the sales price";
 321(A)(1): "one percent of the sales price";321.1(A)(1)(a):
@@ -4519,31 +4528,31 @@ through December31,2029 ... fifty-five hundredths of one percent";
 331(A)(1):"one percent". Combined ordinary state rate5percent in2025/2026.
 Official current302 page fetched2026-11-28,version date unspecified:
 https://legis.la.gov/Legis/Law.aspx?d=101816
-Held,
+Held jobs/ownus/la-rs302-official.html,
 SHA25676181f1380379cc500053a154482b4217e3bcb4fac25a581ce79782be04d623a.
 OfficialAct11(2024ThirdES),Sections2,6,enrolledoperativechangesread2026-11-28:
 https://legis.la.gov/Legis/ViewDocument.aspx?d=1391418
-Held,
+Held exchange/law/US/la_us_act11_243es.pdf,
 SHA256496851ee53f73119f2e4189fc5857ced29d45d9e96dda7334b30b7b3044ac664.
 Only the declared ordinary nonexempt in-state tangible retail fixture is priced. -/
 def laSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && strField p "region" == "LA" && strField p "kind" == "other"
+    && TaxKernel.K.«region».str p == "LA" && TaxKernel.K.«kind».str p == "other"
     
     -- Louisiana47:302(A)(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
-    && has p "kind" && has p "region" && has p "exemption"
-    && boolField p "usOrdinaryTaxableRetail"
-    && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id", "kind", "price", "region", "salesTaxState", "localRateBp", "exemption", "usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p && TaxKernel.K.«exemption».has p
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && mdOnlyKeys p [TaxKernel.K.«id».name, TaxKernel.K.«kind».name, TaxKernel.K.«price».name, TaxKernel.K.«region».name, TaxKernel.K.«salesTaxState».name, TaxKernel.K.«localRateBp».name, TaxKernel.K.«exemption».name, TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 def laSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
-    if strField p "salesTaxState" != "LA" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p, i) =>
+    if TaxKernel.K.«salesTaxState».str p != "LA" then [] else
       when (!laSalesKnown p g.year)
-        s!"5112 incomplete purchase {i + 1}: Louisiana sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other,region=LA,localRateBp=0. Special goods/services,digital products,exemptions,local rates and other years need their provisions; no zero-liability determination" ++
-      when (laSalesKnown p g.year && pos (intField p "price") * 5 % 100 != 0)
-        s!"5112 incomplete purchase {i + 1}: Louisiana ordinary state sales tax is {pos (intField p "price") * 5} cents under R.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1); integerUSD charge fields use half-up display rounding without a statutory whole-dollar rounding determination"
+        s!"5112 grade C purchase {i + 1}: Louisiana sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; current2025/2026 state-only calculation covers ordinary nonexempt tangible retail kind=other,region=LA,localRateBp=0. Special goods/services,digital products,exemptions,local rates and other years need their provisions; no zero-liability determination" ++
+      when (laSalesKnown p g.year && pos (TaxKernel.K.«price».int p) * 5 % 100 != 0)
+        s!"5112 grade C purchase {i + 1}: Louisiana ordinary state sales tax is {pos (TaxKernel.K.«price».int p) * 5} cents under R.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1); integerUSD charge fields use half-up display rounding without a statutory whole-dollar rounding determination"
 
 /-- K.S.A. 79-3603(c),(d),(e),(g),(h),(m),(p),(q),(s) (2026): enumerated taxable services at 6.5%. -/
 def ksTaxableServiceType (svc : String) : Bool :=
@@ -4552,87 +4561,87 @@ def ksTaxableServiceType (svc : String) : Bool :=
 /-- K.S.A. 79-3603(a),(d),(g),(p),(q),(s) and 79-3603d (2026): non-qualified/prepared food
 (`kind="food"`, `ksQualifiedFood=false`) and enumerated taxable services (`kind="service"`) taxed at 6.5% state rate. -/
 def ksSalesExtra26 (p : Json) (year : Nat) : Bool :=
-  year == 2026 && strField p "salesTaxState" == "KS"
-    && has p "price" && intField p "price" >= 0
-    && ((strField p "kind" == "food" && has p "ksQualifiedFood" && !boolField p "ksQualifiedFood" && !boolField p "usOrdinaryTaxableRetail")
-      || (strField p "kind" == "service" && ksTaxableServiceType (strField p "serviceType")))
+  year == 2026 && TaxKernel.K.«salesTaxState».str p == "KS"
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && ((TaxKernel.K.«kind».str p == "food" && TaxKernel.K.«ksQualifiedFood».has p && !TaxKernel.K.«ksQualifiedFood».bool p && !TaxKernel.K.«usOrdinaryTaxableRetail».bool p)
+      || (TaxKernel.K.«kind».str p == "service" && ksTaxableServiceType (TaxKernel.K.«serviceType».str p)))
 
 /-- Kansas K.S.A.79-3603 opening paragraph and(a): "a tax at the rate
 of6.5%"; "gross receipts ... tangible personal property at retail within
 this state". Nonindexed rate unchanged for2025/2026; current history ends
 L.2022ch89Section6,effective2023-01-01. Held officialRevisor copy read2026-11-28:
 https://ksrevisor.gov/statutes/chapters/ch79/079_036_0003.html
-
+exchange/law/US/ks_us_law3603.body,
 SHA256db847a23ea7ed1e9017558b09d8a4d6f92c41165d9d06ff7eebccedeaac0372b.
 79-3603d(a)(3): "commencing on January1,2025,and thereafter ...0%";
 (b) prepared-food conditions are attested by ksQualifiedFood,not inferred.
 https://ksrevisor.gov/statutes/chapters/ch79/079_036_0003d.html
-
+exchange/law/US/ks_us_law3603d.body,
 SHA256b42f3d6a05bfd5c9568cf3bbb878d84e09cc5f3fab06b594fcb9980ee37fb663.
 The ordinary retail event, tangible item class and nonexempt status require
 explicit usOrdinaryTaxableRetail=true; missing purchase facts stay unresolved. -/
 def ksSalesKnown (p : Json) (year : Nat) : Bool :=
-  let kind := strField p "kind"
+  let kind := TaxKernel.K.«kind».str p
   ((year == 2025 || year == 2026)
-    && strField p "region" "KS" == "KS"
+    && TaxKernel.K.«region».str p "KS" == "KS"
     -- K.S.A.79-3603(a): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
-    && has p "kind" && has p "region" && has p "exemption"
-    && boolField p "usOrdinaryTaxableRetail"
-    && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && ((kind == "other" && !boolField p "ksQualifiedFood")
-      || (kind == "food" && boolField p "ksQualifiedFood"))
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","ksQualifiedFood","usOrdinaryTaxableRetail"])
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p && TaxKernel.K.«exemption».has p
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && ((kind == "other" && !TaxKernel.K.«ksQualifiedFood».bool p)
+      || (kind == "food" && TaxKernel.K.«ksQualifiedFood».bool p))
+    && mdOnlyKeys p [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«price».name,TaxKernel.K.«region».name,TaxKernel.K.«salesTaxState».name,TaxKernel.K.«localRateBp».name,TaxKernel.K.«exemption».name,TaxKernel.K.«ksQualifiedFood».name,TaxKernel.K.«usOrdinaryTaxableRetail».name])
   || ksSalesExtra26 p year
 
 /-- K.S.A.79-3603d(a)(3),(b): only a declared food item satisfying the full
 statutory qualification uses the zero state rate; other classes remain unresolved. -/
 def ksFoodQualified (p : Json) : Bool :=
-  strField p "kind" == "food" && boolField p "ksQualifiedFood"
+  TaxKernel.K.«kind».str p == "food" && TaxKernel.K.«ksQualifiedFood».bool p
 
 def ksSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "KS" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "KS" then [] else
       when (!ksSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Kansas sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0,or explicitly qualifying food. Food qualification,other special classes,exemptions,local rates and other years need their conditions; no zero-liability determination" ++
+        s!"5112 grade C purchase {i+1}: Kansas sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0,or explicitly qualifying food. Food qualification,other special classes,exemptions,local rates and other years need their conditions; no zero-liability determination" ++
       when (ksSalesKnown p g.year && !ksFoodQualified p)
-        s!"5112 incomplete purchase {i+1}: Kansas ordinary6.5percent state component is priced; local taxes,exemptions and the additional redevelopment-district levy under79-3603 are not modelled; this is not a complete state/local liability determination" ++
-      when (ksSalesKnown p g.year && !ksFoodQualified p && pos (intField p "price") * 650 % BP != 0)
-        s!"5112 incomplete purchase {i+1}: Kansas ordinary state tax before display is {pos (intField p "price") * 650}/10000 USD; charge fields use integerUSD half-up rounding without a statutory transaction-rounding determination"
+        s!"5112 grade C purchase {i+1}: Kansas ordinary6.5percent state component is priced; local taxes,exemptions and the additional redevelopment-district levy under79-3603 are not modelled; this is not a complete state/local liability determination" ++
+      when (ksSalesKnown p g.year && !ksFoodQualified p && pos (TaxKernel.K.«price».int p) * 650 % BP != 0)
+        s!"5112 grade C purchase {i+1}: Kansas ordinary state tax before display is {pos (TaxKernel.K.«price».int p) * 650}/10000 USD; charge fields use integerUSD half-up rounding without a statutory transaction-rounding determination"
 
 /-- Ala.Code40-23-2(1): "an amount equal to four percent of the gross
 proceeds of sales of the business except where a different amount is expressly
 provided herein". Ordinary nonindexed general rate applies2025/2026.
 OfficialHB479(2023RS)Section1 andHB386(2025RS)Section1 read2026-11-28:
 https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2023RS/HB479-enr.pdf
-Held,
+Held exchange/law/US/al_us_hb479_2023.body,
 SHA256345242db7e07c83c9b2cc4d7c623db237d7620a8c6092f26e64062b28e52e6ad.
 https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2025RS/HB386-enr.pdf
-Held,
+Held exchange/law/US/al_us_hb386.body,
 SHA256ef24d4559c098186eb0c4274c7bb6c2c925484f2544872ab458b82866f200a34.
 2026HB527Section2 changes food taxation under40-23-2(6),notthisgeneralrate:
 https://alison.legislature.state.al.us/files/pdf/SearchableInstruments/2026RS/HB527-enr.pdf
-Held,
+Held exchange/law/US/al_us_hb527.body,
 SHA25666f49e9885f92fe434565f6abc9693794d0a3ecc17a87341612f52605e3ac04b.
 Food,automotive,machinery and other special classes are not priced here. -/
 def alSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && strField p "kind" == "other" && strField p "region" "AL" == "AL"
+    && TaxKernel.K.«kind».str p == "other" && TaxKernel.K.«region».str p "AL" == "AL"
     
     -- Ala.Code40-23-2(1): taxable ordinary retail event and nonexemption are input facts (QA3#81-85).
-    && has p "kind" && has p "region" && has p "exemption"
-    && boolField p "usOrdinaryTaxableRetail"
-    && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«region».has p && TaxKernel.K.«exemption».has p
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && mdOnlyKeys p [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«price».name,TaxKernel.K.«region».name,TaxKernel.K.«salesTaxState».name,TaxKernel.K.«localRateBp».name,TaxKernel.K.«exemption».name,TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 def alSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "AL" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "AL" then [] else
       when (!alSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Alabama sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0. Food,vehicles,machinery,special classes,trade-ins,exemptions,local rates and other years need their applicable provisions; no zero-liability determination" ++
-      when (alSalesKnown p g.year && pos (intField p "price") * 400 % BP != 0)
-        s!"5112 incomplete purchase {i+1}: Alabama general state sales tax before display is {pos (intField p "price") * 400}/10000 USD under40-23-2(1); charge fields use integerUSD half-up display rounding without a statutory transaction-rounding determination"
+        s!"5112 grade C purchase {i+1}: Alabama sales tax needs explicit taxable ordinary-retail event/class, region and exemption facts (usOrdinaryTaxableRetail=true); unresolved for these facts; calculation covers2025/2026 ordinary nonexempt tangible retail with localRateBp=0. Food,vehicles,machinery,special classes,trade-ins,exemptions,local rates and other years need their applicable provisions; no zero-liability determination" ++
+      when (alSalesKnown p g.year && pos (TaxKernel.K.«price».int p) * 400 % BP != 0)
+        s!"5112 grade C purchase {i+1}: Alabama general state sales tax before display is {pos (TaxKernel.K.«price».int p) * 400}/10000 USD under40-23-2(1); charge fields use integerUSD half-up display rounding without a statutory transaction-rounding determination"
 
 /-- Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,approved2025-03-27:
 "selling any tangible personal property"; "seven percent (7%) of the gross proceeds of the retail sales".
@@ -4641,22 +4650,22 @@ The ordinary nonexempt purchase class supplies the retail facts; no exemption cl
 Special categories, exemption claims and local levies require their separate provisions.
 A year-only scenario uses its representative July1 date; explicit earlier2025dates are outside the held act. -/
 def msSalesKnown (p : Json) (g : CanonGlobal) : Bool :=
-  let date := strField p "purchaseDate" (strField g.raw "eventDate" s!"{g.year}-07-01")
+  let date := TaxKernel.K.«purchaseDate».str p (TaxKernel.K.«eventDate».str g.raw s!"{g.year}-07-01")
   (g.year == 2025 || g.year == 2026)
     && date.startsWith s!"{g.year}-" && decide (date >= "2025-07-01")
-    && strField p "region" == "MS" && strField p "kind" == "other"
-    && has p "region" && has p "kind" && has p "price" && intField p "price" >= 0
-    && strField p "exemption" == "" && intField p "localRateBp" == 0
-    && boolField p "usOrdinaryTaxableRetail" true
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","purchaseDate","usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«region».str p == "MS" && TaxKernel.K.«kind».str p == "other"
+    && TaxKernel.K.«region».has p && TaxKernel.K.«kind».has p && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».str p == "" && TaxKernel.K.«localRateBp».int p == 0
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p true
+    && mdOnlyKeys p [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«price».name,TaxKernel.K.«region».name,TaxKernel.K.«salesTaxState».name,TaxKernel.K.«localRateBp».name,TaxKernel.K.«exemption».name,TaxKernel.K.«purchaseDate».name,TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 def msSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "MS" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "MS" then [] else
       when (!msSalesKnown p g)
-        s!"5112 incomplete purchase {i+1}: Mississippi ordinary state retail tax needs kind=other,region=MS,nonnegative price,no exemption claim and localRateBp=0 under27-65-17(1)(a). The held HB1sec3/30 applies from2025-07-01; earlier dates,other years,special goods,food/tender qualification,exemptions and local levies require their provisions. Missing charge does not determine zero liability" ++
-      when (msSalesKnown p g && (intField p "price" * 7) % 100 != 0)
-        s!"5112 incomplete purchase {i+1}: Mississippi ordinary state liability before integerUSD display is {intField p "price" * 7} cents under27-65-17(1)(a); half-up dollar display is an interface convention,not a statutory transaction-rounding determination"
+        s!"5112 grade C purchase {i+1}: Mississippi ordinary state retail tax needs kind=other,region=MS,nonnegative price,no exemption claim and localRateBp=0 under27-65-17(1)(a). The held HB1sec3/30 applies from2025-07-01; earlier dates,other years,special goods,food/tender qualification,exemptions and local levies require their provisions. Missing charge does not determine zero liability" ++
+      when (msSalesKnown p g && (TaxKernel.K.«price».int p * 7) % 100 != 0)
+        s!"5112 grade C purchase {i+1}: Mississippi ordinary state liability before integerUSD display is {TaxKernel.K.«price».int p * 7} cents under27-65-17(1)(a); half-up dollar display is an interface convention,not a statutory transaction-rounding determination"
 
 /-- Parse a non-negative decimal JSON number or string into hundredths (e.g., 80.74 -> 8074, 125 -> 12500). -/
 def msParseHundredths (v : Json) : Int :=
@@ -4683,7 +4692,7 @@ def msParseHundredths (v : Json) : Int :=
 
 /-- Attach propertyState = "MS" to a household-level MS property JSON object if absent. -/
 def msAttachPropState (j : Json) : Json :=
-  if has j "propertyState" then j
+  if TaxKernel.K.«propertyState».has j then j
   else match j with
   | .obj m => .obj (m.insert "propertyState" (.str "MS"))
   | _ => j
@@ -4707,11 +4716,11 @@ Official sources (fetched 2026-12-04):
 def msPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge :=
   if g.year != 2026 then none else
   let h := hr g
-  let region := if has j "region" then strField j "region" else strField h "region"
+  let region := if TaxKernel.K.«region».has j then TaxKernel.K.«region».str j else TaxKernel.K.«region».str h
   if region == "MS-DeSoto" then none else
-  let cls := (if has j "propertyClass" then strField j "propertyClass" else strField h "propertyClass").toLower
-  let kind := (if has j "kind" then strField j "kind" else strField h "kind").toLower
-  let ownerOcc := boolField j "ownerOccupied" (boolField h "ownerOccupied" false)
+  let cls := (if TaxKernel.K.«propertyClass».has j then TaxKernel.K.«propertyClass».str j else TaxKernel.K.«propertyClass».str h).toLower
+  let kind := (if TaxKernel.K.«kind».has j then TaxKernel.K.«kind».str j else TaxKernel.K.«kind».str h).toLower
+  let ownerOcc := TaxKernel.K.«ownerOccupied».bool j (TaxKernel.K.«ownerOccupied».bool h false)
   let isClass1 :=
     cls == "1" || cls == "i" || cls == "class1" || cls == "class i" || cls == "homestead" || cls == "residential"
     || (cls == "" && ownerOcc && (kind == "" || kind == "realestate"))
@@ -4725,47 +4734,47 @@ def msPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge 
     else if kind == "vehicle" || kind == "motorvehicle" then 3000
     else 1500
   let trueVal : Int :=
-    if has j "trueValue" then pos (intField j "trueValue")
-    else if has j "marketValue" then pos (intField j "marketValue")
-    else if has j "homeValue" then pos (intField j "homeValue")
-    else if has j "value" then pos (intField j "value")
+    if TaxKernel.K.«trueValue».has j then pos (TaxKernel.K.«trueValue».int j)
+    else if TaxKernel.K.«marketValue».has j then pos (TaxKernel.K.«marketValue».int j)
+    else if TaxKernel.K.«homeValue».has j then pos (TaxKernel.K.«homeValue».int j)
+    else if TaxKernel.K.«value».has j then pos (TaxKernel.K.«value».int j)
     else 0
   let rawAssessed : Int :=
-    if has j "assessmentValue" then pos (intField j "assessmentValue")
+    if TaxKernel.K.«assessmentValue».has j then pos (TaxKernel.K.«assessmentValue».int j)
     else divR .halfUp (trueVal * ratioBp) 10000
   if rawAssessed <= 0 && trueVal <= 0 then none else
   let baseVal := if trueVal > 0 then trueVal else rawAssessed
-  let isHomestead := isClass1 || ownerOcc || boolField j "homestead" (boolField h "homestead" false)
+  let isHomestead := isClass1 || ownerOcc || TaxKernel.K.«homestead».bool j (TaxKernel.K.«homestead».bool h false)
   -- Miss. Code Ann. §§ 27-33-1 to 27-33-79: Tier 3 total exemption; Tier 2 first $7,500 assessed value exempt.
   let tier3 := isHomestead && (
-    boolField j "disabledVeteran100" (boolField h "disabledVeteran100")
-    || boolField j "veteran90Plus" (boolField h "veteran90Plus")
-    || boolField j "activeDutySurvivingSpouse" (boolField h "activeDutySurvivingSpouse")
-    || boolField j "homesteadTier3" (boolField h "homesteadTier3"))
+    TaxKernel.K.«disabledVeteran100».bool j (TaxKernel.K.«disabledVeteran100».bool h)
+    || TaxKernel.K.«veteran90Plus».bool j (TaxKernel.K.«veteran90Plus».bool h)
+    || TaxKernel.K.«activeDutySurvivingSpouse».bool j (TaxKernel.K.«activeDutySurvivingSpouse».bool h)
+    || TaxKernel.K.«homesteadTier3».bool j (TaxKernel.K.«homesteadTier3».bool h))
   let adultAge : Int :=
-    if has h "age" then intField h "age"
+    if TaxKernel.K.«age».has h then TaxKernel.K.«age».int h
     else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 45)
   let tier2 := !tier3 && isHomestead && (
-    boolField j "seniorOrDisabled" (boolField h "seniorOrDisabled")
-    || boolField j "age65OrDisabled" (boolField h "age65OrDisabled")
-    || boolField j "totallyDisabled" (boolField h "totallyDisabled")
-    || boolField j "homesteadTier2" (boolField h "homesteadTier2")
-    || (boolField j "homestead" (boolField h "homestead") && adultAge >= 65))
+    TaxKernel.K.«seniorOrDisabled».bool j (TaxKernel.K.«seniorOrDisabled».bool h)
+    || TaxKernel.K.«age65OrDisabled».bool j (TaxKernel.K.«age65OrDisabled».bool h)
+    || TaxKernel.K.«totallyDisabled».bool j (TaxKernel.K.«totallyDisabled».bool h)
+    || TaxKernel.K.«homesteadTier2».bool j (TaxKernel.K.«homesteadTier2».bool h)
+    || (TaxKernel.K.«homestead».bool j (TaxKernel.K.«homestead».bool h) && adultAge >= 65))
   let taxableAssessed : Int :=
     if tier3 then 0
     else if tier2 then pos (rawAssessed - 7500)
     else rawAssessed
   -- Miss. Code Ann. §§ 27-39-1 to 27-39-333: sum local county, municipal, school, and special district millage (in hundredths of a mill).
   let hasComp :=
-    has j "countyMills" || has j "municipalMills" || has j "schoolMills" || has j "specialDistrictMills"
-  let countyM100 := pos (msParseHundredths (j.getObjValD "countyMills"))
-  let muniM100 := pos (msParseHundredths (j.getObjValD "municipalMills"))
-  let schoolM100 := pos (msParseHundredths (j.getObjValD "schoolMills"))
-  let specialM100 := pos (msParseHundredths (j.getObjValD "specialDistrictMills"))
+    TaxKernel.K.«countyMills».has j || TaxKernel.K.«municipalMills».has j || TaxKernel.K.«schoolMills».has j || TaxKernel.K.«specialDistrictMills».has j
+  let countyM100 := pos (msParseHundredths (j.getObjValD TaxKernel.K.«countyMills».name))
+  let muniM100 := pos (msParseHundredths (j.getObjValD TaxKernel.K.«municipalMills».name))
+  let schoolM100 := pos (msParseHundredths (j.getObjValD TaxKernel.K.«schoolMills».name))
+  let specialM100 := pos (msParseHundredths (j.getObjValD TaxKernel.K.«specialDistrictMills».name))
   let totalMills100 : Int :=
     if hasComp then countyM100 + muniM100 + schoolM100 + specialM100
-    else if has j "millageHundredths" then pos (intField j "millageHundredths")
-    else if has j "millage" then pos (msParseHundredths (j.getObjValD "millage"))
+    else if TaxKernel.K.«millageHundredths».has j then pos (TaxKernel.K.«millageHundredths».int j)
+    else if TaxKernel.K.«millage».has j then pos (msParseHundredths (j.getObjValD TaxKernel.K.«millage».name))
     else 0
   if totalMills100 <= 0 && !tier3 then none else
   let tax := divR .halfUp (taxableAssessed * totalMills100) 100000
@@ -4779,7 +4788,7 @@ def msPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge 
 "four and two-tenths percent upon the gross receipts";
 "sold at retail in the state to consumers or users".
 Official https://sdlegislature.gov/api/statutes/statute/10-45-2,
-
+held exchange/law/US/sdcl_10_45_2.json,
 SHA256703c725af938b3204fa4ec0c4ebbb97af7695fce9c555a5108e257a6dbe5ac63.
 2025/2026 ordinary tangible retail; price is retailer gross receipts before tax.
 The native ordinary purchase class supplies retail/nonexemption facts; explicit contrary facts exclude it.
@@ -4789,7 +4798,7 @@ Special goods,exemptions,special jurisdictions,municipal levies and use tax need
 -- hospitals), 10-45-14.7 (SNAP food stamps), 10-45-14.10 (prescribed human drugs), 10-45-14.11
 -- (prescribed DME & prosthetics), 10-45-14.12 (prescribed medical devices). 2026 statutory exemptions.
 def sdSalesExempt26 (p : Json) : Bool :=
-  let ex := (strField p "exemption").toLower
+  let ex := (TaxKernel.K.«exemption».str p).toLower
   ex == "medical" || ex == "healthcare" || ex == "health_services" || ex == "healthservices"
     || ex == "rx" || ex == "prescription" || ex == "prescription_drug" || ex == "prescription_drugs" || ex == "prescriptiondrug"
     || ex == "dme" || ex == "prosthetic" || ex == "medical_device" || ex == "medicaldevice"
@@ -4800,21 +4809,21 @@ def sdSalesExempt26 (p : Json) : Bool :=
 
 def sdSalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && has p "kind" && strField p "kind" == "other"
-    && has p "region" && strField p "region" == "SD"
-    && has p "price" && intField p "price" >= 0
-    && (strField p "exemption" == "" || (year == 2026 && sdSalesExempt26 p))
-    && intField p "localRateBp" == 0
-    && boolField p "usOrdinaryTaxableRetail" true
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«kind».str p == "other"
+    && TaxKernel.K.«region».has p && TaxKernel.K.«region».str p == "SD"
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && (TaxKernel.K.«exemption».str p == "" || (year == 2026 && sdSalesExempt26 p))
+    && TaxKernel.K.«localRateBp».int p == 0
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p true
+    && mdOnlyKeys p [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«price».name,TaxKernel.K.«region».name,TaxKernel.K.«salesTaxState».name,TaxKernel.K.«localRateBp».name,TaxKernel.K.«exemption».name,TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 def sdSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "SD" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "SD" then [] else
       when (!sdSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: South Dakota retailer sales tax under10-45-2 requires ordinary nonexempt tangible retail inSD,kind=other,region=SD,nonnegative pretax gross receipts and localRateBp=0. Special goods,jurisdictions,exemptions,municipal levies,use tax and years outside2025/2026 require their provisions; missing charge does not determine zero liability" ++
-      when (sdSalesKnown p g.year && !(g.year == 2026 && sdSalesExempt26 p) && (intField p "price" * 420) % BP != 0)
-        s!"5112 incomplete purchase {i+1}: South Dakota retailer state tax before integerUSD display is {intField p "price" * 420}/10000 USD under10-45-2; half-up dollar display is an interface convention without a statutory transaction-rounding determination"
+        s!"5112 grade C purchase {i+1}: South Dakota retailer sales tax under10-45-2 requires ordinary nonexempt tangible retail inSD,kind=other,region=SD,nonnegative pretax gross receipts and localRateBp=0. Special goods,jurisdictions,exemptions,municipal levies,use tax and years outside2025/2026 require their provisions; missing charge does not determine zero liability" ++
+      when (sdSalesKnown p g.year && !(g.year == 2026 && sdSalesExempt26 p) && (TaxKernel.K.«price».int p * 420) % BP != 0)
+        s!"5112 grade C purchase {i+1}: South Dakota retailer state tax before integerUSD display is {TaxKernel.K.«price».int p * 420}/10000 USD under10-45-2; half-up dollar display is an interface convention without a statutory transaction-rounding determination"
 
 /-- W.S.39-15-103(a)(i)(A),104(a)-(b),(f)(i)(A),2025/2026:
 "sales price of every retail sale of tangible personal property within the state";
@@ -4828,22 +4837,22 @@ Ordinary-taxable-retail declaration supplies nonexemption and pickup inWyoming;
 special products,services,use tax and separately sourced local levies need their provisions. -/
 def wySalesKnown (p : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026)
-    && has p "kind" && strField p "kind" == "other"
-    && has p "region" && strField p "region" == "WY"
-    && has p "price" && intField p "price" >= 0
-    && has p "exemption" && strField p "exemption" == ""
-    && has p "usOrdinaryTaxableRetail" && boolField p "usOrdinaryTaxableRetail"
-    && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp","exemption","usOrdinaryTaxableRetail"]
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«kind».str p == "other"
+    && TaxKernel.K.«region».has p && TaxKernel.K.«region».str p == "WY"
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«exemption».has p && TaxKernel.K.«exemption».str p == ""
+    && TaxKernel.K.«usOrdinaryTaxableRetail».has p && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && mdOnlyKeys p [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«price».name,TaxKernel.K.«region».name,TaxKernel.K.«salesTaxState».name,TaxKernel.K.«localRateBp».name,TaxKernel.K.«exemption».name,TaxKernel.K.«usOrdinaryTaxableRetail».name]
 
 def wySalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "WY" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "WY" then [] else
       when (!wySalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Wyoming state sales tax underW.S.39-15-103/104 requires2025/2026 ordinary nonexempt tangible retail received withinWyoming,kind=other,region=WY,nonnegative pretax price and explicit usOrdinaryTaxableRetail=true; special goods,services,exemptions and use tax require separate rules; missing charge does not determine zero liability" ++
-      when (wySalesKnown p g.year && intField p "localRateBp" != 0)
-        s!"5112 incomplete purchase {i+1}: Wyoming4percent state component is priced; supplied localRateBp is unresolved without a named local jurisdiction and its effective levy provision, and is excluded from the state charge; local liability is not determined as zero" ++
-      when (wySalesKnown p g.year && (intField p "price" * 400) % BP != 0)
-        s!"5112 incomplete purchase {i+1}: Wyoming state tax before integerUSD display is {intField p "price" * 400}/10000 USD underW.S.39-15-104(a)-(b); half-up dollar display is an interface convention without a statutory transaction-rounding determination"
+        s!"5112 grade C purchase {i+1}: Wyoming state sales tax underW.S.39-15-103/104 requires2025/2026 ordinary nonexempt tangible retail received withinWyoming,kind=other,region=WY,nonnegative pretax price and explicit usOrdinaryTaxableRetail=true; special goods,services,exemptions and use tax require separate rules; missing charge does not determine zero liability" ++
+      when (wySalesKnown p g.year && TaxKernel.K.«localRateBp».int p != 0)
+        s!"5112 grade C purchase {i+1}: Wyoming4percent state component is priced; supplied localRateBp is unresolved without a named local jurisdiction and its effective levy provision, and is excluded from the state charge; local liability is not determined as zero" ++
+      when (wySalesKnown p g.year && (TaxKernel.K.«price».int p * 400) % BP != 0)
+        s!"5112 grade C purchase {i+1}: Wyoming state tax before integerUSD display is {TaxKernel.K.«price».int p * 400}/10000 USD underW.S.39-15-104(a)-(b); half-up dollar display is an interface convention without a statutory transaction-rounding determination"
 
 
 /-- RCW 82.08.020(1)(a), 2025 c418 section3 and 2026 c255 section101:
@@ -4856,14 +4865,14 @@ SHA256 5fe6c0d5d1e336938d828758616204fde4b37f991be7e6a59167412141c036b0.
 Explicit retail declaration supplies seller-premises sale, taxable tangible
 class and nonexemption. Other sales/use classes need their own facts. -/
 def waSalesKnown (p : Json) (year : Nat) : Bool :=
-  let date := strField p "date"
+  let date := TaxKernel.K.«date».str p
   (year == 2025 || year == 2026)
-    && has p "kind" && strField p "kind" == "other"
-    && has p "region" && strField p "region" == "WA"
-    && has p "exemption" && strField p "exemption" == ""
-    && boolField p "usOrdinaryTaxableRetail"
-    && (SharedFacts.getInteger (p.getObjValD "price")).isSome && intField p "price" >= 0
-    && intField p "localRateBp" >= 0
+    && TaxKernel.K.«kind».has p && TaxKernel.K.«kind».str p == "other"
+    && TaxKernel.K.«region».has p && TaxKernel.K.«region».str p == "WA"
+    && TaxKernel.K.«exemption».has p && TaxKernel.K.«exemption».str p == ""
+    && TaxKernel.K.«usOrdinaryTaxableRetail».bool p
+    && (SharedFacts.getInteger (p.getObjValD TaxKernel.K.«price».name)).isSome && TaxKernel.K.«price».int p >= 0
+    && TaxKernel.K.«localRateBp».int p >= 0
     && SharedFacts.validDate date && date.startsWith s!"{year}-"
     && decide (date >= "2025-07-27")
     && mdOnlyKeys p ["id","kind","price","region","salesTaxState","localRateBp",
@@ -4878,34 +4887,34 @@ nonindexed in2025/2026,read2026-11-28 SHA256
 def waSalesCents (price rate : Int) : Int := divR .halfUp (price * rate) 100
 
 def waSalesCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p,i) =>
-    if strField p "salesTaxState" != "WA" || !waSalesKnown p g.year then none else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.filterMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "WA" || !waSalesKnown p g.year then none else
       some (charge .salesTax "Washington state retail sales tax"
-        (pos (intField p "price")) id
+        (pos (TaxKernel.K.«price».int p)) id
         (fun b => divR .halfUp (waSalesCents b 650) 100)
         (event := s!"purchase {i+1}") (level := .state)
         (statute := s!"RCW82.08.020(1)(a);2025c418sec3;2026c255sec101;{g.year}:six and five-tenths percent state tax on declared ordinary nonexempt tangible retail received at Washington seller premises;RCW82.08.054 cent computation;integerUSD display convention"))
 
 def waSalesNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
-    if strField p "salesTaxState" != "WA" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
+    if TaxKernel.K.«salesTaxState».str p != "WA" then [] else
       when (!waSalesKnown p g.year)
-        s!"5112 incomplete purchase {i+1}: Washington ordinary state retail tax requires kind=other,region=WA,exemption empty,usOrdinaryTaxableRetail=true,nonnegative price and valid same-year date from2025-07-27 in2025 or2026;special classes,vehicles,services,use tax,exemptions and earlier/unread years are unresolved,with no zero-liability determination" ++
-      when (waSalesKnown p g.year && waSalesCents (intField p "price") 650 % 100 != 0)
-        s!"5112 incomplete purchase {i+1}: Washington state component is {waSalesCents (intField p "price") 650} cents before integerUSD display;RCW82.08.054 requires whole cents,the interface uses half-up dollar display" ++
-      when (waSalesKnown p g.year && intField p "localRateBp" > 0)
-        s!"5112 incomplete purchase {i+1}: Washington local component uses supplied localRateBp;place-specific local ordinance and effective rate are not determined;RCW82.08.054 aggregate tax is {waSalesCents (intField p "price") (650 + intField p "localRateBp")} cents before integerUSD display"
+        s!"5112 grade C purchase {i+1}: Washington ordinary state retail tax requires kind=other,region=WA,exemption empty,usOrdinaryTaxableRetail=true,nonnegative price and valid same-year date from2025-07-27 in2025 or2026;special classes,vehicles,services,use tax,exemptions and earlier/unread years are unresolved,with no zero-liability determination" ++
+      when (waSalesKnown p g.year && waSalesCents (TaxKernel.K.«price».int p) 650 % 100 != 0)
+        s!"5112 grade C purchase {i+1}: Washington state component is {waSalesCents (TaxKernel.K.«price».int p) 650} cents before integerUSD display;RCW82.08.054 requires whole cents,the interface uses half-up dollar display" ++
+      when (waSalesKnown p g.year && TaxKernel.K.«localRateBp».int p > 0)
+        s!"5112 grade C purchase {i+1}: Washington local component uses supplied localRateBp;place-specific local ordinance and effective rate are not determined;RCW82.08.054 aggregate tax is {waSalesCents (TaxKernel.K.«price».int p) (650 + TaxKernel.K.«localRateBp».int p)} cents before integerUSD display"
 
 def salesOtherCharges (g : CanonGlobal) : List Charge :=
   let ksHrCharge : List Charge :=
     let p := hr g
-    let lbp := pos (intField p "localRateBp")
+    let lbp := pos (TaxKernel.K.«localRateBp».int p)
     if g.year == 2026 && ksSalesExtra26 p g.year then
-      let price := pos (intField p "price")
-      let svc := strField p "serviceType"
+      let price := pos (TaxKernel.K.«price».int p)
+      let svc := TaxKernel.K.«serviceType».str p
       let stateCh := charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * 650) BP)
         (level := .state)
-        (statute := if strField p "kind" == "service"
+        (statute := if TaxKernel.K.«kind».str p == "service"
           then s!"K.S.A. 79-3603 (tax year 2026): 6.5% Kansas state sales tax on enumerated taxable service ({svc})"
           else "K.S.A. 79-3603(a),(d) and 79-3603d (tax year 2026): 6.5% Kansas state sales tax on non-qualified/prepared food (ksQualifiedFood=false)")
       let localCh :=
@@ -4915,9 +4924,9 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
             (statute := "K.S.A. 12-189 and 12-192 (tax year 2026): city/county local retailers sales tax at supplied destination localRateBp")]
         else []
       stateCh :: localCh
-    else if g.year == 2026 && strField p "salesTaxState" == "KS" && has p "price" && intField p "price" >= 0 && lbp > 0 then
+    else if g.year == 2026 && TaxKernel.K.«salesTaxState».str p == "KS" && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0 && lbp > 0 then
       -- K.S.A. 12-189 (2026): city (up to 2% general + 1% special in 0.05% increments) and county (up to 1% in 0.25% increments plus statutory exceptions) retailers' sales tax; K.S.A. 79-3603 (6.5% state non-food) and K.S.A. 79-3603d(a)(3) (0% state qualified food, local tax still applies).
-      let price := pos (intField p "price")
+      let price := pos (TaxKernel.K.«price».int p)
       let stateBp : Int := if ksFoodQualified p then 0 else 650
       [charge .salesTax "Sales and use tax (KS)" price id (fun b => divR .halfUp (b * stateBp) BP)
         (level := .state)
@@ -4929,10 +4938,10 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
         (statute := "K.S.A. 12-189 and 12-192 (tax year 2026): destination city/county retailers sales tax at supplied localRateBp (applies to both non-food and qualified food)")]
     else []
   let sdHrCharge : List Charge :=
-    if g.year == 2026 && (arr (g.raw.getObjValD "purchases")).isEmpty then
-      (arr ((hr g).getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
-        if strField p "salesTaxState" != "SD" || !sdSalesKnown p g.year then none else
-        some (charge .salesTax "Retail sales tax (SD)" (pos (intField p "price"))
+    if g.year == 2026 && (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).isEmpty then
+      (arr ((hr g).getObjValD TaxKernel.K.«purchases».name)).zipIdx.filterMap fun (p, i) =>
+        if TaxKernel.K.«salesTaxState».str p != "SD" || !sdSalesKnown p g.year then none else
+        some (charge .salesTax "Retail sales tax (SD)" (pos (TaxKernel.K.«price».int p))
           (fun b => if sdSalesExempt26 p then 0 else b)
           (fun b => divR .halfUp (b * 420) BP)
           (event := s!"purchase {i + 1}")
@@ -4941,11 +4950,11 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
             then "SDCL §§ 10-45-11, 10-45-12.1, 10-45-14, 10-45-14.7, 10-45-14.10 to 10-45-14.12 (2026): statutory South Dakota retail sales tax exemption ($0)"
             else "SDCL § 10-45-2 (2026): 4.2% retail sales tax on ordinary nonexempt tangible retail in South Dakota"))
     else []
-  sdHrCharge ++ ksHrCharge ++ (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
-    if !has p "salesTaxState" then none else
-    let st := strField p "salesTaxState"
+  sdHrCharge ++ ksHrCharge ++ (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.filterMap fun (p, i) =>
+    if !TaxKernel.K.«salesTaxState».has p then none else
+    let st := TaxKernel.K.«salesTaxState».str p
     if st == "MA" || st == "NJ" then none else  -- usb1: MA in UsGlobal/MaEstate.lean, NJ in UsGlobal/NjPit.lean salesCharges
-    if st == "WA" && (!waSalesKnown p g.year || intField p "localRateBp" == 0) then none else
+    if st == "WA" && (!waSalesKnown p g.year || TaxKernel.K.«localRateBp».int p == 0) then none else
     -- RCW82.08.020(1)(a): emit the Washington state component separately.
     -- SDCL10-45-2: keep other classes and unread years unresolved.
     if st == "SD" && !sdSalesKnown p g.year then none else
@@ -4957,8 +4966,8 @@ def salesOtherCharges (g : CanonGlobal) : List Charge :=
     if st == "LA" && (g.year == 2025 || g.year == 2026) && !laSalesKnown p g.year then none else
     if st == "KS" && (g.year == 2025 || g.year == 2026) && !ksSalesKnown p g.year then none else
     if st == "AL" && (g.year == 2025 || g.year == 2026) && !alSalesKnown p g.year then none else
-    let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + (if st == "WY" then 0 else if st == "TX" then min 200 (pos (intField p "localRateBp" 0)) else intField p "localRateBp" 0)
-    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (intField p "price")) (fun b => if salesExempt p st || (st == "IA" && g.year == 2026 && iaSalesExempt26 p) || (st == "SD" && g.year == 2026 && sdSalesExempt26 p) then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + intField p "localRateBp") - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else if st == "IA" && g.year == 2026 then divR .halfUp (divR .halfUp (b * r) 100) 100 else bp b r)
+    let r := (if (st == "IA" || st == "OK" || st == "LA" || st == "KS" || st == "AL") && g.year != 2025 && g.year != 2026 then 0 else stateRate st) + (if st == "WY" then 0 else if st == "TX" then min 200 (pos (TaxKernel.K.«localRateBp».int p 0)) else TaxKernel.K.«localRateBp».int p 0)
+    some (charge .salesTax (if st == "WA" then "Washington local retail sales tax (input rate)" else if st == "WY" then "Wyoming state retail sales tax" else if st == "SD" then "Retail sales tax (SD)" else s!"Sales and use tax ({st})") (pos (TaxKernel.K.«price».int p)) (fun b => if salesExempt p st || (st == "IA" && g.year == 2026 && iaSalesExempt26 p) || (st == "SD" && g.year == 2026 && sdSalesExempt26 p) then 0 else b) (fun b => if st == "WA" then divR .halfUp (waSalesCents b (650 + TaxKernel.K.«localRateBp».int p) - waSalesCents b 650) 100 else if st == "WY" then divR .halfUp (b * 400) BP else if st == "SD" then divR .halfUp (b * 420) BP else if st == "MS" then divR .halfUp (b * 700) BP else if st == "AL" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 400) BP else if st == "KS" && (g.year == 2025 || g.year == 2026) then (if ksFoodQualified p then 0 else divR .halfUp (b * 650) BP) else if st == "LA" && (g.year == 2025 || g.year == 2026) then divR .halfUp (b * 500) BP else if st == "OK" && (g.year == 2025 || g.year == 2026) then divR .halfUp (okSalesCents b) 100 else if st == "IA" && g.year == 2026 then divR .halfUp (divR .halfUp (b * r) 100) 100 else bp b r)
       (event := s!"purchase {i + 1}") (level := if st == "WA" then .local else .state)
       (statute := if st == "WA" then "RCW82.08.054:local input-rate component,rounded aggregate state/local cents less state cents;local ordinance/rate not determined" else if st == "WY" then s!"W.S.39-15-103(a)(i)(A),39-15-104(a)-(b),(f)(i)(A);{g.year}:4percent state component on ordinary nonexempt tangible retail received withinWyoming;kind=other,region=WY,explicit ordinary-retail declaration;local levies,special goods,services and use tax excluded;integerUSD display convention" else if st == "SD" then (if g.year == 2026 && sdSalesExempt26 p then "SDCL 10-45-11, 10-45-12.1, 10-45-14, 10-45-14.7, 10-45-14.10 to 10-45-14.12 (2026): statutory South Dakota retail sales tax exemption ($0)" else s!"SDCL10-45-2,SL2023ch32secs1/19,{g.year}:4.2percent retailer privilege tax on pretax gross receipts from ordinary nonexempt tangible retail inSouthDakota;SDCL10-45-22 permits price addition;municipal levies,use tax,special classes and exemptions excluded;integerUSDdisplay convention") else if st == "MS" then s!"Miss.Code27-65-17(1)(a),HB1(2025)secs3/30,{g.year}:ordinary nonexempt tangible retail inMississippi,7percentstateonly;year-only scenario representsJuly1,explicitdate from2025-07-01;kind=other,region=MS,localRateBp=0;specialclasses/exemptions/food excluded;integerUSDdisplay convention" else if st == "AL" && (g.year == 2025 || g.year == 2026) then s!"Ala.Code40-23-2(1),HB479(2023RS)Section1,HB386(2025RS)Section1,{g.year}:ordinary nonexempt tangible Alabama retail,general4percentstatecomponent,localRateBp=0;food/vehicles/machinery/specialclasses excluded;integerUSDdisplay convention" else if st == "KS" && (g.year == 2025 || g.year == 2026) then s!"K.S.A.79-3603 openingparagraph,(a),79-3603d(a)(3),(b),{g.year}: ordinary nonexempt Kansas tangible retail generalstate component6.5percent; declared qualifyingfood0percent;local/specialdistrictlevies excluded;integerUSDdisplay convention" else if st == "LA" && (g.year == 2025 || g.year == 2026) then s!"LouisianaR.S.47:302(A)(1),321(A)(1),321.1(A)(1)(a)-(b),331(A)(1),Act11(2024ThirdES)Sections2,6,{g.year}:ordinary nonexempt tangible retail inLouisiana,state-only combined5percent,localRateBp=0;integerUSD display rounding" else if st == "OK" && (g.year == 2025 || g.year == 2026) then s!"68O.S.1354(A)(1),1362(B),{g.year}:4.5percent ordinary nonexempt tangible retail withinOklahoma,declaredkind=other/region=OK,stateportion only,localRateBp=0;statutory whole-cent rounding followed by integerUSD interface display rounding" else if st == "IA" && (g.year == 2025 || g.year == 2026) then s!"IowaCode{g.year}423.2(1):6percent of ordinary nonexempt tangible personal property retail sales in Iowa; declared kind=other/region=IA, state portion only, no local-rate component or special exemption" else "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 321.101 (f) (combined local sales and use taxes at most two percent at any location; an input local rate above 2 % is read as 2 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
 
@@ -4994,16 +5003,16 @@ def vaSchool605 (t : String) : Bool :=
   vaInList t ["charlotte", "danville", "gloucester", "halifax", "henry", "northampton", "patrick", "pittsylvania"]
 
 def vaFoodOrHygiene (p : Json) : Bool :=
-  let k := strField p "kind"
+  let k := TaxKernel.K.«kind».str p
   k == "food" || k == "groceries" || k == "hygiene" || k == "essentialPersonalHygiene"
 
 def vaAddCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
-    if strField p "salesTaxState" != "VA" || vaFoodOrHygiene p || salesExempt p "VA" then [] else
-    let loc := vaLocNorm (if has p "county" then strField p "county" else if has p "locality" then strField p "locality"
-      else if strField g.raw "usState" == "VA" then strField g.raw "county" else "")
-    let b := pos (intField p "price")
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p, i) =>
+    if TaxKernel.K.«salesTaxState».str p != "VA" || vaFoodOrHygiene p || salesExempt p "VA" then [] else
+    let loc := vaLocNorm (if TaxKernel.K.«county».has p then TaxKernel.K.«county».str p else if TaxKernel.K.«locality».has p then TaxKernel.K.«locality».str p
+      else if TaxKernel.K.«usState».str g.raw == "VA" then TaxKernel.K.«county».str g.raw else "")
+    let b := pos (TaxKernel.K.«price».int p)
     let stBp : Int := (if vaPd603 loc then 70 else 0) + (if vaHistoric loc then 100 else 0)
     (if stBp == 0 then [] else
       [charge .salesTax "Virginia regional state sales tax" b id (fun x => divR .halfUp (x * stBp) BP)
@@ -5021,15 +5030,15 @@ def salesCharges (g : CanonGlobal) : List Charge :=
 /-! ## Hotel occupancy -/
 
 def hotelCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "consumption")).zipIdx.filterMap fun (s, i) =>
-    if !has s "hotelCity" then none else
-    let city := strField s "hotelCity"
-    let price := pos (intField s "amount")
+  (arr (g.raw.getObjValD TaxKernel.K.«consumption».name)).zipIdx.filterMap fun (s, i) =>
+    if !TaxKernel.K.«hotelCity».has s then none else
+    let city := TaxKernel.K.«hotelCity».str s
+    let price := pos (TaxKernel.K.«amount».int s)
     if city == "NYC" then
       some (charge .salesTax "Hotel occupancy taxes (New York City)" price id (fun b => bp b 1475) (event := s!"consumption {i + 1}") (level := .local)
         (statute := "N.Y. Tax Law §§ 1101 (c) (9), 1105 (e) (room remarketers: tax on the rent the occupant pays; 4 % state, 4.5 % city, 0.375 % MCTD), N.Y.C. Admin. Code § 11-2502 (5.875 %)"))
     else
-      some (charge .salesTax "Transient occupancy tax (City of Los Angeles)" price (fun _ => pos (intField s "operatorRent" price)) (fun b => bp b 1400)
+      some (charge .salesTax "Transient occupancy tax (City of Los Angeles)" price (fun _ => pos (TaxKernel.K.«operatorRent».int s price)) (fun b => bp b 1400)
         (event := s!"consumption {i + 1}") (level := .local) (statute := "Los Angeles Municipal Code § 21.7.3: 14 % of the rent charged by the operator"))
 
 /-! ## Property: California assessed value and other states -/
@@ -5044,14 +5053,14 @@ more than 50 % by the original co-owners), with the parent-child exclusion (art.
 base plus $1,044,586; before 2021 any property: `rulesBefore2021`) and the Prop 19 base transfer (R&TC § 69.6). -/
 def caAssessed (a : Asset) (j : Json) : Int :=
   let v := a.value
-  let base := pow102 (intField j "yearsSinceBase" 0).toNat (pos (intField j "baseYearValue"))
-  let cio := j.getObjValD "changeInOwnership"
-  let pct := j.getObjValD "parentChildTransfer"
-  if has j "transferredBase" then pos (intField j "transferredBase") + pos (v - intField j "originalSaleValue" v)
-  else if has j "changeInOwnership" && (intField cio "acquirerShareBp" ≥ 5001 || (boolField cio "originalCoOwners" && intField cio "cumulativeBp" ≥ 5001)) then v
-  else if has j "parentChildTransfer" then
-    if boolField pct "rulesBefore2021" then min v base
-    else if boolField pct "familyHome" then min v (base + pos (v - (base + 1044586)))
+  let base := pow102 (TaxKernel.K.«yearsSinceBase».nat j 0) (pos (TaxKernel.K.«baseYearValue».int j))
+  let cio := j.getObjValD TaxKernel.K.«changeInOwnership».name
+  let pct := j.getObjValD TaxKernel.K.«parentChildTransfer».name
+  if TaxKernel.K.«transferredBase».has j then pos (TaxKernel.K.«transferredBase».int j) + pos (v - TaxKernel.K.«originalSaleValue».int j v)
+  else if TaxKernel.K.«changeInOwnership».has j && (TaxKernel.K.«acquirerShareBp».int cio ≥ 5001 || (TaxKernel.K.«originalCoOwners».bool cio && TaxKernel.K.«cumulativeBp».int cio ≥ 5001)) then v
+  else if TaxKernel.K.«parentChildTransfer».has j then
+    if TaxKernel.K.«rulesBefore2021».bool pct then min v base
+    else if TaxKernel.K.«familyHome».bool pct then min v (base + pos (v - (base + 1044586)))
     else v
   else min v base
 
@@ -5059,11 +5068,11 @@ def caKeys : List String := ["baseYearValue", "transferredBase", "changeInOwners
 
 /-- Explicit NYC tax-class and borough tag, paired with a supplied billable assessed value. -/
 def nycRegion (j : Json) : Bool :=
-  if strField j "region" == "US-NY-NYC" then
-    ["1", "2", "3", "4"].contains (strField j "taxClass")
+  if TaxKernel.K.«region».str j == "US-NY-NYC" then
+    ["1", "2", "3", "4"].contains (TaxKernel.K.«taxClass».str j)
   else
-    match (strField j "region").splitOn ":" with
-    | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): an unknown class keeps the general levy
+    match (TaxKernel.K.«region».str j).splitOn ":" with
+    | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- ENG9 (2026-11-26): an unknown class keeps the general levy
     | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): class without borough tag; the class rate does not vary by borough
     | _ => false
 
@@ -5091,9 +5100,9 @@ Guarded to g.year == 2026, usState == "NY", non-NYC, and explicit property/rate 
 def nyNonNycPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  if strField h "usState" != "NY" then [] else
+  if TaxKernel.K.«usState».str h != "NY" then [] else
   if nycRegion h then [] else
-  let cty := (strField h "county").toLower
+  let cty := (TaxKernel.K.«county».str h).toLower
   let isNycCounty := ["new york", "kings", "queens", "bronx", "richmond", "manhattan", "brooklyn", "staten island", "nyc"].contains cty
   if isNycCounty then [] else
   let rate100k (k100k k1000 : String) : Int :=
@@ -5112,35 +5121,35 @@ def nyNonNycPropertyCharges (g : CanonGlobal) : List Charge :=
     if ctyRate + munRate + vilRate + spcRate + libRate > 0 then
       ctyRate + munRate + vilRate + spcRate + libRate
     else if schRate == 0 then
-      rate100k "taxRatePer100k" "taxRatePer1000" + (if has h "millage" then pos (intField h "millage") * 100 else 0)
+      rate100k "taxRatePer100k" "taxRatePer1000" + (if TaxKernel.K.«millage».has h then pos (TaxKernel.K.«millage».int h) * 100 else 0)
     else 0
   if schRate == 0 && genRate == 0 then [] else
-  let eqBp := if has h "equalizationRateBp" then pos (intField h "equalizationRateBp") else 10000
+  let eqBp := if TaxKernel.K.«equalizationRateBp».has h then pos (TaxKernel.K.«equalizationRateBp».int h) else 10000
   let assessed : Int :=
-    if has h "assessedValue" then pos (intField h "assessedValue")
-    else if has h "assessmentValue" then pos (intField h "assessmentValue")
-    else if has h "marketValue" then divR .halfUp (pos (intField h "marketValue") * eqBp) 10000
+    if TaxKernel.K.«assessedValue».has h then pos (TaxKernel.K.«assessedValue».int h)
+    else if TaxKernel.K.«assessmentValue».has h then pos (TaxKernel.K.«assessmentValue».int h)
+    else if TaxKernel.K.«marketValue».has h then divR .halfUp (pos (TaxKernel.K.«marketValue».int h) * eqBp) 10000
     else 0
   if assessed <= 0 then [] else
-  let otherEx := pos (intField h "otherExemptions")
+  let otherEx := pos (TaxKernel.K.«otherExemptions».int h)
   let baseTaxable := pos (assessed - otherEx)
-  let starRequested := boolField h "starExemption"
-  let isHomeowner := if has h "homeowner" then boolField h "homeowner" else true
-  let isPrimary := if has h "primaryResidence" then boolField h "primaryResidence" else true
-  let isPre2015 := if has h "pre2015Star" then boolField h "pre2015Star" else true
+  let starRequested := TaxKernel.K.«starExemption».bool h
+  let isHomeowner := if TaxKernel.K.«homeowner».has h then TaxKernel.K.«homeowner».bool h else true
+  let isPrimary := if TaxKernel.K.«primaryResidence».has h then TaxKernel.K.«primaryResidence».bool h else true
+  let isPre2015 := if TaxKernel.K.«pre2015Star».has h then TaxKernel.K.«pre2015Star».bool h else true
   let starInc : Int :=
-    if has h "starIncome" then pos (intField h "starIncome")
-    else if has h "income" then pos (intField h "income")
+    if TaxKernel.K.«starIncome».has h then pos (TaxKernel.K.«starIncome».int h)
+    else if TaxKernel.K.«income».has h then pos (TaxKernel.K.«income».int h)
     else gross g
   let maxAdultAge : Int := g.household.adults.foldl (fun acc a => max acc a.age) 0
-  let ownerAge : Int := if has h "ownerAge" then pos (intField h "ownerAge") else maxAdultAge
-  let seniorQual := ownerAge >= 65 || boolField h "enhancedStar" || (boolField h "survivingSpouse" && ownerAge >= 62)
+  let ownerAge : Int := if TaxKernel.K.«ownerAge».has h then pos (TaxKernel.K.«ownerAge».int h) else maxAdultAge
+  let seniorQual := ownerAge >= 65 || TaxKernel.K.«enhancedStar».bool h || (TaxKernel.K.«survivingSpouse».bool h && ownerAge >= 62)
   let starBase : Int :=
     if !(starRequested && isHomeowner && isPrimary && isPre2015) then 0
     else if seniorQual && starInc <= 110750 then 88500
     else if starInc <= 250000 then 30000
     else 0
-  let spdfBp := if has h "salesPriceDiffBp" then pos (intField h "salesPriceDiffBp") else 10000
+  let spdfBp := if TaxKernel.K.«salesPriceDiffBp».has h then pos (TaxKernel.K.«salesPriceDiffBp».int h) else 10000
   let rawStar := divR .halfUp (starBase * eqBp * spdfBp) 100000000
   let starEx := min baseTaxable (divR .halfUp rawStar 10 * 10)
   let starKind :=
@@ -5158,7 +5167,7 @@ def nyNonNycPropertyCharges (g : CanonGlobal) : List Charge :=
     let grossSch := divR .halfUp (baseTaxable * schRate) 100000
     let rawSavings := divR .halfUp (starEx * schRate) 100000
     let savings :=
-      if has h "maxStarSavings" then min rawSavings (pos (intField h "maxStarSavings"))
+      if TaxKernel.K.«maxStarSavings».has h then min rawSavings (pos (TaxKernel.K.«maxStarSavings».int h))
       else rawSavings
     let netSch := pos (grossSch - savings)
     let schTaxable := pos (baseTaxable - starEx)
@@ -5168,9 +5177,9 @@ def nyNonNycPropertyCharges (g : CanonGlobal) : List Charge :=
   genCharges ++ schCharges
 
 def forCaProperty (g : CanonGlobal) : CanonGlobal :=
-  let js := arr (g.raw.getObjValD "assets")
-  if js.length != g.assets.length || !(js.any fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j) then g else
-  { g with assets := ((g.assets.zip js).filter (fun (_, j) => !has j "propertyState" && !nycRegion j)).map fun (a, j) =>
+  let js := arr (g.raw.getObjValD TaxKernel.K.«assets».name)
+  if js.length != g.assets.length || !(js.any fun j => TaxKernel.K.«propertyState».has j || caKeys.any (has j ·) || nycRegion j) then g else
+  { g with assets := ((g.assets.zip js).filter (fun (_, j) => !TaxKernel.K.«propertyState».has j && !nycRegion j)).map fun (a, j) =>
       if caKeys.any (has j ·) then { a with assessed := caAssessed a j } else a }
 
 /-- S.C.Const.art.X Section1(8)(B): "year 6 and after ... 6.00" percent
@@ -5186,8 +5195,8 @@ def scPassengerAssessed (value ageYears : Int) : Int :=
   if ageYears >= 15 then 50 else max 50 (bp (pos value) 600)
 
 def scHorryVehicle (j : Json) : Bool :=
-  strField j "kind" == "vehicle" && strField j "region" == "SC-Horry-100"
-    && strField j "vehicleKind" == "car"
+  TaxKernel.K.«kind».str j == "vehicle" && TaxKernel.K.«region».str j == "SC-Horry-100"
+    && TaxKernel.K.«vehicleKind».str j == "car"
 
 /-- uso84 (2026-12-04): South Carolina 2026 vehicle assessment ratio & valuation helper.
 Official sources (https://www.scstatehouse.gov/scconst/A10.php, https://www.scstatehouse.gov/code/t12c037.php):
@@ -5199,21 +5208,21 @@ Official sources (https://www.scstatehouse.gov/scconst/A10.php, https://www.scst
 - S.C. Code § 12-37-224(A): qualifying motor home / travel trailer with deductible residential mortgage interest is a
   primary (4%, § 12-43-220(c)(1)) or secondary (6%, § 12-43-220(e)) residence. -/
 def scVehicleAssessed (j : Json) (year : Nat) (v : Int) (defaultCar : Bool) : Option (Int × Bool) :=
-  let vk0 := (strField j "vehicleKind").toLower
+  let vk0 := (TaxKernel.K.«vehicleKind».str j).toLower
   let vk := if vk0.isEmpty && defaultCar then "car" else vk0
-  let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
-    else if has j "vehicleModelYear" then (Int.ofNat year) - intField j "vehicleModelYear" else 0
-  let exempt := boolField j "usScVehicleExempt"
+  let age := if TaxKernel.K.«usScVehicleAgeYears».has j then TaxKernel.K.«usScVehicleAgeYears».int j
+    else if TaxKernel.K.«vehicleModelYear».has j then (Int.ofNat year) - TaxKernel.K.«vehicleModelYear».int j else 0
+  let exempt := TaxKernel.K.«usScVehicleExempt».bool j
   match vk with
   | "car" | "passenger" | "motorcycle" =>
     some (if exempt then 0 else scPassengerAssessed v age, false)
   | "pickup" =>
-    let heavy := intField j "emptyWeightLb" > 9000 || intField j "grossWeightLb" > 11000
+    let heavy := TaxKernel.K.«emptyWeightLb».int j > 9000 || TaxKernel.K.«grossWeightLbs».int j > 11000
     let a := if exempt then 0 else if heavy then divR .halfUp (pos v * 1050) 10000 else scPassengerAssessed v age
     some (a, false)
   | "motorhome" | "rv" | "camper" | "traveltrailer" =>
-    let rc0 := (strField j "motorHomeResidence").toLower
-    let rc := if rc0.isEmpty then (strField j "residenceClass").toLower else rc0
+    let rc0 := (TaxKernel.K.«motorHomeResidence».str j).toLower
+    let rc := if rc0.isEmpty then (TaxKernel.K.«residenceClass».str j).toLower else rc0
     if rc == "primary" then some (if exempt then 0 else divR .halfUp (pos v * 400) 10000, true)
     else if rc == "secondary" then some (if exempt then 0 else divR .halfUp (pos v * 600) 10000, false)
     else some (if exempt then 0 else divR .halfUp (pos v * 1050) 10000, false)
@@ -5224,20 +5233,20 @@ def scVehicleAssessed (j : Json) (year : Nat) (v : Int) (defaultCar : Bool) : Op
 def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  let isScHh := strField h "usState" == "SC"
-  let scAssets := if has g.raw "assets" then arr (g.raw.getObjValD "assets") else arr ((hr g).getObjValD "assets")
+  let isScHh := TaxKernel.K.«usState».str h == "SC"
+  let scAssets := if TaxKernel.K.«assets».has g.raw then arr (g.raw.getObjValD TaxKernel.K.«assets».name) else arr ((hr g).getObjValD TaxKernel.K.«assets».name)
   let assetCharges := (scAssets.zipIdx.filterMap fun (j, i) =>
-    if strField j "kind" != "vehicle" || !has j "marketValue" || intField j "marketValue" <= 0 then none else
-    let reg := strField j "region"
-    let v := intField j "marketValue"
+    if TaxKernel.K.«kind».str j != "vehicle" || !TaxKernel.K.«marketValue».has j || TaxKernel.K.«marketValue».int j <= 0 then none else
+    let reg := TaxKernel.K.«region».str j
+    let v := TaxKernel.K.«marketValue».int j
     let ev := s!"asset {i + 1}"
     if reg == "SC-Horry-100" then
-      let m := intField j "months"
+      let m := TaxKernel.K.«months».int j
       if m < 1 || m > 12 then none else
-      if strField j "vehicleKind" == "car" && m == 12 then
-        let age := if has j "usScVehicleAgeYears" then intField j "usScVehicleAgeYears"
-          else if has j "vehicleModelYear" then (Int.ofNat g.year) - intField j "vehicleModelYear" else 0
-        let assessed := if boolField j "usScVehicleExempt" then 0 else scPassengerAssessed v age
+      if TaxKernel.K.«vehicleKind».str j == "car" && m == 12 then
+        let age := if TaxKernel.K.«usScVehicleAgeYears».has j then TaxKernel.K.«usScVehicleAgeYears».int j
+          else if TaxKernel.K.«vehicleModelYear».has j then (Int.ofNat g.year) - TaxKernel.K.«vehicleModelYear».int j else 0
+        let assessed := if TaxKernel.K.«usScVehicleExempt».bool j then 0 else scPassengerAssessed v age
         some [
           charge .propertyRecurrent "Horry County passenger vehicle property tax" v
             (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
@@ -5264,12 +5273,12 @@ def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
               (event := ev) (level := .local)
               (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-2725, 12-37-224(A), 12-37-220(B)(47)(a); Horry County FY2025-26 Financial Plan p. 417 (119.1 school mills, 10.0 net on 4% primary residence motor home, prorated months/12)")]
     else if (reg.startsWith "SC-" || reg == "SC" || isScHh)
-        && (has j "millage10" || has j "millage") then
+        && (TaxKernel.K.«millage10».has j || TaxKernel.K.«millage».has j) then
       -- uso84 (2026-12-04): Statewide 2026 non-Horry SC vehicle property tax with supplied prior-year local millage
       -- (S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-224(A)).
-      let m := if has j "months" then intField j "months" else 12
+      let m := if TaxKernel.K.«months».has j then TaxKernel.K.«months».int j else 12
       if m < 1 || m > 12 then none else
-      let mills10 := if has j "millage10" then pos (intField j "millage10") else pos (intField j "millage") * 10
+      let mills10 := if TaxKernel.K.«millage10».has j then pos (TaxKernel.K.«millage10».int j) else pos (TaxKernel.K.«millage».int j) * 10
       if mills10 <= 0 then none else
       match scVehicleAssessed j g.year v true with
       | none => none
@@ -5281,10 +5290,10 @@ def scHorryVehicleCharges (g : CanonGlobal) : List Charge :=
             (statute := "S.C. Const. art. X § 1(8)(A)-(B); S.C. Code §§ 12-37-2620, 12-37-2640, 12-37-2645, 12-37-2680, 12-37-224(A): 6% passenger/pickup/motorcycle ($50 min / flat $50 >=15 yrs), 4%/6% qualifying motor home, 10.5% other; prorated months/12 times prior-year local millage")]
     else none).flatten
   let hhVehCharges : List Charge :=
-    if !isScHh || intField h "vehicleValue" <= 0 || (!has h "millage10" && !has h "millage") then [] else
-    let v := intField h "vehicleValue"
-    let m := if has h "months" then intField h "months" else 12
-    let mills10 := if has h "millage10" then pos (intField h "millage10") else pos (intField h "millage") * 10
+    if !isScHh || TaxKernel.K.«vehicleValue».int h <= 0 || (!TaxKernel.K.«millage10».has h && !TaxKernel.K.«millage».has h) then [] else
+    let v := TaxKernel.K.«vehicleValue».int h
+    let m := if TaxKernel.K.«months».has h then TaxKernel.K.«months».int h else 12
+    let mills10 := if TaxKernel.K.«millage10».has h then pos (TaxKernel.K.«millage10».int h) else pos (TaxKernel.K.«millage».int h) * 10
     if m < 1 || m > 12 || mills10 <= 0 then [] else
     match scVehicleAssessed h g.year v true with
     | none => []
@@ -5321,23 +5330,23 @@ def scHorryBusinessLicenseSchedule (cls : Int) : Int × Int :=
 def scLocalBusinessCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let src := if g.entity == .company then co g else hr g
-  let isSc := strField src "usState" == "SC" || (strField src "region").startsWith "SC-"
+  let isSc := TaxKernel.K.«usState».str src == "SC" || (TaxKernel.K.«region».str src).startsWith "SC-"
   if !isSc then [] else
-  let isHorry := (strField src "county").toLower == "horry" || (strField src "region").startsWith "SC-Horry"
-  let inCity := boolField src "inMunicipality" || boolField src "insideCityLimits"
-  let countyLevy := boolField src "countyLevy"
-  let muniConsent := boolField src "municipalConsent"
+  let isHorry := (TaxKernel.K.«county».str src).toLower == "horry" || (TaxKernel.K.«region».str src).startsWith "SC-Horry"
+  let inCity := TaxKernel.K.«inMunicipality».bool src || TaxKernel.K.«insideCityLimits».bool src
+  let countyLevy := TaxKernel.K.«countyLevy».bool src
+  let muniConsent := TaxKernel.K.«municipalConsent».bool src
   let ev := if g.entity == .company then "company" else "household"
   let blCharges : List Charge :=
-    let gr := intField src "grossReceipts"
-    let wantBl := isHorry || has src "businessLicenseClass" || has src "businessLicenseRateCentsPer1000"
-      || has src "businessLicenseMinFee" || boolField src "scBusinessLicense"
+    let gr := TaxKernel.K.«grossReceipts».int src
+    let wantBl := isHorry || TaxKernel.K.«businessLicenseClass».has src || TaxKernel.K.«businessLicenseRateCentsPer1000».has src
+      || TaxKernel.K.«businessLicenseMinFee».has src || TaxKernel.K.«scBusinessLicense».bool src
     if gr <= 0 || !wantBl then [] else
-    let cls := if has src "businessLicenseClass" then intField src "businessLicenseClass" else 1
+    let cls := if TaxKernel.K.«businessLicenseClass».has src then TaxKernel.K.«businessLicenseClass».int src else 1
     let (schedMin, schedRate) := scHorryBusinessLicenseSchedule cls
-    let minDollars := if has src "businessLicenseMinFee" then pos (intField src "businessLicenseMinFee") else schedMin
-    let rateCents := if has src "businessLicenseRateCentsPer1000" then pos (intField src "businessLicenseRateCentsPer1000") else schedRate
-    let mult : Int := if boolField src "nonresident" then 2 else 1
+    let minDollars := if TaxKernel.K.«businessLicenseMinFee».has src then pos (TaxKernel.K.«businessLicenseMinFee».int src) else schedMin
+    let rateCents := if TaxKernel.K.«businessLicenseRateCentsPer1000».has src then pos (TaxKernel.K.«businessLicenseRateCentsPer1000».int src) else schedRate
+    let mult : Int := if TaxKernel.K.«nonresident».bool src then 2 else 1
     let grK := divR .halfUp gr 1000
     let feeCents : Int :=
       if grK <= 50 then minDollars * 100 * mult
@@ -5356,24 +5365,24 @@ def scLocalBusinessCharges (g : CanonGlobal) : List Charge :=
       gr id (fun _ => feeUsd) (event := ev) (level := .local)
       (statute := "S.C. Code §§ 6-1-315(A), 6-1-400(A)(1); Horry County Business License Rate Schedule eff. Jan. 1, 2024 (Classes 1-7 min $30-$60 on $0-$50k + $1.07-$1.43/$1,000, declining >$1M, 200% nonresident)")]
   let accCharges : List Charge :=
-    let acc := intField src "accommodationsReceipts"
+    let acc := TaxKernel.K.«accommodationsReceipts».int src
     if acc <= 0 then [] else
     let capBp : Int := if inCity && countyLevy && !muniConsent then 150 else 300
     let rateBp : Int :=
-      if has src "accommodationsRateBp" then min (pos (intField src "accommodationsRateBp")) capBp
+      if TaxKernel.K.«accommodationsRateBp».has src then min (pos (TaxKernel.K.«accommodationsRateBp».int src)) capBp
       else if isHorry then (if inCity then 150 else 300)
       else capBp
     [charge .other "South Carolina local accommodations tax" acc id
       (fun b => divR .halfUp (b * rateBp) 10000) (event := ev) (level := .local)
       (statute := "S.C. Code §§ 6-1-520(A), 6-1-540 (local accommodations tax up to 3%, county cap 1.5% in municipality without consent); Horry County Hospitality Fee (3% unincorporated / 1.5% municipal)")]
   let hospCharges : List Charge :=
-    let hosp := pos (intField src "hospitalityReceipts") + pos (intField src "preparedMealsReceipts")
+    let hosp := pos (TaxKernel.K.«hospitalityReceipts».int src) + pos (TaxKernel.K.«preparedMealsReceipts».int src)
     if hosp <= 0 then [] else
     let capBp : Int :=
       if isHorry then (if inCity then 150 else 250)
       else if inCity && countyLevy && !muniConsent then 100 else 200
     let rateBp : Int :=
-      if has src "hospitalityRateBp" then min (pos (intField src "hospitalityRateBp")) capBp
+      if TaxKernel.K.«hospitalityRateBp».has src then min (pos (TaxKernel.K.«hospitalityRateBp».int src)) capBp
       else capBp
     [charge .other "South Carolina local hospitality tax" hosp id
       (fun b => divR .halfUp (b * rateBp) 10000) (event := ev) (level := .local)
@@ -5423,18 +5432,18 @@ def scHorryDistrictMills10 (d : String) : Int :=
   | _ => 0
 
 def scHorryPropChargesOne (src : Json) (ev : String) : List Charge :=
-  let pt := strField src "propertyType"
+  let pt := TaxKernel.K.«propertyType».str src
   let ratioBp := scHorryPropRatioBp pt
-  let v := intField src "marketValue"
+  let v := TaxKernel.K.«marketValue».int src
   if ratioBp == 0 || v <= 0 then [] else
   let isPrimary := pt.toLower == "primaryresidence" || pt.toLower == "legalresidence"
-  let hasHomestead := isPrimary && (boolField src "homesteadExemption" || boolField src "homestead65" || boolField src "disabled" || boolField src "blind")
+  let hasHomestead := isPrimary && (TaxKernel.K.«homesteadExemption@flag».bool src || TaxKernel.K.«homestead65».bool src || TaxKernel.K.«disabled».bool src || TaxKernel.K.«blind».bool src)
   let taxableFmv := if hasHomestead then pos (v - 50000) else v
   let assessed := divR .halfUp (taxableFmv * ratioBp) 10000
   let schoolMills10 := if isPrimary then 100 else 1191
-  let muni := strField src "municipality"
+  let muni := TaxKernel.K.«municipality».str src
   let muniMills10 := scHorryMuniMills10 muni isPrimary
-  let dists := (arr (src.getObjValD "specialDistricts")).filterMap (fun j => j.getStr?.toOption)
+  let dists := (arr (src.getObjValD TaxKernel.K.«specialDistricts».name)).filterMap (fun j => j.getStr?.toOption)
   let distMills10 := dists.foldl (fun acc d => acc + scHorryDistrictMills10 d) 0
   [ charge .propertyRecurrent "Horry County property tax" v
       (fun _ => assessed) (fun b => divR .halfUp (b * 521) 10000)
@@ -5470,13 +5479,13 @@ Official sources (2026-12-04):
 def scStatePropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  if strField h "usState" != "SC" then [] else
-  let ak := (strField h "assetKind").toLower
+  if TaxKernel.K.«usState».str h != "SC" then [] else
+  let ak := (TaxKernel.K.«assetKind».str h).toLower
   let watercraftCharges : List Charge :=
     if !(ak == "watercraft" || ak == "boat" || ak == "outboardmotor")
-        || has h "propertyType" || intField h "marketValue" <= 0 then [] else
-    let mv := intField h "marketValue"
-    let resClass := (strField h "watercraftResidence").toLower
+        || TaxKernel.K.«propertyType».has h || TaxKernel.K.«marketValue».int h <= 0 then [] else
+    let mv := TaxKernel.K.«marketValue».int h
+    let resClass := (TaxKernel.K.«watercraftResidence».str h).toLower
     let isPrimaryBoat := resClass == "primary"
     let isResBoat := isPrimaryBoat || resClass == "secondary"
     -- § 12-43-220(f): 10.5% ordinary watercraft/motors, 5% commercial fishing/tug/pilot boats;
@@ -5484,49 +5493,49 @@ def scStatePropertyCharges (g : CanonGlobal) : List Charge :=
     let ratioBp : Int :=
       if isPrimaryBoat then 400
       else if resClass == "secondary" then 600
-      else if boolField h "commercialFishingBoat" then 500
+      else if TaxKernel.K.«commercialFishingBoat».bool h then 500
       else 1050
     -- § 12-37-220(B)(38)(b): county optional 42.75% FMV exemption (ineligible for § 12-37-224 residence boats).
-    let countyEx4275 := !isResBoat && (boolField h "countyWatercraftExemption" || boolField h "scWatercraftExemption4275")
+    let countyEx4275 := !isResBoat && (TaxKernel.K.«countyWatercraftExemption».bool h || TaxKernel.K.«scWatercraftExemption4275».bool h)
     let taxableFmv := if countyEx4275 then divR .halfUp (mv * 5725) 10000 else mv
     let rawAssessed := divR .halfUp (taxableFmv * ratioBp) 10000
     -- § 12-37-220(B)(38)(a): watercraft and motors with assessment <= $50 are exempt (not § 12-37-224 boats).
     let assessed := if !isResBoat && rawAssessed <= 50 then 0 else rawAssessed
     let defaultMills10 : Int := if isPrimaryBoat then 621 else 1712
     let mills10 : Int :=
-      if has h "millage10" then pos (intField h "millage10")
-      else if has h "millage" then pos (intField h "millage") * 10
+      if TaxKernel.K.«millage10».has h then pos (TaxKernel.K.«millage10».int h)
+      else if TaxKernel.K.«millage».has h then pos (TaxKernel.K.«millage».int h) * 10
       else defaultMills10
     [charge .propertyRecurrent "South Carolina watercraft property tax" mv
       (fun _ => assessed) (fun b => divR .halfUp (b * mills10) 10000)
       (event := "household") (level := .local)
       (statute := "S.C. Code §§ 12-37-3210 to 12-37-3230, 12-37-220(B)(38)(a)-(b), 12-37-224(B)(1), 12-43-220(c)(1),(e),(f); 2026 Act No. 109 Sec. 19 (eff. Jan. 1, 2027)")]
   let homeCharges : List Charge :=
-    if intField h "homeValue" <= 0 then [] else
-    let hv := intField h "homeValue"
-    let isPrimary := boolField h "ownerOccupied" true
+    if TaxKernel.K.«homeValue».int h <= 0 then [] else
+    let hv := TaxKernel.K.«homeValue».int h
+    let isPrimary := TaxKernel.K.«ownerOccupied».bool h true
     -- § 12-43-220(c)(1): 4% legal residence; § 12-43-220(e): 6% all other real property.
     let ratioBp : Int := if isPrimary then 400 else 600
     let age : Int :=
-      if has h "age" then intField h "age"
+      if TaxKernel.K.«age».has h then TaxKernel.K.«age».int h
       else ((g.household.adults.head?.map (fun a => (a.age : Int))).getD 45)
     -- § 12-37-250(A)(1): single non-stacking $50,000 FMV homestead exemption (age 65+, disabled, or blind; >=1 yr SC resident).
-    let res1Yr := boolField h "scResidentOneYear" true
+    let res1Yr := TaxKernel.K.«scResidentOneYear».bool h true
     let hasHomestead := isPrimary && res1Yr &&
-      (age >= 65 || boolField h "disabled" || boolField h "blind" || boolField h "homesteadExemption")
+      (age >= 65 || TaxKernel.K.«disabled».bool h || TaxKernel.K.«blind».bool h || TaxKernel.K.«homesteadExemption@flag».bool h)
     let taxableFmv := if hasHomestead then pos (hv - 50000) else hv
     let assessed := divR .halfUp (taxableFmv * ratioBp) 10000
     let countyMills10 : Int :=
-      if has h "countyMillage10" then pos (intField h "countyMillage10")
-      else if has h "countyMillage" then pos (intField h "countyMillage") * 10
+      if TaxKernel.K.«countyMillage10».has h then pos (TaxKernel.K.«countyMillage10».int h)
+      else if TaxKernel.K.«countyMillage».has h then pos (TaxKernel.K.«countyMillage».int h) * 10
       else 521
     let schoolOpMills10 : Int :=
-      if has h "schoolOperatingMillage10" then pos (intField h "schoolOperatingMillage10")
-      else if has h "schoolOperatingMillage" then pos (intField h "schoolOperatingMillage") * 10
+      if TaxKernel.K.«schoolOperatingMillage10».has h then pos (TaxKernel.K.«schoolOperatingMillage10».int h)
+      else if TaxKernel.K.«schoolOperatingMillage».has h then pos (TaxKernel.K.«schoolOperatingMillage».int h) * 10
       else 1091
     let schoolDebtMills10 : Int :=
-      if has h "schoolDebtMillage10" then pos (intField h "schoolDebtMillage10")
-      else if has h "schoolDebtMillage" then pos (intField h "schoolDebtMillage") * 10
+      if TaxKernel.K.«schoolDebtMillage10».has h then pos (TaxKernel.K.«schoolDebtMillage10».int h)
+      else if TaxKernel.K.«schoolDebtMillage».has h then pos (TaxKernel.K.«schoolDebtMillage».int h) * 10
       else 100
     -- § 12-37-220(B)(47)(a) (Act 388): 100% exempt from school operating millage for 4% owner-occupied residence; debt millage remains.
     let schoolMills10 : Int := if isPrimary then schoolDebtMills10 else schoolOpMills10 + schoolDebtMills10
@@ -5544,13 +5553,13 @@ def scHorryPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
   let hhCharges :=
-    if (strField h "region").startsWith "SC-Horry" && has h "propertyType" && intField h "marketValue" > 0 then
+    if (TaxKernel.K.«region».str h).startsWith "SC-Horry" && TaxKernel.K.«propertyType».has h && TaxKernel.K.«marketValue».int h > 0 then
       scHorryPropChargesOne h "household"
     else []
   let assetCharges :=
-    ((arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
-      if (strField j "region").startsWith "SC-Horry" && strField j "kind" != "vehicle"
-          && has j "propertyType" && intField j "marketValue" > 0 then
+    ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.filterMap fun (j, i) =>
+      if (TaxKernel.K.«region».str j).startsWith "SC-Horry" && TaxKernel.K.«kind».str j != "vehicle"
+          && TaxKernel.K.«propertyType».has j && TaxKernel.K.«marketValue».int j > 0 then
         some (scHorryPropChargesOne j s!"asset {i + 1}")
       else none).flatten
   hhCharges ++ assetCharges ++ scStatePropertyCharges g
@@ -5563,16 +5572,16 @@ personal exemption $5,000 per allowance; standard deduction 10% of wages up to $
 def scWithholdingCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  if !(boolField h "withholding" || has h "scWithholdingAllowances") then [] else
-  let st := strField h "usState"
-  let ads := arr (h.getObjValD "adults")
+  if !(TaxKernel.K.«withholding».bool h || TaxKernel.K.«scWithholdingAllowances».has h) then [] else
+  let st := TaxKernel.K.«usState».str h
+  let ads := arr (h.getObjValD TaxKernel.K.«adults».name)
   (ads.zipIdx.filterMap fun (a, i) =>
-    if st != "SC" && strField a "wageState" != "SC" then none else
-    let w := pos (intField a "wages")
+    if st != "SC" && TaxKernel.K.«wageState».str a != "SC" then none else
+    let w := pos (TaxKernel.K.«wages».int a)
     if w <= 0 then none else
     let allow :=
-      if has a "scWithholdingAllowances" then pos (intField a "scWithholdingAllowances")
-      else pos (intField h "scWithholdingAllowances")
+      if TaxKernel.K.«scWithholdingAllowances».has a then pos (TaxKernel.K.«scWithholdingAllowances».int a)
+      else pos (TaxKernel.K.«scWithholdingAllowances».int h)
     let pers := allow * 5000
     let sd := if allow == 0 then 0 else min 7500 (divR .halfUp (w * 10) 100)
     let tx := if w < 1000 then 0 else pos (w - pers - sd)
@@ -5592,70 +5601,70 @@ https://www.horrycountysc.gov/media/jqhnjtpj/fy2026-horry-county-financial-plan.
 SHA25602a8392c2df581fe0cd5d7f6119a5692c025366cb8ad772223cba8f70af8c22c.
 No special-district, municipality, road fee or2025 millage is inferred. -/
 def scHorryVehicleNotes (g : CanonGlobal) : List String :=
-  let js := (arr (g.raw.getObjValD "assets")).filter scHorryVehicle
+  let js := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).filter scHorryVehicle
   when (!js.isEmpty && g.year != 2026)
-    "4100 incomplete: Horry County vehicle millage for this licence year is unread. The2026 calculation uses the FY2025-26 county and school levies;2025 requires FY2024-25 rates. Missing charges do not establish zero liability" ++
-  when (js.any fun j => intField j "months" != 12 || !has j "marketValue" || intField j "marketValue" <= 0)
-    "4100 incomplete: Horry County vehicle calculation requires full12-month ownership and stipulated positive appraised marketValue; short periods and valuation-guide adjustments are unresolved" ++
-  when (js.any fun j => !has j "usScVehicleAgeYears" && !has j "vehicleModelYear")
-    "4100 incomplete: Horry County vehicle calculation defaults an unspecified model year to the ordinary under15-year assessment. Supply vehicleModelYear or usScVehicleAgeYears to apply the statutory50-dollar assessment for vehicles15years or older" ++
+    "4100 grade C: Horry County vehicle millage for this licence year is unread. The2026 calculation uses the FY2025-26 county and school levies;2025 requires FY2024-25 rates. Missing charges do not establish zero liability" ++
+  when (js.any fun j => TaxKernel.K.«months».int j != 12 || !TaxKernel.K.«marketValue».has j || TaxKernel.K.«marketValue».int j <= 0)
+    "4100 grade C: Horry County vehicle calculation requires full12-month ownership and stipulated positive appraised marketValue; short periods and valuation-guide adjustments are unresolved" ++
+  when (js.any fun j => !TaxKernel.K.«usScVehicleAgeYears».has j && !TaxKernel.K.«vehicleModelYear».has j)
+    "4100 grade C: Horry County vehicle calculation defaults an unspecified model year to the ordinary under15-year assessment. Supply vehicleModelYear or usScVehicleAgeYears to apply the statutory50-dollar assessment for vehicles15years or older" ++
   when (!js.isEmpty)
     "Horry County vehicle charge covers county and school components only. Appraised value and exemption determination are supplied; special-district and municipal levies and road fees are unresolved. Tax lines use whole-dollar half-up rounding"
 
 /-- Metropolitan Nashville and Davidson County local levy only.
 BL2025-834 Sections1-3,FY2025-2026,passed2025-06-17,Mayorapproved2025-06-20:
 https://nashville.legistar.com/LegislationDetail.aspx?ID=7360730&GUID=1B5011C4-F004-46F7-AA72-A41D4F8245BA&Options=ID%7CText%7C&Search=
-Held,
+Held exchange/law/US/tn_us_metro_levy25.body,
 SHA2564d935ad22d8fdc7e65ff3c0523518eeab201d7e4568832e5a5142dba6be4533f.
 BL2026-1378 Sections1-3,FY2026-2027,passed2026-06-16,read2026-11-28:
 https://nashville.legistar.com/LegislationDetail.aspx?ID=8001307&GUID=971EBF64-08CD-4D9F-AF23-0C6B60634EB1&Options=ID%7CText%7C&Search=
-Held,
+Held exchange/law/US/tn_us_metro_levy26.body,
 SHA256a340481d561f36aa5744912128104b422b2ecb00fe86342f0f1a4b2b1736be3b.
 Both Section1: "on each $100.00 assessed value ...within the General Services
 District,shall be $2.782";Section2:"within the Urban Services District of
 $0.032 per $100.00 of assessed valuation". District and lawful taxable
 assessment are supplied facts; no market-value assessment ratio is inferred. -/
 def tnMetroCandidate (j : Json) : Bool :=
-  (strField j "region").startsWith "TN-Davidson"
+  (TaxKernel.K.«region».str j).startsWith "TN-Davidson"
 
 def tnMetroRate (j : Json) : Int :=
   -- Both year ordinances Sections1-2: GSD2.782per100;USD adds0.032per100.
-  if strField j "region" == "TN-Davidson-USD" then 2814 else 2782
+  if TaxKernel.K.«region».str j == "TN-Davidson-USD" then 2814 else 2782
 
 def tnMetroKnown (j : Json) (year : Nat) : Bool :=
-  (year == 2025 || year == 2026) && strField j "propertyState" == "TN"
+  (year == 2025 || year == 2026) && TaxKernel.K.«propertyState».str j == "TN"
     -- BL2026-1378 s.1: the levy is on "all property, real, tangible personal, intangible
     -- personal and mixed"; the assessed value of each class is a supplied input.
-    && ["realEstate", "tangiblePersonal"].contains (strField j "kind")
-    && ["TN-Davidson-GSD", "TN-Davidson-USD"].contains (strField j "region")
-    && has j "assessmentValue" && intField j "assessmentValue" >= 0
-    && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue"]
+    && ["realEstate", "tangiblePersonal"].contains (TaxKernel.K.«kind».str j)
+    && ["TN-Davidson-GSD", "TN-Davidson-USD"].contains (TaxKernel.K.«region».str j)
+    && TaxKernel.K.«assessmentValue».has j && TaxKernel.K.«assessmentValue».int j >= 0
+    && mdOnlyKeys j [TaxKernel.K.«id».name, TaxKernel.K.«region».name, TaxKernel.K.«kind».name, TaxKernel.K.«value».name, TaxKernel.K.«propertyState».name, TaxKernel.K.«assessmentValue».name]
 
 /-- usbaws2 (2026-11-30): Tennessee property outside Davidson Metro without a supplied
 millage and assessmentValue is not charged; no county or municipal levy was read. -/
 def tnLocalNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
-    when (strField j "propertyState" == "TN" && !tnMetroCandidate j && !(has j "millage" && has j "assessmentValue"))
-      s!"4100 incomplete asset {i+1}: Tennessee county/municipal property levy is not modelled; supply the levy's millage and the lawful assessmentValue. Missing charge does not establish zero liability"
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
+    when (TaxKernel.K.«propertyState».str j == "TN" && !tnMetroCandidate j && !(TaxKernel.K.«millage».has j && TaxKernel.K.«assessmentValue».has j))
+      s!"4100 grade C asset {i+1}: Tennessee county/municipal property levy is not modelled; supply the levy's millage and the lawful assessmentValue. Missing charge does not establish zero liability"
 
 def tnMetroNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
     if !tnMetroCandidate j then [] else
       when (!tnMetroKnown j g.year)
-        s!"4100 incomplete asset {i+1}: Nashville/Davidson Metro levy requires2025or2026fiscal key,explicit GSD/USDdistrict,TNrealEstate and supplied lawful taxable assessmentValue; exemptions,other classes,manual rates and other facts are unresolved; no zero-liability determination" ++
+        s!"4100 grade C asset {i+1}: Nashville/Davidson Metro levy requires2025or2026fiscal key,explicit GSD/USDdistrict,TNrealEstate and supplied lawful taxable assessmentValue; exemptions,other classes,manual rates and other facts are unresolved; no zero-liability determination" ++
       when (tnMetroKnown j g.year)
-        s!"4100 incomplete asset {i+1}: Nashville/Davidson Metro rate component on stipulated lawful taxable assessment is {pos (intField j "assessmentValue") * tnMetroRate j}/100000 USD before integerUSD half-up display; exemptions,relief,special-district levies,independent municipalities and statutory final-cent settlement rounding are not modelled"
+        s!"4100 grade C asset {i+1}: Nashville/Davidson Metro rate component on stipulated lawful taxable assessment is {pos (TaxKernel.K.«assessmentValue».int j) * tnMetroRate j}/100000 USD before integerUSD half-up display; exemptions,relief,special-district levies,independent municipalities and statutory final-cent settlement rounding are not modelled"
 
 /-- Fla. Stat. 196.031(1)(a)-(b), official 2025/2026 editions:
 "except for assessments for special benefits"; "other than school district levies";
 additional exemption "shall be adjusted annually". A boolean levy input describes
 a separately classified levy; combined school/non-school millage needs separate lines. -/
 def flHomesteadUnresolved (j : Json) (assessed : Int) : Bool :=
-  let school := match j.getObjVal? "schoolDistrictLevy" with
+  let school := match j.getObjVal? TaxKernel.K.«schoolDistrictLevy».name with
     | .ok (.bool b) => some b
     | _ => none
-  boolField j "specialBenefitAssessment" ||
-    (boolField j "homestead" && assessed > 50000 &&
+  TaxKernel.K.«specialBenefitAssessment».bool j ||
+    (TaxKernel.K.«homestead».bool j && assessed > 50000 &&
       (school.isNone || (assessed > 75000 && school != some true)))
 
 /-- Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1) (2026): real property assessment ratios in basis points.
@@ -5672,9 +5681,9 @@ def ksAssessBp (cls : String) : Int :=
 /-- Kan. Const. Art. 11, § 1; K.S.A. 79-1439(b)(1); K.S.A. 72-5142(b) (20 mills statewide school levy);
 K.S.A. 79-201x ($75,000 appraised value residential exemption from the 20-mill school levy, 2024+). -/
 def ksPropertyCharge (j : Json) (ev : String) : Option Charge :=
-  let mv := pos (intField j "marketValue" (intField j "value"))
-  let cls := strField j "type" (strField j "propertyClass" "residential")
-  let mill := pos (intField j "millage")
+  let mv := pos (TaxKernel.K.«marketValue».int j (TaxKernel.K.«value».int j))
+  let cls := TaxKernel.K.«type».str j (TaxKernel.K.«propertyClass».str j "residential")
+  let mill := pos (TaxKernel.K.«millage».int j)
   if mv == 0 || mill == 0 then none else
   let rateBp := ksAssessBp cls
   let assessed := divR .halfUp (mv * rateBp) BP
@@ -5702,45 +5711,45 @@ Held official copies: `ct_hartford_vehicle_act_2025.body` (SHA256 85850c3dd3de2a
 Ordinances (Substitutes 139628/158986: 68.95/69.95 mills real estate, 32.46 mills motor vehicle). -/
 def ctPropertyCharge (year : Nat) (j : Json) (hrJson : Json) (ev : String) : Option Charge :=
   if year != 2025 && year != 2026 then none else
-  let hasDwelling := has j "dwellingValue"
-  let hasReal := has j "realPropertyValue"
-  let hasVeh := has j "vehicleValue"
+  let hasDwelling := TaxKernel.K.«dwellingValue».has j
+  let hasReal := TaxKernel.K.«realPropertyValue».has j
+  let hasVeh := TaxKernel.K.«vehicleValue».has j
   let isVehicle := hasVeh && !hasDwelling && !hasReal
   let val :=
-    if hasDwelling then pos (intField j "dwellingValue")
-    else if hasReal then pos (intField j "realPropertyValue")
-    else if hasVeh then pos (intField j "vehicleValue")
-    else pos (intField j "value")
-  if val == 0 && !has j "assessed" && !has j "assessmentValue" then none else
+    if hasDwelling then pos (TaxKernel.K.«dwellingValue».int j)
+    else if hasReal then pos (TaxKernel.K.«realPropertyValue».int j)
+    else if hasVeh then pos (TaxKernel.K.«vehicleValue».int j)
+    else pos (TaxKernel.K.«value».int j)
+  if val == 0 && !TaxKernel.K.«assessed».has j && !TaxKernel.K.«assessmentValue».has j then none else
   let assessed :=
-    if has j "assessed" || has j "assessmentValue" then
-      pos (intField j "assessed" (intField j "assessmentValue" 0))
+    if TaxKernel.K.«assessed».has j || TaxKernel.K.«assessmentValue».has j then
+      pos (TaxKernel.K.«assessed».int j (TaxKernel.K.«assessmentValue».int j 0))
     else
       bp val 7000
-  let isPt := boolField j "ptDisabledVeteran"
+  let isPt := TaxKernel.K.«ptDisabledVeteran».bool j
   let isPrimary :=
-    if has j "primaryResidence" then boolField j "primaryResidence"
+    if TaxKernel.K.«primaryResidence».has j then TaxKernel.K.«primaryResidence».bool j
     else hasDwelling
   let lacksDwelling :=
-    if has j "lacksDwelling" then boolField j "lacksDwelling" else isVehicle
+    if TaxKernel.K.«lacksDwelling».has j then TaxKernel.K.«lacksDwelling».bool j else isVehicle
   let garagedInState :=
-    if has j "garagedInState" then boolField j "garagedInState" else true
+    if TaxKernel.K.«garagedInState».has j then TaxKernel.K.«garagedInState».bool j else true
   let exempt83 : Int :=
     if !isPt then 0
     else if isVehicle then
       if lacksDwelling && garagedInState then assessed else 0
     else if isPrimary then
-      let resBp := BP - clamp 0 BP (intField j "commercialPortionBp" 0)
+      let resBp := BP - clamp 0 BP (TaxKernel.K.«commercialPortionBp».int j 0)
       let shareBp :=
-        if year >= 2026 && has j "ownershipShareBp" then clamp 0 BP (intField j "ownershipShareBp" BP)
+        if year >= 2026 && TaxKernel.K.«ownershipShareBp».has j then clamp 0 BP (TaxKernel.K.«ownershipShareBp».int j BP)
         else BP
       bp (bp assessed resBp) shareBp
     else 0
-  let vetPct := intField j "veteranDisabilityPct" 0
+  let vetPct := TaxKernel.K.«veteranDisabilityPct».int j 0
   let vetAge :=
-    intField j "veteranAge"
-      (match (arr (hrJson.getObjValD "adults")).head? with
-       | some a => intField a "age" 0
+    TaxKernel.K.«veteranAge».int j
+      (match (arr (hrJson.getObjValD TaxKernel.K.«adults».name)).head? with
+       | some a => TaxKernel.K.«age».int a 0
        | none => 0)
   let exempt20 : Int :=
     if year < 2026 || isPt || vetPct < 10 then 0
@@ -5749,21 +5758,21 @@ def ctPropertyCharge (year : Nat) (j : Json) (hrJson : Json) (ev : String) : Opt
     else if vetPct > 25 then 2500
     else 2000
   let exempt19 : Int :=
-    if year < 2026 || isPt || vetPct >= 10 || !boolField j "wartimeVeteran" then 0
+    if year < 2026 || isPt || vetPct >= 10 || !TaxKernel.K.«wartimeVeteran».bool j then 0
     else 1000
   let exempt := min assessed (if exempt83 > 0 then exempt83 else if exempt20 > 0 then exempt20 else exempt19)
   let taxable := pos (assessed - exempt)
-  let cityLower := (strField j "city").toLower
+  let cityLower := (TaxKernel.K.«city».str j).toLower
   let isHartford := cityLower == "hartford"
   let rate100k : Int :=
-    if has j "millRate100k" then pos (intField j "millRate100k")
-    else if has j "millage" then pos (intField j "millage") * 100
+    if TaxKernel.K.«millRate100k».has j then pos (TaxKernel.K.«millRate100k».int j)
+    else if TaxKernel.K.«millage».has j then pos (TaxKernel.K.«millage».int j) * 100
     else if isHartford then
       if isVehicle then 3246 else if year == 2026 then 6995 else 6895
     else 4000
   let taxName := if isVehicle then "Motor vehicle property tax (CT)" else "Real property tax (CT)"
   let rateDesc :=
-    if has j "millRate100k" || has j "millage" then s!"supplied {rate100k}/100 mills"
+    if TaxKernel.K.«millRate100k».has j || TaxKernel.K.«millage».has j then s!"supplied {rate100k}/100 mills"
     else if isHartford then
       if isVehicle then "Hartford 32.46 mills (FY2026/FY2027 Ord. 139628/158986; C.G.S. § 12-71e)"
       else s!"Hartford {if year == 2026 then "69.95 (FY2027 Ord. 158986)" else "68.95 (FY2026 Ord. 139628)"} mills"
@@ -5774,7 +5783,7 @@ def ctPropertyCharge (year : Nat) (j : Json) (hrJson : Json) (ev : String) : Opt
     (statute := s!"Conn. Gen. Stat. § 12-62a(b) (P.A. 26-114 § 7, 70% assessment ratio -> {assessed}); §§ 12-81(19)-(20) (P.A. 26-114 §§ 17-18, eff. 2026-10-01); § 12-81(83) (P.A. 25-2 § 4; P.A. 26-114 § 20); exempt {exempt}, taxable {taxable}; {rateDesc}"))
 
 /-- New Mexico 2026 residential property tax (statewide statutory rules, NMSA 1978 Chapter 7, Articles 36 & 37).
-Sources (official copy, SHA-256
+Sources (held official copy `exchange/law/US/nm_nmonesource_ch7_pdf.body`, SHA-256
 8769c2a4a62d444665499af4325f9e72a9173c09e1c14689a54f076cbc89e82c; US BLS CPI-U `CUUR0000SA0`
 official API: Sep 2019 = 256.759, Sep 2024 = 315.301, Sep 2025 = 324.800):
 * NMSA 1978 § 7-37-3: "The tax ratio is thirty-three and one-third percent." (taxable value = 1/3 of valuation).
@@ -5798,81 +5807,81 @@ official API: Sep 2019 = 256.759, Sep 2024 = 315.301, Sep 2025 = 324.800):
   V = max(100%, (baseYearValue + netNewValue) / baseYearValue) and I = clamp(0%, 5%, ipdChange). -/
 def nmPropertyCharge (g : CanonGlobal) (j : Json) (ev : String) : Option Charge :=
   let h := hr g
-  let fullVal := pos (intField j "homeValue" (intField j "marketValue" (intField j "value")))
+  let fullVal := pos (TaxKernel.K.«homeValue».int j (TaxKernel.K.«marketValue».int j (TaxKernel.K.«value».int j)))
   if fullVal == 0 then none else
   -- § 7-37-3: 33-1/3% (1/3) tax ratio
   let uncappedTaxable := divR .halfUp fullVal 3
   -- § 7-36-21.2(A)-(C): residential valuation cap (greater of 103% prior yr or 106.1% two yrs prior)
-  let firstYr := boolField j "firstTaxYear" (boolField h "firstTaxYear")
-  let ownChg := boolField j "ownershipChanged" (boolField h "ownershipChanged")
-  let useChg := boolField j "useOrZoningChanged" (boolField h "useOrZoningChanged")
-  let impVal := pos (intField j "improvementsValue" (intField h "improvementsValue"))
+  let firstYr := TaxKernel.K.«firstTaxYear».bool j (TaxKernel.K.«firstTaxYear».bool h)
+  let ownChg := TaxKernel.K.«ownershipChanged».bool j (TaxKernel.K.«ownershipChanged».bool h)
+  let useChg := TaxKernel.K.«useOrZoningChanged».bool j (TaxKernel.K.«useOrZoningChanged».bool h)
+  let impVal := pos (TaxKernel.K.«improvementsValue».int j (TaxKernel.K.«improvementsValue».int h))
   let prior1 :=
-    if has j "priorYearAssessedValue" then pos (intField j "priorYearAssessedValue")
-    else if has h "priorYearAssessedValue" then pos (intField h "priorYearAssessedValue")
-    else if has j "priorYearValue" then divR .halfUp (pos (intField j "priorYearValue")) 3
-    else if has h "priorYearValue" then divR .halfUp (pos (intField h "priorYearValue")) 3
+    if TaxKernel.K.«priorYearAssessedValue».has j then pos (TaxKernel.K.«priorYearAssessedValue».int j)
+    else if TaxKernel.K.«priorYearAssessedValue».has h then pos (TaxKernel.K.«priorYearAssessedValue».int h)
+    else if TaxKernel.K.«priorYearValue».has j then divR .halfUp (pos (TaxKernel.K.«priorYearValue».int j)) 3
+    else if TaxKernel.K.«priorYearValue».has h then divR .halfUp (pos (TaxKernel.K.«priorYearValue».int h)) 3
     else 0
   let prior2 :=
-    if has j "twoYearsPriorAssessedValue" then pos (intField j "twoYearsPriorAssessedValue")
-    else if has h "twoYearsPriorAssessedValue" then pos (intField h "twoYearsPriorAssessedValue")
-    else if has j "twoYearsPriorValue" then divR .halfUp (pos (intField j "twoYearsPriorValue")) 3
-    else if has h "twoYearsPriorValue" then divR .halfUp (pos (intField h "twoYearsPriorValue")) 3
+    if TaxKernel.K.«twoYearsPriorAssessedValue».has j then pos (TaxKernel.K.«twoYearsPriorAssessedValue».int j)
+    else if TaxKernel.K.«twoYearsPriorAssessedValue».has h then pos (TaxKernel.K.«twoYearsPriorAssessedValue».int h)
+    else if TaxKernel.K.«twoYearsPriorValue».has j then divR .halfUp (pos (TaxKernel.K.«twoYearsPriorValue».int j)) 3
+    else if TaxKernel.K.«twoYearsPriorValue».has h then divR .halfUp (pos (TaxKernel.K.«twoYearsPriorValue».int h)) 3
     else 0
   let capEligible := !firstYr && !ownChg && !useChg && (prior1 > 0 || prior2 > 0)
   let capLimit := max (divR .halfUp (prior1 * 103) 100) (divR .halfUp (prior2 * 1061) 1000) + divR .halfUp impVal 3
   let cappedTaxable := if capEligible then min uncappedTaxable capLimit else uncappedTaxable
   -- § 7-36-21.3(A), (F): low-income age 65+ or disabled owner-occupied dwelling valuation freeze (2026 MGI <= $44,200)
-  let ownerOcc := boolField j "ownerOccupied" (boolField h "ownerOccupied" true)
+  let ownerOcc := TaxKernel.K.«ownerOccupied».bool j (TaxKernel.K.«ownerOccupied».bool h true)
   let ownerAge : Int :=
-    if has j "age" then intField j "age"
-    else if has h "age" then intField h "age"
+    if TaxKernel.K.«age».has j then TaxKernel.K.«age».int j
+    else if TaxKernel.K.«age».has h then TaxKernel.K.«age».int h
     else (g.household.adults.head?.map (fun a => (a.age : Int))).getD 0
-  let isDis := boolField j "disabled" (boolField h "disabled")
-  let hasMgi := has j "modifiedGrossIncome" || has h "modifiedGrossIncome"
-  let mgi := pos (intField j "modifiedGrossIncome" (intField h "modifiedGrossIncome"))
+  let isDis := TaxKernel.K.«disabled».bool j (TaxKernel.K.«disabled».bool h)
+  let hasMgi := TaxKernel.K.«modifiedGrossIncome».has j || TaxKernel.K.«modifiedGrossIncome».has h
+  let mgi := pos (TaxKernel.K.«modifiedGrossIncome».int j (TaxKernel.K.«modifiedGrossIncome».int h))
   let frozenBase :=
-    if has j "frozenAssessedValue" then pos (intField j "frozenAssessedValue")
-    else if has h "frozenAssessedValue" then pos (intField h "frozenAssessedValue")
-    else if has j "frozenValue" then divR .halfUp (pos (intField j "frozenValue")) 3
-    else if has h "frozenValue" then divR .halfUp (pos (intField h "frozenValue")) 3
+    if TaxKernel.K.«frozenAssessedValue».has j then pos (TaxKernel.K.«frozenAssessedValue».int j)
+    else if TaxKernel.K.«frozenAssessedValue».has h then pos (TaxKernel.K.«frozenAssessedValue».int h)
+    else if TaxKernel.K.«frozenValue».has j then divR .halfUp (pos (TaxKernel.K.«frozenValue».int j)) 3
+    else if TaxKernel.K.«frozenValue».has h then divR .halfUp (pos (TaxKernel.K.«frozenValue».int h)) 3
     else prior1
   let freezeQual := ownerOcc && (ownerAge >= 65 || isDis) && hasMgi && mgi <= 44200 && !firstYr && !ownChg && !useChg
   let taxable := if freezeQual && frozenBase > 0 then min cappedTaxable (frozenBase + divR .halfUp impVal 3) else cappedTaxable
   -- § 7-37-4(A): $2,000 head-of-family exemption off taxable value
-  let headEx := if boolField j "headOfFamily" (boolField h "headOfFamily") then 2000 else 0
+  let headEx := if TaxKernel.K.«headOfFamily».bool j (TaxKernel.K.«headOfFamily».bool h) then 2000 else 0
   -- § 7-37-5(B)-(C): $10,000 veteran / unmarried surviving spouse exemption in 2026
-  let disPct := clamp 0 100 (intField j "veteranDisabilityPct" (intField h "veteranDisabilityPct"))
-  let isVet := boolField j "veteran" (boolField h "veteran")
-    || boolField j "veteranSurvivingSpouse" (boolField h "veteranSurvivingSpouse")
+  let disPct := clamp 0 100 (TaxKernel.K.«veteranDisabilityPct».int j (TaxKernel.K.«veteranDisabilityPct».int h))
+  let isVet := TaxKernel.K.«veteran».bool j (TaxKernel.K.«veteran».bool h)
+    || TaxKernel.K.«veteranSurvivingSpouse».bool j (TaxKernel.K.«veteranSurvivingSpouse».bool h)
     || disPct > 0
   let vetEx := if isVet then 10000 else 0
   -- § 7-37-5.1(B)-(C): disabled veteran principal-residence exemption = federal disability % of taxable value after § 7-37-5
   let disVetEx := if disPct > 0 && ownerOcc then divR .halfUp (pos (taxable - vetEx) * disPct) 100 else 0
   let netTaxable := pos (taxable - headEx - vetEx - disVetEx)
   -- § 7-37-7(B): max general operating rates per $1,000 net taxable value: county $11.85 + school $0.50 + municipal $7.65
-  let inMuni := boolField j "inMunicipality" (boolField h "inMunicipality" true)
+  let inMuni := TaxKernel.K.«inMunicipality».bool j (TaxKernel.K.«inMunicipality».bool h true)
   let statMaxCents : Int := 1185 + 50 + (if inMuni then 765 else 0)
   let opRateCents : Int :=
-    if has j "millageCents" then min statMaxCents (pos (intField j "millageCents"))
-    else if has h "millageCents" then min statMaxCents (pos (intField h "millageCents"))
-    else if has j "millage" then min statMaxCents (pos (intField j "millage") * 100)
-    else if has h "millage" then min statMaxCents (pos (intField h "millage") * 100)
+    if TaxKernel.K.«millageCents».has j then min statMaxCents (pos (TaxKernel.K.«millageCents».int j))
+    else if TaxKernel.K.«millageCents».has h then min statMaxCents (pos (TaxKernel.K.«millageCents».int h))
+    else if TaxKernel.K.«millage».has j then min statMaxCents (pos (TaxKernel.K.«millage».int j) * 100)
+    else if TaxKernel.K.«millage».has h then min statMaxCents (pos (TaxKernel.K.«millage».int h) * 100)
     else statMaxCents
   -- § 7-37-7.1(A): yield control formula GCF = V + I (V floored at 100%, I clamped to 0%..5%)
-  let priorRev := pos (intField j "priorYearRevenue" (intField h "priorYearRevenue"))
-  let baseVal := pos (intField j "baseYearValue" (intField h "baseYearValue"))
-  let netNew := intField j "netNewValue" (intField h "netNewValue")
-  let unitVal := pos (intField j "currentUnitTaxableValue" (intField h "currentUnitTaxableValue"))
+  let priorRev := pos (TaxKernel.K.«priorYearRevenue».int j (TaxKernel.K.«priorYearRevenue».int h))
+  let baseVal := pos (TaxKernel.K.«baseYearValue».int j (TaxKernel.K.«baseYearValue».int h))
+  let netNew := TaxKernel.K.«netNewValue».int j (TaxKernel.K.«netNewValue».int h)
+  let unitVal := pos (TaxKernel.K.«currentUnitTaxableValue».int j (TaxKernel.K.«currentUnitTaxableValue».int h))
   let effOpCents : Int :=
     if priorRev > 0 && baseVal > 0 && unitVal > 0 then
       let vBp := max 10000 (divR .halfUp ((baseVal + netNew) * 10000) baseVal)
-      let iBp := clamp 0 500 (intField j "ipdChangeBp" (intField h "ipdChangeBp"))
+      let iBp := clamp 0 500 (TaxKernel.K.«ipdChangeBp».int j (TaxKernel.K.«ipdChangeBp».int h))
       let maxRev := divR .down (priorRev * (vBp + iBp)) 10000
       let yieldCents := divR .down (maxRev * 100000) unitVal
       min opRateCents yieldCents
     else opRateCents
-  let debtCents := pos (intField j "debtServiceCents" (intField h "debtServiceCents"))
+  let debtCents := pos (TaxKernel.K.«debtServiceCents».int j (TaxKernel.K.«debtServiceCents».int h))
   let totalRateCents := effOpCents + debtCents
   let tax := divR .halfUp (netTaxable * totalRateCents) 100000
   some (charge .propertyRecurrent "Property tax (NM)" fullVal (fun _ => netTaxable) (fun _ => tax)
@@ -5898,7 +5907,7 @@ Official sources:
   for 2026 increased to $301,000", "less than 150 percent of the county's median value",
   "62 years old or older, or Disabled", "net worth is less than $500,000", "6 percent interest yearly".
 - Oregon LRO Research Report #4-25 (2025 Legislative Session Summary of Revenue Measures,
-  SHA256 1402372a...) &
+  held owners/US/sources/or_dor_revenue_measures_report4_25.pdf.gz, SHA256 1402372a...) &
   OR DOR 2027-29 Tax Expenditure Report (SHA256 2ddc16c8...):
   HB 2074 (ch. 191, ORS 307.864, sunset 12-31-2031, up to 80% partial exemption for 10 years);
   HB 2077 (ch. 192, ORS 307.541, sunset 06-30-2033); HB 2078 (ch. 193, sunset 01-01-2033);
@@ -5910,40 +5919,40 @@ Not modelled: local taxing district opt-outs, urban renewal division of tax, man
 fees, disqualifying-event lien recapture, local code-area permanent rates when omitted. -/
 def orPropertyCharge (year : Int) (hrJson j : Json) (ev : String) : Option Charge :=
   if year != 2025 && year != 2026 then none else
-  let rmv := pos (intField j "realMarketValue")
+  let rmv := pos (TaxKernel.K.«realMarketValue».int j)
   let rawAv :=
-    if has j "assessedValue" then pos (intField j "assessedValue")
-    else if has j "priorMav" then divR .down (pos (intField j "priorMav") * 103) 100
+    if TaxKernel.K.«assessedValue».has j then pos (TaxKernel.K.«assessedValue».int j)
+    else if TaxKernel.K.«priorMav».has j then divR .down (pos (TaxKernel.K.«priorMav».int j) * 103) 100
     else rmv
   -- Or. Const. art. XI, § 11 (Measure 50): assessed value = min(MAV, RMV).
   let av := if rmv > 0 && rawAv > 0 then min rawAv rmv else if rawAv > 0 then rawAv else rmv
   -- 2026 property tax exemptions (Or. Laws 2025: HB 2074, 2077, 2078, 2316, 3190, SB 99).
   let vhdzExempt : Int :=
-    if year == 2026 && boolField j "verticalHousingExemption" then
+    if year == 2026 && TaxKernel.K.«verticalHousingExemption».bool j then
       let pct :=
-        if has j "verticalHousingExemptPct" then clamp 0 80 (intField j "verticalHousingExemptPct" 80)
-        else if has j "equalizedFloors" then min 80 (pos (intField j "equalizedFloors") * 20)
+        if TaxKernel.K.«verticalHousingExemptPct».has j then clamp 0 80 (TaxKernel.K.«verticalHousingExemptPct».int j 80)
+        else if TaxKernel.K.«equalizedFloors».has j then min 80 (pos (TaxKernel.K.«equalizedFloors».int j) * 20)
         else 80
       divR .halfUp (av * pct) 100
     else 0
   let nonprofitExempt : Int :=
-    if year == 2026 && boolField j "nonprofitLowIncomeRental" then av else 0
+    if year == 2026 && TaxKernel.K.«nonprofitLowIncomeRental».bool j then av else 0
   let multiUnitExempt : Int :=
-    if year == 2026 && boolField j "multiUnitRentalExemption" then
-      let pct := clamp 0 100 (intField j "exemptPct" 100)
+    if year == 2026 && TaxKernel.K.«multiUnitRentalExemption».bool j then
+      let pct := clamp 0 100 (TaxKernel.K.«exemptPct».int j 100)
       divR .halfUp (av * pct) 100
     else 0
   let homeStartExempt : Int :=
-    if year == 2026 && boolField j "homeStartLandExemption" then
-      if has j "landAssessedValue" then min av (pos (intField j "landAssessedValue")) else av
+    if year == 2026 && TaxKernel.K.«homeStartLandExemption».bool j then
+      if TaxKernel.K.«landAssessedValue».has j then min av (pos (TaxKernel.K.«landAssessedValue».int j)) else av
     else 0
   let historicExempt : Int :=
-    if year == 2026 && boolField j "historicSpecialAssessment" && has j "applicationRmv" then
-      pos (av - pos (intField j "applicationRmv"))
+    if year == 2026 && TaxKernel.K.«historicSpecialAssessment».bool j && TaxKernel.K.«applicationRmv».has j then
+      pos (av - pos (TaxKernel.K.«applicationRmv».int j))
     else 0
   let brownfieldExempt : Int :=
-    if year == 2026 && boolField j "brownfieldExemption" then
-      let pct := clamp 0 100 (intField j "exemptPct" 100)
+    if year == 2026 && TaxKernel.K.«brownfieldExemption».bool j then
+      let pct := clamp 0 100 (TaxKernel.K.«exemptPct».int j 100)
       divR .halfUp (av * pct) 100
     else 0
   let exempt := min av (vhdzExempt + nonprofitExempt + multiUnitExempt + homeStartExempt + historicExempt + brownfieldExempt)
@@ -5951,21 +5960,21 @@ def orPropertyCharge (year : Int) (hrJson j : Json) (ev : String) : Option Charg
   -- Or. Const. art. XI, § 11b (Measure 5): $5/$1,000 RMV school cap, $10/$1,000 RMV general gov cap;
   -- bond levies are exempt from Measure 5 limits; no general state property tax levy.
   let hasSplitRates :=
-    has j "schoolMillage" || has j "govMillage" || has j "schoolRate100k" || has j "govRate100k"
-  let hasCombRate := has j "millage" || has j "millRate100k" || has j "taxRateBp"
+    TaxKernel.K.«schoolMillage».has j || TaxKernel.K.«govMillage».has j || TaxKernel.K.«schoolRate100k».has j || TaxKernel.K.«govRate100k».has j
+  let hasCombRate := TaxKernel.K.«millage».has j || TaxKernel.K.«millRate100k».has j || TaxKernel.K.«taxRateBp».has j
   let bondRate100k :=
-    if has j "bondRate100k" then pos (intField j "bondRate100k")
-    else if has j "bondMillage" then pos (intField j "bondMillage") * 100
+    if TaxKernel.K.«bondRate100k».has j then pos (TaxKernel.K.«bondRate100k».int j)
+    else if TaxKernel.K.«bondMillage».has j then pos (TaxKernel.K.«bondMillage».int j) * 100
     else 0
   let bondTax := divR .halfUp (taxableAv * bondRate100k) 100000
   let grossTax : Int :=
     if hasSplitRates then
       let sRate :=
-        if has j "schoolRate100k" then pos (intField j "schoolRate100k")
-        else pos (intField j "schoolMillage") * 100
+        if TaxKernel.K.«schoolRate100k».has j then pos (TaxKernel.K.«schoolRate100k».int j)
+        else pos (TaxKernel.K.«schoolMillage».int j) * 100
       let gRate :=
-        if has j "govRate100k" then pos (intField j "govRate100k")
-        else pos (intField j "govMillage") * 100
+        if TaxKernel.K.«govRate100k».has j then pos (TaxKernel.K.«govRate100k».int j)
+        else pos (TaxKernel.K.«govMillage».int j) * 100
       let rawSchool := divR .halfUp (taxableAv * sRate) 100000
       let rawGov := divR .halfUp (taxableAv * gRate) 100000
       let schoolTax := if rmv > 0 then min rawSchool (divR .halfUp (rmv * 5) 1000) else rawSchool
@@ -5973,33 +5982,33 @@ def orPropertyCharge (year : Int) (hrJson j : Json) (ev : String) : Option Charg
       schoolTax + govTax + bondTax
     else if hasCombRate then
       let rawOp :=
-        if has j "millRate100k" then divR .halfUp (taxableAv * pos (intField j "millRate100k")) 100000
-        else if has j "millage" then divR .halfUp (taxableAv * pos (intField j "millage")) 1000
-        else bp taxableAv (pos (intField j "taxRateBp"))
+        if TaxKernel.K.«millRate100k».has j then divR .halfUp (taxableAv * pos (TaxKernel.K.«millRate100k».int j)) 100000
+        else if TaxKernel.K.«millage».has j then divR .halfUp (taxableAv * pos (TaxKernel.K.«millage».int j)) 1000
+        else bp taxableAv (pos (TaxKernel.K.«taxRateBp».int j))
       let opTax := if rmv > 0 then min rawOp (divR .halfUp (rmv * 15) 1000) else rawOp
       opTax + bondTax
     else
       bondTax
   -- Or. Laws 2025, ch. 449 (HB 3712); ORS 311.668: 2026 senior/disabled homestead deferral.
   let hhAge :=
-    if has j "age" then intField j "age" 0
-    else match (arr (hrJson.getObjValD "adults")).head? with
-      | some a => intField a "age" 0
+    if TaxKernel.K.«age».has j then TaxKernel.K.«age».int j 0
+    else match (arr (hrJson.getObjValD TaxKernel.K.«adults».name)).head? with
+      | some a => TaxKernel.K.«age».int a 0
       | none => 0
   let hhInc :=
-    if has j "householdIncome" then intField j "householdIncome" 0
-    else if has hrJson "householdIncome" then intField hrJson "householdIncome" 0
-    else (arr (hrJson.getObjValD "adults")).foldl (fun acc a => acc + pos (intField a "wages")) 0
+    if TaxKernel.K.«householdIncome».has j then TaxKernel.K.«householdIncome».int j 0
+    else if TaxKernel.K.«householdIncome».has hrJson then TaxKernel.K.«householdIncome».int hrJson 0
+    else (arr (hrJson.getObjValD TaxKernel.K.«adults».name)).foldl (fun acc a => acc + pos (TaxKernel.K.«wages».int a)) 0
   let rmvCap :=
-    if has j "countyMedianRmv" then max 301000 (divR .halfUp (pos (intField j "countyMedianRmv") * 150) 100)
+    if TaxKernel.K.«countyMedianRmv».has j then max 301000 (divR .halfUp (pos (TaxKernel.K.«countyMedianRmv».int j) * 150) 100)
     else 301000
   let deferralEligible :=
-    year == 2026 && boolField j "homestead"
-    && (hhAge >= 62 || boolField j "disabled")
+    year == 2026 && TaxKernel.K.«homestead».bool j
+    && (hhAge >= 62 || TaxKernel.K.«disabled».bool j)
     && hhInc <= 70000
-    && (!has j "netWorth" || intField j "netWorth" 0 < 500000)
-    && (!has j "yearsInHome" || intField j "yearsInHome" 0 >= 5
-        || boolField j "downsizedFromDeferral" || boolField j "survivingSpouseOrDisabledHeir")
+    && (!TaxKernel.K.«netWorth».has j || TaxKernel.K.«netWorth».int j 0 < 500000)
+    && (!TaxKernel.K.«yearsInHome».has j || TaxKernel.K.«yearsInHome».int j 0 >= 5
+        || TaxKernel.K.«downsizedFromDeferral».bool j || TaxKernel.K.«survivingSpouseOrDisabledHeir».bool j)
     && (rmv == 0 || rmv <= rmvCap)
   let dueTax := if deferralEligible then 0 else grossTax
   let rateNote :=
@@ -6033,20 +6042,20 @@ def hasDecimalNum (j : Json) (k : String) : Bool :=
 /-- 2026 Florida school-district homestead fallback when FloridaHomestead.chargeFor declines
     decimal millage or omitted specialBenefitAssessment (Fla. Stat. § 196.031(1)(a), 2026). -/
 def flSchoolApproved26 (y : Int) (j : Json) : Bool :=
-  y == 2026 && FloridaHomestead.requested j && boolField j "schoolDistrictLevy" &&
-    !boolField j "specialBenefitAssessment" && boolField j "flNoOtherExemptions" &&
-    has j "flAssessedValue" && (hasDecimalNum j "millage" || !has j "specialBenefitAssessment")
+  y == 2026 && FloridaHomestead.requested j && TaxKernel.K.«schoolDistrictLevy».bool j &&
+    !TaxKernel.K.«specialBenefitAssessment».bool j && TaxKernel.K.«flNoOtherExemptions».bool j &&
+    TaxKernel.K.«flAssessedValue».has j && (hasDecimalNum j "millage" || !TaxKernel.K.«specialBenefitAssessment».has j)
 
 /-- 2026 Texas school district ad valorem property tax (Tex. Tax Code §§ 11.13(b)-(c), 11.131,
     11.133, 11.134, 11.26(a); Tex. Educ. Code §§ 45.003(d), 45.0031(a), 48.202(a-1), 48.255(b)(1),
     48.2551(b), 48.2552(b)). All official Texas statutes read 2026-12-04 (S.B. 4 & S.B. 23, eff.
     Nov 4, 2025, in force for TY 2026). -/
 def txSchoolPropertyCharge26 (j hh : Json) (ev : String) : Option Charge :=
-  let v := pos (intField j "assessmentValue" (intField j "value" 0))
-  let isHome := boolField j "homestead"
-  let age := intField j "age" (intField hh "age" 0)
-  let isSeniorOrDisabled := age >= 65 || boolField j "disabled" || boolField hh "disabled"
-  let vet100 := boolField j "disabledVeteran100Pct" || boolField j "disabledVeteranSurvivingSpouse"
+  let v := pos (TaxKernel.K.«assessmentValue».int j (TaxKernel.K.«value».int j 0))
+  let isHome := TaxKernel.K.«homestead».bool j
+  let age := TaxKernel.K.«age».int j (TaxKernel.K.«age».int hh 0)
+  let isSeniorOrDisabled := age >= 65 || TaxKernel.K.«disabled».bool j || TaxKernel.K.«disabled».bool hh
+  let vet100 := TaxKernel.K.«disabledVeteran100Pct».bool j || TaxKernel.K.«disabledVeteranSurvivingSpouse».bool j
   let taxable :=
     if !isHome then v
     else if vet100 then 0
@@ -6059,21 +6068,21 @@ def txSchoolPropertyCharge26 (j hh : Json) (ev : String) : Option Charge :=
   let pyMcr := pos (jsonNumScaled j "priorMcr" 4 scpPerM)
   -- Tex. Educ. Code § 48.2551(b)(1): if DPV growth >= 2.5%, MCR = 1.025 * PYMCR / (1 + g);
   -- § 48.2551(b)(2): capped at SCP * $1.00; § 48.2552(b): 90% equity band floor.
-  let gBp := intField j "districtPropertyValueGrowthBp" (jsonNumScaled j "districtPropertyValueGrowth" 4 0)
+  let gBp := TaxKernel.K.«districtPropertyValueGrowthBp».int j (jsonNumScaled j "districtPropertyValueGrowth" 4 0)
   let compressed := if gBp >= 250 then divR .down (pyMcr * 10250) (10000 + gBp) else pyMcr
   let mcr := max (min compressed scpPerM) (divR .down (scpPerM * 90) 100)
   -- Tex. Educ. Code §§ 45.003(d), 48.202(a-1)(1): enrichment capped at $0.17/$100 (17 pennies: 8 golden + 9 copper).
   -- Tex. Educ. Code § 45.0031(a): I&S bond tax capped at $0.50/$100 (50 pennies).
-  let enrich := clamp 0 17 (intField j "enrichmentPennies" 0)
-  let isPen := clamp 0 50 (intField j "isPennies" 0)
+  let enrich := clamp 0 17 (TaxKernel.K.«enrichmentPennies».int j 0)
+  let isPen := clamp 0 50 (TaxKernel.K.«isPennies».int j 0)
   let ratePerM :=
-    if has j "millage" then pos (jsonNumScaled j "millage" 3 0)
+    if TaxKernel.K.«millage».has j then pos (jsonNumScaled j "millage" 3 0)
     else mcr + enrich * 100 + isPen * 100
   let rawTax := divR .down (taxable * ratePerM) 1000000
   -- Tex. Tax Code § 11.26(a): age 65+/disabled school tax ceiling freeze.
   let finalTax :=
-    if isHome && isSeniorOrDisabled && has j "priorSchoolTaxCeiling" then
-      min rawTax (pos (intField j "priorSchoolTaxCeiling"))
+    if isHome && isSeniorOrDisabled && TaxKernel.K.«priorSchoolTaxCeiling».has j then
+      min rawTax (pos (TaxKernel.K.«priorSchoolTaxCeiling».int j))
     else rawTax
   some (charge .propertyRecurrent "School district property tax (Texas)" v (fun _ => taxable)
     (fun _ => finalTax) (event := ev) (level := .local)
@@ -6087,19 +6096,19 @@ def txSchoolPropertyCharge26 (j hh : Json) (ev : String) : Option Charge :=
     leased > 182 days -> nonhomestead (32 V.S.A. §§ 5401(7), 5410); 2026 claim max household income $115,400;
     max state education credit $5,600 (32 V.S.A. § 6066(a)). -/
 def vtEdPropertyCharge26 (j : Json) (ev : String) : Option Charge :=
-  let av := pos (intField j "assessmentValue" (intField j "value" 0))
-  let leased := intField j "leasedDays" 0
-  let isHomestead := boolField j "homestead" && leased <= 182
-  let spending := pos (intField j "districtPerPupilSpending" 15446)
+  let av := pos (TaxKernel.K.«assessmentValue».int j (TaxKernel.K.«value».int j 0))
+  let leased := TaxKernel.K.«leasedDays».int j 0
+  let isHomestead := TaxKernel.K.«homestead».bool j && leased <= 182
+  let spending := pos (TaxKernel.K.«districtPerPupilSpending».int j 15446)
   -- Per $1,000,000 of assessed value: $1.643/$100 = 16430 per $1,000,000.
   let ratePerM :=
     if !isHomestead then 16430
-    else if has j "districtPerPupilSpending" then divR .down (spending * 10000) 9401
+    else if TaxKernel.K.«districtPerPupilSpending».has j then divR .down (spending * 10000) 9401
     else 16430
   let grossTax := divR .down (av * ratePerM) 1000000
   let netTax :=
-    if isHomestead && has j "householdIncome" then
-      let hhInc := pos (intField j "householdIncome")
+    if isHomestead && TaxKernel.K.«householdIncome».has j then
+      let hhInc := pos (TaxKernel.K.«householdIncome».int j)
       if hhInc <= 115400 then
         let incLiability := divR .down (hhInc * spending * 2) 1296000
         let credit := min 5600 (pos (grossTax - incLiability))
@@ -6155,6 +6164,7 @@ def wiPropertyCalc (fullValue : Int) (propClass muniType : String)
   let netTax := pos (grossTax - sltc - fdc - lgc)
   (assessed, grossTax, sltc, fdc + lgc, netTax)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (wiPropertyCalc 350000 "" "" true false 2025 0 (-1) 0).2.2.2.2 == 4620
 #guard (wiPropertyCalc 350000 "" "" true true 2025 0 (-1) 0).2.2.2.2 == 4430
 #guard (wiPropertyCalc 100000 "" "" false false 2025 0 (-1) 0).2.2.2.2 == 1338
@@ -6165,27 +6175,27 @@ def wiPropertyCalc (fullValue : Int) (propClass muniType : String)
 
 def wiStatePropertyCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
-  if g.year != 2026 || strField h "usState" != "WI" then [] else
+  if g.year != 2026 || TaxKernel.K.«usState».str h != "WI" then [] else
   let fullVal :=
-    if has h "homeValue" then pos (intField h "homeValue")
-    else if has h "wiPropertyValue" then pos (intField h "wiPropertyValue")
-    else if has h "wiAssessedValue" then pos (intField h "wiAssessedValue")
-    else if has h "propertyValue" then pos (intField h "propertyValue")
+    if TaxKernel.K.«homeValue».has h then pos (TaxKernel.K.«homeValue».int h)
+    else if TaxKernel.K.«wiPropertyValue».has h then pos (TaxKernel.K.«wiPropertyValue».int h)
+    else if TaxKernel.K.«wiAssessedValue».has h then pos (TaxKernel.K.«wiAssessedValue».int h)
+    else if TaxKernel.K.«propertyValue».has h then pos (TaxKernel.K.«propertyValue».int h)
     else 0
-  let ppVal := pos (intField h "wiPersonalPropertyValue")
+  let ppVal := pos (TaxKernel.K.«wiPersonalPropertyValue».int h)
   let realCh : List Charge :=
     if fullVal <= 0 then [] else
-    let propClass := strField h "wiPropertyClass"
-    let muniType := strField h "wiMuniType"
+    let propClass := TaxKernel.K.«wiPropertyClass».str h
+    let muniType := TaxKernel.K.«wiMuniType».str h
     let hasImp :=
-      if has h "hasImprovements" then boolField h "hasImprovements"
-      else if boolField h "vacantLand" then false
+      if TaxKernel.K.«hasImprovements».has h then TaxKernel.K.«hasImprovements».bool h
+      else if TaxKernel.K.«vacantLand».bool h then false
       else true
-    let primaryRes := boolField h "primaryResidence" || boolField h "homestead"
-    let levyYear := intField h "wiLevyYear" 2025
-    let grossOv := pos (intField h "wiGrossRateE8")
-    let sltcOv := if has h "wiSltcRateE8" then pos (intField h "wiSltcRateE8") else -1
-    let schoolOv := pos (intField h "wiSchoolRateE8")
+    let primaryRes := TaxKernel.K.«primaryResidence».bool h || TaxKernel.K.«homestead».bool h
+    let levyYear := TaxKernel.K.«wiLevyYear».int h 2025
+    let grossOv := pos (TaxKernel.K.«wiGrossRateE8».int h)
+    let sltcOv := if TaxKernel.K.«wiSltcRateE8».has h then pos (TaxKernel.K.«wiSltcRateE8».int h) else -1
+    let schoolOv := pos (TaxKernel.K.«wiSchoolRateE8».int h)
     let (assessed, grossTax, sltc, billCredits, netTax) :=
       wiPropertyCalc fullVal propClass muniType hasImp primaryRes levyYear grossOv sltcOv schoolOv
     [charge .propertyRecurrent "Wisconsin local general property tax (net of ch. 79 credits)" assessed id (fun _ => netTax)
@@ -6200,50 +6210,50 @@ def wiStatePropertyCharges (g : CanonGlobal) : List Charge :=
 
 def propertyCharges (g : CanonGlobal) : List Charge :=
   let ksHrProp : List Charge :=
-    if g.year == 2026 && strField (hr g) "usState" == "KS" && has (hr g) "property" then
-      match ksPropertyCharge ((hr g).getObjValD "property") "property" with
+    if g.year == 2026 && TaxKernel.K.«usState».str (hr g) == "KS" && TaxKernel.K.«property».has (hr g) then
+      match ksPropertyCharge ((hr g).getObjValD TaxKernel.K.«property».name) "property" with
       | some ch => [ch]
       | none => []
     else []
   let ctHrProp : List Charge :=
-    if (g.year == 2025 || g.year == 2026) && strField (hr g) "usState" == "CT"
-        && (has (hr g) "realPropertyValue" || has (hr g) "dwellingValue" || has (hr g) "vehicleValue") then
+    if (g.year == 2025 || g.year == 2026) && TaxKernel.K.«usState».str (hr g) == "CT"
+        && (TaxKernel.K.«realPropertyValue».has (hr g) || TaxKernel.K.«dwellingValue».has (hr g) || TaxKernel.K.«vehicleValue».has (hr g)) then
       match ctPropertyCharge g.year (hr g) (hr g) "property" with
       | some ch => [ch]
       | none => []
     else []
-  let topAssets := arr (g.raw.getObjValD "assets")
+  let topAssets := arr (g.raw.getObjValD TaxKernel.K.«assets».name)
   let nycExAbInput (j : Json) : Bool :=
-    (nycRegion j || (strField j "usState" == "NY" && (strField j "city" == "New York" || strField j "city" == "NYC") && (has j "taxClass" || has j "billableAssessedValue"))) &&
-    (boolField j "coopAbatementEligible" || has j "j51ExemptAssessed" || has j "j51Abatement" || has j "exemption421aAssessed" || has j "starExemptAssessed")
+    (nycRegion j || (TaxKernel.K.«usState».str j == "NY" && (TaxKernel.K.«city».str j == "New York" || TaxKernel.K.«city».str j == "NYC") && (TaxKernel.K.«taxClass».has j || TaxKernel.K.«billableAssessedValue».has j))) &&
+    (TaxKernel.K.«coopAbatementEligible».bool j || TaxKernel.K.«j51ExemptAssessed».has j || TaxKernel.K.«j51Abatement».has j || TaxKernel.K.«exemption421aAssessed».has j || TaxKernel.K.«starExemptAssessed».has j)
   let propItems :=
     if !topAssets.isEmpty then topAssets
     else if g.year == 2026 then
-      let hhAssets := arr ((hr g).getObjValD "assets")
+      let hhAssets := arr ((hr g).getObjValD TaxKernel.K.«assets».name)
       if !hhAssets.isEmpty then hhAssets
-      else if (nycRegion (hr g) && (boolField (hr g) "coopCondo" || has (hr g) "section581Value" || has (hr g) "marketValue" || has (hr g) "billableAssessed" || has (hr g) "assessed" || has (hr g) "assessedValue")) || nycExAbInput (hr g) then [hr g]
-      else if has (hr g) "propertyState" &&
-          (boolField (hr g) "schoolDistrictLevy" || boolField (hr g) "disabledVeteran100Pct"
+      else if (nycRegion (hr g) && (TaxKernel.K.«coopCondo».bool (hr g) || TaxKernel.K.«section581Value».has (hr g) || TaxKernel.K.«marketValue».has (hr g) || TaxKernel.K.«billableAssessed».has (hr g) || TaxKernel.K.«assessed».has (hr g) || TaxKernel.K.«assessedValue».has (hr g))) || nycExAbInput (hr g) then [hr g]
+      else if TaxKernel.K.«propertyState».has (hr g) &&
+          (TaxKernel.K.«schoolDistrictLevy».bool (hr g) || TaxKernel.K.«disabledVeteran100Pct».bool (hr g)
             || StatesKeys.householdKeys.any (fun k => has (hr g) k)) then [hr g]
-      else if strField (hr g) "usState" == "MS" && strField (hr g) "region" != "MS-DeSoto"
-          && (msPropertyCharge g (if has (hr g) "property" then (hr g).getObjValD "property" else hr g) "property").isSome then
-        [msAttachPropState (if has (hr g) "property" then (hr g).getObjValD "property" else hr g)]
+      else if TaxKernel.K.«usState».str (hr g) == "MS" && TaxKernel.K.«region».str (hr g) != "MS-DeSoto"
+          && (msPropertyCharge g (if TaxKernel.K.«property».has (hr g) then (hr g).getObjValD TaxKernel.K.«property».name else hr g) "property").isSome then
+        [msAttachPropState (if TaxKernel.K.«property».has (hr g) then (hr g).getObjValD TaxKernel.K.«property».name else hr g)]
       else []
     else []
   let nmHrProp : List Charge :=
-    if g.year == 2026 && strField (hr g) "usState" == "NM" && (has (hr g) "homeValue" || has (hr g) "property") then
-      let src := if has (hr g) "property" then (hr g).getObjValD "property" else hr g
+    if g.year == 2026 && TaxKernel.K.«usState».str (hr g) == "NM" && (TaxKernel.K.«homeValue».has (hr g) || TaxKernel.K.«property».has (hr g)) then
+      let src := if TaxKernel.K.«property».has (hr g) then (hr g).getObjValD TaxKernel.K.«property».name else hr g
       match nmPropertyCharge g src "property" with
       | some ch => [ch]
       | none => []
     else []
   let orHrProp : List Charge :=
-    if (g.year == 2025 || g.year == 2026) && strField (hr g) "usState" == "OR"
-        && (has (hr g) "assessedValue" || has (hr g) "realMarketValue"
-            || boolField (hr g) "homestead" || boolField (hr g) "verticalHousingExemption"
-            || boolField (hr g) "nonprofitLowIncomeRental" || boolField (hr g) "multiUnitRentalExemption"
-            || boolField (hr g) "homeStartLandExemption" || boolField (hr g) "historicSpecialAssessment"
-            || boolField (hr g) "brownfieldExemption") then
+    if (g.year == 2025 || g.year == 2026) && TaxKernel.K.«usState».str (hr g) == "OR"
+        && (TaxKernel.K.«assessedValue».has (hr g) || TaxKernel.K.«realMarketValue».has (hr g)
+            || TaxKernel.K.«homestead».bool (hr g) || TaxKernel.K.«verticalHousingExemption».bool (hr g)
+            || TaxKernel.K.«nonprofitLowIncomeRental».bool (hr g) || TaxKernel.K.«multiUnitRentalExemption».bool (hr g)
+            || TaxKernel.K.«homeStartLandExemption».bool (hr g) || TaxKernel.K.«historicSpecialAssessment».bool (hr g)
+            || TaxKernel.K.«brownfieldExemption».bool (hr g)) then
       match orPropertyCharge g.year (hr g) (hr g) "property" with
       | some ch => [ch]
       | none => []
@@ -6251,25 +6261,25 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
   ksHrProp ++ ctHrProp ++ nmHrProp ++ nyNonNycPropertyCharges g ++ orHrProp ++ wiStatePropertyCharges g ++ propItems.zipIdx.filterMap fun (j, i) =>
     let isNycExAb26 := g.year == 2026 && nycExAbInput j
     let isNyc := nycRegion j || isNycExAb26
-    if !has j "propertyState" && !isNyc then none else
-    let st := strField j "propertyState"
-    let v := pos (intField j "value")
+    if !TaxKernel.K.«propertyState».has j && !isNyc then none else
+    let st := TaxKernel.K.«propertyState».str j
+    let v := pos (TaxKernel.K.«value».int j)
     let ev := s!"asset {i + 1}"
     if isNyc then
       let taxClass :=
-        if strField j "region" == "US-NY-NYC" then
-          let s := strField j "taxClass"
-          if s != "" || !isNycExAb26 then s else toString (intField j "taxClass" 0)
-        else match (strField j "region").splitOn ":" with
+        if TaxKernel.K.«region».str j == "US-NY-NYC" then
+          let s := TaxKernel.K.«taxClass».str j
+          if s != "" || !isNycExAb26 then s else toString (TaxKernel.K.«taxClass».int j 0)
+        else match (TaxKernel.K.«region».str j).splitOn ":" with
         | ["NYC", cls, _] => cls
         | ["NYC", cls] => cls
         | _ =>
           if isNycExAb26 then
-            let s := strField j "taxClass"
-            if s != "" then s else toString (intField j "taxClass" 0)
+            let s := TaxKernel.K.«taxClass».str j
+            if s != "" then s else toString (TaxKernel.K.«taxClass».int j 0)
           else ""
-      -- (2026-11-26): the 2026 key takes fiscal year 2026/27 (same convention as 2025 = FY 2025/26). Rates read
-      -- on https://www.nyc.gov/site/finance/property/property-tax-rates.page on 26.11.2026: "Property tax
+      -- ENG9 (2026-11-26): the 2026 key takes fiscal year 2026/27 (same convention as 2025 = FY 2025/26). Rates read
+      -- by ENG9 on https://www.nyc.gov/site/finance/property/property-tax-rates.page on 26.11.2026: "Property tax
       -- rates for tax year 2026-27: Class 1 - 19.972%, Class 2 - 12.423%, Class 3 - 11.119%, Class 4 - 10.859%";
       -- 25/26: 19.843%, 12.439%, 11.108%, 10.848%.
       let fy := if g.year == 2026 then "2026/27" else "2025/26"
@@ -6285,26 +6295,26 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- SHA256 b2128b38...; FY 2026-27 Class 2 rate 12.423%, https://www.nyc.gov/site/finance/property/property-tax-rates.page,
       -- SHA256 4b4c96ac...). Guarded to tax year 2026 and explicit coopCondo / section581Value / marketValue inputs.
       let coopCondo26 := g.year == 2026 && taxClass == "2" &&
-        (boolField j "coopCondo" || has j "section581Value" || has j "marketValue")
+        (TaxKernel.K.«coopCondo».bool j || TaxKernel.K.«section581Value».has j || TaxKernel.K.«marketValue».has j)
       let gross :=
-        if coopCondo26 && !has j "value" then
-          if has j "marketValue" then pos (intField j "marketValue")
-          else if has j "section581Value" then pos (intField j "section581Value")
+        if coopCondo26 && !TaxKernel.K.«value».has j then
+          if TaxKernel.K.«marketValue».has j then pos (TaxKernel.K.«marketValue».int j)
+          else if TaxKernel.K.«section581Value».has j then pos (TaxKernel.K.«section581Value».int j)
           else v
         else v
       let assessed :=
-        if g.year == 2026 && has j "billableAssessed" then
-          pos (intField j "billableAssessed")
+        if g.year == 2026 && TaxKernel.K.«billableAssessed».has j then
+          pos (TaxKernel.K.«billableAssessed».int j)
         else if coopCondo26 then
-          if has j "assessed" || has j "assessedValue" then
-            pos (intField j "assessed" (intField j "assessedValue" 0))
+          if TaxKernel.K.«assessed».has j || TaxKernel.K.«assessedValue».has j then
+            pos (TaxKernel.K.«assessed».int j (TaxKernel.K.«assessedValue».int j 0))
           else
-            let mv := if has j "section581Value" then pos (intField j "section581Value")
-                      else if has j "marketValue" then pos (intField j "marketValue")
+            let mv := if TaxKernel.K.«section581Value».has j then pos (TaxKernel.K.«section581Value».int j)
+                      else if TaxKernel.K.«marketValue».has j then pos (TaxKernel.K.«marketValue».int j)
                       else v
             bp mv 4500
         else
-          pos (intField j "assessed" (intField j "assessedValue" v))   -- usbaws2: assessedValue alias
+          pos (TaxKernel.K.«assessed».int j (TaxKernel.K.«assessedValue».int j v))   -- usbaws2: assessedValue alias
       -- uso12 (2026-12-04): N.Y. RPTL §§ 467 (SCHE), 459-c (DHE), 467-a (NYC Class 2 Co-op/Condo Abatement),
       -- §§ 1802, 1803-a (TY 2026-27 rates from https://www.nyc.gov/site/finance/property/property-tax-rates.page;
       -- SCHE/DHE from https://www.tax.ny.gov/pit/property/exemption/seniorexempt.htm & disablexempt.htm:
@@ -6313,10 +6323,10 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- <= $50,000 -> 28.1%, <= $55,000 -> 25.2%, <= $60,000 -> 22.5%, > $60,000 -> 17.5%, with prevailing-wage check).
       -- Guarded to tax year 2026 and explicit sche / dhe / coopCondoAbatement inputs; unstated inputs unchanged.
       let nycExPct : Int :=
-        if g.year != 2026 || !(boolField j "sche" || boolField j "dhe") then 0
-        else if has j "exemptionPct" then min 65 (pos (intField j "exemptionPct"))
-        else if has j "income" then
-          let inc := pos (intField j "income")
+        if g.year != 2026 || !(TaxKernel.K.«sche».bool j || TaxKernel.K.«dhe».bool j) then 0
+        else if TaxKernel.K.«exemptionPct».has j then min 65 (pos (TaxKernel.K.«exemptionPct».int j))
+        else if TaxKernel.K.«income».has j then
+          let inc := pos (TaxKernel.K.«income».int j)
           if inc ≤ 50000 then 50
           else if inc < 55700 then 20
           else if inc < 57500 then 10
@@ -6327,13 +6337,13 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
         if nycExPct > 0 then pos (assessed - divR .halfUp (assessed * nycExPct) 100)
         else assessed
       let coopAbatePermille : Int :=
-        if g.year != 2026 || !boolField j "coopCondoAbatement" || taxClass != "2" then 0
-        else if boolField j "businessOwned" then 0
-        else if has j "primaryResidence" && !boolField j "primaryResidence" then 0
+        if g.year != 2026 || !TaxKernel.K.«coopCondoAbatement».bool j || taxClass != "2" then 0
+        else if TaxKernel.K.«businessOwned».bool j then 0
+        else if TaxKernel.K.«primaryResidence».has j && !TaxKernel.K.«primaryResidence».bool j then 0
         else
-          let avg := if has j "avgUnitAssessed" then pos (intField j "avgUnitAssessed") else assessed
-          let units := pos (intField j "units")
-          let pwFail := has j "prevailingWage" && !boolField j "prevailingWage" &&
+          let avg := if TaxKernel.K.«avgUnitAssessed».has j then pos (TaxKernel.K.«avgUnitAssessed».int j) else assessed
+          let units := pos (TaxKernel.K.«units».int j)
+          let pwFail := TaxKernel.K.«prevailingWage».has j && !TaxKernel.K.«prevailingWage».bool j &&
             ((units ≥ 30 && avg > 60000) || (units > 0 && units < 30 && avg > 100000))
           if pwFail then 0
           else if avg ≤ 50000 then 281
@@ -6341,8 +6351,8 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           else if avg ≤ 60000 then 225
           else 175
       let baseTaxFn : Int → Int :=
-        if coopCondo26 && has j "taxRateBp" then
-          fun b => bp b (intField j "taxRateBp" 0)
+        if coopCondo26 && TaxKernel.K.«taxRateBp».has j then
+          fun b => bp b (TaxKernel.K.«taxRateBp».int j 0)
         else
           fun b => divR .down (b * rate) 100000
       let taxFn : Int → Int :=
@@ -6357,17 +6367,17 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- NYC DOF https://www.nyc.gov/site/finance/property/landlords-coop-condo.page SHA256 8ef29e1f...;
       -- NYS DTF STAR SHA256 19b2cf61...; NYC HPD J-51 SHA256 e6c21472... & 421-a SHA256 11e84947...).
       -- Guarded strictly to TY 2026 and explicit uso47 NYC exemption/abatement fields; all other NYC paths untouched.
-      let billable26 := if isNycExAb26 && has j "billableAssessedValue" then pos (intField j "billableAssessedValue") else nycTaxable
-      let j51Ex26 := if isNycExAb26 then pos (intField j "j51ExemptAssessed") else 0
-      let ex421a26 := if isNycExAb26 then pos (intField j "exemption421aAssessed") else 0
-      let starEx26 := if isNycExAb26 then pos (intField j "starExemptAssessed") else 0
-      let j51Abate26 := if isNycExAb26 then pos (intField j "j51Abatement") else 0
+      let billable26 := if isNycExAb26 && TaxKernel.K.«billableAssessedValue».has j then pos (TaxKernel.K.«billableAssessedValue».int j) else nycTaxable
+      let j51Ex26 := if isNycExAb26 then pos (TaxKernel.K.«j51ExemptAssessed».int j) else 0
+      let ex421a26 := if isNycExAb26 then pos (TaxKernel.K.«exemption421aAssessed».int j) else 0
+      let starEx26 := if isNycExAb26 then pos (TaxKernel.K.«starExemptAssessed».int j) else 0
+      let j51Abate26 := if isNycExAb26 then pos (TaxKernel.K.«j51Abatement».int j) else 0
       let finalTaxable := if isNycExAb26 then pos (billable26 - (j51Ex26 + ex421a26 + starEx26)) else nycTaxable
       let coopAbateOk26 :=
-        isNycExAb26 && taxClass == "2" && boolField j "coopAbatementEligible" &&
-        j51Ex26 == 0 && j51Abate26 == 0 && ex421a26 == 0 && !boolField j "receivingJ51Or421a" &&
-        (!has j "unitsOwned" || intField j "unitsOwned" <= 3) && !boolField j "isLlcOrSponsor"
-      let avgAv26 := if has j "avgAssessedValue" then pos (intField j "avgAssessedValue") else billable26
+        isNycExAb26 && taxClass == "2" && TaxKernel.K.«coopAbatementEligible».bool j &&
+        j51Ex26 == 0 && j51Abate26 == 0 && ex421a26 == 0 && !TaxKernel.K.«receivingJ51Or421a».bool j &&
+        (!TaxKernel.K.«unitsOwned».has j || TaxKernel.K.«unitsOwned».int j <= 3) && !TaxKernel.K.«isLlcOrSponsor».bool j
+      let avgAv26 := if TaxKernel.K.«avgAssessedValue».has j then pos (TaxKernel.K.«avgAssessedValue».int j) else billable26
       let coopPermille26 : Int :=
         if !coopAbateOk26 then 0
         else if avgAv26 ≤ 50000 then 281
@@ -6403,27 +6413,27 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           if flSchoolApproved26 g.year j then
             -- uso13 (2026-12-04): Fla. Stat. § 196.031(1)(a) (2026, fl_senate_2026_196.031.body, SHA256 13143c2d...):
             -- $25,000 school-district homestead exemption with decimal millage support (e.g. 5.748 mills).
-            let assessed := pos (intField j "flAssessedValue")
-            let ex := if boolField j "homestead" then min 25000 assessed else 0
+            let assessed := pos (TaxKernel.K.«flAssessedValue».int j)
+            let ex := if TaxKernel.K.«homestead».bool j then min 25000 assessed else 0
             let av := pos (assessed - ex)
             let milliMills := pos (jsonNumScaled j "millage" 3 18000)
             some (charge .propertyRecurrent "Ad valorem tax (Florida)" assessed (fun _ => av)
               (fun b => divR .down (b * milliMills) 1000000) (event := ev) (level := .local)
               (statute := "Fla. Stat. § 196.031(1)(a), 2026 (official Senate edition, SHA256 13143c2d...): 'exemption from all taxation, except for assessments for special benefits, up to the assessed valuation of $25,000'; approved school-district levy with decimal millage"))
           else none
-      else if g.year == 2026 && (has j "priorAssessedValue" || has j "justValue") then
+      else if g.year == 2026 && (TaxKernel.K.«priorAssessedValue».has j || TaxKernel.K.«justValue».has j) then
         -- uso13 (2026-12-04): Fla. Stat. § 193.155(1) (Save Our Homes cap: lesser of 3% or CPI-U = 2.7% for 2026 per FL DOR
         -- Revised Jan 2026 bulletin, SHA256 dd22d6f5..., applies to ALL levies including school levies);
         -- Fla. Stat. §§ 193.1554(2)-(3), 193.1555(2)-(3) (10% non-homestead cap applies 'For all levies other than school district levies').
-        let jv := pos (intField j "justValue" v)
-        let prior := pos (intField j "priorAssessedValue" jv)
-        let isHome := boolField j "homestead"
-        let isSchool := boolField j "schoolDistrictLevy"
+        let jv := pos (TaxKernel.K.«justValue».int j v)
+        let prior := pos (TaxKernel.K.«priorAssessedValue».int j jv)
+        let isHome := TaxKernel.K.«homestead».bool j
+        let isSchool := TaxKernel.K.«schoolDistrictLevy».bool j
         let assessed :=
           if isHome then
-            let cpiBp := min 300 (intField j "cpiBp" 270)
+            let cpiBp := min 300 (TaxKernel.K.«cpiBp».int j 270)
             let soh := min jv (prior + bp prior cpiBp)
-            pos (soh - min 500000 (pos (intField j "portedDifferential")))
+            pos (soh - min 500000 (pos (TaxKernel.K.«portedDifferential».int j)))
           else if isSchool then
             jv
           else
@@ -6440,10 +6450,10 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
           (fun b => divR .down (b * milliMills) 1000000) (event := ev) (level := .local)
           (statute := "Fla. Stat. § 193.155(1) (2026 Save Our Homes cap: lesser of 3% or 2.7% CPI-U per FL DOR Jan 2026 bulletin, applies to all levies including school levies); §§ 193.1554(3), 193.1555(3) (10% non-homestead cap applies only to non-school levies); § 196.031(1)(a) ($25,000 school homestead exemption)"))
       else
-      let cap := min 300 (intField j "cpiBp" 290)
-      let b0 := pos (intField j "baseYearValue" v)
-      let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
-      let assessed := pos (soh - min 500000 (pos (intField j "portedDifferential")))
+      let cap := min 300 (TaxKernel.K.«cpiBp».int j 290)
+      let b0 := pos (TaxKernel.K.«baseYearValue».int j v)
+      let soh := if TaxKernel.K.«homestead».bool j then min v (Nat.repeat (fun x => x + bp x cap) (TaxKernel.K.«yearsSinceBase».nat j 0) b0) else v
+      let assessed := pos (soh - min 500000 (pos (TaxKernel.K.«portedDifferential».int j)))
       -- Fla. Stat. 196.031(1)(a)-(b), 2025 and 2026: "up to the assessed valuation of $25,000";
       -- "on the assessed valuation greater than $50,000 ... other than school district levies".
       -- Both official versions read 2026-11-28; annual positive indexing cannot bind below $75,000.
@@ -6453,37 +6463,37 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       -- Both 2025/2026: missing levy classification or unsupported assessed/entitlement facts are unresolved.
       if flHomesteadUnresolved j assessed then none else
       let homesteadExemption :=
-        if !boolField j "homestead" then 0
-        else if boolField j "schoolDistrictLevy" then min 25000 assessed
+        if !TaxKernel.K.«homestead».bool j then 0
+        else if TaxKernel.K.«schoolDistrictLevy».bool j then min 25000 assessed
         else if assessed ≤ 75000 then min 25000 assessed + pos (assessed - 50000)
         else 50000
       let av := pos (assessed - homesteadExemption)
-      some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * intField j "millage" 18) 1000) (event := ev) (level := .local)
-        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy must classify each affected levy; unresolved classification, derived homestead amounts above $75,000 and special-benefit assessments are excluded with incomplete); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
+      some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * TaxKernel.K.«millage».int j 18) 1000) (event := ev) (level := .local)
+        (statute := "Fla. Stat. § 196.031(1)(a)-(b), 2025/2026 (homestead: first $25,000; additional assessed valuation above $50,000 for non-school levies; schoolDistrictLevy must classify each affected levy; unresolved classification, derived homestead amounts above $75,000 and special-benefit assessments are excluded with grade C); Fla. Const. art. VII § 4(d) (assessment limitation and portability); millage from the line"))
     else if st == "NJ" then
-      let f := j.getObjValD "farmland"
-      let acres := intField f "acres" 0
-      let ok := has j "farmland" && acres ≥ 5 && intField f "farmSales" 0 ≥ 1000 + 5 * pos (acres - 5)
-      some (charge .propertyRecurrent "Property tax (New Jersey)" v (fun _ => if ok then pos (intField f "agriculturalValue") else v) (fun b => bp b (intField j "taxRateBp" 200))
+      let f := j.getObjValD TaxKernel.K.«farmland».name
+      let acres := TaxKernel.K.«acres».int f 0
+      let ok := TaxKernel.K.«farmland».has j && acres ≥ 5 && TaxKernel.K.«farmSales».int f 0 ≥ 1000 + 5 * pos (acres - 5)
+      some (charge .propertyRecurrent "Property tax (New Jersey)" v (fun _ => if ok then pos (TaxKernel.K.«agriculturalValue».int f) else v) (fun b => bp b (TaxKernel.K.«taxRateBp».int j 200))
         (event := ev) (level := .local) (statute := "N.J.S.A. 54:4-23.2, 23.3, 23.5 (land actively devoted to agriculture, at least 5 acres and $1,000 of sales plus $5 an acre above 5: assessed at its agricultural value)"))
     else if st == "NYC" then
-      let mv := if has j "section581Value" then pos (intField j "section581Value") else v
-      some (charge .propertyRecurrent "Real property tax (New York City, class 2)" v (fun _ => bp mv 4500) (fun b => bp b (intField j "taxRateBp" 1244))
+      let mv := if TaxKernel.K.«section581Value».has j then pos (TaxKernel.K.«section581Value».int j) else v
+      some (charge .propertyRecurrent "Real property tax (New York City, class 2)" v (fun _ => bp mv 4500) (fun b => bp b (TaxKernel.K.«taxRateBp».int j 1244))
         (event := ev) (level := .local) (statute := "N.Y. RPTL § 581 (condominiums and co-operatives valued as if rental property), § 1802 (class 2 assessed at 45 %); tax rate from the line (FY 2026 class 2 about 12.44 %)"))
     else if tnMetroCandidate j then
       if !tnMetroKnown j g.year then none else
-        let assessed := pos (intField j "assessmentValue")
+        let assessed := pos (TaxKernel.K.«assessmentValue».int j)
         let fy := if g.year == 2025 then "2025-2026" else "2026-2027"
         some (charge .propertyRecurrent "Nashville/Davidson Metropolitan property levy" assessed id
           (fun b => divR .halfUp (b * tnMetroRate j) 100000)
           (event := ev) (level := .local)
           (statute := s!"MetropolitanNashville/DavidsonCounty,{if g.year == 2025 then "BL2025-834" else "BL2026-1378"}Sections1-2,FY{fy}:GSD2.782per100lawful taxableassessedvalue;USDadds0.032per100,combined2.814per100;district and taxable assessment inputs;localordinaryratecomponent,integerUSDdisplayrounding"))
-    else if st == "MS" && strField j "region" == "MS-DeSoto"
-        && (g.year == 2025 || g.year == 2026) && strField j "kind" == "realEstate"
-        && has j "assessmentValue" && intField j "assessmentValue" >= 0
-        && mdOnlyKeys j ["id", "region", "kind", "value", "propertyState", "assessmentValue", "millage"]
-        && (!has j "millage" || (j.getObjValD "millage").compress == "80.74") then
-      let assessed := intField j "assessmentValue"
+    else if st == "MS" && TaxKernel.K.«region».str j == "MS-DeSoto"
+        && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«kind».str j == "realEstate"
+        && TaxKernel.K.«assessmentValue».has j && TaxKernel.K.«assessmentValue».int j >= 0
+        && mdOnlyKeys j [TaxKernel.K.«id».name, TaxKernel.K.«region».name, TaxKernel.K.«kind».name, TaxKernel.K.«value».name, TaxKernel.K.«propertyState».name, TaxKernel.K.«assessmentValue».name, TaxKernel.K.«millage».name]
+        && (!TaxKernel.K.«millage».has j || (j.getObjValD TaxKernel.K.«millage».name).compress == "80.74") then
+      let assessed := TaxKernel.K.«assessmentValue».int j
       -- DeSoto Board of Supervisors, Sep2,2025 G.1.b and Sep8,2026 G.1, pp2-3:
       -- "overall total at 80.74"; "approve the total county-wide millage of 80.74".
       -- County-wide ordinary levy only; assessment is supplied, separate district/municipal levies excluded.
@@ -6491,35 +6501,35 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       some (charge .propertyRecurrent "Property tax (MS)" v (fun _ => assessed)
         (fun b => divR .down (b * 8074) 100000) (event := ev) (level := .local)
         (statute := s!"DeSoto County Mississippi Board of Supervisors, {if g.year == 2025 then "2025-09-02 G.1.b FY2025-26" else "2026-09-08 G.1 FY2026-27"}, pp2-3: adopted county-wide80.74mills; independently supplied taxable assessed value; separate municipal/fire/drainage/timber levies and valuation/relief not determined; whole-dollar interface truncation"))
-    else if st == "MS" && g.year == 2026 && strField j "region" != "MS-DeSoto"
-        && (has j "countyMills" || has j "municipalMills" || has j "schoolMills" || has j "specialDistrictMills"
-            || has j "millageHundredths" || has j "propertyClass" || has j "trueValue" || has j "marketValue"
-            || has j "seniorOrDisabled" || has j "age65OrDisabled" || has j "totallyDisabled"
-            || has j "disabledVeteran100" || has j "veteran90Plus" || has j "activeDutySurvivingSpouse"
-            || has j "homestead" || has j "homesteadTier2" || has j "homesteadTier3" || has j "millage") then
+    else if st == "MS" && g.year == 2026 && TaxKernel.K.«region».str j != "MS-DeSoto"
+        && (TaxKernel.K.«countyMills».has j || TaxKernel.K.«municipalMills».has j || TaxKernel.K.«schoolMills».has j || TaxKernel.K.«specialDistrictMills».has j
+            || TaxKernel.K.«millageHundredths».has j || TaxKernel.K.«propertyClass».has j || TaxKernel.K.«trueValue».has j || TaxKernel.K.«marketValue».has j
+            || TaxKernel.K.«seniorOrDisabled».has j || TaxKernel.K.«age65OrDisabled».has j || TaxKernel.K.«totallyDisabled».has j
+            || TaxKernel.K.«disabledVeteran100».has j || TaxKernel.K.«veteran90Plus».has j || TaxKernel.K.«activeDutySurvivingSpouse».has j
+            || TaxKernel.K.«homestead».has j || TaxKernel.K.«homesteadTier2».has j || TaxKernel.K.«homesteadTier3».has j || TaxKernel.K.«millage».has j) then
       msPropertyCharge g j ev
     else if st == "LA" then
-      some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
+      some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (TaxKernel.K.«itepExemptBp».int j 0))) (fun b => divR .down (b * TaxKernel.K.«millage».int j 100) 1000)
         (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
-    else if st == "KS" && g.year == 2026 && (has j "type" || has j "propertyClass" || has j "marketValue") then
+    else if st == "KS" && g.year == 2026 && (TaxKernel.K.«type».has j || TaxKernel.K.«propertyClass».has j || TaxKernel.K.«marketValue».has j) then
       ksPropertyCharge j ev
     else if st == "CT" && (g.year == 2025 || g.year == 2026)
-        && (has j "realPropertyValue" || has j "dwellingValue" || has j "vehicleValue"
-            || has j "ptDisabledVeteran" || has j "veteranDisabilityPct" || has j "wartimeVeteran") then
+        && (TaxKernel.K.«realPropertyValue».has j || TaxKernel.K.«dwellingValue».has j || TaxKernel.K.«vehicleValue».has j
+            || TaxKernel.K.«ptDisabledVeteran».has j || TaxKernel.K.«veteranDisabilityPct».has j || TaxKernel.K.«wartimeVeteran».has j) then
       ctPropertyCharge g.year j (hr g) ev
     else if st == "NM" && g.year == 2026 then
       nmPropertyCharge g j ev
-    else if st == "TX" && g.year == 2026 && boolField j "schoolDistrictLevy" then
+    else if st == "TX" && g.year == 2026 && TaxKernel.K.«schoolDistrictLevy».bool j then
       txSchoolPropertyCharge26 j (hr g) ev
     else if st == "VT" && g.year == 2026 &&
-        (has j "leasedDays" || has j "householdIncome" || has j "districtPerPupilSpending" || boolField j "schoolDistrictLevy") then
+        (TaxKernel.K.«leasedDays».has j || TaxKernel.K.«householdIncome».has j || TaxKernel.K.«districtPerPupilSpending».has j || TaxKernel.K.«schoolDistrictLevy».bool j) then
       vtEdPropertyCharge26 j ev
-    else if st == "TN" && !(has j "millage" && has j "assessmentValue") then
+    else if st == "TN" && !(TaxKernel.K.«millage».has j && TaxKernel.K.«assessmentValue».has j) then
       -- usbaws2 (2026-11-30): outside the Davidson Metro ordinances no Tennessee county or city levy is read; the
       -- local rate (millage) and the lawful assessment are facts to supply. No placeholder rate (tnLocalNotes).
       none
     else
-      some (charge .propertyRecurrent s!"Property tax ({st})" v (fun _ => pos (intField j "assessmentValue" v)) (fun b => divR .down (b * intField j "millage" 40) 1000)
+      some (charge .propertyRecurrent s!"Property tax ({st})" v (fun _ => pos (TaxKernel.K.«assessmentValue».int j v)) (fun b => divR .down (b * TaxKernel.K.«millage».int j 40) 1000)
         (event := ev) (level := .local) (statute := "the state's market (true cash) value standard: the value the assessment adopts (assessmentValue, default the market value) times the millage"))
 
 /-! ## Company taxes -/
@@ -6527,42 +6537,42 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
 def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let c := co g
   let y := g.year
-  let tx := c.getObjValD "txFranchise"
-  let sc := c.getObjValD "stateCit"
-  let nb := c.getObjValD "nyBrownfield"
-  let hc := c.getObjValD "caHiringCredit"
-  let ui := c.getObjValD "caUi"
+  let tx := c.getObjValD TaxKernel.K.«txFranchise».name
+  let sc := c.getObjValD TaxKernel.K.«stateCit».name
+  let nb := c.getObjValD TaxKernel.K.«nyBrownfield».name
+  let hc := c.getObjValD TaxKernel.K.«caHiringCredit».name
+  let ui := c.getObjValD TaxKernel.K.«caUi».name
   -- usb3b 30 Nov: the computation moved to TexasTaxes.franchiseCharges (same figure when its new keys are absent)
-  (if !has c "txFranchise" then [] else TexasTaxes.franchiseCharges y tx)
-  ++ (if y == 2026 && has c "guEmployerWithholding" then guEmployerWithholdingCharges g (c.getObjValD "guEmployerWithholding") else [])
-  ++ (if !has sc "state" then (if strField c "usState" == "PA" && (has c "corporateIncome" || has c "affiliateIntangibleExpense" || has c "affiliateInterestExpense" || has c "paGrossReceipts" || has c "domesticResearchExpensing" || has c "foreignResearchExpensing" || has c "qualifiedProductionProperty" || has c "sec163jObbbaAdjustment") then PaPit.cnitCharges g c else []) else if strField sc "state" == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
-    let st := strField sc "state"
-    let inc := pos (intField sc "income")
-    let add := if st == "PA" && !boolField sc "addBackRulesBefore2015" then pos (intField sc "intangibleExpensesToAffiliates") else 0
-    let r : Int := if st == "PA" then (if y ≥ 2026 then 749 else 799) else if st == "DE" then (if boolField sc "delawareHolding" then 0 else 870) else 0
+  (if !TaxKernel.K.«txFranchise».has c then [] else TexasTaxes.franchiseCharges y tx)
+  ++ (if y == 2026 && TaxKernel.K.«guEmployerWithholding».has c then guEmployerWithholdingCharges g (c.getObjValD TaxKernel.K.«guEmployerWithholding».name) else [])
+  ++ (if !TaxKernel.K.«state».has sc then (if TaxKernel.K.«usState».str c == "PA" && (TaxKernel.K.«corporateIncome».has c || TaxKernel.K.«affiliateIntangibleExpense».has c || TaxKernel.K.«affiliateInterestExpense».has c || TaxKernel.K.«paGrossReceipts».has c || TaxKernel.K.«domesticResearchExpensing».has c || TaxKernel.K.«foreignResearchExpensing».has c || TaxKernel.K.«qualifiedProductionProperty».has c || TaxKernel.K.«sec163jObbbaAdjustment».has c) then PaPit.cnitCharges g c else []) else if TaxKernel.K.«state».str sc == "PA" then PaPit.cnitCharges g sc else  -- usb1 30 Nov 2026: PA CNIT in UsGlobal/PaPit.lean
+    let st := TaxKernel.K.«state».str sc
+    let inc := pos (TaxKernel.K.«income».int sc)
+    let add := if st == "PA" && !TaxKernel.K.«addBackRulesBefore2015».bool sc then pos (TaxKernel.K.«intangibleExpensesToAffiliates».int sc) else 0
+    let r : Int := if st == "PA" then (if y ≥ 2026 then 749 else 799) else if st == "DE" then (if TaxKernel.K.«delawareHolding».bool sc then 0 else 870) else 0
     [charge .cit s!"State corporate income tax ({st})" inc (fun b => b + add) (fun b => bp b r) (level := .state)
       (statute := "72 P.S. § 7402 (b) (Pennsylvania 7.99 % in 2025, 7.49 % in 2026), § 7401 (3) 1. (t) (intangible expenses paid to affiliates added back, from 2015; before: `addBackRulesBefore2015`); 30 Del. C. § 1902 (a) (8.7 %), (b) (8) (companies confined to maintaining and managing intangible investments exempt)")])
-  ++ (if !has c "nyBrownfield" then [] else
-    let cr := bp (pos (intField nb "sitePreparation")) (intField nb "sitePrepRateBp" 2200) + min 35000000 (bp (pos (intField nb "tangibleProperty")) (intField nb "tangibleRateBp" 1000))
+  ++ (if !TaxKernel.K.«nyBrownfield».has c then [] else
+    let cr := bp (pos (TaxKernel.K.«sitePreparation».int nb)) (TaxKernel.K.«sitePrepRateBp».int nb 2200) + min 35000000 (bp (pos (TaxKernel.K.«tangibleProperty».int nb)) (TaxKernel.K.«tangibleRateBp».int nb 1000))
     [flatCharge .cit "New York brownfield redevelopment tax credit" (-cr) (level := .state)
       (statute := "N.Y. Tax Law § 21: site preparation component (22 % to 50 %) and tangible property component (10 % to 24 %, capped at $35 million), refundable")])
-  ++ (if !has c "caHiringCredit" then [] else
-    let w := pos (intField hc "qualifiedWages")
-    let old := boolField hc "enterpriseZoneRulesBefore2014"
+  ++ (if !TaxKernel.K.«caHiringCredit».has c then [] else
+    let w := pos (TaxKernel.K.«qualifiedWages».int hc)
+    let old := TaxKernel.K.«enterpriseZoneRulesBefore2014».bool hc
     let assessed := sumInts ((prev.filter (fun ch => ch.tax == "California corporation franchise tax")).map (·.due))
     let used := min (pos (assessed - 800)) (bp w (if old then 5000 else 3500))
     [flatCharge .cit "California hiring credit" (-used) (level := .state)
       (statute := if old then "R&TC § 23622.7 (enterprise zone hiring credit, 50 % of qualified wages in the first year; repealed by AB 93 from 2014)" else "R&TC § 23626 (New Employment Credit: 35 % of qualified wages in designated census tracts and former enterprise zones)")])
-  ++ (if !has c "caUi" then [] else
-    let n := pos (intField ui "employees")
-    let transfer := boolField ui "transferFromCommonOwner" && !boolField ui "rulesBefore2005"
+  ++ (if !TaxKernel.K.«caUi».has c then [] else
+    let n := pos (TaxKernel.K.«employees».int ui)
+    let transfer := TaxKernel.K.«transferFromCommonOwner».bool ui && !TaxKernel.K.«rulesBefore2005».bool ui
     -- usb1 30 Nov 2026: Cal. UIC § 977 (c): rate obtained by evasion -> maximum rate (5.4 %, § 977 (a) table) plus 2 %
-    let r := if boolField ui "sutaEvasion" then 740 else if boolField ui "newEmployer" && !transfer then 340 else intField ui "experienceRateBp" 340
+    let r := if TaxKernel.K.«sutaEvasion».bool ui then 740 else if TaxKernel.K.«newEmployer».bool ui && !transfer then 340 else TaxKernel.K.«experienceRateBp».int ui 340
     [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
       (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 977 (c) (maximum rate plus 2 % after evasion, `sutaEvasion`), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
-  ++ (if !has c "seattleBo" then [] else
+  ++ (if !TaxKernel.K.«seattleBo».has c then [] else
     -- SMC §§ 5.45.050.C/F, 5.45.100.W, 5.45.105.A/B, 5.55.040.D; Ord 127259 §§ 3-5, Ord 127267 § 1
-    -- Held official copy: (Ord 127259 § 5, eff. Jan 1, 2026):
+    -- Held official copy: exchange/law/US/seattle_ord127259.body (Ord 127259 § 5, eff. Jan 1, 2026):
     --   SMC 5.45.105.A: "Credit for comprehensive cancer centers. Persons taxable under Section 5.45.050 that receive
     --     gross receipts that are exempt from state business and occupation tax under RCW 82.04.4265 shall be allowed a
     --     credit against those taxes equal to the amount of gross receipts that is exempt from state business and
@@ -6574,12 +6584,12 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     --     immediately preceding the effective date of this ordinance. ... 2. The calculation of the credit applies solely
     --     to gross receipts from hospital services and shall not include gross receipts from retail, wholesale, or
     --     manufacturing business activity."
-    let sb := c.getObjValD "seattleBo"
-    let cl := strField sb "classification"
+    let sb := c.getObjValD TaxKernel.K.«seattleBo».name
+    let cl := TaxKernel.K.«classification».str sb
     let rev :=
-      if has c "turnover" then pos (intField c "turnover")
-      else if has sb "grossReceipts" then pos (intField sb "grossReceipts")
-      else pos (intField c "grossReceipts") -- SMC § 5.45.100.W: "gross receipts"
+      if TaxKernel.K.«turnover».has c then pos (TaxKernel.K.«turnover».int c)
+      else if TaxKernel.K.«grossReceipts».has sb then pos (TaxKernel.K.«grossReceipts».int sb)
+      else pos (TaxKernel.K.«grossReceipts».int c) -- SMC § 5.45.100.W: "gross receipts"
     -- usbaws1 30 Nov 2026: SMC 5.45.050 A (extracting), B (manufacturing), C (retailing, wholesaling), D (printing,
     -- processing for hire): Ord 127267 "through December 31, 2025, by the rate of .00222, and beginning January 1, 2026,
     -- through December 31, 2032, by the rate of .00342"
@@ -6596,11 +6606,11 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
     -- Ord 127259 § 5 (SMC § 5.45.105, eff. 2026): rate increase is 0.00120 (retail/mfg/wholesale) or 0.00231 (services)
     let diff100k : Int := if isRetail then 120 else 231
     let cancerCredit :=
-      if y ≥ 2026 then divR .down (pos (intField sb "cancerCenterExemptReceipts") * diff100k) 100000 else 0
+      if y ≥ 2026 then divR .down (pos (TaxKernel.K.«cancerCenterExemptReceipts».int sb) * diff100k) 100000 else 0
     let pedReceipts :=
       if !(y ≥ 2026 && isServices) then 0
-      else if has sb "pediatricHospitalServicesReceipts" then pos (intField sb "pediatricHospitalServicesReceipts")
-      else if boolField sb "pediatricHospital" then base
+      else if TaxKernel.K.«pediatricHospitalServicesReceipts».has sb then pos (TaxKernel.K.«pediatricHospitalServicesReceipts».int sb)
+      else if TaxKernel.K.«pediatricHospital».bool sb then base
       else 0
     let pedCredit := if y ≥ 2026 && isServices then divR .down (pedReceipts * diff100k) 100000 else 0
     let credit := if y ≥ 2026 then min tax (cancerCredit + pedCredit) else 0
@@ -6635,32 +6645,32 @@ def paTruckAmount? (weight : Int) (july2025OrLater : Bool) : Option Int :=
 from July onward. In 2026 the registration date selects the current payable table. -/
 def paTruckPeriod? (g : CanonGlobal) (a : Json) : Option Bool :=
   if g.year == 2025 then
-    match dateKey? (strField a "usPaRegistrationExpiryDate") with
+    match dateKey? (TaxKernel.K.«usPaRegistrationExpiryDate».str a) with
     | some d =>
       if decide (dateKey "2025-01-01" ≤ d ∧ d ≤ dateKey "2025-06-30") then some false
       else if decide (dateKey "2025-07-01" ≤ d ∧ d < dateKey "2027-07-01") then some true
       else none
     | none => none
   else if g.year == 2026 then
-    match dateKey? (strField a "usPaRegistrationDate") with
+    match dateKey? (TaxKernel.K.«usPaRegistrationDate».str a) with
     | some d => if decide (dateKey "2026-01-01" ≤ d ∧ d ≤ dateKey "2026-12-31") then some true else none
     | none => none
   else none
 
 def paTruckCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (a, i) =>
-    let category := strField a "usPaVehicleCategory"
-    if strField a "kind" != "vehicle" || strField a "region" != "PA"
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.filterMap fun (a, i) =>
+    let category := TaxKernel.K.«usPaVehicleCategory».str a
+    if TaxKernel.K.«kind».str a != "vehicle" || TaxKernel.K.«region».str a != "PA"
         || !(category == "truck" || category == "truckTractor")
-        || intField a "usPaRegistrationMonths" != 12
-        || !boolField a "usPaOrdinaryFullAnnualRegistration"
-        || !boolField a "usPaNoExemptionOrSpecialClass"
-        || !boolField a "usPaStateFeeOnly" then none
+        || TaxKernel.K.«usPaRegistrationMonths».int a != 12
+        || !TaxKernel.K.«usPaOrdinaryFullAnnualRegistration».bool a
+        || !TaxKernel.K.«usPaNoExemptionOrSpecialClass».bool a
+        || !TaxKernel.K.«usPaStateFeeOnly».bool a then none
     else
       match paTruckPeriod? g a with
       | none => none
       | some post =>
-        (paTruckAmount? (intField a "usPaRegisteredGrossWeightPounds") post).map fun fee =>
+        (paTruckAmount? (TaxKernel.K.«usPaRegisteredGrossWeightPounds».int a) post).map fun fee =>
           flatCharge .useOfGoods "Pennsylvania annual truck registration fee" fee
             (event := s!"asset {i + 1}") (level := .state)
             (statute := if post then
@@ -6673,31 +6683,31 @@ and 75 Pa.C.S. § 1901(c)(17)-(23) ($0 exempt for 100% disabled veterans, ex-POW
 def paVehicleSpecialCharges (g : CanonGlobal) : List Charge :=
   if g.year < 2025 then [] else
   let h := hr g
-  let assets := arr (g.raw.getObjValD "assets") ++ arr (h.getObjValD "assets")
-  let retiredFlag (a : Json) := boolField h "retired" || boolField g.raw "retired" || boolField a "retired"
+  let assets := arr (g.raw.getObjValD TaxKernel.K.«assets».name) ++ arr (h.getObjValD TaxKernel.K.«assets».name)
+  let retiredFlag (a : Json) := TaxKernel.K.«retired».bool h || TaxKernel.K.«retired».bool g.raw || TaxKernel.K.«retired».bool a
   let exemptFlag (a : Json) :=
-    boolField h "disabledVeteran100Pct" || boolField g.raw "disabledVeteran100Pct" || boolField a "disabledVeteran100Pct"
-    || boolField h "exPow" || boolField g.raw "exPow"
-    || boolField h "medalOfHonor" || boolField g.raw "medalOfHonor"
-    || boolField h "purpleHeart" || boolField g.raw "purpleHeart"
+    TaxKernel.K.«disabledVeteran100Pct».bool h || TaxKernel.K.«disabledVeteran100Pct».bool g.raw || TaxKernel.K.«disabledVeteran100Pct».bool a
+    || TaxKernel.K.«exPow».bool h || TaxKernel.K.«exPow».bool g.raw
+    || TaxKernel.K.«medalOfHonor».bool h || TaxKernel.K.«medalOfHonor».bool g.raw
+    || TaxKernel.K.«purpleHeart».bool h || TaxKernel.K.«purpleHeart».bool g.raw
   let incVal : Int :=
-    if has h "income" then intField h "income"
-    else if has g.raw "income" then intField g.raw "income"
-    else sumInts ((arr (h.getObjValD "people") ++ arr (g.raw.getObjValD "people")).map (fun p => intField p "wages" + intField p "pension" + intField p "otherIncome" + intField p "interest" + intField p "dividends"))
+    if TaxKernel.K.«income».has h then TaxKernel.K.«income».int h
+    else if TaxKernel.K.«income».has g.raw then TaxKernel.K.«income».int g.raw
+    else sumInts ((arr (h.getObjValD TaxKernel.K.«people».name) ++ arr (g.raw.getObjValD TaxKernel.K.«people».name)).map (fun p => TaxKernel.K.«wages».int p + TaxKernel.K.«pension».int p + TaxKernel.K.«otherIncome».int p + TaxKernel.K.«interest».int p + TaxKernel.K.«dividends».int p))
   let retLimit : Int := if g.year ≥ 2026 then 30778 else 29906
   assets.zipIdx.filterMap fun (a, i) =>
-    let knd := strField a "kind"
-    if (knd != "vehicle" && knd != "") || strField a "region" != "PA"
-        || has a "usPaRegisteredGrossWeightPounds"
+    let knd := TaxKernel.K.«kind».str a
+    if (knd != "vehicle" && knd != "") || TaxKernel.K.«region».str a != "PA"
+        || TaxKernel.K.«usPaRegisteredGrossWeightPounds».has a
         || !(retiredFlag a || exemptFlag a) then none
     else if exemptFlag a then
       some (flatCharge .useOfGoods "Pennsylvania vehicle registration fee (exempt status)" 0
         (event := s!"asset {i + 1}") (level := .state)
         (statute := "75 Pa.C.S. § 1901(c)(17)-(23); PennDOT MV-70S (4-26): exempt registration for totally disabled veterans, ex-POWs, Medal of Honor and Purple Heart recipients"))
     else
-      let wt := intField a "grossWeightPounds" (intField a "weightPounds" 0)
-      let cat := strField a "vehicleCategory" (strField a "category" "")
-      let postJul25 := g.year ≥ 2026 || !boolField a "beforeJuly2025"
+      let wt := TaxKernel.K.«grossWeightPounds».int a (TaxKernel.K.«weightPounds».int a 0)
+      let cat := TaxKernel.K.«vehicleCategory».str a (TaxKernel.K.«category».str a "")
+      let postJul25 := g.year ≥ 2026 || !TaxKernel.K.«beforeJuly2025».bool a
       let qualifies := incVal ≤ retLimit && wt ≤ 9000
       if qualifies then
         let fee : Int := if postJul25 then 12 else 11
@@ -6727,25 +6737,25 @@ def fairfaxVehicleNumerator (year : Nat) (assessed : Int) (business : Bool) : In
 assessment supplied as value;marketValue equality is a limited legacy contract,
 not a valuation rule. Values at/below1000 and special classes remain unresolved. -/
 def fairfaxVehicleCandidate (j : Json) : Bool :=
-  strField j "kind" == "vehicle" && strField j "region" == "VA-Fairfax-County"
+  TaxKernel.K.«kind».str j == "vehicle" && TaxKernel.K.«region».str j == "VA-Fairfax-County"
 
 def fairfaxVehicleKnown (g : CanonGlobal) (j : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "VA" && fairfaxVehicleCandidate j
-    && (arr (g.raw.getObjValD "assets")).length == 1
+    && TaxKernel.K.«usState».str (hr g) == "VA" && fairfaxVehicleCandidate j
+    && (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).length == 1
     && mdOnlyKeysZ g.raw ["id","year","country","entity","household","assets"]
     && mdOnlyKeysZ (hr g) ["id","year","usState","adults"]
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeysZ a ["id","age"])
-    && strField j "vehicleKind" == "car" && intField j "months" == 12
-    && intField j "firstRegYear" == Int.ofNat g.year
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeysZ a ["id","age"])
+    && TaxKernel.K.«vehicleKind».str j == "car" && TaxKernel.K.«months».int j == 12
+    && TaxKernel.K.«firstRegYear».int j == Int.ofNat g.year
     && mdOnlyKeys j ["id","kind","vehicleKind","region","marketValue","value","months",
       "firstRegYear","businessUse","fairfaxVehicleOrdinary","fairfaxVehicleFullYear",
       "fairfaxVehicleAssessedValueConfirmed","fairfaxVehicleNoOtherRelief"]
     && (["fairfaxVehicleOrdinary","fairfaxVehicleFullYear","fairfaxVehicleAssessedValueConfirmed",
       "fairfaxVehicleNoOtherRelief"] : List String).all
       (fun k => !has j k || (j.getObjValD k).compress == "true")
-    && (match j.getObjVal? "businessUse" with
+    && (match j.getObjVal? TaxKernel.K.«businessUse».name with
       | .ok (.bool _) => true
       | _ => false)
     && (match j.getObjValAs? Int "value", j.getObjValAs? Int "marketValue" with
@@ -6753,10 +6763,10 @@ def fairfaxVehicleKnown (g : CanonGlobal) (j : Json) : Bool :=
       | _, _ => false)
 
 def fairfaxVehicleCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
     if !fairfaxVehicleKnown g j then [] else
-      let base := intField j "value"
-      let business := boolField j "businessUse"
+      let base := TaxKernel.K.«value».int j
+      let business := TaxKernel.K.«businessUse».bool j
       let num := fairfaxVehicleNumerator g.year base business
       [charge .propertyRecurrent "Fairfax County ordinary passenger car property tax" base id
         (fun b => divR .halfUp (fairfaxVehicleNumerator g.year b business) 1000000)
@@ -6764,12 +6774,12 @@ def fairfaxVehicleCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"Va.Code58.1-3523,58.1-3524(C)(1)-(2);FairfaxCountyVirginia,county-level,adoptedFY{g.year+1}GeneralFundPropertyTaxRates/revenueoverview;taxyear{g.year};4.57per100establishedassessedvalue;business={business},personalqualifyingrelief{if g.year == 2025 then 51 else 49}percentonlyfirst20000;exactcomponent{num}/1000000USD;integerUSDhalf-updisplay,noseparatevehiclelicencefee")]
 
 def fairfaxVehicleNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
     if !fairfaxVehicleCandidate j then [] else
       if !fairfaxVehicleKnown g j then
-        [s!"4100 incomplete asset {i+1}: Fairfax County vehicle property amount unresolved: ordinary2025/2026county-situs full-year passenger car with established assessedvalue>1000,value/marketValue equal in supportedlegacycontract,months12,matchingfirstregistrationyear andexplicitbooleanbusinessUse required. Missing,contrary,malformed oradditionalfacts need theirprovisions;valuesat/below1000,specialclasses,militaryleases,partialyearandvaluation areunresolved;missingcharge doesnot establish zero liability"]
+        [s!"4100 grade C asset {i+1}: Fairfax County vehicle property amount unresolved: ordinary2025/2026county-situs full-year passenger car with established assessedvalue>1000,value/marketValue equal in supportedlegacycontract,months12,matchingfirstregistrationyear andexplicitbooleanbusinessUse required. Missing,contrary,malformed oradditionalfacts need theirprovisions;valuesat/below1000,specialclasses,militaryleases,partialyearandvaluation areunresolved;missingcharge doesnot establish zero liability"]
       else
-        [s!"4100 incomplete asset {i+1}: Fairfax County ordinary passenger-car property amount is conditionalonstipulated lawful countyassessedvalue suppliedasvalue,full-year taxablecounty situs,ordinaryprivate ownership/ordinarybusiness use,noadditionalrelief. marketValue isnotusedtoestimateassessment;equalvalue/marketValue fields identify the supportedlegacycase. businessUse:false representsVa.Code58.1-3523qualifyingnonbusiness statusincluding registration/ownership/noexpensing orpredominantbusiness-mileage facts;these are notindependentlyadjudicated. ConfirmfairfaxVehicleOrdinary,fairfaxVehicleFullYear,fairfaxVehicleAssessedValueConfirmed,fairfaxVehicleNoOtherRelief=true;explicitfalse/malformedfacts suppressamount. Generalrate4.57per100,personalrelief{if g.year == 2025 then 51 else 49}percentonlyfirst20000;exactcomponent{fairfaxVehicleNumerator g.year (intField j "value") (boolField j "businessUse")}/1000000USD. IntegerUSDhalf-updisplay isnotaverified statutorysettlement-roundingrule. Specialclasses,militaryleases,1000cutoff,proration,otherleviesandfeesremainunresolved"]
+        [s!"4100 grade C asset {i+1}: Fairfax County ordinary passenger-car property amount is conditionalonstipulated lawful countyassessedvalue suppliedasvalue,full-year taxablecounty situs,ordinaryprivate ownership/ordinarybusiness use,noadditionalrelief. marketValue isnotusedtoestimateassessment;equalvalue/marketValue fields identify the supportedlegacycase. businessUse:false representsVa.Code58.1-3523qualifyingnonbusiness statusincluding registration/ownership/noexpensing orpredominantbusiness-mileage facts;these are notindependentlyadjudicated. ConfirmfairfaxVehicleOrdinary,fairfaxVehicleFullYear,fairfaxVehicleAssessedValueConfirmed,fairfaxVehicleNoOtherRelief=true;explicitfalse/malformedfacts suppressamount. Generalrate4.57per100,personalrelief{if g.year == 2025 then 51 else 49}percentonlyfirst20000;exactcomponent{fairfaxVehicleNumerator g.year (TaxKernel.K.«value».int j) (TaxKernel.K.«businessUse».bool j)}/1000000USD. IntegerUSDhalf-updisplay isnotaverified statutorysettlement-roundingrule. Specialclasses,militaryleases,1000cutoff,proration,otherleviesandfeesremainunresolved"]
 
 /-- Maryland Tax-General7-202(a)-(b),7-203(b)(2)(iv),(f),(g),7-204(a)-(b);
 E&T5-601(a),(c). Official MGA text read2026-11-28,nonindexed2025/2026 amounts.
@@ -6779,7 +6789,7 @@ Narrow legacy scenario: common resident decedent, two distinct ordinary cash
 beneficiaries (child/unrelated), values are each beneficiary's total clear cash,
 regular estate and no additional relief. Optional confirmations may refine the
 stipulated event; contrary/malformed facts remain unresolved. Sources/hashes:
--/
+jobs/ownus/MD-inheritance-law.md. -/
 def mdInheritanceFact (h : Json) (key : String) : Bool :=
   match h.getObjVal? key with
   | .error _ => true
@@ -6788,49 +6798,49 @@ def mdInheritanceFact (h : Json) (key : String) : Bool :=
 
 def mdInheritanceKnown (g : CanonGlobal) : Bool :=
   let h := hr g
-  let ts := arr (g.raw.getObjValD "transfers")
+  let ts := arr (g.raw.getObjValD TaxKernel.K.«transfers».name)
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField h "usState" == "MD" && ts.length == 2
-    && mdOnlyKeys g.raw ["id","year","entity","country","household","transfers"]
+    && TaxKernel.K.«usState».str h == "MD" && ts.length == 2
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«entity».name,TaxKernel.K.«country».name,TaxKernel.K.«household».name,TaxKernel.K.«transfers».name]
     && mdOnlyKeys h ["id","year","usState","adults","mdInheritanceResidentDecedent",
       "mdInheritanceClearCash","mdInheritanceSameDecedent","mdInheritanceRegularEstate","mdInheritanceNoOtherRelief"]
-    && (arr (h.getObjValD "adults")).length == 1
-    && (arr (h.getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
     && ["mdInheritanceResidentDecedent","mdInheritanceClearCash","mdInheritanceSameDecedent",
       "mdInheritanceRegularEstate","mdInheritanceNoOtherRelief"].all (mdInheritanceFact h)
-    && (ts.filter (fun t => strField t "relation" == "child")).length == 1
-    && (ts.filter (fun t => strField t "relation" == "unrelated")).length == 1
-    && ts.all (fun t => strField t "kind" == "inheritance" && strField t "region" == "MD"
-      && (strField t "date").startsWith s!"{g.year}-"
-      && strField t "date" == strField (ts.headD Json.null) "date"
-      && mdOnlyKeys t ["id","kind","region","date","value","relation"]
+    && (ts.filter (fun t => TaxKernel.K.«relation».str t == "child")).length == 1
+    && (ts.filter (fun t => TaxKernel.K.«relation».str t == "unrelated")).length == 1
+    && ts.all (fun t => TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«region».str t == "MD"
+      && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+      && TaxKernel.K.«date».str t == TaxKernel.K.«date».str (ts.headD Json.null)
+      && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name,TaxKernel.K.«value».name,TaxKernel.K.«relation».name]
       && (match t.getObjValAs? Int "value" with
         | .ok value => decide (value >= 0)
         | .error _ => false))
     -- E&T5-601(a),(c): clear ordinary common-estate cash exceeds50000;
     -- neither child/unrelated beneficiary is a sole surviving-spouse heir.
-    && ts.foldl (fun acc t => acc + intField t "value") 0 > 50000
+    && ts.foldl (fun acc t => acc + TaxKernel.K.«value».int t) 0 > 50000
 
 def mdInheritanceCharges (g : CanonGlobal) : List Charge :=
   if !mdInheritanceKnown g then [] else
-    (arr (g.raw.getObjValD "transfers")).zipIdx.map fun (t,i) =>
-      let value := intField t "value"
+    (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.map fun (t,i) =>
+      let value := TaxKernel.K.«value».int t
       charge .estate "Maryland ordinary inheritance tax" value
         -- Tax-General7-203(b)(2)(iv),(f): child fully exempt;1000threshold,not allowance.
-        (fun b => if strField t "relation" == "child" || b <= 1000 then 0 else b)
+        (fun b => if TaxKernel.K.«relation».str t == "child" || b <= 1000 then 0 else b)
         -- Tax-General7-204(b): "10% of the clear value"; dollar display only.
         (fun b => divR .halfUp (b * 1000) BP) (event := s!"transfer {i+1}") (level := .state)
         (statute := s!"MarylandTax-General7-202(a)-(b),7-203(b)(2)(iv),(f),(g),7-204(a)-(b);E&T5-601(a),(c);{g.year}:conditionalordinary resident common-estate clear-cash scenario,two distinct child/unrelated beneficiaries,regular estate;10percent entire clearvalue above1000 perrecipient;child exempt;recipient liability;integerUSD presentation")
 
 def mdInheritanceNotes (g : CanonGlobal) : List String :=
-  if !(arr (g.raw.getObjValD "transfers")).any (fun t =>
-      strField t "kind" == "inheritance" && strField t "region" == "MD") then [] else
+  if !(arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).any (fun t =>
+      TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«region».str t == "MD") then [] else
     if !mdInheritanceKnown g then
-      ["4300 incomplete: Maryland inheritance amount unresolved. Current2025/2026 ordinary common-resident-estate cash scenario needs two distinct child/unrelated beneficiaries,matching dates,total clearcash above50000 and no additional relief/valuation/allocation facts. False or malformed confirmations,other beneficiary/estate classes and other years need their provisions; missing charge does not determine zero liability"]
+      ["4300 grade C: Maryland inheritance amount unresolved. Current2025/2026 ordinary common-resident-estate cash scenario needs two distinct child/unrelated beneficiaries,matching dates,total clearcash above50000 and no additional relief/valuation/allocation facts. False or malformed confirmations,other beneficiary/estate classes and other years need their provisions; missing charge does not determine zero liability"]
     else
-      (arr (g.raw.getObjValD "transfers")).zipIdx.map fun (t,i) =>
-        let taxable := if strField t "relation" == "child" || intField t "value" <= 1000 then 0 else intField t "value"
-        s!"4300 incomplete transfer {i+1}: Maryland inheritance component is conditional on the stipulated common Maryland-resident decedent,ordinary clear cash to two distinct individual beneficiaries,regular estate and no further relief. Confirm mdInheritanceResidentDecedent,mdInheritanceClearCash,mdInheritanceSameDecedent,mdInheritanceRegularEstate,mdInheritanceNoOtherRelief=true. Beneficiary totals,estate valuation,situs and relief are not independently established by the minimal event. Tax-General7-204(b) exact amount {taxable * 10}/100 USD before integerUSD half-up display;statutory settlement rounding unresolved"
+      (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.map fun (t,i) =>
+        let taxable := if TaxKernel.K.«relation».str t == "child" || TaxKernel.K.«value».int t <= 1000 then 0 else TaxKernel.K.«value».int t
+        s!"4300 grade C transfer {i+1}: Maryland inheritance component is conditional on the stipulated common Maryland-resident decedent,ordinary clear cash to two distinct individual beneficiaries,regular estate and no further relief. Confirm mdInheritanceResidentDecedent,mdInheritanceClearCash,mdInheritanceSameDecedent,mdInheritanceRegularEstate,mdInheritanceNoOtherRelief=true. Beneficiary totals,estate valuation,situs and relief are not independently established by the minimal event. Tax-General7-204(b) exact amount {taxable * 10}/100 USD before integerUSD half-up display;statutory settlement rounding unresolved"
 
 /-- Minnesota state estate tax: Minn.Stat.291.016 subds1-3,291.03 subd1(b).
 Official Revisor2025/2026 editions read2026-11-28; held mn_est_base25.body
@@ -6845,23 +6855,23 @@ estate, no three-year gifts, special deductions,elections or credits,one child.
 Minimal legacy event does not independently verify these stipulated facts. -/
 def mnEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "MN"
-    && (arr (g.raw.getObjValD "transfers")).length == 1
+    && TaxKernel.K.«usState».str (hr g) == "MN"
+    && (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).length == 1
     && mdOnlyKeysZ g.raw ["id","year","country","entity","household","transfers"]
     && mdOnlyKeysZ (hr g) ["id","year","usState","adults"]
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeysZ a ["id","age"])
-    && strField t "kind" == "inheritance" && strField t "relation" == "child"
-    && strField t "region" == "MN" && (strField t "date").startsWith s!"{g.year}-"
-    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeysZ a ["id","age"])
+    && TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«relation».str t == "child"
+    && TaxKernel.K.«region».str t == "MN" && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+    && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«relation».name,TaxKernel.K.«value».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name]
     && (match t.getObjValAs? Int "value" with
       | .ok value => decide (0 <= value && value <= 10100000)
       | .error _ => false)
 
 def mnEstateCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
     if !mnEstateKnown g t then [] else
-      let estate := intField t "value"
+      let estate := TaxKernel.K.«value».int t
       [charge .estate "Minnesota resident estate regular tax" estate
         --291.016subd3(b)(4),(c):3Mexclusion; taxable estate cannot be belowzero.
         (fun b => pos (b - 3000000))
@@ -6871,12 +6881,12 @@ def mnEstateCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"Minn.Stat.291.016subds1-3,291.03subd1(b);{g.year};Minnesota state;official Revisor https://www.revisor.mn.gov/statutes/{g.year}/cite/291.016 and /291.03,read2026-11-28;291.016subd3(b)(4):$3,000,000 for decedents dying in 2020 and thereafter;291.03subd1(b):Not over $7,100,000 / 13 percent;conditionalordinary resident net-estate scenario,all ordinary realestate Minnesota,no3yeargifts,specialdeductions,elections orcredits;3Mexclusion,13percent first7.1Mtaxable,fraction1;estate liability booked with recipient event;integerUSD display")]
 
 def mnEstateNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
-    if strField t "kind" != "inheritance" || strField t "region" != "MN" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
+    if TaxKernel.K.«kind».str t != "inheritance" || TaxKernel.K.«region».str t != "MN" then [] else
       if mnEstateKnown g t then
-        [s!"4300 incomplete transfer {i+1}: Minnesota state estate component under291.016/291.03 is conditional on the stipulated resident decedent,all property ordinary Minnesota realestate,established federal taxable estate before Minnesota exclusion,no3yeargifts,specialdeductions,elections,credits orother transfers. Minimal legacy event does not independently verify these facts. Apportionment fraction1;netestate at most10100000 before3Mexclusion;estate liability booked with recipient event;integerUSD display is not statutory settlement rounding"]
+        [s!"4300 grade C transfer {i+1}: Minnesota state estate component under291.016/291.03 is conditional on the stipulated resident decedent,all property ordinary Minnesota realestate,established federal taxable estate before Minnesota exclusion,no3yeargifts,specialdeductions,elections,credits orother transfers. Minimal legacy event does not independently verify these facts. Apportionment fraction1;netestate at most10100000 before3Mexclusion;estate liability booked with recipient event;integerUSD display is not statutory settlement rounding"]
       else
-        [s!"4300 incomplete transfer {i+1}: Minnesota state estate amount unresolved: supported2025/2026 ordinary resident wholly-Minnesota net-estate scenario requires one child inheritance,matchingdate,established nonnegative netvalue at most10100000 and noadditionalfacts. Higher brackets,other property,situs,gifts,deductions,elections orcredits need their rules;missingcharge does not determinezero liability"]
+        [s!"4300 grade C transfer {i+1}: Minnesota state estate amount unresolved: supported2025/2026 ordinary resident wholly-Minnesota net-estate scenario requires one child inheritance,matchingdate,established nonnegative netvalue at most10100000 and noadditionalfacts. Higher brackets,other property,situs,gifts,deductions,elections orcredits need their rules;missingcharge does not determinezero liability"]
 
 /-- RCW83.100.020(1)(a)(vii)-(x),83.100.040(2)(a)(i)-(iii),
 Laws2025c421secs201-202 and2026c209secs1-2; official signed acts read2026-11-28.
@@ -6909,45 +6919,45 @@ Optional confirmations refine the stipulated scenario;contrary/extra facts unres
 def waEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
   let h := hr g
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField h "usState" == "WA"
-    && (arr (g.raw.getObjValD "transfers")).length == 1
+    && TaxKernel.K.«usState».str h == "WA"
+    && (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).length == 1
     && mdOnlyKeysZ g.raw ["id","year","country","entity","household","transfers"]
     && mdOnlyKeysZ h ["id","year","usState","adults","waEstateResidentDecedent",
       "waEstateWholeNetValue","waEstateWhollyWashington","waEstateNoAdditionalRelief"]
     && (["waEstateResidentDecedent","waEstateWholeNetValue","waEstateWhollyWashington",
       "waEstateNoAdditionalRelief"] : List String).all (mdInheritanceFact h)
-    && (arr (h.getObjValD "adults")).length == 1
-    && (arr (h.getObjValD "adults")).all (fun a => mdOnlyKeysZ a ["id","age"])
-    && strField t "kind" == "inheritance" && strField t "relation" == "child"
-    && strField t "region" == "WA"
-    && (dateKey? (strField t "date")).isSome
-    && (strField t "date").startsWith s!"{g.year}-"
-    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeysZ a ["id","age"])
+    && TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«relation».str t == "child"
+    && TaxKernel.K.«region».str t == "WA"
+    && (dateKey? (TaxKernel.K.«date».str t)).isSome
+    && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+    && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«relation».name,TaxKernel.K.«value».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name]
     && (match t.getObjValAs? Int "value" with
       | .ok value => decide (0 <= value)
       | .error _ => false)
 
 def waEstateCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
     if !waEstateKnown g t then [] else
-      let date := strField t "date"
+      let date := TaxKernel.K.«date».str t
       let firstHalf := date.take 7 |>.toString
       let intermediate := (g.year == 2025 && firstHalf >= "2025-07")
         || (g.year == 2026 && firstHalf <= "2026-06")
       let exclusion := waEstateExclusion g.year date
-      [charge .estate "Washington resident estate regular tax" (intField t "value")
+      [charge .estate "Washington resident estate regular tax" (TaxKernel.K.«value».int t)
         (fun b => pos (b - exclusion))
         (fun b => divR .halfUp (waEstateTaxNumerator b intermediate) BP)
         (event := s!"transfer {i+1}") (level := .state)
         (statute := s!"RCW83.100.020(1)(a)(vii)-(x),83.100.040(1),(2)(a)(i)-(iii),(b);Laws2025c421secs201-202,2026c209secs1-2;WashingtonSTATE;deathdate{date},exclusion{exclusion};ordinaryresidentwhole netestate,allpropertyWA,no additionaldeductions/credits,situsfraction1;date-specificTableW;estate liability bookedonrecipientevent,integerUSDhalf-updisplay")]
 
 def waEstateNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
-    if strField t "kind" != "inheritance" || strField t "region" != "WA" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
+    if TaxKernel.K.«kind».str t != "inheritance" || TaxKernel.K.«region».str t != "WA" then [] else
       if !waEstateKnown g t then
-        [s!"4300 incomplete transfer {i+1}: Washington estate component unresolved: supported ordinary resident whole-net-estate scenario requires one child inheritance,lawful nonnegative total net estate value before state exclusion,allpropertyWashington,no additionalrelief,matching2025/2026 deathdate. Additional,contrary or malformed facts need their provisions;missingcharge doesnot establish zero liability"]
+        [s!"4300 grade C transfer {i+1}: Washington estate component unresolved: supported ordinary resident whole-net-estate scenario requires one child inheritance,lawful nonnegative total net estate value before state exclusion,allpropertyWashington,no additionalrelief,matching2025/2026 deathdate. Additional,contrary or malformed facts need their provisions;missingcharge doesnot establish zero liability"]
       else
-        [s!"4300 incomplete transfer {i+1}: Washington estate tax is conditional on the stipulated totalnetestate before stateexclusion,Washingtonresidentdecedent,whollyWashingtonproperty,no additionaldeductions,elections,credits or specialrelief. Minimal recipientevent doesnot independentlyestablishthese facts;confirmwaEstateResidentDecedent,waEstateWholeNetValue,waEstateWhollyWashington,waEstateNoAdditionalRelief=true. Explicitfalse/malformed or additionalfacts suppresscomponent. Deathdate selects the statutory exclusion andTableW;netestate andfilinggrossestate are distinct. Estate liability is bookedonrecipientevent,not a determinationofrecipientpersonal liability;apportionment,farming/QFOBIdeductions,QTIPandother reliefunresolved. IntegerUSDhalf-updisplaywithoutastatutorysettlement-roundingdetermination"]
+        [s!"4300 grade C transfer {i+1}: Washington estate tax is conditional on the stipulated totalnetestate before stateexclusion,Washingtonresidentdecedent,whollyWashingtonproperty,no additionaldeductions,elections,credits or specialrelief. Minimal recipientevent doesnot independentlyestablishthese facts;confirmwaEstateResidentDecedent,waEstateWholeNetValue,waEstateWhollyWashington,waEstateNoAdditionalRelief=true. Explicitfalse/malformed or additionalfacts suppresscomponent. Deathdate selects the statutory exclusion andTableW;netestate andfilinggrossestate are distinct. Estate liability is bookedonrecipientevent,not a determinationofrecipientpersonal liability;apportionment,farming/QFOBIdeductions,QTIPandother reliefunresolved. IntegerUSDhalf-updisplaywithoutastatutorysettlement-roundingdetermination"]
 
 /-- Md.Tax-General7-304(b)(1),7-309(b)(1),(3)(iii)6, current IN EFFECT text.
 2025/2026: cap "16%" of taxable estate over "$5,000,000"; zero DSUE here.
@@ -6974,41 +6984,41 @@ Explicit false or malformed confirmations and additional facts remain unresolved
 def mdEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
   let h := hr g
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField h "usState" == "MD"
-    && (arr (g.raw.getObjValD "transfers")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
+    && TaxKernel.K.«usState».str h == "MD"
+    && (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).length == 1
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«household».name,TaxKernel.K.«transfers».name]
     && mdOnlyKeys h ["id","year","usState","adults","mdEstateResidentDecedent",
       "mdEstateNetTaxableValue","mdEstateWhollyMaryland","mdEstateNoPriorGifts",
       "mdEstateNoUnusedSpousalExclusion","mdEstateNoOtherDeathTaxes","mdEstateNoSpecialRelief"]
     && (["mdEstateResidentDecedent","mdEstateNetTaxableValue","mdEstateWhollyMaryland",
       "mdEstateNoPriorGifts","mdEstateNoUnusedSpousalExclusion","mdEstateNoOtherDeathTaxes",
       "mdEstateNoSpecialRelief"] : List String).all (mdInheritanceFact h)
-    && (arr (h.getObjValD "adults")).length == 1
-    && (arr (h.getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
-    && strField t "kind" == "inheritance" && strField t "relation" == "child"
-    && strField t "region" == "MD"
-    && (dateKey? (strField t "date")).isSome
-    && (strField t "date").startsWith s!"{g.year}-"
-    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr (h.getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
+    && TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«relation».str t == "child"
+    && TaxKernel.K.«region».str t == "MD"
+    && (dateKey? (TaxKernel.K.«date».str t)).isSome
+    && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+    && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«relation».name,TaxKernel.K.«value».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name]
     && (match t.getObjValAs? Int "value" with
       | .ok value => decide (0 <= value)
       | .error _ => false)
 
 def mdEstateCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
     if !mdEstateKnown g t then [] else
-      [charge .estate "Maryland resident estate regular tax" (intField t "value") id
+      [charge .estate "Maryland resident estate regular tax" (TaxKernel.K.«value».int t) id
         (fun b => divR .halfUp (mdEstateMills b) 1000)
         (event := s!"transfer {i+1}") (level := .state)
         (statute := s!"Md.Tax-General7-304(b)(1),7-309(b)(1),(3)(iii)6;historic26USC2011(b),2000Edition;{g.year};Maryland state resident net estate wholly Maryland,no prior gifts,unusedspousal exclusion,other death taxes or special relief;lesser historic credit and16percentexcessover5000000;estate liability booked at recipient event,integerUSDhalf-up display")]
 
 def mdEstateNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
-    if strField t "kind" != "inheritance" || strField t "region" != "MD" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
+    if TaxKernel.K.«kind».str t != "inheritance" || TaxKernel.K.«region».str t != "MD" then [] else
       if !mdEstateKnown g t then
-        [s!"4300 incomplete transfer {i+1}: Maryland resident estate component unresolved: one ordinary resident estate with established net taxable value,all property Maryland,one child,no prior gifts,unused spousal exclusion,other death tax payments,elections or special relief,matching2025/2026 date is required. Additional,contrary or malformed facts require separate treatment. A missing charge does not establish zero liability"]
+        [s!"4300 grade C transfer {i+1}: Maryland resident estate component unresolved: one ordinary resident estate with established net taxable value,all property Maryland,one child,no prior gifts,unused spousal exclusion,other death tax payments,elections or special relief,matching2025/2026 date is required. Additional,contrary or malformed facts require separate treatment. A missing charge does not establish zero liability"]
       else
-        [s!"4300 incomplete transfer {i+1}: Maryland estate liability is calculated under the stipulated resident net-estate scenario;minimal transfer fields do not independently establish total net estate,domicile,situs,no prior gifts,no unusedspousal exclusion,no other death taxes or special valuation/election/relief. Confirm mdEstateResidentDecedent,mdEstateNetTaxableValue,mdEstateWhollyMaryland,mdEstateNoPriorGifts,mdEstateNoUnusedSpousalExclusion,mdEstateNoOtherDeathTaxes,mdEstateNoSpecialRelief=true;explicit contrary or malformed facts suppress this component. Exact component {mdEstateMills (intField t "value")}/1000USD;integerUSDhalf-up display without statutory settlement-rounding determination. Estate liability is booked on the recipient event;this does not determine the recipient's personal tax liability;child inheritance exemption remains separate"]
+        [s!"4300 grade C transfer {i+1}: Maryland estate liability is calculated under the stipulated resident net-estate scenario;minimal transfer fields do not independently establish total net estate,domicile,situs,no prior gifts,no unusedspousal exclusion,no other death taxes or special valuation/election/relief. Confirm mdEstateResidentDecedent,mdEstateNetTaxableValue,mdEstateWhollyMaryland,mdEstateNoPriorGifts,mdEstateNoUnusedSpousalExclusion,mdEstateNoOtherDeathTaxes,mdEstateNoSpecialRelief=true;explicit contrary or malformed facts suppress this component. Exact component {mdEstateMills (TaxKernel.K.«value».int t)}/1000USD;integerUSDhalf-up display without statutory settlement-rounding determination. Estate liability is booked on the recipient event;this does not determine the recipient's personal tax liability;child inheritance exemption remains separate"]
 
 /-- CGS12-391(c)(1)(C),(4),(d)(1)(E),(g)(9),(h)(1),2025/2026 ordinary resident estate.
 "12% of the excess over the federal basic exclusion amount"; cap "fifteen million dollars".
@@ -7016,7 +7026,7 @@ Official2025CGAchapter217 https://www.cga.ct.gov/2025/pub/chap_217.htm,
 heldct_estategift_chapter_2025_estate.body SHA256861a01eb1844e1285bada9e8871aa9be2067e70f24a8f4816be2bde31b333dec.
 Read2026-11-28. Legacy ordinary native value is the stipulated netCTtaxableestate,
 not a valuation or a beneficiary share; no prior gifts,payments,outside allocation,
-credits or private-fund relief in this conditional scenario. A incomplete notice states this scope. -/
+credits or private-fund relief in this conditional scenario. A grade-C notice states this scope. -/
 def ctEstateExclusion (year : Nat) : Int :=
   -- 2025IRSRevProc2024-40sec2.41:"basic exclusion amount is$13,990,000";
   -- 2026P.L.119-21sec70106/IRC2010(c)(3),IRSRevProc2025-32page8:"$15,000,000 for calendar year2026".
@@ -7026,21 +7036,21 @@ def ctEstateExclusion (year : Nat) : Int :=
 
 def ctEstateKnown (g : CanonGlobal) (t : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "CT"
-    && (arr (g.raw.getObjValD "transfers")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
-    && strField t "kind" == "inheritance" && strField t "relation" == "child"
-    && strField t "region" == "CT" && has t "value" && intField t "value" >= 0
-    && (strField t "date").startsWith s!"{g.year}-"
-    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && TaxKernel.K.«usState».str (hr g) == "CT"
+    && (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).length == 1
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«household».name,TaxKernel.K.«transfers».name]
+    && mdOnlyKeys (hr g) [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«usState».name,TaxKernel.K.«adults».name]
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
+    && TaxKernel.K.«kind».str t == "inheritance" && TaxKernel.K.«relation».str t == "child"
+    && TaxKernel.K.«region».str t == "CT" && TaxKernel.K.«value».has t && TaxKernel.K.«value».int t >= 0
+    && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+    && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«relation».name,TaxKernel.K.«value».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name]
 
 def ctEstateCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
     if !ctEstateKnown g t then [] else
-      let estate := intField t "value"
+      let estate := TaxKernel.K.«value».int t
       [charge .estate "Connecticut resident estate regular tax" estate id
         -- CGS12-391(g)(9):"12% of the excess";12-391(d)(1)(E):15Mcap,no priorgiftpayments.
         (fun b => min 15000000 (divR .halfUp (pos (b - ctEstateExclusion g.year) * 1200) BP))
@@ -7048,12 +7058,12 @@ def ctEstateCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"CGS12-391(c)(1)(C),(4),(d)(1)(E),(g)(9),(h)(1);{g.year};IRSRevProc2024-40sec2.41,RevProc2025-32page8,P.L.119-21sec70106;regular resident estate component at12percent above{ctEstateExclusion g.year},15Mtaxcap;stated netCTtaxableestate,no gifts,payments,out-of-state allocation,credits or special reductions;estate liability booked with recipient transfer,integerUSD interface rounding")]
 
 def ctEstateNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
-    if strField t "kind" != "inheritance" || strField t "region" != "CT" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
+    if TaxKernel.K.«kind».str t != "inheritance" || TaxKernel.K.«region».str t != "CT" then [] else
       when (ctEstateKnown g t)
-        s!"4300 incomplete transfer {i+1}: Connecticut regular estate component underCGS12-391 is conditional on stated resident-estate facts: value is established netCTtaxableestate,all property withinCTjurisdiction,no prior gifts,gift tax,credits,payments or private-fund reductions. These facts are not independently established from the transfer; estate liability is booked with recipient event. IntegerUSD half-up display is not a statutory settlement-rounding determination" ++
+        s!"4300 grade C transfer {i+1}: Connecticut regular estate component underCGS12-391 is conditional on stated resident-estate facts: value is established netCTtaxableestate,all property withinCTjurisdiction,no prior gifts,gift tax,credits,payments or private-fund reductions. These facts are not independently established from the transfer; estate liability is booked with recipient event. IntegerUSD half-up display is not a statutory settlement-rounding determination" ++
       when (!ctEstateKnown g t)
-        s!"4300 incomplete transfer {i+1}: Connecticut estate amount unresolved underCGS12-391: ordinary2025/2026 resident net-estate scenario requires one CTinheritance,matching date and no additional valuation,allocation,gift or credit facts; missing charge does not determine zero liability"
+        s!"4300 grade C transfer {i+1}: Connecticut estate amount unresolved underCGS12-391: ordinary2025/2026 resident net-estate scenario requires one CTinheritance,matching date and no additional valuation,allocation,gift or credit facts; missing charge does not determine zero liability"
 
 /-- CGS 12-640,12-642(a)(11),(b),(c)(2),12-643(1),(3)(A),(4):
 "12% of the excess over the federal basic exclusion amount"; donor pays;
@@ -7063,29 +7073,29 @@ Official 2025 chapter228c https://www.cga.ct.gov/2025/pub/chap_228c.htm;
 held official CGA search doc86494 ct_estategift_chapter_2025_gift.body,
 SHA25687fd33fae9be5849067c34dd7cb2757de5ea9e8f18aabfbe1c7f4cd628629c61,read2026-11-28.
 Legacy ordinary scenario stipulates resident donor,outright cash present interest,
-no other or prior gifts,credits,payments or deductions; incomplete notice names these facts. -/
+no other or prior gifts,credits,payments or deductions; grade-C notice names these facts. -/
 def ctGiftKnown (g : CanonGlobal) (t : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "CT"
-    && (arr (g.raw.getObjValD "transfers")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","transfers"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
-    && strField t "kind" == "gift" && strField t "relation" == "child"
-    && strField t "region" == "CT" && has t "value" && intField t "value" >= 0
-    && (strField t "date").startsWith s!"{g.year}-"
-    && mdOnlyKeys t ["id","kind","relation","value","region","date"]
+    && TaxKernel.K.«usState».str (hr g) == "CT"
+    && (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).length == 1
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«household».name,TaxKernel.K.«transfers».name]
+    && mdOnlyKeys (hr g) [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«usState».name,TaxKernel.K.«adults».name]
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
+    && TaxKernel.K.«kind».str t == "gift" && TaxKernel.K.«relation».str t == "child"
+    && TaxKernel.K.«region».str t == "CT" && TaxKernel.K.«value».has t && TaxKernel.K.«value».int t >= 0
+    && (TaxKernel.K.«date».str t).startsWith s!"{g.year}-"
+    && mdOnlyKeys t [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«relation».name,TaxKernel.K.«value».name,TaxKernel.K.«region».name,TaxKernel.K.«date».name]
 
 def ctGiftCharges (g : CanonGlobal) : List Charge :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
     if !ctGiftKnown g t then [] else
       -- CGS12-643(1) incorporates IRC2503(b); IRS RP2024-40sec2.43(1),
       -- RP2025-32sec3.42(1): "first $19,000 of gifts to any person
       -- (other than gifts of future interests in property)" in2025 and2026.
       -- Official IRS rp-24-40.pdf SHA2564de9db6b6662b5c305a59100a027051628823b42fd5817ea4e383ad4c302af1f;
       -- rp-25-32.pdf SHA256e9ada115fb43a4af5ea326ca91edd40ab0bf29b9be01d2c13d7b8fa96214635b.
-      let taxable := pos (intField t "value" - 19000)
+      let taxable := pos (TaxKernel.K.«value».int t - 19000)
       [charge .estate "Connecticut resident gift regular tax" taxable id
         -- CGS12-642(a)(11),(c)(2):12percent excess,15M aggregate cap; no prior payments.
         (fun b => min 15000000 (divR .halfUp (pos (b - ctEstateExclusion g.year) * 1200) BP))
@@ -7093,12 +7103,12 @@ def ctGiftCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"CGS12-640,12-642(a)(11),(b),(c)(2),12-643(1),(3)(A),(4);{g.year};IRSRevProc2024-40secs2.41/2.43,RevProc2025-32secs2.14/3.42;ordinaryresident cashpresentinterestgift,19000annualexclusion,12percentabove{ctEstateExclusion g.year},15Mtaxcap,nootherorpriorgifts,payments,creditsordeductions;donorliability,IntegerUSD interface half-up display")]
 
 def ctGiftNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t,i) =>
-    if strField t "kind" != "gift" || strField t "region" != "CT" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.flatMap fun (t,i) =>
+    if TaxKernel.K.«kind».str t != "gift" || TaxKernel.K.«region».str t != "CT" then [] else
       when (ctGiftKnown g t)
-        s!"4300 incomplete transfer {i+1}: Connecticut regular gift component under CGS12-640/642/643 is conditional on stipulated resident donor,outright cash present interest to one child,no other or prior taxable gifts,payments,credits or deductions. These facts are not independently established from the transfer; amount is donor liability. IntegerUSD half-up display is not a statutory settlement-rounding determination" ++
+        s!"4300 grade C transfer {i+1}: Connecticut regular gift component under CGS12-640/642/643 is conditional on stipulated resident donor,outright cash present interest to one child,no other or prior taxable gifts,payments,credits or deductions. These facts are not independently established from the transfer; amount is donor liability. IntegerUSD half-up display is not a statutory settlement-rounding determination" ++
       when (!ctGiftKnown g t)
-        s!"4300 incomplete transfer {i+1}: Connecticut gift amount unresolved under CGS12-640/642/643: ordinary2025/2026 resident cashpresentinterest scenario requires one CTgift,matchingdate and no additional valuation,allocation,gift or credit facts; missingcharge does not determinezero liability"
+        s!"4300 grade C transfer {i+1}: Connecticut gift amount unresolved under CGS12-640/642/643: ordinary2025/2026 resident cashpresentinterest scenario requires one CTgift,matchingdate and no additional valuation,allocation,gift or credit facts; missingcharge does not determinezero liability"
 
 /-! ## Families and hooks -/
 
@@ -7142,15 +7152,15 @@ def mtUiRateBp26 (rateClass naics : String) : Int × Int :=
 def mtUiCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "MT" then [] else
+  if TaxKernel.K.«usState».str o != "MT" then [] else
   let rawWages :=
-    if has o "employerWagesPaid" then pos (intField o "employerWagesPaid")
-    else if has o "taxablePayroll" then pos (intField o "taxablePayroll")
+    if TaxKernel.K.«employerWagesPaid».has o then pos (TaxKernel.K.«employerWagesPaid».int o)
+    else if TaxKernel.K.«taxablePayroll».has o then pos (TaxKernel.K.«taxablePayroll».int o)
     else 0
   if rawWages <= 0 then [] else
-  let empCount : Int := max 1 (intField o "employeeCount" 1)
+  let empCount : Int := max 1 (TaxKernel.K.«employeeCount».int o 1)
   let base := min rawWages (empCount * 47300)
-  let (uiBp, aftBp) := mtUiRateBp26 (strField o "uiRateClass") (strField o "naics")
+  let (uiBp, aftBp) := mtUiRateBp26 (TaxKernel.K.«uiRateClass».str o) (TaxKernel.K.«naics».str o)
   let totBp := uiBp + aftBp
   [charge .sscEmployer "Montana unemployment insurance and administrative fund tax (MT)" base id
     (fun b => divR .halfUp (b * totBp) BP)
@@ -7165,10 +7175,10 @@ equal to 5.55%"). Construction industry identified by NAICS prefix "23" or const
 def ksNewEmployerUiCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "KS" || !boolField o "employerNew" || !has o "taxablePayroll" || intField o "taxablePayroll" < 0 then [] else
-  let base := pos (intField o "taxablePayroll")
-  let naics := strField o "naics"
-  let isConstr := naics.startsWith "23" || boolField o "constructionIndustry"
+  if TaxKernel.K.«usState».str o != "KS" || !TaxKernel.K.«employerNew».bool o || !TaxKernel.K.«taxablePayroll».has o || TaxKernel.K.«taxablePayroll».int o < 0 then [] else
+  let base := pos (TaxKernel.K.«taxablePayroll».int o)
+  let naics := TaxKernel.K.«naics».str o
+  let isConstr := naics.startsWith "23" || TaxKernel.K.«constructionIndustry».bool o
   let bp : Int := if isConstr then 555 else 175
   [charge .sscEmployer "Kansas unemployment insurance new employer contribution (KS)" base id
     (fun b => divR .halfUp (b * bp) BP)
@@ -7183,12 +7193,12 @@ electing owners' share of Kansas income. -/
 def ksPtetCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "KS" then [] else
-  if !(boolField o "ptetElection" || boolField o "ksPtetElected") then [] else
-  if !(has o "ksIncome" || has o "ksPtetIncome") then [] else
-  let et := (strField o "entityType").toLower
-  if has o "entityType" && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through"] : List String).contains et then [] else
-  let inc := pos (if has o "ksIncome" then intField o "ksIncome" else intField o "ksPtetIncome")
+  if TaxKernel.K.«usState».str o != "KS" then [] else
+  if !(TaxKernel.K.«ptetElection».bool o || TaxKernel.K.«ksPtetElected».bool o) then [] else
+  if !(TaxKernel.K.«ksIncome».has o || TaxKernel.K.«ksPtetIncome».has o) then [] else
+  let et := (TaxKernel.K.«entityType».str o).toLower
+  if TaxKernel.K.«entityType».has o && !(["partnership", "scorp", "s_corp", "s-corp", "llc", "passthrough", "pass_through", "pass-through"] : List String).contains et then [] else
+  let inc := pos (if TaxKernel.K.«ksIncome».has o then TaxKernel.K.«ksIncome».int o else TaxKernel.K.«ksPtetIncome».int o)
   [charge .cit "Kansas pass-through entity tax (KS PTET)" inc id
     (fun b => divR .halfUp (b * 558) BP)
     (level := .state)
@@ -7228,9 +7238,9 @@ def ksVehicleMidpointFromClass (cls : Int) : Int :=
 
 /-- K.S.A. 8-143(a)-(b) (tax year 2026): annual Kansas motor vehicle registration fee. -/
 def ksVehicleRegFee (v : Json) : Int :=
-  let vtype := (if has v "vehicleType" then strField v "vehicleType" else strField v "vehicleKind").toLower
-  let fuel := (strField v "fuelType").toLower
-  let weight := intField v "grossWeightLbs" 3500
+  let vtype := (if TaxKernel.K.«vehicleType».has v then TaxKernel.K.«vehicleType».str v else TaxKernel.K.«vehicleKind».str v).toLower
+  let fuel := (TaxKernel.K.«fuelType».str v).toLower
+  let weight := TaxKernel.K.«grossWeightLbs».int v 3500
   let isAllEv := (["electric", "all-electric", "ev", "bev"] : List String).contains fuel
   let isPhev := (["phev", "plug-in hybrid", "plugin-hybrid", "plug_in_hybrid"] : List String).contains fuel
   let isHybrid := (["hybrid", "electric hybrid", "hev"] : List String).contains fuel
@@ -7249,33 +7259,33 @@ minimum $24 or $12 for motorcycles; model year 1980 or earlier flat $12 or $6 fo
 def ksVehicleCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := hr g
-  if strField o "usState" != "KS" then [] else
-  if !(has o "ksVehicle" || has o "ksVehicleValue" || has o "ksVehicleClass" || has o "ksVehicleMidpoint") then [] else
-  let v := if has o "ksVehicle" then o.getObjValD "ksVehicle" else o
-  let vtype := (if has v "vehicleType" then strField v "vehicleType" else strField v "vehicleKind").toLower
+  if TaxKernel.K.«usState».str o != "KS" then [] else
+  if !(TaxKernel.K.«ksVehicle».has o || TaxKernel.K.«ksVehicleValue».has o || TaxKernel.K.«ksVehicleClass».has o || TaxKernel.K.«ksVehicleMidpoint».has o) then [] else
+  let v := if TaxKernel.K.«ksVehicle».has o then o.getObjValD TaxKernel.K.«ksVehicle».name else o
+  let vtype := (if TaxKernel.K.«vehicleType».has v then TaxKernel.K.«vehicleType».str v else TaxKernel.K.«vehicleKind».str v).toLower
   let isMoto := vtype == "motorcycle"
   let regFee := ksVehicleRegFee v
   let regCharge := charge .excise "Kansas motor vehicle registration fee (KS)" regFee id id
     (level := .state)
     (statute := "K.S.A. 8-143(a)-(b) (tax year 2026): annual Kansas motor vehicle license/registration fee")
-  let hasRate := has v "countyAvgMillRate" || has v "countyAvgMillRateHundredths" || has v "countyAvgTaxRateBp"
+  let hasRate := TaxKernel.K.«countyAvgMillRate».has v || TaxKernel.K.«countyAvgMillRateHundredths».has v || TaxKernel.K.«countyAvgTaxRateBp».has v
   let propCharge : List Charge :=
     if !hasRate then [] else
-    let modelYear := intField v "modelYear" 2026
+    let modelYear := TaxKernel.K.«modelYear».int v 2026
     let midpoint :=
-      if has v "ksVehicleMidpoint" then pos (intField v "ksVehicleMidpoint")
-      else if has v "ksVehicleValue" then ksVehicleMidpointFromValue (pos (intField v "ksVehicleValue"))
-      else if has v "tradeInValue" then ksVehicleMidpointFromValue (pos (intField v "tradeInValue"))
-      else if has v "ksVehicleClass" then ksVehicleMidpointFromClass (intField v "ksVehicleClass")
+      if TaxKernel.K.«ksVehicleMidpoint».has v then pos (TaxKernel.K.«ksVehicleMidpoint».int v)
+      else if TaxKernel.K.«ksVehicleValue».has v then ksVehicleMidpointFromValue (pos (TaxKernel.K.«ksVehicleValue».int v))
+      else if TaxKernel.K.«tradeInValue».has v then ksVehicleMidpointFromValue (pos (TaxKernel.K.«tradeInValue».int v))
+      else if TaxKernel.K.«ksVehicleClass».has v then ksVehicleMidpointFromClass (TaxKernel.K.«ksVehicleClass».int v)
       else 0
     let propTax : Int :=
       if modelYear <= 1980 then (if isMoto then 6 else 12)
       else
         let age : Nat := min 40 (if modelYear < 2026 then (2026 - modelYear).toNat else 0)
         let (rNum, rDen) : Int × Int :=
-          if has v "countyAvgMillRateHundredths" then (pos (intField v "countyAvgMillRateHundredths"), 100000)
-          else if has v "countyAvgTaxRateBp" then (pos (intField v "countyAvgTaxRateBp"), 10000)
-          else (pos (intField v "countyAvgMillRate"), 1000)
+          if TaxKernel.K.«countyAvgMillRateHundredths».has v then (pos (TaxKernel.K.«countyAvgMillRateHundredths».int v), 100000)
+          else if TaxKernel.K.«countyAvgTaxRateBp».has v then (pos (TaxKernel.K.«countyAvgTaxRateBp».int v), 10000)
+          else (pos (TaxKernel.K.«countyAvgMillRate».int v), 1000)
         let num := midpoint * ((85 : Int) ^ age) * 20 * rNum
         let den := ((100 : Int) ^ age) * 100 * rDen
         let raw := divR .halfUp num den
@@ -7292,11 +7302,11 @@ PIT or CIT rate (5.9% for tax year 2026). -/
 def nmPtetCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "NM" then [] else
-  if !(boolField o "ptetElection" || boolField o "nmPtetElected") then [] else
-  if !(has o "pteDistributedNetIncome" || has o "nmPteDistributedNetIncome") then [] else
-  let raw := pos (intField o "pteDistributedNetIncome") + pos (intField o "nmPteDistributedNetIncome")
-  let cgDed := pos (intField o "nmPteCapitalGainsDeduction")
+  if TaxKernel.K.«usState».str o != "NM" then [] else
+  if !(TaxKernel.K.«ptetElection».bool o || TaxKernel.K.«nmPtetElected».bool o) then [] else
+  if !(TaxKernel.K.«pteDistributedNetIncome».has o || TaxKernel.K.«nmPteDistributedNetIncome».has o) then [] else
+  let raw := pos (TaxKernel.K.«pteDistributedNetIncome».int o) + pos (TaxKernel.K.«nmPteDistributedNetIncome».int o)
+  let cgDed := pos (TaxKernel.K.«nmPteCapitalGainsDeduction».int o)
   let base := pos (raw - cgDed)
   [charge .cit "New Mexico pass-through entity tax (NM PTET)" base id
     (fun b => divR .halfUp (b * 590) BP)
@@ -7362,18 +7372,18 @@ July 1, 2026 per Laws 2026, ch. 4, § 1, 2/3 rate for 45%+ empty one-way haul; b
 def nmWeightDistanceCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "NM" then [] else
-  if !(has o "grossVehicleWeight" && (has o "nmMiles" || has o "miles")) then [] else
-  let wt := pos (intField o "grossVehicleWeight")
-  let miles := pos (if has o "nmMiles" then intField o "nmMiles" else intField o "miles")
+  if TaxKernel.K.«usState».str o != "NM" then [] else
+  if !(TaxKernel.K.«grossVehicleWeight».has o && (TaxKernel.K.«nmMiles».has o || TaxKernel.K.«miles».has o)) then [] else
+  let wt := pos (TaxKernel.K.«grossVehicleWeight».int o)
+  let miles := pos (if TaxKernel.K.«nmMiles».has o then TaxKernel.K.«nmMiles».int o else TaxKernel.K.«miles».int o)
   if wt ≤ 26000 || miles ≤ 0 then [] else
-  let isBus := boolField o "isBus" || (strField o "vehicleType").toLower == "bus"
+  let isBus := TaxKernel.K.«isBus».bool o || (TaxKernel.K.«vehicleType».str o).toLower == "bus"
   let rateHm : Int :=
     if isBus then nmBusWdtRate wt
     else
       let rPost := nmTruckWdtRate wt
-      if boolField o "beforeJuly2026" then divR .halfUp (rPost * 100) 135 else rPost
-  let oneWay := !isBus && (boolField o "oneWayHaul" || (intField o "emptyMileagePct" >= 45 && !has o "oneWayHaul"))
+      if TaxKernel.K.«beforeJuly2026».bool o then divR .halfUp (rPost * 100) 135 else rPost
+  let oneWay := !isBus && (TaxKernel.K.«oneWayHaul».bool o || (TaxKernel.K.«emptyMileagePct».int o >= 45 && !TaxKernel.K.«oneWayHaul».has o))
   let rawTax := divR .halfUp (miles * rateHm) 100000
   let tax := if oneWay then divR .halfUp (rawTax * 2) 3 else rawTax
   [charge .excise "New Mexico weight distance tax (NM)" miles id (fun _ => tax)
@@ -7390,18 +7400,18 @@ severance tax (3.5% of taxable value). -/
 def nmSeveranceCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := if g.entity == .company then co g else hr g
-  if strField o "usState" != "NM" then [] else
-  let surfTons := pos (intField o "surfaceCoalTons")
-  let ugTons := pos (intField o "undergroundCoalTons")
-  let urVal := pos (intField o "uraniumTaxableValue")
-  let ppiNum : Int := if boolField o "beforeJuly2026" then 2901592 else 2932245
+  if TaxKernel.K.«usState».str o != "NM" then [] else
+  let surfTons := pos (TaxKernel.K.«surfaceCoalTons».int o)
+  let ugTons := pos (TaxKernel.K.«undergroundCoalTons».int o)
+  let urVal := pos (TaxKernel.K.«uraniumTaxableValue».int o)
+  let ppiNum : Int := if TaxKernel.K.«beforeJuly2026».bool o then 2901592 else 2932245
   let ppiBase : Int := 950250
   -- Per § 7-26-6(B)-(C): surtax = $0.60 (surf) / $0.58 (ug) + base * ((PPI_prev - PPI_1992) / PPI_1992), rounded to nearest cent
   let surfSurtaxCents : Int :=
-    if has o "coalSurtaxRateCents" then pos (intField o "coalSurtaxRateCents")
+    if TaxKernel.K.«coalSurtaxRateCents».has o then pos (TaxKernel.K.«coalSurtaxRateCents».int o)
     else 60 + divR .halfUp (57 * (ppiNum - ppiBase)) ppiBase
   let ugSurtaxCents : Int :=
-    if has o "coalSurtaxRateCents" then pos (intField o "coalSurtaxRateCents")
+    if TaxKernel.K.«coalSurtaxRateCents».has o then pos (TaxKernel.K.«coalSurtaxRateCents».int o)
     else 58 + divR .halfUp (55 * (ppiNum - ppiBase)) ppiBase
   let coalCharge : List Charge :=
     if surfTons == 0 && ugTons == 0 then [] else
@@ -7418,32 +7428,32 @@ def nmSeveranceCharges (g : CanonGlobal) : List Charge :=
   coalCharge ++ urCharge
 
 def keyed (g : CanonGlobal) : Bool :=
-  (g.entity == .company && strField (co g) "usState" == "PA" && (has (co g) "corporateIncome" || has (co g) "affiliateIntangibleExpense" || has (co g) "affiliateInterestExpense" || has (co g) "paGrossReceipts" || has (co g) "domesticResearchExpensing" || has (co g) "foreignResearchExpensing" || has (co g) "qualifiedProductionProperty" || has (co g) "sec163jObbbaAdjustment" || !(arr ((co g).getObjValD "purchases")).isEmpty)) ||
-  has (hr g) "usState" || (g.year == 2026 && has (hr g) "hiEstate") || (g.year == 2026 && strField (hr g) "salesTaxState" == "KS") || ((strField (hr g) "region").startsWith "SC-Horry" && has (hr g) "propertyType") || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
-  || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
-  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j || has j "usPaRegisteredGrossWeightPounds" || has j "usInOriginalRetailPrice" || has j "usOrRegistrationRenewal" || ((strField j "region").startsWith "SC-Horry" && has j "propertyType"))
-  || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD "assets")).any nycRegion
-      || (has (hr g) "propertyState" && (boolField (hr g) "schoolDistrictLevy" || boolField (hr g) "disabledVeteran100Pct"
+  (g.entity == .company && TaxKernel.K.«usState».str (co g) == "PA" && (TaxKernel.K.«corporateIncome».has (co g) || TaxKernel.K.«affiliateIntangibleExpense».has (co g) || TaxKernel.K.«affiliateInterestExpense».has (co g) || TaxKernel.K.«paGrossReceipts».has (co g) || TaxKernel.K.«domesticResearchExpensing».has (co g) || TaxKernel.K.«foreignResearchExpensing».has (co g) || TaxKernel.K.«qualifiedProductionProperty».has (co g) || TaxKernel.K.«sec163jObbbaAdjustment».has (co g) || !(arr ((co g).getObjValD TaxKernel.K.«purchases».name)).isEmpty)) ||
+  TaxKernel.K.«usState».has (hr g) || (g.year == 2026 && TaxKernel.K.«hiEstate».has (hr g)) || (g.year == 2026 && TaxKernel.K.«salesTaxState».str (hr g) == "KS") || ((TaxKernel.K.«region».str (hr g)).startsWith "SC-Horry" && TaxKernel.K.«propertyType».has (hr g)) || (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).any (has · "nyTaxableEstate")
+  || (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).any (has · "salesTaxState") || (arr (g.raw.getObjValD TaxKernel.K.«consumption».name)).any (has · "hotelCity")
+  || (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).any (fun j => TaxKernel.K.«propertyState».has j || caKeys.any (has j ·) || nycRegion j || TaxKernel.K.«usPaRegisteredGrossWeightPounds».has j || TaxKernel.K.«usInOriginalRetailPrice».has j || TaxKernel.K.«usOrRegistrationRenewal».has j || ((TaxKernel.K.«region».str j).startsWith "SC-Horry" && TaxKernel.K.«propertyType».has j))
+  || (g.year == 2026 && (nycRegion (hr g) || (arr ((hr g).getObjValD TaxKernel.K.«assets».name)).any nycRegion
+      || (TaxKernel.K.«propertyState».has (hr g) && (TaxKernel.K.«schoolDistrictLevy».bool (hr g) || TaxKernel.K.«disabledVeteran100Pct».bool (hr g)
           || StatesKeys.householdKeys.any (fun k => has (hr g) k)))
-      || (arr ((hr g).getObjValD "assets")).any (has · "propertyState")))
-  || (g.entity == .company && (StatesKeys.companyKeys.any (fun k => has (co g) k) || (strField (co g) "usState" == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (strField (co g) "usState" == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (strField (co g) "usState" == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MN" && has (co g) "ptetElection")
-  || (g.entity == .company && g.year == 2026 && (has (co g) "hiPtet" || (strField (co g) "usState" == "HI" && ["ptetElection", "hiPtetElected"].any (has (co g) ·))))  -- HRS s. 235-51.5 (2026): routes companies to hiPtetCompanyCharges
-  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (has (co g) "utPtet" || (strField (co g) "usState" == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales", "ptetElection", "alPtetElected", "nonresidentPartnerShare"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "MT" && ["employerWagesPaid", "taxablePayroll"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
-  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "SC" && ["ptetElection", "scPtetElected", "scSourceIncome", "scActiveTradeBusinessIncome", "activeTradeBusinessIncome", "scPtetIncome", "ptetIncome"].any (has (co g) ·))
-  || (g.year == 2026 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun j => strField j "kind" == "vehicle" && (strField j "region").startsWith "SC-"))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "NY" && ["nyPremiums", "nyAccidentHealthPremiums", "nyOtherPremiums", "nyTelecomReceipts", "nyMobileTelecomReceipts", "nyUtilityGrossIncome", "lifeInsurer"].any (has (co g) ·))
-  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && strField (co g) "usState" == "MI" && ["ptetElection", "miPtet", "miPtetElected", "employerWithholding", "supplementalWages", "miWithholding", "withholdingExemptions"].any (has (co g) ·))
-  || (g.entity == .company && g.year == 2026 && strField (co g) "usState" == "AZ" && ["ptetElection", "azPtetElected"].any (has (co g) ·))
-  || (g.year ≥ 2025 && ((arr (g.raw.getObjValD "assets")) ++ (arr ((hr g).getObjValD "assets"))).any (fun a => strField a "region" == "PA" && !has a "usPaRegisteredGrossWeightPounds" && (boolField (hr g) "retired" || boolField g.raw "retired" || boolField a "retired" || boolField (hr g) "disabledVeteran100Pct" || boolField g.raw "disabledVeteran100Pct" || boolField a "disabledVeteran100Pct" || boolField (hr g) "exPow" || boolField g.raw "exPow" || boolField (hr g) "medalOfHonor" || boolField g.raw "medalOfHonor" || boolField (hr g) "purpleHeart" || boolField g.raw "purpleHeart")))
+      || (arr ((hr g).getObjValD TaxKernel.K.«assets».name)).any (has · "propertyState")))
+  || (g.entity == .company && (StatesKeys.companyKeys.any (fun k => has (co g) k) || (TaxKernel.K.«usState».str (co g) == "IL" && ["ptetElection", "ilPtetElected", "nonresidentDistributiveShare", "ilNonresidentShare"].any (has (co g) ·)) || (TaxKernel.K.«usState».str (co g) == "NC" && ["ncNetWorth", "ncNetIncome", "ptetElection"].any (has (co g) ·)) || (TaxKernel.K.«usState».str (co g) == "WV" && ["coalGrossProceeds", "gasGrossProceeds", "oilGrossProceeds", "cbmGrossProceeds", "wvSales", "missingK1Count", "latePteReturnCount", "missingNrw4Count", "ptetElection", "personalPropertyTaxPaid", "taxUnderpayment", "militaryIncentiveWages", "disabledVetWages", "nationalGuardWages"].any (has (co g) ·))))  -- usbaws1 30 Nov 2026: seattleBo added (the B&O branch was unreachable)
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "MN" && TaxKernel.K.«ptetElection».has (co g))
+  || (g.entity == .company && g.year == 2026 && (TaxKernel.K.«hiPtet».has (co g) || (TaxKernel.K.«usState».str (co g) == "HI" && ["ptetElection", "hiPtetElected"].any (has (co g) ·))))  -- HRS s. 235-51.5 (2026): routes companies to hiPtetCompanyCharges
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && (TaxKernel.K.«utPtet».has (co g) || (TaxKernel.K.«usState».str (co g) == "UT" && ["ptetElection", "utPtetElected"].any (has (co g) ·))))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "AL" && ["netIncome", "alNetIncome", "fedTax", "federalIncomeTax", "alSalesShare", "alSales", "ptetElection", "alPtetElected", "nonresidentPartnerShare"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "MO" && ["ptetElection", "moPtetElected", "moPtet", "ptetCredit", "moPtetCredit", "moCorporateIncome"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "WI" && ["ptetElection", "wiPtet"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "KS" && ["employerNew", "ptetElection", "ksPtetElected"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "MT" && ["employerWagesPaid", "taxablePayroll"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "SC" && ["grossReceipts", "accommodationsReceipts", "hospitalityReceipts", "preparedMealsReceipts"].any (has (co g) ·))
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«usState».str (co g) == "SC" && ["ptetElection", "scPtetElected", "scSourceIncome", "scActiveTradeBusinessIncome", "activeTradeBusinessIncome", "scPtetIncome", "ptetIncome"].any (has (co g) ·))
+  || (g.year == 2026 && ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)) ++ (arr ((hr g).getObjValD TaxKernel.K.«assets».name))).any (fun j => TaxKernel.K.«kind».str j == "vehicle" && (TaxKernel.K.«region».str j).startsWith "SC-"))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "WV" && ["wvUtilityGrossIncome", "wvGasStorageDekatherms", "wvElectricCapacityKw", "wvElectricOutOfStateKwh", "wvFireworksRetailSales", "wvCorpIncome", "wvUnitaryUsIncome", "wvCombinedGroupIncome", "wvPropertyMarketValue", "wvPropertyAssessedValue", "wvTaxableSales", "wvFuelSales", "wvJuneAcceleratedSales"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "NM" && ["ptetElection", "nmPtetElected", "pteDistributedNetIncome", "nmPteDistributedNetIncome", "grossVehicleWeight", "surfaceCoalTons", "undergroundCoalTons", "uraniumTaxableValue"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "NY" && ["nyPremiums", "nyAccidentHealthPremiums", "nyOtherPremiums", "nyTelecomReceipts", "nyMobileTelecomReceipts", "nyUtilityGrossIncome", "lifeInsurer"].any (has (co g) ·))
+  || (g.entity == .company && (g.year == 2025 || g.year == 2026) && TaxKernel.K.«usState».str (co g) == "MI" && ["ptetElection", "miPtet", "miPtetElected", "employerWithholding", "supplementalWages", "miWithholding", "withholdingExemptions"].any (has (co g) ·))
+  || (g.entity == .company && g.year == 2026 && TaxKernel.K.«usState».str (co g) == "AZ" && ["ptetElection", "azPtetElected"].any (has (co g) ·))
+  || (g.year ≥ 2025 && ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)) ++ (arr ((hr g).getObjValD TaxKernel.K.«assets».name))).any (fun a => TaxKernel.K.«region».str a == "PA" && !TaxKernel.K.«usPaRegisteredGrossWeightPounds».has a && (TaxKernel.K.«retired».bool (hr g) || TaxKernel.K.«retired».bool g.raw || TaxKernel.K.«retired».bool a || TaxKernel.K.«disabledVeteran100Pct».bool (hr g) || TaxKernel.K.«disabledVeteran100Pct».bool g.raw || TaxKernel.K.«disabledVeteran100Pct».bool a || TaxKernel.K.«exPow».bool (hr g) || TaxKernel.K.«exPow».bool g.raw || TaxKernel.K.«medalOfHonor».bool (hr g) || TaxKernel.K.«medalOfHonor».bool g.raw || TaxKernel.K.«purpleHeart».bool (hr g) || TaxKernel.K.«purpleHeart».bool g.raw)))
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances,operative paragraph1.
 Final adopted substitutes https://hartford.civicweb.net/document/139628/ (2025 bill)
@@ -7454,18 +7464,18 @@ Minutes140254(2025-05-21,8-1) and159467(2026-05-20,9-0) link these substitutes.
 Input assessed is established net taxable assessment,not market valuation;
 ordinary full-year listed real estate,no relief or district additions is conditional. -/
 def hartfordRealCandidate (j : Json) : Bool :=
-  strField j "region" == "CT-HARTFORD" &&
-    (["home","realEstate"] : List String).contains (strField j "kind")
+  TaxKernel.K.«region».str j == "CT-HARTFORD" &&
+    (["home","realEstate"] : List String).contains (TaxKernel.K.«kind».str j)
 
 def hartfordRealKnown (j : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026) && hartfordRealCandidate j
-    && has j "assessed" && intField j "assessed" >= 0
-    && (j.getObjValD "assessed").compress == toString (intField j "assessed")
+    && TaxKernel.K.«assessed».has j && TaxKernel.K.«assessed».int j >= 0
+    && (j.getObjValD TaxKernel.K.«assessed».name).compress == toString (TaxKernel.K.«assessed».int j)
     && mdOnlyKeys j ["id","kind","region","assessed","value",
       "hartfordOrdinaryTaxable","hartfordFullYear","hartfordNoDistrict","hartfordNoRelief","exempt"]
     && (["hartfordOrdinaryTaxable","hartfordFullYear","hartfordNoDistrict","hartfordNoRelief"] : List String).all
       (fun k => !has j k || (j.getObjValD k).compress == "true")
-    && (!has j "exempt" || (j.getObjValD "exempt").compress == "false")
+    && (!TaxKernel.K.«exempt».has j || (j.getObjValD TaxKernel.K.«exempt».name).compress == "false")
 
 def hartfordRealRate (year : Nat) : Int :=
   --FY2026 paragraph1:"sixty-eight with0.95 of a mill(68.95)" onOct2024list,firstdueJuly2025.
@@ -7475,21 +7485,21 @@ def hartfordRealRate (year : Nat) : Int :=
 def hartfordRealF : Family :=
   { name := "4100 City of Hartford ordinary real estate levy", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+      (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
         if !hartfordRealKnown j g.year then [] else
-          let base := intField j "assessed"
+          let base := TaxKernel.K.«assessed».int j
           [charge .propertyRecurrent "City of Hartford ordinary real estate levy" base id
             (fun b => divR .halfUp (b * hartfordRealRate g.year) 100000)
             (event := s!"asset {i+1}") (level := .local)
             (statute := s!"City of Hartford FY{g.year+1} Tax Levy Ordinance operativeparagraph1,adoptedsubstitute{if g.year == 2026 then 158986 else 139628};Oct{g.year-1}GrandList,firstdueJuly{g.year};{if g.year == 2026 then "69.95" else "68.95"}mills;stipulated net taxableassessment,ordinaryfull-year realestate,no relief/district additions;municipal component,integerUSD half-up display")] }
 
 def hartfordRealNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
     if !hartfordRealCandidate j then [] else
       if !hartfordRealKnown j g.year then
-        [s!"4100 incomplete asset {i+1}: City of Hartford real estate levy unresolved; require supplied nonnegative integer net taxable assessed amount,2025/2026 billing year,ordinary full-year listed property and no relief or special-service district additions. Missing assessment,contrary exemption/district/period facts,explicit propertyState metadata,manual rates or other asset facts need their provisions;missing charge does not determine zero liability"]
+        [s!"4100 grade C asset {i+1}: City of Hartford real estate levy unresolved; require supplied nonnegative integer net taxable assessed amount,2025/2026 billing year,ordinary full-year listed property and no relief or special-service district additions. Missing assessment,contrary exemption/district/period facts,explicit propertyState metadata,manual rates or other asset facts need their provisions;missing charge does not determine zero liability"]
       else
-        [s!"4100 incomplete asset {i+1}: City of Hartford ordinary real estate component on stipulated net taxable assessment is conditional on ordinary full-year listed property,no relief/exemption and no special-service district additions. Confirm hartfordOrdinaryTaxable,hartfordFullYear,hartfordNoDistrict,hartfordNoRelief=true and exempt=false. No market-value assessment or exemption entitlement is calculated;district levies,relief,installment dates,delinquency interest and statutory settlement rounding remain unresolved. Exact annual component {intField j "assessed" * hartfordRealRate g.year}/100000 USD before integerUSD half-up display"]
+        [s!"4100 grade C asset {i+1}: City of Hartford ordinary real estate component on stipulated net taxable assessment is conditional on ordinary full-year listed property,no relief/exemption and no special-service district additions. Confirm hartfordOrdinaryTaxable,hartfordFullYear,hartfordNoDistrict,hartfordNoRelief=true and exempt=false. No market-value assessment or exemption entitlement is calculated;district levies,relief,installment dates,delinquency interest and statutory settlement rounding remain unresolved. Exact annual component {TaxKernel.K.«assessed».int j * hartfordRealRate g.year}/100000 USD before integerUSD half-up display"]
 
 /-- City of Hartford municipal FY2026/FY2027 Tax Levy Ordinances paragraph1,
 motor-vehicle exception pursuant to CGS12-71e;finaladoptedsubstitutes139628/158986.
@@ -7502,29 +7512,29 @@ Eachyear:"thirty-two with0.46 of a mill(32.46) ... motor vehicles within the Cit
 Established net taxable assessment and ordinary full-year listed car are stipulated;
 no valuation ratio,depreciation,abatement or registration-time assessment is inferred. -/
 def hartfordVehicleCandidate (j : Json) : Bool :=
-  strField j "region" == "CT-HARTFORD" && strField j "kind" == "vehicle"
+  TaxKernel.K.«region».str j == "CT-HARTFORD" && TaxKernel.K.«kind».str j == "vehicle"
 
 def hartfordVehicleKnown (j : Json) (year : Nat) : Bool :=
   (year == 2025 || year == 2026) && hartfordVehicleCandidate j
-    && strField j "vehicleKind" == "car"
-    && has j "assessed" && intField j "assessed" >= 0
-    && (j.getObjValD "assessed").compress == toString (intField j "assessed")
+    && TaxKernel.K.«vehicleKind».str j == "car"
+    && TaxKernel.K.«assessed».has j && TaxKernel.K.«assessed».int j >= 0
+    && (j.getObjValD TaxKernel.K.«assessed».name).compress == toString (TaxKernel.K.«assessed».int j)
     && mdOnlyKeys j ["id","kind","vehicleKind","region","assessed","value","firstRegYear",
       "hartfordVehicleOrdinary","hartfordVehicleFullYear","hartfordVehicleNoRelief",
       "hartfordVehicleNoDistrict","exempt"]
-    && (!has j "firstRegYear" || ((j.getObjValD "firstRegYear").compress == toString (intField j "firstRegYear")
-      && 0 <= intField j "firstRegYear" && intField j "firstRegYear" <= Int.ofNat year))
+    && (!TaxKernel.K.«firstRegYear».has j || ((j.getObjValD TaxKernel.K.«firstRegYear».name).compress == toString (TaxKernel.K.«firstRegYear».int j)
+      && 0 <= TaxKernel.K.«firstRegYear».int j && TaxKernel.K.«firstRegYear».int j <= Int.ofNat year))
     && (["hartfordVehicleOrdinary","hartfordVehicleFullYear","hartfordVehicleNoRelief",
       "hartfordVehicleNoDistrict"] : List String).all
       (fun k => !has j k || (j.getObjValD k).compress == "true")
-    && (!has j "exempt" || (j.getObjValD "exempt").compress == "false")
+    && (!TaxKernel.K.«exempt».has j || (j.getObjValD TaxKernel.K.«exempt».name).compress == "false")
 
 def hartfordVehicleF : Family :=
   { name := "4100 City of Hartford ordinary motor vehicle levy", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+      (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
         if !hartfordVehicleKnown j g.year then [] else
-          let base := intField j "assessed"
+          let base := TaxKernel.K.«assessed».int j
           [charge .propertyRecurrent "City of Hartford ordinary motor vehicle levy" base id
             --FY2026/FY2027 paragraph1vehicleexception:"32.46 ... mills on the dollar".
             (fun b => divR .halfUp (b * 3246) 100000)
@@ -7532,17 +7542,17 @@ def hartfordVehicleF : Family :=
             (statute := s!"City of Hartford FY{g.year+1} Tax Levy Ordinance paragraph1motorvehicleexception,CGS12-71e,finaladoptedsubstitute{if g.year == 2026 then 158986 else 139628};Oct{g.year-1}GrandList,firstdueJuly{g.year};32.46mills onstipulated net taxableassessment,ordinaryfull-yearCitylistedcar,no relief/districtadditions;localcomponent,integerUSD half-up display")] }
 
 def hartfordVehicleNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j,i) =>
     if !hartfordVehicleCandidate j then [] else
       if !hartfordVehicleKnown j g.year then
-        [s!"4100 incomplete asset {i+1}: City of Hartford motor vehicle levy unresolved;require supplied nonnegative integer net taxable assessed amount,car,2025/2026 billing year and ordinary full-year listed status with no relief/exemption/districtaddition. Contrary or malformed facts,other vehicleclasses,missing assessment,manualrates and explicitpropertyState metadata need their provisions;missing charge does not determine zero liability"]
+        [s!"4100 grade C asset {i+1}: City of Hartford motor vehicle levy unresolved;require supplied nonnegative integer net taxable assessed amount,car,2025/2026 billing year and ordinary full-year listed status with no relief/exemption/districtaddition. Contrary or malformed facts,other vehicleclasses,missing assessment,manualrates and explicitpropertyState metadata need their provisions;missing charge does not determine zero liability"]
       else
-        [s!"4100 incomplete asset {i+1}: City of Hartford motor vehicle component is conditional on stipulated ordinary full-year listed car,established net taxable assessment,no relief/exemption or districtaddition. Confirm hartfordVehicleOrdinary,hartfordVehicleFullYear,hartfordVehicleNoRelief,hartfordVehicleNoDistrict=true and exempt=false. Market valuation,depreciation,assessment ratio,registration-periodproration,abatement eligibility,districtlevies,installmentallocation,interest and statutorysettlementrounding are unresolved;exact annual component {intField j "assessed" * 3246}/100000 USD before integerUSD half-up display"]
+        [s!"4100 grade C asset {i+1}: City of Hartford motor vehicle component is conditional on stipulated ordinary full-year listed car,established net taxable assessment,no relief/exemption or districtaddition. Confirm hartfordVehicleOrdinary,hartfordVehicleFullYear,hartfordVehicleNoRelief,hartfordVehicleNoDistrict=true and exempt=false. Market valuation,depreciation,assessment ratio,registration-periodproration,abatement eligibility,districtlevies,installmentallocation,interest and statutorysettlementrounding are unresolved;exact annual component {TaxKernel.K.«assessed».int j * 3246}/100000 USD before integerUSD half-up display"]
 
 /-- RCW82.87.020(7),(16),.040(1),.060(1),.100(1)(b),.150;
 Washington STATE ordinary single-person brokerage-share scenario,2025/2026.
 Official chapter https://app.leg.wa.gov/RCW/default.aspx?cite=82.87&full=true,
-SHA256
+held exchange/law/US/wa_cg_rcw.body SHA256
 85dc9a642305939f1440ad349a2ef0d36479f80d8ee03d83b7171d6a4cbda68a.
 DOR indexed publication read2026-11-28,Updated Amounts table:
 "Tax Year ... 2025 2026", "Standard Deduction ... 278,000 290,000".
@@ -7552,7 +7562,7 @@ The stated ordinary scenario has WA domicile at sale,legal ownership,nonexempt
 brokerage shares,no other gains/losses/deductions/credits. These conditions are
 stipulated rather than inferred from the state label;contrary facts are unresolved. -/
 def waCapitalCandidate (g : CanonGlobal) : Bool :=
-  g.entity != .company && strField (hr g) "usState" == "WA"
+  g.entity != .company && TaxKernel.K.«usState».str (hr g) == "WA"
     && (!g.disposals.isEmpty || g.household.capitalGains != 0)
 
 def waCapitalKnown (g : CanonGlobal) : Bool :=
@@ -7566,18 +7576,18 @@ def waCapitalKnown (g : CanonGlobal) : Bool :=
     && (["waCapitalDomiciledAtSale","waCapitalLegalOwner","waCapitalNonexemptBrokerage",
       "waCapitalNoOtherGainsLosses","waCapitalNoOtherDeductionsCredits"] : List String).all
         (mdInheritanceFact h)
-    && (arr (g.raw.getObjValD "disposals")).length == 1
-    && (arr (g.raw.getObjValD "disposals")).all (fun d =>
-      mdOnlyKeys d ["id","kind","cost","proceeds","heldMonths","date"]
-        && strField d "kind" == "listedShares"
-        && has d "cost" && has d "proceeds" && has d "heldMonths"
-        && (d.getObjValD "cost").compress == toString (intField d "cost")
-        && (d.getObjValD "proceeds").compress == toString (intField d "proceeds")
-        && (d.getObjValD "heldMonths").compress == toString (intField d "heldMonths")
-        && intField d "cost" >= 0 && intField d "proceeds" >= 0
-        && intField d "heldMonths" >= 0
-        && SharedFacts.validDate (strField d "date")
-        && (strField d "date").startsWith s!"{g.year}-")
+    && (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).length == 1
+    && (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).all (fun d =>
+      mdOnlyKeys d [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«cost».name,TaxKernel.K.«proceeds».name,TaxKernel.K.«heldMonths».name,TaxKernel.K.«date».name]
+        && TaxKernel.K.«kind».str d == "listedShares"
+        && TaxKernel.K.«cost».has d && TaxKernel.K.«proceeds».has d && TaxKernel.K.«heldMonths».has d
+        && (d.getObjValD TaxKernel.K.«cost».name).compress == toString (TaxKernel.K.«cost».int d)
+        && (d.getObjValD TaxKernel.K.«proceeds».name).compress == toString (TaxKernel.K.«proceeds».int d)
+        && (d.getObjValD TaxKernel.K.«heldMonths».name).compress == toString (TaxKernel.K.«heldMonths».int d)
+        && TaxKernel.K.«cost».int d >= 0 && TaxKernel.K.«proceeds».int d >= 0
+        && TaxKernel.K.«heldMonths».int d >= 0
+        && SharedFacts.validDate (TaxKernel.K.«date».str d)
+        && (TaxKernel.K.«date».str d).startsWith s!"{g.year}-")
 
 def waCapitalDeduction (year : Nat) : Int :=
   -- RCW82.87.060(1),.150;DOR Updated Amounts:"2025 2026 ... 278,000 290,000".
@@ -7591,10 +7601,10 @@ def waCapitalTaxNumerator (year : Nat) (gain : Int) : Int :=
 
 def waCapitalCharges (g : CanonGlobal) : List Charge :=
   if !waCapitalKnown g then [] else
-  let d := (arr (g.raw.getObjValD "disposals")).headD Json.null
+  let d := (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).headD Json.null
   -- RCW82.87.020(7):"held for more than one year";short-term sale is outside this levy.
-  if intField d "heldMonths" <= 12 then [] else
-  let gain := intField d "proceeds" - intField d "cost"
+  if TaxKernel.K.«heldMonths».int d <= 12 then [] else
+  let gain := TaxKernel.K.«proceeds».int d - TaxKernel.K.«cost».int d
   [charge .pit "Washington capital gains excise tax" gain
     (fun b => pos (b - waCapitalDeduction g.year))
     (fun b => divR .halfUp (b * 700 + pos (b - 1000000) * 290) BP)
@@ -7604,19 +7614,19 @@ def waCapitalCharges (g : CanonGlobal) : List Charge :=
 def waCapitalNotes (g : CanonGlobal) : List String :=
   if !waCapitalCandidate g then [] else
   if !waCapitalKnown g then
-    ["1100 incomplete: Washington capital gains excise unresolved;requires ordinary single-person2025/2026 brokerage scenario,one dated listed-share sale with integer cost/proceeds/holdingperiod,WA domicile atsale,legalownership,noexemption and noother gains/losses/deductions/credits;directcapitalGains,multipleowners/events and specialfacts need further provisions;missing amount does not determinezero liability"]
+    ["1100 grade C: Washington capital gains excise unresolved;requires ordinary single-person2025/2026 brokerage scenario,one dated listed-share sale with integer cost/proceeds/holdingperiod,WA domicile atsale,legalownership,noexemption and noother gains/losses/deductions/credits;directcapitalGains,multipleowners/events and specialfacts need further provisions;missing amount does not determinezero liability"]
   else
-    [s!"1100 incomplete: WashingtonSTATE capital gains excise on stipulated ordinary single-person brokerage facts,conditional on WA domicile atsale,legalownership,nonexemptshares and noothergains/losses/deductions/credits. Optional waCapitalDomiciledAtSale,waCapitalLegalOwner,waCapitalNonexemptBrokerage,waCapitalNoOtherGainsLosses,waCapitalNoOtherDeductionsCredits confirm these facts;false/malformed gives unresolved. RCW82.87.050/.070/.080/.100(2)/.160 exceptions,otherstate/BandOcredits,loss carryforwards,jointreturns and multieventnetting not calculated. {g.year}DORindexed deduction{waCapitalDeduction g.year};wholeUSD display is not statutorysettlement rounding"]
+    [s!"1100 grade C: WashingtonSTATE capital gains excise on stipulated ordinary single-person brokerage facts,conditional on WA domicile atsale,legalownership,nonexemptshares and noothergains/losses/deductions/credits. Optional waCapitalDomiciledAtSale,waCapitalLegalOwner,waCapitalNonexemptBrokerage,waCapitalNoOtherGainsLosses,waCapitalNoOtherDeductionsCredits confirm these facts;false/malformed gives unresolved. RCW82.87.050/.070/.080/.100(2)/.160 exceptions,otherstate/BandOcredits,loss carryforwards,jointreturns and multieventnetting not calculated. {g.year}DORindexed deduction{waCapitalDeduction g.year};wholeUSD display is not statutorysettlement rounding"]
 
 def stateF : Family :=
   { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
     run := fun _ g prev =>
       if !keyed g then [] else
       (if g.entity == .company then companyCharges g prev ++ NyPit.companyCharges g ++ StatePitB3.ptetCompanyCharges g ++ StatePitB2.ncCompanyCharges g ++ UsGlobal.WvPit.wvCompanyCharges g ++ alCompanyCharges g ++ mnCompanyCharges g ++ moCompanyCharges g ++ utPtetCompanyCharges g ++ hiPtetCompanyCharges g ++ wiCompanyCharges g else statePit g ++ PaPit.nonresCharges g ++ UsGlobal.StateParams26.nonres26 g ++ PaPit.inheritanceCharges g ++ NyPit.transferCharges g ++ MaEstate.charges g ++ waCapitalCharges g ++ mdInheritanceCharges g ++ waEstateCharges g ++ mnEstateCharges g ++ mdEstateCharges g ++ ctEstateCharges g ++ ctGiftCharges g ++ hiEstateCharges g
-        ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
-          if !has t "nyTaxableEstate" then none else
+        ++ (arr (g.raw.getObjValD TaxKernel.K.«transfers».name)).zipIdx.filterMap (fun (t, i) =>
+          if !TaxKernel.K.«nyTaxableEstate».has t then none else
           -- usb1 30 Nov 2026: N.Y. Tax Law § 954 (a) (3): taxable gifts (IRC § 2503) within three years of death, deaths before 2032
-          let e := pos (intField t "nyTaxableEstate") + (if g.year < 2032 then pos (intField t "nyGiftsWithin3Years") else 0)
+          let e := pos (TaxKernel.K.«nyTaxableEstate».int t) + (if g.year < 2032 then pos (TaxKernel.K.«nyGiftsWithin3Years».int t) else 0)
           some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
       ++ salesCharges g ++ hotelCharges g ++ propertyCharges g ++ fairfaxVehicleCharges g ++ scHorryVehicleCharges g ++ scHorryPropertyCharges g ++ scLocalBusinessCharges g ++ scWithholdingCharges g ++ scPtetCharges g ++ paTruckCharges g ++ paVehicleSpecialCharges g ++ IndianaVehicle.charges g ++ OregonVehicle.charges g ++ ksNewEmployerUiCharges g ++ mtUiCharges g ++ ksPtetCharges g ++ ksVehicleCharges g ++ nmPtetCharges g ++ nmWeightDistanceCharges g ++ nmSeveranceCharges g ++ alWithholdingCharges g ++ alPtetCompositeCharges g }
@@ -7633,8 +7643,8 @@ county surtax "45 cents"; "not due ... only a single-family dwelling".
 2025 Miami-Dade county-rate publication is unread; report unresolved instead.
 Whole-dollar charge fields are accompanied by exact-cent diagnostics when needed. -/
 def flMiamiDade (j : Json) : Bool :=
-  let county := (strField j "county").toLower
-  county == "miami-dade" || county == "miami dade" || strField j "region" == "FL-Miami-Dade"
+  let county := (TaxKernel.K.«county».str j).toLower
+  county == "miami-dade" || county == "miami dade" || TaxKernel.K.«region».str j == "FL-Miami-Dade"
 
 def flDeedPurchase (j : Json) : Bool :=
   let p := parsePurchase j
@@ -7650,24 +7660,24 @@ continuing nonindexed rates in2025/2026;12-494(d)'s2026 index concerns revenue a
 Residential use,recorded deed,single-estate scope,grantor role and nonexempt status
 require explicit typed input facts; missing or contrary facts withhold the amount with gradeC. -/
 def ctDeedCandidate (j : Json) : Bool :=
-  strField j "region" == "CT" && strField j "kind" == "realEstate"
+  TaxKernel.K.«region».str j == "CT" && TaxKernel.K.«kind».str j == "realEstate"
 
 def ctDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "CT" && ctDeedCandidate j
-    && (arr (g.raw.getObjValD "purchases")).length == 1
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","purchases"]
+    && TaxKernel.K.«usState».str (hr g) == "CT" && ctDeedCandidate j
+    && (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).length == 1
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«household».name,TaxKernel.K.«purchases».name]
     && mdOnlyKeys j ["id","kind","region","price","date","ctDeedResidential",
       "ctDeedRecorded","ctDeedSingleEstate","ctDeedGrantor","ctDeedExempt"]
-    && has j "price" && intField j "price" >= 0
-    && (j.getObjValD "price").compress == toString (intField j "price")
-    && (dateKey? (strField j "date")).isSome
-    && (strField j "date").startsWith s!"{g.year}-"
+    && TaxKernel.K.«price».has j && TaxKernel.K.«price».int j >= 0
+    && (j.getObjValD TaxKernel.K.«price».name).compress == toString (TaxKernel.K.«price».int j)
+    && (dateKey? (TaxKernel.K.«date».str j)).isSome
+    && (TaxKernel.K.«date».str j).startsWith s!"{g.year}-"
     --CGS12-494(b)(2),12-495: residential estate,recorded deed and grantor role require explicit facts.
     && (["ctDeedResidential","ctDeedRecorded","ctDeedSingleEstate","ctDeedGrantor"] : List String).all
       (fun k => (j.getObjValD k).compress == "true")
     --CGS12-498: ordinary component requires explicit nonexempt status; absence is unresolved.
-    && (j.getObjValD "ctDeedExempt").compress == "false"
+    && (j.getObjValD TaxKernel.K.«ctDeedExempt».name).compress == "false"
 
 def ctDeedCents (consideration : Int) : Int :=
   let b := pos consideration
@@ -7684,34 +7694,34 @@ Both 2025/2026: "$3.75 per $500.00 ... or fraction thereof"; the CTA portion
 "shall be paid by the transferor". Buyer incidence is confirmed by Chicago Finance,
 https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/real_property_transfertax.html,
 read 2026-11-28, SHA256 0338ba358933b748705d0cdb1a31db0585caf820f4f74daf86736f857e7bd9a7.
-Held enactments
+Held enactments: exchange/law/US/il_chicago_journal_20080206_pp19933_19937.pdf
 SHA256 e398295b6e338312a8a815bcedfd3b75ab1820d14b6d06f5447a37088b366fd2;
 il_chicago_management_2012_pdf.body SHA256
 eaef483ec8118b9df2e58d6a3435c4eb3bdd664b33fd8dd9b94dfa504537602b.
 The narrow household home-purchase scope denotes the stipulated ordinary taxable
 private cash conveyance. Supplied special facts are outside this scope. -/
 def chicagoPurchase (j : Json) : Bool :=
-  strField j "region" == "IL-CHICAGO"
-    && (["home","realEstate"] : List String).contains (strField j "kind")
+  TaxKernel.K.«region».str j == "IL-CHICAGO"
+    && (["home","realEstate"] : List String).contains (TaxKernel.K.«kind».str j)
 
 def chicagoPurchaseKnown (g : CanonGlobal) (j : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && mdOnlyKeys g.raw ["id","year","country","entity","household","purchases"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && (strField (hr g) "usState" == "IL" || strField (hr g) "usState" == "")
-    && mdOnlyKeys j ["id","kind","region","price","date","usChicagoOrdinaryTaxableTransfer"]
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«household».name,TaxKernel.K.«purchases».name]
+    && mdOnlyKeys (hr g) [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«usState».name,TaxKernel.K.«adults».name]
+    && (TaxKernel.K.«usState».str (hr g) == "IL" || TaxKernel.K.«usState».str (hr g) == "")
+    && mdOnlyKeys j [TaxKernel.K.«id».name,TaxKernel.K.«kind».name,TaxKernel.K.«region».name,TaxKernel.K.«price».name,TaxKernel.K.«date».name,TaxKernel.K.«usChicagoOrdinaryTaxableTransfer».name]
     --3-33-030(A): ordinary taxable home purchase is the supplied scenario;
     --an optional contrary or malformed fact does not establish that scenario.
-    && (match j.getObjVal? "usChicagoOrdinaryTaxableTransfer" with
+    && (match j.getObjVal? TaxKernel.K.«usChicagoOrdinaryTaxableTransfer».name with
       | .error _ => true
       | .ok v => v.compress == "true")
-    && has j "price" && intField j "price" >= 0
-    && (j.getObjValD "price").compress == toString (intField j "price")
-    && (dateKey? (strField j "date")).isSome
-    && (strField j "date").startsWith s!"{g.year}-"
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all
-      (fun a => mdOnlyKeys a ["id","age"])
+    && TaxKernel.K.«price».has j && TaxKernel.K.«price».int j >= 0
+    && (j.getObjValD TaxKernel.K.«price».name).compress == toString (TaxKernel.K.«price».int j)
+    && (dateKey? (TaxKernel.K.«date».str j)).isSome
+    && (TaxKernel.K.«date».str j).startsWith s!"{g.year}-"
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all
+      (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
 
 /-- 3-33-030(A): 375 cents per whole or fractional $500 unit.
 The under-$500 transfer exemption is stated on the official Chicago Finance page. -/
@@ -7721,26 +7731,26 @@ def chicagoCityCents (price : Int) : Int :=
 def chicagoCityF : Family :=
   { name := "4400 Chicago purchaser real property transfer city tax", covers := [.transactions],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
-        if !chicagoPurchase j || !chicagoPurchaseKnown g j || intField j "price" < 500 then [] else
-          let base := intField j "price"
+      (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j,i) =>
+        if !chicagoPurchase j || !chicagoPurchaseKnown g j || TaxKernel.K.«price».int j < 500 then [] else
+          let base := TaxKernel.K.«price».int j
           [charge .transactions "Chicago purchaser real property transfer city tax" base id
             (fun b => divR .halfUp (chicagoCityCents b) 100)
             (event := s!"purchase {i+1}") (level := .local)
             (statute := s!"Chicago Municipal Code3-33-030(A);{g.year};Chicago municipality,Illinois;buyer City portion: $3.75 per $500 or fraction;ordinary taxable cash purchase scope;exact city tax {chicagoCityCents base} cents;integerUSD half-up display;CTA seller tax is separately unresolved")] }
 
 def chicagoCityNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j,i) =>
     if !chicagoPurchase j then [] else
     if !chicagoPurchaseKnown g j then
-      [s!"4400 incomplete purchase {i+1}: Chicago real property transfer tax unresolved: the supported scenario is a completed ordinary taxable private cash home purchase with legally established full consideration,no exemption or relief,same-year date and supported household buyer scope. Supplied contrary or special facts and malformed confirmation require separate treatment. A missing charge does not establish zero liability. City purchaser and CTA transferor liabilities require separate incidence;exempt-transferor substitution and unpaid-tax joint liability under3-33-030(F) remain unresolved"]
+      [s!"4400 grade C purchase {i+1}: Chicago real property transfer tax unresolved: the supported scenario is a completed ordinary taxable private cash home purchase with legally established full consideration,no exemption or relief,same-year date and supported household buyer scope. Supplied contrary or special facts and malformed confirmation require separate treatment. A missing charge does not establish zero liability. City purchaser and CTA transferor liabilities require separate incidence;exempt-transferor substitution and unpaid-tax joint liability under3-33-030(F) remain unresolved"]
     else
-      [s!"4400 incomplete purchase {i+1}: Chicago City purchaser component applies to the stipulated ordinary taxable private cash home-purchase scope under3-33-030(A);exact tax {chicagoCityCents (intField j "price")} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
+      [s!"4400 grade C purchase {i+1}: Chicago City purchaser component applies to the stipulated ordinary taxable private cash home-purchase scope under3-33-030(A);exact tax {chicagoCityCents (TaxKernel.K.«price».int j)} cents,integerUSD half-up display without a statutory whole-dollar settlement determination. The separate CTA portion under3-33-030(F),$1.50 per $500 or fraction,is normally paid by the transferor and is not assigned to this purchaser. Seller liability,exempt-transferor substitution,unpaid-tax joint liability,refund qualification,state and county transfer components remain unresolved"]
 
 /-- Pennsylvania STATE realty transfer tax, ordinary private fee-simple cash sale.
 72 P.S. 8101-C (Value(1)),8102-C; Act77(1986) secs8-9,pp329-330:
 "a State tax at the rate of one per cent of the value ... real estate".
-Official held act:,
+Official held act: exchange/law/US/pa_rtt_1986_act77.body,
 SHA256244867b0734919fca7b7fd05e474f5808a12f182e85e891c23faa32e72feead9.
 61 Pa.Code91.111(a): "State tax at the rate of 1% of the value of the realty";
 91.132(a): "total agreed consideration for the sale which is paid or to be paid".
@@ -7753,30 +7763,30 @@ Rate effective1988;consideration branch amended2007;nonindexed,unchanged both202
 Ordinary taxable private arm-length whole-interest sale,no additional consideration
 or surviving liens is stipulated;unsupported/contrary facts remain unresolved. -/
 def paDeedCandidate (j : Json) : Bool :=
-  strField j "region" == "PA" && strField j "kind" == "realEstate"
+  TaxKernel.K.«region».str j == "PA" && TaxKernel.K.«kind».str j == "realEstate"
 
 def paDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && (arr (g.raw.getObjValD "purchases")).length == 1
-    && mdOnlyKeys g.raw ["id","year","entity","country","household","purchases"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && strField (hr g) "usState" == "PA"
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
+    && (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).length == 1
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«entity».name,TaxKernel.K.«country».name,TaxKernel.K.«household».name,TaxKernel.K.«purchases».name]
+    && mdOnlyKeys (hr g) [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«usState».name,TaxKernel.K.«adults».name]
+    && TaxKernel.K.«usState».str (hr g) == "PA"
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
     && paDeedCandidate j
     && mdOnlyKeys j ["id","kind","region","county","date","price","assessmentValue",
       "paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
       "paDeedNoExemption","paDeedNoAdditionalConsideration","familyTransfer"]
-    && (!boolField j "familyTransfer" || !has j "paDeedNoExemption")
+    && (!TaxKernel.K.«familyTransfer».bool j || !TaxKernel.K.«paDeedNoExemption».has j)
     && (["paDeedArmLength","paDeedFeeSimple","paDeedPrivateParties",
       "paDeedNoExemption","paDeedNoAdditionalConsideration"] : List String).all
         (mdInheritanceFact j)
-    && has j "price" && intField j "price" >= 0
-    && (j.getObjValD "price").compress == toString (intField j "price")
-    && (!has j "assessmentValue" || (intField j "assessmentValue" >= 0
-      && (j.getObjValD "assessmentValue").compress == toString (intField j "assessmentValue")))
-    && SharedFacts.validDate (strField j "date")
-    && (strField j "date").startsWith s!"{g.year}-"
+    && TaxKernel.K.«price».has j && TaxKernel.K.«price».int j >= 0
+    && (j.getObjValD TaxKernel.K.«price».name).compress == toString (TaxKernel.K.«price».int j)
+    && (!TaxKernel.K.«assessmentValue».has j || (TaxKernel.K.«assessmentValue».int j >= 0
+      && (j.getObjValD TaxKernel.K.«assessmentValue».name).compress == toString (TaxKernel.K.«assessmentValue».int j)))
+    && SharedFacts.validDate (TaxKernel.K.«date».str j)
+    && (TaxKernel.K.«date».str j).startsWith s!"{g.year}-"
 
 /-- 56 Pa.B. 4325 (July 18, 2026): PA Department of Revenue 2025 Common Level Ratio Real Estate
 Valuation Factors, effective July 1, 2026 through June 30, 2027 (Philadelphia 1.06 applies
@@ -7853,10 +7863,10 @@ def paDeedClr2026H2 (county : String) : Option Int :=
   | _ => none
 
 def paDeedPurchases (g : CanonGlobal) : List Json :=
-  let top := arr (g.raw.getObjValD "purchases")
+  let top := arr (g.raw.getObjValD TaxKernel.K.«purchases».name)
   let nested :=
-    if g.entity == .company then arr ((co g).getObjValD "purchases")
-    else arr ((hr g).getObjValD "purchases")
+    if g.entity == .company then arr ((co g).getObjValD TaxKernel.K.«purchases».name)
+    else arr ((hr g).getObjValD TaxKernel.K.«purchases».name)
   top ++ nested
 
 def paDeedDecimalFactor (j : Json) (k : String) : Option (Int × Int) :=
@@ -7870,23 +7880,23 @@ Returns `some computedVal` only when the input explicitly supplies `computedValu
 (`clrFactorHundredths`, `clrFactor`, `commonLevelRatioFactor`), or `useComputedValue = true` with a
 non-negative `assessmentValue` and a county in the 56 Pa.B. 4325 table (2026 H2). -/
 def paDeedComputedValue? (year : Nat) (j : Json) : Option Int :=
-  if has j "computedValue" && intField j "computedValue" >= 0 then
-    some (intField j "computedValue")
+  if TaxKernel.K.«computedValue».has j && TaxKernel.K.«computedValue».int j >= 0 then
+    some (TaxKernel.K.«computedValue».int j)
   else
-    let assessed := if has j "assessmentValue" then intField j "assessmentValue" else intField j "assessedValue"
-    let hasAssessed := (has j "assessmentValue" || has j "assessedValue") && assessed >= 0
+    let assessed := if TaxKernel.K.«assessmentValue».has j then TaxKernel.K.«assessmentValue».int j else TaxKernel.K.«assessedValue».int j
+    let hasAssessed := (TaxKernel.K.«assessmentValue».has j || TaxKernel.K.«assessedValue».has j) && assessed >= 0
     if !hasAssessed then none
-    else if has j "clrFactorHundredths" && intField j "clrFactorHundredths" > 0 then
-      some (divR .halfUp (assessed * intField j "clrFactorHundredths") 100)
+    else if TaxKernel.K.«clrFactorHundredths».has j && TaxKernel.K.«clrFactorHundredths».int j > 0 then
+      some (divR .halfUp (assessed * TaxKernel.K.«clrFactorHundredths».int j) 100)
     else match paDeedDecimalFactor j "clrFactor" with
     | some (num, den) => some (divR .halfUp (assessed * num) den)
     | none => match paDeedDecimalFactor j "commonLevelRatioFactor" with
       | some (num, den) => some (divR .halfUp (assessed * num) den)
       | none =>
-        if boolField j "useComputedValue" && year == 2026 then
-          let dt := strField j "date"
+        if TaxKernel.K.«useComputedValue».bool j && year == 2026 then
+          let dt := TaxKernel.K.«date».str j
           if dt == "" || dt >= "2026-07-01" then
-            match paDeedClr2026H2 (strField j "county") with
+            match paDeedClr2026H2 (TaxKernel.K.«county».str j) with
             | some f => some (divR .halfUp (assessed * f) 100)
             | none => none
           else none
@@ -7896,8 +7906,8 @@ def paDeedBase? (year : Nat) (j : Json) : Option Int :=
   match paDeedComputedValue? year j with
   | some cv => some cv
   | none =>
-    if has j "price" && intField j "price" >= 0 then some (intField j "price")
-    else if has j "amount" && intField j "amount" >= 0 then some (intField j "amount")
+    if TaxKernel.K.«price».has j && TaxKernel.K.«price».int j >= 0 then some (TaxKernel.K.«price».int j)
+    else if TaxKernel.K.«amount».has j && TaxKernel.K.«amount».int j >= 0 then some (TaxKernel.K.«amount».int j)
     else none
 
 /-- Extended PA 1% realty transfer tax scope under 72 P.S. §§ 8101-C ("Person": "Every natural person,
@@ -7906,7 +7916,7 @@ value of the real estate"); 61 Pa. Code §§ 91.111, 91.131, 91.132, 91.135:
 (1) corporate deeds (`entity == .company`, 2025-2026, single or multiple purchases);
 (2) CLR computed-value transfers (`paDeedComputedValue?` explicit);
 (3) multiple household purchases or household-nested purchases (2026, or 2025 with `amount`/nested).
-Leaves `paDeedKnown` untouched so single-purchase incomplete household refusal checks stay intact. -/
+Leaves `paDeedKnown` untouched so single-purchase grade-C household refusal checks stay intact. -/
 def paDeedExtKnown (g : CanonGlobal) (j : Json) : Bool :=
   let noNegFlag (k : String) : Bool :=
     match j.getObjVal? k with | .ok (.bool false) => false | _ => true
@@ -7920,9 +7930,9 @@ def paDeedExtKnown (g : CanonGlobal) (j : Json) : Bool :=
     (g.entity == .company
       || hasCv
       || (g.entity == .household && g.year >= 2026 &&
-          ((paDeedPurchases g).length >= 2 || (arr ((hr g).getObjValD "purchases")).length >= 1 || has j "amount"))
+          ((paDeedPurchases g).length >= 2 || (arr ((hr g).getObjValD TaxKernel.K.«purchases».name)).length >= 1 || TaxKernel.K.«amount».has j))
       || (g.entity == .household && g.year == 2025 &&
-          ((arr ((hr g).getObjValD "purchases")).length >= 1 || has j "amount")))
+          ((arr ((hr g).getObjValD TaxKernel.K.«purchases».name)).length >= 1 || TaxKernel.K.«amount».has j)))
 
 def paDeedF : Family :=
   { name := "4400 Pennsylvania ordinary realty transfer state tax", covers := [.transactions],
@@ -7931,13 +7941,13 @@ def paDeedF : Family :=
         let std := paDeedKnown g j
         let ext := !std && paDeedExtKnown g j
         if !std && !ext then [] else
-        let base := if std then intField j "price" else (paDeedBase? g.year j).getD 0
+        let base := if std then TaxKernel.K.«price».int j else (paDeedBase? g.year j).getD 0
         -- 72 P.S. 8102-C.3(6) (Act 1986-77 s.11; 61 Pa.Code 91.193(b)(6)): the tax "shall not be
         -- imposed upon ... A transfer between husband and wife, ... between parent and child or
         -- the spouse of such child, between brother or sister ... and between a grandparent and
         -- grandchild"; familyTransfer=true is the supplied relationship fact. The one-year
         -- subsequent-transfer recapture is not modelled.
-        let fam := boolField j "familyTransfer" || boolField j "exempt"
+        let fam := TaxKernel.K.«familyTransfer».bool j || TaxKernel.K.«exempt».bool j
         let stat :=
           if std then
             s!"72 P.S.8101-C(Value1),8102-C;61Pa.Code91.111(a)-(b),91.132(a);Pennsylvania STATE;{g.year};1% of stipulated total agreed consideration in ordinary private arm-length fee-simple sale,including no additional consideration or surviving liens;assessmentValue not used in this consideration branch;full state transaction liability under joint/several duty,party sharing not determined;local levies excluded;integerUSD half-up display"
@@ -7951,52 +7961,52 @@ def paDeedF : Family :=
           (statute := stat)] }
 
 def paDeedNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j,i) =>
     if !paDeedCandidate j then [] else
     if !paDeedKnown g j then
-      [s!"4400 incomplete purchase {i+1}: Pennsylvania STATE realty transfer tax unresolved;requires one ordinary private arm-length fee-simple taxable cash sale,full consideration,valid same-year2025/2026 date and supported household scope;contrary/malformed or additional lien,exemption,partial-interest,assignment/construction facts require their provisions;missing amount does not determine zero liability"]
+      [s!"4400 grade C purchase {i+1}: Pennsylvania STATE realty transfer tax unresolved;requires one ordinary private arm-length fee-simple taxable cash sale,full consideration,valid same-year2025/2026 date and supported household scope;contrary/malformed or additional lien,exemption,partial-interest,assignment/construction facts require their provisions;missing amount does not determine zero liability"]
     else
-      [s!"4400 incomplete purchase {i+1}: Pennsylvania STATE amount is conditional on stipulated completed taxable private arm-length fee-simple sale,no exemption,additional consideration,assignment/construction or surviving lien. Optional paDeedArmLength,paDeedFeeSimple,paDeedPrivateParties,paDeedNoExemption,paDeedNoAdditionalConsideration confirm that scope;false/malformed withholds this component. 61Pa.Code91.111(b) imposes joint/several state payment duty;private cost sharing and municipal/county amounts not determined. 91.132(a) uses consideration {intField j "price"},not county assessment;exact state tax {intField j "price"} cents before wholeUSD half-up display;statutory settlement rounding unread"]
+      [s!"4400 grade C purchase {i+1}: Pennsylvania STATE amount is conditional on stipulated completed taxable private arm-length fee-simple sale,no exemption,additional consideration,assignment/construction or surviving lien. Optional paDeedArmLength,paDeedFeeSimple,paDeedPrivateParties,paDeedNoExemption,paDeedNoAdditionalConsideration confirm that scope;false/malformed withholds this component. 61Pa.Code91.111(b) imposes joint/several state payment duty;private cost sharing and municipal/county amounts not determined. 91.132(a) uses consideration {TaxKernel.K.«price».int j},not county assessment;exact state tax {TaxKernel.K.«price».int j} cents before wholeUSD half-up display;statutory settlement rounding unread"]
 
 def ctDeedF : Family :=
   { name := "4400 Connecticut residential conveyance state tax", covers := [.transactions],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
-        if !ctDeedKnown g j || intField j "price" < 2000 then [] else
-          let base := intField j "price"
+      (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j,i) =>
+        if !ctDeedKnown g j || TaxKernel.K.«price».int j < 2000 then [] else
+          let base := TaxKernel.K.«price».int j
           [charge .transactions "Connecticut residential conveyance state tax" base id
             (fun b => divR .halfUp (ctDeedCents b) 100)
             (event := s!"purchase {i+1}") (level := .state)
             (statute := s!"CGS12-494(a)(1),(b)(2)(A),(C)(i)-(ii),12-495;{g.year};Connecticut state only;explicitly confirmed single residential estate,recorded nonexempt deed,full consideration,entity is grantor;0.75percent to800000,1.25percent to2500000,2.25percent above;class tax {ctDeedCents base} cents;integerUSD half-up display,municipal tax and other provisions unresolved")] }
 
 def ctDeedNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j,i) =>
     if !ctDeedCandidate j then [] else
       if !ctDeedKnown g j then
-        [s!"4400 incomplete purchase {i+1}: Connecticut conveyance amount unresolved for these facts; ordinary state component requires a single residential estate,completed recorded deed,full nonnegative legal consideration,grantor status,no exemption and matching2025/2026 date. Nonresidential use,foreclosure,exemptions,multiple deeds/estates and additional facts need their provisions; missing charge does not determine zero liability"]
+        [s!"4400 grade C purchase {i+1}: Connecticut conveyance amount unresolved for these facts; ordinary state component requires a single residential estate,completed recorded deed,full nonnegative legal consideration,grantor status,no exemption and matching2025/2026 date. Nonresidential use,foreclosure,exemptions,multiple deeds/estates and additional facts need their provisions; missing charge does not determine zero liability"]
       else
-        [s!"4400 incomplete purchase {i+1}: Connecticut state conveyance component uses explicit supplied single residential estate,recorded nonexempt deed,full consideration and entity-grantor facts under CGS12-494/495. ctDeedResidential,ctDeedRecorded,ctDeedSingleEstate,ctDeedGrantor=true and ctDeedExempt=false are required; their legal accuracy is not independently adjudicated. Below2000 the ordinary component is outside the statutory charge. Municipal12-494(a)(2),(c),exemption adjudication under12-498,credits and statutory settlement rounding are unresolved; exact state class tax {ctDeedCents (intField j "price")} cents,integerUSD half-up display;event booking does not determine purchaser liability"]
+        [s!"4400 grade C purchase {i+1}: Connecticut state conveyance component uses explicit supplied single residential estate,recorded nonexempt deed,full consideration and entity-grantor facts under CGS12-494/495. ctDeedResidential,ctDeedRecorded,ctDeedSingleEstate,ctDeedGrantor=true and ctDeedExempt=false are required; their legal accuracy is not independently adjudicated. Below2000 the ordinary component is outside the statutory charge. Municipal12-494(a)(2),(c),exemption adjudication under12-498,credits and statutory settlement rounding are unresolved; exact state class tax {ctDeedCents (TaxKernel.K.«price».int j)} cents,integerUSD half-up display;event booking does not determine purchaser liability"]
 
 def flDeedF : Family :=
   { name := "4400 Florida ordinary deed documentary stamp tax", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2025 && g.year != 2026 then [] else
-      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
+      (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j, i) =>
         let p := parsePurchase j
         let miami := flMiamiDade j
         -- F.S.201.02(1)(a),2025/2026: tax upon deeds; Miami-Dade requires explicit completed-deed confirmation (QA3#79).
-        if !flDeedPurchase j || !boolField j "usFlDeedOrdinary" (!miami)
+        if !flDeedPurchase j || !TaxKernel.K.«usFlDeedOrdinary».bool j (!miami)
             || (miami && g.year != 2026) then []
         else
-          let base := pos (intField j "usFlDeedTaxableConsideration" p.price)
-          let exempt := boolField j "usFlDeedExempt"
+          let base := pos (TaxKernel.K.«usFlDeedTaxableConsideration».int j p.price)
+          let exempt := TaxKernel.K.«usFlDeedExempt».bool j
           let rate : Int := if miami then 60 else 70
           let state := charge .transactions "Florida ordinary deed documentary stamp tax" base id
             (fun b => if exempt then 0 else divR .halfUp (flDeedCents b rate) 100)
             (event := s!"purchase {i + 1}") (level := .state)
             (statute := "Florida Statutes 201.02(1)(a), (6)-(8), 201.031(1); official 2025/2026 Senate editions and Florida DOR page read 2026-11-28: ordinary completed deed, full consideration, supplied exemption; 70 cents per $100 or portion outside Miami-Dade, 60 cents in Miami-Dade for 2026")
           [state] ++
-            if miami && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" then
+            if miami && TaxKernel.K.«usFlDeedSingleFamilyOnly».has j && !TaxKernel.K.«usFlDeedSingleFamilyOnly».bool j then
               [charge .transactions "Miami-Dade documentary stamp surtax" base id
                 (fun b => if exempt then 0 else divR .halfUp (flDeedCents b 45) 100)
                 (event := s!"purchase {i + 1}") (level := .local)
@@ -8004,22 +8014,22 @@ def flDeedF : Family :=
             else [] }
 
 def flDeedNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (j, i) =>
-    if !flDeedPurchase j || boolField j "usFlDeedExempt" then [] else
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (j, i) =>
+    if !flDeedPurchase j || TaxKernel.K.«usFlDeedExempt».bool j then [] else
       let miami := flMiamiDade j
-      let base := pos (intField j "usFlDeedTaxableConsideration" (parsePurchase j).price)
+      let base := pos (TaxKernel.K.«usFlDeedTaxableConsideration».int j (parsePurchase j).price)
       let rate : Int := if miami then 60 else 70
       let cents := flDeedCents base rate
       when (miami && g.year != 2026)
-        s!"4400 incomplete purchase {i + 1}: Miami-Dade applicable year rate is unread for {g.year}; absent amounts do not establish zero liability" ++
-      when (miami && !has j "usFlDeedOrdinary")
-        s!"4400 incomplete purchase {i + 1}: Miami-Dade state documentary stamp calculation is conditional on an ordinary completed taxable deed; supply usFlDeedOrdinary to confirm document status" ++
-      when (miami && g.year == 2026 && !has j "usFlDeedSingleFamilyOnly")
-        s!"4400 incomplete purchase {i + 1}: Miami-Dade county surtax is unresolved; supply usFlDeedSingleFamilyOnly. F.S.201.031(1) excludes a document transferring only a single-family dwelling; absent surtax does not establish zero liability" ++
-      when ((!miami || g.year == 2026) && boolField j "usFlDeedOrdinary" (!miami) && cents % 100 != 0)
-        s!"4400 incomplete purchase {i + 1}: exact Florida state documentary stamp tax is {cents} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination" ++
-      when (miami && g.year == 2026 && boolField j "usFlDeedOrdinary" (!miami) && has j "usFlDeedSingleFamilyOnly" && !boolField j "usFlDeedSingleFamilyOnly" && flDeedCents base 45 % 100 != 0)
-        s!"4400 incomplete purchase {i + 1}: exact Miami-Dade county surtax is {flDeedCents base 45} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination"
+        s!"4400 grade C purchase {i + 1}: Miami-Dade applicable year rate is unread for {g.year}; absent amounts do not establish zero liability" ++
+      when (miami && !TaxKernel.K.«usFlDeedOrdinary».has j)
+        s!"4400 grade C purchase {i + 1}: Miami-Dade state documentary stamp calculation is conditional on an ordinary completed taxable deed; supply usFlDeedOrdinary to confirm document status" ++
+      when (miami && g.year == 2026 && !TaxKernel.K.«usFlDeedSingleFamilyOnly».has j)
+        s!"4400 grade C purchase {i + 1}: Miami-Dade county surtax is unresolved; supply usFlDeedSingleFamilyOnly. F.S.201.031(1) excludes a document transferring only a single-family dwelling; absent surtax does not establish zero liability" ++
+      when ((!miami || g.year == 2026) && TaxKernel.K.«usFlDeedOrdinary».bool j (!miami) && cents % 100 != 0)
+        s!"4400 grade C purchase {i + 1}: exact Florida state documentary stamp tax is {cents} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination" ++
+      when (miami && g.year == 2026 && TaxKernel.K.«usFlDeedOrdinary».bool j (!miami) && TaxKernel.K.«usFlDeedSingleFamilyOnly».has j && !TaxKernel.K.«usFlDeedSingleFamilyOnly».bool j && flDeedCents base 45 % 100 != 0)
+        s!"4400 grade C purchase {i + 1}: exact Miami-Dade county surtax is {flDeedCents base 45} cents; charge fields use integer USD and half-up display rounding, without a statutory whole-dollar rounding determination"
 
 /-- D.C.Law25-217 Section6073, 18DCMR401.19: "Unladen vehicle weight"
 by city-mpg bands20-or-less,21-25,26-30,31-39,40-or-more and electric:
@@ -8044,30 +8054,30 @@ def dcTitleBaseRate (weight : Int) : Int :=
   if weight <= 3499 then 600 else if weight <= 4999 then 700 else 800
 
 def dcTitleHasMpgInfo (j : Json) : Bool :=
-  let fuel := strField j "fuel"
+  let fuel := TaxKernel.K.«fuel».str j
   ["gasoline", "diesel", "hybrid", "electric"].contains fuel
-    && (fuel == "electric" || intField j "cityMpg" > 0)
+    && (fuel == "electric" || TaxKernel.K.«cityMpg».int j > 0)
 
 def dcTitleEffectiveRate (j : Json) : Int :=
-  let w := intField j "unladenWeightLb"
-  let vk := strField j "vehicleKind"
+  let w := TaxKernel.K.«unladenWeightLb».int j
+  let vk := TaxKernel.K.«vehicleKind».str j
   let baseR := dcTitleBaseRate w
   if vk == "trailer" then baseR
-  else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool true then
+  else if j.getObjValD TaxKernel.K.«dcEitcClaimedAndReceived».name == Json.bool true then
     if dcTitleHasMpgInfo j then
-      min baseR (dcTitleRate w (intField j "cityMpg") (strField j "fuel" == "electric"))
+      min baseR (dcTitleRate w (TaxKernel.K.«cityMpg».int j) (TaxKernel.K.«fuel».str j == "electric"))
     else baseR
   else if dcTitleHasMpgInfo j then
-    dcTitleRate w (intField j "cityMpg") (strField j "fuel" == "electric")
+    dcTitleRate w (TaxKernel.K.«cityMpg».int j) (TaxKernel.K.«fuel».str j == "electric")
   else baseR
 
 def dcTitlePurchases (g : CanonGlobal) : List Json :=
-  arr (g.raw.getObjValD "purchases") ++ arr (g.household.raw.getObjValD "purchases")
+  arr (g.raw.getObjValD TaxKernel.K.«purchases».name) ++ arr (g.household.raw.getObjValD TaxKernel.K.«purchases».name)
 
 -- Code50-2201.03(j)(1): a possible purchase triggers a notice; title issuance must be explicit to price it.
 def dcTitleCandidate (j : Json) : Bool :=
-  strField j "kind" == "vehicle" && strField j "region" == "DC"
-    && j.getObjValD "dcTitleIssued" != Json.bool false
+  TaxKernel.K.«kind».str j == "vehicle" && TaxKernel.K.«region».str j == "DC"
+    && j.getObjValD TaxKernel.K.«dcTitleIssued».name != Json.bool false
 
 /-- Code50-2201.03(j)(1)-(2), (1A)(G): tax at title issuance on determined fair-market
 value. The fixture's assessed is stipulated FMV; fairMarketValue also accepted.
@@ -8078,24 +8088,24 @@ For 2026: also models trailers (§ 50-2201.03(j)(1A)(G)(i)(II)), EITC claimants
 and non-passenger motor vehicles (suv, truck, van, motorcycle, commercial).
 Exemption eligibility under (j)(1),(3) is supplied as dcTitleExempt. -/
 def dcTitleKnown (j : Json) (year : Nat) : Bool :=
-  let date := strField j "date"
-  let vk := strField j "vehicleKind"
-  let common := (has j "fairMarketValue" || has j "assessed")
-    && intField j "unladenWeightLb" > 0
-    && j.getObjValD "dcTitleIssued" == Json.bool true
-    && j.getObjValD "dcTitleOrdinarySale" == Json.bool true
-    && ([Json.bool false, Json.bool true].contains (j.getObjValD "dcTitleExempt"))
+  let date := TaxKernel.K.«date».str j
+  let vk := TaxKernel.K.«vehicleKind».str j
+  let common := (TaxKernel.K.«fairMarketValue».has j || TaxKernel.K.«assessed».has j)
+    && TaxKernel.K.«unladenWeightLb».int j > 0
+    && j.getObjValD TaxKernel.K.«dcTitleIssued».name == Json.bool true
+    && j.getObjValD TaxKernel.K.«dcTitleOrdinarySale».name == Json.bool true
+    && ([Json.bool false, Json.bool true].contains (j.getObjValD TaxKernel.K.«dcTitleExempt».name))
   if year == 2025 then
     date.startsWith "2025-" && decide (date >= "2025-02-17") && common
       && dcTitleHasMpgInfo j
       && ["car", "passenger"].contains vk
-      && j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false
+      && j.getObjValD TaxKernel.K.«dcEitcClaimedAndReceived».name == Json.bool false
   else if year == 2026 then
     date.startsWith "2026-" && common && (
       if vk == "trailer" then true
-      else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool true then
+      else if j.getObjValD TaxKernel.K.«dcEitcClaimedAndReceived».name == Json.bool true then
         ["car", "passenger", "suv", "truck", "van", "motorcycle", "commercial"].contains vk
-      else if j.getObjValD "dcEitcClaimedAndReceived" == Json.bool false then
+      else if j.getObjValD TaxKernel.K.«dcEitcClaimedAndReceived».name == Json.bool false then
         (["car", "passenger", "suv", "truck", "van", "motorcycle", "commercial"].contains vk && dcTitleHasMpgInfo j)
           || ["motorcycle", "commercial"].contains vk
       else false)
@@ -8106,28 +8116,28 @@ def dcTitleF : Family :=
     run := fun _ g _ =>
       (dcTitlePurchases g).zipIdx.filterMap fun (j, i) =>
         if !dcTitleCandidate j || !dcTitleKnown j g.year then none else
-        let fmv := pos (intField j "fairMarketValue" (intField j "assessed"))
+        let fmv := pos (TaxKernel.K.«fairMarketValue».int j (TaxKernel.K.«assessed».int j))
         let rate := dcTitleEffectiveRate j
         some (charge .excise "District of Columbia vehicle titling excise" fmv id
-          (fun b => if boolField j "dcTitleExempt" then 0 else bp b rate)
+          (fun b => if TaxKernel.K.«dcTitleExempt».bool j then 0 else bp b rate)
           (event := s!"purchase {i + 1}") (level := .state)
           (statute := "D.C. Code § 50-2201.03(j)(1), (1A)(G), (2), (3); D.C. Law 25-217 §§ 6072-6073, 18 DCMR § 401.19; DC DMV Vehicle Title and Excise Tax Fees (read 2026-12-04): 2026 includes MPG/weight schedule, EITC election (lowest of 6%/7%/8% weight class or MPG schedule), trailers (6%/7%/8%), and non-passenger kinds; fees separate")) }
 
 def dcTitleNotes (g : CanonGlobal) : List String :=
   when ((dcTitlePurchases g).any (fun j =>
       dcTitleCandidate j && !dcTitleKnown j g.year))
-    "5121 incomplete: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, boolean dcTitleExempt, same-year title date (from 2025-02-17 in 2025), determined fairMarketValue or stipulated assessed FMV, unladenWeightLb, and for non-trailer/non-EITC vehicles fuel and cityMpg (except electric, motorcycle, commercial in 2026). This notice does not establish zero liability"
+    "5121 grade C: District of Columbia titling excise is unresolved for this purchase: require explicit dcTitleIssued=true, dcTitleOrdinarySale=true, boolean dcTitleExempt, same-year title date (from 2025-02-17 in 2025), determined fairMarketValue or stipulated assessed FMV, unladenWeightLb, and for non-trailer/non-EITC vehicles fuel and cityMpg (except electric, motorcycle, commercial in 2026). This notice does not establish zero liability"
 
 /-- Washington STATE motor-vehicle retail supplements, RCW82.08.020(3),.817.
 2025 c417(ESSB5801) secs201,203 effectiveJanuary1,2026:
 "additional tax of ((three-tenths)) five-tenths of one percent";
 "additional tax of eight percent" on excess over the deduction.
-Held signed act SHA256
+Held signed act exchange/law/US/wa_sales_act5801.body SHA256
  a89ae0f23560760951198a3bac5837b6e509b464df9f3dc72055d443d82ecb31.
 2026 c255(ESHB2711) secs101,201 effectiveJuly1,2026,
-SHA256
+exchange/law/US/wa_sales_act2711.body SHA256
 5fe6c0d5d1e336938d828758616204fde4b37f991be7e6a59167412141c036b0.
-Current RCW82.08.817 official copy SHA256
+Current RCW82.08.817 official held copy SHA256
 8047169b21ca5c55dbf3682c8a087b5e030ff404cc0dbf349950d237424a369a.
 DOR https://dor.wa.gov/taxes-rates/other-taxes/luxury-motor-vehicle-tax,
 read2026-11-28 SHA256e588a1d8c02249ea658057519a2fdf631e399980c5bd34e45c21d2927e237d59:
@@ -8136,32 +8146,32 @@ read2026-11-28 SHA256e588a1d8c02249ea658057519a2fdf631e399980c5bd34e45c21d2927e2
 Ordinary noncommercial passenger-car dealer sale,GVWR<=10000lb,no trade-in,
 exemption,rental/lease or local rate are stipulated;contrary facts unresolved. -/
 def waMotorSaleCandidate (p : Json) : Bool :=
-  strField p "kind" == "vehicle" && strField p "region" == "WA"
+  TaxKernel.K.«kind».str p == "vehicle" && TaxKernel.K.«region».str p == "WA"
 
 def waMotorSaleKnown (g : CanonGlobal) (p : Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household
-    && strField (hr g) "usState" == "WA"
-    && mdOnlyKeys g.raw ["id","country","entity","year","date","household","purchases"]
-    && mdOnlyKeys (hr g) ["id","year","usState","adults"]
-    && (arr ((hr g).getObjValD "adults")).length == 1
-    && (arr ((hr g).getObjValD "adults")).all (fun a => mdOnlyKeys a ["id","age"])
-    && (arr (g.raw.getObjValD "purchases")).length == 1
-    && waMotorSaleCandidate p && strField p "salesTaxState" == "WA"
+    && TaxKernel.K.«usState».str (hr g) == "WA"
+    && mdOnlyKeys g.raw [TaxKernel.K.«id».name,TaxKernel.K.«country».name,TaxKernel.K.«entity».name,TaxKernel.K.«year».name,TaxKernel.K.«date».name,TaxKernel.K.«household».name,TaxKernel.K.«purchases».name]
+    && mdOnlyKeys (hr g) [TaxKernel.K.«id».name,TaxKernel.K.«year».name,TaxKernel.K.«usState».name,TaxKernel.K.«adults».name]
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).length == 1
+    && (arr ((hr g).getObjValD TaxKernel.K.«adults».name)).all (fun a => mdOnlyKeys a [TaxKernel.K.«id».name,TaxKernel.K.«age».name])
+    && (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).length == 1
+    && waMotorSaleCandidate p && TaxKernel.K.«salesTaxState».str p == "WA"
     -- RCW82.08.020(3),.817(4)(b): nonexemption must be a well-typed supplied fact.
-    && (match p.getObjVal? "exemption" with
+    && (match p.getObjVal? TaxKernel.K.«exemption».name with
       | .ok (.str s) => s == ""
       | _ => false)
-    && has p "localRateBp" && (p.getObjValD "localRateBp").compress == "0"
-    && has p "price" && intField p "price" >= 0
-    && (p.getObjValD "price").compress == toString (intField p "price")
-    && SharedFacts.validDate (strField p "date")
-    && (strField p "date").startsWith s!"{g.year}-"
+    && TaxKernel.K.«localRateBp».has p && (p.getObjValD TaxKernel.K.«localRateBp».name).compress == "0"
+    && TaxKernel.K.«price».has p && TaxKernel.K.«price».int p >= 0
+    && (p.getObjValD TaxKernel.K.«price».name).compress == toString (TaxKernel.K.«price».int p)
+    && SharedFacts.validDate (TaxKernel.K.«date».str p)
+    && (TaxKernel.K.«date».str p).startsWith s!"{g.year}-"
     && mdOnlyKeys p ["id","kind","region","salesTaxState","price","date","localRateBp","exemption",
       "vehicleKind","gvwrPounds","waVehiclePassengerCar","waVehicleNoncommercial",
       "waVehicleDealerRetail","waVehicleNoTradeIn","waVehicleNoExemption"]
-    && (!has p "vehicleKind" || strField p "vehicleKind" == "car")
-    && (!has p "gvwrPounds" || ((p.getObjValD "gvwrPounds").compress == toString (intField p "gvwrPounds")
-      && intField p "gvwrPounds" > 0 && intField p "gvwrPounds" <= 10000))
+    && (!TaxKernel.K.«vehicleKind».has p || TaxKernel.K.«vehicleKind».str p == "car")
+    && (!TaxKernel.K.«gvwrPounds».has p || ((p.getObjValD TaxKernel.K.«gvwrPounds».name).compress == toString (TaxKernel.K.«gvwrPounds».int p)
+      && TaxKernel.K.«gvwrPounds».int p > 0 && TaxKernel.K.«gvwrPounds».int p <= 10000))
     && (["waVehiclePassengerCar","waVehicleNoncommercial","waVehicleDealerRetail",
       "waVehicleNoTradeIn","waVehicleNoExemption"] : List String).all (mdInheritanceFact p)
 
@@ -8176,10 +8186,10 @@ def waMotorLuxuryDeduction (date : String) : Int :=
 def waMotorSaleF : Family :=
   { name := "5112 Washington motor vehicle retail supplements", covers := [.salesTax],
     run := fun _ g _ =>
-      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+      (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
         if !waMotorSaleKnown g p then [] else
-        let price := intField p "price"
-        let date := strField p "date"
+        let price := TaxKernel.K.«price».int p
+        let date := TaxKernel.K.«date».str p
         [charge .salesTax "Washington motor vehicle retail add-on" price id
           (fun b => divR .halfUp (b * waMotorAddonBp g.year) BP)
           (event := s!"purchase {i+1}") (level := .state)
@@ -8193,12 +8203,12 @@ def waMotorSaleF : Family :=
             (statute := s!"RCW82.08.817(1)(a),(b)(i),(2),(4);2025c417sec203effective2026-01-01,2026c255sec201;Washington STATE;{date};8% of price-plus-trade-in excess over dated DOR deduction{waMotorLuxuryDeduction date};stipulated passenger-car dealer sale,GVWR<=10000lb,noncommercial,no trade-in/exemption/rental/lease;ordinary retail andmotor add-on taxes remain separate;integerUSD half-up display")]) }
 
 def waMotorSaleNotes (g : CanonGlobal) : List String :=
-  (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p,i) =>
+  (arr (g.raw.getObjValD TaxKernel.K.«purchases».name)).zipIdx.flatMap fun (p,i) =>
     if !waMotorSaleCandidate p then [] else
     if !waMotorSaleKnown g p then
-      [s!"5112 incomplete purchase {i+1}: Washington vehicle-specific retail supplements unresolved;requires supported2025/2026 single household passenger-car dealer sale inWA,nonnegative integer fullprice,valid same-year date,exemption empty,localRateBp=0,noncommercial GVWR<=10000lb and no trade-in/rental/lease;contrary/malformed/additional facts need their provisions;missing amount does not determine zero liability"]
+      [s!"5112 grade C purchase {i+1}: Washington vehicle-specific retail supplements unresolved;requires supported2025/2026 single household passenger-car dealer sale inWA,nonnegative integer fullprice,valid same-year date,exemption empty,localRateBp=0,noncommercial GVWR<=10000lb and no trade-in/rental/lease;contrary/malformed/additional facts need their provisions;missing amount does not determine zero liability"]
     else
-      [s!"5112 incomplete purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (strField p "date")}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
+      [s!"5112 grade C purchase {i+1}: Washington STATE vehicle supplements are conditional on stipulated ordinary passenger-car dealer retail,noncommercial GVWR<=10000lb,no trade-in/exemption/rental/lease and WA purchaser. Optional vehicleKind=car,gvwrPounds and waVehiclePassengerCar,waVehicleNoncommercial,waVehicleDealerRetail,waVehicleNoTradeIn,waVehicleNoExemption confirm scope;contrary/malformed facts withhold these components. RCW82.08.020(3) add-on {if g.year == 2026 then "0.5" else "0.3"}%;luxury applies from2026-01-01 with 8% excess over dated deduction{waMotorLuxuryDeduction (TaxKernel.K.«date».str p)}. General retail sales tax and local components remain separately unresolved for this vehicle input;these supplements do not replace them. Fractional-cent aggregate settlement law not newly determined;wholeUSD interface display convention"]
 
 -- usb3 30 Nov: WA RCW 82.87, FL ch. 220/443; usb3b 30 Nov: TN; usbaws1 30 Nov: local (NYC, Yonkers)
 /-- Va. Code § 58.1-802 A-B (official text read 3 Dec 2026): on each deed conveying realty sold, "when the consideration or
@@ -8210,10 +8220,10 @@ def vaGrantorF : Family :=
   { name := "4400 Virginia grantor tax (Va. Code 58.1-802)", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
-        let k := strField j "kind"
-        if strField j "region" != "VA" || !(k == "realEstate" || k == "home" || k == "land") then [] else
-        let base := max (pos (intField j "proceeds")) (pos (intField j "assessmentValue"))
+      (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).zipIdx.flatMap fun (j, i) =>
+        let k := TaxKernel.K.«kind».str j
+        if TaxKernel.K.«region».str j != "VA" || !(k == "realEstate" || k == "home" || k == "land") then [] else
+        let base := max (pos (TaxKernel.K.«proceeds».int j)) (pos (TaxKernel.K.«assessmentValue».int j))
         if base ≤ 100 then [] else
         [charge .transactions "Virginia grantor tax" base id (fun x => divR .halfUp (((x + 499) / 500) * 50) 100)
           (event := s!"disposal {i+1}") (level := .state)
@@ -8228,11 +8238,11 @@ def cookSellerF : Family :=
   { name := "4400 Illinois and Cook County seller transfer taxes", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      (arr (g.raw.getObjValD "disposals")).zipIdx.flatMap fun (j, i) =>
-        let k := strField j "kind"
-        let r := strField j "region"
+      (arr (g.raw.getObjValD TaxKernel.K.«disposals».name)).zipIdx.flatMap fun (j, i) =>
+        let k := TaxKernel.K.«kind».str j
+        let r := TaxKernel.K.«region».str j
         if !(r == "IL-COOK" || r == "IL-CHICAGO") || !(k == "realEstate" || k == "home" || k == "land") then [] else
-        let base := pos (intField j "proceeds")
+        let base := pos (TaxKernel.K.«proceeds».int j)
         if base == 0 then [] else
         let units := (base + 499) / 500
         [charge .transactions "Illinois real estate transfer tax" base id (fun _ => divR .halfUp (units * 50) 100)
@@ -8253,12 +8263,12 @@ def chicagoPropertyF : Family :=
   { name := "4100 Cook County property tax (City of Chicago, payable 2026)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      (arr (g.raw.getObjValD "assets")).zipIdx.flatMap fun (j, i) =>
-        if strField j "kind" != "home" || strField j "region" != "IL-CHICAGO" then [] else
-        let av := if intField j "assessed" > 0 then intField j "assessed" else divR .halfUp (pos (intField j "value")) 10
+      (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
+        if TaxKernel.K.«kind».str j != "home" || TaxKernel.K.«region».str j != "IL-CHICAGO" then [] else
+        let av := if TaxKernel.K.«assessed».int j > 0 then TaxKernel.K.«assessed».int j else divR .halfUp (pos (TaxKernel.K.«value».int j)) 10
         if av ≤ 0 then [] else
         let eav := divR .halfUp (av * 30300) 10000
-        let taxable := pos (eav - (if boolField j "homestead" then 10000 else 0))
+        let taxable := pos (eav - (if TaxKernel.K.«homestead».bool j then 10000 else 0))
         [charge .propertyRecurrent "Cook County property tax (City of Chicago composite)" taxable id
           (fun x => divR .halfUp (x * 6853) 100000)
           (event := s!"asset {i+1}") (level := .local)
@@ -8315,29 +8325,29 @@ experience-rated employers with reserve ratio < 2.25%), 61-5-29 (investment fee)
 def sdEmployerUiCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  let src := if has h "sdEmployerUi" || has h "employerWages" || strField h "usState" == "SD" then h else g.raw
-  let triggered := (strField src "usState" == "SD" && has src "employerWages") || has src "sdEmployerUi"
+  let src := if TaxKernel.K.«sdEmployerUi».has h || TaxKernel.K.«employerWages».has h || TaxKernel.K.«usState».str h == "SD" then h else g.raw
+  let triggered := (TaxKernel.K.«usState».str src == "SD" && TaxKernel.K.«employerWages».has src) || TaxKernel.K.«sdEmployerUi».has src
   if !triggered then [] else
-  let o := if has src "sdEmployerUi" then src.getObjValD "sdEmployerUi" else src
+  let o := if TaxKernel.K.«sdEmployerUi».has src then src.getObjValD TaxKernel.K.«sdEmployerUi».name else src
   let wageBase : Int := 15000
   let taxable : Int :=
-    if has o "wages" then
-      (arr (o.getObjValD "wages")).foldl (fun s w =>
+    if TaxKernel.K.«wages».has o then
+      (arr (o.getObjValD TaxKernel.K.«wages».name)).foldl (fun s w =>
         let v := match w with | .num n => numToInt n | _ => 0
         s + min (pos v) wageBase) 0
     else
-      let emps := max 1 (intField o "employees" 1)
-      min (pos (intField o "employerWages")) (emps * wageBase)
-  let expRated := boolField o "experienceRating" false
-  let rrBp := intField o "reserveRatioBp" 0
-  let schedRaw := (strField o "uiSchedule").toUpper
+      let emps := max 1 (TaxKernel.K.«employees».int o 1)
+      min (pos (TaxKernel.K.«employerWages».int o)) (emps * wageBase)
+  let expRated := TaxKernel.K.«experienceRating».bool o false
+  let rrBp := TaxKernel.K.«reserveRatioBp».int o 0
+  let schedRaw := (TaxKernel.K.«uiSchedule».str o).toUpper
   let sched := if schedRaw == "A" || schedRaw == "B" || schedRaw == "C" then schedRaw else "C"
-  let yr := max 1 (intField o "employerYear" 1)
-  let posBal := boolField o "positiveBalance" true
-  let cons := boolField o "construction" false
+  let yr := max 1 (TaxKernel.K.«employerYear».int o 1)
+  let posBal := TaxKernel.K.«positiveBalance».bool o true
+  let cons := TaxKernel.K.«construction».bool o false
   let raBp :=
     if expRated then
-      if has o "experienceRateBp" then pos (intField o "experienceRateBp")
+      if TaxKernel.K.«experienceRateBp».has o then pos (TaxKernel.K.«experienceRateBp».int o)
       else sdUiScheduleBp sched rrBp
     else if cons then
       (if yr >= 2 && posBal then 300 else 600)
@@ -8364,13 +8374,13 @@ def sdUiF : Family :=
 def txEtiaCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let h := hr g
-  let src := if boolField h "etia" || strField h "usState" == "TX" then h else g.raw
-  if strField src "usState" != "TX" || !boolField src "etia" then [] else
+  let src := if TaxKernel.K.«etia».bool h || TaxKernel.K.«usState».str h == "TX" then h else g.raw
+  if TaxKernel.K.«usState».str src != "TX" || !TaxKernel.K.«etia».bool src then [] else
   let wageBase : Int := 9000
   let taxable : Int :=
-    if has src "employerWagesPerEmployee" then
-      let emps := max 1 (intField src "employees" 1)
-      min (pos (intField src "employerWagesPerEmployee")) wageBase * emps
+    if TaxKernel.K.«employerWagesPerEmployee».has src then
+      let emps := max 1 (TaxKernel.K.«employees».int src 1)
+      min (pos (TaxKernel.K.«employerWagesPerEmployee».int src)) wageBase * emps
     else
       g.household.adults.foldl (fun acc a => acc + min (pos a.wages) wageBase) 0
   let due := divR .halfUp taxable 1000
@@ -8427,17 +8437,17 @@ with localRatePct) and fairfaxVehicleCandidate (preserves ownus Fairfax vehicle 
 def vaProperty26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let ownerJson := if g.entity == .company then co g else hr g
-  let st := strField ownerJson "usState"
-  let rootCounty := strField ownerJson "county"
-  let rootAssets := (arr (g.raw.getObjValD "assets")).zipIdx.map (fun (j, i) => (j, i, true))
-  let subAssets := (arr (ownerJson.getObjValD "assets")).zipIdx.map (fun (j, i) => (j, i, false))
+  let st := TaxKernel.K.«usState».str ownerJson
+  let rootCounty := TaxKernel.K.«county».str ownerJson
+  let rootAssets := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.map (fun (j, i) => (j, i, true))
+  let subAssets := (arr (ownerJson.getObjValD TaxKernel.K.«assets».name)).zipIdx.map (fun (j, i) => (j, i, false))
   (rootAssets ++ subAssets).flatMap fun (j, i, fromRoot) =>
-    let r := strField j "region"
-    let ps := strField j "propertyState"
+    let r := TaxKernel.K.«region».str j
+    let ps := TaxKernel.K.«propertyState».str j
     let inVA := ps == "VA" || r == "VA" || r.startsWith "VA-" || (ps == "" && r == "" && st == "VA")
     if !inVA then [] else
-    let k := strField j "kind"
-    let cty := let c := strField j "county"; if c != "" then c else rootCounty
+    let k := TaxKernel.K.«kind».str j
+    let cty := let c := TaxKernel.K.«county».str j; if c != "" then c else rootCounty
     let isFairfax := r == "VA-Fairfax-County" || cty == "Fairfax" || cty == "Fairfax County"
     let rateE8? :=
       match vaPctE8? j "localRatePer100" with
@@ -8448,10 +8458,10 @@ def vaProperty26Charges (g : CanonGlobal) : List Charge :=
       let handledByPropEngine :=
         fromRoot && (k == "realEstate" || k == "home" || k == "land")
           && (r == "VA" || (r == "" && st == "VA"))
-          && !has j "propertyState" && has j "localRatePct"
-      let exemptLeaseholdOk := k != "leasehold" || !has j "exemptOwner" || boolField j "exemptOwner"
+          && !TaxKernel.K.«propertyState».has j && TaxKernel.K.«localRatePct».has j
+      let exemptLeaseholdOk := k != "leasehold" || !TaxKernel.K.«exemptOwner».has j || TaxKernel.K.«exemptOwner».bool j
       if handledByPropEngine || !exemptLeaseholdOk then [] else
-      let av := if intField j "assessed" > 0 then intField j "assessed" else pos (intField j "value")
+      let av := if TaxKernel.K.«assessed».int j > 0 then TaxKernel.K.«assessed».int j else pos (TaxKernel.K.«value».int j)
       let rateOpt := match rateE8? with | some x => some x | none => if isFairfax then some 1120000 else none
       match rateOpt with
       | none => []
@@ -8468,11 +8478,11 @@ def vaProperty26Charges (g : CanonGlobal) : List Charge :=
          || k == "computerEquipment" || k == "dataCenterEquipment"
          || k == "furnitureAndFixtures" || k == "machineryAndTools" then
       let av :=
-        if intField j "assessed" > 0 then intField j "assessed"
-        else if intField j "originalCost" > 0 then
-          let yr := if has j "yearOfOwnership" then intField j "yearOfOwnership" else 1
-          divR .halfUp (intField j "originalCost" * vaFairfaxBppDeprPct k yr) 100
-        else pos (intField j "value")
+        if TaxKernel.K.«assessed».int j > 0 then TaxKernel.K.«assessed».int j
+        else if TaxKernel.K.«originalCost».int j > 0 then
+          let yr := if TaxKernel.K.«yearOfOwnership».has j then TaxKernel.K.«yearOfOwnership».int j else 1
+          divR .halfUp (TaxKernel.K.«originalCost».int j * vaFairfaxBppDeprPct k yr) 100
+        else pos (TaxKernel.K.«value».int j)
       let rateOpt :=
         match rateE8? with
         | some x => some x
@@ -8488,14 +8498,14 @@ def vaProperty26Charges (g : CanonGlobal) : List Charge :=
     -- 3. Local vehicle personal property tax with PPTRA relief (Va. Code Ann. §§ 58.1-3523, 58.1-3524(C)(1)-(3))
     else if k == "vehicle" then
       if fromRoot && fairfaxVehicleCandidate j then [] else
-      let av := if intField j "assessed" > 0 then intField j "assessed" else pos (intField j "value")
+      let av := if TaxKernel.K.«assessed».int j > 0 then TaxKernel.K.«assessed».int j else pos (TaxKernel.K.«value».int j)
       let rateOpt := match rateE8? with | some x => some x | none => if isFairfax then some 4570000 else none
       match rateOpt with
       | none => []
       | some rateE8 =>
         if av <= 0 || rateE8 <= 0 then [] else
-        let business := boolField j "businessUse"
-        let milLeased := boolField j "militaryLeased"
+        let business := TaxKernel.K.«businessUse».bool j
+        let milLeased := TaxKernel.K.«militaryLeased».bool j
         let reliefE8 : Int :=
           if business then 0
           else if milLeased then 100000000
@@ -8543,20 +8553,20 @@ def maMunicipalityParams (muni : String) : Int × Int × Bool × Int × Int :=
   | _ => (0, 0, false, 0, 0)
 
 def maOwnerAge (src : Json) : Int :=
-  if has src "age" then intField src "age"
-  else if has src "ownerAge" then intField src "ownerAge"
-  else match arr (src.getObjValD "adults") with
-    | a :: _ => intField a "age"
+  if TaxKernel.K.«age».has src then TaxKernel.K.«age».int src
+  else if TaxKernel.K.«ownerAge».has src then TaxKernel.K.«ownerAge».int src
+  else match arr (src.getObjValD TaxKernel.K.«adults».name) with
+    | a :: _ => TaxKernel.K.«age».int a
     | [] => 0
 
 def maHouseholdGrossIncome (src : Json) : Int :=
-  if has src "grossIncome" then pos (intField src "grossIncome")
+  if TaxKernel.K.«grossIncome».has src then pos (TaxKernel.K.«grossIncome».int src)
   else
-    let adInc := (arr (src.getObjValD "adults")).foldl (fun acc a =>
-      acc + pos (intField a "wages") + pos (intField a "selfEmployment")
-          + pos (intField a "pension") + pos (intField a "socialSecurity")) 0
-    adInc + pos (intField src "interest") + pos (intField src "dividends")
-      + pos (intField src "capitalGains") + pos (intField src "rentalIncome")
+    let adInc := (arr (src.getObjValD TaxKernel.K.«adults».name)).foldl (fun acc a =>
+      acc + pos (TaxKernel.K.«wages».int a) + pos (TaxKernel.K.«selfEmployment».int a)
+          + pos (TaxKernel.K.«pension».int a) + pos (TaxKernel.K.«socialSecurity».int a)) 0
+    adInc + pos (TaxKernel.K.«interest».int src) + pos (TaxKernel.K.«dividends».int src)
+      + pos (TaxKernel.K.«capitalGains».int src) + pos (TaxKernel.K.«rentalIncome».int src)
 
 def maRealEstateCalc (muni : String) (propVal : Int) (isCip ownerOcc married blind vet survSpouse minorChild hardshipEx : Bool)
     (age grossInc estate hardshipAbat resExVal avgResVal resExPctBp resRateOv cipRateOv : Int)
@@ -8615,29 +8625,29 @@ def maRealEstateCalc (muni : String) (propVal : Int) (isCip ownerOcc married bli
 def maPropertyCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let src := if g.entity == .company then co g else hr g
-  if strField src "usState" != "MA" then [] else
-  let propVal := pos (intField src "propertyValue")
-  let ppVal := pos (intField src "businessPersonalProperty") + pos (intField src "unregisteredVehicleValue")
+  if TaxKernel.K.«usState».str src != "MA" then [] else
+  let propVal := pos (TaxKernel.K.«propertyValue».int src)
+  let ppVal := pos (TaxKernel.K.«businessPersonalProperty».int src) + pos (TaxKernel.K.«unregisteredVehicleValue».int src)
   if propVal == 0 && ppVal == 0 then [] else
-  let muni := strField src "municipality"
+  let muni := TaxKernel.K.«municipality».str src
   let muniLabel := if muni.isEmpty then "Massachusetts" else muni
-  let pc := (strField src "propertyClass").toLower
+  let pc := (TaxKernel.K.«propertyClass».str src).toLower
   let isCip := pc == "commercial" || pc == "industrial" || pc == "cip" || pc == "personal" || pc == "personal_property"
-  let resRateOv := pos (intField src "resRateCentsPer1000" (intField src "taxRateCentsPer1000" 0))
-  let cipRateOv := pos (intField src "cipRateCentsPer1000" (intField src "taxRateCentsPer1000" 0))
-  let cpaDeductOv := if has src "cpaDeductValue" then pos (intField src "cpaDeductValue") else -1
+  let resRateOv := pos (TaxKernel.K.«resRateCentsPer1000».int src (TaxKernel.K.«taxRateCentsPer1000».int src 0))
+  let cipRateOv := pos (TaxKernel.K.«cipRateCentsPer1000».int src (TaxKernel.K.«taxRateCentsPer1000».int src 0))
+  let cpaDeductOv := if TaxKernel.K.«cpaDeductValue».has src then pos (TaxKernel.K.«cpaDeductValue».int src) else -1
   let (realUsd, cpaUsd) :=
     if propVal > 0 then
-      maRealEstateCalc muni propVal isCip (boolField src "ownerOccupied") (boolField src "married")
-        (boolField src "blind") (boolField src "veteran") (boolField src "survivingSpouse")
-        (boolField src "minorChildDeceasedParent") (boolField src "hardshipExempt")
+      maRealEstateCalc muni propVal isCip (TaxKernel.K.«ownerOccupied».bool src) (TaxKernel.K.«married».bool src)
+        (TaxKernel.K.«blind».bool src) (TaxKernel.K.«veteran».bool src) (TaxKernel.K.«survivingSpouse».bool src)
+        (TaxKernel.K.«minorChildDeceasedParent».bool src) (TaxKernel.K.«hardshipExempt».bool src)
         (maOwnerAge src) (maHouseholdGrossIncome src)
-        (pos (intField src "wholeEstate" (intField src "nonHomeEstate" 0)))
-        (pos (intField src "hardshipAbatement"))
-        (pos (intField src "resExemptionValue")) (pos (intField src "avgResValue"))
-        (pos (intField src "resExemptionPctBp")) resRateOv cipRateOv
-        (boolField src "cpaAdopted") (boolField src "cpaExempt")
-        (pos (intField src "cpaRateBp")) cpaDeductOv
+        (pos (TaxKernel.K.«wholeEstate».int src (TaxKernel.K.«nonHomeEstate».int src 0)))
+        (pos (TaxKernel.K.«hardshipAbatement».int src))
+        (pos (TaxKernel.K.«resExemptionValue».int src)) (pos (TaxKernel.K.«avgResValue».int src))
+        (pos (TaxKernel.K.«resExemptionPctBp».int src)) resRateOv cipRateOv
+        (TaxKernel.K.«cpaAdopted».bool src) (TaxKernel.K.«cpaExempt».bool src)
+        (pos (TaxKernel.K.«cpaRateBp».int src)) cpaDeductOv
     else (0, 0)
   let realCh :=
     if propVal > 0 && realUsd > 0 then
@@ -8646,7 +8656,7 @@ def maPropertyCharges (g : CanonGlobal) : List Charge :=
         (statute := "M.G.L. c. 40, § 56; c. 59, §§ 2A, 5 (cls. 17D, 18, 22, 37A, 41C), 5C (FY 2026 municipal split rates, residential exemption, personal exemptions)")]
     else []
   let cpaCh :=
-    if propVal > 0 && boolField src "cpaAdopted" && cpaUsd > 0 then
+    if propVal > 0 && TaxKernel.K.«cpaAdopted».bool src && cpaUsd > 0 then
       [charge .propertyRecurrent s!"Massachusetts Community Preservation Act surcharge ({muniLabel})" propVal id (fun _ => cpaUsd)
         (event := "property") (level := .local)
         (statute := "M.G.L. c. 44B, § 3: local-option Community Preservation Act surcharge up to 3% of revised net real estate tax (Boston 1% after $100,000 deduction; Worcester 1.5%)")]
@@ -8667,6 +8677,7 @@ def maPropertyF : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => maPropertyCharges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (maRealEstateCalc "Boston" 1000000 true false false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 26960
 #guard (maRealEstateCalc "Boston" 700000 false true false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 4326
 #guard (maRealEstateCalc "Boston" 300000 false true false false false false false false 45 0 0 0 0 0 0 0 0 false false 0 (-1)).1 == 372
@@ -8771,36 +8782,36 @@ def vtProperty26Calc (town : String) (propVal : Int) (homestead eligible : Bool)
 
 def vtProperty26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  if has g.raw "vtHomesteadEduTax2026" then [] else
+  if TaxKernel.K.«vtHomesteadEduTax2026».has g.raw then [] else
   let src := if g.entity == .company then co g else hr g
-  if strField src "usState" != "VT" then [] else
-  let propVal := pos (intField src "propertyValue" (intField src "housesiteValue" 0))
-  let edTaxOv := pos (intField src "educationTax")
-  let muniTaxOv := pos (intField src "municipalTax")
+  if TaxKernel.K.«usState».str src != "VT" then [] else
+  let propVal := pos (TaxKernel.K.«propertyValue».int src (TaxKernel.K.«housesiteValue».int src 0))
+  let edTaxOv := pos (TaxKernel.K.«educationTax».int src)
+  let muniTaxOv := pos (TaxKernel.K.«municipalTax».int src)
   if propVal == 0 && edTaxOv == 0 && muniTaxOv == 0 then [] else
-  let homestead := boolField src "homestead"
+  let homestead := TaxKernel.K.«homestead».bool src
   let town :=
-    let t := strField src "town"
-    if t.isEmpty then strField src "municipality" else t
-  let hs122Filed := if has src "hs122Filed" then boolField src "hs122Filed" else true
-  let domiciled := if has src "domiciledFullYear" then boolField src "domiciledFullYear" else true
-  let dependent := boolField src "claimedAsDependent"
-  let leasedDays := pos (intField src "leasedDays")
+    let t := TaxKernel.K.«town».str src
+    if t.isEmpty then TaxKernel.K.«municipality».str src else t
+  let hs122Filed := if TaxKernel.K.«hs122Filed».has src then TaxKernel.K.«hs122Filed».bool src else true
+  let domiciled := if TaxKernel.K.«domiciledFullYear».has src then TaxKernel.K.«domiciledFullYear».bool src else true
+  let dependent := TaxKernel.K.«claimedAsDependent».bool src
+  let leasedDays := pos (TaxKernel.K.«leasedDays».int src)
   let eligible := homestead && hs122Filed && domiciled && !dependent && leasedDays <= 182
   let hi :=
-    if has src "householdIncome" then intField src "householdIncome"
+    if TaxKernel.K.«householdIncome».has src then TaxKernel.K.«householdIncome».int src
     else maHouseholdGrossIncome src
   let edRateOv :=
-    if has src "educationRatePer100k" then pos (intField src "educationRatePer100k")
-    else if has src "educationRateBp" then pos (intField src "educationRateBp") * 10
+    if TaxKernel.K.«educationRatePer100k».has src then pos (TaxKernel.K.«educationRatePer100k».int src)
+    else if TaxKernel.K.«educationRateBp».has src then pos (TaxKernel.K.«educationRateBp».int src) * 10
     else 0
-  let hipBpOv := pos (intField src "hipBp")
-  let muniRateBpOv := pos (intField src "municipalRateBp")
-  let nonHomeRateOv := pos (intField src "nonhomesteadRatePer100k")
-  let ownBp := if has src "ownershipPctBp" then pos (intField src "ownershipPctBp") else 10000
-  let lotRent := pos (intField src "lotRent")
-  let contigEd := pos (intField src "contiguousEdTax")
-  let contigMuni := pos (intField src "contiguousMuniTax")
+  let hipBpOv := pos (TaxKernel.K.«hipBp».int src)
+  let muniRateBpOv := pos (TaxKernel.K.«municipalRateBp».int src)
+  let nonHomeRateOv := pos (TaxKernel.K.«nonhomesteadRatePer100k».int src)
+  let ownBp := if TaxKernel.K.«ownershipPctBp».has src then pos (TaxKernel.K.«ownershipPctBp».int src) else 10000
+  let lotRent := pos (TaxKernel.K.«lotRent».int src)
+  let contigEd := pos (TaxKernel.K.«contiguousEdTax».int src)
+  let contigMuni := pos (TaxKernel.K.«contiguousMuniTax».int src)
   let (netEd, edCred, netMuni, muniCred) :=
     vtProperty26Calc town propVal homestead eligible hi edTaxOv muniTaxOv edRateOv hipBpOv muniRateBpOv nonHomeRateOv ownBp lotRent contigEd contigMuni
   let edLabel :=
@@ -8825,6 +8836,7 @@ def vtProperty26F : Family :=
     covers := [.propertyRecurrent],
     run := fun _ g _ => vtProperty26Charges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vtProperty26Calc "" 350000 true true 65000 0 0 0 0 0 0 10000 0 0 0) == (1300, 2200, 0, 0)
 #guard (vtProperty26Calc "" 350000 true true 35000 4500 3200 0 0 0 0 10000 0 0 0) == (700, 3800, 1050, 2150)
 #guard (vtProperty26Calc "" 300000 true true 18000 4500 3500 0 0 0 0 10000 0 0 0) == (270, 4230, 1100, 2400)
@@ -8894,28 +8906,28 @@ def prPersonalPropertyCalc26 (ppVal : Int) (isSmallRetailerQual : Bool) (rateBp 
 def prProperty26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let src := if g.entity == .company then co g else hr g
-  if strField src "usState" != "PR" then [] else
+  if TaxKernel.K.«usState».str src != "PR" then [] else
   let realBase :=
-    if has src "assessedValue" then pos (intField src "assessedValue")
-    else if has src "homeValue" then pos (intField src "homeValue")
-    else pos (intField src "propertyValue")
-  let ppVal := pos (intField src "businessPersonalProperty") + pos (intField src "personalPropertyValue")
+    if TaxKernel.K.«assessedValue».has src then pos (TaxKernel.K.«assessedValue».int src)
+    else if TaxKernel.K.«homeValue».has src then pos (TaxKernel.K.«homeValue».int src)
+    else pos (TaxKernel.K.«propertyValue».int src)
+  let ppVal := pos (TaxKernel.K.«businessPersonalProperty».int src) + pos (TaxKernel.K.«personalPropertyValue».int src)
   if realBase == 0 && ppVal == 0 then [] else
   let muniIn :=
-    let m := strField src "municipality"
-    if m.isEmpty then strField src "city" else m
+    let m := TaxKernel.K.«municipality».str src
+    if m.isEmpty then TaxKernel.K.«city».str src else m
   let (muniLabel, defMuebleBp, defInmuebleBp) := prMuniRates26 muniIn
   let realCh :=
     if realBase > 0 then
-      let nonRes := boolField src "nonResidential" || boolField src "isRental" || boolField src "commercial"
+      let nonRes := TaxKernel.K.«nonResidential».bool src || TaxKernel.K.«isRental».bool src || TaxKernel.K.«commercial».bool src
       let isHomestead :=
-        if has src "homestead" then boolField src "homestead"
-        else if has src "ownerOccupied" then boolField src "ownerOccupied"
-        else (has src "homeValue" && pos (intField src "homeValue") > 0 && !nonRes)
-      let vetEx := pos (intField src "veteranExemption")
-      let rateOv := pos (intField src "inmuebleRateBp" (intField src "taxRateBp" 0))
+        if TaxKernel.K.«homestead».has src then TaxKernel.K.«homestead».bool src
+        else if TaxKernel.K.«ownerOccupied».has src then TaxKernel.K.«ownerOccupied».bool src
+        else (TaxKernel.K.«homeValue».has src && pos (TaxKernel.K.«homeValue».int src) > 0 && !nonRes)
+      let vetEx := pos (TaxKernel.K.«veteranExemption».int src)
+      let rateOv := pos (TaxKernel.K.«inmuebleRateBp».int src (TaxKernel.K.«taxRateBp».int src 0))
       let rateBp := if rateOv > 0 then rateOv else defInmuebleBp
-      let earlyDays := pos (intField src "earlyPaymentDays")
+      let earlyDays := pos (TaxKernel.K.«earlyPaymentDays».int src)
       let taxUsd := prRealPropertyCalc26 realBase isHomestead vetEx rateBp earlyDays
       [charge .propertyRecurrent s!"Puerto Rico real property tax ({muniLabel})" realBase id (fun _ => taxUsd)
         (event := "property") (level := .local)
@@ -8923,18 +8935,18 @@ def prProperty26Charges (g : CanonGlobal) : List Charge :=
     else []
   let ppCh :=
     if ppVal > 0 then
-      let isRet := boolField src "isRetailer" || boolField src "retailer"
-      let salesQual := has src "netSales" && intField src "netSales" <= 150000
-      let noDebt := !(boolField src "hasPriorDebt")
-      let timely := !(boolField src "lateFiling")
+      let isRet := TaxKernel.K.«isRetailer».bool src || TaxKernel.K.«retailer».bool src
+      let salesQual := TaxKernel.K.«netSales».has src && TaxKernel.K.«netSales».int src <= 150000
+      let noDebt := !(TaxKernel.K.«hasPriorDebt».bool src)
+      let timely := !(TaxKernel.K.«lateFiling».bool src)
       let smallRetQual := isRet && salesQual && noDebt && timely
       let ppRateOv :=
-        if has src "ppTaxRateBp" then pos (intField src "ppTaxRateBp")
-        else if has src "muebleRateBp" then pos (intField src "muebleRateBp")
-        else if realBase == 0 then pos (intField src "taxRateBp")
+        if TaxKernel.K.«ppTaxRateBp».has src then pos (TaxKernel.K.«ppTaxRateBp».int src)
+        else if TaxKernel.K.«muebleRateBp».has src then pos (TaxKernel.K.«muebleRateBp».int src)
+        else if realBase == 0 then pos (TaxKernel.K.«taxRateBp».int src)
         else 0
       let rateBp := if ppRateOv > 0 then ppRateOv else defMuebleBp
-      let timelyEst := boolField src "timelyEstimatedPaid"
+      let timelyEst := TaxKernel.K.«timelyEstimatedPaid».bool src
       let taxUsd := prPersonalPropertyCalc26 ppVal smallRetQual rateBp timelyEst
       [charge .propertyRecurrent s!"Puerto Rico personal property tax ({muniLabel})" ppVal id (fun _ => taxUsd)
         (event := "personal property") (level := .local)
@@ -8992,28 +9004,28 @@ def prChoferilSeCalc26 (weeks : Int) : Int :=
 def prPayroll26Charges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.year != 2026 then [] else
   let h := hr g
-  let adJs := arr (h.getObjValD "adults")
+  let adJs := arr (h.getObjValD TaxKernel.K.«adults».name)
   let rows : List (Int × Int × Json × Nat) :=
     if !g.household.adults.isEmpty then
       g.household.adults.zipIdx.map fun (ad, i) =>
         (ad.wages, ad.selfEmployment, adJs[i]?.getD .null, i)
     else
-      let w := pos (intField h "wages")
-      let se := pos (intField h "selfEmployment" (intField h "selfEmploymentIncome"))
+      let w := pos (TaxKernel.K.«wages».int h)
+      let se := pos (TaxKernel.K.«selfEmployment».int h (TaxKernel.K.«selfEmploymentIncome».int h))
       if w > 0 || se > 0 then [(w, se, h, 0)] else []
   rows.flatMap fun (wages, se, j, i) =>
-    let ws := strField j "wageState"
-    let fs := strField h "futaWageState"
-    let hs := let u := strField h "usState"; if u != "" then u else strField h "state"
+    let ws := TaxKernel.K.«wageState».str j
+    let fs := TaxKernel.K.«futaWageState».str h
+    let hs := let u := TaxKernel.K.«usState».str h; if u != "" then u else TaxKernel.K.«state».str h
     let st := if ws != "" then ws else if fs != "" then fs else hs
     if st != "PR" then [] else
-    let isDriver := boolField j "commercialDriver" || boolField h "commercialDriver"
+    let isDriver := TaxKernel.K.«commercialDriver».bool j || TaxKernel.K.«commercialDriver».bool h
     let isSinotExempt := isDriver ||
-      boolField j "isGovernment" || boolField h "isGovernment" ||
-      boolField j "isNonProfit" || boolField h "isNonProfit" ||
-      boolField j "isDomestic" || boolField h "isDomestic" ||
-      boolField j "isAgricultural" || boolField h "isAgricultural" ||
-      boolField j "privateSinotPlan" || boolField h "privateSinotPlan"
+      TaxKernel.K.«isGovernment».bool j || TaxKernel.K.«isGovernment».bool h ||
+      TaxKernel.K.«isNonProfit».bool j || TaxKernel.K.«isNonProfit».bool h ||
+      TaxKernel.K.«isDomestic».bool j || TaxKernel.K.«isDomestic».bool h ||
+      TaxKernel.K.«isAgricultural».bool j || TaxKernel.K.«isAgricultural».bool h ||
+      TaxKernel.K.«privateSinotPlan».bool j || TaxKernel.K.«privateSinotPlan».bool h
     let sinotCh :=
       if wages > 0 && !isSinotExempt then
         let (subj, empDue, erDue) := prSinotCalc26 wages
@@ -9027,8 +9039,8 @@ def prPayroll26Charges (g : CanonGlobal) : List Charge :=
     let chofCh :=
       if isDriver && (wages > 0 || se > 0) then
         let weeks :=
-          if has j "weeksWorked" then pos (intField j "weeksWorked")
-          else if has h "weeksWorked" then pos (intField h "weeksWorked")
+          if TaxKernel.K.«weeksWorked».has j then pos (TaxKernel.K.«weeksWorked».int j)
+          else if TaxKernel.K.«weeksWorked».has h then pos (TaxKernel.K.«weeksWorked».int h)
           else 52
         if weeks <= 0 then []
         else if wages > 0 then
@@ -9052,12 +9064,14 @@ def prPayroll26F : Family :=
     covers := [.sscEmployee, .sscEmployer, .sscSelf],
     run := fun _ g _ => prPayroll26Charges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prSinotCalc26 60000 == (9000, 27, 27)
 #guard prSinotCalc26 5000 == (5000, 15, 15)
 #guard prChoferilEmpCalc26 52 == (26, 16)
 #guard prChoferilEmpCalc26 20 == (10, 6)
 #guard prChoferilSeCalc26 52 == 42
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prRealPropertyCalc26 200000 true 0 1033 0 == 19111
 #guard prRealPropertyCalc26 200000 false 0 1033 0 == 20660
 #guard prRealPropertyCalc26 100000 true 0 1133 0 == 9631
@@ -9091,17 +9105,17 @@ def viGrossReceiptsTax26 (totalReceipts : Int) (monthly : List Int) (months : In
 def viGrossReceipts26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let obj :=
-    if has (co g) "viGrossReceipts" then (co g).getObjValD "viGrossReceipts"
-    else if has (hr g) "viGrossReceipts" then (hr g).getObjValD "viGrossReceipts"
+    if TaxKernel.K.«viGrossReceipts».has (co g) then (co g).getObjValD TaxKernel.K.«viGrossReceipts».name
+    else if TaxKernel.K.«viGrossReceipts».has (hr g) then (hr g).getObjValD TaxKernel.K.«viGrossReceipts».name
     else Json.null
   if obj.isNull then [] else
-  let exempt := boolField obj "exempt" || boolField obj "edcBeneficiary" || boolField obj "farmingOrFishing"
+  let exempt := TaxKernel.K.«exempt».bool obj || TaxKernel.K.«edcBeneficiary».bool obj || TaxKernel.K.«farmingOrFishing».bool obj
   let monthly : List Int :=
-    (arr (obj.getObjValD "monthlyReceipts")).map fun j =>
+    (arr (obj.getObjValD TaxKernel.K.«monthlyReceipts».name)).map fun j =>
       match j.getInt? with | .ok n => pos n | .error _ => 0
-  let annualIn := pos (intField obj "annualReceipts" (intField obj "grossReceipts" 0))
+  let annualIn := pos (TaxKernel.K.«annualReceipts».int obj (TaxKernel.K.«grossReceipts».int obj 0))
   let totalReceipts := if !monthly.isEmpty then monthly.foldl (· + ·) 0 else annualIn
-  let months := if !monthly.isEmpty then Int.ofNat monthly.length else intField obj "months" 12
+  let months := if !monthly.isEmpty then Int.ofNat monthly.length else TaxKernel.K.«months».int obj 12
   let taxUsd := viGrossReceiptsTax26 totalReceipts monthly months exempt
   [charge .salesTax "USVI gross receipts tax (33 V.I.C. § 43)" totalReceipts id (fun _ => taxUsd)
     (event := "gross receipts") (level := .state)
@@ -9133,42 +9147,42 @@ def viAdValoremExcise26 (rawVal : Int) (category : String) (exempt : Bool) : Int
 def viExcise26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let obj :=
-    if has (co g) "viExcise" then (co g).getObjValD "viExcise"
-    else if has (hr g) "viExcise" then (hr g).getObjValD "viExcise"
+    if TaxKernel.K.«viExcise».has (co g) then (co g).getObjValD TaxKernel.K.«viExcise».name
+    else if TaxKernel.K.«viExcise».has (hr g) then (hr g).getObjValD TaxKernel.K.«viExcise».name
     else Json.null
   if obj.isNull then [] else
-  let baseExempt := boolField obj "exempt" || boolField obj "edcBeneficiary"
-  let goodsExempt := baseExempt || boolField obj "exported" || boolField obj "rawMaterialsDeferral"
-  let invVal := pos (intField obj "invoiceValue")
-  let mfgVal := pos (intField obj "directMaterials") + pos (intField obj "directLabor") + pos (intField obj "manufacturingOverhead")
+  let baseExempt := TaxKernel.K.«exempt».bool obj || TaxKernel.K.«edcBeneficiary».bool obj
+  let goodsExempt := baseExempt || TaxKernel.K.«exported».bool obj || TaxKernel.K.«rawMaterialsDeferral».bool obj
+  let invVal := pos (TaxKernel.K.«invoiceValue».int obj)
+  let mfgVal := pos (TaxKernel.K.«directMaterials».int obj) + pos (TaxKernel.K.«directLabor».int obj) + pos (TaxKernel.K.«manufacturingOverhead».int obj)
   let rawVal := invVal + mfgVal
-  let cat := strField obj "category"
+  let cat := TaxKernel.K.«category».str obj
   let adValTax := viAdValoremExcise26 rawVal cat goodsExempt
   let specificTax :=
     if goodsExempt then 0 else
-      pos (intField obj "usBeerCases") * 5 +
-      divR .halfUp (pos (intField obj "foreignBeerCases") * 608) 100 +
-      pos (intField obj "liquorCases") * 6 +
-      pos (intField obj "cigaretteCartons") * 11 +
-      divR .halfUp (pos (intField obj "carbonatedCases") * 144) 100
-  let containerExempt := baseExempt || boolField obj "transhipment" || boolField obj "inBond"
+      pos (TaxKernel.K.«usBeerCases».int obj) * 5 +
+      divR .halfUp (pos (TaxKernel.K.«foreignBeerCases».int obj) * 608) 100 +
+      pos (TaxKernel.K.«liquorCases».int obj) * 6 +
+      pos (TaxKernel.K.«cigaretteCartons».int obj) * 11 +
+      divR .halfUp (pos (TaxKernel.K.«carbonatedCases».int obj) * 144) 100
+  let containerExempt := baseExempt || TaxKernel.K.«transhipment».bool obj || TaxKernel.K.«inBond».bool obj
   let containerTax :=
     if containerExempt then 0 else
-      pos (intField obj "containersSmall") * 50 + pos (intField obj "containersLarge") * 100
+      pos (TaxKernel.K.«containersSmall».int obj) * 50 + pos (TaxKernel.K.«containersLarge».int obj) * 100
   let exciseTotal := adValTax + specificTax + containerTax
   let hasExciseInput :=
-    rawVal > 0 || pos (intField obj "usBeerCases") > 0 || pos (intField obj "foreignBeerCases") > 0 ||
-    pos (intField obj "liquorCases") > 0 || pos (intField obj "cigaretteCartons") > 0 ||
-    pos (intField obj "carbonatedCases") > 0 || pos (intField obj "containersSmall") > 0 ||
-    pos (intField obj "containersLarge") > 0
+    rawVal > 0 || pos (TaxKernel.K.«usBeerCases».int obj) > 0 || pos (TaxKernel.K.«foreignBeerCases».int obj) > 0 ||
+    pos (TaxKernel.K.«liquorCases».int obj) > 0 || pos (TaxKernel.K.«cigaretteCartons».int obj) > 0 ||
+    pos (TaxKernel.K.«carbonatedCases».int obj) > 0 || pos (TaxKernel.K.«containersSmall».int obj) > 0 ||
+    pos (TaxKernel.K.«containersLarge».int obj) > 0
   let exciseCh :=
     if hasExciseInput then
       [charge .excise "USVI excise tax (33 V.I.C. § 42)" rawVal id (fun _ => exciseTotal)
         (event := "excise") (level := .state)
         (statute := "33 V.I.C. § 42 & § 42(a); VIBIR Tax Structure Booklet & Form 721VI MWK: 5% statutory mark-up on invoice/manufacturing cost, category rates 2%/3%/4%/5%/10%, specific per-unit rates, container tax $50/$100")]
     else []
-  let fuelGal := pos (intField obj "fuelGallons")
-  let fuelExempt := baseExempt || boolField obj "viGovernment" || boolField obj "aircraftOrMarine" || boolField obj "fuelExempt"
+  let fuelGal := pos (TaxKernel.K.«fuelGallons».int obj)
+  let fuelExempt := baseExempt || TaxKernel.K.«viGovernment».bool obj || TaxKernel.K.«aircraftOrMarine».bool obj || TaxKernel.K.«fuelExempt».bool obj
   let fuelTax := if fuelExempt then 0 else divR .halfUp (fuelGal * 14) 100
   let fuelCh :=
     if fuelGal > 0 then
@@ -9209,13 +9223,13 @@ def viFranchiseFee26 (entityType : String) (capStock : Int) (ratePerThousandCent
 def viFranchiseCorp26Charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let obj :=
-    if has (co g) "viFranchiseCorp" then (co g).getObjValD "viFranchiseCorp"
-    else if has (hr g) "viFranchiseCorp" then (hr g).getObjValD "viFranchiseCorp"
+    if TaxKernel.K.«viFranchiseCorp».has (co g) then (co g).getObjValD TaxKernel.K.«viFranchiseCorp».name
+    else if TaxKernel.K.«viFranchiseCorp».has (hr g) then (hr g).getObjValD TaxKernel.K.«viFranchiseCorp».name
     else Json.null
   if obj.isNull then [] else
-  let et := strField obj "entityType"
-  let capStock := pos (intField obj "capitalStock")
-  let rateCents := pos (intField obj "ratePerThousandCents")
+  let et := TaxKernel.K.«entityType».str obj
+  let capStock := pos (TaxKernel.K.«capitalStock».int obj)
+  let rateCents := pos (TaxKernel.K.«ratePerThousandCents».int obj)
   let feeCh :=
     if !et.isEmpty then
       let feeUsd := viFranchiseFee26 et capStock rateCents
@@ -9223,7 +9237,7 @@ def viFranchiseCorp26Charges (g : CanonGlobal) : List Charge :=
         (event := "franchise and registry") (level := .state)
         (statute := "13 V.I.C. § 531 (Act No. 8027: $300 min <= $250k, $150k max, $500 VIFSC); 13 V.I.C. § 1211 ($300 LLC); 26 V.I.C. § 223 ($150 LP/LLP/LLLP)")]
     else []
-  let viCit := pos (intField obj "viCorporateIncomeTax")
+  let viCit := pos (TaxKernel.K.«viCorporateIncomeTax».int obj)
   let surCh :=
     if viCit > 0 then
       let surUsd := divR .halfUp (viCit * 1000) 10000
@@ -9238,6 +9252,7 @@ def viFranchiseCorp26F : Family :=
     covers := [.other, .cit],
     run := fun _ g _ => viFranchiseCorp26Charges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard viGrossReceiptsTax26 500000 [] 12 false == 25000
 #guard viGrossReceiptsTax26 180000 [] 12 false == 3600
 #guard viGrossReceiptsTax26 20000 [15000, 5000] 2 false == 300
@@ -9264,9 +9279,9 @@ def wrapProperty (fs : List Family) : List Family :=
 def wrapConsumption (fs : List Family) : List Family :=
   fs.map fun f => { f with
     run := fun a g p =>
-      let js := arr (g.raw.getObjValD "consumption")
+      let js := arr (g.raw.getObjValD TaxKernel.K.«consumption».name)
       if !(js.any (has · "hotelCity")) || js.length != g.consumption.length then f.run a g p else
-      f.run a { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !has j "hotelCity").map (·.1) } p }
+      f.run a { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !TaxKernel.K.«hotelCity».has j).map (·.1) } p }
 
 /-- N.Y. RPTL 1802(1)-(2), revision 2014-09-22, official copy read for both
 2025/2026: "shall be classified as follows", classes one through four; the
@@ -9280,30 +9295,31 @@ def unresolvedNycClass (region : String) : Bool :=
 def nycClassNotes (g : CanonGlobal) : List String :=
   when ((g.year == 2025 || g.year == 2026) &&
       g.assets.any (fun a => a.kind.isRealEstate && unresolvedNycClass a.region))
-    "4100 incomplete: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
+    "4100 grade C: New York City property classification is unresolved. The NYC region tag needs statutory class 1, 2, 3 or 4 (N.Y. RPTL 1802(1)-(2)); a missing or invalid class does not establish zero property-tax liability. An amount from a separate property input does not resolve this classification."
 
 def flHomesteadNotes (g : CanonGlobal) : List String :=
-  ((arr (g.raw.getObjValD "assets")).zipIdx).filterMap fun (j, i) =>
-    if strField j "propertyState" != "FL" || nycRegion j then none else
+  ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx).filterMap fun (j, i) =>
+    if TaxKernel.K.«propertyState».str j != "FL" || nycRegion j then none else
     if FloridaHomestead.requested j then
       if flSchoolApproved26 g.year j then none else FloridaHomestead.note g.year j s!"asset {i + 1}"
     else
-    let v := pos (intField j "value")
-    let cap := min 300 (intField j "cpiBp" 290)
-    let b0 := pos (intField j "baseYearValue" v)
-    let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
-    let assessed := pos (soh - min 500000 (pos (intField j "portedDifferential")))
+    let v := pos (TaxKernel.K.«value».int j)
+    let cap := min 300 (TaxKernel.K.«cpiBp».int j 290)
+    let b0 := pos (TaxKernel.K.«baseYearValue».int j v)
+    let soh := if TaxKernel.K.«homestead».bool j then min v (Nat.repeat (fun x => x + bp x cap) (TaxKernel.K.«yearsSinceBase».nat j 0) b0) else v
+    let assessed := pos (soh - min 500000 (pos (TaxKernel.K.«portedDifferential».int j)))
     if !flHomesteadUnresolved j assessed then none else
-    some s!"4100 incomplete asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
+    some s!"4100 grade C asset {i + 1}: Florida property amount is unresolved under Fla. Stat. 196.031(1)(a)-(b). Supply a boolean schoolDistrictLevy for each levy above $50,000 assessed value; combined school/non-school rates require separate levy lines. The published annual caps require separately established assessment, entitlement and settlement facts. Above $75,000, the derived-assessment route remains unresolved; an explicitly approved homestead may use flHomesteadApproved, flAssessedValue and flNoOtherExemptions with the required ordinary-levy facts. specialBenefitAssessment=true identifies a separate special-benefit assessment excluded from this ad valorem exemption calculation; its liability requires a separate rule. Missing charge does not establish zero liability."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   UsGlobal.StateParams26.notes26 g ++ UsGlobal.NonIncome26.notes g ++ UsGlobal.StatePitB.ilNotes g ++ UsGlobal.StatePitB2.ohNotes g ++ UsGlobal.StatePitB2.ncNotes g ++ UsGlobal.WvPit.wvNotes g ++ UsGlobal.StatePitB3.gaNotes g ++ UsGlobal.StatePitB3.miNotes g ++ UsGlobal.StatePitB3.azNotes g ++ UsGlobal.StatePitB3.inNotes g ++ gaPitNotes g ++ waCapitalNotes g ++ UsGlobal.StatePitB3.vaNotes g ++ fairfaxVehicleNotes g ++ waSalesNotes g ++ waMotorSaleNotes g ++ waEstateNotes g ++ mdInheritanceNotes g ++ mdEstateNotes g ++ msPitNotes g ++ mnEstateNotes g ++ ctEstateNotes g ++ ctGiftNotes g ++ ctDeedNotes g ++ paDeedNotes g ++ chicagoCityNotes g ++ hartfordRealNotes g ++ hartfordVehicleNotes g ++ flHomesteadNotes g ++ nycClassNotes g ++ tnMetroNotes g ++ tnLocalNotes g ++ UsGlobal.StatePitA2.mdNotes g ++ mtNotes g ++ deNotes g ++ hiNotes g ++ scNotes g ++ iaNotes g ++ okNotes g ++ laNotes g ++ ksNotes g ++ iaSalesNotes g ++ okSalesNotes g ++ laSalesNotes g ++ ksSalesNotes g ++ alSalesNotes g ++ msSalesNotes g ++ sdSalesNotes g ++ wySalesNotes g ++ dcTitleNotes g ++ scHorryVehicleNotes g ++ flDeedNotes g ++
   (if !keyed g then [] else
-    (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
+    (if TaxKernel.K.«caHiringCredit».has (co g) then ["1200 grade C: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
     ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California 2026 brackets/standard deduction/exemption credits per FTB Oct 2026 Tax News while 2025 Form 540/3514 § 17054.1 and §§ 17052-17052.1 thresholds are carried to 2026 pending FTB year-end tables (B); Georgia, Illinois, New York and Texas parameters as cited"] ++
-    when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
-    when ((arr (g.raw.getObjValD "assets")).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" )
+    when ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
+    when ((arr (g.raw.getObjValD TaxKernel.K.«assets».name)).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" )
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caTax false 100000 > 5700 && caTax false 100000 < 5800
 #guard nyEstateTax 2025 7000000 == 0 && nyEstateTax 2025 8000000 == nyRates.tax {} 8000000
 #guard pow102 2 100000 == 104040

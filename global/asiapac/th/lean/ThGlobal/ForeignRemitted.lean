@@ -1,6 +1,8 @@
 import ThGlobal.HouseholdConcepts
 import ThTax.Basic
 import ThGlobal.Y2026.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Foreign-source assessable income of a resident brought into Thailand
@@ -27,8 +29,8 @@ open TaxKernel TaxKernel.Global Lean ThGlobal.HouseholdConcepts
 
 def remittedAmountOf (x : Income) (r : Json) : Int :=
   if !x.foreign then 0
-  else if intField r "remittedAmount" > 0 then min (intField r "remittedAmount") (max x.amount 0)
-  else if r.getObjValD "remitted" == Json.bool true then max x.amount 0 else 0
+  else if TaxKernel.K.«remittedAmount».int r > 0 then min (TaxKernel.K.«remittedAmount».int r) (max x.amount 0)
+  else if r.getObjValD TaxKernel.K.«remitted».name == Json.bool true then max x.amount 0 else 0
 
 def isNonEmp40_1 (k : IncomeKind) : Bool :=
   k != .wages && k != .pension
@@ -37,11 +39,11 @@ def rewrite (g : CanonGlobal) : CanonGlobal :=
   if g.entity == .company then g
   else
     let h := hhJ g
-    let adults := arr h "adults"
+    let adults := (TaxKernel.K.«adults».arr h).toList
     let n := adults.length
     if n == 0 || g.incomes.isEmpty then g
     else
-      let raws := (arrField g.raw "incomes").toList
+      let raws := (TaxKernel.K.«incomes».arr g.raw).toList
       let items := g.incomes.zipIdx.map fun (x, k) =>
         let amt := remittedAmountOf x (raws.getD k Json.null)
         let idx := if x.person < n then x.person else 0
@@ -52,8 +54,8 @@ def rewrite (g : CanonGlobal) : CanonGlobal :=
         let adults' := adults.zipIdx.map fun (a, i) =>
           let tot := isum (items.filter (fun (idx, _, _) => idx == i) |>.map fun (_, amt, _) => amt)
           let nonEmp := isum (items.filter (fun (idx, _, _) => idx == i) |>.map fun (_, _, ne) => ne)
-          addI (addI a "thForeignRemitted" tot) "thForeignRemittedNonEmp" nonEmp
-        withHh g (h.setObjVal! "adults" (Json.arr adults'.toArray))
+          TaxKernel.K.«thForeignRemittedNonEmp».addInt (addI a TaxKernel.K.«thForeignRemitted».name tot) nonEmp
+        withHh g (h.setObjVal! TaxKernel.K.«adults».name (Json.arr adults'.toArray))
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with route := fun g => m.route (rewrite g),
@@ -85,16 +87,19 @@ private def mkCase (year : Nat) (adults : List Json) (incomes : List Json) (extr
   ]
 
 -- 2026: wages 1,000,000 + remitted foreign dividend 2,000,000 -> PIT 613,850, taxable 2,829,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2026 (mkCase 2026 [Json.mkObj [("age", 45), ("wages", 1000000)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 0), ("remitted", true)]])
   == (613850, 2829500)
 
 -- 2025: wages 1,000,000 + remitted foreign dividend 2,000,000 -> PIT 614,300, taxable 2,831,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2025 (mkCase 2025 [Json.mkObj [("age", 45), ("wages", 1000000)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 0), ("remitted", true)]])
   == (614300, 2831000)
 
 -- Unremitted foreign dividend is NOT taxed (both 2025 and 2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2026 (mkCase 2026 [Json.mkObj [("age", 45), ("wages", 1000000)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 0)]])
   == (80900, 829500)
@@ -103,11 +108,13 @@ private def mkCase (year : Nat) (adults : List Json) (incomes : List Json) (extr
   == (81200, 831000)
 
 -- Partial remittance (remittedAmount 500,000 out of 2,000,000): taxable 1,329,500 -> PIT 197,375 (2026)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2026 (mkCase 2026 [Json.mkObj [("age", 45), ("wages", 1000000)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 0), ("remittedAmount", 500000)]])
   == (197375, 1329500)
 
 -- s. 48(3)(a) separate interest election does NOT apply to remitted foreign dividends
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2026 (mkCase 2026 [Json.mkObj [("age", 45), ("wages", 1000000)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 0), ("remitted", true)]]
   [("thInterestSeparateElection", Json.bool true)])
@@ -117,6 +124,7 @@ private def mkCase (year : Nat) (adults : List Json) (incomes : List Json) (extr
 -- Adult 0: wages 1,000,000, no spouse allowance (adult 1 has income), taxable 829,500 -> PIT 80,900
 -- Adult 1: remitted foreign dividend 2,000,000, personal 60,000, taxable 1,940,000 -> PIT 350,000
 -- Total: PIT 430,900, taxable 2,769,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard testPit 2026 (mkCase 2026
   [Json.mkObj [("age", 45), ("wages", 1000000)], Json.mkObj [("age", 42), ("wages", 0)]]
   [Json.mkObj [("amount", 2000000), ("foreign", true), ("kind", "dividend"), ("person", 1), ("remitted", true)]]

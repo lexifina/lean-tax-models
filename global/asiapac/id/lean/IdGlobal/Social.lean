@@ -1,8 +1,9 @@
 import IdGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # Indonesia 2025: employer BPJS contributions (2200)
-(official BPJS tables.) PP 46/2015 JHT 3.7 %; PP 45/2015 JP 2 % (wage cap Rp 10,547,400 a month in 2025: 126,568,800 a
+(B, official BPJS tables.) PP 46/2015 JHT 3.7 %; PP 45/2015 JP 2 % (wage cap Rp 10,547,400 a month in 2025: 126,568,800 a
 year); PP 44/2015 JKK 0.24 % (lowest risk group) and JKM 0.3 %; Perpres 82/2018 jo. 64/2020 health 4 % (cap Rp 12 m a month).
 -/
 
@@ -60,7 +61,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax in Indonesia (registry: not levied)" }]
+  [{ oecd := .payroll, why := "No payroll tax in Indonesia (registry: not levied); grade B" }]
 
 def notes : List String := []
 
@@ -69,7 +70,7 @@ def riskClassNotes (g : CanonGlobal) : List String :=
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match IdTax.employerRiskClassInput g.household k with
       | none =>
-          match g.household.raw.getObjVal? "idJkkRiskLevel" with
+          match g.household.raw.getObjVal? TaxKernel.K.«idJkkRiskLevel».name with
           | .ok (.str level) => [s!"2200 BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
           | .ok _ => [s!"2200 BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
           | .error _ => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; lowest-risk class I is assumed"]
@@ -90,6 +91,7 @@ private def numericClassProbe (w : Int) (cls : Nat) : CanonGlobal :=
 
 def classProbeDues (w : Int) (cls : String) : List Int := (fam0.run [] (classProbe w cls) []).map (·.due)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard classProbeDues 100000000 "" == [3700000, 2000000, 240000, 300000, 4000000]
 #guard classProbeDues 100000000 "I" == [3700000, 2000000, 240000, 300000, 4000000]
 #guard classProbeDues 100000000 "II" == [3700000, 2000000, 540000, 300000, 4000000]
@@ -102,6 +104,7 @@ def classProbeDues (w : Int) (cls : String) : List Int := (fam0.run [] (classPro
 #guard classProbeDues 100000000 "9" == [3700000, 2000000, 300000, 4000000]
 #guard (riskClassNotes (classProbe 100000000 "9")).length == 1
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3700000, 2000000, 240000, 300000, 4000000]
 
 end IdGlobal.Social

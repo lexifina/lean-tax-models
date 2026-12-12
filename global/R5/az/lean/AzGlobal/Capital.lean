@@ -8,7 +8,7 @@ import AzTax
 The 1.x PIT model already taxes the household's interest, dividends, rents and capital gains (fields of `Canon`); the
 detail items of a global line (disposals, extra incomes) are routed into those fields and taxed by the 1.x model
 (`R5Common.stackedCapital`, kernel `stackedTax`): the statute is the 1.x model's (Tax Code art. 101-102, 122-123 as applied by the 1.x model).
-the routing rule (every disposal's net gain is a taxable gain) is not itself read from the code.
+Grade B: the routing rule (every disposal's net gain is a taxable gain) is not itself read from the code.
 -/
 
 namespace AzGlobal

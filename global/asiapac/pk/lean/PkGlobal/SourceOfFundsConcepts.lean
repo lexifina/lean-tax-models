@@ -1,5 +1,7 @@
 import PkGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory source-of-funds treatment
 
@@ -10,8 +12,8 @@ zero unexplained income is neutral.
 namespace PkGlobal.SourceOfFundsConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def unexplained (c : Canon) : Int := pos (intField c.raw "unexplainedIncome")
-def remittance (c : Canon) : Int := pos (intField c.raw "qualifyingForeignRemittance")
+def unexplained (c : Canon) : Int := pos (TaxKernel.K.«unexplainedIncome».int c.raw)
+def remittance (c : Canon) : Int := pos (TaxKernel.K.«qualifyingForeignRemittance».int c.raw)
 def remittanceLimit : Int := 5000000
 def taxable (c : Canon) : Int := unexplained c - min (unexplained c) (min (remittance c) remittanceLimit)
 def active (c : Canon) : Bool := unexplained c > 0
@@ -22,10 +24,10 @@ def addFirst (x : Int) : List Adult → List Adult
 
 def adjusted (c : Canon) : Canon :=
   let x := taxable c
-  let adults := arrField c.raw "adults"
+  let adults := TaxKernel.K.«adults».arr c.raw
   let raw := if adults.isEmpty then c.raw else
-    c.raw.setObjVal! "adults" (Json.arr (adults.modify 0 fun a =>
-      a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + x))))
+    c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (adults.modify 0 fun a =>
+      a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + x))))
   { c with adults := addFirst x c.adults, raw := raw }
 
 def wrap (m : GlobalModel) : GlobalModel :=

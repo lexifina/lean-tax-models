@@ -157,28 +157,33 @@ def country : Country :=
 
 -- Ley 7092 art. 15 c) mixed wage + SE exempt-band offset (2025: SE exempt 4.094.000):
 -- wage 13.000.000 (s=1.000.000, 12*s=12.000.000 >= 4.094.000) + se 4.000.000 -> 10 % on full 4.000.000 = 400.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 13000000 0 4000000 0 0 0 0 0 false).profitTax == 400000
 -- wage 2.600.000 (s=200.000, 12*s=2.400.000) + se 4.000.000 -> remaining exempt 1.694.000; 10 % on 2.306.000 = 230.600
 #guard (person true 2600000 0 4000000 0 0 0 0 0 false).profitTax == 230600
 -- SE-only unchanged: se 4.000.000 -> 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 0 0 4000000 0 0 0 0 0 false).profitTax == 0
 -- Ley 7092 art. 32 ch) & art. 34: pensioner (12.000.000/yr = 1.000.000/mo -> 7.800/mo) with 1 child (1.720/mo) & spouse (2.600/mo)
 -- pays 12 * (7.800 - 4.320) = 41.760
 #guard (person true 0 12000000 0 0 0 0 0 1 true).pensionTax == 41760
 
 -- Ley 7983 art. 71 (10 % cap): wage 26.000.000 (s=2.000.000, sal12=24.000.000), penContrib 3.000.000 -> cap 2.400.000 -> sNet=1.800.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 26000000 0 0 0 0 0 0 0 false 3000000 0).salary == 1800000
 -- Ley 7092 art. 8 q) (10 % cap on SE net income): se 10.000.000, charitable 2.000.000 -> cap 1.000.000 -> seNet 9.000.000
 #guard (person true 0 0 10000000 0 0 0 0 0 false 0 2000000).profitTax == (profitScale.tax Rule.unitHalfUp 9000000)
 
 -- Multi-year guards (2022–2026) on 13.000.000 annual wage (s = 1.000.000/mo, sal12 = 12.000.000):
 -- 2022 (DE 43375-H exempt 863.000; RIVM 4,00 % -> 10,50 %): tax 12 * 13.700 = 164.400; social 1.260.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personFor params2022 true 13000000 0 0 0 0 0 0 0 false).salaryTax == 164400
 #guard (personFor params2022 true 13000000 0 0 0 0 0 0 0 false).social == 1260000
 -- 2023 (DE 43852-H exempt 941.000; RIVM 4,17 % -> 10,67 %): tax 12 * 5.900 = 70.800; social 1.280.400
 #guard (personFor params2023 true 13000000 0 0 0 0 0 0 0 false).salaryTax == 70800
 #guard (personFor params2023 true 13000000 0 0 0 0 0 0 0 false).social == 1280400
 -- 2024 (DE 44276-H exempt 929.000; RIVM 4,17 % -> 10,67 %): tax 12 * 7.100 = 85.200; social 1.280.400
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personFor params2024 true 13000000 0 0 0 0 0 0 0 false).salaryTax == 85200
 #guard (personFor params2024 true 13000000 0 0 0 0 0 0 0 false).social == 1280400
 -- 2026 (DE 45333-H exempt 918.000; RIVM 4,33 % -> 10,83 %): tax 12 * 8.200 = 98.400; social 1.299.600
@@ -187,9 +192,11 @@ def country : Country :=
 
 
 -- Ley 7092 arts. 32-34: taxBeforeCredits equals gross tax before art. 34 credits (salaryTax + creditsUsed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 13000000 0 0 0 0 0 0 1 true).taxBeforeCredits == (person true 13000000 0 0 0 0 0 0 1 true).salaryTax + (person true 13000000 0 0 0 0 0 0 1 true).creditsUsed
 
 -- Ley 7092 art. 34 i/ii & art. 35 b (aguinaldo): statutory credit entitlements & exempt 13th-month salary
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 10340494 0 0 0 0 0 0 2 true).childTaxCredit == 41280
 #guard (person true 10340494 0 0 0 0 0 0 2 true).spouseTaxCredit == 31200
 #guard (person true 10340494 0 0 0 0 0 0 2 true).aguinaldoExempt == 795423

@@ -1,6 +1,6 @@
 name = "UsGlobal"
 version = "0.1.0"
-defaultTargets = ["UsGlobal", "usglobal"]
+defaultTargets = ["UsGlobal", "usglobal", "UsProofs"]  # UsProofs: the TaxCode tests, properties and axiom audits
 
 # kernel-2.0 project for the United States (global/DESIGN.md §6). TaxCode (the Form 1040 model) and
 # Compare.{Canon,Us} (the contract adapter that `cmptax us` runs) are vendored unchanged from cmp/compare/lean
@@ -27,3 +27,6 @@ name = "UsGlobal"
 [[lean_exe]]
 name = "usglobal"
 root = "UsGlobal.Main"
+
+[[lean_lib]]
+name = "UsProofs"

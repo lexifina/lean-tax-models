@@ -1,4 +1,5 @@
 import XkTax.Params
+import TaxKernel.Keys
 
 /-!
 # Kosovo 2025: annual personal income tax, employee pension contribution
@@ -44,7 +45,7 @@ year's gross receipts, taken as four equal active quarters) and `adults[].xkPres
 class; otherwise services, 9 %). Absent key: nothing changes. Above 50.000 € the regime is not open and no tax is
 booked here (the net income then belongs in selfEmployment). -/
 def presumptiveTax (c : Canon) : Int :=
-  let records := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let records := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   sumInts (records.toList.map fun r =>
     let receipts := (r.getObjValAs? Int "xkPresumptiveReceipts").toOption.getD 0
     let trade := (r.getObjValAs? String "xkPresumptiveActivity").toOption == some "trade"

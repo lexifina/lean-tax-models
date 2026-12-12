@@ -1,10 +1,11 @@
 import EsGlobal.Model
+import TaxKernel.Keys
 
 /-!
 # ES 2026 (Galicia): 100 % AJD stamp-duty deduction on business-premises mortgages & leasing
 ## Galicia Decreto Legislativo 1/2011, art. 17.Seis (cross-referencing art. 17.Cinco; drafting fault citing «apartado Siete anterior»)
 
-Worker / model header: 4 Neon.
+Worker / model header: 4 Neon (job mfx62).
 
 ## Official statutory sources (in force for tax year 2026; Eight Checks)
 1. **Comunidad Autónoma de Galicia — Decreto Legislativo 1/2011, de 28 de julio**, por el que se aprueba el texto
@@ -16,7 +17,7 @@ Worker / model header: 4 Neon.
    - Verified copy SHA-256: `46ff037ff37112c09fc425aa5b975e6469ae972c4d9cf3095651c91b571f6d60`
 2. **State — Real Decreto Legislativo 1/1993, de 24 de septiembre (TRLITPAJD)**, BOE consolidated text:
    - URL: `https://www.boe.es/buscar/act.php?id=BOE-A-1993-25359`
-   - Held copy: (includes RDL 7/2026 of 20/03/2026 amendment to art. 45.I.B; arts. 29–31 and
+   - Held copy: `europe/es/law/itpajd.txt` (includes RDL 7/2026 of 20/03/2026 amendment to art. 45.I.B; arts. 29–31 and
      45.II unchanged for 2026).
    - SHA-256: `7f9bbaa5732f56d0c1a2217f9982f2ab67a0a45682a8f31e3406a005e72847c7`
 
@@ -177,20 +178,20 @@ private def strField (j : Json) (k : String) (d : String) : String :=
   | .error _ => d
 
 private def companyJson (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Json.null
 
 private def configJson? (g : CanonGlobal) : Option Json :=
   let fromCompany : Option Json :=
     if g.entity != .company then none
-    else match (companyJson g).getObjVal? "galiciaAjdFinancing" with
+    else match (companyJson g).getObjVal? TaxKernel.K.«galiciaAjdFinancing».name with
       | .ok j => if j.isNull then none else some j
       | .error _ => none
   match fromCompany with
   | some j => some j
   | none =>
-    match g.raw.getObjVal? "galiciaAjdFinancing" with
+    match g.raw.getObjVal? TaxKernel.K.«galiciaAjdFinancing».name with
     | .ok j => if j.isNull then none else some j
     | .error _ => none
 
@@ -205,34 +206,34 @@ def parseConfig? (g : CanonGlobal) : Option Config :=
   match configJson? g with
   | none => none
   | some cfg =>
-    let rawBase := intField cfg "base" 0
-    let principal := intField cfg "principal" 0
-    let annInt := max (intField cfg "annualInterest" 0) 0
+    let rawBase := intField cfg TaxKernel.K.«base».name 0
+    let principal := intField cfg TaxKernel.K.«principal».name 0
+    let annInt := max (intField cfg TaxKernel.K.«annualInterest».name 0) 0
     -- TRLITPAJD art. 30.1: guaranteed amount, or capital + 3 years' interest if not expressly stated.
     let base := if rawBase > 0 then rawBase else if principal > 0 then principal + 3 * annInt else 0
     let patrimonial :=
       (g.entity == .company && g.company.flags.contains "entidadPatrimonial") ||
-      boolField cfg "wealthManagementEntity" false
-    let share := min 100 (max 0 (intField cfg "coOwnershipSharePct" 100))
+      boolField cfg TaxKernel.K.«wealthManagementEntity».name false
+    let share := min 100 (max 0 (intField cfg TaxKernel.K.«coOwnershipSharePct».name 100))
     some
       { base := base
-        region := strField cfg "region" "Galicia"
-        operationKind := strField cfg "operationKind" "mortgageLoan"
-        sgrTaxpayer := boolField cfg "sgrTaxpayer" false
-        strictCitation := boolField cfg "strictCitation" false
-        firstCopyNotarialDeed := boolField cfg "firstCopyNotarialDeed" true
-        businessPremisesAcquisition := boolField cfg "businessPremisesAcquisition" true
-        acquisitionBenefitedArt17Cinco := boolField cfg "acquisitionBenefitedArt17Cinco" true
-        partnersCount := intField cfg "partnersCount" 1
-        allPartnersFirstTimeIndividuals := boolField cfg "allPartnersFirstTimeIndividuals" true
-        realEstateLeasingActivity := boolField cfg "realEstateLeasingActivity" false
+        region := strField cfg TaxKernel.K.«region».name "Galicia"
+        operationKind := strField cfg TaxKernel.K.«operationKind».name "mortgageLoan"
+        sgrTaxpayer := boolField cfg TaxKernel.K.«sgrTaxpayer».name false
+        strictCitation := boolField cfg TaxKernel.K.«strictCitation».name false
+        firstCopyNotarialDeed := boolField cfg TaxKernel.K.«firstCopyNotarialDeed».name true
+        businessPremisesAcquisition := boolField cfg TaxKernel.K.«businessPremisesAcquisition».name true
+        acquisitionBenefitedArt17Cinco := boolField cfg TaxKernel.K.«acquisitionBenefitedArt17Cinco».name true
+        partnersCount := intField cfg TaxKernel.K.«partnersCount».name 1
+        allPartnersFirstTimeIndividuals := boolField cfg TaxKernel.K.«allPartnersFirstTimeIndividuals».name true
+        realEstateLeasingActivity := boolField cfg TaxKernel.K.«realEstateLeasingActivity».name false
         wealthManagementEntity := patrimonial
-        publicDeedEconomicDeclaration := boolField cfg "publicDeedEconomicDeclaration" true
-        withinSixMonthsWindow := boolField cfg "withinSixMonthsWindow" true
-        galiciaDomicileMaintained3Y := boolField cfg "galiciaDomicileMaintained3Y" true
-        activityAndInvestmentMaintained3Y := boolField cfg "activityAndInvestmentMaintained3Y" true
+        publicDeedEconomicDeclaration := boolField cfg TaxKernel.K.«publicDeedEconomicDeclaration».name true
+        withinSixMonthsWindow := boolField cfg TaxKernel.K.«withinSixMonthsWindow».name true
+        galiciaDomicileMaintained3Y := boolField cfg TaxKernel.K.«galiciaDomicileMaintained3Y».name true
+        activityAndInvestmentMaintained3Y := boolField cfg TaxKernel.K.«activityAndInvestmentMaintained3Y».name true
         coOwnershipSharePct := share
-        applyArt45IIExclusion := boolField cfg "applyArt45IIExclusion" false }
+        applyArt45IIExclusion := boolField cfg TaxKernel.K.«applyArt45IIExclusion».name false }
 
 /-- Applicable Galicia AJD cuota variable rate in basis points (art. 15.Uno = 150 bp; art. 15.Seis SGR = 10 bp). -/
 def ajdRateBp (c : Config) : Int :=
@@ -354,40 +355,50 @@ private def sampleConfig (base : Int) (op : String := "mortgageLoan") (strict : 
     applyArt45IIExclusion := false }
 
 -- 1. Below cap: 80,000 EUR mortgage -> 1.5 % = 1,200 EUR gross, 100 % deduction = 1,200 EUR, due = 0 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossAjd (sampleConfig 80000) 80000 == 1200
 #guard deductionAmount (sampleConfig 80000) 1200 == 1200
 
 -- 2. Exact cap boundary: 100,000 EUR mortgage -> 1.5 % = 1,500 EUR gross, deduction = 1,500 EUR, due = 0 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossAjd (sampleConfig 100000) 100000 == 1500
 #guard deductionAmount (sampleConfig 100000) 1500 == 1500
 
 -- 3. Above cap: 150,000 EUR mortgage -> 1.5 % = 2,250 EUR gross, deduction capped at 1,500 EUR, due = 750 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossAjd (sampleConfig 150000) 150000 == 2250
 #guard deductionAmount (sampleConfig 150000) 2250 == 1500
 
 -- 4. Drafting fault (`strictCitation = true`): literal citation of «apartado Siete anterior» -> 0 EUR deduction (full 1,500 EUR loss)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount (sampleConfig 150000 "mortgageLoan" true) 2250 == 0
 #guard deductionAmount (sampleConfig 100000 "mortgageLoan" true) 1500 == 0
 
 -- 5. Financial leasing (art. 17.Seis para 2): does not depend on separate acquisitionBenefitedArt17Cinco flag
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount { sampleConfig 120000 "financialLease" with acquisitionBenefitedArt17Cinco := false } 1800 == 1500
 
 -- 6. Mortgage credit without art. 17.Cinco acquisition deduction -> 0 EUR deduction
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount { sampleConfig 120000 "mortgageCredit" with acquisitionBenefitedArt17Cinco := false } 1800 == 0
 
 -- 7. SGR rate (art. 15.Seis, 0.1 %): 200,000 EUR -> gross 200 EUR, 100 % deduction = 200 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossAjd { sampleConfig 200000 with sgrTaxpayer := true } 200000 == 200
 #guard deductionAmount { sampleConfig 200000 with sgrTaxpayer := true } 200 == 200
 
 -- 8. Co-ownership cap split (art. 17.Cinco.4): 50 % share -> cap 750 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard effectiveCap { sampleConfig 150000 with coOwnershipSharePct := 50 } == 750
 #guard deductionAmount { sampleConfig 150000 with coOwnershipSharePct := 50 } 2250 == 750
 
 -- 9. Partner count boundary (art. 17.Cinco.1): 5 partners allowed, 6 partners disallowed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount { sampleConfig 100000 with partnersCount := 5 } 1500 == 1500
 #guard deductionAmount { sampleConfig 100000 with partnersCount := 6 } 1500 == 0
 
 -- 10. Statutory exclusions: prior census registration, real estate leasing, wealth-management entity, 6-month / 3-year rules
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount { sampleConfig 100000 with allPartnersFirstTimeIndividuals := false } 1500 == 0
 #guard deductionAmount { sampleConfig 100000 with realEstateLeasingActivity := true } 1500 == 0
 #guard deductionAmount { sampleConfig 100000 with wealthManagementEntity := true } 1500 == 0
@@ -396,11 +407,13 @@ private def sampleConfig (base : Int) (op : String := "mortgageLoan") (strict : 
 #guard deductionAmount { sampleConfig 100000 with activityAndInvestmentMaintained3Y := false } 1500 == 0
 
 -- 11. State TRLITPAJD art. 45.II para 2 optional toggle: blocks mortgageLoan, leaves mortgageCredit & financialLease eligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionAmount { sampleConfig 100000 "mortgageLoan" with applyArt45IIExclusion := true } 1500 == 0
 #guard deductionAmount { sampleConfig 100000 "mortgageCredit" with applyArt45IIExclusion := true } 1500 == 1500
 #guard deductionAmount { sampleConfig 100000 "financialLease" with applyArt45IIExclusion := true } 1500 == 1500
 
 -- 12. Non-Galicia region: out of scope
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !meetsSubstantiveConditions { sampleConfig 100000 with region := "Madrid" }
 
 end EsGlobal.Y2026.Req62GaliciaAjd

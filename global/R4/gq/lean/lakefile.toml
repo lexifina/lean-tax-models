@@ -1,8 +1,8 @@
 name = "GqGlobal"
 version = "0.1.0"
-defaultTargets = ["GqGlobal", "gqglobal"]
+defaultTargets = ["GqGlobal", "gqglobal", "GqTax"]  # GqTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); GqTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); GqTax = the 1.x model, vendored from world/B08-central-africa-fr/gq/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

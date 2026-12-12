@@ -1,13 +1,15 @@
 import CoGlobal.Property
 import CoGlobal.Y2026.Property
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Primary-home net exclusion, 2025 and 2026
 ET295-3/par1: "valor patrimonial neto ... multiplicar ... patrimonio líquido
 por el patrimonio bruto a primero (1) de enero". The declared primary home's
 gross statutory value is at most "doce mil (12.000) UVT", so cap placement
 does not change the result. Current ET294-3/296-3 and official DIAN Concept6365
-of29May2023, source words/version/URL/hash: candidate9.
+of29May2023, source words/version/URL/hash: owners/CO/FIXES.md candidate9.
 The confirmation establishes a resident natural person, ONE taxpayer's complete
 January1 statutory assets/debts and ONE actual primary home within the limit.
 Other valuation/ownership/residence facts are not inferred. Larger homes,
@@ -17,7 +19,7 @@ ledger base alone is displayed in integer COP. Declaration/payment approximation
 is not certified. Both year UVTs were read in their official annual resolutions.
 Registry record access: household flag takes precedence
 over legacy root when present, including false; legal scope is unchanged.
-See candidate11.
+See owners/CO/FIXES.md candidate11.
 -/
 namespace CoGlobal.ResidentWealth
 open TaxKernel TaxKernel.Global Lean
@@ -26,9 +28,9 @@ def uvt (year : Nat) : Int := if year == 2026 then 52374 else 49799
 /-- Present record flag, including false, precedes legacy root; absence is compatible. -/
 def confirmed (g : CanonGlobal) : Bool :=
   let recordJ := g.household.raw
-  if (recordJ.getObjVal? "coResidentWealthHomeWithinLimitConfirmed").toOption.isSome then
-    boolField recordJ "coResidentWealthHomeWithinLimitConfirmed"
-  else boolField g.raw "coResidentWealthHomeWithinLimitConfirmed"
+  if (recordJ.getObjVal? TaxKernel.K.«coResidentWealthHomeWithinLimitConfirmed».name).toOption.isSome then
+    TaxKernel.K.«coResidentWealthHomeWithinLimitConfirmed».bool recordJ
+  else TaxKernel.K.«coResidentWealthHomeWithinLimitConfirmed».bool g.raw
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company &&

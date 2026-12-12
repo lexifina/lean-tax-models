@@ -5,20 +5,20 @@ import TaxKernel.Global2
 # Mongolia 2025 & 2026: other taxes, motor-vehicle taxes (5121/5200) and cited absences
 
 * Payroll tax (OECD 3000): not levied. General Tax Law (Татварын ерөнхий хууль, 2019, lawId=14403; held
-  SHA-256
-  `aaf4801e1ccf28f95e8fdba4bf6447a5e7ae15e2b78b89d1177670c297798c1e`, and `mongolia-law.git`)
-  art. 7.2 lists all 30 taxes and charges of Mongolia; no payroll tax is among them.
+  `asiapac/mn/law/mn_general_tax_law_legalinfo14403.html`, SHA-256
+  `aaf4801e1ccf28f95e8fdba4bf6447a5e7ae15e2b78b89d1177670c297798c1e`, and `mongolia-law.git` `law/2019/14403`)
+  art. 7.2 lists all 30 taxes and charges of Mongolia; no payroll tax is among them (grade A).
 * Imported passenger vehicle excise tax (OECD 5121): Law on Excise Tax (Онцгой албан татварын тухай хууль,
   2006-06-29, lawId=434; held `mongolia-law.git` commit `fde23fa3066192315c2731e3d7d18e811278688c`,
-  SHA-256 `6bc92305bbeeac161a29dbcd03b1399faf6e4349dbede2854b9391ad890f2254`):
+  `law/2006/434/zuil-6.md`, SHA-256 `6bc92305bbeeac161a29dbcd03b1399faf6e4349dbede2854b9391ad890f2254`):
   - **art. 6.3** (amended 2017-04-14, unchanged 2025-2026): 20-cell specific MNT table on imported
     conventional ICE passenger cars (`petrol`/`diesel`) by engine displacement (`<=1500`, `1501-2500`,
-    `2501-3500`, `3501-4500`, `>=4501` cm³) and age since manufacture (`0-3`, `4-6`, `7-9`, `>=10` years).
-  - **art. 6.8**: hybrid, LPG and electric cars pay 0-50 % of art. 6.3 as set by the Government (Gov. Res. not read: incomplete).
+    `2501-3500`, `3501-4500`, `>=4501` cm³) and age since manufacture (`0-3`, `4-6`, `7-9`, `>=10` years) (grade A).
+  - **art. 6.8**: hybrid, LPG and electric cars pay 0-50 % of art. 6.3 as set by the Government (Gov. Res. not read: grade C).
   - **art. 6.10** (added 2026-06-26): +33 % on import customs value exceeding 360,000,000 MNT (flagged in `unsupported` on 2026 cars >360m).
 * Annual motor vehicle tax (OECD 5200): Автотээврийн болон өөрөө явагч хэрэгслийн албан татварын хууль
   (Law on Auto Transport and Self-Propelled Vehicles Tax, 1992-12-01, lawId=333; held `mongolia-law.git`
-  commit `fde23fa3066192315c2731e3d7d18e811278688c`, SHA-256
+  commit `fde23fa3066192315c2731e3d7d18e811278688c`, `law/1992/333/zuil-4.md` SHA-256
   `10efa74747362226aa1844ac0c4049649b6b82814638c579dedcc369d47563ba`, `zuil-5.md` SHA-256
   `8e8520aaae1db44f4cfff545dde6d6c3144791a7fa75ceb80b4b05043e6e5974`, `zuil-6.md`, `zuil-7.md`):
   - **art. 5.1 & 5.3** (amended 2023-12-07 & 2024-06-05, unchanged 2025-2026): statutory min/max ranges
@@ -26,7 +26,7 @@ import TaxKernel.Global2
     `>=3001` cm³ 22-132 MNT/cm³; electric cars 0-100,000; 2-wheel motorcycles 2,000-6,000;
     microbuses <=15 seats 35,000-105,000; buses 52,000-156,000 MNT/yr), exact rate set by local Khural.
   - Charged only when `localRates.vehicleTax` is supplied strictly within the art. 5.1 Ulaanbaatar range
-    (never clamped, no unverified default); otherwise incomplete in `unsupported`.
+    (never clamped, no unverified default); otherwise grade C in `unsupported`.
 -/
 
 namespace MnGlobal.Other
@@ -100,9 +100,9 @@ def annualVehicleFam : Family :=
 def families : List Family := [carExciseFam, annualVehicleFam]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "Payroll taxes: not levied in 2025-2026. General Tax Law (Татварын ерөнхий хууль, 2019, lawId=14403) art. 7.2 lists all 30 taxes and charges of Mongolia; no payroll tax is among them" }]
+  [{ oecd := .payroll, why := "Payroll taxes: not levied in 2025-2026. General Tax Law (Татварын ерөнхий хууль, 2019, lawId=14403) art. 7.2 lists all 30 taxes and charges of Mongolia; no payroll tax is among them (grade A)" }]
 
-def notes : List String := ["MN Other: payroll tax absent (General Tax Law art. 7.2); imported ICE passenger car excise modelled (Law 434 art. 6.3); annual vehicle tax (Law 333 arts. 5.1, 5.3) requires localRates.vehicleTax within UB Khural statutory range (C without input)"]
+def notes : List String := ["MN Other: payroll tax absent (General Tax Law art. 7.2, A); imported ICE passenger car excise modelled (Law 434 art. 6.3, A); annual vehicle tax (Law 333 arts. 5.1, 5.3) requires localRates.vehicleTax within UB Khural statutory range (C without input)"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let vs := g.vehicles
@@ -111,32 +111,34 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let annualNotes := vs.zipIdx.filterMap fun (v, k) =>
     match mnAnnualVehicleRange v with
     | none =>
-        some s!"5200 annual vehicle tax (Law 333 art. 5.1): vehicle {k + 1} ({v.source}, {v.kind}) lacks engineCcm or is outside modelled Ulaanbaatar classes (incomplete)"
+        some s!"5200 annual vehicle tax (Law 333 art. 5.1): vehicle {k + 1} ({v.source}, {v.kind}) lacks engineCcm or is outside modelled Ulaanbaatar classes (grade C)"
     | some (lo, hi, perCc, desc) =>
         let unitLbl := if perCc then "MNT/cm3" else "MNT/yr"
         match lr with
-        | none => some s!"5200 annual vehicle tax ({desc}, art. 5.3 local Khural rate): localRates.vehicleTax not given; UB Khural 2025-2026 resolution not read (incomplete)"
-        | some none => some s!"5200 annual vehicle tax ({desc}): localRates.vehicleTax unreadable (incomplete)"
+        | none => some s!"5200 annual vehicle tax ({desc}, art. 5.3 local Khural rate): localRates.vehicleTax not given; UB Khural 2025-2026 resolution not read (grade C)"
+        | some none => some s!"5200 annual vehicle tax ({desc}): localRates.vehicleTax unreadable (grade C)"
         | some (some r) =>
             if lo * r.den ≤ r.num && r.num ≤ hi * r.den then none
-            else some s!"5200 annual vehicle tax ({desc}): localRates.vehicleTax = {r.text} {unitLbl} outside statutory range {lo}-{hi} {unitLbl} (incomplete, not clamped)"
+            else some s!"5200 annual vehicle tax ({desc}): localRates.vehicleTax = {r.text} {unitLbl} outside statutory range {lo}-{hi} {unitLbl} (grade C, not clamped)"
   let exciseUnknown := vehicleTaxUnknown "imported passenger car excise (Law 434 art. 6.3)" mnCarExciseRules g
   let exciseScope := vs.zipIdx.flatMap fun (v, k) =>
     if !v.newReg || v.kind != "car" then [] else
     (if v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .lpg || v.fuel == .electric then
-      [s!"5121 vehicle {k + 1} ({v.source}): Law on Excise Tax art. 6.8 sets 0-50 % of art. 6.3 for hybrid/LPG/electric cars by Government resolution (not read, incomplete)"] else [])
+      [s!"5121 vehicle {k + 1} ({v.source}): Law on Excise Tax art. 6.8 sets 0-50 % of art. 6.3 for hybrid/LPG/electric cars by Government resolution (not read, grade C)"] else [])
     ++ (if v.fuel == .unknown then
-      [s!"5121 vehicle {k + 1} ({v.source}): imported passenger car excise (Law 434 art. 6.3 vs art. 6.8) requires fuel (petrol/diesel vs hybrid/lpg/electric; incomplete)"] else [])
+      [s!"5121 vehicle {k + 1} ({v.source}): imported passenger car excise (Law 434 art. 6.3 vs art. 6.8) requires fuel (petrol/diesel vs hybrid/lpg/electric; grade C)"] else [])
     ++ (if g.year == 2026 && v.value > 360000000 then
       [s!"5121 vehicle {k + 1} ({v.source}): Law on Excise Tax art. 6.10 (added 2026-06-26) levies +33 % on import customs value above 360,000,000 MNT; customs valuation and effective date not modelled on 2026"] else [])
   annualNotes ++ exciseUnknown ++ exciseScope
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 -- Law 434 art. 6.3 boundary checks: 1500 cc 0-3 yr = 750,000; 2500 cc 4-6 yr = 3,200,000; 3500 cc 7-9 yr = 6,700,000; 4501 cc 10+ yr = 65,975,000
 #guard (vehicleTaxCharges mnCarExciseRules { id := "t", year := 2025, household := { id := "t" }, assets := [{ kind := .vehicle, value := 50000000 }], raw := (Lean.Json.parse "{\"assets\":[{\"kind\":\"vehicle\",\"value\":50000000,\"vehicleKind\":\"car\",\"engineCcm\":1500,\"fuel\":\"petrol\",\"firstRegYear\":2025,\"registeredThisYear\":true}]}").toOption.getD Lean.Json.null } true).map (·.due) == [750000]
 #guard (vehicleTaxCharges mnCarExciseRules { id := "t", year := 2026, household := { id := "t" }, assets := [{ kind := .vehicle, value := 80000000 }], raw := (Lean.Json.parse "{\"assets\":[{\"kind\":\"vehicle\",\"value\":80000000,\"vehicleKind\":\"car\",\"engineCcm\":2500,\"fuel\":\"diesel\",\"firstRegYear\":2021,\"registeredThisYear\":true}]}").toOption.getD Lean.Json.null } true).map (·.due) == [3200000]
 #guard (vehicleTaxCharges mnCarExciseRules { id := "t", year := 2025, household := { id := "t" }, assets := [{ kind := .vehicle, value := 100000000 }], raw := (Lean.Json.parse "{\"assets\":[{\"kind\":\"vehicle\",\"value\":100000000,\"vehicleKind\":\"car\",\"engineCcm\":4501,\"fuel\":\"petrol\",\"firstRegYear\":2015,\"registeredThisYear\":true}]}").toOption.getD Lean.Json.null } true).map (·.due) == [65975000]
 -- Hybrid excluded (art. 6.8 Gov. Res. not read)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges mnCarExciseRules { id := "t", year := 2025, household := { id := "t" }, assets := [{ kind := .vehicle, value := 50000000 }], raw := (Lean.Json.parse "{\"assets\":[{\"kind\":\"vehicle\",\"value\":50000000,\"vehicleKind\":\"car\",\"engineCcm\":1800,\"fuel\":\"hybrid\",\"firstRegYear\":2025,\"registeredThisYear\":true}]}").toOption.getD Lean.Json.null } true).length == 0
 -- Annual vehicle tax with localRates.vehicleTax inside vs outside UB art. 5.1 range (16-96 MNT/cc for <2001 cc)
 #guard (mnAnnualVehicleCharges { id := "t", year := 2025, household := { id := "t" }, assets := [{ kind := .vehicle, value := 30000000 }], raw := (Lean.Json.parse "{\"assets\":[{\"kind\":\"vehicle\",\"value\":30000000,\"vehicleKind\":\"car\",\"engineCcm\":2000,\"fuel\":\"petrol\"}],\"localRates\":{\"vehicleTax\":72}}").toOption.getD Lean.Json.null }).map (·.due) == [144000]

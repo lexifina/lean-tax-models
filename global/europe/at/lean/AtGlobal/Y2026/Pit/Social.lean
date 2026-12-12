@@ -1,6 +1,6 @@
 import AtGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `AtTax/Social.lean` (namespace AtTax26); only the
+-- Copied from the vendored 1.x `AtTax/Social.lean` by y2026/tools/pit_copy.py (namespace AtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Austria 2025: employee, pensioner and self-employed social contributions (cents)
@@ -33,7 +33,7 @@ structure EmpSV where
   ak : Int := 0
   wbf : Int := 0
   /-- the employee's contribution as withheld: the total rate on the base, rounded once (the branches above are
-  rounded separately for information only; the BMF calculator rounds the total, `test set/bmf_grid.py`) -/
+  rounded separately for information only; the BMF calculator rounds the total, `harness/bmf_grid.py`) -/
   tot : Int := 0
   deriving Repr, Inhabited
 

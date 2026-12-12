@@ -1,10 +1,12 @@
 import IdGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Indonesia 2025 (DKI Jakarta): BPHTB (4400); PBB-P2 not reached
-UU 1/2022 (HKPD) Pasal 44-49 and Perda DKI Jakarta 1/2024: BPHTB 5 % of the acquisition value less the NPOPTKP of
-Rp 80 m (Jakarta). PBB-P2 (HKPD Pasal 38-43, max 0.5 %; Jakarta's NJOP bands): not reached.
+UU 1/2022 (HKPD) Pasal 44-49 and Perda DKI Jakarta 1/2024 (B): BPHTB 5 % of the acquisition value less the NPOPTKP of
+Rp 80 m (Jakarta). PBB-P2 (HKPD Pasal 38-43, max 0.5 %; Jakarta's NJOP bands): not reached (C).
 -/
 
 namespace IdGlobal.Property
@@ -21,16 +23,16 @@ inheritance/testamentary gifts, including art. 39 (5), require other facts. -/
 def firstAcquisition2025 (g : CanonGlobal) : Bool :=
   g.year == 2025 && (eventDate g).startsWith "2025" &&
     g.purchases.length == 1 && g.assets.isEmpty && g.transfers.isEmpty &&
-    (AdvanceTax.dayOfRecord ((arrField g.raw "purchases").toList.getD 0 Lean.Json.null)).any
+    (AdvanceTax.dayOfRecord ((TaxKernel.K.«purchases».arr g.raw).toList.getD 0 Lean.Json.null)).any
       (fun d => 20250101 ≤ d && d ≤ 20251231) &&
     g.purchases.all (fun p => p.region == "DKI Jakarta" && p.kind.isRealEstate) &&
-    boolField g.raw "idJakartaCompleteFacts" &&
-    boolField g.raw "idJakartaNoOtherExemptionsOrReliefs" &&
-    boolField g.raw "idJakartaFullInterest" &&
-    boolField g.raw "idJakartaFirstEverAcquisition" &&
-    boolField g.raw "idJakartaFirstAcquisition2025" &&
-    strField g.raw "idJakartaAcquisitionKind" == "ordinary_sale" &&
-    intField g.raw "idJakartaPriorAcquisitions2025" (-1) == 0
+    TaxKernel.K.«idJakartaCompleteFacts».bool g.raw &&
+    TaxKernel.K.«idJakartaNoOtherExemptionsOrReliefs».bool g.raw &&
+    TaxKernel.K.«idJakartaFullInterest».bool g.raw &&
+    TaxKernel.K.«idJakartaFirstEverAcquisition».bool g.raw &&
+    TaxKernel.K.«idJakartaFirstAcquisition2025».bool g.raw &&
+    TaxKernel.K.«idJakartaAcquisitionKind».str g.raw == "ordinary_sale" &&
+    TaxKernel.K.«idJakartaPriorAcquisitions2025».int g.raw (-1) == 0
 
 def bphtbFirst (v : Int) : Int := divR .down (500 * pos (v - 250000000)) BP
 
@@ -52,6 +54,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bphtb 1080000000 == 50000000
 
 end IdGlobal.Property

@@ -48,7 +48,7 @@ namespace DeTax
 /-- EStG § 33b Abs. 1–3 (in force VZ 2021–2026): Behinderten-Pauschbetrag in euros by Grad der Behinderung
 ("von mindestens: 20 384 Euro, 30 620 Euro, 40 860 Euro, 50 1 140 Euro, 60 1 440 Euro, 70 1 780 Euro,
 80 2 120 Euro, 90 2 460 Euro, 100 2 840 Euro"; hilflos/blind/taubblind: 7 400 Euro, not cumulative).
-Official sources/hashes-/
+Official sources/hashes: owners/DE/Q21_FIELDS30_LAW_READY.json. -/
 def behindertenPauschbetrag33b (gdb : Int) (helplessOrBlind : Bool := false) : Int :=
   if helplessOrBlind then 7400
   else if gdb ≥ 100 then 2840

@@ -40,7 +40,7 @@ can be emitted because a paid purchase has no positive stated value. -/
 def missingValueUnknown26 (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind.isRealEstate && p.price <= 0) &&
       (LyGlobal.transfers.run [] g []).isEmpty then
-    ["4400 ضريبة الدمغة على التصرفات العقارية: 2026 not modelled (incomplete)"]
+    ["4400 ضريبة الدمغة على التصرفات العقارية: 2026 not modelled (grade C)"]
   else []
 
 def unsupported26 (g : CanonGlobal) : List String :=
@@ -50,6 +50,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 def gC : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000000 } }
 def gH : CanonGlobal := { id := "h", household := { id := "h", adults := [{ wages := 24000 }] } }
 -- Profit 1 000 000: only the basic company income tax is computed on either dated key.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((corporate26.run [] gC []).map (·.due)) == [200000]
 #guard ((corporate.run [] gC []).map (·.due)) == [200000]
 #guard corporate26.name == corporate.name

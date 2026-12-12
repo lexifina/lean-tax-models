@@ -2,6 +2,8 @@ import LuTax.Years
 import LuTax.MonthlyWageCredit
 import LuTax.PropertyDependence
 import LuTax.DividendWithholding
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Luxembourg personal income tax 2025 (residents), on the shared kernel
@@ -25,20 +27,29 @@ open TaxKernel Lean
 /-- Art. 118: the tarif as a kernel schedule (euros, bp). -/
 def tarif : Schedule := Schedule.ofList tarifBands
 
+-- provenance: property (well-formedness of the parameter record)
+theorem tarif_valid : TaxKernel.Schedule.wf tarif = true := by decide
+
 /-- Art. 120bis written as its own schedule in the RIA `x` (derived, not in the statute's words): below 51 804 the
 tarif applied to `x − (79 380 − x)/4 = (5x − 79 380)/4` charges 1,25 × the tarif's rates from `x = 0,8 t + 15 876`
 for each tarif threshold `t`; from 51 804 the capped rates 39/40/41/42 % apply at the tarif's own thresholds. The
 derivation is checked against the statute's formula in `Theorems.lean` (`c1a_eq_formula_*`) and against the ACD's
-official formulas in `test set/acd_formulas.py`. -/
+official formulas in `harness/acd_formulas.py`. -/
 def c1aBands : List (Int × Int) :=
   [(0, 0), (26460, 1000), (28224, 1125), (29988, 1250), (31752, 1375), (33516, 1500), (35280, 1750),
    (37116, 2000), (38952, 2250), (40788, 2500), (42624, 2750), (44460, 3000), (46296, 3250), (48132, 3500),
    (49968, 3750), (51804, 3900), (117450, 4000), (176160, 4100), (234870, 4200)]
 def tarif1a : Schedule := Schedule.ofList c1aBands
 
+-- provenance: property (well-formedness of the parameter record)
+theorem tarif1a_valid : TaxKernel.Schedule.wf tarif1a = true := by decide
+
 /-- The statute's own class-1a formula below the cap, in quarter-euro ticks: the tarif (thresholds × 4) applied to
 `4 × (x − (79 380 − x)/4) = 5x − 79 380`. -/
 def tarif4 : Schedule := tarif.mapLo (fun t => 4 * t)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tarif4_valid : TaxKernel.Schedule.wf tarif4 = true := by decide
 def c1aFormulaQ (x : Int) : Int := tarif4.ticks (5 * x - c1aComplement)
 
 inductive TaxClass | c1 | c1a | c2
@@ -73,6 +84,9 @@ def feThresholdOf : TaxClass → Int
   | .c2 => feThreshold2 | _ => feThreshold12
 def coteAtThreshold (k : TaxClass) : Int := cote k (feThresholdOf k)
 def feBase : Surcharge := Surcharge.flatPct feRate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem feBase_valid : TaxKernel.Surcharge.wf feBase = true := by decide
 def feHigh (k : TaxClass) : Surcharge := Surcharge.above (feRateHigh - feRate) (coteAtThreshold k)
 /-- Majoration in ticks (euros × bp) on a cote `i` of class `k`. -/
 def feTicks (k : TaxClass) (i : Int) : Int := feBase.ticks i + (feHigh k).ticks i
@@ -187,6 +201,7 @@ def taxWithFE_oecdCY (y : Nat) (k : TaxClass) (x : Int) : Int :=
   let i := tq / 100
   let thr := classTicksY y k (feThresholdOf k) / 100
   i + (feRate * i + (feRateHigh - feRate) * pos (i - thr)) / BP
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem classTicksY_2025 (k : TaxClass) (x : Int) : classTicksY 2025 k x = classTicks k x := by
   simp [classTicksY, yearP?]
@@ -280,21 +295,23 @@ def afYearCY (y : Nat) (age : Nat) : Int :=
   match yearP? y with
   | none => afYearC age
   | some p => if age < 18 then sumInts (p.afIdx.map (afMonthC age)) else 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem cappedBaseCY_2025 (w : Int) : cappedBaseCY 2025 w = cappedBaseC w := by simp [cappedBaseCY, yearP?]
 theorem depCY_2025 (w : Int) : depCY 2025 w = depC w := by simp [depCY, yearP?]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem afYearCY_2025 (a : Nat) : afYearCY 2025 a = afYearC a := by simp [afYearCY, yearP?]
 
 /-! ### Transitional amounts of the 2016 reform (round 9)
 
 L. 23.7.2016, art. VI (modifiée par L. 17.12.21, 27), printed under CSS art. 272 in the consolidation of 1.1.2025
-(note 2 to art. 272): "Pour un enfant qui ouvre déjà droit à l'allocation familiale
+(`germanic/lu/law/css_20250101.txt`, note 2 to art. 272): "Pour un enfant qui ouvre déjà droit à l'allocation familiale
 avant l'entrée en vigueur de la présente loi, le montant de l'allocation familiale tel que prévu à l'article 272 ... se
 modifie comme suit : Enfant faisant partie, avant l'entrée en vigueur de la loi, d'un groupe familial de ... 2 enfants
 35,61; 3 enfants 41,26; ... 25 enfants 51,20"; "Les montants prévus au deuxième alinéa correspondent au nombre cent de
 l'indice ... et ils sont adaptés ... conformément aux dispositions applicables aux traitements des fonctionnaires"
 (L.17.12.21, 48, 5°: effective 1.10.2021); the EMAF derogation of 1.4.2022-1.4.2023 also covers them (loi du 29.6.2022,
-art. 6, Mémorial A 317). Read here as replacing the art. 272 al. 1
+art. 6, Mémorial A 317, `improve-central/refs/lu/loi_2022-06-29_a317.txt`). Read here as replacing the art. 272 al. 1
 base amount; the al. 2 age majorations still apply. Whether a child was entitled before 1.8.2016, and the size of its
 family group then, are facts the canonical household does not carry: inputs `luEntitled2016` (per child, default
 false) and `luGroup2016` (household; default the number of children flagged). -/
@@ -310,6 +327,7 @@ def afBaseFor (entitled2016 : Bool) (group : Nat) : Int :=
 def afMonthCB (base : Int) (age : Nat) (idx : Int) : Int :=
   let r (a : Int) := (a * idx + 5000) / 10000
   r base + (if age ≥ 12 then r afSupp12C100 else if age ≥ 6 then r afSupp6C100 else 0)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem afMonthCB_base (age : Nat) (idx : Int) : afMonthCB afBaseC100 age idx = afMonthC age idx := by
   simp [afMonthCB, afMonthC]
@@ -321,9 +339,11 @@ def afYearCYB (base : Int) (y : Nat) (age : Nat) : Int :=
   match yearP? y with
   | none => months1 * afMonthCB base age index1 + months2 * afMonthCB base age index2
   | some p => sumInts (p.afIdx.map (afMonthCB base age))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem afYearCYB_default (y age : Nat) : afYearCYB afBaseC100 y age = afYearCY y age := by
   simp [afYearCYB]
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem afTrans_table : afBaseFor true 2 = 3561 ∧ afBaseFor true 3 = 4126 ∧ afBaseFor true 25 = 5120 ∧
     afBaseFor true 30 = 5120 ∧ afBaseFor true 1 = afBaseC100 ∧ afBaseFor false 2 = afBaseC100 := by decide
@@ -373,10 +393,12 @@ def Person.socialDedCS (s : Bool) (y : Nat) (p : Person) : Int :=
   rateC (pensionRate + healthRate + cashRate) (cappedBaseCS s y p.wages) + rateC healthRate (cappedBaseCS s y p.pension)
     + rateC (sePensionRate + seHealthRate) (cappedBaseCS s y (max 0 p.se))
 def Person.socialCS (s : Bool) (y : Nat) (p : Person) : Int := p.socialDedCS s y + depCS s y (p.wages + p.pension + p.se)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem cappedBaseCS_false (y : Nat) (w : Int) : cappedBaseCS false y w = cappedBaseCY y w := by simp [cappedBaseCS]
 theorem depCS_false (y : Nat) (w : Int) : depCS false y w = depCY y w := by simp [depCS]
 theorem socialDedCS_false (y : Nat) (p : Person) : p.socialDedCS false y = p.socialDedCY y := by
   simp [Person.socialDedCS, Person.socialDedCY, cappedBaseCS_false]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem socialCS_false (y : Nat) (p : Person) : p.socialCS false y = p.socialCY y := by
   simp [Person.socialCS, Person.socialCY, socialDedCS_false, depCS_false]
 /-! ## `--euromod` (round 14; a EUROMOD convention, never statute mode): EUROMOD's reference date for legislative
@@ -410,6 +432,7 @@ def Person.socialCJ (y : Nat) (p : Person) : Int := p.socialDedCJ y + depCJ y (p
 the July 2022 amounts. CSS art. 272 monthly indexation is unchanged in statutory mode. -/
 def afYearCJB (base : Int) (y : Nat) (age : Nat) : Int :=
   if age < 18 then 12 * afMonthCB base age (afIdxAt y (if y = 2022 then juneIdx + 1 else juneIdx)) else 0
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem june_2025 : ssmAt 2025 juneIdx = ssm2C ∧ maxCotAt 2025 juneIdx = maxCot2C ∧ afIdxAt 2025 juneIdx = index2 := by
   decide
 
@@ -551,7 +574,7 @@ def units (c : Canon) (individual : Bool) : List Unit' :=
          pensionContrib := half2 c.pensionContributions, year := c.year }]
   | _ => []
 
-/-- Test probes (extra input fields, for the validation test set): `luRIA` (euros, a rounded RIA) gives the cote and the
+/-- Test probes (extra input fields, for the validation harness): `luRIA` (euros, a rounded RIA) gives the cote and the
 cote + majoration of each class; `luGross` gives the CIS and CI-CO2 (cents); `luRIAC` (cents) gives the CIM (cents). -/
 def probe (c : Canon) : List (String × Lean.Json) :=
   (match c.int? "luRIA" with
@@ -596,17 +619,17 @@ def outWith (args : List String) (c : Canon) : Out :=
   let propertyDep := LuTax.PropertyDependence.amountC c depRate unit.capitalC equalSplitCapitalC soleOwnerCapitalC
   let socialC := sumInts (as.map (·.socialC)) + propertyDep.getD 0
   let relibiC := rateC relibiRate (pos c.interest * 100)
-  let kidsRaw : Array Json := match c.raw.getObjVal? "children" with | .ok (.arr a) => a | _ => #[]
+  let kidsRaw : Array Json := match c.raw.getObjVal? TaxKernel.K.«children».name with | .ok (.arr a) => a | _ => #[]
   -- `--euromod` (convention, never statute mode; round 15): EUROMOD assigns the transitional regime by birth date.
   -- EUROMOD Country Report Luxembourg 2022-2025, 2.5.1.4 "Benefit amount" and Table 15: "For children born before
   -- 1 August 2016 or the families arrived at Luxembourg before 1 August 2016" the transitional (group) amounts; with
   -- age only, a child aged `a` at the end of year `y` with y − a ≤ 2015 was born before 1 August 2016. Statute mode
   -- keeps the default false (entitlement on 31 July 2016 is not a fact of the canonical household).
   let emBornBefore (i : Nat) : Bool := euromodFamily && (c.children.getD i default).age + 2015 ≥ (c.year : Int)
-  let flag (i : Nat) : Bool := match (kidsRaw.getD i Json.null).getObjVal? "luEntitled2016" with
+  let flag (i : Nat) : Bool := match (kidsRaw.getD i Json.null).getObjVal? TaxKernel.K.«luEntitled2016».name with
     | .ok (.bool b) => b | _ => emBornBefore i
   let nFlag := ((List.range c.children.length).filter flag).length
-  let group := match c.raw.getObjVal? "luGroup2016" with
+  let group := match c.raw.getObjVal? TaxKernel.K.«luGroup2016».name with
     | .ok (.num n) => (numToInt n).toNat | _ => nFlag
   let afC := sumInts ((c.children.zipIdx).map fun (k, i) =>
     if euromodFamily then afYearCJB (afBaseFor (flag i) group) c.year k.age else afYearCYB (afBaseFor (flag i) group) c.year k.age)

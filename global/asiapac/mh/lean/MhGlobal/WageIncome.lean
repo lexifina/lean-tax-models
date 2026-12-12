@@ -1,69 +1,71 @@
 import MhGlobal.Social
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.WageIncome
 open Lean TaxKernel TaxKernel.Global
 
 def recipient (line : Json) : Option Nat :=
-  match line.getObjVal? "person" with
+  match line.getObjVal? TaxKernel.K.«person».name with
   | .error _ => some 0
   | .ok person => person.getNat?.toOption
 
 def annual (foreignSource : Bool) (line : Json) : Bool := Id.run do
   let .ok fields := line.getObj? | return false
   if !fields.toList.all (fun (key, _) => ["kind", "amount", "person", "foreign", "withheld", "sourceCountry", "date", "id", "payer", "payerResident"].contains key) then return false
-  if let .ok payer := line.getObjVal? "payer" then
+  if let .ok payer := line.getObjVal? TaxKernel.K.«payer».name then
     if payer != .null && !payer.getStr?.toOption.any payerKinds.contains then return false
-  if let .ok resident := line.getObjVal? "payerResident" then
+  if let .ok resident := line.getObjVal? TaxKernel.K.«payerResident».name then
     if resident != .null && resident.getBool?.isOk == false then return false
-  if let .ok foreign := line.getObjVal? "foreign" then
+  if let .ok foreign := line.getObjVal? TaxKernel.K.«foreign».name then
     if foreign.getBool?.toOption != some foreignSource then return false
-  if let .ok withheld := line.getObjVal? "withheld" then
+  if let .ok withheld := line.getObjVal? TaxKernel.K.«withheld».name then
     let .ok collected := withheld.getInt? | return false
-    if collected < 0 || collected > intField line "amount" then return false
-  if let .ok country := line.getObjVal? "sourceCountry" then
+    if collected < 0 || collected > TaxKernel.K.«amount».int line then return false
+  if let .ok country := line.getObjVal? TaxKernel.K.«sourceCountry».name then
     let .ok text := country.getStr? | return false
     let code := text.toUpper
     if foreignSource then
       if code == "MH" || code.length != 2 || !code.toList.all Char.isAlpha then return false
     else if code != "MH" then return false
   else if foreignSource then return false
-  if let .ok date := line.getObjVal? "date" then
+  if let .ok date := line.getObjVal? TaxKernel.K.«date».name then
     if date.getStr?.toOption != some "" then return false
   return true
 
 def wageLines (g : CanonGlobal) : List Json :=
-  if g.entity != .household then [] else (arrField g.raw "incomes").toList.filter fun line =>
-    strField line "kind" == "wages" && (line.getObjVal? "amount").isOk && (line.getObjVal? "amount" >>= Json.getInt?).toOption != some 0
+  if g.entity != .household then [] else (TaxKernel.K.«incomes».arr g.raw).toList.filter fun line =>
+    TaxKernel.K.«kind».str line == "wages" && (line.getObjVal? TaxKernel.K.«amount».name).isOk && (line.getObjVal? TaxKernel.K.«amount».name >>= Json.getInt?).toOption != some 0
 
 def annualAmount (foreignSource : Bool) (lines : List Json) (g : CanonGlobal) (index : Nat) : Option Int := do
   let [line] := lines.filter (fun row => recipient row == some index) | none
-  let amount ← (line.getObjVal? "amount" >>= Json.getInt?).toOption
+  let amount ← (line.getObjVal? TaxKernel.K.«amount».name >>= Json.getInt?).toOption
   let worker ← g.household.adults[index]?
-  let record ← (arrField g.household.raw "adults")[index]?
-  if let .ok supplied := record.getObjVal? "wages" then
+  let record ← (TaxKernel.K.«adults».arr g.household.raw)[index]?
+  if let .ok supplied := record.getObjVal? TaxKernel.K.«wages».name then
     if supplied.getInt?.toOption != some 0 then none else pure ()
   if amount <= 0 || worker.wages != 0 || !annual foreignSource line then none else some amount
 
 def amountFor := annualAmount false
 
 def fundAmount (g : CanonGlobal) (index : Nat) : Option Int := do
-  if g.entity != .household || !(g.raw.getObjVal? "household").isOk then none else pure ()
+  if g.entity != .household || !(g.raw.getObjVal? TaxKernel.K.«household».name).isOk then none else pure ()
   let record := adultJson g index
   let ledger ← (record.getObjVal? RetirementWages.key).toOption
   let quarters ← (HealthFund.quarterValues ledger).toOption
-  if (strField record "nationality").toUpper != "MH" || HealthFund.casualPresent record then none else pure ()
-  if let .ok national := record.getObjVal? "national" then
+  if (TaxKernel.K.«nationality».str record).toUpper != "MH" || HealthFund.casualPresent record then none else pure ()
+  if let .ok national := record.getObjVal? TaxKernel.K.«national».name then
     if national.getBool?.toOption != some true then none else pure ()
-  let lines := (arrField g.raw "incomes").toList.filter fun line =>
-    strField line "kind" == "wages" && (line.getObjVal? "amount" >>= Json.getInt?).toOption != some 0
+  let lines := (TaxKernel.K.«incomes».arr g.raw).toList.filter fun line =>
+    TaxKernel.K.«kind».str line == "wages" && (line.getObjVal? TaxKernel.K.«amount».name >>= Json.getInt?).toOption != some 0
   if lines.any (fun line => !(recipient line).any (· < g.household.adults.length)) then none else pure ()
   let amount ← annualAmount true lines g index
   if sumInts quarters > amount then none else some amount
 
 def view (g : CanonGlobal) : CanonGlobal := Id.run do
   let lines := wageLines g
-  let records := arrField g.household.raw "adults"
+  let records := TaxKernel.K.«adults».arr g.household.raw
   let tagged := records.any fun record => (record.getObjVal? RetirementWages.wageBasisKey).isOk
   if lines.isEmpty && !tagged then return g
   let people := g.household.adults.zipIdx.map fun (worker, index) =>
@@ -77,16 +79,16 @@ def view (g : CanonGlobal) : CanonGlobal := Id.run do
       | _ => original
       else original
     let some (_, wages, fund) := people[index]? | return record
-    if let some amount := wages then return record.setObjVal! "wages" (toJson amount)
+    if let some amount := wages then return record.setObjVal! TaxKernel.K.«wages».name (toJson amount)
     if let some amount := fund then return record.setObjVal! RetirementWages.wageBasisKey (toJson amount)
     return record
-  return { g with household := { g.household with adults, raw := g.household.raw.setObjVal! "adults" (.arr rawAdults) } }
+  return { g with household := { g.household with adults, raw := g.household.raw.setObjVal! TaxKernel.K.«adults».name (.arr rawAdults) } }
 
 def scope (g : CanonGlobal) : List String := Id.run do
   let lines := wageLines g
-  let collected := lines.any fun line => intField line "withheld" > 0 && (recipient line >>= amountFor lines g).isSome
+  let collected := lines.any fun line => TaxKernel.K.«withheld».int line > 0 && (recipient line >>= amountFor lines g).isSome
   let filing := lines.any fun line =>
-    (strField line "payer" == "government" || (line.getObjVal? "payerResident" >>= Json.getBool?).toOption == some false) &&
+    (TaxKernel.K.«payer».str line == "government" || (line.getObjVal? TaxKernel.K.«payerResident».name >>= Json.getBool?).toOption == some false) &&
     (recipient line >>= amountFor lines g).isSome
   return (lines.filterMap fun line =>
     if (recipient line >>= amountFor lines g).isSome then none else

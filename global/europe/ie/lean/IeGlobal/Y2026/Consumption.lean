@@ -1,11 +1,11 @@
 import IeGlobal.Consumption
 import TaxKernel.Global2
-/-! # IE 2026: fuel excise
+/-! # IE 2026: fuel excise (builder 5, research reviewer H errata 2026-11-22)
 Finance Act 2026 (No. 24 of 2026, 15.7.2026) s. 2 substitutes FA 1999 Sch. 2 three times; the last table (s. 2 (3))
 gives petrol / diesel / other heavy oil (gas oil for heating, incl. carbon charge) EUR per 1 000 l by window
 (temporary cuts 25.3-1.12.2026; the 1.5.2026 carbon step moved to 14.10.2026). Undated lines take the windows by days
 (ExciseRule). VAT (entry 1) and the alcohol / tobacco excise (entry 2, not re-read) are not charged for 2026: listed
-not modelled (incomplete). Natural gas carbon tax (s. 3: 11.48 -> 12.84 EUR/MWh from 14.10.2026) is not modelled, as in 2025.
+not modelled (grade C). Natural gas carbon tax (s. 3: 11.48 -> 12.84 EUR/MWh from 14.10.2026) is not modelled, as in 2025.
 -/
 namespace IeGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global
@@ -43,6 +43,7 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fuel26.length == 24
 #guard ((fuel26.filter (fun r : ExciseRule => r.good == Good.petrol))[0]!).perUnitNum == 70614
 #guard ((fuel26.filter (fun r : ExciseRule => r.good == Good.petrol))[1]!).perUnitNum == 58418

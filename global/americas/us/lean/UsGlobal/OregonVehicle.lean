@@ -1,18 +1,20 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Oregon vehicle registration fee, 2025 and 2026
 
 Sources:
 * Oregon DMV Title and Registration Handbook, revision 12/01/25 (2025 schedule):
-
+  `global/owners/US/sources/or_dmv_title_registration_handbook_2025_12.pdf.gz`
   SHA256 (held gzip): see FIXES.md. Chapter M: Fees, effective 12/01/25.
   "REGISTRATION FEE CHART BASED ON MPG AND VEHICLE TYPE ... Passenger 0-19 MPG [2yr] $126 ...
    Passenger 20-39 MPG $136 ... Passenger 40 MPG+ not in OReGO $156 ... Passenger, 40 MPG+ in OReGO $86 ...
    Passenger, Electric not in OReGO $316 ... Passenger, Electric in OReGO $86"
   "Moped $88 [2yr] ... Motorcycle $88 [2yr]"
 * Oregon DMV Title and Registration Handbook, revision 07/01/26 (2026 schedule):
-
+  `global/owners/US/sources/or_dmv_title_registration_handbook_2026_09.pdf.gz`
   SHA256 (held gzip): see FIXES.md. Chapter M: Fees, effective 07/01/26.
   "Registration Fee Chart Based on MPG and Vehicle Type ... Passenger 0-19 MPG 2 Year $126 ...
    Passenger 20-39 MPG $136 ... Passenger 40 MPG+ not in OReGO $216 ...
@@ -56,15 +58,15 @@ def passengerFee2026 (mpg : Int) (electric orego : Bool) : Option Int :=
   else none
 
 def charge1 (g : CanonGlobal) (a : Json) (i : Nat) : Option Charge :=
-  if strField a "kind" != "vehicle" || strField a "region" != "OR"
-      || !boolField a "usOrRegistrationRenewal"
-      || intField a "usOrRegistrationYears" != 2 then none
+  if TaxKernel.K.«kind».str a != "vehicle" || TaxKernel.K.«region».str a != "OR"
+      || !TaxKernel.K.«usOrRegistrationRenewal».bool a
+      || TaxKernel.K.«usOrRegistrationYears».int a != 2 then none
   else
-  let vk := strField a "vehicleKind"
-  let fuel := strField a "fuel"
+  let vk := TaxKernel.K.«vehicleKind».str a
+  let fuel := TaxKernel.K.«fuel».str a
   let electric := fuel == "electric"
-  let mpg := intField a "usOrCombinedMpg"
-  let orego := boolField a "usOrOregoEnrolled"
+  let mpg := TaxKernel.K.«usOrCombinedMpg».int a
+  let orego := TaxKernel.K.«usOrOregoEnrolled».bool a
   let fee? :=
     if vk == "car" then
       if g.year == 2025 then passengerFee2025 mpg electric orego
@@ -80,10 +82,11 @@ def charge1 (g : CanonGlobal) (a : Json) (i : Nat) : Option Charge :=
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
-  (match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []).zipIdx.filterMap fun (a, i) =>
+  (match g.raw.getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []).zipIdx.filterMap fun (a, i) =>
     charge1 g a i
 
 -- 2025 boundary guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard passengerFee2025 0 false false == some 126
 #guard passengerFee2025 19 false false == some 126
 #guard passengerFee2025 20 false false == some 136
@@ -93,6 +96,7 @@ def charges (g : CanonGlobal) : List Charge :=
 #guard passengerFee2025 100 true false == some 316
 #guard passengerFee2025 100 true true == some 86
 -- 2026 boundary guards
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard passengerFee2026 0 false false == some 126
 #guard passengerFee2026 19 false false == some 126
 #guard passengerFee2026 20 false false == some 136

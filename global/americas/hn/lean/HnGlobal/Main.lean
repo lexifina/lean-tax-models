@@ -17,7 +17,8 @@ partial def statusLoop (dm : DatedModel) (args : List String) (lawDate : Option 
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (HnGlobal.Owner2026.statusYearsLine dm args lawDate) (← inputUseLine t))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t
+      (guardLine lawDate (HnGlobal.Owner2026.statusYearsLine dm args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine t))))
   statusLoop dm args lawDate h o
 
 def main (args : List String) : IO UInt32 := do

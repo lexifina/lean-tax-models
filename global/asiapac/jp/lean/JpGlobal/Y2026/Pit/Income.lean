@@ -1,6 +1,6 @@
 import JpGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `JpTax/Income.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Income.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # 各種所得の金額: salary, public pensions
@@ -11,7 +11,7 @@ on 2025-12-01 and apply to the whole of 令和7年分). 租税特別措置法: r
 
 Until 30 November 2025 the 所得税法 in force had a 550,000 yen minimum 給与所得控除 (第28条第3項第1号:
 "収入金額の百分の四十に相当する金額から十万円を控除した残額（当該残額が五十五万円に満たない場合には、五十五万円）");
-the text that governs the tax of 2025 is the one in force from 1 December 2025. Both texts are.
+the text that governs the tax of 2025 is the one in force from 1 December 2025. Both texts are in `law/`.
 -/
 
 namespace JpTax26
@@ -101,11 +101,13 @@ def nenkinZatsu (p other : Int) (over65 : Bool) : Int :=
   pos ((100 * p - nenkinKojo100 p other over65) / 100)
 
 /-! ## Properties of the salary schedule -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem kyuyoFormula_mono {a b : Int} (h : a ≤ b) : kyuyoFormula a ≤ kyuyoFormula b := by
   unfold kyuyoFormula kyuyoKojo10 pos
   split <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 給与所得 is non-decreasing in the salary**, table and formula together. -/
 theorem kyuyoShotoku_mono {a b : Int} (h : a ≤ b) : kyuyoShotoku a ≤ kyuyoShotoku b := by
   have hf := @kyuyoFormula_mono a b h
@@ -118,6 +120,7 @@ theorem kyuyoShotoku_mono {a b : Int} (h : a ≤ b) : kyuyoShotoku a ≤ kyuyoSh
   split <;> split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;>
     (try split) <;> (try omega)
   all_goals (first | omega | (have := hfb (by omega); omega) | (have := hfa (by omega); omega))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem kyuyoShotoku_nonneg (w : Int) : 0 ≤ kyuyoShotoku w := by
   have := @kyuyoShotoku_mono 0 w
@@ -127,12 +130,14 @@ theorem kyuyoShotoku_nonneg (w : Int) : 0 ≤ kyuyoShotoku w := by
     omega
   · unfold kyuyoShotoku; split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The table never gives more 給与所得 than the formula of 第28条第3項: the 4,000-yen rows take the row's lower end. -/
 theorem kyuyoShotoku_le_formula (w : Int) : kyuyoShotoku w ≤ kyuyoFormula w := by
   unfold kyuyoShotoku kyuyoFormula kyuyoKojo10 pos
   split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;>
     (try split) <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- And at most one row's step less: below 3,600,000 yen the gap is under 2,800 yen (70 % of 4,000), from there to
 6,600,000 under 3,200 yen. -/
 theorem formula_sub_table_lt (w : Int) (h : 1900000 ≤ w) (h2 : w < 6600000) :
@@ -144,7 +149,7 @@ theorem formula_sub_table_lt (w : Int) (h : 1900000 ≤ w) (h2 : w < 6600000) :
 
 /-! ## 令和6年分 給与所得 (tests round 3)
 
-第28条第3項 as in force for 令和6年分: "一 … 百八十万円以下である場合 当該収入金額の
+第28条第3項 as in force for 令和6年分 (`law/shotokuzeiho_2024-12-31.xml`): "一 … 百八十万円以下である場合 当該収入金額の
 百分の四十に相当する金額から十万円を控除した残額（当該残額が五十五万円に満たない場合には、五十五万円） 二 … 三百六十万円以下 …
 六十二万円と … 百分の三十 … 三 … 百十六万円と … 百分の二十 … 四 … 百七十六万円と … 百分の十 … 五 … 百九十五万円";
 第4項 and 別表第五 of that version (`scripts/b5_2024.py`): "５５１，０００ – １，６１９，０００ 給与等の金額から５５０，０００円を
@@ -183,6 +188,21 @@ def kyuyoShotoku2026 (w : Int) : Int :=
 def kyuyoFormula2026 (w : Int) : Int :=
   if w ≤ 2200000 then pos (w - 740000) else kyuyoFormula w
 
+/-- **住民税 on 2026 income (令和9年度分)**: 地方税法第32条第2項・第313条第2項 compute the 給与所得 "所得税法...の計算の
+例によつて"; 租税特別措置法第29条の4 (七十四万円, 令和8年・令和9年) is an income-tax measure that 地方税法 does not adopt, so
+the 住民税 uses 所得税法第28条第3項・第4項 and 別表第五 as in force for 2026 (e-Gov revision 340AC0000000033_20261201,
+`law/egov/shotokuzei_2026-12-11.txt`): "６９１，０００円未満 ０"; "６９１，０００ ２，０２６，０００ 給与等の金額から６９０，
+０００円を控除した金額"; the rows "２，０２６，０００ ２，０２８，０００ １，３３６，０００", "２，０２８，０００ ２，０３２，
+０００ １，３３８，０００", "２，０３２，０００ ２，０３６，０００ １，３４２，０００"; from 2,036,000 the 4,000-yen rows of
+`kyuyoShotoku` (A5, 11 Dec 2026: all 1,144 rows from 2,026,000 to 6,600,000 equal this function at both ends). -/
+def kyuyoShotokuLocal2026 (w : Int) : Int :=
+  if w < 691000 then 0
+  else if w < 2026000 then w - 690000
+  else if w < 2028000 then 1336000
+  else if w < 2032000 then 1338000
+  else if w < 2036000 then 1342000
+  else kyuyoShotoku w
+
 def kyuyoShotokuY (y w : Int) : Int :=
   -- Y2026
   if y = 2026 then kyuyoShotoku2026 w else
@@ -191,6 +211,7 @@ def kyuyoShotokuY (y w : Int) : Int :=
 /-- `--oecd` for 令和6年分: the 第28条第3項 formula of that year (55 万 minimum, 40 % − 10 万 to 1,800,000). -/
 def kyuyoFormula2024 (w : Int) : Int :=
   if w ≤ 1800000 then pos (w - max 550000 (w * 4 / 10 - 100000)) else kyuyoFormula w
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem kyuyo2024_rows : kyuyoShotoku2024 1628000 = 1076800 ∧ kyuyoShotoku2024 1896000 = 1247200 ∧
     kyuyoShotoku2024 1900000 = 1250000 ∧ kyuyoShotoku2024 1799999 = 1177600 ∧ kyuyoShotoku2024 3600000 = kyuyoShotoku 3600000 := by decide

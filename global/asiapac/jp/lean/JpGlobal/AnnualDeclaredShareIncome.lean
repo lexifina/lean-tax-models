@@ -1,4 +1,6 @@
 import JpGlobal.AnnualShareBalance
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Japan: verified positive annual ordinary share income routed into declared PIT.
@@ -36,17 +38,17 @@ def required : List String :=
    "noMinimumTaxOrOtherSpecialTaxVerified", "tokyoShinjukuLocalFactsVerified"]
 
 def profile (g : CanonGlobal) : Option Int := do
-  let e := g.raw.getObjValD "jpAnnualDeclaredShareIncome"
-  let h := g.raw.getObjValD "household"
-  let adults := arrField h "adults"
+  let e := g.raw.getObjValD TaxKernel.K.«jpAnnualDeclaredShareIncome».name
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr h
   let adult := adults.getD 0 Json.null
   let year ← integer g.raw "year"
   let age ← integer adult "age"
   let wages ← integer adult "wages"
-  let kind := strField e "instrumentClass"
+  let kind := TaxKernel.K.«instrumentClass».str e
   let assetKind := if kind == "listedShares" then AssetKind.listedShares else AssetKind.unlistedShares
   let endDate := s!"{year}-12-31"
-  let rawDisposals := (arrField g.raw "disposals").toList
+  let rawDisposals := (TaxKernel.K.«disposals».arr g.raw).toList
   let balance := (g.disposals.map Disposal.gain).foldl (· + ·) 0
   if g.entity != .household || (year != 2025 && year != 2026) || (g.year : Int) != year ||
       !knownKeys g.raw ["id", "country", "year", "kind", "entity", "schema", "date",
@@ -58,19 +60,19 @@ def profile (g : CanonGlobal) : Option Int := do
       !knownKeys e (["scope", "taxYear", "localAssessmentYear", "person", "instrumentClass",
         "periodStart", "periodEnd", "annualFiscalBalance", "disposalCount",
         "prefecture", "municipality"] ++ required) ||
-      strField e "scope" != "ordinaryAnnualDeclaredCapital" ||
+      TaxKernel.K.«scope».str e != "ordinaryAnnualDeclaredCapital" ||
       integer e "taxYear" != some year || integer e "localAssessmentYear" != some (year + 1) ||
       integer e "person" != some 0 || !["listedShares", "unlistedShares"].contains kind ||
-      strField e "periodStart" != s!"{year}-01-01" || strField e "periodEnd" != endDate ||
+      TaxKernel.K.«periodStart».str e != s!"{year}-01-01" || TaxKernel.K.«periodEnd».str e != endDate ||
       integer e "annualFiscalBalance" != some balance || balance <= 0 ||
       integer e "disposalCount" != some (g.disposals.length : Int) ||
-      strField e "prefecture" != "Tokyo" || strField e "municipality" != "Shinjuku special ward" ||
+      TaxKernel.K.«prefecture».str e != "Tokyo" || TaxKernel.K.«municipality».str e != "Shinjuku special ward" ||
       !(required.all (verified e)) ||
       g.household.adults.length != 1 || adults.size != 1 || age < 18 || wages <= 0 ||
-      !verified adult "resident" || strField h "jpGains" != "declared" ||
-      !(absent h "married" || (match h.getObjVal? "married" with | .ok (.bool false) => true | _ => false)) ||
-      !(absent h "children" || (match h.getObjVal? "children" with | .ok (.arr a) => a.isEmpty | _ => false)) ||
-      !(absent h "jpHealthPrefecture" || strField h "jpHealthPrefecture" == "tokyo") ||
+      !verified adult "resident" || TaxKernel.K.«jpGains».str h != "declared" ||
+      !(absent h "married" || (match h.getObjVal? TaxKernel.K.«married».name with | .ok (.bool false) => true | _ => false)) ||
+      !(absent h "children" || (match h.getObjVal? TaxKernel.K.«children».name with | .ok (.arr a) => a.isEmpty | _ => false)) ||
+      !(absent h "jpHealthPrefecture" || TaxKernel.K.«jpHealthPrefecture».str h == "tokyo") ||
       !sameYear h year || !sameYear adult year ||
       !sameDateOrAbsent g.raw endDate || !sameDateOrAbsent h endDate || !sameDateOrAbsent adult endDate ||
       !(["capitalGains", "dividends", "interest", "rentalIncome", "charitable", "pensionContributions"].all
@@ -84,7 +86,7 @@ def profile (g : CanonGlobal) : Option Int := do
   then none else some balance
 
 def person (pit : Json) : Json :=
-  (arrField (pit.getObjValD "detail") "persons").getD 0 Json.null
+  (TaxKernel.K.«persons».arr (pit.getObjValD TaxKernel.K.«detail».name)).getD 0 Json.null
 
 def qualified (m : GlobalModel) (g : CanonGlobal) : Option Canon := do
   let balance ← profile g
@@ -95,16 +97,16 @@ def qualified (m : GlobalModel) (g : CanonGlobal) : Option Canon := do
     let after := m.pit [] afterCanon
     let pb := person before
     let pa := person after
-    let lb := pb.getObjValD "local"
-    let la := pa.getObjValD "local"
-    if TaxKernel.Global.jInt before "incomeTax" <= 0 ||
+    let lb := pb.getObjValD TaxKernel.K.«local».name
+    let la := pa.getObjValD TaxKernel.K.«local».name
+    if TaxKernel.Global.jInt before TaxKernel.K.«incomeTax».name <= 0 ||
         integer pb "minimumTax_41no19" != some 0 || integer pa "minimumTax_41no19" != some 0 ||
-        TaxKernel.Global.jInt lb "incomeLevy_shotokuwari_pref" <= 0 || TaxKernel.Global.jInt lb "incomeLevy_shotokuwari_muni" <= 0 ||
+        TaxKernel.Global.jInt lb TaxKernel.K.«incomeLevy_shotokuwari_pref».name <= 0 || TaxKernel.Global.jInt lb TaxKernel.K.«incomeLevy_shotokuwari_muni».name <= 0 ||
         !(["deductions", "taxable_kazeiSoShotoku", "adjustmentCredit_choseiKojo_pref",
           "adjustmentCredit_choseiKojo_muni", "perCapita_kintowari", "forestEnvironmentTax_shinrin"].all
           fun key => lb.getObjValD key == la.getObjValD key) ||
-        before.getObjValD "employeeSocial" != after.getObjValD "employeeSocial" ||
-        before.getObjValD "benefits" != after.getObjValD "benefits"
+        before.getObjValD TaxKernel.K.«employeeSocial».name != after.getObjValD TaxKernel.K.«employeeSocial».name ||
+        before.getObjValD TaxKernel.K.«benefits».name != after.getObjValD TaxKernel.K.«benefits».name
     then none else some afterCanon
 
 def explanation : String :=
@@ -119,17 +121,17 @@ def annualStatute : String :=
   "所得税法89; 租税特別措置法37-10(1),(6),37-11(1),(6); 租税特別措置法施行令25-8(1),25-9(1); 国税通則法118(1); 復興財源確保法9(1),13,24(1),(2)"
 
 def annualNational (pj : Json) : Int :=
-  let reconstruction := TaxKernel.Global.jInt (pj.getObjValD "surtaxes") "復興特別所得税"
-  (pos (TaxKernel.Global.jInt pj "incomeTax" + reconstruction) / 100) * 100
+  let reconstruction := TaxKernel.Global.jInt (pj.getObjValD TaxKernel.K.«surtaxes».name) TaxKernel.K.«復興特別所得税».name
+  (pos (TaxKernel.Global.jInt pj TaxKernel.K.«incomeTax».name + reconstruction) / 100) * 100
 
 def annotateAnnual (pj : Json) : Json :=
-  pj.setObjVal! "annualDeclaredNationalTax" (Json.mkObj
+  pj.setObjVal! TaxKernel.K.«annualDeclaredNationalTax».name (Json.mkObj
     [("amount", toJson (annualNational pj)), ("statute", Json.str annualStatute)])
 
 def annualCharges (m : GlobalModel) (pj : Json) : List Charge :=
   let charges := m.pitCharges pj
   if absent pj "annualDeclaredNationalTax" then charges else
-    [charge .pit "所得税・復興特別所得税（年次申告合計）" (TaxKernel.Global.jInt pj "incomeTax") pos
+    [charge .pit "所得税・復興特別所得税（年次申告合計）" (TaxKernel.Global.jInt pj TaxKernel.K.«incomeTax».name) pos
       (fun _ => annualNational pj) (level := .central) (statute := annualStatute)] ++
     charges.filter (fun c => !(c.oecd == .pit && c.level == .central))
 

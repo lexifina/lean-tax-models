@@ -1,6 +1,6 @@
 import PlGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `PlTax/Scale.lean` (namespace PlTax26); only the
+-- Copied from the vendored 1.x `PlTax/Scale.lean` by y2026/tools/pit_copy.py (namespace PlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The scale, PIT art. 27 ust. 1, and splitting, art. 6 ust. 2 and 4d
@@ -33,14 +33,14 @@ def jointTax (aZl bZl : Int) : Int := splitTax (aZl + bZl)
 
 /-! ## Tax year 2022 (tests round 4): the art. 26 refund of Dz.U. 2022 poz. 1265
 
-Ustawa z 9 czerwca 2022 r. (Dz.U. 2022 poz. 1265): the 12 % / 3 600 zł scale (art. 27
+Ustawa z 9 czerwca 2022 r. (Dz.U. 2022 poz. 1265, `refs/years/DU_2022_1265.txt`): the 12 % / 3 600 zł scale (art. 27
 ust. 1 as amended) applies "do dochodów (przychodów) uzyskanych od dnia 1 stycznia 2022 r."; art. 26 ust. 1: "W przypadku
 gdy podatek należny za 2022 r. … jest wyższy od hipotetycznego podatku należnego za 2022 r., właściwy naczelnik urzędu
 skarbowego zwraca podatnikowi kwotę tej różnicy"; ust. 2: for taxpayers whose employment and business revenue (art. 26
 ust. 4a's A) is "od 68 412 zł do 133 692 zł", spouses filing jointly per art. 26 ust. 4c (half of their combined A); ust. 3:
 the hypothetical tax is the new law's computation with the ulga dla pracowników (art. 26 ust. 1 pkt 2aa) and the art. 27
 ust. 1 scale "w brzmieniu z dnia 30 czerwca 2022 r."; ust. 4–5: the same comparison for the refundable part of the art. 27f
-relief. Polski Ład text (Dz.U. 2021 poz. 2105): art. 27 ust. 1 "17% minus kwota zmniejszająca
+relief. Polski Ład text (Dz.U. 2021 poz. 2105, `refs/DU_2021_2105.txt`): art. 27 ust. 1 "17% minus kwota zmniejszająca
 podatek 5100 zł … 120 000 … 15 300 zł + 32% nadwyżki ponad 120 000 zł"; art. 26 ust. 4a "(A × 6,68% – 4566 zł) ÷ 0,17, dla A
 wynoszącego co najmniej 68 412 zł i nieprzekraczającego kwoty 102 588 zł", "(A × (-7,35%) + 9829 zł) ÷ 0,17, dla A wyższego
 od 102 588 zł i nieprzekraczającego kwoty 133 692 zł"; ust. 4c: spouses filing jointly "od połowy sumy łącznych przychodów".
@@ -61,6 +61,7 @@ def refund2022Eligible (a : Int) : Bool := decide (68412 ≤ a ∧ a ≤ 133692)
 
 /-- The hypothetical base (whole złoty) of a base `bZl` after deducting the ulga computed on revenue `a`. -/
 def hypBase (bZl a : Int) : Int := zl (pos (100 * bZl - ulgaKS a))
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ulgaKS_values : ulgaKS 68411 = 0 ∧ ulgaKS 102588 = 1345222 ∧ ulgaKS 133692 = 1551 ∧ ulgaKS 133693 = 0 := by decide
 

@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Tuvalu: income tax on individuals, Income Tax Act (Cap. 26.16), year 2025
 
 Global law holds no Tuvalu text (its corpus is paused because the publisher's copyright notice forbids
 redistribution); the model reads the official Tuvalu Legislation site (Attorney-General, tuvalu-legislation.tv) and
-quotes only short phrases. Files:
+quotes only short phrases. Files in `tv/law/`:
 * Point-in-time list of acts in force on 2025-07-01 (POST `pointintime=2025-07-01 00:00:00`, `b14tv_I.html`): "Income
   Tax Act ... Version: 2 Date Commenced: Saturday, 31 December 2022 Details: Consolidated as part of the 2022 Revised
   Edition Date Superseded: CURRENT FILE": no later version or amending act in force in 2025.
@@ -34,6 +35,9 @@ open TaxKernel
 
 /-- Schedule 6 para 1(a)-(c), graduated reading. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (10000, 1500), (14000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- Schedule 6, literal slab reading: the rate of the band on the whole taxable income. -/
 def slabRate (x : Int) : Int := if x ≤ 10000 then 0 else if x ≤ 14000 then 1500 else 3000
 def slabTax (x : Int) : Int := divR .down (slabRate x * pos x) BP
@@ -72,16 +76,19 @@ def out (c : Canon) : Out :=
     (unsupported := unsup)
 
 def country : Country := { code := "TV", name := "Tuvalu (Income Tax Act Cap. 26.16)", currency := "AUD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Graduated: 15 % of 4,000 = 600 at 14,000; + 30 % above. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 14000 = 600
 #guard sched.tax Rule.unitDown 20000 = 2400
 /- Slab reading: $1 above 10,000 costs 1,500; $1 above 14,000 raises the tax from 2,100 to 4,200. -/
 #guard slabTax 10000 = 0 ∧ slabTax 10001 = 1500
 #guard slabTax 14000 = 2100 ∧ slabTax 14001 = 4200
 /- PF 13 % deducted: a wage of 20,000 leaves taxable income 17,400 and tax 600 + 30 % of 3,400 = 1,620. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person false true { age := 30, wages := 20000, selfEmployment := 0, pension := 0 } 0).tax = 1620
 
 end TvTax

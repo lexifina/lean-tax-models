@@ -1,8 +1,8 @@
 name = "ZwGlobal"
 version = "0.1.0"
-defaultTargets = ["ZwGlobal", "zwglobal"]
+defaultTargets = ["ZwGlobal", "zwglobal", "ZwTax"]  # ZwTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); ZwTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); ZwTax = the 1.x model, vendored from world/B09-southern-africa/zw/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

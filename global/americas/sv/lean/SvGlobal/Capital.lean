@@ -7,11 +7,11 @@ The wage model does not assess the household capital fields. Supported itemized 
 overlay handles dividends and rent separately. The legacy stack family name is retained for the generated 2026 plan,
 but it does not emit a charge for an assessment the wage model does not make.
 
-## Revision of 2026-11-21: capital gains of individuals
+## Pass 11 (2026-11-21): capital gains of individuals
 
-LISR D.L. 134 (reforms to D.L. 233 of 14 Dec 2012): **art. 42** 10 % on the net gain unless
-the asset is sold within 12 months of acquisition (then ordinary income: incomplete), **art. 14** gain = transaction value
-less basic cost, improvements and costs, **art. 14-A** securities at 10 % separately. (later reforms not checked).
+LISR D.L. 134 (`americas/sv/law/ssf_lisr.txt`, reforms to D.L. 233 of 14 Dec 2012): **art. 42** 10 % on the net gain unless
+the asset is sold within 12 months of acquisition (then ordinary income: grade C), **art. 14** gain = transaction value
+less basic cost, improvements and costs, **art. 14-A** securities at 10 % separately. Grade B (later reforms not checked).
 -/
 
 namespace SvGlobal.Capital
@@ -63,12 +63,13 @@ def unassessedCapitalInputs (g : CanonGlobal) : List String :=
       "The household capitalGains total is not assessed. Supported disposals are calculated from itemized disposal records."
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entity == .company then [] else
-  when (g.disposals.any fun d => !other3 d && !isSec d && decide (d.heldMonths ≤ 12)) "assets other than securities sold within 12 months: ganancia added to the renta neta imponible ordinaria (art. 42): not modelled (incomplete)"
+  when (g.disposals.any fun d => !other3 d && !isSec d && decide (d.heldMonths ≤ 12)) "assets other than securities sold within 12 months: ganancia added to the renta neta imponible ordinaria (art. 42): not modelled (grade C)"
   ++ mainHomeScopeNotes g
   ++ when (g.disposals.any fun d => taxable g d) "ganancia de capital: held LISR text has reforms to 2012 only (later reforms not checked); each disposal on its own (loss offset and 5-year carry-forward not modelled)")
   ++ when (g.incomes.any fun income => income.kind != .interest && income.kind != .dividend && income.kind != .rent) "additional income items other than interest, dividends and rent: not taxed by this family"
   ++ unassessedCapitalInputs g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf { kind := .realEstate, proceeds := 200000, cost := 120000, heldMonths := 36 } == 8000
 #guard taxable { id := "g", household := { id := "g" } } { kind := .realEstate, proceeds := 1, cost := 0, heldMonths := 12 } == false
 #guard taxable { id := "g", household := { id := "g" } } { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 3 } == true

@@ -7,11 +7,11 @@ Monthly tax (art. 61, 66) on the month's net pay after the art. 60 deductions an
 (a percentage of the net income); the year is twelve equal months. Pensions of any kind are exempt (art. 54 4)).
 The family charges of a household (at most 7) are shared between spouses by a form they file (art. 65); reading: all
 to the higher earner.
-W5 pattern A (2026-11-20): CNSS pension contribution, 5,25 % of pay up to the annual ceiling of
+W5 pattern A (2026-11-20): the worker's CNSS pension contribution, 5,25 % of pay up to the annual ceiling of
 6 000 000 F (500 000 a month on 12 equal months), is reported and deducted first under art. 60 1) (within its 6 %
 limit), before the 13 % of art. 60 4) "sur le salaire imposable". Source: the CNSS "Guide de l'employeur" (Décembre
 2019; cnss.ne/wp-content/uploads/2021/07/GUIDE-EMPLOYEURS.pdf, fetched 2026-11-20; official secondary: the rate
-décret was not reached): "11.50 % au titre de la branche des retraites dont 5.25 % à la charge du
+décret was not reached; `ne/law/w5/`): "11.50 % au titre de la branche des retraites dont 5.25 % à la charge du
 travailleur et 6.25 % à la charge de l'employeur"; "Le plafond annuel considéré dans le calcul des cotisations est de
 6.000.000 F.CFA. La partie des salaires qui dépasse ce plafond annuel n'est pas prise en compte"; the SMIG floor
 (30 047 F a month) is not applied. `"w5Contrib": false` restores the pre-W5 model.
@@ -48,6 +48,7 @@ def baseMonthR (n g : Int) : Int :=
 def itsYearR (n w : Int) : Int := sumInts (months.map fun m => divR .down (monthly.ticks (baseMonthR n (monthOf w m))) BP)
 def cnssYear (w : Int) : Int := sumInts (months.map fun m => cnssMonth (monthOf w m))
 /- The guide: 11,50 % = 5,25 % + 6,25 %; 5,25 % is within the art. 60 1) 6 % limit; at the ceiling 26 250 a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssTravBp + 625 = 1150 ∧ cnssTravBp ≤ pensionDedCap ∧ cnssMonth 500000 = 26250 ∧ cnssMonth 900000 = 26250
 
 def out (c : Canon) : Out :=

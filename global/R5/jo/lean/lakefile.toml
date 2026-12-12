@@ -1,8 +1,8 @@
 name = "JoGlobal"
 version = "0.1.0"
-defaultTargets = ["JoGlobal", "joglobal"]
+defaultTargets = ["JoGlobal", "joglobal", "JoTax"]  # JoTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); JoTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); JoTax = the 1.x model, vendored from world/B06-mena/jo/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

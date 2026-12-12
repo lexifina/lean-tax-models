@@ -5,11 +5,11 @@ import BzGlobal.Pit
 
 Source: Social Security (Collection of Contributions) Regulations (Cap. 44, subsidiary), reg. 6 (1) and the Schedule,
 Table 2 "RATES OF WEEKLY CONTRIBUTIONS PAYABLE BY EMPLOYED PERSON AND EMPLOYER FOR THE PERIOD JANUARY 6, 2020 UNTIL THE
-DECLARATION OF THE PERIOD OF TABLE 3" (S.I. 184 of 2020), copy of the record as in force on 2025-06-30
-. The 1.x model charges the employed person's column of the same
+DECLARATION OF THE PERIOD OF TABLE 3" (S.I. 184 of 2020), the 1.x builder's copy of the record as in force on 2025-06-30
+(`world/B13-caribbean/bz/law/gl_ss_collection_sched.txt`). The 1.x model charges the employed person's column of the same
 Table 2 (no notice declaring the Table 3 period was found for 2020-2026). Reg. 6 (1): the contribution "payable by the
 employer, shall be the amounts set out in columns 2, 3, and 4 of the respective tables ... which corresponds to the
-actual weekly earnings". (a third-party consolidation of the official Schedule).
+actual weekly earnings". Grade B (a third-party consolidation of the official Schedule).
 Employer's weekly contribution by actual weekly earnings (lower bound of the band): under $70 $4.02; $70 $6.58; $110
 $9.51; $140 $10.86; $180 $12.66; $220 $14.46; $260 $16.26; $300 $18.06; $340 $19.81; $380 $21.46; $420 $23.00; $460 and
 over $24.42. Wages are read as paid evenly over 52 weeks.
@@ -51,6 +51,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer Social Security by the Table 2 weekly bands; wages read as paid evenly over 52 weeks; the Table 3 period (if declared) not applied"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empAnnual 52000 == 1269
 #guard empAnnual 5200 == 342
 #guard empAnnual 0 == 0

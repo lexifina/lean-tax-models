@@ -121,9 +121,11 @@ def topUp (minBp income carveOut covered : Int) : Int :=
   pos (divR .down (minBp * pos (income - carveOut)) BP - covered)
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lossOffset_le_losses (full e income losses : Int) : lossOffset full e income losses ≤ pos losses := by
   unfold lossOffset; split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bp_share_le (e x : Int) (he' : e ≤ BP) (hx : 0 ≤ x) : divR .down (e * x) BP ≤ x := by
   have h1 : e * x ≤ BP * x := Int.mul_le_mul_of_nonneg_right he' hx
@@ -131,6 +133,7 @@ theorem bp_share_le (e x : Int) (he' : e ≤ BP) (hx : 0 ≤ x) : divR .down (e 
   generalize e * x = y at *
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The offset never exceeds the income when the excess share is at most 100 %. -/
 theorem lossOffset_le_income (full e income losses : Int) (he' : e ≤ BP) :
     lossOffset full e income losses ≤ pos income := by
@@ -143,6 +146,7 @@ theorem lossOffset_le_income (full e income losses : Int) (he' : e ≤ BP) :
   · generalize divR .down (e * pos (pos income - full)) BP = s at *
     simp only [pos] at *; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Kernel 2.3.0: without an employee test (the default) the small-business test is the turnover test of 2.0-2.2. -/
 theorem CorpRegime.isSmall_turnoverOnly (r : CorpRegime) (co : Company) (h : r.smallEmployees < 0) :
     r.isSmall co = (decide (0 ≤ r.smallTurnover) && decide (co.turnover ≤ r.smallTurnover)) := by
@@ -150,31 +154,38 @@ theorem CorpRegime.isSmall_turnoverOnly (r : CorpRegime) (co : Company) (h : r.s
   by_cases h1 : 0 ≤ r.smallTurnover <;> by_cases h2 : co.turnover ≤ r.smallTurnover <;>
     simp [h, h1, h2] <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A small company meets the employee limit when one is set. -/
 theorem CorpRegime.isSmall_employees (r : CorpRegime) (co : Company) (hs : r.isSmall co = true)
     (he : 0 ≤ r.smallEmployees) : (co.employees : Int) ≤ r.smallEmployees := by
   simp [CorpRegime.isSmall] at hs
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A small company meets the turnover limit when one is set. -/
 theorem CorpRegime.isSmall_turnover (r : CorpRegime) (co : Company) (hs : r.isSmall co = true)
     (ht : 0 ≤ r.smallTurnover) : co.turnover ≤ r.smallTurnover := by
   simp [CorpRegime.isSmall] at hs
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem citTax_ge_regular (r : CorpRegime) (co : Company) : r.regularTax co ≤ r.citTax co := by
   unfold CorpRegime.citTax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem citTax_ge_minimum (r : CorpRegime) (co : Company) : r.minimumTax co ≤ r.citTax co := by
   unfold CorpRegime.citTax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem interestDisallowed_nonneg (r : CorpRegime) (co : Company) : 0 ≤ r.interestDisallowed co := by
   unfold CorpRegime.interestDisallowed; simp only [pos]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Covered taxes plus the top-up reach the minimum on the excess profit. -/
 theorem topUp_floor (minBp income carveOut covered : Int) :
     divR .down (minBp * pos (income - carveOut)) BP ≤ covered + topUp minBp income carveOut covered := by
   unfold topUp; simp only [pos]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem topUp_nonneg (minBp income carveOut covered : Int) : 0 ≤ topUp minBp income carveOut covered :=
   pos_nonneg _

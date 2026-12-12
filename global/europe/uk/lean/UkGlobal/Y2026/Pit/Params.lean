@@ -1,6 +1,6 @@
 import UkGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `UkTax/Params.lean` (namespace UkTax26); only the
+-- Copied from the vendored 1.x `UkTax/Params.lean` by y2026/tools/pit_copy.py (namespace UkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The numbers Parliament fixed for the tax year 2025-26
@@ -192,6 +192,7 @@ def p2025 : Params where
   class2Weekly := 350
   statePensionAge := 66
 
+-- provenance: official-example (cited, unverified)
 /-- s. 10(5A) gives £125,140 for 2025-26, the figure HMRC publishes ("additional rate ... over £125,140"). -/
 theorem hrl_2025 : p2025.higherRateLimit = 125140 := by decide
 
@@ -199,6 +200,7 @@ theorem hrl_2025 : p2025.higherRateLimit = 125140 := by decide
 £1,260, the figure on gov.uk/marriage-allowance ("transfer £1,260 of your Personal Allowance"). -/
 def Params.maTransferable (p : Params) : Int :=
   10 * ceilDiv (p.personalAllowance * p.maTransferRate) 100000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ma_transferable_2025 : p2025.maTransferable = 1260 := by decide
 
@@ -294,7 +296,7 @@ years 2022-23, and the output says so). -/
 -- Y2026: tax year 2026-27. FA 2026 s. 4: dividend ordinary rate 10.75 %, upper rate 35.75 % (additional 39.35 %
 -- unchanged); s. 1-3: basic, higher, additional rates 20/40/45 %, allowances and limits frozen. HMRC rates and
 -- allowances 2026-27: blind person's allowance £3,250; married couple's allowance £11,700, minimum £4,530 (its
--- income limit £39,200: S.I. 2026/38); child benefit £27.05 / £17.90 a
+-- income limit £39,200: S.I. 2026/38, builder 2); child benefit £27.05 / £17.90 a
 -- week; Class 2 £3.65 a week, small profits threshold £7,105; NI thresholds and Class 4 unchanged.
 -- ITEPA 2003 s. 681H(3): the Mondays 6 April 2026 to 5 April 2027 are 53 weeks.
 def p2026 : Params :=
@@ -313,7 +315,7 @@ def p2026 : Params :=
     smallProfitsThreshold := 7105
     class2Weekly := 365
     -- Scottish rate resolution 2026-27 (gov.scot "Scottish income tax: rates and bands, 2026 to 2027", 13 Jan 2026,
-    -- maintainer 2026-12-01): starter 19 % £12,571-£16,537, basic 20 % to £29,526, intermediate 21 % to £43,662,
+    -- reviewer 2026-12-01): starter 19 % £12,571-£16,537, basic 20 % to £29,526, intermediate 21 % to £43,662,
     -- higher 42 % to £75,000, advanced 45 % to £125,140, top 48 % above; as income after the £12,570 allowance:
     -- starter up to £3,967, basic to £16,956, intermediate to £31,092, higher to £62,430 (the last two unchanged).
     scotStarterLimit := 3967
@@ -323,6 +325,7 @@ def paramsFor (year : Nat) : Params :=
   -- Y2026: 2026 -> p2026
   if year ≤ 2022 then p2022 else if year = 2023 then p2023 else if year = 2024 then p2024
   else if year = 2026 then p2026 else p2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hrl_2022 : p2022.higherRateLimit = 150000 := by decide
 theorem hrl_2023 : p2023.higherRateLimit = 125140 := by decide

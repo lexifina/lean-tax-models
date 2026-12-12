@@ -17,6 +17,8 @@ import TdGlobal.IndividualRetail
 import TdGlobal.PrivateRent
 import TdGlobal.MilkDuty
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # TD: 2026 year key
 CGI art. 1 V: « 15% au revenu net de chaque catégorie excepté l’IRPP/loyer de 10% » (LF 2026 art. 3).
@@ -40,18 +42,18 @@ private def careFee (year : Nat) (good : Good) (row : Lean.Json) (importDefault 
     | .error _ => true
     | .ok value => value == .bool false
   guard (!importDefault && absentOrFalse "imported" && absentOrFalse "export")
-  guard (!(row.getObjVal? "serviceCountry").isOk || (strField row "serviceCountry").toUpper == "TD")
-  let service := strField row "serviceKind"
-  let provider := strField row "providerKind"
+  guard (!(row.getObjVal? TaxKernel.K.«serviceCountry».name).isOk || (TaxKernel.K.«serviceCountry».str row).toUpper == "TD")
+  let service := TaxKernel.K.«serviceKind».str row
+  let provider := TaxKernel.K.«providerKind».str row
   if good == .education then
     guard (service == "tuition" && provider == "educationalEstablishment" &&
-      (row.getObjVal? "nationalEducationMinistryApproval").toOption == some (.bool true) &&
-      (row.getObjVal? "approvedTuitionPrice").toOption == some (.bool true))
+      (row.getObjVal? TaxKernel.K.«nationalEducationMinistryApproval».name).toOption == some (.bool true) &&
+      (row.getObjVal? TaxKernel.K.«approvedTuitionPrice».name).toOption == some (.bool true))
   else
     let clinical := ["medicalExamination", "consultation", "medicalCare", "medicalBiologyAnalysis"].contains service
     guard ((provider == "healthFacility" && (clinical || ["hospitalisation", "prosthesisSupply"].contains service)) ||
       (["medicalProfessional", "paramedicalProfessional"].contains provider && clinical &&
-        (row.getObjVal? "withinLicensedPractice").toOption == some (.bool true)))
+        (row.getObjVal? TaxKernel.K.«withinLicensedPractice».name).toOption == some (.bool true)))
   return good
 
 private def leaseLines (g : CanonGlobal) : Bool :=
@@ -64,26 +66,26 @@ private def bareLease (year : Nat) (row : Lean.Json) (importDefault : Bool) : Op
     | .error _ => true
     | .ok value => value == .bool expected
   guard (!importDefault && localBool "imported" false && localBool "export" false)
-  if (row.getObjVal? "propertyCountry").isOk then
-    guard ((strField row "propertyCountry").toUpper == "TD")
-  guard ((row.getObjVal? "lessorRealEstateProfessional").toOption == some (.bool false))
-  guard (["barePremises", "bareResidentialBuilding", "undevelopedLand"].contains (strField row "leaseKind"))
+  if (row.getObjVal? TaxKernel.K.«propertyCountry».name).isOk then
+    guard ((TaxKernel.K.«propertyCountry».str row).toUpper == "TD")
+  guard ((row.getObjVal? TaxKernel.K.«lessorRealEstateProfessional».name).toOption == some (.bool false))
+  guard (["barePremises", "bareResidentialBuilding", "undevelopedLand"].contains (TaxKernel.K.«leaseKind».str row))
   guard (localBool "furnished" false && localBool "serviced" false && localBool "financeLease" false)
   return .rent
 
 private def publicationLines (g : CanonGlobal) : Bool :=
-  let has := fun (rows : Array Lean.Json) => rows.any fun row => Publications.relevant (Good.ofString (strField row "good")) row
-  let co := (g.raw.getObjVal? "company").toOption.getD .null
-  has (arrField g.raw "consumption") || (g.entity == .company && (has (arrField co "sales") || has (arrField co "inputs")))
+  let has := fun (rows : Array Lean.Json) => rows.any fun row => Publications.relevant (Good.ofString (TaxKernel.K.«good».str row)) row
+  let co := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
+  has (TaxKernel.K.«consumption».arr g.raw) || (g.entity == .company && (has (TaxKernel.K.«sales».arr co) || has (TaxKernel.K.«inputs».arr co)))
 
 private def carriageLines (g : CanonGlobal) : Bool :=
   g.consumption.any (·.good == .transport) || (g.entity == .company &&
     (g.company.sales.any (·.good == .transport) || g.company.inputs.any (·.good == .transport)))
 
 private def medicalGoodsLines (g : CanonGlobal) : Bool :=
-  let company := (g.raw.getObjVal? "company").toOption.getD .null
-  (arrField g.raw "consumption").any MedicalGoods.relevant || (g.entity == .company &&
-    ((arrField company "sales").any MedicalGoods.relevant || (arrField company "inputs").any MedicalGoods.relevant))
+  let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
+  (TaxKernel.K.«consumption».arr g.raw).any MedicalGoods.relevant || (g.entity == .company &&
+    ((TaxKernel.K.«sales».arr company).any MedicalGoods.relevant || (TaxKernel.K.«inputs».arr company).any MedicalGoods.relevant))
 
 private def relevant (g : CanonGlobal) : Bool :=
   WovenCotton.lines g || medicalGoodsLines g || careLines g || leaseLines g || carriageLines g || publicationLines g || g.consumption.any (isService ·.good) || (g.entity == .company &&
@@ -98,7 +100,7 @@ private def invoiceGood (year : Nat) (good : Good) (row : Lean.Json) (importDefa
   if good == .transport then return ← InvoiceScope.carriage year row importDefault
   if good == .clothing then return .other
   if !isService good then return good
-  if boolField row "imported" importDefault then none else
+  if TaxKernel.K.«imported».bool row importDefault then none else
     let serviceYear ← EventYear.ofRow year row
     if serviceYear == 2026 then return good
     if serviceYear != 2025 then none else
@@ -111,15 +113,15 @@ private def invoiceGood (year : Nat) (good : Good) (row : Lean.Json) (importDefa
 
 private def invoiceView (year : Nat) (g : CanonGlobal) : CanonGlobal × List String := Id.run do
   let eventYear := ((lineDate? g).bind dateYear?).getD year
-  let rawBasket := arrField g.raw "consumption"
+  let rawBasket := TaxKernel.K.«consumption».arr g.raw
   let imported := strList g.raw "importedGoods"
   let basket := g.consumption.zipIdx.filterMap fun (spend, index) => do
     let good ← invoiceGood eventYear spend.good (rawBasket[index]?.getD .null) (imported.contains spend.good.name)
     return { spend with good }
-  let company := (g.raw.getObjVal? "company").toOption.getD .null
-  let rawSales := arrField company "sales"
-  let sourceYear := natField g.raw "year" (natField ((g.raw.getObjVal? "household").toOption.getD .null) "year" g.year)
-  let realByTurnover := sourceYear == 2025 && ((company.getObjVal? "turnover").toOption.bind (·.getNat?.toOption)).any (· ≥ 500000000)
+  let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
+  let rawSales := TaxKernel.K.«sales».arr company
+  let sourceYear := TaxKernel.K.«year».nat g.raw (natField ((g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD .null) "year" g.year)
+  let realByTurnover := sourceYear == 2025 && ((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ 500000000)
   let sales := g.company.sales.zipIdx.filterMap fun (sale, index) => do
     if sale.exported && WovenCotton.relevant (rawSales[index]?.getD .null) then
       let _ ← WovenCotton.classify eventYear sale.good (rawSales[index]?.getD .null) false true
@@ -128,12 +130,12 @@ private def invoiceView (year : Nat) (g : CanonGlobal) : CanonGlobal × List Str
     if sale.exported && (sale.good == .rent || careOrTuition sale.good) then none else
     if sale.exported && sale.good == .transport then
       let row := rawSales[index]?.getD .null
-      if (arrField row "routeCountries").any (fun state => state.getStr?.toOption.any (fun code => OutboundDividend.foreignState code.toUpper)) && InvoiceScope.carriage eventYear row == some .transport then return sale else none
+      if (TaxKernel.K.«routeCountries».arr row).any (fun state => state.getStr?.toOption.any (fun code => OutboundDividend.foreignState code.toUpper)) && InvoiceScope.carriage eventYear row == some .transport then return sale else none
     if sale.exported then return sale
     let good ← invoiceGood eventYear sale.good (rawSales[index]?.getD .null) (realByTurnover := realByTurnover)
     return { sale with good }
   let missingSale := g.entity == .company && sales.length != g.company.sales.length
-  let rawInputs := arrField company "inputs"
+  let rawInputs := TaxKernel.K.«inputs».arr company
   let inputs := g.company.inputs.zipIdx.filterMap fun (item, index) => do
     let row := rawInputs[index]?.getD .null
     if item.net != 0 && (WovenCotton.relevant row || item.good == .clothing) then
@@ -230,6 +232,7 @@ def plan : YearPlan :=
     notes := ["TD: ordinary VAT, annual ordinary wage taxation, pension and qualifying disability wage exemptions, and annual ordinary interest/dividend rate verified; other 2026 rules carried forward unverified"],
     keepUnsupported := true }
 def model : GlobalModel := MilkDuty.attach (TrainingCredit.attach (NewEnterprise.attach 2026 (Housing.attach 2026 (OutboundDividend.attach ((DrinkDuty.attach (withServices 2026)).forYear plan))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2026 |> PrivatePropertySale.attach 2026 |> IndividualRetail.attach 2026 |> PrivateRent.attach 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end TdGlobal.Y2026
@@ -237,9 +240,11 @@ end TdGlobal.Y2026
 namespace TdGlobal
 open TaxKernel TaxKernel.Global
 def dated : DatedModel := { base := Y2026.baseline, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dated_base : dated.base = Y2026.baseline := rfl
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 Y2026.baseline args line :=
   DatedModel.line_2025 dated args line h
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 end TdGlobal

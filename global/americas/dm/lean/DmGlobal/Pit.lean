@@ -1,10 +1,11 @@
 import DmTax.Legacy
 import TaxKernel.Global
 import AmerCommon
+import TaxKernel.WellFormed
 
-/-! 2025 fix DM 2025-FIX-B17 (errata "DM pit, 6, 15"): the resident scale is 15 / 25 / 35 % on the
+/-! 2025 fix DM 2025-FIX-B17 (builder B17; research R20, errata "DM pit, 6, 15"): the resident scale is 15 / 25 / 35 % on the
 chargeable income over the allowance of 30,000 (bands 20,000 and 50,000 over the allowance; IRD Dominica rates page,
-copy of 26.8.2025; Deloitte Highlights 2026: in force since 1.1.2018) and the employee's Social Security is 6.75 % of
+an archived copy 26.8.2025; Deloitte Highlights 2026: in force since 1.1.2018) and the employee's Social Security is 6.75 % of
 gross earnings up to 7,000 a month in 2025 (DSS official pages, captures 12.6.2025 and 16.10.2025; ceiling S.R.O. 22 of
 2019). The1.x model keeps16/26/36% income-tax rates (Act9/2008); hw1 corrected its employee contribution to6.75%/7000 from DSS2025/2026 and SRO22/2019.
 `out25` is its `out` (copied) with `sched25` and `ssMonth25`. Legacy mode (no `--global`) is the 1.x program. -/
@@ -13,6 +14,9 @@ open TaxKernel DmTax
 
 /-- 15 / 25 / 35 % on the chargeable income after the allowance of 30,000. -/
 def sched25 : Schedule := Schedule.ofList [(0, 1500), (20000, 2500), (50000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched25_valid : TaxKernel.Schedule.wf sched25 = true := by decide
 
 /-- Employee's Social Security 6.75 % of monthly insurable earnings up to 7,000 (DSS; S.R.O. 22 of 2019). -/
 def ssMonth25 (m : Int) : Int := divR .down (675 * min (pos m) 7000) 10000
@@ -57,6 +61,7 @@ def out25 (c : Canon) : Out :=
 /-- The 1.x country with the resident scale 15 / 25 / 35 % and the employee's 6.75 % to 7,000 (2025 fix). -/
 def country25 : Country := { DmTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched25.tax Rule.unitDown 20000 == 3000
 #guard sched25.tax Rule.unitDown 50000 == 10500
 #guard sched.tax Rule.unitDown 50000 == 11000

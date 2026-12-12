@@ -1,5 +1,8 @@
 import EcGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Ecuador 2025: IVA (5111); ICE (5121) unsupported
@@ -27,6 +30,9 @@ def vat : Vat :=
       | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "LRTI art. 65 (2025: 15%; text: \"La tarifa del impuesto al valor agregado es del 13%\"; \"En ningún caso la tarifa podrá ser inferior al 13% ni mayor al 15%\"; D.E. 470, R.O. Suplemento 700, 10 Dec 2024: 15% for 2025); arts. 55 num. 1-3, 6, 7, 11 and 56 num. 1-5; SRI official consolidation (last reform 24 Oct 2025, PDF metadata 2025-10-31, SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32): https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf"
 
 /-- SRI LRTI2025 arts55/56/65: explicit qualified domestic supplies through24October2025. No input credits or threshold inference. -/
@@ -42,8 +48,8 @@ def ecDate (date : String) : Bool :=
   | _ => false
 
 def ecLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def ecRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -87,7 +93,7 @@ def ecRate (good : Good) (sub : String) : Option Int :=
 def ecDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !ecDate date || value < 0 then none else
   do
-    let bp ← ecRate good (strField raw "sub")
+    let bp ← ecRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def ecScopedStatute : String := "Ecuador LRTI55/56/65 and unnumbered article after55; decree470/2024; SRI consolidation24October2025; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%C3%A9gimen%20Tributario%20Interno.pdf"
@@ -96,13 +102,13 @@ def ecBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "ec"
 
 def ecBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     ecDue s.good line (ecLineDate line g) s.amount true
 
 def ecBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && ecDate (strField g.raw "date")
+  g.year == 2025 && ecDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (ecBasketAmounts g).all (·.isSome)
 
@@ -115,18 +121,18 @@ def ecBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((ecBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := ecScopedStatute)]
 
-def ecVatRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def ecVatRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def ecBusinessActive (g : CanonGlobal) : Bool := (ecVatRegime g).startsWith "ec"
 def ecBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     ecDue s.good line (ecLineDate line g) s.net false
 def ecBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && ecDate (strField g.raw "date")
-  && ecVatRegime g == "ecOrdinary2025" && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && ecDate (TaxKernel.K.«date».str g.raw)
+  && ecVatRegime g == "ecOrdinary2025" && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (ecBusinessAmounts g).all (·.isSome)
 def ecBusiness (g : CanonGlobal) : List Charge :=
@@ -141,12 +147,12 @@ def vatF : Family :=
   { (vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central) with
     run := fun _ g _ => ecBasket g ++ ecBusiness g }
 
-/-! 2025 fix (research entry 3): ICE specific tariffs of LRTI art. 82, indexed each December by SRI
+/-! 2025 fix (builder 5, research c2025/ec.json entry 3): ICE specific tariffs of LRTI art. 82, indexed each December by SRI
 resolution from the November CPI. 2025 (Resolucion NAC-DGERCGC24-00000043, text not read: values from a secondary source,
 consistent with the 2026 values divided by the recited CPI factor 1,0105347; B): cigarettes USD 0,16 each; alcohol and
 alcoholic drinks USD 10,30, industrial beer 13,48, craft beer (sub "craft") 1,54 per litre of pure alcohol. The ad valorem
 part of alcohol above the reference price (Grupo I) is not read: lower bound. Sugared drinks (per 100 g of added sugar
-over 25 g per litre) and plastic bags: no proportional sugar rule / no input: incomplete. -/
+over 25 g per litre) and plastic bags: no proportional sugar rule / no input: grade C. -/
 def iceRules (cig alc beer craft : Int) (src : String) : List ExciseRule :=
   [{ good := .cigarettes, name := "ICE (cigarrillos)", perUnitNum := cig, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ s!": USD 0,{cig} per cigarette" },
    { good := .spirits, name := "ICE (alcohol y bebidas alcoholicas)", onPureAlcohol := true, perUnitNum := alc, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": per litre of pure alcohol (specific part; ad valorem part not modelled)" },
@@ -180,29 +186,31 @@ def iceF (rules : List ExciseRule) : Family :=
   { name := "5121 ICE (tarifas especificas: cigarrillos, alcohol, cerveza)", covers := [.excise], run := fun _ g _ => ecImportCharges2025 rules g }
 def iceNotes (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => (s.good == .spirits || s.good == .wine || s.good == .beer) && (ecImportDuty2025 g s x).isNone) then ["ICE on alcohol and beer: specific part only (the ad valorem part above the reference price is not read: lower bound); a line without its strength pays nothing"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .tobaccoOther) then ["ICE on sugared drinks (USD 0,18 per 100 g of added sugar over 25 g/l) and other tobacco: not charged (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .tobaccoOther) then ["ICE on sugared drinks (USD 0,18 per 100 g of added sugar over 25 g/l) and other tobacco: not charged (grade C)"] else [])
 
 def families : List Family := [vatF, iceF ice25]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 301: \"Sólo por iniciativa de la Función Ejecutiva y mediante ley sancionada por la Asamblea Nacional se podrá establecer, modificar, exonerar o extinguir impuestos\". no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: LRTI arts. 55, 56, 65; LRTI art. 37 (25 %); LRTI arts. 37, 39, 39.2 num. 4; 1.x model (see its summary.json); LRTI art. innumerado (enajenación de acciones), art. 9 num. 14, 24; IESS Resolución C.D. 515 de 2016, Disposición Transitoria Primera)." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 301: \"Sólo por iniciativa de la Función Ejecutiva y mediante ley sancionada por la Asamblea Nacional se podrá establecer, modificar, exonerar o extinguir impuestos\" (`ec/law/const_art-301.md`). no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: LRTI arts. 55, 56, 65; LRTI art. 37 (25 %); LRTI arts. 37, 39, 39.2 num. 4; 1.x model (see its summary.json); LRTI art. innumerado (enajenación de acciones), art. 9 num. 14, 24; IESS Resolución C.D. 515 de 2016, Disposición Transitoria Primera)." }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if (ecBasketActive g && !ecBasketReady g) || (ecBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !ecBusinessReady g) then
-    ["5111 incomplete: qualified domestic2025 status through24October required; input credits, unknown classes and exports unpriced"] else []) ++
+    ["5111 grade C: qualified domestic2025 status through24October required; input credits, unknown classes and exports unpriced"] else []) ++
   iceNotes g ++
   when (!ecBasketActive g && g.consumption.any fun s => s.good == .financial || s.good == .insurance) "financial services and insurance: art. 56 num. 11 derogated (2023), present treatment not read: not charged"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic) "ICE (LRTI art. 82): Grupo I table published only in R.O. S. 111 (2019) and specific rates adjusted yearly: not charged"
   ++ when (!ecBasketActive g && !g.consumption.isEmpty) "food read as natural/basic food (art. 55 num. 1-3, zero); processed food not on the list is taxed at 15 %"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150
 #guard vat.embedded { good := .food, amount := 1150 } == 0
 #guard vat.embedded { good := .education, amount := 1150 } == 0
 
--- 2025 fix guards: 100 cigarettes x 0,16 = 16; 100 l of spirits at 40 % = 40 l x 10,30 = 412; 1 000 l of beer
+-- 2025 fix guards (builder 5): 100 cigarettes x 0,16 = 16; 100 l of spirits at 40 % = 40 l x 10,30 = 412; 1 000 l of beer
 -- at 5 % = 50 l: industrial x 13,48 = 674, craft x 1,54 = 77
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ice25[0]!).dutyOn { good := .cigarettes, amount := 50, quantity := 100000 } {} == 16
 #guard (ice25[1]!).dutyOn { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } {} == 412
 #guard (ice25[4]!).dutyOn { good := .beer, amount := 3000, quantity := 1000000, abvBp := 500 } {} == 674

@@ -1,10 +1,11 @@
 import IrGlobal.Model
+import TaxKernel.WellFormed
 
 /-!
 # Iran 2026: value added tax on household purchases (5111), added 1 Dec 2026 (rate cross-check, rc)
 
 Calendar 2026 spans Iranian years 1404 (to 20 March 2026) and 1405 (from 21 March 2026); the rate is 10 % in both.
-* VAT Law (قانون مالیات بر ارزش افزوده, approved 1400/03/02, permanent): art. 7, the
+* VAT Law (قانون مالیات بر ارزش افزوده, approved 1400/03/02, permanent; rc.majlis.ir/fa/law/show/1654487): art. 7, the
   standard rate of tax and duties, 9 %; art. 9 (الف) exempt goods and (ب) exempt services; art. 26 sets its own rates
   for cigarettes and tobacco, petrol, jet fuel and other fuels (text of art. 9 read from the edalatsara.com copy).
 * Budget Law 1404 (Part One) Note 1 (خ): "در سال ۱۴۰۴ نرخ مالیات بر ارزش افزوده موضوع ماده (۷) ... به میزان یک واحد درصد
@@ -34,6 +35,9 @@ def classOf : Good → RateClass
 
 def vat26 : Vat := { name := "VAT", standard := 1000, classOf := classOf }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat26_valid : TaxKernel.Global.Vat.wf vat26 = true := by decide
+
 /-- goods whose VAT the model does not compute: art. 26 rates -/
 def notComputed : List Good := [.cigarettes, .tobaccoOther, .petrol, .diesel, .heatingOil]
 
@@ -52,6 +56,7 @@ def notes (g : CanonGlobal) : List String :=
     ["IR VAT on cigarettes, tobacco and fuels (VAT Law 1400 art. 26 rates) not computed"] else []) ++
   (if g.entity == .company && !g.company.sales.isEmpty then ["IR VAT on company supplies not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat26.basket [{ good := .other, amount := 11000 }] == 1000
 #guard vat26.basket [{ good := .food, amount := 11000 }] == 0
 

@@ -1,6 +1,6 @@
 name = "HuGlobal"
 version = "0.1.0"
-defaultTargets = ["HuGlobal", "huglobal"]
+defaultTargets = ["HuGlobal", "huglobal", "HuProofs"]  # HuProofs: the 1.x theorems, tests and findings
 
 # kernel-2.0 project (global/DESIGN.md §6); HuTax = the 1.x model, vendored from central/hu/lean
 [[require]]
@@ -16,3 +16,6 @@ name = "HuGlobal"
 [[lean_exe]]
 name = "huglobal"
 root = "HuGlobal.Main"
+
+[[lean_lib]]
+name = "HuProofs"

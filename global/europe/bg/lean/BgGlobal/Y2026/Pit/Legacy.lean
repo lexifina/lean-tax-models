@@ -1,7 +1,8 @@
 import BgGlobal.Y2026.Pit.Household
--- (import fixed: the 1.x file imports the root module BgTax, which pit_copy.py does not map)
+import TaxKernel.Keys
+-- (import fixed by builder 2: the 1.x file imports the root module BgTax, which pit_copy.py does not map)
 
--- Copied from the vendored 1.x `BgTax/Legacy.lean` (namespace BgTax26); only the
+-- Copied from the vendored 1.x `BgTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace BgTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace BgTax26R
 /-! `bgtax`: the kernel's runner, except that money is written in leva with stotinki (the model computes in stotinki,
@@ -25,7 +26,7 @@ def runLineBG (args : List String) (line : String) : String :=
   | .ok j =>
     match parseCanon j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok c => Json.compress (outJson (BgTax26.country.computeWith args c))
 

@@ -1,17 +1,20 @@
 import ItGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # IT 2025: Imposta sul valore aggiunto (5111); selected Accise (5121), with documented scope limits
 
-Source: DPR 26 ottobre 1972 n. 633, Normattiva (official) multivigente text "!vig=2025-07-01".
+Source: DPR 26 ottobre 1972 n. 633, Normattiva (official) multivigente text "!vig=2025-07-01" (`it/law/dpr633_art16.html`); sha256 in `law/SHA256SUMS`.
 * art. 16: "L'aliquota dell'imposta è stabilita nella misura del ventidue per cento"
 * "L'aliquota è ridotta al quattro, al cinque e al dieci per cento per le operazioni che hanno per oggetto i beni e i servizi elencati, rispettivamente, nella parte II, nella parte II-bis e nella parte III dell'allegata tabella A"
 
-## Accise (5121)
+## Accise (5121), pass 2
 Sources: D.Lgs. 26 ottobre 1995 n. 504 (TUA), normattiva Akoma Ntoso export `vigente al 2025-07-01`
-and the Decreto MEF 14 maggio 2025 (G.U. 14/5/2025 n. 110, 25A02968,
-).
+(`it/law/tua504_akn20250701.xml`), and the Decreto MEF 14 maggio 2025 (G.U. 14/5/2025 n. 110, 25A02968,
+`it/law/dm20250514_accise.html`); sha256 in `law/SHA256SUMS`.
 * **DM 14 maggio 2025**, premise: "l'aliquota di accisa sulla benzina e' pari a euro 728,40 per mille litri e quella
   dell'aliquota di accisa sul gasolio impiegato come carburante e' pari a euro 617,40"; art. 1: from the day after
   publication (15.5.2025) petrol "ridotta di 1,50 centesimi di euro per litro", diesel "aumentata di 1,50 centesimi";
@@ -33,8 +36,8 @@ DPCM 15 January 1999 in the heating-use column. L. 160/2019 art. 1(631)(b)(1) is
 modelled at that national headline rate. Regional/special uses and reliefs are not inferred from the generic event.
 
 
-## 5121 Accisa sull'alcole etilico
-Source: European Commission, Taxes in Europe Database (TEDB), IT excise records for the situation on 1 July 2025 (alcohol 4095; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Accisa sull'alcole etilico (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), IT excise records for the situation on 1 July 2025 (alcohol 4095; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `it/law/tedb_*.json`).
 * TEDB IT ethyl alcohol (1.7.2025): 1035.52 EUR per hl of pure alcohol
 -/
 
@@ -49,11 +52,17 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "DPR 633/1972 art. 16 (22 %; 4, 5, 10 % per tabella A parti II, II-bis, III, incl. n. 103 energia elettrica uso domestico e n. 127-bis gas metano usi civili fino a 480 mc/anno); art. 10 (esenzioni)"
 
 def excise : Excise :=
   { rates := [
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 6472, perUnitDen := 625, onPureAlcohol := true, statute := "TEDB IT ethyl alcohol (1.7.2025): 1035.52 EUR per hl of pure alcohol" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- TUA All. I, benzina, before the DM 14 maggio 2025 (its premise: 728,40 EUR per 1 000 l). -/
 def petrolTo : ExciseRule := { good := .petrol, name := "Accisa sulla benzina", perUnitNum := 72840, perUnitDen := 100000, validTo := "2025-05-15", statute := "D.Lgs. 504/1995 All. I (benzina 728,40 EUR / 1 000 l, DM 14.5.2025 premessa), to 14.5.2025" }
@@ -109,38 +118,38 @@ def completeExciseCharges (rs : List ExciseRule) (g : CanonGlobal) : List Charge
 
 def heatingOilQuantityNotes (g : CanonGlobal) : List String :=
   if g.consumption.any heatingOilQuantityMissing then
-    ["5121 heating oil excise calculation is incomplete (incomplete): a positive purchase value has no positive volume. The national charge is per litre; expenditure does not establish volume. No excise amount is computed for that line, not a statutory exemption. Other known-volume lines retain their separate charges."]
+    ["5121 heating oil excise calculation is incomplete (grade C): a positive purchase value has no positive volume. The national charge is per litre; expenditure does not establish volume. No excise amount is computed for that line, not a statutory exemption. Other known-volume lines retain their separate charges."]
   else []
 
 def rules : List ExciseRule := [petrolTo, petrolFrom, dieselTo, dieselFrom, heatingOil, cigarettes, beer]
 
 def domesticSupplies? (g : CanonGlobal) : Option Lean.Json := do
   guard (g.year == 2025 || g.year == 2026)
-  let company := g.raw.getObjValD "company"
-  let regime := company.getObjValD "itForfetarioVat"
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let regime := company.getObjValD TaxKernel.K.«itForfetarioVat».name
   let sole := Lean.Json.str "soleProprietor"
-  let legalForm := company.getObjValD "legalForm"
-  let kinds := [company.getObjValD "entityKind", g.raw.getObjValD "entityKind"]
+  let legalForm := company.getObjValD TaxKernel.K.«legalForm».name
+  let kinds := [company.getObjValD TaxKernel.K.«entityKind».name, g.raw.getObjValD TaxKernel.K.«entityKind».name]
   guard ((legalForm == sole || kinds.contains sole) && (legalForm == .null || legalForm == sole) &&
     kinds.all (fun kind => kind == .null || kind == sole || kind == .str "smallCompany")) -- L. 190/2014 art. 1(54): persone fisiche, not a size class alone.
-  let negatives := [company.getObjValD "itForfetarioExcluded", regime.getObjValD "ordinaryElection"]
-  guard (regime.getObjValD "residentRegimeInForce" == .bool true &&
-    regime.getObjValD "ordinaryDomesticCashOperations" == .bool true &&
+  let negatives := [company.getObjValD TaxKernel.K.«itForfetarioExcluded».name, regime.getObjValD TaxKernel.K.«ordinaryElection».name]
+  guard (regime.getObjValD TaxKernel.K.«residentRegimeInForce».name == .bool true &&
+    regime.getObjValD TaxKernel.K.«ordinaryDomesticCashOperations».name == .bool true &&
     negatives.all (fun value => value == .null || value == .bool false))
-  let prior ← (regime.getObjValD "priorAnnualizedReceipts").getInt?.toOption
-  let labour ← (regime.getObjValD "priorGrossPersonnelCosts").getInt?.toOption
-  let opening ← (regime.getObjValD "receiptsBeforeSales").getInt?.toOption
+  let prior ← (regime.getObjValD TaxKernel.K.«priorAnnualizedReceipts».name).getInt?.toOption
+  let labour ← (regime.getObjValD TaxKernel.K.«priorGrossPersonnelCosts».name).getInt?.toOption
+  let opening ← (regime.getObjValD TaxKernel.K.«receiptsBeforeSales».name).getInt?.toOption
   guard (0 ≤ prior && prior ≤ 85000 && 0 ≤ labour && labour ≤ 20000 && 0 ≤ opening) -- L. 190/2014 art. 1(54), (57), (70).
   let mut receipts := opening
   let mut taxable := #[]
-  for sale in arrField company "sales" do
-    let net ← (sale.getObjValD "net").getInt?.toOption
+  for sale in TaxKernel.K.«sales».arr company do
+    let net ← (sale.getObjValD TaxKernel.K.«net».name).getInt?.toOption
     guard (0 ≤ net)
     receipts := receipts + net
     if receipts > 100000 then taxable := taxable.push sale -- Art. 1(71): VAT from the entire operation crossing the limit.
-  let inputs := if taxable.isEmpty then #[] else (arrField company "inputs").filter
-    (fun purchase => purchase.getObjValD "itDeductiblePostExit" == .bool true)
-  return (company.setObjVal! "sales" (.arr taxable)).setObjVal! "inputs" (.arr inputs)
+  let inputs := if taxable.isEmpty then #[] else (TaxKernel.K.«inputs».arr company).filter
+    (fun purchase => purchase.getObjValD TaxKernel.K.«itDeductiblePostExit».name == .bool true)
+  return (company.setObjVal! TaxKernel.K.«sales».name (.arr taxable)).setObjVal! TaxKernel.K.«inputs».name (.arr inputs)
 
 def domesticBusinessVat (g : CanonGlobal) (ordinaryStatute : String) : Charge :=
   match domesticSupplies? g with
@@ -161,7 +170,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IT 5111: Normattiva vigente al 2025-07-01", "IT 5121: TUA vigente 2025-07-01 (normattiva AKN), DM 14.5.2025; vino lire zero (All. I)", "IT 5121: Accisa sull'alcole etilico (TEDB situation on 1.7.2025)"]
+def notes : List String := ["IT 5111: Normattiva vigente al 2025-07-01", "IT 5121: TUA vigente 2025-07-01 (normattiva AKN), DM 14.5.2025; vino lire zero (All. I)", "IT 5121 gap pass: Accisa sull'alcole etilico (B, TEDB situation on 1.7.2025)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -173,8 +182,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["accisa sulla birra by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears none"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["cigarettes:2025 onere fiscale minimo applied under art.39-octies6-8; datedJan204.63/1000,Feb-Dec209.30/1000. Undated2025basket spread31/365 and334/365. Other years retain legacyminimum and need a separate dated overallminimum. Retailprice is the line amount."] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["fuel: undated lines are split 134/365 at the rate before and 231/365 after 15.5.2025; regional surcharges and the 2026 riallineamento (D.Lgs. 43/2025) not applied"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IT: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IT: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12200 } == 2200
 #guard vat.embedded { good := .food, amount := 11000 } == 1000
 #guard vat.embedded { good := .books, amount := 10400 } == 400
@@ -184,6 +194,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard dieselFrom.dutyOn { good := .diesel, amount := 1700, quantity := 1000000 } {} == 632
 #guard heatingOil.dutyOn { good := .heatingOil, amount := 915, quantity := 1000000 } {} == 403
 -- 1 000 cigarettes at 400 EUR: 29,50 + 198,00 (rounded down); at 100 EUR: 29,50 + 49,50 = 79 < 90 (c. 10 binds)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigarettes.dutyOn { good := .cigarettes, amount := 400, quantity := 1000000 } {} == 227
 #guard cigarettes.dutyOn { good := .cigarettes, amount := 100, quantity := 1000000 } {} == 90
 #guard beer.dutyOn { good := .beer, amount := 300, quantity := 100000 } { platoBp := 1200 } == 35

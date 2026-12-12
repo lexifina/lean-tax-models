@@ -7,14 +7,14 @@ Unit of account: the **euro cent** (`Int`), because the statute computes to the 
 
 Sources (copies in `central/sk/refs/`):
 * ZDP = zákon č. 595/2003 Z. z. o dani z príjmov, znenie účinné od 1. 1. 2025
-  (https://static.slov-lex.sk/static/SK/ZZ/2003/595/20250101.html);
+  (https://static.slov-lex.sk/static/SK/ZZ/2003/595/20250101.html, `refs/slovlex/zdp595_20250101.txt`);
   the 1. 1. 2024 version (`zdp595_20240101`) for the dividend rate kept by § 52zzzb ods. 5.
-* ZSP = zákon č. 461/2003 Z. z. o sociálnom poistení, znenie 1. 1. 2025.
-* ZZP = zákon č. 580/2004 Z. z. o zdravotnom poistení, znenie 1. 1. 2025.
-* ZPD = zákon č. 600/2003 Z. z. o prídavku na dieťa, znenie 1. 1. 2025.
-* Opatrenie MPSVR SR č. 149/2024 Z. z. (ŽM from 1. 7. 2024).
+* ZSP = zákon č. 461/2003 Z. z. o sociálnom poistení, znenie 1. 1. 2025 (`refs/slovlex/soc461_20250101.txt`).
+* ZZP = zákon č. 580/2004 Z. z. o zdravotnom poistení, znenie 1. 1. 2025 (`refs/slovlex/zdrav580_20250101.txt`).
+* ZPD = zákon č. 600/2003 Z. z. o prídavku na dieťa, znenie 1. 1. 2025 (`refs/slovlex/pridavok600_20250101.txt`).
+* Opatrenie MPSVR SR č. 149/2024 Z. z. (ŽM from 1. 7. 2024, `refs/slovlex/zm_opatrenie149_2024.txt`).
 * Finančná správa, "Daňový bonus na vyživované dieťa za rok 2025"
-  (https://podpora.financnasprava.sk/790897): the 2023 average wage 1 430 €.
+  (https://podpora.financnasprava.sk/790897, `refs/fs/fs_bonus2025_790897.txt`): the 2023 average wage 1 430 €.
 -/
 
 namespace SkTax
@@ -53,6 +53,7 @@ def th1768 : Int := zmTimes 1768
 def sp192 : Int := zmTimes 192
 /-- § 11 ods. 3 písm. b) bod 1: "rozdielu 63,4-násobku platného životného minima a jednej štvrtiny základu dane". -/
 def sp634 : Int := zmTimes 634
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem zm_amounts : ncz21 = 575379 ∧ ncz928 = 2542627 ∧ ncz442 = 1211036 ∧ th1768 = 4844143 ∧
     sp192 = 526061 ∧ sp634 = 1737097 := by decide
@@ -97,6 +98,7 @@ def bonus15to18 : Int := 5000
 
 /-- § 33 ods. 6: "Percentuálny limit": 1 dieťa 29 %, 2: 36 %, 3: 43 %, 4: 50 %, 5: 57 %, 6 a viac 64 %. -/
 def bonusPct (n : Int) : Int := if n ≤ 0 then 0 else if 6 ≤ n then 6400 else 2200 + 700 * n
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bonusPct_table : bonusPct 1 = 2900 ∧ bonusPct 2 = 3600 ∧ bonusPct 3 = 4300 ∧ bonusPct 4 = 5000 ∧
     bonusPct 5 = 5700 ∧ bonusPct 6 = 6400 ∧ bonusPct 9 = 6400 := by decide
@@ -110,6 +112,7 @@ def avgWage2023 : Int := 143000
 def bonusTaperStart : Int := 3 * 12 * avgWage2023 / 2
 /-- The monthly form used in withholding (Finančná správa, "Zmeny platné od 1.1.2025", bod 4): 2 145 €. -/
 def bonusTaperStartMonthly : Int := 3 * avgWage2023 / 2
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bonusTaper_values : bonusTaperStart = 2574000 ∧ bonusTaperStartMonthly = 214500 := by decide
 
@@ -150,6 +153,7 @@ and § 8 ZDP bases. -/
 def healthSE : Int := 1400
 /-- ZZP § 13 ods. 10: "minimálny základ samostatne zárobkovo činnej osoby ... 50 % z priemernej mesačnej mzdy". -/
 def healthMinMonthly : Int := avgWage2023 / 2
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem contribution_values : socMaxMonthly = 1573000 ∧ socMinMonthly = 71500 ∧ seThreshold = 858000 ∧
     healthMinMonthly = 71500 := by decide
@@ -189,6 +193,7 @@ def zmFor (y : Nat) : Int :=
 
 /-- `tenths/10 × ŽM` of year `y`, rounded by § 47. -/
 def zmTimesY (y : Nat) (tenths : Int) : Int := rh (tenths * zmFor y) 10
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem zmFor_2025 : zmFor 2025 = zm := by decide
 theorem zmTimesY_2025 (t : Int) : zmTimesY 2025 t = zmTimes t := by
@@ -202,6 +207,7 @@ Sociálna poisťovňa announces (marked in `unsupported` for those years). It bi
 def vvzMonthlyFor (y : Nat) : Int :=
   if y ≤ 2022 then 113300 else if y = 2023 then 121100 else if y = 2024 then 130400 else avgWage2023
 def socMaxMonthlyFor (y : Nat) : Int := if y ≤ 2024 then 7 * vvzMonthlyFor y else socMaxMonthly
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem socMaxMonthlyFor_2025 : socMaxMonthlyFor 2025 = socMaxMonthly := by decide
 
@@ -215,6 +221,7 @@ def bonus2324Adult : Int := 5000
 1. 7. 2022, of half the base for July-December 2022): "1 ... 20 %, 2 ... 27 %, 3 ... 34 %, 4 ... 41 %, 5 ... 48 %,
 6 a viac ... 55 %". -/
 def bonusPct2224 (n : Int) : Int := if n ≤ 0 then 0 else if 6 ≤ n then 5500 else 1300 + 700 * n
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bonusPct2224_table : bonusPct2224 1 = 2000 ∧ bonusPct2224 2 = 2700 ∧ bonusPct2224 3 = 3400 ∧
     bonusPct2224 4 = 4100 ∧ bonusPct2224 5 = 4800 ∧ bonusPct2224 6 = 5500 := by decide
@@ -240,6 +247,7 @@ def bonus22aH2 : Int := bonus22a
 /-- § 33 ods. 1 písm. b) and c) on the valorised letter a) amount (§ 47 to the cent). -/
 def bonus22b (a : Int) : Int := 2 * a
 def bonus22c (a : Int) : Int := rh (185 * a) 100
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem bonus22_values : bonus22a = 2357 ∧ bonus22b bonus22a = 4714 ∧ bonus22c bonus22a = 4360 ∧
     bonus22aH2 = 2357 ∧ bonus22b bonus22aH2 = 4714 ∧ bonus22c bonus22aH2 = 4360 := by decide

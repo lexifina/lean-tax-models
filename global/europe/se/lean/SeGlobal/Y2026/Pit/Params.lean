@@ -1,6 +1,6 @@
 import TaxKernel
 
--- Copied from the vendored 1.x `SETax/Params.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Params.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Sweden, inkomstår 2025: parameters (every number with its source)
@@ -20,7 +20,7 @@ Sources (full list with URLs in `refs/PARAMS.md`):
   2025* (skatteverket.entryscape.net/store/9/resource/2407, rows "01 80;STOCKHOLM"), SCB OE0101
   Kommunalskatter2000 (region 0180, 2025: 30.60 / 18.22 / 12.38).
 * National average total municipal rate 2025 = 32,41 % (SCB OE0101, region 00): the rate the OECD's Taxing Wages
-  uses for Sweden (its SLT = 32,41 % of taxable income, `test set/oecd_check.py`).
+  uses for Sweden (its SLT = 32,41 % of taxable income, `harness/oecd_check.py`).
 -/
 
 namespace SETax26
@@ -104,12 +104,12 @@ def p2024 : Params :=
 /-- The year's parameters; with the OECD convention the national average rate and no begravningsavgift. -/
 def yearParams (base : Params) (y : Nat) : Params :=
   let q := if y = 2022 then p2022 else if y = 2023 then p2023 else if y = 2024 then p2024 else base
-  -- Y2026: inkomstår 2026, Skatteverket "Belopp och procent 2026" (RESEARCH_ERRATA 2026-11-22 se pit):
+  -- Y2026 (builder 2): inkomstår 2026, Skatteverket "Belopp och procent 2026" (RESEARCH_ERRATA 2026-11-22 se pit, A):
   -- skiktgräns 643 000 (IL 65 kap. 5 §), prisbasbelopp 59 200, inkomstbasbelopp 83 400; the 1.x grundavdrag,
   -- public service-avgift and pension-fee rules then follow from pbb / ibb. Kept at 2025 values (not read for 2026:
-  --): the jobbskatteavdrag steps (jsaMidK / jsaRate / jsaTopK), the 66+ formulas, the kommunal rate.
-  -- Y2026 (top-up): Stockholm 2026 30,55 % (national average 32,38 % with --oecd), begravning 0,07 % as
-  -- 2025; public service-avgift Lag 2025:986 5 kap.: 1 %, cap 1,42 x ibb (RESEARCH_ERRATA se).
+  -- builder query): the jobbskatteavdrag steps (jsaMidK / jsaRate / jsaTopK), the 66+ formulas, the kommunal rate.
+  -- Y2026 (builder 2 top-up): Stockholm 2026 30,55 % (national average 32,38 % with --oecd), begravning 0,07 % as
+  -- 2025; public service-avgift Lag 2025:986 5 kap.: 1 %, cap 1,42 x ibb (RESEARCH_ERRATA se, reviewer C3, A).
   if y = 2026 then { base with year := 2026, pbb := 59200, ibb := 83400, skiktgrans := 643000, kommun := (if base.oecdConv then 3238 else 3055), psCapIbbMilli := 1420 }
   else if y ≥ 2025 then base
   else if base.oecdConv then { q with kommun := (if y = 2024 then 3237 else 3224), begravning := 0, begravning100k := none, oecdConv := true }
@@ -171,9 +171,9 @@ def barnbidragYear (n : Nat) : Int := 12 * (barnbidragMonth * n + flerbarnstilla
 /-- Socialavgiftslagen (2000:980) 3 kap. 15 §, Lag (2022:889), effective 2026-01-01:
 "vid ingången av beskattningsåret har fyllt 67 år". The contract records age attained
 in the year, so the 2026 threshold is 68; the 2025 threshold remains 67 (Lag 2022:888).
-Official text:, version SFS 2026:493; source and hashes
-Rates remain 28,97 % and 10,21 %.
-Generated correction: with self_employment_age_patch.json. -/
+Official held text: se/law/sal_riksdagen.txt, version SFS 2026:493; source and hashes
+in owners/SE/sources/SELF_EMPLOYMENT_AGE.md. Rates remain 28,97 % and 10,21 %.
+Generated correction: owners/SE/bin/apply_age_patch.py with self_employment_age_patch.json. -/
 def egenavgiftRate (age : Nat) (year : Nat := 2025) : Int :=
   if age ≥ (if year == 2026 then 68 else 67) then 1021 else 2897
 

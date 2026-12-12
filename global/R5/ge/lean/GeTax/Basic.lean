@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Georgia: personal income tax (Tax Code of Georgia 2010, Part V) and the funded-pension contribution, tax years 2025–2026
 
-Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge; held extracts and
-), verified in force for 2025-07-01 (`adffe0193d6a`) and 2026 (`04466700`):
+Statutes read (Global law `georgia/national/acts`, official text matsne.gov.ge; held extracts in `ge/law/` and
+`owners/GE/sources/`), verified in force for 2025-07-01 (`adffe0193d6a`) and 2026 (`04466700`):
 * Tax Code art. 81 (last changed by Law №134-Iმს-XIმპ of 13.12.2024, in force 2025-01-01;
   official https://matsne.gov.ge/ka/document/view/1043717): (1) "ფიზიკური პირის დასაბეგრი შემოსავალი იბეგრება
   20 პროცენტით"; (2) residential letting by a person who claims no deductions "5 პროცენტით იბეგრება"; (3) gains on a
@@ -39,6 +40,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 /-- art. 81(1): the general rate, 20 %. -/
 def rate : Int := 2000
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- art. 81(2): residential letting without deductions, 5 %. -/
 def rentRate : Int := 500
 /-- art. 130(1): dividends, 5 % at source, final (130(3)). -/
@@ -118,6 +122,7 @@ def out (c : Canon) : Out :=
        "rounding to whole lari half up (TC rounding rule not read)"])
 
 def country : Country := { code := "GE", name := "Georgia (PIT + funded pension)", currency := "GEL", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
@@ -126,6 +131,7 @@ theorem sched_progressive : sched.progressive = true := by decide
    2. 1 000 lari of self-employment (age 35): voluntary pension 0 (Law 3303 art. 3(3)), tax 20 % of 1 000 = 200.
    3. Age-cohort boundary (Law 3303 art. 3(2)): age 67 excluded in 2025, participant in 2026; age 68 excluded in 2026.
    4. Single-parent exemption (TC art. 82(2)(a)(a.c), 2026): GEL 3,000 exempt for unmarried single adult with minor child (< 18), saving GEL 600 at 20 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).incomeTax = 196
 #guard (out { id := "g", adults := [{ age := 35, wages := 1000 }] }).employeeSocial = 20
 #guard (out { id := "g", adults := [{ age := 35, selfEmployment := 1000 }] }).incomeTax = 200

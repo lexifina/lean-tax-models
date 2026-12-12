@@ -1,8 +1,8 @@
 name = "BwGlobal"
 version = "0.1.0"
-defaultTargets = ["BwGlobal", "bwglobal"]
+defaultTargets = ["BwGlobal", "bwglobal", "BwTax"]  # BwTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); BwTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); BwTax = the 1.x model, vendored from world/B09-southern-africa/bw/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

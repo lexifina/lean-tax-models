@@ -1,6 +1,9 @@
 import NoGlobal.Pit
 import NoGlobal.InboundPosting
 import NoGlobal.RepresentativeExpenses
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # NO 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -13,6 +16,9 @@ namespace NoGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Arbeidsgiveravgift (sone I)", sched := Schedule.flat 1410, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Stortingets vedtak om arbeidsgiveravgift 2025 § 3: Sone I 14,1 pst.")]
@@ -67,12 +73,12 @@ feriepengene refundert». The input declares just the qualifying refund under
 § 8-20 third paragraph, § 8-21 third paragraph or § 22-3 included in these wages. -/
 private def qualifyingPayRefund (year : Nat) (adult : Lean.Json) (wages : Int) : Int :=
   if year != 2025 && year != 2026 then 0 else
-  let refund := intField adult "noEmployerQualifyingPayRefund"
+  let refund := TaxKernel.K.«noEmployerQualifyingPayRefund».int adult
   if refund < 0 || refund > wages then 0 else refund
 
 private def privateChildcarePay (year : Nat) (adult : Lean.Json) (wages : Int) : Int :=
   if year != 2025 && year != 2026 then 0 else
-  let pay := intField adult "noPrivateChildcarePay"
+  let pay := TaxKernel.K.«noPrivateChildcarePay».int adult
   let age := (adult.getObjValAs? Int "noPrivateChildcareChildAgeAtYearEnd").toOption.getD (-1)
   let specialCare := (adult.getObjValAs? Bool "noPrivateChildcareSpecialCare").toOption.getD false
   if 0 < pay && pay <= wages && qualifyingPayRefund year adult wages == 0 &&
@@ -81,7 +87,7 @@ private def privateChildcarePay (year : Nat) (adult : Lean.Json) (wages : Int) :
 /-- Folketrygdloven § 23-2 seventh paragraph, both years: «slik lønn fra
 husholdningen ikke overstiger 60.000 kroner i inntektsåret». This input asserts
 that the cash wages are for qualifying non-deductible work in a private home
-or holiday home outside business, and gives the payer household's
+or holiday home outside the worker's business, and gives the payer household's
 total such pay across all workers. Above the limit the ordinary base applies. -/
 private def privateHomePayExempt (g : CanonGlobal) (adults : Array Lean.Json) : Bool :=
   if g.year != 2025 && g.year != 2026 then false else
@@ -94,12 +100,12 @@ private def privateHomePayExempt (g : CanonGlobal) (adults : Array Lean.Json) : 
     0 < annual && represented <= annual && annual <= 60000
 
 private def charitableEmployeeAnnualPay (adult : Lean.Json) : Int :=
-  intField adult "noCharitableEmployeeAnnualPay"
+  TaxKernel.K.«noCharitableEmployeeAnnualPay».int adult
 
 private def charitableEmployerEligible (g : CanonGlobal) (adults : Array Lean.Json) : Bool :=
   if (g.year != 2025 && g.year != 2026) ||
       (g.raw.getObjValAs? Int "noPrivateHomeEmployerAnnualPay").toOption.isSome then false else
-  let annual := intField g.raw "noCharitableEmployerAnnualPayroll"
+  let annual := TaxKernel.K.«noCharitableEmployerAnnualPayroll».int g.raw
   let represented := (g.household.adults.zipIdx.map fun (adult, idx) =>
     max (pos adult.wages) (charitableEmployeeAnnualPay (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
   0 < annual && represented <= annual && annual <= 800000
@@ -128,7 +134,7 @@ private def zoneIaCharge (year base remaining : Int) (hasPension hasRefund : Boo
 
 private def verifiedFishingCrewHire (year : Nat) (raw : Lean.Json) (payroll : Int) : Int :=
   if year != 2025 && year != 2026 then 0 else
-  let hire := intField raw "noFishingCrewHire"
+  let hire := TaxKernel.K.«noFishingCrewHire».int raw
   if 0 < hire && hire ≤ payroll then hire else 0
 
 private def fishingCrewStatute (year : Nat) (excluded : Bool) : String :=
@@ -167,7 +173,7 @@ def assessEmployerPension (year : Nat) (adult : Lean.Json) : Option EmployerPens
   let contribution ← (adult.getObjValAs? Int "employerPensionContribution").toOption
   if contribution <= 0 then none else
     let minimumG : Int := if year == 2025 then 124028 else if year == 2026 then 130160 else 0
-    let wages := intField adult "wages"
+    let wages := TaxKernel.K.«wages».int adult
     let hasIntWages := (adult.getObjValAs? Int "wages").toOption == some wages
     let flagBool (k : String) : Bool := (adult.getObjValAs? Bool k).toOption.getD false
     let verifiedOrdinary := flagBool "noVerifiedOrdinaryCurrentHybridSaving" && hasIntWages
@@ -229,7 +235,7 @@ under Tjenestepensjonsloven § 4-7 (1):
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let declared := hasDeclaredEmployerScope g
-  let adults := arrField g.household.raw "adults"
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   let homePayExempt := privateHomePayExempt g adults
   let charitableEmployer := charitableEmployerEligible g adults
   let entries := g.household.adults.zipIdx.map fun (adult, idx) =>
@@ -246,7 +252,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let pension := if declared || inbound then
       match ep with
       | some a => if a.outcome == EmployerPensionExcessOutcome.unresolved then 0 else pos a.qualifying
-      | none => pos (intField rawAdult "employerPensionContribution")
+      | none => pos (TaxKernel.K.«employerPensionContribution».int rawAdult)
       else 0
     let annual := charitableEmployeeAnnualPay rawAdult
     let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
@@ -282,7 +288,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
 Preserve the previous per-employee approximation when no supported zone is declared. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  let verifiedHire := verifiedFishingCrewHire g.year (g.raw.getObjValD "company") g.company.payroll
+  let verifiedHire := verifiedFishingCrewHire g.year (g.raw.getObjValD TaxKernel.K.«company».name) g.company.payroll
   let ordinaryPayroll := g.company.payroll - verifiedHire
   if ordinaryPayroll ≤ 0 then [] else
   let fishingStatute := fishingCrewStatute g.year (0 < verifiedHire)
@@ -318,7 +324,7 @@ private def financialPayrollBase (year : Int) (g : CanonGlobal) : Int :=
     (if year == 2025 then 0 else -1)
   if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then 0 else
   let wages := if g.entity == .company then pos g.company.payroll else
-    let adults := arrField g.household.raw "adults"
+    let adults := TaxKernel.K.«adults».arr g.household.raw
     (g.household.adults.zipIdx.map fun (adult, idx) =>
       pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
   let additional := pos ((g.raw.getObjValAs? Int "noFinancialAdditionalBase").toOption.getD 0)
@@ -369,7 +375,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   else if (declaredEmployerZone g).isSome then
     ["The declared ordinary employer zone must apply to all reportable wages supplied. Location, allocation across zones or employers, special activity and aid conditions, and periodic rounding are not inferred."]
   else
-    (if (g.raw.getObjVal? "noOrdinaryEmployerZone").toOption.isSome then
+    (if (g.raw.getObjVal? TaxKernel.K.«noOrdinaryEmployerZone».name).toOption.isSome then
       ["The declared employer zone or year is not supported; the existing Zone I assumption is used."] else [])
     ++ (if g.entity == .household then ["zone I (Oslo) taken; other zones lower"] else [])
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else []))
@@ -377,6 +383,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year == 2026 && 0 < (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0 then
     ["Financial payroll requires both declared statutory shares for the employer's § 2 reference period (preceding year, January 2026 or the first full reportable month). Classify the activity under section K before 19 June 2026 and section L from that date; the model does not classify or split activities by date. noFinancialAdditionalBase and noFinancialExcludedPayroll declare the reportable addition and lawful exclusions, including separately accounted non-economic payroll. Household wages use one employer profile; whole-NOK annual down-rounding is approximate."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 7050
 #guard c0.amount 200000 == 28200
 

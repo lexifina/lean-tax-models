@@ -1,5 +1,8 @@
 import TaxKernel.World
 import TaxKernel.Global.Types
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Bangladesh: income tax of a resident individual, income year 2025-26 (assessment year beginning 1 July 2026)
@@ -7,18 +10,18 @@ import TaxKernel.Global.Types
 Access tier A. Statutes (Bengali; Global law holds only the English-language laws of bdlaws, and the Income Tax Act
 2023 is Bengali-only there):
 * Finance Ordinance 2025 (অর্থ অধ্যাদেশ, ২০২৫, Ordinance No. 28 of 2025, Bangladesh Gazette Extraordinary 2 June 2025),
-  bdlaws upload `2025-06-17-10-04-01-Ordinance-No.-28-of-2025.pdf`, copy of 2026-03-06
-  (sha256 6fa18894...); its text layer is a legacy font, so read by Bengali OCR
-  (tessdata_best ben) and every number used here checked on the page image (pp. 102, 105).
+  bdlaws upload `2025-06-17-10-04-01-Ordinance-No.-28-of-2025.pdf`, Internet Archive copy 20260306182325
+  (`bd/law/ord28_2025.pdf`, sha256 6fa18894...); its text layer is a legacy font, so read by Bengali OCR
+  (`tools/ocrb.sh`, tessdata_best ben) and every number used here checked on the page image (pp. 102, 105).
   s. 136 (1): for "২০২৬ সালের ১ জুলাই তারিখে আরব্ধ করবর্ষের" (the assessment year beginning 1 July 2026, i.e. income
   year July 2025 - June 2026) tax is charged at Schedule 2 Part 1 (তফসিল-২ প্রথম অংশ); s. 136 (5) surcharge Schedule 2
   Parts 2-3. s. 134 (7): Income Tax Act 2023 Sixth Schedule Part 1 para (27) "৪ (চার) লক্ষ ৫০ (পঞ্চাশ) হাজার" ->
   "৫ (পাঁচ) লক্ষ".
-* Income Tax Act 2023 (আয়কর আইন, ২০২৩, Act No. 12 of 2023), bdlaws act-1429 as archived (archive): s. 78
+* Income Tax Act 2023 (আয়কর আইন, ২০২৩, Act No. 12 of 2023), bdlaws act-1429 as archived (Internet Archive): s. 78
   (2026-02-10 copy, with its Finance Ordinance 2025 s. 58 footnote "যাহা 2025 সনের 1 জুলাই হইতে কার্যকর"), s. 32
   (2026-01-14), s. 331 (2025-11-12); Sixth Schedule para (27) wording in the archived schedule PDF.
 * **Finance Act 2026 (অর্থ আইন, ২০২৬, Act No. 96 of 2026, Bangladesh Gazette Extraordinary 30 June 2026; nbr.gov.bd
-  legacy-font text layer, read by
+  `uploads/acts/Finance_Act_2026.pdf`, `bd/law/w4/fa2026.pdf`, sha256 in SHA256SUMS; legacy-font text layer, read by
   Bengali OCR and the rate page checked as an image, gazette p. 20424; round W4).** s. 1 (2): in force 1 July 2026.
   s. 160 (1): "২০২৬-২০২৭ হইতে ২০৩০-২০৩১ করবর্ষের জন্য কোনো কর নির্ধারণের ক্ষেত্রে এই আইনের তফসিল-২ এর প্রথম অংশে
   নির্দিষ্ট করহার অনুযায়ী আয়কর ধার্য হইবে". Tax year 2026-27 is the tax year that FO 2025 s. 136 called "২০২৬ সালের
@@ -48,6 +51,9 @@ the FO 2025 text it replaced for tax year 2026-27, page image p. 102): "৩,৭�
 def schedFor (z : Int) : Schedule :=
   Schedule.ofList [(0, 0), (z, 1000), (z + 300000, 1500), (z + 700000, 2000), (z + 1200000, 2500), (z + 3200000, 3000)]
 def sched : Schedule := schedFor 400000
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- Provisos (FA 2026 Schedule 2 Part 1 para (ক)): (ক) women and taxpayers aged 65 or over 4,50,000; (খ) third gender and
 persons with disability 5,25,000; (গ) gazetted war-wounded freedom fighters and "July warriors" 5,50,000; (ঘ) + 50,000
@@ -124,8 +130,8 @@ Only the declared government-fund portion already included in adult.pension
 is excluded. Original July2025 p41/current August2026 p42, hashes and scope:
 global/owners/BD/GOVERNMENT_PENSION.md. Other fund classes are not inferred. -/
 def pensionInput (c : Canon) (i : Nat) (a : Adult) : Except String Int :=
-  let rawAdult := ((arrField c.raw "adults")[i]?).getD Lean.Json.null
-  match rawAdult.getObjVal? "bdGovernmentPension" with
+  let rawAdult := ((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null
+  match rawAdult.getObjVal? TaxKernel.K.«bdGovernmentPension».name with
   | .error _ => .ok a.pension
   | .ok (.num n) =>
     let d : Int := (10 : Int) ^ n.exponent
@@ -147,6 +153,7 @@ def pensionFactsUnsupported (c : Canon) : List String :=
         [s!"pension, adult {i + 1}: remaining receipts use ordinary employment treatment; other fund and gratuity exclusions not modelled"] else []
 
 /- The cumulative tax at the top of each band (statute's bands summed). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax r331 700000 = 30000 ∧ sched.tax r331 1100000 = 90000 ∧ sched.tax r331 1600000 = 190000 ∧
   sched.tax r331 3600000 = 690000
 
@@ -177,11 +184,11 @@ Ordinary unrelated gift receipts are other-source income of the named recipient,
 after employment exemption, in both income years 2025-26 and 2026-27.
 Official current consolidated s66, including amendment commencement footnotes:
 https://bdlaws.minlaw.gov.bd/act-1429/section-51896.html
-Held, SHA256
+Held exchange/law/BD/bd_ita2023_s66_adj16.html, SHA256
 5eff5c919d47c1d812f8e106d398e00f35389e156aa5355d35b32bc8fdb69cc5.
 Family receipts and inheritance are outside this ordinary unrelated branch. -/
 def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
-  sumInts ((arrField c.raw "transfers").toList.map fun t =>
+  sumInts ((TaxKernel.K.«transfers».arr c.raw).toList.map fun t =>
     -- ITA66(d): use the public recipient-record classification, including its defaults.
     let receipt := TaxKernel.Global.parseTransfer t
     if receipt.kind == .gift && receipt.relation == .unrelated &&
@@ -191,7 +198,7 @@ def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
 ২৫ % (পঁচিশ শতাংশ)" of gross rental value. National rule, both annual keys2025/2026;
 FA2024s22 effective1July2024; FA2026s36 does not change this table.
 Official consolidated https://bdlaws.minlaw.gov.bd/act-1429/section-51830.html,
-SHA256
+held exchange/law/BD/bd_ita2023_s38_adj16.html SHA256
 83da88d277d43c89592b227a9d86b2c46fd623ebd8ff0275a836d2bf7f6aae37.
 Explicit household bdResidentialLettings[] records carry grossRent, person, owned,
 fullYear and optional fullyLet. Their name denotes noncommercial residential use.
@@ -204,7 +211,7 @@ adds the portion claimed as unspent; it does not require a full-spending confirm
 An absent allowanceFullySpent flag denotes no unspent claim. Explicit false supplies
 no amount for that claim, so its adjustment remains unsupported at the gross base.
 Official https://bdlaws.minlaw.gov.bd/act-1429/section-51831.html, read28Nov2026,
-SHA256
+held jobs/ownbd/bd_ita2023_s39_20261128.html SHA256
 a8d82ff1e2601f2d476734ab2a73c2dc93e3194da53ac33d8ea67d5a923a1f93.
 FA2024s22 effective1July2024; FA2026s37 leaves39(1) unchanged: both keys2025/2026.
 Canonical rentalIncome uses the model's net default; annualRentalIncome handles
@@ -219,17 +226,17 @@ https://bdlaws.minlaw.gov.bd/act-1429/section-52275.html, SHA256
 b320044314c229ac4b2718c60624d306f3118c7739f83001fcd3f6659a54c499.
 Applies to both income-year keys2025/2026; no amendment footnote on current331. -/
 def grossRentalUnits (r : Lean.Json) : Int :=
-  match r.getObjVal? "grossRent" with
+  match r.getObjVal? TaxKernel.K.«grossRent».name with
   | .ok (.num n) => pos (divR .halfUp (1200 * n.mantissa) ((10 : Int) ^ n.exponent))
-  | _ => 1200 * pos (intField r "grossRent" 0)
+  | _ => 1200 * pos (TaxKernel.K.«grossRent».int r 0)
 
 def receivedResidentialRentUnits (c : Canon) (i : Nat) : Int :=
-  sumInts ((arrField c.raw "bdResidentialLettings").toList.map fun r =>
+  sumInts ((TaxKernel.K.«bdResidentialLettings».arr c.raw).toList.map fun r =>
     let gross := grossRentalUnits r
-    if (intField r "person" 0).toNat != i then 0 else
+    if (TaxKernel.K.«person».nat r 0) != i then 0 else
     if ["owned", "fullYear"].all (fun k => boolField r k false) &&
-        boolField r "fullyLet" true && -- ITA38(1)(f): stated partial letting requires apportionment.
-        boolField r "allowanceFullySpent" true then -- ITA39(1): claimed-unspent is the trigger.
+        TaxKernel.K.«fullyLet».bool r true && -- ITA38(1)(f): stated partial letting requires apportionment.
+        TaxKernel.K.«allowanceFullySpent».bool r true then -- ITA39(1): claimed-unspent is the trigger.
       (3 * gross) / 4 -- s38(1)(e): preserve the statutory25% allowance fraction.
     else gross)
 
@@ -283,22 +290,22 @@ from regular income. All holdings here satisfy SixthScheduleI(36) role condition
 Mixed, unclassified or incomplete capital income retains the existing treatment.
 The older verified single-recipient input is accepted only with one adult. -/
 def classifiedListedGains (c : Canon) : List Int :=
-  let rs := (arrField c.raw "bdListedShareGains").toList
+  let rs := (TaxKernel.K.«bdListedShareGains».arr c.raw).toList
   let valid := fun r =>
-    let p := intField r "person" (-1)
+    let p := TaxKernel.K.«person».int r (-1)
     p >= 0 && p < Int.ofNat c.adults.length &&
-    intField r "annualNetGain" (-1) >= 0 &&
-    boolField r "resident" false && boolField r "listedCompanyShares" false &&
-    !boolField r "sponsor" true && !boolField r "director" true &&
-    !boolField r "placement" true
+    TaxKernel.K.«annualNetGain».int r (-1) >= 0 &&
+    TaxKernel.K.«resident».bool r false && TaxKernel.K.«listedCompanyShares».bool r false &&
+    !TaxKernel.K.«sponsor».bool r true && !TaxKernel.K.«director».bool r true &&
+    !TaxKernel.K.«placement».bool r true
   if !([2025,2026].contains c.year) || c.capitalGains <= 0 ||
       c.adults.isEmpty || c.adults.length > 2 then [] else
-  if (c.raw.getObjVal? "bdListedShareGains").isOk then
+  if (c.raw.getObjVal? TaxKernel.K.«bdListedShareGains».name).isOk then
     if rs.isEmpty || !(rs.all valid) ||
-        sumInts (rs.map fun r => intField r "annualNetGain" (-1)) != c.capitalGains then [] else
+        sumInts (rs.map fun r => TaxKernel.K.«annualNetGain».int r (-1)) != c.capitalGains then [] else
     (List.range c.adults.length).map fun i =>
-      sumInts ((rs.filter fun r => intField r "person" (-1) == Int.ofNat i).map
-        fun r => intField r "annualNetGain" (-1))
+      sumInts ((rs.filter fun r => TaxKernel.K.«person».int r (-1) == Int.ofNat i).map
+        fun r => TaxKernel.K.«annualNetGain».int r (-1))
   else
     let fs := ["bdListedGainPerson36Verified", "bdListedGainSecurities36Verified",
       "bdListedGainRoles36Verified", "bdListedGainFiscalAmountVerified",
@@ -306,7 +313,7 @@ def classifiedListedGains (c : Canon) : List Int :=
       "bdListedGainIncludedInCapitalGains", "bdListedGainNoPriorExemption",
       "bdListedGainOrdinaryLiabilityVerified"]
     if c.adults.length == 1 && fs.all (fun k => boolField c.raw k false) &&
-        intField c.raw "bdListedGainAnnualAmount" (-1) == c.capitalGains then
+        TaxKernel.K.«bdListedGainAnnualAmount».int c.raw (-1) == c.capitalGains then
       [c.capitalGains] else []
 
 /-- SixthScheduleI(36): "অনধিক ৫০ (পঞ্চাশ) লক্ষ টাকার কোনো মূলধনি আয়".
@@ -374,10 +381,12 @@ def compute (c : Canon) : Out :=
 def country : Country :=
   { code := "BD", name := "Bangladesh (income year 2025-26, AY 2026-27)", currency := "BDT", year := "2025-26",
     compute := compute }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- The minimum-tax notch: one taka of total income above the exempt limit costs 5,000 taka. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let t := sched.tax r331 400001; max t (minTax false)) - sched.tax r331 400000 = 5000
 /- The minimum tax binds until the 10 % band yields 5,000: up to 450,000 of total income. -/
 #guard sched.tax r331 450000 = 5000

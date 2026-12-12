@@ -1,12 +1,13 @@
 import LkGlobal.Customs
+import TaxKernel.Keys
 
-/-! # Sri Lanka 2026: customs import duties (5123)
+/-! # Sri Lanka 2026: customs import duties (5123; builder 6, research reviewer M5 lk 7, grade B)
 
-WTO IDB applied tariff notified by Sri Lanka for 2026 against 2025: 2710.12.90, 2710.19.30, 2710.19.90 (other
+WTO IDB applied tariff notified by Sri Lanka for 2026 against 2025 (reviewer M5): 2710.12.90, 2710.19.30, 2710.19.90 (other
 light and medium oils) 20 -> 30 %; 3004.90.15, 3004.90.19 (medicaments, retail) 15 -> 10 %; 8703.23 national lines
 87032330-87032398 (cars 1 500-3 000 cm3) 20 -> 30 % (87032310/20, with a per-unit alternative, are not modelled). Every
 other modelled line equal. The tariff gazette and its effective date were not read: the 2026 rates are applied to every
-event of 2026. Preferential rates as in 2025. -/
+event of 2026 (grade B). Preferential rates as in 2025. -/
 
 namespace LkGlobal.Y2026
 open TaxKernel TaxKernel.Global LkGlobal.Customs
@@ -22,7 +23,7 @@ def tariff26 : TariffRule :=
     lines := tariff.lines.map fun l => match rate26 l.hs with
       | some r => { l with adValoremBp := r, statute := s!"{l.hs}: {r / 100}.0% (WTO IDB 2026; 2025: {l.adValoremBp / 100}.0%)" }
       | none => l,
-    statute := "customs tariff of Sri Lanka as notified to the WTO IDB for 2026 (rates differ from 2025 on 2710.12.90, 2710.19.30, 2710.19.90, 3004.90.15/19 and 8703.23; gazette and effective date not read: B)" }
+    statute := "customs tariff of Sri Lanka as notified to the WTO IDB for 2026 (reviewer M5: rates differ from 2025 on 2710.12.90, 2710.19.30, 2710.19.90, 3004.90.15/19 and 8703.23; gazette and effective date not read: B)" }
 
 /-- 2 Dec 2026: Revenue Protection Order 01/2026 (Gazette Extraordinary 2478/03, customs.gov.lk
 gz08.pdf), Annexure II items 21 and 22, from 1 April 2026: no customs import duty on "personal items (including gifts)
@@ -39,12 +40,13 @@ def reliefOk (it : Lean.Json) : Bool :=
 
 def relieved (g : CanonGlobal) : CanonGlobal :=
   match g.raw.getObjValAs? (Array Lean.Json) "consumption" with
-  | .ok arr => { g with raw := g.raw.setObjVal! "consumption" (Lean.Json.arr (arr.filter (fun it => !reliefOk it))) }
+  | .ok arr => { g with raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Lean.Json.arr (arr.filter (fun it => !reliefOk it))) }
   | .error _ => g
 
 def customs26base : Family := customsFamily [tariff26] "5123 customs import duty (WTO IDB 2025)"
 def customs26 : Family := { customs26base with run := fun a g p => customs26base.run a (relieved g) p }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff26.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 3000
 #guard (tariff.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 2000
 #guard (tariff26.lines.find? (·.hs == "30049015")).map (·.adValoremBp) == some 1000
@@ -52,6 +54,7 @@ def customs26 : Family := { customs26base with run := fun a g p => customs26base
 #guard (tariff26.lines.find? (·.hs == "87032352")).map (·.adValoremBp) == some 3000
 #guard (tariff.lines.find? (·.hs == "87032352")).map (·.adValoremBp) == some 2000
 -- unchanged lines keep their 2025 rate (0901.21 20 %), and exactly 19 lines change
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff26.lines.find? (·.hs == "090121")).map (·.adValoremBp) == some 2000
 #guard ((tariff.lines.zip tariff26.lines).filter (fun (a, b) => a.adValoremBp != b.adValoremBp)).length == 19
 

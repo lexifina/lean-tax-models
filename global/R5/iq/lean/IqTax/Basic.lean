@@ -1,17 +1,20 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Iraq (federal): Income Tax Law No. 113 of 1982 as amended (CPA Order 49 of 2004, Law 48 of 2015), 2025 & 2026
 
 Authority modelled: the federal General Commission for Taxes (الهيئة العامة للضرائب, Baghdad); the Kurdistan Region
 taxes salaries under its own rules (not modelled). Official sources:
-* GCT consolidated text "قانون ضريبة الدخل رقم 113 لسنة 1982 وتعديلاته" (GCT WP page 2029, and
-);
+* GCT consolidated text "قانون ضريبة الدخل رقم 113 لسنة 1982 وتعديلاته" (`law/itl113.html`, GCT WP page 2029, and
+  `owners/IQ/law/iq_itl113_1982_gct.pdf`);
 * Direct Deduction Instructions No. 1 of 2007 (*Al-Waqai' Al-Iraqiyya* 4038 of 26/3/2007; GCT WP page 2125,
-);
+  `owners/IQ/law/gct_instr1_2007_page2125.json`);
 * Federal General Budget Law No. 13 of 2023 for 2023-2025 (*Al-Waqai' Al-Iraqiyya* 4726 of 26/6/2023,
-  arts. 20 Fourth, 48: no amendment to arts. 12-13);
-* GCT Assessment Year 2026 Guidelines (post 3593 of 6/5/2026, p. 29:
+  `othertax/ot1/sources/iq_gazette4726.pdf` arts. 20 Fourth, 48: no amendment to arts. 12-13);
+* GCT Assessment Year 2026 Guidelines (`owners/IQ/law/gct_guidelines_2026.pdf`, post 3593 of 6/5/2026, p. 29:
   Direct Deduction Instructions No. 1 of 2007 remain the basis for payroll tax accounting).
 Provisions:
 * Art. 7 (6) (أ): retirement salaries («الراتب التقاعدي») of retirees or their survivors are exempt (also Direct
@@ -32,6 +35,9 @@ open TaxKernel
 /-- Art. 13 (1) (أ) (bp). -/
 def sched : Schedule := Schedule.ofList [(0, 300), (250000, 500), (500000, 1000), (1000000, 1500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def taxOn (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
 def ageExtra (a : Adult) : Int := if a.age > 63 then 300000 else 0
@@ -40,10 +46,10 @@ def ageExtra (a : Adult) : Int := if a.age > 63 then 300000 else 0
 resident person only; art. 13 (1) (ب) «دخل الفرد غير المقيم» bears the same 3/5/10/15 % scale with no allowance.
 An adult with `resident` (or `taxResident`) false is a non-resident (art. 1 (11)). -/
 def nonResident26 (c : Canon) (k : Nat) : Bool :=
-  let a := (arrField c.raw "adults").getD k Lean.Json.null
-  c.year ≥ 2026 && k < c.adults.length && (!boolField a "resident" true || !boolField a "taxResident" true)
+  let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
+  c.year ≥ 2026 && k < c.adults.length && (!TaxKernel.K.«resident».bool a true || !TaxKernel.K.«taxResident».bool a true)
 
-/-- Worker Retirement and Social Security Law 18/2023 art. 14 Second (a): contribution, 5 % of wages and
+/-- Worker Retirement and Social Security Law 18/2023 art. 14 Second (a): the worker's contribution, 5 % of wages and
 allowances (private-sector worker, as the employer's 12 % in `IqGlobal.Social`; no art. 15 First floor or ceiling); it is
 deductible from taxable income (PwC WWTS Iraq: "Contributions to a social security system"; 5 % of net salaries).
 Model quality sweep, 1 Dec 2026. -/
@@ -83,9 +89,11 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "IQ", name := "Iraq (federal, Income Tax Law 113/1982)", currency := "IQD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employee5 { age := 40, wages := 12000000, selfEmployment := 0, pension := 0 } = 600000
 #guard taxOn 250000 = 7500 ∧ taxOn 500000 = 20000 ∧ taxOn 1000000 = 70000 ∧ taxOn 2000000 = 220000
 #guard (out { id := "ret", year := 2025, adults := [{ age := 65, wages := 0, selfEmployment := 0, pension := 12000000 }], married := false, children := [] }).incomeTax = 0

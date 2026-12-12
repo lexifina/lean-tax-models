@@ -1,11 +1,11 @@
 import CaGlobal.Consumption
 
-/-! # Canada 2026: 5121 federal tobacco and alcohol duties (I entry 4)
+/-! # Canada 2026: 5121 federal tobacco and alcohol duties (builder 5, research reviewer I c2025/ca.json entry 4)
 
 The 1.4.2025 amounts run to 31.3.2026 (the 2025 family's rules); from 1.4.2026 the indexed amounts of the CRA's
 'Excise duty rates' tables: cigarettes $0.1946 a stick (CRA EDN105), spirits $14.117 per litre of absolute ethyl
 alcohol (EDN104, 2 % cap), wine above 7 % $0.745 a litre (EDN104), beer above 2.5 % $37.69 per hectolitre (EDBN36).
-Official secondary, copy of 2026-06-12 -/
+Official secondary (grade B), Internet Archive capture 20260612011716 in y2026/c2025/src/ca/. -/
 
 namespace CaGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global
@@ -21,6 +21,7 @@ def dutyF26 : Family := { CaGlobal.Consumption.dutyF with run := fun _ g _ => Ca
 
 open CaGlobal.Consumption in
 -- 200 cigarettes: 38 to 31.3.2026 (0.95391 / 5), 38.92 from 1.4.2026; 100 l of spirits at 40 %: 553 / 564.68
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyDue [dutyF26] (dutyG "cigarettes" 200000 0 "2026-03-31") == 38
 #guard CaGlobal.Consumption.dutyDue [dutyF26] (CaGlobal.Consumption.dutyG "cigarettes" 200000 0 "2026-04-01") == 38
 #guard CaGlobal.Consumption.dutyDue [dutyF26] (CaGlobal.Consumption.dutyG "spirits" 100000 4000 "2026-07-01") == 564

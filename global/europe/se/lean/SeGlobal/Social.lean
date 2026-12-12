@@ -1,9 +1,12 @@
 import SeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # SE 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: riksdagen.se (official) as captured: socialavgiftslagen 2025-07-10, lag om allmän löneavgift 2024-12-11 (the live text, `alf_riksdagen`, shows 12,62 procent from Lag 2025:1360, for 2026).
+Source: riksdagen.se (official) as captured by the Internet Archive: socialavgiftslagen 2025-07-10 (`se/law/sal_wb2025b.html`), lag om allmän löneavgift 2024-12-11 (`se/law/alf_wb20241211.html`; the live text, `alf_riksdagen`, shows 12,62 procent from Lag 2025:1360, for 2026).
 * 2 kap. 26 §: "Arbetsgivaravgifterna är 19,80 procent av avgiftsunderlaget och utgörs av 1. sjukförsäkringsavgift 3,55 % 2. föräldraförsäkringsavgift 2,60 % 3. ålderspensionsavgift 10,21 % 4. efterlevandepensionsavgift 0,60 % 5. arbetsmarknadsavgift 2,64 % 6. arbetsskadeavgift 0,20 % Lag (2018:2085)"
 * Lag om allmän löneavgift 3 §: "Allmän löneavgift tas ut med 11,62 procent av underlaget och tillfaller staten. Lag (2023:749)"
 -/
@@ -12,7 +15,13 @@ namespace SeGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Arbetsgivaravgifter", sched := Schedule.flat 1980, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Allmän löneavgift", sched := Schedule.flat 1162, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Socialavgiftslagen (2000:980) 2 kap. 26 §: 19,80 procent (Lag 2018:2085)"),
@@ -31,7 +40,7 @@ def exemptForeignWork (a : Lean.Json) : Bool :=
 qualifying posting also supplies coverage. Exempt remuneration is excluded. `wagesForWorkAbroad`
 is separate from `wages`; remaining eligibility conditions must be declared or are unread. -/
 def householdSscWage (g : CanonGlobal) (i : Nat) (w : Int) : Int :=
-  match (arrField g.household.raw "adults")[i]? with
+  match (TaxKernel.K.«adults».arr g.household.raw)[i]? with
   | none => w
   | some a =>
     -- SAL 2 kap. 10 a/10 c §§: annual table or decision value is separately declared.
@@ -46,7 +55,7 @@ def householdSscWage (g : CanonGlobal) (i : Nat) (w : Int) : Int :=
 /-- SAL 2 kap. 10 a/10 c §§ and SFB 59 kap. 35 §: employer and pension values need separate facts. -/
 def housingSscNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  let adults := (arrField g.household.raw "adults").toList
+  let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
   let incomplete := adults.any fun a =>
     let h := (a.getObjValAs? Int "employerHousingValue").toOption
     let e := (a.getObjValAs? Int "seEmployerHousingContributionValue").toOption
@@ -57,15 +66,15 @@ def housingSscNotes (g : CanonGlobal) : List String :=
     | none, none => false
   let housing := adults.any fun a => decide (((a.getObjValAs? Int "employerHousingValue").toOption.getD 0) > 0)
   (if incomplete then [
-    "2200: employer housing table or decision value is missing or invalid; the contribution is provisional (incomplete).",
-    "3000: employer housing table or decision value is missing or invalid; the payroll tax is provisional (incomplete)."] else []) ++
+    "2200: employer housing table or decision value is missing or invalid; the contribution is provisional (grade C).",
+    "3000: employer housing table or decision value is missing or invalid; the payroll tax is provisional (grade C)."] else []) ++
   (if housing then [
-    "2100: pensionable housing benefit valuation has not been independently established; the contribution is provisional (incomplete).",
-    "1100: the related employee pension-fee credit may be incomplete; the tax result is provisional (incomplete)."] else [])
+    "2100: pensionable housing benefit valuation has not been independently established; the contribution is provisional (grade C).",
+    "1100: the related employee pension-fee credit may be incomplete; the tax result is provisional (grade C)."] else [])
 
 def foreignSscNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  let adults := (arrField g.household.raw "adults").toList
+  let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
   let hasWage := fun a => decide (0 < (a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
   let missing := adults.any fun a => hasWage a &&
     (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone && !exemptForeignWork a
@@ -75,13 +84,13 @@ def foreignSscNotes (g : CanonGlobal) : List String :=
     (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone && postedWork a && !exemptForeignWork a
   let conflict := adults.any fun a => hasWage a && exemptForeignWork a &&
     ((a.getObjValAs? Bool "seForeignWorkSscEligible").toOption == some true)
-  (if missing && absentCoverage then ["Foreign-work employer contributions: Swedish coverage and contribution eligibility are not stated; foreign remuneration is unread (incomplete)."] else []) ++
-  (if postedPending then ["Foreign-work employer contributions: posting coverage is declared; taxable status and other contribution conditions remain unconfirmed (incomplete)."] else []) ++
+  (if missing && absentCoverage then ["Foreign-work employer contributions: Swedish coverage and contribution eligibility are not stated; foreign remuneration is unread (grade C)."] else []) ++
+  (if postedPending then ["Foreign-work employer contributions: posting coverage is declared; taxable status and other contribution conditions remain unconfirmed (grade C)."] else []) ++
   (if conflict then ["Foreign-work employer contributions: eligibility conflicts with the declared income-tax exemption; tax-free remuneration is excluded (SAL 2 kap. 12 §)."] else []) ++
   -- SAL 1 kap. 8 § and 2 kap. 4/12 §§: the computed domestic subtotal is not a complete assessment.
   (if missing || conflict then [
-    "2200 employer contributions: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (incomplete).",
-    "3000 payroll tax: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (incomplete)."] else [])
+    "2200 employer contributions: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (grade C).",
+    "3000 payroll tax: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (grade C)."] else [])
 
 /-- Socialavgiftslagen2000:980,2kap14/26/27 andtransition2000:980point5;
 Lag1994:1920,1/3ss. Held parliamentary text dated2025-07-10,2024-12-11.
@@ -137,7 +146,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["SE 2200/3000: riksdagen.se via copy of 2024-12-11 / 2025-07-10"]
+def notes : List String := ["SE 2200/3000: riksdagen.se via Internet Archive 2024-12-11 / 2025-07-10"]
 
 set_option linter.unusedVariables false in
 def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
@@ -150,6 +159,7 @@ def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   housingSscNotes g ++ foreignSscNotes g ++ unsupportedCore args g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 9900
 #guard c0.amount 200000 == 39600
 #guard c1.amount 50000 == 5810

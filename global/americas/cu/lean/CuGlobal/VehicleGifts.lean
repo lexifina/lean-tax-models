@@ -1,4 +1,6 @@
 import CuGlobal.HomeGifts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Cuba: whole registered motor-vehicle gifts between natural persons.
@@ -9,15 +11,15 @@ Art205(a): "cuatro por ciento (4 %)"; each annual art90.3/art74.3:
 Actual cuDeedValue and assessed (reference minimum) are supplied in CUP, not inferred from market value.
 cuConsanguinityDegree is the blood-relationship degree for the exceptional family rate.
 The interaction of that benefit with prior vehicle ownership is not computed.
-Sources/conditions: CU-09; SOURCES.json. National Cuba.
+Sources/conditions: owners/CU/FIXES.md CU-09; SOURCES.json. National Cuba.
 -/
 namespace CuGlobal.VehicleGifts
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
-def isVehicle (j : Json) : Bool := strField j "assetKind" == "vehicle"
+def isVehicle (j : Json) : Bool := TaxKernel.K.«assetKind».str j == "vehicle"
 
 def relationRate (t : Transfer) (j : Json) : Option Int :=
-  let d := intField j "cuConsanguinityDegree" (-1)
+  let d := TaxKernel.K.«cuConsanguinityDegree».int j (-1)
   match t.relation with
   | .spouse => if d == -1 || d == 0 then some 200 else none
   | .unrelated => if d == -1 || d == 0 then some 400 else none
@@ -28,21 +30,21 @@ def relationRate (t : Transfer) (j : Json) : Option Int :=
   | .charity => none
 
 def issue (g : CanonGlobal) (t : Transfer) (x : TransferX) (j : Json) : Option String :=
-  if g.entity != .household || strField j "cuDonorClass" "individual" != "individual" then
+  if g.entity != .household || TaxKernel.K.«cuDonorClass».str j "individual" != "individual" then
     some "party class outside ordinary natural-person motor-vehicle gifts"
-  else if !(["", "car", "motorcycle", "van", "truck", "bus", "tractor"].contains (strField j "vehicleKind")) then
+  else if !(["", "car", "motorcycle", "van", "truck", "bus", "tractor"].contains (TaxKernel.K.«vehicleKind».str j)) then
     some "motor-vehicle class not established"
-  else if !(["", "spouse", "child", "grandchild", "parent", "sibling", "nieceNephew", "otherRelative", "unrelated"].contains (strField j "relation")) then
+  else if !(["", "spouse", "child", "grandchild", "parent", "sibling", "nieceNephew", "otherRelative", "unrelated"].contains (TaxKernel.K.«relation».str j)) then
     some "relationship class not established"
   else if (relationRate t j).isNone then
     some "blood-relationship degree absent or inconsistent with relationship; family rate not established"
-  else if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") || intField j "foreignTaxPaid" != 0 then
+  else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") || TaxKernel.K.«foreignTaxPaid».int j != 0 then
     some "foreign property or foreign tax credit"
-  else if intField j "cuDeedValue" (-1) < 0 || t.assessed < 0 then
+  else if TaxKernel.K.«cuDeedValue».int j (-1) < 0 || t.assessed < 0 then
     some "declared deed value (cuDeedValue) or statutory reference minimum (assessed) absent"
-  else if intField j "cuVehiclesAlreadyOwned" < 0 then
+  else if TaxKernel.K.«cuVehiclesAlreadyOwned».int j < 0 then
     some "negative previously owned vehicle count"
-  else if relationRate t j == some 200 && intField j "cuVehiclesAlreadyOwned" > 0 then
+  else if relationRate t j == some 200 && TaxKernel.K.«cuVehiclesAlreadyOwned».int j > 0 then
     some "family-rate benefit with prior motor-vehicle ownership; interaction with Ley113art206 unresolved"
   else if x.realPropertyValue > 0 || t.homeValue > 0 || t.businessValue > 0 then
     some "mixed or partial property components outside a whole motor-vehicle gift"
@@ -59,16 +61,16 @@ def charges (g : CanonGlobal) : List Charge :=
     if t.kind != .gift || !isVehicle j || (issue g t x j).isSome then []
     else
       let rate := (relationRate t j).getD 0
-      let effectiveRate := if rate == 400 then rate * (1 + pos (intField j "cuVehiclesAlreadyOwned")) else rate
-      let declared := intField j "cuDeedValue"
+      let effectiveRate := if rate == 400 then rate * (1 + pos (TaxKernel.K.«cuVehiclesAlreadyOwned».int j)) else rate
+      let declared := TaxKernel.K.«cuDeedValue».int j
       [charge .estate "Impuesto sobre Transmisión de Bienes (donación de vehículo)" declared
         (fun _ => max declared t.assessed) (fun b => divR .down (effectiveRate * pos b) BP)
         (event := s!"gift {i + 1}") (statute := statute g)]
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then
-    (arrField g.raw "transfers").toList.zipIdx.flatMap fun (j, i) =>
-      if strField j "kind" != "gift" || !isVehicle j then []
+    (TaxKernel.K.«transfers».arr g.raw).toList.zipIdx.flatMap fun (j, i) =>
+      if TaxKernel.K.«kind».str j != "gift" || !isVehicle j then []
       else [s!"4300 gift {i + 1}: recipient class outside ordinary natural-person motor-vehicle gifts; not computed"]
   else (transfersX g).zipIdx.flatMap fun ((t, x), i) =>
     let j := HomeGifts.rawTransfer g i

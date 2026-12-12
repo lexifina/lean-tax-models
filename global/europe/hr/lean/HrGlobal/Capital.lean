@@ -49,10 +49,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !g.disposals.isEmpty then ["1100 the B source's family-transfer exemption is not applied (disposals are taken as sales to third parties)"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 12000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 24 }] == 0
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (p6cgCharges { (default : CanonGlobal) with entity := .company, disposals := [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }] }).isEmpty
 
 end HrGlobal.Capital

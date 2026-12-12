@@ -1,4 +1,6 @@
 import LiGlobal.F2Gains0
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.PropertyGain
 open TaxKernel TaxKernel.Global Lean
@@ -10,8 +12,8 @@ private inductive Reading where
 private def immovable (disposal : Disposal) : Bool := [.home, .realEstate, .land].contains disposal.kind
 
 private def domesticCandidate (entity : CanonGlobal) (disposal : Disposal) (index : Nat) : Bool :=
-  let raw := ((arrField entity.raw "disposals")[index]?).getD .null
-  immovable disposal && ((raw.getObjValD "foreign" != .bool true) || (strField raw "situs").trimAscii.toString.toUpper == "LI")
+  let raw := ((TaxKernel.K.«disposals».arr entity.raw)[index]?).getD .null
+  immovable disposal && ((raw.getObjValD TaxKernel.K.«foreign».name != .bool true) || (TaxKernel.K.«situs».str raw).trimAscii.toString.toUpper == "LI")
 
 private def amount (raw : Json) (key : String) (fallback : Option Nat) : Option Nat :=
   match raw.getObjVal? key with
@@ -20,28 +22,28 @@ private def amount (raw : Json) (key : String) (fallback : Option Nat) : Option 
 
 private def readSale (entity : CanonGlobal) (disposal : Disposal) (index : Nat) : Reading := Id.run do
   if !immovable disposal then return .priced disposal
-  let raw := ((arrField entity.raw "disposals")[index]?).getD .null
-  let situs := (strField raw "situs").trimAscii.toString.toUpper
-  let foreign := raw.getObjValD "foreign"
+  let raw := ((TaxKernel.K.«disposals».arr entity.raw)[index]?).getD .null
+  let situs := (TaxKernel.K.«situs».str raw).trimAscii.toString.toUpper
+  let foreign := raw.getObjValD TaxKernel.K.«foreign».name
   if foreign != .null && !foreign.getBool?.isOk then return .omit "situs indicator not established (SteG Art. 35)"
   if situs == "LI" && foreign == .bool true then return .omit "contradictory property situs (SteG Art. 35)"
   if foreign == .bool true then return .omit "foreign property outside the LI property-gain charge; foreign liability not computed (SteG Art. 35)"
   if situs != "LI" then return .omit "no Liechtenstein property situs established (SteG Art. 35)"
   if disposal.person >= entity.household.adults.length then return .omit "individual seller is not identified (SteG Art. 35)"
-  let role := raw.getObjValD "role"
+  let role := raw.getObjValD TaxKernel.K.«role».name
   if role != .null && role != .str "seller" then return .omit "seller liability not established (SteG Art. 35)"
-  let claim := raw.getObjValD "propertyDeferralRequested"
+  let claim := raw.getObjValD TaxKernel.K.«propertyDeferralRequested».name
   if claim != .null && claim != .bool false then return .omit "deferral application: qualifying transfer, reinvestment, dates and carried basis to be determined (SteG Art. 36)"
-  let transaction := raw.getObjValD "propertyTransferType"
+  let transaction := raw.getObjValD TaxKernel.K.«propertyTransferType».name
   if transaction != .null && transaction != .str "sale" then return .omit "special transfer, consideration or basis not priced (SteG Art. 35-39)"
-  if raw.getObjValD "nonArmsLength" != .null && raw.getObjValD "nonArmsLength" != .bool false then
+  if raw.getObjValD TaxKernel.K.«nonArmsLength».name != .null && raw.getObjValD TaxKernel.K.«nonArmsLength».name != .bool false then
     return .omit "relationship and ordinary market value needed for a non-market sale (SteG Art. 39)"
-  if raw.getObjValD "relatedParcelWithinFiveYears" != .null && raw.getObjValD "relatedParcelWithinFiveYears" != .bool false then
+  if raw.getObjValD TaxKernel.K.«relatedParcelWithinFiveYears».name != .null && raw.getObjValD TaxKernel.K.«relatedParcelWithinFiveYears».name != .bool false then
     return .omit "basic allowance on related parcels over five years not determined (SteG Art. 42)"
   let sellerParcels := entity.disposals.zipIdx.filter fun (other, position) => domesticCandidate entity other position && other.person == disposal.person
   let disclosedSeparate := sellerParcels.all fun (_, position) =>
-    let parcel := ((arrField entity.raw "disposals")[position]?).getD .null
-    parcel.getObjValD "relatedParcelWithinFiveYears" == .bool false
+    let parcel := ((TaxKernel.K.«disposals».arr entity.raw)[position]?).getD .null
+    parcel.getObjValD TaxKernel.K.«relatedParcelWithinFiveYears».name == .bool false
   if sellerParcels.length > 1 && !disclosedSeparate then
     return .omit "relationship between this seller's property disposals not established (SteG Art. 42)"
   let some acquisition := amount raw "cost" none | return .omit "acquisition price not established (SteG Art. 38)"
@@ -68,8 +70,8 @@ private def adapt (family : Family) : Family :=
           for (disposal, index) in entity.disposals.zipIdx do
             if immovable disposal then
               if let .priced sale := readSale entity disposal index then
-                let raw := ((arrField entity.raw "disposals")[index]?).getD .null
-                let loss := intField raw "priorUninsuredLossOnProperty"
+                let raw := ((TaxKernel.K.«disposals».arr entity.raw)[index]?).getD .null
+                let loss := TaxKernel.K.«priorUninsuredLossOnProperty».int raw
                 let items := family.run args { entity with disposals := [sale] } previous
                 charges := charges ++ items.map fun item => { item with base := item.base + loss, statute := "SteG Art. 35-41; " ++ item.statute }
           return charges }

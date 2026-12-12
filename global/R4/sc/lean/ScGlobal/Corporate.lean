@@ -1,10 +1,13 @@
 import R4Common
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Seychelles 2025: corporate income tax (1200) and withholding (generated from `R4/specs/sc.json`)
 
-official instruments from the Seychelles Revenue Commission legislation page (src.gov.sc / staging.src.gov.sc `wp-content/uploads/...`, links listed), (Business Tax schedule amendments). Scanned gazettes were OCRed (tesseract eng; the VAT Act 2010 scan is landscape with one page per half) or read on the page image (S.I. 27 of 2010).
+Pass 10: official instruments from the Seychelles Revenue Commission legislation page (src.gov.sc / staging.src.gov.sc `wp-content/uploads/...`, links listed in `world/B09-southern-africa/sc/law/leg.html`), saved in `R4/fetch/sc10/` (SHA256SUMS; Business Tax schedule amendments in `R4/fetch/sc10/bt/`). Scanned gazettes were OCRed (tesseract eng; the VAT Act 2010 scan is landscape with one page per half: `tools/ocr10_halves.sh`) or read on the page image (S.I. 27 of 2010).
 
 S.I. 108 of 2021 reg. 2 (in operation 1 January 2022) substitutes Item 1 (a) and (b) of the First Schedule to the Business Tax Act (rates on taxable income under section 6): an entity, government body or trustee under section 40 (5) pays "15% on the first SCR 1,000,000 of taxable income" and 25 % on the remainder; any other person 0 % up to SCR 102,666, 15 % from SCR 102,666 to SCR 1,000,000 and 25 % above; Items 1 (d) and 4 are repealed. Later First Schedule amendments: S.I. 107 of 2024 (interest withholding tables, items 3 (e) and 5 (2)).
 
@@ -17,7 +20,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Business tax (entities)", sched := (Schedule.ofUpper [(1000000, 1500)] 2500), lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2400249
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -27,7 +34,11 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 def citS0 : CorpRegime :=
   { name := "Business tax (entities)", sched := (Schedule.ofUpper [(1000000, 2500)] 3300), lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citS0_valid : TaxKernel.Global.CorpRegime.wf citS0 = true := by decide
+
 def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citS0 minS0 { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3220329
 #guard R4.corpTax citS0 minS0 { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citS0 minS0 { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
@@ -52,11 +63,13 @@ def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-sc-bank\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 30000000, \"profit\": 3000000, \"lossesForward\": 0, \"sector\": \"bank\"}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT0).map (·.due)) == [910000]
 def citSecT1 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-sc-none\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 30000000, \"profit\": 3000000, \"lossesForward\": 0}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((citSecCharges citSecT1).map (·.due)) == [650000]
 def whtR : Wht :=
   { name := "Business tax on payments to non-residents (s. 8)",
@@ -64,6 +77,10 @@ def whtR : Wht :=
               { kind := .royalty, rateBp := 1500, statute := "First Schedule item 3 (a) (i): 15 %" },
               { kind := .services, rateBp := 1500, statute := "First Schedule item 3 (a) (i): technical service fee 15 %" },
               { kind := .interest, rateBp := 1500, statute := "First Schedule item 3 (e) table (S.I. 107 of 2024): interest paid by a non-financial institution to a person not being a financial institution 15 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
@@ -77,7 +94,7 @@ inductive ServiceTreatment where
 
 def serviceTreatment (payment : Payment) (row : Lean.Json) : ServiceTreatment := Id.run do
   if payment.kind != .services then return .ordinary
-  let facts := (row.getObjVal? "scServiceFacts").toOption.getD .null
+  let facts := (row.getObjVal? TaxKernel.K.«scServiceFacts».name).toOption.getD .null
   let keys := ["payerFinancialInstitutionOperatingInSC", "recipientSCPEIncome", "exemptIncome",
     "residentPayerForeignPEExpense"]
   if facts != .null && (!facts.getObj?.isOk || keys.any (fun key =>
@@ -85,19 +102,19 @@ def serviceTreatment (payment : Payment) (row : Lean.Json) : ServiceTreatment :=
       | .ok value => !value.getBool?.isOk
       | .error _ => false)) then
     return .unresolved "SC service payment facts require boolean values in an object"
-  if boolField facts "exemptIncome" then
+  if TaxKernel.K.«exemptIncome@flag».bool facts then
     return .excluded "Business Tax Act 2009 s. 8(2)(a): exempt income is outside gross nonresident tax; s. 66(1)."
-  if boolField facts "recipientSCPEIncome" then
+  if TaxKernel.K.«recipientSCPEIncome».bool facts then
     return .excluded "Business Tax Act 2009 s. 8(2)(b), as corrected by Act 14/2012 s. 2(b): income attributable to the nonresident's Seychelles PE is taxable under s. 6, not s. 8; s. 66(1)."
-  let category := strField row "serviceCategory"
-  if boolField facts "residentPayerForeignPEExpense" then
+  let category := TaxKernel.K.«serviceCategory».str row
+  if TaxKernel.K.«residentPayerForeignPEExpense».bool facts then
     if !["management", "technical", "consulting"].contains category then
       return .unresolved "foreign PE expense: nature and source of the consideration not established"
-    match strField facts "workLocation" with
+    match TaxKernel.K.«workLocation».str facts with
     | "outsideSC" => return .excluded "Business Tax Act 2009 ss. 5(3)(a), (d)(i), 8 and 66: service performed wholly outside Seychelles, expense of the resident payer's foreign permanent establishment."
     | "SC" => pure ()
     | _ => return .unresolved "foreign PE expense: source not established; state where the service was performed or separate mixed payments"
-  let payerStatus := (facts.getObjVal? "payerFinancialInstitutionOperatingInSC").toOption.bind
+  let payerStatus := (facts.getObjVal? TaxKernel.K.«payerFinancialInstitutionOperatingInSC».name).toOption.bind
     (fun value => value.getBool?.toOption)
   if category == "management" then
     return match payerStatus with
@@ -110,30 +127,30 @@ def serviceTreatment (payment : Payment) (row : Lean.Json) : ServiceTreatment :=
 
 def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : ServiceTreatment := Id.run do
   if payment.kind != .interest then return serviceTreatment payment row
-  let company := (g.raw.getObjVal? "company").toOption.getD .null
-  let bank := strField company "sector" == "bank"
-  let facts := (row.getObjVal? "scInterestFacts").toOption.getD .null
+  let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
+  let bank := TaxKernel.K.«sector».str company == "bank"
+  let facts := (row.getObjVal? TaxKernel.K.«scInterestFacts».name).toOption.getD .null
   let flags := ["recipientBank", "recipientSCPEIncome", "exemptIncome", "residentPayerForeignPEExpense"]
   if facts != .null && (!facts.getObj?.isOk || flags.any (fun key =>
       match facts.getObjVal? key with
       | .ok value => !value.getBool?.isOk
       | .error _ => false)) then
     return .unresolved "interest facts must be an object with boolean status fields"
-  if boolField facts "exemptIncome" || boolField facts "recipientSCPEIncome" then
+  if TaxKernel.K.«exemptIncome@flag».bool facts || TaxKernel.K.«recipientSCPEIncome».bool facts then
     return .interestRate 0 "Business Tax Act 2009 s. 8(2)(a),(b) and s. 66: exempt income or income attributable to the recipient's Seychelles permanent establishment is outside final gross withholding."
-  if boolField facts "residentPayerForeignPEExpense" then
+  if TaxKernel.K.«residentPayerForeignPEExpense».bool facts then
     return .unresolved "expense of a foreign permanent establishment: source must be determined separately under s. 5"
-  let product := (facts.getObjVal? "instrument").toOption
-  let holder := (facts.getObjVal? "recipientBank").toOption.bind (fun value => value.getBool?.toOption)
+  let product := (facts.getObjVal? TaxKernel.K.«instrument».name).toOption
+  let holder := (facts.getObjVal? TaxKernel.K.«recipientBank».name).toOption.bind (fun value => value.getBool?.toOption)
   if !bank && product.isNone && holder != some true then
     return .ordinary
-  if let .ok source := row.getObjVal? "sourceCountry" then
+  if let .ok source := row.getObjVal? TaxKernel.K.«sourceCountry».name then
     if source.getStr?.toOption != some "SC" then
       return .unresolved "interest source outside the established Seychelles-source deposit model"
   if !bank then return .unresolved "bank instrument or bank recipient outside the identified bank-payer scope"
-  if let .ok value := row.getObjVal? "toCompany" then
+  if let .ok value := row.getObjVal? TaxKernel.K.«toCompany».name then
     if !value.getBool?.isOk then return .unresolved "recipient type is not boolean"
-  let name := strField facts "instrument"
+  let name := TaxKernel.K.«instrument».str facts
   if product.isSome && !["currentAccount", "fixedDeposit", "savingsAccount", "callDeposit", "interbankLoan"].contains name then
     return .unresolved "interest instrument not identified in the nonresident deposit table"
   if holder == some true then
@@ -146,7 +163,7 @@ def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : S
   if payment.toCompany && holder.isNone then
     return .unresolved "nonresident company: bank status and nature of interest not fully established"
   if name == "fixedDeposit" then
-    if !(row.getObjVal? "toCompany").isOk then return .unresolved "fixed deposit: individual or corporate recipient not stated"
+    if !(row.getObjVal? TaxKernel.K.«toCompany».name).isOk then return .unresolved "fixed deposit: individual or corporate recipient not stated"
     return .interestRate (if payment.toCompany then 500 else 0) "First Schedule item 3(e), S.I. 107/2024 reg. 2: Fixed deposit (in Seychelles Rupees or any other foreign currency), 0% on individuals; 5% otherwise."
   if name == "currentAccount" || name == "callDeposit" then
     return .interestRate 500 "First Schedule item 3(e), S.I. 107/2024 reg. 2: Current account 5%; Call deposit 5%."
@@ -154,7 +171,7 @@ def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : S
 
 
 def scServiceRows (g : CanonGlobal) : Array Lean.Json :=
-  arrField ((g.raw.getObjVal? "company").toOption.getD .null) "paymentsAbroad"
+  arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null) "paymentsAbroad"
 
 def scWithholding (g : CanonGlobal) : List Charge :=
   let rows := scServiceRows g

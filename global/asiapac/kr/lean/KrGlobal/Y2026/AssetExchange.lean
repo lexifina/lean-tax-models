@@ -1,4 +1,6 @@
 import KrGlobal.Y2026.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Korea 2026: 법인세법 제50조, 교환으로 인한 자산양도차익 상당액의 손금산입 (1200 family)
@@ -34,35 +36,35 @@ open TaxKernel TaxKernel.Global
 
 /-- The line's company object (empty when absent). -/
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 /-- 시행령 제86조 ① with 조특법 시행령 제29조 ③ (제60조 ① 1-3호 deleted 2025-02-28). -/
 def excludedBusiness (g : CanonGlobal) : Bool :=
-  boolField (cj g) "consumptionServiceBusiness" || g.company.flags.contains "consumptionServiceBusiness"
+  TaxKernel.K.«consumptionServiceBusiness».bool (cj g) || g.company.flags.contains "consumptionServiceBusiness"
 
 def exchanges (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "assetExchanges").toList
+  if g.entity != .company then [] else (TaxKernel.K.«assetExchanges».arr (cj g)).toList
 
 /-- 시행령 제86조 ②. -/
 def qualifyingKind (j : Lean.Json) : Bool :=
-  let k := strField j "assetKind" "land"
+  let k := TaxKernel.K.«assetKind».str j "land"
   k == "land" || k == "building" || k == "investmentAsset"
 
 /-- 법 제50조 ①-②. -/
 def qualifies (g : CanonGlobal) (j : Lean.Json) : Bool :=
-  !excludedBusiness g && qualifyingKind j && decide (intField j "heldYears" 2 ≥ 2)
-    && decide (intField j "counterpartyHeldYears" 2 ≥ 2) && !boolField j "relatedParty"
-    && !boolField j "foreignCounterparty" && boolField j "sameKind" true && boolField j "usedByYearEnd" true
+  !excludedBusiness g && qualifyingKind j && decide (TaxKernel.K.«heldYears».int j 2 ≥ 2)
+    && decide (TaxKernel.K.«counterpartyHeldYears».int j 2 ≥ 2) && !TaxKernel.K.«relatedParty».bool j
+    && !TaxKernel.K.«foreignCounterparty».bool j && TaxKernel.K.«sameKind».bool j true && TaxKernel.K.«usedByYearEnd».bool j true
 
 def marketValueOf (j : Lean.Json) : Int :=
-  intField j "marketValue" (intField j "acquiredValue" - pos (intField j "cashPaid"))
+  TaxKernel.K.«marketValue».int j (TaxKernel.K.«acquiredValue».int j - pos (TaxKernel.K.«cashPaid».int j))
 
 /-- 시행령 제86조 ④: acquired value − (cash paid + book value), at most market value − book value. -/
 def deductionOf (j : Lean.Json) : Int :=
-  let gain := pos (intField j "acquiredValue" - (pos (intField j "cashPaid") + intField j "bookValue"))
-  min gain (pos (marketValueOf j - intField j "bookValue"))
+  let gain := pos (TaxKernel.K.«acquiredValue».int j - (pos (TaxKernel.K.«cashPaid».int j) + TaxKernel.K.«bookValue».int j))
+  min gain (pos (marketValueOf j - TaxKernel.K.«bookValue».int j))
 
 def deduction (g : CanonGlobal) : Int :=
   ((exchanges g).filter (qualifies g)).foldl (fun s j => s + deductionOf j) 0
@@ -75,8 +77,6 @@ when the difference from the market price is 3억원 or more or 5 % of the marke
 `relatedPartyDealings[]` records {`paid`, `marketPrice`} (the company paid above market) or {`received`, `marketPrice`}
 (the company charged below market). The excess is added back to the income of the year (익금산입 / 손금불산입). The
 bonus treatment at the recipient (시행령 제106조 소득처분) is not modelled. No key, no change. -/
-def hasK (j : Lean.Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
-
 def art52One (dealt market : Int) : Int :=
   let diff := pos (dealt - market)
   if diff ≥ 300000000 || (diff > 0 && 100 * diff ≥ 5 * market) then diff else 0
@@ -84,12 +84,13 @@ def art52One (dealt market : Int) : Int :=
 def art52AddBack (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
   let co := cj g
-  (if hasK co "relatedPartyPay" && hasK co "marketPay" then art52One (intField co "relatedPartyPay") (intField co "marketPay") else 0)
-  + ((arrField co "relatedPartyDealings").toList.foldl (fun s j =>
-      s + (if hasK j "paid" then art52One (intField j "paid") (intField j "marketPrice")
-           else if hasK j "received" then art52One (intField j "marketPrice") (intField j "received") else 0)) 0)
+  (if TaxKernel.K.«relatedPartyPay».hasEntry co && TaxKernel.K.«marketPay».hasEntry co then art52One (TaxKernel.K.«relatedPartyPay».int co) (TaxKernel.K.«marketPay».int co) else 0)
+  + ((TaxKernel.K.«relatedPartyDealings».arr co).toList.foldl (fun s j =>
+      s + (if TaxKernel.K.«paid».hasEntry j then art52One (TaxKernel.K.«paid».int j) (TaxKernel.K.«marketPrice».int j)
+           else if TaxKernel.K.«received».hasEntry j then art52One (TaxKernel.K.«marketPrice».int j) (TaxKernel.K.«received».int j) else 0)) 0)
 
 -- 5 % of the market price: 104 against 100 is left alone, 105 is corrected; 3억 always
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art52One 104000000 100000000 == 0 ∧ art52One 105000000 100000000 == 5000000
 #guard art52One 10300000000 10000000000 == 300000000
 
@@ -131,10 +132,12 @@ private def ex2 : Lean.Json := Lean.Json.mkObj
    ("marketValue", Lean.toJson (700000000 : Int))]
 
 -- 650 m − (100 m + 300 m) = 250 m, under the cap 600 m − 300 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionOf ex1 == 250000000
 -- 900 m − 300 m = 600 m, capped at 700 m − 300 m = 400 m
 #guard deductionOf ex2 == 400000000
 -- market value defaults to acquired value − cash paid: 550 m − 300 m = 250 m
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard deductionOf (Lean.Json.mkObj [("acquiredValue", Lean.toJson (650000000 : Int)),
   ("cashPaid", Lean.toJson (100000000 : Int)), ("bookValue", Lean.toJson (300000000 : Int))]) == 250000000
 -- 1 bn profit − 250 m: 20 m + 20 % × 550 m = 130 m

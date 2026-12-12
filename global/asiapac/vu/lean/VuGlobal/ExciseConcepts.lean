@@ -1,5 +1,7 @@
 import VuGlobal.Model
 import TaxKernel.Global2.ExciseRule
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory excise classification
 
@@ -10,29 +12,29 @@ Only `.excise` charges are taken from the adjusted run; VAT and every other char
 namespace VuGlobal.ExciseConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+def consumptionJs (g : CanonGlobal) : List Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
 def statutoryExempt (j : Json) : Bool :=
-  boolField j "exciseExempt" || boolField j "export"
+  TaxKernel.K.«exciseExempt».bool j || TaxKernel.K.«export».bool j
 
 def unreadSpiritsTariff (j : Json) : Bool :=
-  let exciseCode := strField j "exciseGood"
-  let code := if exciseCode.isEmpty then strField j "sub" else exciseCode
+  let exciseCode := TaxKernel.K.«exciseGood».str j
+  let code := if exciseCode.isEmpty then TaxKernel.K.«sub».str j else exciseCode
   ["2208.90", "2208.90.10", "2208.90.20", "2208.90.30"].contains code
 
 def unpriced (j : Json) : Bool := statutoryExempt j || unreadSpiritsTariff j
 
 def adjustedSpend (s : Spend) (j : Json) : Spend :=
   if unpriced j then { s with amount := 0, quantity := 0 }
-  else match j.getObjVal? "exciseGood" with
+  else match j.getObjVal? TaxKernel.K.«exciseGood».name with
     | .ok (.str good) => { s with good := Good.ofString good }
     | _ => s
 
 def adjustedJson (j : Json) : Json :=
-  let j := if unpriced j then j.setObjVal! "massG" (toJson (0 : Int)) else j
-  match j.getObjVal? "exciseGood" with
+  let j := if unpriced j then j.setObjVal! TaxKernel.K.«massG».name (toJson (0 : Int)) else j
+  match j.getObjVal? TaxKernel.K.«exciseGood».name with
   | .ok (.str good) =>
-      if Good.ofString good == .other && good != "other" then j.setObjVal! "sub" (.str good) else j
+      if Good.ofString good == .other && good != "other" then j.setObjVal! TaxKernel.K.«sub».name (.str good) else j
   | _ => j
 
 def align : List Spend → List Json → List Spend
@@ -40,12 +42,12 @@ def align : List Spend → List Json → List Spend
   | ss, _ => ss
 
 def active (g : CanonGlobal) : Bool :=
-  (consumptionJs g).any fun j => unpriced j || (strField j "exciseGood" != "")
+  (consumptionJs g).any fun j => unpriced j || (TaxKernel.K.«exciseGood».str j != "")
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let js := consumptionJs g
   { g with consumption := align g.consumption js,
-           raw := g.raw.setObjVal! "consumption" (Json.arr (js.map adjustedJson).toArray) }
+           raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Json.arr (js.map adjustedJson).toArray) }
 
 def wrapFamily (f : Family) : Family :=
   if f.covers.contains .excise then

@@ -1,4 +1,6 @@
 import UzGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Uzbekistan 2025: social tax (3000/2200)
@@ -41,14 +43,14 @@ def monthListed (a : Lean.Json) (key : String) (month : Nat) (fallback : Bool) :
 Active months mean legal liability periods, including months with no profit; suspended months
 mean suspension notified to the tax authority (art. 408), not simply days without work. -/
 def validRegistration (a : Lean.Json) (year : Nat) : Bool :=
-  let y := natField a "entrepreneurRegistrationYear"
-  let m := natField a "entrepreneurRegistrationMonth"
+  let y := TaxKernel.K.«entrepreneurRegistrationYear».nat a
+  let m := TaxKernel.K.«entrepreneurRegistrationMonth».nat a
   y < year || (y == year && m >= 1 && m <= 12)
 
 def liableMonth (a : Lean.Json) (year month : Nat) : Bool :=
   validRegistration a year &&
-    (natField a "entrepreneurRegistrationYear" != year ||
-      month > natField a "entrepreneurRegistrationMonth") && -- art. 408: next month
+    (TaxKernel.K.«entrepreneurRegistrationYear».nat a != year ||
+      month > TaxKernel.K.«entrepreneurRegistrationMonth».nat a) && -- art. 408: next month
     monthListed a "entrepreneurActiveMonths" month true &&
     !monthListed a "entrepreneurSuspendedMonths" month false
 
@@ -56,11 +58,11 @@ def liableMonth (a : Lean.Json) (year month : Nat) : Bool :=
 The status inputs denote entitlement established by the specified certificate. Relief months
 can delimit acquisition/cessation of that entitlement during the year. -/
 def reducedMinimum (a : Lean.Json) (month : Nat) : Bool :=
-  (boolField a "oldAgePensionEligible" || natField a "disabilityGroup" == 1 ||
-    natField a "disabilityGroup" == 2) && monthListed a "socialMinimumReliefMonths" month true
+  (TaxKernel.K.«oldAgePensionEligible».bool a || TaxKernel.K.«disabilityGroup».nat a == 1 ||
+    TaxKernel.K.«disabilityGroup».nat a == 2) && monthListed a "socialMinimumReliefMonths" month true
 
 def proprietorMinimum (a : Lean.Json) (year : Nat) : Int :=
-  if !boolField a "registeredEntrepreneur" || boolField a "hunarmandMember" then 0 else
+  if !TaxKernel.K.«registeredEntrepreneur».bool a || TaxKernel.K.«hunarmandMember».bool a then 0 else
     sumInts ((List.range 12).map fun n =>
       let month := n + 1
       if liableMonth a year month then
@@ -71,7 +73,7 @@ def proprietorFamily (year : Nat) : Family :=
   { name := "2300 individual entrepreneur social tax", covers := [.sscSelf],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.household.adults.zipIdx.filterMap fun (_, i) =>
-        let a := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+        let a := (TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null
         let due := proprietorMinimum a year
         if due == 0 then none else some (
           charge .sscSelf "Социальный налог индивидуального предпринимателя" due id id
@@ -89,16 +91,17 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-    (arrField g.household.raw "adults").toList.filterMap fun a =>
-      if !boolField a "registeredEntrepreneur" then none
-      else if boolField a "hunarmandMember" then
+    (TaxKernel.K.«adults».arr g.household.raw).toList.filterMap fun a =>
+      if !TaxKernel.K.«registeredEntrepreneur».bool a then none
+      else if TaxKernel.K.«hunarmandMember».bool a then
         some "2300 Tax Code art.408(3)-(4): Hunarmand annual contribution not modelled"
-      else if !validRegistration a g.year && natField a "entrepreneurRegistrationYear" == g.year then
+      else if !validRegistration a g.year && TaxKernel.K.«entrepreneurRegistrationYear».nat a == g.year then
         some "2300 Tax Code art.408(6): entrepreneurRegistrationMonth (1-12) required for current-year registration"
-      else if boolField a "socialTaxWageBasisElection" then
+      else if TaxKernel.K.«socialTaxWageBasisElection».bool a then
         some "2300 Tax Code art.408(12): voluntary assessment above the compulsory minimum not modelled"
       else none
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [12000]
 
 end UzGlobal.Social

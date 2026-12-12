@@ -1,8 +1,8 @@
 name = "MyGlobal"
 version = "0.1.0"
-defaultTargets = ["MyGlobal", "myglobal"]
+defaultTargets = ["MyGlobal", "myglobal", "MyTax"]  # MyTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); MyTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); MyTax = the 1.x model, vendored from world/B03-asia-east-se/my/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

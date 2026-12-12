@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Qualified domestic corporate dividend withholding, 2025 and 2026
 
@@ -29,7 +31,7 @@ is neutral; omitted/null gross means zero only under complete confirmation.
 namespace CoGlobal.DomesticDividendWithholding
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 
 def amountField (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -43,7 +45,7 @@ def amountField (j : Json) (key : String) : Option Int :=
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    boolField (companyJ g) "coDomesticDividendFirstReceiptNonTaxableConfirmed"
+    TaxKernel.K.«coDomesticDividendFirstReceiptNonTaxableConfirmed».bool (companyJ g)
 
 def gross (g : CanonGlobal) : Int :=
   (amountField (companyJ g) "coDomesticDividendFirstReceiptNonTaxableGross").getD 0

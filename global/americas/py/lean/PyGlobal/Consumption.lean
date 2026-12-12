@@ -1,11 +1,14 @@
 import PyGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Paraguay 2025: IVA (5111); ISC (5121) unsupported
 
 Source: Ley N° 6380/19 "De modernización y simplificación del sistema tributario nacional", DNIT portal text
-(the act as enacted; later amendments not checked).
+(`world/B12-latin-america/py/src/l6380page.txt`; the act as enacted; later amendments not checked: grade B).
 * **art. 90**: 5 % for a) rent of housing, c) the family basket (rice, pasta, vegetable oil, yerba mate, milk, eggs,
   flour, iodised salt), d), e) agricultural, horticultural, fruit and livestock products, f) "medicamentos de uso
   humano"; "g) 10% (diez por ciento) para todos los demás casos". art. 93: prices are quoted "con el IVA incluido".
@@ -35,16 +38,19 @@ def vat : Vat :=
       | .books | .newspapers | .petrol | .diesel | .heatingOil | .financial | .education | .transport => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Ley 6380/19 art. 90 (10 %; 5 % a), c)-f)), art. 100 1 d), i), 3 a), d), f), h)"
 
 def vatF : Family := vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central
 
-/-! 2025 fix (research entry 3): ISC (Ley 6380/2019 arts. 112-131) at the rates the
+/-! 2025 fix (builder 5, research c2025/py.json entry 3, B): ISC (Ley 6380/2019 arts. 112-131) at the rates the
 executive fixed: Decreto 3109/2019 Anexo art. 8 as replaced by Decreto 8878/2023 art. 1 (tobacco 22 %) and art. 9
 (named drinks: non-alcoholic beer 8 %, alcoholic beer 9 %, wines and distilled spirits 11 %;
 Ley6380 art116(b) gives product names priority over strength). The base is read
 as the price before ISC and IVA (Ley 6380 art. 112: ex-factory price or customs value), IVA 10 % on the ISC-inclusive
-price (decree texts partly OCR). Not modelled: non-alcoholic drinks (named category and sugar content),
+price (B; decree texts partly OCR). Not modelled (C): non-alcoholic drinks (named category and sugar content),
 beer without its strength, fuels (temporary base decrees), the goods of art. 10. -/
 def iscR (g : Good) (lo hi bp : Int) (what : String) : ExciseRule :=
   { good := g, name := "Impuesto Selectivo al Consumo", adValoremBp := bp, valueBase := .beforeTax, vatBp := 1000, minAbvBp := lo, maxAbvBp := hi,
@@ -74,7 +80,7 @@ malformed origin does not establish domestic production. No import assessment is
 DNIT current act SHA256b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c;
 URL/date/original quotes and conditions: owners/PY/DRINK_ORIGIN_REVIEW.md. -/
 def domesticProductOrigin (j : Lean.Json) : Bool :=
-  match j.getObjVal? "origin" with
+  match j.getObjVal? TaxKernel.K.«origin».name with
   | .error _ => true
   | .ok (.str o) => let v := normOrigin o
                     v == "" || v == "PY" || v == "PRY" || v == "domestic"
@@ -83,7 +89,7 @@ def domesticProductOrigin (j : Lean.Json) : Bool :=
 /-- Existing value rule and charge metadata, restricted to stated domestic production.
 Array positions remain those of the original basket, including excluded lines. -/
 def domesticValueCharges (t : GoodsValueTax) (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, lv), i) =>
     if !domesticProductOrigin (js.getD i Lean.Json.null) then none else
     match t.lineOutcome g.year s x c lv with
@@ -94,10 +100,10 @@ def domesticValueCharges (t : GoodsValueTax) (g : CanonGlobal) : List Charge :=
     | _ => none
 
 def domesticValueOriginNotes (t : GoodsValueTax) (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     if t.selects s x && !domesticProductOrigin (js.getD i Lean.Json.null) then
-      some s!"5121 {t.name}: line {i + 1}: stated origin is foreign or unreadable; domestic factory rule is not applicable, import assessment not computed (incomplete)"
+      some s!"5121 {t.name}: line {i + 1}: stated origin is foreign or unreadable; domestic factory rule is not applicable, import assessment not computed (grade C)"
     else none
 
 /-- Ley6380/2019 art112 and Decree3109/2019 Annex art3: the certified
@@ -123,7 +129,7 @@ Officialcurrentlaw https://www.dnit.gov.py/web/portal-institucional/w/d-ley-n-63
 SHA256b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c.
 Official3109PDF SHA2561ce409db5338568b8465c3dda3609f3a84d9c29f1ae748e363e110967d141c17;
 official8878PDF SHA2564f22916b74ca1497f1abbdbddd48c2fd37d002cf8ce9a15575429790312514d2.
-FullURLs, originalSpanishquotes and conditions
+FullURLs, originalSpanishquotes and conditions: owners/PY/FACTORY_REVIEW.md.
 Explicit amount-as-statutory-base has priority. Missing/invalid optional factory values
 keep the inherited retail calculation; no new certification of that convention or imports. -/
 /- National Paraguay, both 2025 and 2026.
@@ -138,9 +144,9 @@ Rates and ordinary domestic inputs are unchanged. No tax exemption or import rat
 Official DNIT current act fetched26November2026:
 https://www.dnit.gov.py/web/portal-institucional/w/d-ley-n-6380-19
 SHA256b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c.
-Sources, conditions and remaining valuation facts-/
+Sources, conditions and remaining valuation facts: owners/PY/ISC_IMPORT_SCOPE_REVIEW.md. -/
 def iscChargesForYear (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
     let j := js.getD i Lean.Json.null
     if x.imported || !domesticProductOrigin j then [] else
@@ -162,11 +168,11 @@ def iscChargesForYear (g : CanonGlobal) : List Charge :=
       else r.toCharge g.year s x
 
 def iscImportNotes (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     if (x.imported || !domesticProductOrigin (js.getD i Lean.Json.null)) &&
         iscRules.any (fun r => r.appliesTo g.year s x) then
-      some s!"5121 ISC: line {i + 1} ({s.good.name}): import or foreign/unreadable origin requires its adjusted import assessment; domestic factory value and retail spending are not substituted (Ley6380/2019 arts107-108,112; incomplete)"
+      some s!"5121 ISC: line {i + 1} ({s.good.name}): import or foreign/unreadable origin requires its adjusted import assessment; domestic factory value and retail spending are not substituted (Ley6380/2019 arts107-108,112; grade C)"
     else none
 
 /-- National Paraguay, both2025/2026. Decreto3109/2019 (19December2019),
@@ -189,7 +195,7 @@ Whole-unit floor is the model reporting convention, not certified invoice roundi
 def zeroBeerName : String := "Impuesto Selectivo al Consumo: cerveza sin alcohol"
 
 def zeroBeerDeclared (j : Lean.Json) : Bool :=
-  match j.getObjVal? "abvBp" with
+  match j.getObjVal? TaxKernel.K.«abvBp».name with
   | .ok (.num n) => n.mantissa == 0
   | _ => false
 
@@ -209,7 +215,7 @@ def zeroBeerOutcome (s : Spend) (x : SpendX) (j : Lean.Json) : CustomsOutcome :=
     "Decreto3109/2019 Annex9(1): cervezas sin alcohol8%; Ley6380/2019 arts107,109-112,116(b): supplied net domestic factory value excluding ISC/IVA; explicit zero ABV; fixed2025/2026, no retail or import-base inference"
 
 def zeroBeerCharges (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     match zeroBeerOutcome s x (js.getD i Lean.Json.null) with
     | .due v d st => some (charge .excise zeroBeerName (pos s.amount) (fun _ => v) (fun _ => d)
@@ -217,10 +223,10 @@ def zeroBeerCharges (g : CanonGlobal) : List Charge :=
     | _ => none
 
 def zeroBeerNotes (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     match zeroBeerOutcome s x (js.getD i Lean.Json.null) with
-    | .unknown why => some s!"5121 ISC beer: line {i + 1}: {why} (incomplete)"
+    | .unknown why => some s!"5121 ISC beer: line {i + 1}: {why} (grade C)"
     | _ => none
 
 /-- National Paraguay, 2025/2026. Ley6380/2019 arts109-112,116(a)-(b);
@@ -251,7 +257,7 @@ def energyNotes (g : CanonGlobal) : List String :=
   energyDrink.unknown g ++ domesticValueOriginNotes energyDrink g ++
   when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && x.sub == "energyDrinks" &&
     (x.imported || s.abvBp != 0))
-    "ISC energy drinks: imported adjusted customs base or alcohol-bearing product classification not computed (incomplete)"
+    "ISC energy drinks: imported adjusted customs base or alcohol-bearing product classification not computed (grade C)"
 
 /-- National Paraguay, both2025/2026. Decreto3109/2019 (19December2019),
 Annex9(5): "Agua tónica; jugos y néctares de fruta reducidos en caloría y los libres de azúcar;
@@ -287,10 +293,10 @@ def beverageNotes (g : CanonGlobal) : List String :=
   (namedBeverages.flatMap fun t => t.unknown g ++ domesticValueOriginNotes t g) ++
   when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && namedBeverageTypes.contains x.sub &&
     (x.imported || s.abvBp != 0))
-    "ISC named nonalcoholic beverages: imported adjusted customs base or alcohol-bearing product classification not computed (incomplete)" ++
+    "ISC named nonalcoholic beverages: imported adjusted customs base or alcohol-bearing product classification not computed (grade C)" ++
   when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && x.sub != "energyDrinks" &&
     !namedBeverageTypes.contains x.sub)
-    "ISC nonalcoholic beverages: product subtype not computed; named category, exempt-product status and any applicable sugar band require classification (incomplete)"
+    "ISC nonalcoholic beverages: product subtype not computed; named category, exempt-product status and any applicable sugar band require classification (grade C)"
 
 /-- Paraguay national ISC on classified Type III diesel imports, 2025/2026.
 Existing sub=dieselTypeIII names the actual product; generic diesel is not classified by price or HS alone.
@@ -371,7 +377,7 @@ def dieselOutcome (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : C
       (st ++ "; Decreto3109/2019 Annex11: gasoil18%; quantity in thousandths of litre; exact base/rate product before whole-unit reporting")
 
 def dieselCharges (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     match dieselOutcome g s x (js.getD i Lean.Json.null) with
     | .due v d st => some (charge .excise (if x.sub == "marineDiesel" then marineDieselName else dieselName) (pos s.amount) (fun _ => v) (fun _ => d)
@@ -379,10 +385,10 @@ def dieselCharges (g : CanonGlobal) : List Charge :=
     | _ => none
 
 def dieselNotes (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     match dieselOutcome g s x (js.getD i Lean.Json.null) with
-    | .unknown why => some s!"5121 ISC diesel: line {i + 1}: {why} (incomplete)"
+    | .unknown why => some s!"5121 ISC diesel: line {i + 1}: {why} (grade C)"
     | _ => none
 
 def iscF : Family :=
@@ -393,21 +399,23 @@ def iscDue (s : Spend) : List Int := (iscRules.filter (·.appliesTo 2025 s {})).
 def families : List Family := [vatF, iscF]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 179: \"Todo tributo, cualquiera sea su naturaleza o denominación, será establecido exclusivamente por la ley\". no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: Ley 6380/19 arts. 85-100; Ley 6380/19 art. 21 (10 %); Ley 6380/19 art. 43 2 (IDU 15 %, non-resident); 1.x model (see its summary.json); Ley 6380/2019 arts. 53, 56, 59, 60; Ley 98/1992 (not read))." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 179: \"Todo tributo, cualquiera sea su naturaleza o denominación, será establecido exclusivamente por la ley\" (`py/law/const_art-179.md`). no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: Ley 6380/19 arts. 85-100; Ley 6380/19 art. 21 (10 %); Ley 6380/19 art. 43 2 (IDU 15 %, non-resident); 1.x model (see its summary.json); Ley 6380/2019 arts. 53, 56, 59, 60; Ley 98/1992 (not read))." }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   iscImportNotes g ++ energyNotes g ++ beverageNotes g ++ dieselNotes g ++ zeroBeerNotes g ++
-  when (g.consumption.any fun s => s.good == .petrol) "ISC (Ley 6380/2019 arts. 112-131): petrol and beer without its strength not charged (incomplete)"
-  ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || (s.good == .beer && s.abvBp != 0) || s.good == .wine || s.good == .spirits) "ISC on tobacco and alcoholic drinks: base read as the price before ISC and IVA (Ley 6380 art. 112); Decreto 3109/2019 rates partly"
+  when (g.consumption.any fun s => s.good == .petrol) "ISC (Ley 6380/2019 arts. 112-131): petrol and beer without its strength not charged (grade C)"
+  ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || (s.good == .beer && s.abvBp != 0) || s.good == .wine || s.good == .spirits) "ISC on tobacco and alcoholic drinks: base read as the price before ISC and IVA (Ley 6380 art. 112); Decreto 3109/2019 rates partly from OCR (grade B)"
   ++ when (!g.consumption.isEmpty) "food read as the 5 % basket and fresh produce of art. 90 c)-e); other food is at 10 %"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 1050 } == 50
 #guard vat.embedded { good := .petrol, amount := 1100 } == 0
 
--- 2025 fix guards: prices that hold exactly 10 000 before ISC and IVA; named wine at 8 % vol retains its category rate
+-- 2025 fix guards (builder 5): prices that hold exactly 10 000 before ISC and IVA; named wine at 8 % vol retains its category rate
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard iscDue { good := .cigarettes, amount := 13420, quantity := 1000000 } == [2200]
 #guard iscDue { good := .beer, amount := 11990, quantity := 1000000, abvBp := 500 } == [900]
 #guard iscDue { good := .beer, amount := 11880, quantity := 1000000, abvBp := 40 } == [800]

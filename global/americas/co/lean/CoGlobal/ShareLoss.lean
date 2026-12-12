@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Colombia, national income tax,2025/2026. ET153, Law49/1990 art4:
@@ -43,21 +45,21 @@ def nonnegativeWhole (j : Json) (key : String) (missing : Option Int := some 0) 
   | _ => none
 
 def noAdditionalIncomeRecords (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
   | _ => false
 
 def loss (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let ordinary := (nonnegativeWhole co "coShareLossOrdinaryFiscalProfit" none).getD (-1)
   if ![2025, 2026].contains g.year || g.entity != .company ||
       !facts.all (fun k => boolField co k false) || ordinary < 0 || g.company.profit < 0 ||
       !g.incomes.isEmpty || !noAdditionalIncomeRecords g ||
       !["profit", "addBacks", "exemptIncome", "dividendsReceived", "lossesForward"].all
         (fun k => (nonnegativeWhole co k).isSome) ||
-      !(arrField g.raw "disposals").all (fun j =>
+      !(TaxKernel.K.«disposals».arr g.raw).all (fun j =>
         ["proceeds", "cost", "costs", "heldMonths", "person", "indexBp"].all
           (fun k => (nonnegativeWhole j k).isSome)) ||
       g.company.addBacks != 0 || g.company.exemptIncome != 0 ||
@@ -72,8 +74,8 @@ def loss (g : CanonGlobal) : Int :=
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let n := loss g
-  let co := (g.raw.getObjValD "company").setObjVal! "addBacks" (toJson (g.company.addBacks + n))
-  { g with company := { g.company with addBacks := g.company.addBacks + n }, raw := g.raw.setObjVal! "company" co }
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«addBacks».name (toJson (g.company.addBacks + n))
+  { g with company := { g.company with addBacks := g.company.addBacks + n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
@@ -100,7 +102,7 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if ![2025, 2026].contains g.year ||
-      !facts.any (fun k => boolField (g.raw.getObjValD "company") k false) then [] else
+      !facts.any (fun k => boolField (g.raw.getObjValD TaxKernel.K.«company».name) k false) then [] else
   if qualified m args g then
     ["Ordinary company share loss: verified direct domestic shares held less than two actual years, final COP fiscal basis/expenses, loss already in complete nonnegative accounting profit and not previously added back. ET153 excludes the loss from the ordinary deduction; only the existing ordinary company charge is recomputed. Actual profit, receipts and other charges remain unchanged."]
   else

@@ -1,4 +1,6 @@
 import KgGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kyrgyzstan 2025: employer insurance contributions (2200)
@@ -18,22 +20,22 @@ def fam0 : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
         if a.age < 16 then
-          let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
-          if boolField adult "employmentUnderLabourCode" then
+          let adult := (TaxKernel.K.«adults».arr g.household.raw)[k]?.getD Lean.Json.null
+          if TaxKernel.K.«employmentUnderLabourCode».bool adult then
             [charge .sscEmployer "Страховые взносы работодателя (освобождение до 16 лет)" a.wages pos (fun _ => 0)
               (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
               (statute := "Tariffs Law art. 11(3): payments to employees under 16 hired under the Labour Code are exempt")]
           else []
         else
           -- 2 Dec 2026. Tariffs Law (No. 8 of 24 January 2004) art.
-          -- 2-2(1)(а), inserted by Law No. 136 of 23 July 2024 art. 7 (
+          -- 2-2(1)(а), inserted by Law No. 136 of 23 July 2024 art. 7 (held owners/KG/sources/tariffs_current_article2_2.txt,
           -- EMPLOYER_SCOPE.md): «Для работодателей (за исключением, указанных в пункте 3 настоящей статьи) ... в размере
           -- 2,25 процента». Art. 2-2 is the rule for businesses and non-profit organisations; the 17.25 % of art. 2 stays
           -- for the classes of art. 2-2(3) (budget-financed bodies, nationally significant mining, electricity/heat/gas
           -- supply, alcohol, tobacco and fuel, cellular and internet operators, banks and credit institutions), stated by
           -- the adult's `kgEmployerArticle2: true`. The art. 13(3) minimum base (100 % of the district average wage) is not
           -- applied: the district and the wage series are not in the inputs.
-          let adult := (arrField g.household.raw "adults")[k]?.getD Lean.Json.null
+          let adult := (TaxKernel.K.«adults».arr g.household.raw)[k]?.getD Lean.Json.null
           -- Law No. 8 of 24 Jan 2004 art. 13(4) (inserted by Law No. 243 of 29 Oct 2025 art. 11(9)(б), in force 1 Jan 2026 by art. 17):
           -- combined monthly SSC base capped at 20x prior-year republic average monthly wage (240x annual).
           -- Official 2026 STI schedule (KG_STI_annual_base_2026_adj21.pdf): "Кыргызская Республика: 36 047" KGS/month (240 * 36047 = 8,651,280 KGS/yr).
@@ -41,7 +43,7 @@ def fam0 : Family :=
             | .ok r => if r > 0 then 240 * r else 0
             | .error _ => if g.year ≥ 2026 || g.household.year ≥ 2026 then 240 * 36047 else 0
           let capBase (b : Int) : Int := if repCap > 0 then min b repCap else b
-          if boolField adult "kgEmployerArticle2" then
+          if TaxKernel.K.«kgEmployerArticle2».bool adult then
             [charge .sscEmployer "Страховые взносы (employer 17.25 %)" a.wages (fun w => capBase (pos w)) (fun b => divR .down (1725 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on Tariffs of Insurance Contributions art. 2(1)(а), art. 13(4)")]
           else
             -- 2 Dec 2026: art. 13(3)(б): the employer contribution of art.
@@ -67,6 +69,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company then [] else uncomputed.map fun k =>
     s!"2200 employer contributions on adult {k + 1}: not computed: Tariffs Law art. 11(3) requires hiring under the Labour Code; adult employmentUnderLabourCode was not stated")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [2250] -- art. 2-2(1)(а): 2.25 % for an employer outside art. 2-2(3) (was 17250; 2 Dec 2026)
 #guard (fam0.run [] { id := "t", year := 2025, household := { id := "t", year := 2025, adults := [{ wages := 10000000 }] } } []).map (·.due) == [225000]  -- 2025: no art. 13(4) cap
 #guard (fam0.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 10000000 }] } } []).map (·.due) == [194653]  -- 2026: art. 13(4) cap 240 * 36047 = 8651280

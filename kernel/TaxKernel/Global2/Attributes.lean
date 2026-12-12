@@ -4,13 +4,15 @@ import TaxKernel.Global2.Lease
 import TaxKernel.Global2.Sector
 import TaxKernel.Global2.Flows
 import TaxKernel.Global2.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Attributes (2.17.0, 2026-11-23): small attribute inputs, optional and absent by default
 
 Taxes whose rate or scope depends on a simple attribute the canon did not read (who owns a farm and how many farms,
 whether a dwelling is a house or a flat, who pays an interest or a dividend, when a share was bought, whether a basket
-good is imported, a company's balance-sheet total, the foreign-currency part of bank flows, nationality).
+good is imported, a company's balance-sheet total, the foreign-currency part of bank flows, a worker's nationality).
 Every one is **optional**; nothing existing reads it, so a line without it (every line before 2.17.0) gives the 2.16.0
 output byte for byte in every model, every year.
 
@@ -57,13 +59,15 @@ def readIn (j : Json) (obj k : String) (rd : Json → PropRead) : PropRead :=
   match j.getObjVal? obj with
   | .ok o@(.obj _) => readKey o k rd
   | _ => .absent
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem readKey_null (k : String) (rd : Json → PropRead) : readKey Json.null k rd = .absent := by
   rfl
 
 /-- The line's top-level `"date"` (`""`: undated). -/
-def attrLineDate (g : CanonGlobal) : String := strField g.raw "date"
+def attrLineDate (g : CanonGlobal) : String := TaxKernel.K.«date».str g.raw
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A list whose every element maps to `[]` flat-maps to `[]`. -/
 theorem attrFlatMap_nil_of {α β : Type} (ls : List α) (f : α → List β) (h : ∀ a, f a = []) : ls.flatMap f = [] := by
   induction ls with
@@ -99,6 +103,7 @@ def shareNote (w : AttrWindow) (year : Nat) (date : String) : String :=
 
 /-- The whole year is inside the window. -/
 def wholeYear (w : AttrWindow) (year : Nat) : Bool := w.isOpen || w.days year == daysInYear year
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem share_open (w : AttrWindow) (y : Nat) (d : String) (a : Int) (h : w.isOpen = true) : w.share y d a = a := by
   simp [share, h]
@@ -188,11 +193,13 @@ def note? (l : PropAttrLevy) (g : CanonGlobal) : Option String :=
     | .skip => none
     | .note w => some (l.head ++ ": not computed: " ++ w)
     | .go _ => some (l.head ++ ": not computed: " ++ why)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noProperty (l : PropAttrLevy) (g : CanonGlobal) (h : propObj? g.raw = none) : l.charges g = [] := by
   unfold charges; split
   · exact PropertyLevy.charges_noProperty _ _ h
   · rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_unknown (l : PropAttrLevy) (g : CanonGlobal) (w : String) (h : l.whenRes g = .unknown w) :
     l.charges g = [] := by
@@ -204,6 +211,7 @@ def propAttrFamily (name : String) (ls : List PropAttrLevy) : Family :=
   { name, covers := (ls.map (·.levy.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def propAttrNotes (ls : List PropAttrLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem propAttrFamily_noProperty (name : String) (ls : List PropAttrLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : propObj? g.raw = none) : (propAttrFamily name ls).run args g prior = [] :=
@@ -287,16 +295,19 @@ def notes (l : WageAttrLevy) (g : CanonGlobal) : List String :=
     match l.status g a i with
     | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": adult " ++ toString (i + 1) ++ ": not computed: " ++ why)
     | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_company (l : WageAttrLevy) (g : CanonGlobal) (a : Adult) (i : Nat) (h : g.entity = .company) :
     l.status g a i = .skip := by
   unfold status; rw [h]; rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_unknown (l : WageAttrLevy) (g : CanonGlobal) (a : Adult) (i : Nat) (w : String)
     (h : CondRes.all (l.conds.map (·.eval g l.country i)) = .unknown w) : ∀ x, l.status g a i ≠ .go x := by
   intro x; unfold status; split
   · simp
   · rw [h]; simp
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_company (l : WageAttrLevy) (g : CanonGlobal) (h : g.entity = .company) : l.charges g = [] := by
   unfold charges
@@ -310,6 +321,7 @@ def wageAttrFamily (name : String) (ls : List WageAttrLevy) : Family :=
   { name, covers := (ls.map (·.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def wageAttrNotes (ls : List WageAttrLevy) (g : CanonGlobal) : List String := (ls.flatMap (·.notes g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wageAttrFamily_company (name : String) (ls : List WageAttrLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : g.entity = .company) : (wageAttrFamily name ls).run args g prior = [] :=
@@ -346,17 +358,17 @@ def incomeItems (g : CanonGlobal) (k : IncomeAttrKind) : List IncomeItem :=
   let ld := attrLineDate g
   let agg : Int := if g.entity == .company then 0 else
     match k with | .interest => g.household.interest | .dividend => g.household.dividends
-  let facts : Json := match g.raw.getObjVal? "incomePayers" with
+  let facts : Json := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
     | .ok o@(.obj _) => (match o.getObjVal? k.key with | .ok f@(.obj _) => f | _ => Json.null)
     | _ => Json.null
   let a : List IncomeItem := if 0 < agg then
       [{ amount := agg, facts, path := "\"incomePayers\".\"" ++ k.key ++ "\"", date := ld, event := k.key }] else []
-  let js := (arrField g.raw "incomes").toList
+  let js := (TaxKernel.K.«incomes».arr g.raw).toList
   a ++ g.incomes.zipIdx.filterMap fun (x, i) =>
     if x.kind == k.kind && decide (0 < x.amount) then
       let j := js.getD i Json.null
       some { amount := x.amount, facts := j, path := "\"incomes\"[" ++ toString i ++ "]", foreign := x.foreign,
-             date := (match j.getObjVal? "date" with | .ok (.str s) => s | _ => ld), event := "income " ++ toString (i + 1) }
+             date := (match j.getObjVal? TaxKernel.K.«date».name with | .ok (.str s) => s | _ => ld), event := "income " ++ toString (i + 1) }
     else none
 
 inductive PayerCond where
@@ -368,9 +380,9 @@ inductive PayerCond where
   deriving Repr, Inhabited
 
 def PayerCond.eval (it : IncomeItem) : PayerCond → CondRes
-  | .payer ks => CondRes.ofRead (it.path ++ ".\"payer\"") (readKey it.facts "payer" (readTextIn payerKinds)) fun r =>
+  | .payer ks => CondRes.ofRead (it.path ++ ".\"payer\"") (readKey it.facts TaxKernel.K.«payer».name (readTextIn payerKinds)) fun r =>
       match r with | .text s => ks.contains s | _ => false
-  | .payerResident b => CondRes.ofRead (it.path ++ ".\"payerResident\"") (readKey it.facts "payerResident" readBoolVal) (· == .flag b)
+  | .payerResident b => CondRes.ofRead (it.path ++ ".\"payerResident\"") (readKey it.facts TaxKernel.K.«payerResident».name readBoolVal) (· == .flag b)
   | .foreign b => if it.foreign == b then .holds else .fails
 
 /-- A final or withholding tax on interest or dividends whose rate depends on who pays them. One charge per item. -/
@@ -427,9 +439,11 @@ def notes (l : IncomeAttrLevy) (g : CanonGlobal) : List String :=
     match l.status g it with
     | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": " ++ it.event ++ ": not computed: " ++ why)
     | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noItems (l : IncomeAttrLevy) (g : CanonGlobal) (h : incomeItems g l.kind = []) : l.charges g = [] := by
   simp [charges, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_unknown (l : IncomeAttrLevy) (g : CanonGlobal) (it : IncomeItem) (w : String)
     (h : CondRes.all (l.conds.map (·.eval it)) = .unknown w) : ∀ x, l.status g it ≠ .go x := by
@@ -520,18 +534,19 @@ def gainOf (d : Disposal) : Int := max 0 (d.proceeds - d.cost - d.costs)
 /-- The acquisition date when the levy needs it: `.ok none` (not needed), `.ok (some d)`, or the reason it is missing. -/
 def acqRes (l : DisposalAttrLevy) (j : Json) (i : Nat) : Except String (Option String) :=
   if !l.needsAcquired then .ok none else
-  match readKey j "acquired" readDateVal with
+  match readKey j TaxKernel.K.«acquired».name readDateVal with
   | .text a => .ok (some a)
   | .bad v => .error (badWhy (disposalPath i "acquired") v)
   | _ => .error (absentWhy (disposalPath i "acquired"))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem acqRes_absent (l : DisposalAttrLevy) (j : Json) (i : Nat) (hn : l.needsAcquired = true)
-    (ha : readKey j "acquired" readDateVal = .absent) : l.acqRes j i = .error (absentWhy (disposalPath i "acquired")) := by
+    (ha : readKey j TaxKernel.K.«acquired».name readDateVal = .absent) : l.acqRes j i = .error (absentWhy (disposalPath i "acquired")) := by
   simp [acqRes, hn, ha]
 
 def status (l : DisposalAttrLevy) (g : CanonGlobal) (d : Disposal) (j : Json) (i : Nat) : DispStatus :=
   if !l.selects g d then .skip else
-  match readKey j "date" readDateVal with
+  match readKey j TaxKernel.K.«date».name readDateVal with
   | .bad v => .note (badWhy (disposalPath i "date") v)
   | sr =>
     let sd := match sr with | .text s => s | _ => attrLineDate g
@@ -554,7 +569,7 @@ def status (l : DisposalAttrLevy) (g : CanonGlobal) (d : Disposal) (j : Json) (i
         | _, _ => .note (absentWhy (disposalPath i "date"))
 
 def items (g : CanonGlobal) : List (Disposal × Json × Nat) :=
-  let js := (arrField g.raw "disposals").toList
+  let js := (TaxKernel.K.«disposals».arr g.raw).toList
   g.disposals.zipIdx.map fun (d, i) => (d, js.getD i Json.null, i)
 
 def charges (l : DisposalAttrLevy) (g : CanonGlobal) : List Charge :=
@@ -569,9 +584,11 @@ def notes (l : DisposalAttrLevy) (g : CanonGlobal) : List String :=
     match l.status g d j i with
     | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": disposal " ++ toString (i + 1) ++ ": not computed: " ++ why)
     | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noDisposals (l : DisposalAttrLevy) (g : CanonGlobal) (h : g.disposals = []) : l.charges g = [] := by
   simp [charges, items, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_acqError (l : DisposalAttrLevy) (g : CanonGlobal) (d : Disposal) (j : Json) (i : Nat) (w : String)
     (h : l.acqRes j i = .error w) : ∀ x r e, l.status g d j i ≠ .go x r e := by
@@ -586,6 +603,7 @@ def disposalAttrFamily (name : String) (ls : List DisposalAttrLevy) : Family :=
   { name, covers := (ls.map (·.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def disposalAttrNotes (ls : List DisposalAttrLevy) (g : CanonGlobal) : List String := (ls.flatMap (·.notes g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem disposalAttrFamily_noDisposals (name : String) (ls : List DisposalAttrLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : g.disposals = []) : (disposalAttrFamily name ls).run args g prior = [] :=
@@ -596,7 +614,7 @@ theorem disposalAttrFamily_noDisposals (name : String) (ls : List DisposalAttrLe
 /-- A basket line's origin: its `"imported"` flag (2.1.0) when given; else its good in the top-level `"importedGoods"`
 (imported) or `"localGoods"` (local); `.flag true`: imported. -/
 def readOrigin (g : CanonGlobal) (j : Json) (s : Spend) : PropRead :=
-  match readKey j "imported" readBoolVal with
+  match readKey j TaxKernel.K.«imported».name readBoolVal with
   | .absent =>
     if (strList g.raw "importedGoods").contains s.good.name then .flag true
     else if (strList g.raw "localGoods").contains s.good.name then .flag false
@@ -664,7 +682,7 @@ def pickOrigin (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Json) (i : Nat) :
         | _ => some (l, .note (absentWhy (consumptionPath i "imported")))
 
 def originLines (g : CanonGlobal) : List ((Spend × SpendX) × Json × Nat) :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.map fun (sx, i) => (sx, js.getD i Json.null, i)
 
 def originCharges (ls : List OriginLevy) (g : CanonGlobal) : List Charge :=
@@ -683,10 +701,12 @@ def originNotes (ls : List OriginLevy) (g : CanonGlobal) : List String :=
 
 def originFamily (name : String) (ls : List OriginLevy) : Family :=
   { name, covers := (ls.map (·.oecd)).eraseDups, run := fun _ g _ => originCharges ls g }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem originCharges_noConsumption (ls : List OriginLevy) (g : CanonGlobal) (h : g.consumption = []) :
     originCharges ls g = [] := by
   simp [originCharges, originLines, consumptionX, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pickOrigin_noOrigin (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Json) (i : Nat) (l : OriginLevy)
     (rest : List OriginLevy) (hb : l.origin = some true ∨ l.origin = some false) (ho : readOrigin g j s = .absent)
@@ -754,18 +774,22 @@ def note? (l : AssetsLevy) (g : CanonGlobal) : Option String :=
   match l.status g with
   | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": not computed: " ++ why)
   | _ => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_household (l : AssetsLevy) (g : CanonGlobal) (h : g.entity = .household) : l.status g = .skip := by
   unfold status; rw [h]; rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_household (l : AssetsLevy) (g : CanonGlobal) (h : g.entity = .household) : l.charges g = [] := by
   simp [charges, status_household l g h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem status_noAssets (l : AssetsLevy) (g : CanonGlobal) (h : readCompanyAssets g.raw = .absent) (a : Int) :
     l.status g ≠ .go a := by
   unfold status
   repeat' split
   all_goals simp_all
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noAssets (l : AssetsLevy) (g : CanonGlobal) (h : readCompanyAssets g.raw = .absent) : l.charges g = [] := by
   unfold charges; split
@@ -778,6 +802,7 @@ def assetsLevyFamily (name : String) (ls : List AssetsLevy) : Family :=
   { name, covers := (ls.map (·.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def assetsLevyNotes (ls : List AssetsLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem assetsLevyFamily_household (name : String) (ls : List AssetsLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : g.entity = .household) : (assetsLevyFamily name ls).run args g prior = [] :=
@@ -787,7 +812,7 @@ theorem assetsLevyFamily_household (name : String) (ls : List AssetsLevy) (g : C
 
 def readFxBp (j : Json) : PropRead :=
   match flowsObj? j with
-  | some o => readKey o "foreignCurrencyBp" readBpVal
+  | some o => readKey o TaxKernel.K.«foreignCurrencyBp».name readBpVal
   | none => .absent
 
 /-- Every flow amount of the object times `bp / 10000`, rounded down (other keys unchanged). -/
@@ -800,7 +825,7 @@ def scaleFlowsBy (bp : Int) (o : Json) : Json :=
 /-- The line with its flows reduced to their foreign-currency part. -/
 def withFxFlows (g : CanonGlobal) (bp : Int) : CanonGlobal :=
   match g.raw, flowsObj? g.raw with
-  | .obj _, some o => { g with raw := g.raw.setObjVal! "flows" (scaleFlowsBy bp o) }
+  | .obj _, some o => { g with raw := g.raw.setObjVal! TaxKernel.K.«flows».name (scaleFlowsBy bp o) }
   | _, _ => g
 
 /-- A `FlowLevy` (2.14.0) on the foreign-currency part of the flows only. -/
@@ -829,6 +854,7 @@ def note? (l : FxFlowLevy) (g : CanonGlobal) : Option String :=
         some (l.levy.oecd.code ++ " " ++ l.levy.tax ++ ": not computed: " ++
           (match r with | .bad v => badWhy fxPath v | _ => absentWhy fxPath))
       else none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_noFx (l : FxFlowLevy) (g : CanonGlobal) (h : readFxBp g.raw = .absent) : l.charges g = [] := by
   simp [charges, h]
@@ -839,6 +865,7 @@ def fxFlowFamily (name : String) (ls : List FxFlowLevy) : Family :=
   { name, covers := (ls.map (·.levy.oecd)).eraseDups, run := fun _ g _ => ls.flatMap (·.charges g) }
 
 def fxFlowNotes (ls : List FxFlowLevy) (g : CanonGlobal) : List String := (ls.filterMap (·.note? g)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem fxFlowFamily_noFx (name : String) (ls : List FxFlowLevy) (g : CanonGlobal) (args : List String)
     (prior : List Charge) (h : readFxBp g.raw = .absent) : (fxFlowFamily name ls).run args g prior = [] :=

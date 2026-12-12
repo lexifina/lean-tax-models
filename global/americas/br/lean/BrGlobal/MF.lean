@@ -4,6 +4,8 @@ import BrGlobal.Y2026.Model
 import BrGlobal.CxeConcepts
 import BrGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # BR: statutory corrections to the household and company lines (cover/MF, cover/MF2, cover/MF3), 2025 and the 2026 key
@@ -27,14 +29,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -54,9 +56,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -135,7 +137,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 set_option linter.unusedVariables false in
@@ -177,6 +179,7 @@ def dated : DatedModel := { before with base := withMF before.base, years := bef
 
 -- Lei 9.250/1995 art. 8º II d, art. 10, art. 11-A (Lei 15.270/2025) boundary checks (2025 & 2026)
 -- Pure SE R$ 60,000 (no children): CI INSS = 12,000 == simplified 20% = 12,000 -> no extra reduction over simplificado
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }] } 12000 0 == 2745
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }] } 0 0 == 2745
 -- Pure SE R$ 60,000 + 1 child (2025): completa (12,000 + 2,275.08) beats simplificado (12,000) -> 2,233 (saves 512)
@@ -184,21 +187,25 @@ def dated : DatedModel := { before with base := withMF before.base, years := bef
 -- Pure SE R$ 120,000 (2025): CI INSS = 19,577 > simplified cap 16,754.34 -> completa 16,763 (vs simplificado 17,539).
 -- Lei 11.482/2007 art. 1, parágrafo único; RFB annual 2025: "27,5% R$ 10.853,78".
 -- Published parcela gives (120000 - 19577) × 27.5% - 10853.78 = 16762.545, rounded to 16763 reais.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 19577 0 == 16763
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17539
 -- Pure SE R$ 80,000 (2026): art. 11-A reduction uses gross 80,000 (not 80,000 - 15,999), tax = 5,912
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 80000 }] } 15999 0 == 5912
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 80000 }] } 0 0 == 5912
 -- Pure SE R$ 120,000 (2026): CI INSS = 20,341 > simplified cap 17,640 -> completa 16,502 (vs simplificado 17,244)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 20341 0 == 16502
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17244
 -- Lei 9.250/1995 arts. 8º II d, 10 & 11-A (Lei 15.270/2025): SE 87,586 (CI 17,517) + rent 8,759 -> simplified 17,640 -> 10,739 (no stacked deduction);
 -- SE 87,586 (CI 17,517) + exempt domestic dividends 8,759 -> simplified 17,517.20 -> 8,306 (no stacked deduction)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], rentalIncome := 8759 } 17517 0 == 10739
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], rentalIncome := 8759 } 0 0 == 10739
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], dividends := 8759 } 17517 0 == 8306
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], dividends := 8759 } 0 0 == 8306
 -- SE 60,000 + 3 children + rent 25,000 (2025 & 2026): completa (CI 12,000 + 3*2,275.08 = 18,825.24) beats simplificado
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 7344
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 6988
 -- Lei 9.250/1995 arts. 8º II "d", 10 caput & X, 11-A (Lei 15.270/2025 art. 2º): X-5991e5c9 exact cases

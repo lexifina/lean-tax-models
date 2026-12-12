@@ -1,4 +1,5 @@
 import TaxKernel.Global2.Periods
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global2.Headings (2.12.0, 2026-11-22): a period per heading within a key
@@ -14,7 +15,7 @@ model without heading periods answers exactly as 2.11.0 (`headingsLine_nil`).
   heading** contains the annual date (`headingKey`, the same rule as 2.11: latest start; no period and the date's year a
   listed key: no key); every other annual charge, and the PIT line, from the key's annual period (2.11);
 * **event charges**: the event date, as 2.11;
-* a heading no key covers at the date: its charges are listed `"<oecd> <tax>: <date> not modelled (incomplete)"` and none
+* a heading no key covers at the date: its charges are listed `"<oecd> <tax>: <date> not modelled (grade C)"` and none
   is booked (`headingsOut_gap`); other taxes are unaffected (`headingsOut_indep`, `headingsOut_main_indep`).
 
 When every heading's key equals the key's annual key the line is the 2.11 line, byte for byte (`headingsLine_agree`):
@@ -65,10 +66,12 @@ def HeadingPeriods.over (hs : HeadingPeriods) (s : HeadingSel) (p : KeyPeriod) :
 
 /-- The key periods of one heading. -/
 def periodsFor (ps : Periods) (hs : HeadingPeriods) (s : HeadingSel) : Periods := ps.map (HeadingPeriods.over hs s)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem periodsFor_nil (ps : Periods) (s : HeadingSel) : periodsFor ps [] s = ps := by
   have e : HeadingPeriods.over [] s = id := by funext p; rfl
   simp [periodsFor, e]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem HeadingPeriods.find?_filter_sel (hs : HeadingPeriods) (s : HeadingSel) (k : Nat) :
     (hs.filter (fun h => decide (h.sel = s))).find? (fun h => decide (h.sel = s) && h.key == k)
@@ -77,6 +80,7 @@ theorem HeadingPeriods.find?_filter_sel (hs : HeadingPeriods) (s : HeadingSel) (
   | nil => rfl
   | cons h t ih => by_cases e : h.sel = s <;> simp [List.find?_cons, e, ih]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A heading's periods depend only on its own entries.** -/
 theorem periodsFor_filter (ps : Periods) (hs : HeadingPeriods) (s : HeadingSel) :
     periodsFor ps hs s = periodsFor ps (hs.filter (fun h => decide (h.sel = s))) s := by
@@ -89,11 +93,13 @@ def headingKey (ps : Periods) (hs : HeadingPeriods) (lawDate : Option String) (g
     Option Nat :=
   (periodsFor ps hs s).keyBy true (annualDate? lawDate g) (lineWhen lawDate g).year
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No heading periods: every heading takes the key's annual key** (2.11). -/
 theorem headingKey_nil (ps : Periods) (l : Option String) (g : CanonGlobal) (s : HeadingSel) :
     headingKey ps [] l g s = (keyWhen ps l g).annual := by
   unfold headingKey; rw [periodsFor_nil]; rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The default is the key's period**: a heading without periods takes the key's annual key. -/
 theorem headingKey_default (ps : Periods) (hs : HeadingPeriods) (l : Option String) (g : CanonGlobal)
     (s : HeadingSel) (h : ∀ x ∈ hs, x.sel ≠ s) : headingKey ps hs l g s = (keyWhen ps l g).annual := by
@@ -101,10 +107,12 @@ theorem headingKey_default (ps : Periods) (hs : HeadingPeriods) (l : Option Stri
     rw [List.filter_eq_nil_iff]; intro a ha; simpa using h a ha
   unfold headingKey; rw [periodsFor_filter, e, periodsFor_nil]; rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An undated line (no annual date) has the line's year for every heading, as 2.11. -/
 theorem headingKey_undated (ps : Periods) (hs : HeadingPeriods) (l : Option String) (g : CanonGlobal)
     (s : HeadingSel) (h : annualDate? l g = none) : headingKey ps hs l g s = (keyWhen ps l g).annual := by
   simp [headingKey, keyWhen, h, Periods.keyBy]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem latestStart_mem (a : Bool) : ∀ (l : List KeyPeriod) (p : KeyPeriod), latestStart a l = some p → p ∈ l
   | [], p, h => by simp [latestStart] at h
@@ -117,6 +125,7 @@ theorem latestStart_mem (a : Bool) : ∀ (l : List KeyPeriod) (p : KeyPeriod), l
       · simp [hq, hlt] at h; subst h; exact List.mem_cons_of_mem _ (latestStart_mem a qs _ hq)
       · simp [hq, hlt] at h; simp [h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The key a date selects is one whose period contains it, or the date's year when that is no listed key. -/
 theorem Periods.keyAtN_spec (ps : Periods) (a : Bool) (n y k : Nat) (h : ps.keyAtN a n y = some k) :
     (∃ p ∈ ps, p.key = k ∧ p.holds a n = true) ∨ (k = y ∧ ¬ (ps.any (·.key == y) = true)) := by
@@ -129,6 +138,7 @@ theorem Periods.keyAtN_spec (ps : Periods) (a : Bool) (n y k : Nat) (h : ps.keyA
     · simp at h
     · exact Or.inr ⟨(Option.some.inj h).symm, by assumption⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A heading's key on a dated line is one whose period for that heading contains the date** (or the date's year
 when it is no listed key: as 2.10, "not modelled" unless a model answers it). -/
 theorem headingKey_holds (ps : Periods) (hs : HeadingPeriods) (l : Option String) (g : CanonGlobal) (s : HeadingSel)
@@ -159,7 +169,7 @@ def headingMissing (base : GlobalModel) (ms : YearModels) (args : List String) (
 
 /-- **The answer when some heading's key differs from the key's annual key**: the PIT line and the unlisted annual
 charges from the annual key, each heading's charges from its own key, the event charges from the event key; every part
-without a model listed as incomplete. -/
+without a model listed as grade C. -/
 def headingsOut (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) : OutGlobal :=
   let ga := k.apply g
@@ -189,11 +199,13 @@ def headingsOut (base : GlobalModel) (ms : YearModels) (args : List String) (ss 
     gross := ga.grossResources }
 
 namespace Headings
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem filter_flatMap {α β} (l : List α) (f : α → List β) (p : β → Bool) :
     (l.flatMap f).filter p = l.flatMap (fun a => (f a).filter p) := by
   induction l with
   | nil => rfl
   | cons a t ih => simp only [List.flatMap_cons, List.filter_append, ih]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flatMap_congr {α β} {l : List α} {f g : α → List β} (h : ∀ a ∈ l, f a = g a) :
     l.flatMap f = l.flatMap g := by
@@ -202,6 +214,7 @@ theorem flatMap_congr {α β} {l : List α} {f g : α → List β} (h : ∀ a �
   | cons a t ih =>
     simp only [List.flatMap_cons]
     rw [h a (by simp), ih (fun x hx => h x (by simp [hx]))]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem flatMap_nil {α β} {l : List α} {f : α → List β} (h : ∀ a ∈ l, f a = []) : l.flatMap f = [] := by
   induction l with
@@ -211,6 +224,7 @@ theorem flatMap_nil {α β} {l : List α} {f : α → List β} (h : ∀ a ∈ l,
     rw [h a (by simp), ih (fun x hx => h x (by simp [hx]))]
     rfl
 end Headings
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem headingPart_mem (ss : List HeadingSel) (o : Option OutGlobal) (cl : Option HeadingSel) (c : Charge)
     (h : c ∈ headingPart ss o cl) :
@@ -223,6 +237,7 @@ theorem headingPart_mem (ss : List HeadingSel) (o : Option OutGlobal) (cl : Opti
     obtain ⟨h1, h2⟩ := h
     rw [Bool.and_eq_true, decide_eq_true_iff] at h2
     exact ⟨x, rfl, h1, by simpa using h2.1, h2.2⟩
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem headingPart_filter_ne (ss : List HeadingSel) (o : Option OutGlobal) (cl cl' : Option HeadingSel)
     (e : cl ≠ cl') :
@@ -232,6 +247,7 @@ theorem headingPart_filter_ne (ss : List HeadingSel) (o : Option OutGlobal) (cl 
   obtain ⟨_, _, _, _, hcl⟩ := headingPart_mem ss o cl c hc
   simp [hcl, e]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A heading's charges come from its own key's model.** -/
 theorem headingsOut_sel (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) (c : Charge) (s : HeadingSel)
@@ -246,6 +262,7 @@ theorem headingsOut_sel (base : GlobalModel) (ms : YearModels) (args : List Stri
     exact ⟨x, hx, hcx⟩
   · split at h3 <;> simp [List.mem_filter, hb] at h3
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A heading no key covers books no charge.** -/
 theorem headingsOut_gap (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) (s : HeadingSel) (hgap : hk s = none) :
@@ -255,6 +272,7 @@ theorem headingsOut_gap (base : GlobalModel) (ms : YearModels) (args : List Stri
   rw [hgap] at ho
   simp [keyOut, keyModel] at ho
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A heading's charge on a dated line is computed only inside that heading's period**: it comes from the model of
 a key `y` whose period for the heading contains the date (or the date's year, when no listed key). -/
 theorem headings_charge_in_period (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
@@ -270,6 +288,7 @@ theorem headings_charge_in_period (base : GlobalModel) (ms : YearModels) (ps : P
   | none => rw [hy] at ho; simp [keyOut, keyModel] at ho
   | some y => rw [hy] at ho; exact ⟨y, o, rfl, ho, hco, headingKey_holds ps hs l g s y d n hy hd hn⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Headings are independent**: the charges of heading `s` depend only on `s`'s key. -/
 theorem headingsOut_indep (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk hk' : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) (s : HeadingSel) (h : hk s = hk' s) :
@@ -284,6 +303,7 @@ theorem headingsOut_indep (base : GlobalModel) (ms : YearModels) (args : List St
   · have e' : some s' ≠ some s := fun h' => e (Option.some.inj h')
     exact (headingPart_filter_ne _ _ _ _ e').trans (headingPart_filter_ne _ _ _ _ e').symm
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Other taxes are unaffected**: the annual charges without heading periods do not depend on any heading's key. -/
 theorem headingsOut_main_indep (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk hk' : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) :
@@ -295,6 +315,7 @@ theorem headingsOut_main_indep (base : GlobalModel) (ms : YearModels) (args : Li
   exact (Headings.flatMap_nil (fun s' _ => headingPart_filter_ne _ _ _ _ (e s'))).trans
     (Headings.flatMap_nil (fun s' _ => headingPart_filter_ne _ _ _ _ (e s'))).symm
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The PIT line is the annual key's, whatever the headings' keys. -/
 theorem headingsOut_pit (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk hk' : HeadingSel → Option Nat) (g : CanonGlobal) (k : KeyWhen) :
@@ -309,7 +330,7 @@ def headingsJson (o : OutGlobal) (k : KeyWhen) (ss : List HeadingSel) (hk : Head
   let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd)] ++
     (match s.family with | some f => [("family", Json.str f)] | none => []) ++
     [("taxYear", match hk s with | some y => toJson y | none => Json.null), ("rules", st (hk s))])
-  (datedJsonK o k ms).setObjVal! "rulesOfHeadings"
+  (datedJsonK o k ms).setObjVal! TaxKernel.K.«rulesOfHeadings».name
     (Json.arr ((ss.filter (fun s => hk s != k.annual)).map row).toArray)
 
 /-- The 2.11 answer to an entity (the body of `periodsLine`). -/
@@ -318,6 +339,7 @@ def periodsBody (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : Li
   let k := keyWhen ps lawDate g
   if k.annual == some k.w.year && k.event == some k.w.eventYear then yearsBody base ms args k.w g
   else Json.compress (datedJsonK (datedOutK base ms args (k.apply g) k) k ms)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem periodsLine_body (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String)
     (lawDate : Option String) (line : String) :
@@ -337,6 +359,7 @@ def headingsLine (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : Hea
     (lawDate : Option String) (line : String) : String :=
   gLine (headingsBody base ms ps hs args lawDate) line
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Where every heading's key is the key's annual key, the line is the 2.11 line, byte for byte.** -/
 theorem headingsLine_agree (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) (lawDate : Option String) (line : String)
@@ -354,17 +377,20 @@ theorem headingsLine_agree (base : GlobalModel) (ms : YearModels) (ps : Periods)
   dsimp only
   rw [ite_cond_eq_true _ _ (eq_true hall)]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **With no heading periods the dispatch equals 2.11's**, for every line and every `--date`. -/
 theorem headingsLine_nil (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : List String)
     (lawDate : Option String) (line : String) :
     headingsLine base ms ps [] args lawDate line = periodsLine base ms ps args lawDate line :=
   headingsLine_agree base ms ps [] args lawDate line (fun _ g _ _ s _ => headingKey_nil ps lawDate g s)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No key periods and no heading periods: the 2.10 dispatch. -/
 theorem headingsLine_nil_nil (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
     (line : String) : headingsLine base ms [] [] args lawDate line = yearsLine base ms args lawDate line := by
   rw [headingsLine_nil, periodsLine_nil]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line with no annual date (no `--date`; a `"year"` line, or no `"date"`) is answered as in 2.11.** -/
 theorem headingsLine_undated (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) (lawDate : Option String) (line : String)
@@ -381,14 +407,10 @@ def HeadingPeriod.toJson (h : HeadingPeriod) : Json :=
 /-- The kernel release with heading periods (printed by `--years` of a model with heading periods). -/
 def kernelVersionHeadings : String := "TaxKernel 2.12.0 (2026-11-22)"
 
-partial def headingsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
+/-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
+def headingsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) (lawDate : Option String) (h o : IO.FS.Stream) : IO Unit := do
-  let line ← h.getLine
-  if line.isEmpty then return
-  let t := line.trimAscii.toString
-  if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (headingsLine base ms ps hs args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
-  headingsLoop base ms ps hs args lawDate h o
+  lineLoop (← CrossBorder.switchIO) lawDate (headingsLine base ms ps hs args lawDate) h o loopFuel
 
 /-- `periodsRun` with heading periods; `--years` also prints them. -/
 def headingsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods) (args : List String) :
@@ -415,6 +437,7 @@ def headingsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : Head
 def headingMain (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) : IO UInt32 :=
   if args.contains "--global" then headingsRun dm.base dm.forYear ps hs args else legacy args
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem headingMain_legacy (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) (h : args.contains "--global" = false) : headingMain legacy dm ps hs args = legacy args := by

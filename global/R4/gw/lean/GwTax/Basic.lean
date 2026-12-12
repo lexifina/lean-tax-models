@@ -1,5 +1,6 @@
 import TaxKernel.World
 import TaxKernel.Tariff
+import TaxKernel.WellFormed
 
 /-!
 # Guinea-Bissau: Imposto Profissional (IP), 2025
@@ -9,7 +10,7 @@ Employee table: CIP art. 27(1), replaced by Lei n.º 1/2022 art. 12, effective 1
 Official source: https://alfandegas.mef.gw/wp-content/uploads/2025/03/Lei-no-1-OGE-2022.pdf
 The DGCI DIPA 1.0 workbook, approved 25 April 2025 and modified 29 April 2025, reproduces the monthly
 employee table and cites that amendment. Provenance, original quotations and condition matrix:
-. Other CIP provisions use the DGCI consolidation through
+`global/owners/GW/PIT_AMENDMENT.md`. Other CIP provisions use the DGCI consolidation through
 31 January 2021 plus LGT 2022 (https://kontaktu.mef.gw/legislation).
 The separate 2026 plan explicitly carries this calculation with 2026 law unverified; no budget draft is activated.
 Self-employment is unchanged: the 2022 Gazette and the 2025 DIPA worksheet disagree on its rates;
@@ -60,6 +61,9 @@ def ipMarginal : Schedule := Schedule.ofList
   [(0, 100), (41667, 600), (83333, 800), (208333, 1000), (300000, 1200), (400500, 1400), (750000, 1600),
    (1100000, 1800), (1500000, 2000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ipMarginal_valid : TaxKernel.Schedule.wf ipMarginal = true := by decide
+
 /-- Monthly IP on a monthly payment `m` (printed table; whole francs down; never below 0). -/
 def ipMonth (m : Int) : Int := if m ≤ 0 then 0 else max 0 ((Rule.downTo 1).ofTicks (subTicks ipRows m))
 def ipMarginalMonth (m : Int) : Int := if m ≤ 0 then 0 else ipMarginal.tax (Rule.downTo 1) m
@@ -86,20 +90,26 @@ def pensionTax (p : Int) : Int := twelve (fun m => ipMonth (pos (m - pensionLimi
 /-- CIP art. 27(2): self-employed and author's rights, annual column. -/
 def selfRows : List SubRow := [⟨0, 1000, 0⟩, ⟨2199997, 2000, 220000⟩, ⟨9999997, 2500, 720000⟩]
 def selfSchedule : Schedule := Schedule.ofList [(0, 1000), (2199996, 2000), (9999996, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem selfSchedule_valid : TaxKernel.Schedule.wf selfSchedule = true := by decide
 def selfTax (x : Int) : Int := if x ≤ 0 then 0 else max 0 ((Rule.downTo 1).ofTicks (subTicks selfRows x))
 
 -- Internal consistency of the enacted employee table; these are not independent referee expectations.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard subAgrees ipRows ipMarginal [1, 41667, 41668, 83333, 83334, 208333, 208334, 300000, 300001,
   400500, 400501, 750000, 750001, 1100000, 1100001, 1500000, 1500001, 2000000] (tol := BP)
 #guard ipMonth 400500 = 34143 ∧ ipMonth 400501 = 34143
 #guard ((ipRows.map (fun r => 12 * r.subtract)).zip ipAnnualParcelas).all (fun (a, b) => a == b)
 -- 1 % from the first franc: no exempt band.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipMonth 41667 = 416 ∧ ipMonth 1 = 0 ∧ ipMonth 100 = 1
 -- art. 27(2): the self-employed table is continuous (agrees with its bands within one franc).
 #guard subAgrees selfRows selfSchedule [1, 2199996, 2199997, 9999996, 9999997, 20000000] (tol := BP)
 #guard selfTax 2199996 = 219999 ∧ selfTax 9999996 = 1779999
 -- art. 2(c) (DGCI DECIRF 4.0): monthly excess above 200.000 FCFA taxed under art. 27(1);
 -- official DECIRF 4.0 worked examples (p. 17 / PDF p. 18): 300.000/mo -> 4.250/mo, 450.000/mo -> 17.083/mo.
+-- provenance: official-example (cited, unverified)
 #guard pensionTax 2400000 = 0 ∧ pensionTax 2400012 = 0 ∧ pensionTax 2401200 = 12
 #guard pensionTax 3600000 = 12 * 4250 ∧ pensionTax 5400000 = 12 * 17083
 
@@ -109,8 +119,8 @@ def out (c : Canon) : Out :=
   let s := sumInts (c.adults.map fun a => selfTax a.selfEmployment)
   let wMarg := sumInts (c.adults.map fun a => twelve ipMarginalMonth a.wages)
   /- Regulamento do regime geral de segurança social (Decreto-Lei n.º 5/86) art. 84 n.º 1, as read by the owner on the
-  copy: « A taxa contributiva do regime é de 22%, correspondendo 14% à entidade empregadora e 8% ao trabalhador »;
-  the official INSS Declaração de Remunerações of 2025 prints « 8%- Trabalhador », « 14% Patronato ». The 8 %
+  held copy: « A taxa contributiva do regime é de 22%, correspondendo 14% à entidade empregadora e 8% ao trabalhador »;
+  the official INSS Declaração de Remunerações of 2025 prints « 8%- Trabalhador », « 14% Patronato ». The worker's 8 %
   of the wages is booked (no ceiling in the regulation); it is not deducted from the wage tax here (not read). -/
   let inssWorker := sumInts (c.adults.map fun a => pos a.wages * 8 / 100)
   /- Código do Imposto de Capitais (Decreto n.º 8/84; Ministry of Finance consolidated text "Atualizado até 31-12-2020 e
@@ -134,6 +144,7 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: not modelled"] else []))
 
 def country : Country := { code := "GW", name := "Guinea-Bissau", currency := "XOF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem marginal_progressive : ipMarginal.progressive = true := by decide
 theorem self_progressive : selfSchedule.progressive = true := by decide

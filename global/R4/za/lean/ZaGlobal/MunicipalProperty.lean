@@ -1,5 +1,6 @@
 import TaxKernel.Global2.Property
 import TaxKernel.Global2.Gains
+import TaxKernel.Keys
 
 /-!
 # City of Cape Town ordinary municipal property assessments
@@ -63,7 +64,7 @@ structure Assessment where
 /-- General rule on supplied property facts; policy exceptions/disqualifications take optional overrides. -/
 def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
   let prop := (propObj? g.raw).getD Json.null
-  let facts := (prop.getObjVal? "zaCapeTown").toOption.getD Json.null
+  let facts := (prop.getObjVal? TaxKernel.K.«zaCapeTown».name).toOption.getD Json.null
   let zone ← match prop.getObjValAs? String "zone" with
     | .ok s => pure s
     | .error _ => .error "property.zone must explicitly name Cape Town"
@@ -81,9 +82,9 @@ def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
     | .ok n => if 0 ≤ n then pure n else .error "municipal assessedValue must be nonnegative"
     | .error _ => .error "municipal assessedValue must be supplied in whole rand"
   let smallExempt ← if value ≤ 50000 then do
-      let additional ← optBool facts "additionalRatesBilled" false
-      let services ← optBool facts "serviceChargesBilled" false
-      let sectional ← optBool facts "sectionalTitleUnit" false
+      let additional ← optBool facts TaxKernel.K.«additionalRatesBilled».name false
+      let services ← optBool facts TaxKernel.K.«serviceChargesBilled».name false
+      let sectional ← optBool facts TaxKernel.K.«sectionalTitleUnit».name false
       pure (!services && !additional && !sectional)
     else pure false
   if smallExempt then return { value, taxable := 0, rate }
@@ -94,13 +95,13 @@ def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
         | .flag b => pure b
         | .bad v => .error ("input unreadable (\"property\".\"ownerOccupied\": " ++ v ++ ")")
         | _ => .error "input absent (\"property\".\"ownerOccupied\" or \"property\".\"zaCapeTown\".\"primaryResidence\")" 
-      let primary ← match facts.getObjVal? "primaryResidence" with
+      let primary ← match facts.getObjVal? TaxKernel.K.«primaryResidence».name with
         | .error _ | .ok .null => occDefault
         | .ok (.bool b) => pure b
         | .ok _ => .error "property.zaCapeTown.primaryResidence must be a boolean when supplied"
       if !primary then pure 0 else do
         let otherUse ← optBp facts "nonResidentialUseBp" 0
-        let auxiliary ← optBool facts "usedWithPrimaryResidence" false
+        let auxiliary ← optBool facts TaxKernel.K.«usedWithPrimaryResidence».name false
         let shortTerm ← if year == 2026 then optBp facts "shortTermLettingRoomNightsBp" 0 else pure 0
         if otherUse ≤ 4000 && !auxiliary && shortTerm ≤ 5000 then
           pure (if year == 2026 then 605000 else 435000)
@@ -120,12 +121,12 @@ def notes (year : Nat) (g : CanonGlobal) : List String :=
   match assess year g with
   | .error why =>
       if propObj? g.raw == none then []
-      else ["4100 Cape Town ordinary municipal property rates: not computed (incomplete): " ++ why]
+      else ["4100 Cape Town ordinary municipal property rates: not computed (grade C): " ++ why]
   | .ok _ =>
-      let facts := ((propObj? g.raw).getD Json.null).getObjVal? "zaCapeTown"
+      let facts := ((propObj? g.raw).getD Json.null).getObjVal? TaxKernel.K.«zaCapeTown».name
       let assumptions := "Cape Town ordinary assessment: property.use taken as municipal rating category, assessedValue as valuation-roll market value, ownerOccupied as primary-residence status unless zaCapeTown.primaryResidence is stated; assumes no unclaimed Policy s. 7 disqualifiers (other service charges, special rating area additional rate, sectional title unit), Policy s. 9.3 disqualifiers (>40% non-residential use, >50% STL room nights in 2026/27, auxiliary unit), owner-specific rebates or MPRA s. 17 exclusions unless supplied."
       if ((facts.toOption.getD Json.null).getObjValAs? Bool "additionalRatesBilled").toOption == some true then
-        [assumptions, "4100 Cape Town additional special-area rate: not computed (incomplete); the recorded charge is ordinary municipal rates only"]
+        [assumptions, "4100 Cape Town additional special-area rate: not computed (grade C); the recorded charge is ordinary municipal rates only"]
       else [assumptions]
 
 def family (year : Nat) : Family :=

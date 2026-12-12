@@ -1,5 +1,7 @@
 import MvTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MvGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -11,8 +13,8 @@ def base : GlobalModel := GlobalModel.ofCountry MvTax.country
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
 
 def annualReceiptOwner (g : CanonGlobal) (record : Json) : Except String Nat := do
-  let adults := arrField g.household.raw "adults"
-  let person ← match (record.getObjVal? "person").toOption with
+  let adults := TaxKernel.K.«adults».arr g.household.raw
+  let person ← match (record.getObjVal? TaxKernel.K.«person».name).toOption with
     | some declared => declared.getNat?
     | none => if adults.size == 1 then pure 0 else throw "identify the adult recipient"
   let some adult := adults[person]? | throw "identify the adult recipient"
@@ -25,8 +27,8 @@ def annualReceiptOwner (g : CanonGlobal) (record : Json) : Except String Nat := 
   return person
 
 def checkAnnualReceiptDate (year : Nat) (record : Json) : Except String Unit := do
-  if (record.getObjVal? "date").isOk then
-    let some date := dateKey? (strField record "date") | throw "give a valid payment date within the tax year"
+  if (record.getObjVal? TaxKernel.K.«date».name).isOk then
+    let some date := dateKey? (TaxKernel.K.«date».str record) | throw "give a valid payment date within the tax year"
     let month := date / 100 % 100
     let leap := year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
     let days := if month == 2 then (if leap then 29 else 28)

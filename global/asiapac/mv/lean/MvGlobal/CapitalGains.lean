@@ -6,6 +6,8 @@ import MvGlobal.Royalties
 import MvGlobal.RentalReceipts
 import MvGlobal.BusinessReceipts
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MvGlobal.CapitalGains
 open TaxKernel TaxKernel.Global Lean
@@ -41,12 +43,12 @@ private def fullDate (record : Json) (field : String) : Option Nat := do
 private def principalHome (year : Nat) (item : Disposal) (record : Json) : Except String Bool := do
   let scope := "principal-home exemption (s. 12 (ޒ))"
   let required := scope ++ " needs separate occupancy and ownership facts"
-  match (record.getObjVal? "mainHome").toOption with
+  match (record.getObjVal? TaxKernel.K.«mainHome».name).toOption with
   | some (.bool false) => return false
   | some (.bool true) =>
-    if item.kind != .home || (record.getObjVal? "wholeResidentialHome").toOption != some (.bool true) ||
-        (record.getObjVal? "soleOwner").toOption != some (.bool true) then throw required
-    let some (.bool solePlace) := (record.getObjVal? "soleOwnedPlace").toOption | throw required
+    if item.kind != .home || (record.getObjVal? TaxKernel.K.«wholeResidentialHome».name).toOption != some (.bool true) ||
+        (record.getObjVal? TaxKernel.K.«soleOwner».name).toOption != some (.bool true) then throw required
+    let some (.bool solePlace) := (record.getObjVal? TaxKernel.K.«soleOwnedPlace».name).toOption | throw required
     let some acquired := fullDate record "acquired" | throw required
     let some occupied := fullDate record "uninterruptedResidenceFrom" | throw required
     let some sold := fullDate record "date" | throw required
@@ -73,39 +75,39 @@ private def sale (g : CanonGlobal) (record : Json) : Except String Sale := do
   if !absentOr record "disposedBy" "sale" || !absentOr record "acquiredBy" "purchase" ||
       !falseOrAbsent record "relatedParty" || !falseOrAbsent record "acquisitionRelatedParty" then
     throw "gift, inheritance, non-sale or related transactions require separate valuation"
-  if strField record "assetUse" != "private" || !falseOrAbsent record "capitalAllowanceClaimed" then
+  if TaxKernel.K.«assetUse».str record != "private" || !falseOrAbsent record "capitalAllowanceClaimed" then
     throw "private, non-income-producing use without a capital allowance is not established"
   let exemptHome ← principalHome g.year item record
   if !falseOrAbsent record "foreign" || !absentOr record "country" "MV" then
     throw "foreign asset or source is outside this computation"
   if item.acquiredYear == 0 || item.acquiredYear > g.year then
     throw "a valid acquisition year is required (Income Tax Regulation s. 93)"
-  let proceeds := intField record "proceeds" (-1)
+  let proceeds := TaxKernel.K.«proceeds».int record (-1)
   let fees := optionalAmount record "costs"
   let improvements := optionalAmount record "improvementCosts"
   if proceeds <= 0 || fees < 0 || improvements < 0 || item.indexBp != 10000 then
     throw "positive cash proceeds and non-negative eligible unindexed costs are required"
   let cost ← if exemptHome then pure 0 else if item.acquiredYear < 2020 then do
-    let marketValue := intField record "marketValue2020" (-1)
+    let marketValue := TaxKernel.K.«marketValue2020».int record (-1)
     if marketValue <= 0 then throw "the 1 January 2020 open market value is required (Income Tax Regulation s. 93)"
     if fees != 0 || improvements != 0 then
       throw "additional costs alongside the 1 January 2020 valuation are not computed"
     pure marketValue
   else do
-    let acquisitionCost := intField record "cost" (-1)
+    let acquisitionCost := TaxKernel.K.«cost».int record (-1)
     if acquisitionCost <= 0 then throw "positive acquisition cost is required"
     pure acquisitionCost
-  if has record "date" && !(strField record "date").startsWith (toString g.year ++ "-") then
+  if TaxKernel.K.«date».hasEntry record && !(TaxKernel.K.«date».str record).startsWith (toString g.year ++ "-") then
     throw "the disposal date is outside the selected tax year"
-  let owner := if !has record "person" && g.household.adults.length == 1 then 0 else intField record "person" (-1)
+  let owner := if !TaxKernel.K.«person».hasEntry record && g.household.adults.length == 1 then 0 else TaxKernel.K.«person».int record (-1)
   if owner < 0 || owner.toNat >= g.household.adults.length then throw "identify the owner by adult index"
-  let adult := (arrField g.household.raw "adults")[owner.toNat]?.getD Json.null
+  let adult := (TaxKernel.K.«adults».arr g.household.raw)[owner.toNat]?.getD Json.null
   if !absentOr adult "residence" "MV" || !falseOrAbsent adult "nonResident" then
     throw "non-resident sellers are outside this computation"
   if optionalAmount adult "capitalLossCarryforward" != 0 then throw "brought-forward capital losses are not computed"
   let gain := if exemptHome then 0 else proceeds - cost - fees - improvements
   let date := fullDate record "date"
-  let group : Option String ← match (record.getObjVal? "sameClassDisposalGroup").toOption with
+  let group : Option String ← match (record.getObjVal? TaxKernel.K.«sameClassDisposalGroup».name).toOption with
     | none => pure none
     | some (.str group) => do
       if group.isEmpty || !(date.any (fun day => day / 10000 == g.year)) then
@@ -128,7 +130,7 @@ private def groupedGain (ordinary : List Sale) (adult : Json) : Except String In
   let large := amounts.filter (fun amount => amount.1 > 40000)
   if large.length == amounts.length then return pos (sumInts (large.map Prod.snd))
   let period := sumInts (amounts.map Prod.fst)
-  let .ok declared := (adult.getObjVal? "privateDisposalPeriodProceeds").bind Json.getInt? | throw missing
+  let .ok declared := (adult.getObjVal? TaxKernel.K.«privateDisposalPeriodProceeds».name).bind Json.getInt? | throw missing
   if declared != period then throw "the period total must match all listed private disposal proceeds (s. 30 (ބ)(1))"
   if period <= 100000 then return pos (sumInts (large.map Prod.snd))
   let small := amounts.filter (fun amount => amount.1 <= 40000)
@@ -139,20 +141,20 @@ private def ownerGain (items : List Sale) (adult : Json) : Except String Int := 
   let ordinary := items.filter (fun item => !item.exemptHome)
   let grouped := ordinary.any (·.group.isSome)
   if !grouped && ordinary.all (·.proceeds > 40000) then return pos (sumInts (ordinary.map (·.gain)))
-  if !grouped && !has adult "privateDisposalPeriodProceeds" && sumInts (items.map (·.proceeds)) <= 40000 then return 0
+  if !grouped && !TaxKernel.K.«privateDisposalPeriodProceeds».hasEntry adult && sumInts (items.map (·.proceeds)) <= 40000 then return 0
   if ordinary.length != items.length then
     throw "small disposal grouping alongside an exempt principal home is not computed (s. 30 (ބ)(1))"
   groupedGain ordinary adult
 
 private def afterCapitalLosses (year : Nat) (adult : Json) (netGain : Int) : Except String Int := do
-  let some declared := (adult.getObjVal? "capitalLossBalances").toOption | return netGain
+  let some declared := (adult.getObjVal? TaxKernel.K.«capitalLossBalances».name).toOption | return netGain
   let .ok records := declared.getArr? | throw "dated unused capital losses must be listed (s. 34)"
   let balances : List (Nat × Int) ← records.toList.mapM fun record => do
     let some ending := fullDate record "periodEnded" | throw "a capital loss needs its accounting-period end (s. 34)"
     let origin := ending / 10000
     if ending % 10000 != 1231 || origin < 2020 || origin >= year then
       throw "only prior calendar-year periods under the Income Tax Act are computed for capital losses (s. 34)"
-    let .ok amount := (record.getObjVal? "unused").bind Json.getInt? |
+    let .ok amount := (record.getObjVal? TaxKernel.K.«unused».name).bind Json.getInt? |
       throw "the unused capital loss must be an integer amount (s. 34)"
     if amount < 0 then throw "the unused capital loss cannot be negative (s. 34)"
     pure (origin, amount)
@@ -166,13 +168,13 @@ private def gains (g : CanonGlobal) : Except String (Option (List Int)) := do
   if g.entity != .household || g.disposals.isEmpty then return none
   if g.household.capitalGains != 0 || optionalAmount g.household.raw "capitalLossCarryforward" != 0 then
     throw "aggregate gains or brought-forward losses cannot be combined with this disposal calculation"
-  let records := (arrField g.raw "disposals").toList
+  let records := (TaxKernel.K.«disposals».arr g.raw).toList
   if records.length != g.disposals.length then throw "the disposal records are missing"
   let items ← records.mapM (sale g)
   return some (← (List.range g.household.adults.length).mapM fun person => do
     let own := items.filter (·.person == person)
     if own.isEmpty then return 0
-    let adult := (arrField g.household.raw "adults")[person]?.getD Json.null
+    let adult := (TaxKernel.K.«adults».arr g.household.raw)[person]?.getD Json.null
     let gain ← ownerGain own adult
     afterCapitalLosses g.year adult gain)
 

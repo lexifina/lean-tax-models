@@ -1,5 +1,7 @@
 import PlTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Poland: the 1.x `main` is custom (it prints its own line), so the PIT is `GlobalModel.ofLine` with the exe's own
 per-line function (finding K2.0-1; DE pilot pattern). -/
@@ -17,7 +19,7 @@ The 2025 PIT (Dz.U. 2025 poz. 163) and the separate 2026 PIT (Dz.U. 2026 poz. 59
 this component in `detail.interestDividends_art30a`. Book that amount separately, taking it out of the
 legacy aggregate charge so that the PIT JSON and the total income tax are preserved. -/
 def pitCharges (j : Json) : List Charge :=
-  let investment := intField (j.getObjValD "detail") "interestDividends_art30a"
+  let investment := TaxKernel.K.«interestDividends_art30a».int (j.getObjValD TaxKernel.K.«detail».name)
   if investment == 0 then legacyCharges j else
     (legacyCharges j).map (fun c =>
       if c.tax == "incomeTax" then { c with base := c.base - investment, relieved := c.relieved - investment, gross := c.gross - investment, due := c.due - investment } else c)

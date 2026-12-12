@@ -2,6 +2,8 @@ import TaxKernel.Global2
 import CnhkGlobal.Corporate
 import CnhkGlobal.Shared.LegalFacts
 import CnhkGlobal.Shared.StatutoryOps
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Hong Kong: Patent Box concessionary IP regime (`CnhkGlobal.SharedWiring`)
@@ -19,7 +21,7 @@ Inland Revenue Ordinance (Cap. 112, HKLII consolidations 2025-07-25 and 2026-05-
 namespace CnhkGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global CnhkGlobal
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 
@@ -37,6 +39,7 @@ def sch17FdTax (t ipInc nexusBp : Int) : Option (Int × Int) :=
   let ordTax := Corporate.cit.sched.tax {} t
   if grossTax < ordTax then some (concPortion, grossTax) else none
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sch17FdTax 48000000 24000000 6000 == some (14400000, 6264000)
 
 def wrapFam (f : Family) : Family :=
@@ -46,7 +49,7 @@ def wrapFam (f : Family) : Family :=
       let co := coJson g
       if !hasField co "ipRegimeIncome" || !hasField co "ipNexusBp" then f.run args g prev else
       let t := Corporate.cit.taxableProfit g.company
-      match sch17FdTax t (intField co "ipRegimeIncome") (intField co "ipNexusBp") with
+      match sch17FdTax t (TaxKernel.K.«ipRegimeIncome».int co) (TaxKernel.K.«ipNexusBp».int co) with
       | none => f.run args g prev
       | some (_, grossTax) =>
         let st := "IRO (Cap. 112) s. 14 (5), s. 40AY, Schedule 17FD ss. 3 (3), 4, 10, 12 (Ord. 17 of 2024): 5 % concessionary rate on eligible IP income × R&D fraction, 16.5 % (Sch. 8) on remainder"

@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import ByGlobal.Y2026.Other
 import ByGlobal.Y2026.PitLine
 import ByGlobal.Y2026.Corporate
+import TaxKernel.Keys
 
 /-!
 # Belarus: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -28,42 +29,42 @@ def x1VehicleNotes26 (g : CanonGlobal) : List String :=
 
 set_option linter.unusedVariables false in
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  (((ByGlobal.model.families.filter fun f => ["5111 Налог на добавленную стоимость", "1200 Налог на прибыль", "1200 Налог на доходы иностранных организаций (услуги) (9)", "5200 Транспортный налог (11)"].contains f.name).flatMap fun f => f.run args g []).filter
+  (((ByGlobal.model.families.filter fun f => ["5111 Налог на добавленную стоимость", "1200 Налог на прибыль", "1200 Налог на доходы иностранных организаций (услуги) (pass 9)", "5200 Транспортный налог (pass 11)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5200 Транспортный налог (11)" => .replace ((ByGlobal.Y2026.Other.families).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t) })
+  | "5200 Транспортный налог (pass 11)" => .replace ((ByGlobal.Y2026.Other.families).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t) })
   | "5111 Налог на добавленную стоимость" => .replace ((ByGlobal.model.families.filter (·.name == "5111 Налог на добавленную стоимость")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t)).map fun ch =>
         if ch.statute.startsWith "BelarusTaxCode112/" then ch
-        else { ch with statute := ch.statute ++ "; 2026: pravo.by current text of the Особенная часть (fetched 2026-11-22) vs the 2025-06-14 text: ст. 122 п. 2-4 (10 / 20 / 25 %) unchanged (by 1)" } })
+        else { ch with statute := ch.statute ++ "; 2026: pravo.by current text of the Особенная часть (fetched 2026-11-22) vs the 2025-06-14 text: ст. 122 п. 2-4 (10 / 20 / 25 %) unchanged (errata reviewer L3 by 1, A)" } })
   | "1200 Налог на прибыль" => .replace ((ByGlobal.model.families.filter (·.name == "1200 Налог на прибыль")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: pravo.by consolidation (2026-11-20): ст. 184 п. 1 (20 %; 25 % свыше 25 000 000 BYN) и ст. 192 unchanged" } })
-  | "1200 Налог на доходы иностранных организаций (услуги) (9)" => .replace ((ByGlobal.model.families.filter (·.name == "1200 Налог на доходы иностранных организаций (услуги) (9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: pravo.by current text of the Особенная часть (fetched 2026-11-22) vs the 2025-06-14 text: ст. 192 п. 1.5 (15 %) unchanged; ст. 189 п. 1.12 narrowed only for sea-port services (by 5)" } })
-  | "1200 Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам) (10)" => .replace [ByGlobal.Y2026.Corporate.p10F26]
-  | "1100 Подоходный налог с физических лиц: доходы от реализации ценных бумаг, долей и имущества (X1)" => .same "Tax Code special part art. 208 item 44, art. 202 and art. 214 item 1.1 (13 %), read in the 2026 text and the 2025-06-14 copy: unchanged."
-  | "4100 Налог на недвижимость (X1)" => .same "Tax Code ch. 25: art. 230 rates unchanged (individuals 0.1 % of the calculated value; organisations 1 %)."
-  | "5121 Акцизы (Налоговый кодекс ст. 155, приложение 1) (X1)" => .replace [ByGlobal.X1Excise2.family26]
-  | "5200 Транспортный налог (иные транспортные средства) (X1)" => .replace [x1Vehicles26]
-  | "2200 Obligatory insurance contributions to the Fund of social protection (employer 28 % + 6 %, employee 1 %) (Y1)" => .replace [ByGlobal.Y1Wages12.family26]
+  | "1200 Налог на доходы иностранных организаций (услуги) (pass 9)" => .replace ((ByGlobal.model.families.filter (·.name == "1200 Налог на доходы иностранных организаций (услуги) (pass 9)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: pravo.by current text of the Особенная часть (fetched 2026-11-22) vs the 2025-06-14 text: ст. 192 п. 1.5 (15 %) unchanged; ст. 189 п. 1.12 narrowed only for sea-port services (errata reviewer L3 by 5, A)" } })
+  | "1200 Подоходный налог с физических лиц (налоговый агент: услуги нерезидентам) (pass 10)" => .replace [ByGlobal.Y2026.Corporate.p10F26]
+  | "1100 Подоходный налог с физических лиц: доходы от реализации ценных бумаг, долей и имущества (reviewer X1)" => .same "NEEDS25 (reviewer RC1): Tax Code special part art. 208 item 44, art. 202 and art. 214 item 1.1 (13 %), read in the 2026 text and the 2025-06-14 copy: unchanged. (reviewer X1)"
+  | "4100 Налог на недвижимость (reviewer X1)" => .same "NEEDS25 (reviewer RC1): Tax Code ch. 25: art. 230 rates unchanged (individuals 0.1 % of the calculated value; organisations 1 %). (reviewer X1)"
+  | "5121 Акцизы (Налоговый кодекс ст. 155, приложение 1) (reviewer X1)" => .replace [ByGlobal.X1Excise2.family26]
+  | "5200 Транспортный налог (иные транспортные средства) (reviewer X1)" => .replace [x1Vehicles26]
+  | "2200 Obligatory insurance contributions to the Fund of social protection (employer 28 % + 6 %, employee 1 %) (reviewer Y1)" => .replace [ByGlobal.Y1Wages12.family26]
   | _ => .unknown
 
-def pitEvidence : String := "Закон № 127-З (30.12.2025, pravo.by official PDF, published 1.1.2026) ст. 2 п. 98 (НК ст. 214 п. 1.2, 1.3; п. 8 deleted): 13 %; 25 % on ст. 199 п. 8² incomes above 350 000 to 600 000 BYN, 30 % above 600 000 BYN; dividends 25 % above 350 000 BYN counted apart; п. 93 (ст. 209 п. 1.1, 1.2): 216 BYN a month to a month income of 1 308 BYN, 63 / 120 BYN a child; ст. 6: from 1.1.2026 (by pit); 1.x copy ByGlobal/Y2026/Pit"
+def pitEvidence : String := "Закон № 127-З (30.12.2025, pravo.by official PDF, published 1.1.2026) ст. 2 п. 98 (НК ст. 214 п. 1.2, 1.3; п. 8 deleted): 13 %; 25 % on ст. 199 п. 8² incomes above 350 000 to 600 000 BYN, 30 % above 600 000 BYN; dividends 25 % above 350 000 BYN counted apart; п. 93 (ст. 209 п. 1.1, 1.2): 216 BYN a month to a month income of 1 308 BYN, 63 / 120 BYN a child; ст. 6: from 1.1.2026 (reviewer R3 by pit, A); 1.x copy ByGlobal/Y2026/Pit (builder B4)"
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => ByGlobal.Y2026.pitLine26 args c.raw) pitEvidence,
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "Law 127-З of 30.12.2025: Special Part of the Tax Code has no net wealth tax chapter" },
-               { oecd := .estate, why := "Law 127-З of 30.12.2025: Special Part of the Tax Code has no inheritance/gift tax chapter; ст. 208 п. 21, 22 govern PIT exemptions" },
-               { oecd := .transactions, why := "4400: not levied in 2025 and 2026: No ad valorem transfer or stamp tax in the special part of the Tax Code (2026 text and 2025-06-14 copy). State duty on real-estate registration and notarial acts is a fixed amount in base units (art. 286, Prilozhenie 13-22)." },
+    absent := [{ oecd := .wealth, why := "Law 127-З of 30.12.2025: Special Part of the Tax Code has no net wealth tax chapter (builder B17)" },
+               { oecd := .estate, why := "Law 127-З of 30.12.2025: Special Part of the Tax Code has no inheritance/gift tax chapter; ст. 208 п. 21, 22 govern PIT exemptions (builder B17)" },
+               { oecd := .transactions, why := "4400: not levied in 2025 and 2026: No ad valorem transfer or stamp tax in the special part of the Tax Code (2026 text and 2025-06-14 copy). State duty on real-estate registration and notarial acts is a fixed amount in base units (art. 286, Prilozhenie 13-22). (reviewer X1)" },
                { oecd := .other, why := "6000: Налоговый кодекс Республики Беларусь (Общая часть, 19.12.2002 № 166-З, с изм. Закона № 127-З от 30.12.2025) ст. 7–10 и Особенная часть гл. 14–44: исчерпывающий перечень налогов и сборов относится к разделам 1000–5000" }],
-    notes := ["Belarus 2026: kernel 2.10.0 dated model; family statuses in ByGlobal/Y2026/Model.lean"],
+    notes := ["Belarus 2026: kernel 2.10.0 dated model; family statuses in ByGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => ByGlobal.Consumption.unsupported args g ++ ByGlobal.Corporate.unsupported args g ++ ByGlobal.Y1Wages12.notes26 g ++ x1VehicleNotes26 g ++ ByGlobal.X1Excise2.notes26 g ++ ByGlobal.X1Property11.notes26 g ++ ByGlobal.X1Gains0.notes26 g ++ ByGlobal.Y2026.Other.notes26 g ++ ByGlobal.Y2026.Corporate.notes26 g ++ droppedNotes args g }
 
@@ -88,7 +89,7 @@ def homeFacts (value assessed : Int) (zone : String) (transfer : Option Purchase
 
 def withProperty (g : CanonGlobal) (o : Lean.Json) : CanonGlobal :=
   { g with raw := match g.raw with
-      | .obj _ => g.raw.setObjVal! "property" o
+      | .obj _ => g.raw.setObjVal! TaxKernel.K.«property».name o
       | _ => Lean.Json.mkObj [("property", o)] }
 
 /-- (the line as the home owned, the line as the home bought); `none` when the line is not bridged. -/
@@ -98,7 +99,7 @@ def homeLines (g : CanonGlobal) : Option (Option CanonGlobal × Option CanonGlob
   let buy := (g.purchases.find? (·.kind == .home)).map fun p => withProperty g (homeFacts p.price p.assessed p.region (some p))
   if own.isNone && buy.isNone then none else some (own, buy)
 
-def homeFamilies : List String := ["4100 Налог на недвижимость (X1)"]
+def homeFamilies : List String := ["4100 Налог на недвижимость (reviewer X1)"]
 
 def model : GlobalModel :=
   { modelPreHome with
@@ -116,6 +117,7 @@ def model : GlobalModel :=
       | none => modelPreHome.unsupported args g
       | some (own, buy) => modelPreHome.unsupported args ((buy.orElse fun _ => own).getD g) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ByGlobal.model.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
 
@@ -125,6 +127,7 @@ namespace ByGlobal
 open TaxKernel TaxKernel.Global
 
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
@@ -132,6 +135,7 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end ByGlobal

@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Haiti: impôt sur le revenu of a resident employee and the CAS levy, under the Code Fiscal of 30 September 2026
 # (fiscal year 2026-27: the 2024-25 text was not reached; access B)
 
 Source: Décret remplaçant le Décret du 19 décembre 2022 portant Code Fiscal, Le Moniteur Spécial N° 48-A du 30
-septembre 2026 (DGI, dgi.gouv.ht, `Code-Fiscal_dgi_2026-10.pdf`; text layer checked):
+septembre 2026 (DGI, dgi.gouv.ht, `Code-Fiscal_dgi_2026-10.pdf`, answering only from the laptop; text layer checked):
 * art. 540: "Le présent Décret entre en vigueur au 1er octobre 2026"; the Haitian fiscal year runs October-September.
   The Décret du 19 décembre 2022 portant Code Fiscal, which governed the fiscal year 2024-25 (the one holding most of
   2025), was not found on dgi.gouv.ht (WordPress media search: only the 2026 Code); the model is for 2026-27 and says so.
@@ -30,6 +31,9 @@ open TaxKernel
 
 /-- art. 132. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (360000, 1200), (540000, 1800), (1080000, 2500), (2160000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- art. 243 1. b.: 1 % of monthly salaries. -/
 def casMonth (m : Int) : Int := divR .down (100 * pos m) 10000
@@ -62,9 +66,11 @@ def out (c : Canon) : Out :=
       "art. 126 deductions (rent, mortgage interest, insurance, school fees) need inputs"])
 
 def country : Country := { code := "HT", name := "Haiti (Code Fiscal 2026, fiscal year 2026-27)", currency := "HTG", year := "2026-27", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 540000 = 21600
 #guard sched.tax Rule.unitDown 1080000 = 118800
 #guard sched.tax Rule.unitDown 2160000 = 388800

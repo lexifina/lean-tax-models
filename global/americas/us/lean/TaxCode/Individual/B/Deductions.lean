@@ -341,114 +341,144 @@ section Tests
 private def p (age : Nat) (blind : Bool := false) : Person := { age := age, blind := blind }
 
 -- Form 1040 instructions 2025, Standard Deduction Chart for Most People (line 12e) / Pub. 501 (2025) Table 6.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem std_single : standardDeduction { filing := .single, head := p 40 } = 15750 := by decide
 theorem std_mfs : standardDeduction { filing := .mfs, head := p 40, spouse := some (p 40) } = 15750 := by decide
 theorem std_hoh : standardDeduction { filing := .hoh, head := p 40 } = 23625 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem std_qss : standardDeduction { filing := .qss, head := p 40 } = 31500 := by decide
 -- Pub. 501 (2025) p. 24, Example 1: joint, both under 65, not blind: $31,500.
 theorem pub501_std_ex1 : standardDeduction { filing := .mfj, head := p 46, spouse := some (p 33) } = 31500 := by
   decide
 -- Pub. 501 (2025) p. 24, Example 2: same, one spouse blind: $33,100.
+-- provenance: official-example (cited, unverified)
 theorem pub501_std_ex2 :
     standardDeduction { filing := .mfj, head := p 46, spouse := some (p 33 true) } = 33100 := by decide
 -- Pub. 501 (2025) p. 24, Example 3: joint, both over 65: $34,700.
+-- provenance: official-example (cited, unverified)
 theorem pub501_std_ex3 : standardDeduction { filing := .mfj, head := p 70, spouse := some (p 68) } = 34700 := by
   decide
 -- Form 1040 instructions 2025 p. 35, chart for people born before 2 January 1961 or blind.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem chart_single_1 : standardDeduction { filing := .single, head := p 66 } = 17750 := by decide
 theorem chart_single_2 : standardDeduction { filing := .single, head := p 66 true } = 19750 := by decide
 theorem chart_mfj_4 :
     standardDeduction { filing := .mfj, head := p 66 true, spouse := some (p 66 true) } = 37900 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem chart_mfj_3 :
     standardDeduction { filing := .mfj, head := p 66 true, spouse := some (p 66) } = 36300 := by decide
 theorem chart_qss_2 : standardDeduction { filing := .qss, head := p 66 true } = 34700 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem chart_hoh_1 : standardDeduction { filing := .hoh, head := p 66 } = 25625 := by decide
 theorem chart_hoh_2 : standardDeduction { filing := .hoh, head := p 66 true } = 27625 := by decide
 theorem chart_mfs_1 : standardDeduction { filing := .mfs, head := p 66, spouse := some (p 40) } = 17350 := by decide
 -- Chart footnote: MFS may check the spouse's boxes if the spouse had no income and is nobody's dependent.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem chart_mfs_4 : standardDeduction { filing := .mfs, head := p 66 true, spouse := some (p 66 true) }
     { spouseNoIncomeNotDependent := true } = 22150 := by decide
 theorem chart_mfs_2_without : standardDeduction { filing := .mfs, head := p 66, spouse := some (p 66) } = 17350 := by
   decide
 -- Pub. 501 (2025) p. 23 "Persons not eligible": MFS whose spouse itemizes has a zero standard deduction.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem pub501_mfs_spouse_itemizes : standardDeduction { filing := .mfs, head := p 66, spouse := some (p 40) }
     { spouseItemizes := true } = 0 := by decide
 -- Pub. 501 (2025) p. 24, Dependents Example 1: single, 16, wages $150, interest $780: $1,350.
+-- provenance: official-example (cited, unverified)
 theorem pub501_dep_ex1 : standardDeduction
     { filing := .single, head := p 16, canBeClaimedAsDependent := true, wages := 150, taxableInterest := 780 }
     = 1350 := by decide
 -- Example 2: MFS dependent, 22, wages $3,800, interest $1,500, spouse does not itemize: $4,250.
+-- provenance: official-example (cited, unverified)
 theorem pub501_dep_ex2 : standardDeduction
     { filing := .mfs, head := p 22, spouse := some (p 22), canBeClaimedAsDependent := true, wages := 3800,
       taxableInterest := 1500 } = 4250 := by decide
 -- Example 3: single dependent, 18 and blind, wages $2,900, interest $1,300: $3,350 + $2,000 = $5,350.
+-- provenance: official-example (cited, unverified)
 theorem pub501_dep_ex3 : standardDeduction
     { filing := .single, head := p 18 true, canBeClaimedAsDependent := true, wages := 2900, taxableInterest := 1300 }
     = 5350 := by decide
 -- Example 4: single dependent, 18, wages $7,000, business loss $3,000, interest $500: $4,450.
+-- provenance: official-example (cited, unverified)
 theorem pub501_dep_ex4 : standardDeduction
     { filing := .single, head := p 18, canBeClaimedAsDependent := true, wages := 7000, seIncome := -3000,
       taxableInterest := 500 } = 4450 := by decide
 -- Pub. 501 (2025) p. 24 "but not more than the regular standard deduction amount, generally $15,750".
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dep_capped : standardDeduction
     { filing := .single, head := p 20, canBeClaimedAsDependent := true, wages := 40000 } = 15750 := by decide
 
 -- Schedule 1-A instructions 2025 p. 110 and Pub. 501 (2025): seniors' maximum $6,000 per person, $12,000 if both
 -- spouses on a joint return qualify; reduced above $75,000 / $150,000 MAGI.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem senior_max_single : seniorDeduction { filing := .single, head := p 70 } 75000 = 6000 := by decide
 theorem senior_max_joint :
     seniorDeduction { filing := .mfj, head := p 70, spouse := some (p 66) } 150000 = 12000 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem senior_one_spouse :
     seniorDeduction { filing := .mfj, head := p 70, spouse := some (p 60) } 100000 = 6000 := by decide
 -- "If married, you must file jointly to claim this deduction" (Schedule 1-A Part V caution).
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem senior_mfs_none : seniorDeduction { filing := .mfs, head := p 70, spouse := some (p 70) } 10000 = 0 := by
   decide
 -- Schedule 1-A Part V caution: a valid SSN is required.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem senior_no_ssn : seniorDeduction { filing := .single, head := p 70 } 50000 { headSsn := false } = 0 := by
   decide
 
 -- Schedule 1-A instructions 2025 p. 107-108, overtime Examples 1-5 (premium portion).
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ot_ex1 : premiumOfTimeAndHalf 15000 = 5000 := by decide        -- $15,000 overtime pay -> $5,000
 theorem ot_ex2 : premiumOfRegularPay 10000 = 5000 := by decide         -- double time, $10,000 regular -> $5,000
 theorem ot_ex3 : premiumOfRegularPay (20000 / 2) = 5000 := by decide   -- $20,000 at double time -> $5,000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ot_ex4 : premiumOfTimeAndHalf 15000 = 5000 := by decide        -- law enforcement, 14-day period
 theorem ot_ex5 : premiumOfTimeAndHalf 4500 = 1500 := by decide         -- compensatory time $4,500 -> $1,500
 -- Schedule 1-A instructions p. 101: "$25,000 ... regardless of your filing status"; combined, not per spouse.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem tips_cap_joint : tipsDeduction { filing := .mfj, head := p 30, spouse := some (p 30), qualifiedTips := 40000 }
     100000 = 25000 := by decide
 -- Schedule 1-A instructions p. 105 tip Examples 1–3 (net-income limit) give line-5 amounts $500, $1,000, $1,500;
 -- with MAGI below $150,000 the deduction equals line 5.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem tips_ex3 : tipsDeduction { filing := .single, head := p 30, qualifiedTips := 1500 } 30000 = 1500 := by decide
 -- Schedule 1-A line 15: overtime cap $12,500 ($25,000 MFJ).
 theorem ot_cap_single : overtimeDeduction { filing := .hoh, head := p 30, qualifiedOvertime := 20000 } 90000 = 12500 :=
   by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ot_cap_joint : overtimeDeduction { filing := .mfj, head := p 30, qualifiedOvertime := 30000 } 90000 = 25000 :=
   by decide
 -- Schedule 1-A line 24: car loan interest cap $10,000.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem car_cap : carLoanDeduction { filing := .mfj, head := p 30, carLoanInterest := 12000 } 150000 = 10000 := by
   decide
 -- Schedule A instructions 2025, line 5e: MAGI ≤ $500,000 ($250,000 MFS): smaller of line 5d or $40,000 ($20,000).
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem salt_flat : saltDeduction { filing := .single, head := p 50, stateLocalTaxes := 55000 } 500000 = 40000 := by
   decide
 theorem salt_flat_mfs : saltDeduction { filing := .mfs, head := p 50, stateLocalTaxes := 55000 } 250000 = 20000 := by
   decide
 -- SALT worksheet line 1 "No" branch: line 5d ≤ $10,000 ($5,000 MFS) is never limited, at any MAGI.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem salt_small : saltDeduction { filing := .mfs, head := p 50, stateLocalTaxes := 5000 } 9000000 = 5000 := by
   decide
 -- Pub. 526 (2025) p. 28–29, carryover Example 1: AGI $20,000, cash $9,500 + $1,000 carryover = $10,500 < $12,000.
+-- provenance: official-example (cited, unverified)
 theorem pub526_ex1 : charityDeduction { filing := .single, head := p 50, charitableCash := 10500 } 20000 = 10500 := by
   decide
 theorem pub526_ex1_limit : roundDollar (60 * 20000) 100 = 12000 := by decide
 -- Pub. 526 (2025) p. 29, Example 2: AGI $24,000, cash $6,000 "fully deductible ... less than $14,400".
+-- provenance: official-example (cited, unverified)
 theorem pub526_ex2 : charityDeduction { filing := .single, head := p 50, charitableCash := 6000 } 24000 = 6000 := by
   decide
 theorem pub526_ex2_limit : roundDollar (60 * 24000) 100 = 14400 := by decide
 -- Form 8995 instructions 2025 p. 2 (Exceptions 1–2): SSTB fully counted up to $197,300 / $394,600, phased out up to
 -- $247,300 / $494,600.
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem qbi_band_single : qbiThreshold .single + qbiRange .single = 247300 := by decide
 theorem qbi_band_joint : qbiThreshold .mfj + qbiRange .mfj = 494600 := by decide
 theorem qbi_sstb_end : qbiDeduction { filing := .single, head := p 40, qbi := 100000 } 247300 0 { qbiSstb := true } = 0 :=
   by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem qbi_below : qbiDeduction { filing := .single, head := p 40, qbi := 100000 } 197300 0 { qbiSstb := true } = 20000 :=
   by decide
 

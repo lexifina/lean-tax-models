@@ -1,4 +1,6 @@
 import TaxKernel.Global2.Customs
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.GoodsValue (2.9.0, 2026-11-21): container size and the manufacturer's value on basket lines
@@ -25,20 +27,20 @@ the last `upTo` −1 = the rest) on a value chosen by `value`:
 `.retail` (the tax-inclusive price), `.netOfVat` (net of VAT at `vatBp`), `.beforeTax` (the value before this tax and VAT:
 the price with the tax and VAT taken out, the bands inverted exactly), `.exFactory` (the line's `"exFactoryValue"`),
 `.customs` (the line's `"customsValue"`); `valueImported` for imported lines; `fallback` the base used when the line does
-not give the value (`none`: **incomplete**, never guessed).
+not give the value (`none`: **grade C**, never guessed).
 
 **Per container** (`perContainer := true`): the bands apply to the value of each container (`"containerMl"`; the
 quantity in ml is the line's `quantity`, thousandths of a litre): `n = quantity / containerMl` containers, each of value
 `V / n`; containers larger than `maxContainerMl` are taxed per litre. Computed exactly as
 `Σ r_k · clamp(V·u − L_k·Q, 0, W_k·Q) / (u · 10 000)` (`u` the container or 1000 ml, `Q` the quantity; `bandNum`),
-rounded down once. No `"containerMl"` (or no quantity) on a line the rule takes: incomplete.
+rounded down once. No `"containerMl"` (or no quantity) on a line the rule takes: grade C.
 
 Selection: `goods` (`[]`: all) less `exceptGoods`, `sub`, strength `minAbvBp < abv ≤ maxAbvBp`, origin `imported`, and a
-date window `validFrom ≤ date < validTo` on the line's `"date"` (an undated line under a dated rule: incomplete).
+date window `validFrom ≤ date < validTo` on the line's `"date"` (an undated line under a dated rule: grade C).
 
 One charge per line taxed: `base` = the price, `relieved` = the value taxed, `due` = the tax, event `"line <i> (<good>)"`,
 bearer consumer, heading `oecd` (`.excise` 5121 by default; `.salesTax` 5112 for a manufacturer's sales tax).
-`GlobalModel.withGoodsValueTaxes m [t]` adds the family and the incomplete lines.
+`GlobalModel.withGoodsValueTaxes m [t]` adds the family and the grade-C lines.
 
 Theorems: `bandNum_nil`, `bandNum_flat`, `bandNum_nonneg`, `dutyAt_flat`, `valueOf_given`, `valueOf_missing`,
 `lineValueX_null`, `consumptionV_fst`, `GoodsValueTax.charges_ofCanon`, `unknown_ofCanon`, `withGoodsValueTaxes_pit`.
@@ -66,13 +68,15 @@ def nonnegField (j : Json) (k : String) : Int :=
 def LineValueX.ofJson (j : Json) : LineValueX :=
   { containerMl := let c := nonnegField j "containerMl"; if 0 < c then c else -1,
     exFactoryValue := let v := nonnegField j "exFactoryValue"; if 0 ≤ v then v else nonnegField j "manufacturerValue" }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem lineValueX_null : LineValueX.ofJson Json.null = {} := rfl
 
 /-- Each basket line with its 2.1.0 extras, its customs facts and its container and manufacturer's value. -/
 def consumptionV (g : CanonGlobal) : List (Spend × SpendX × CustomsX × LineValueX) :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionC g).zipIdx.map fun ((s, x, c), i) => (s, x, c, LineValueX.ofJson (js.getD i Json.null))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem consumptionV_fst (g : CanonGlobal) : (consumptionV g).map (·.1) = g.consumption := by
   rw [← consumptionC_fst g]
@@ -88,10 +92,12 @@ def bandNum : List (Int × Int) → Int → Int → Int → Int
   | (upTo, r) :: rest, lo, x, q =>
     if upTo < 0 then r * pos (x - lo * q)
     else r * min (pos (x - lo * q)) (pos (upTo - lo) * q) + bandNum rest upTo x q
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bandNum_nil (lo x q : Int) : bandNum [] lo x q = 0 := rfl
 
 theorem bandNum_flat (r x q : Int) : bandNum [(-1, r)] 0 x q = r * pos x := by simp [bandNum]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bandNum_nonneg (l : List (Int × Int)) (lo x q : Int) (hq : 0 ≤ q) (hr : ∀ p ∈ l, 0 ≤ p.2) :
     0 ≤ bandNum l lo x q := by
@@ -154,7 +160,7 @@ structure GoodsValueTax where
   value : GoodsValueBase := .beforeTax
   /-- the value for imported lines (`none`: `value`) -/
   valueImported : Option GoodsValueBase := none
-  /-- the base when the line does not give an `.exFactory` / `.customs` value (`none`: incomplete) -/
+  /-- the base when the line does not give an `.exFactory` / `.customs` value (`none`: grade C) -/
   fallback : Option GoodsValueBase := none
   rateBp : Int := 0
   /-- marginal bands `(upTo, rateBp)` on the value (of each container with `perContainer`); the last `upTo` −1 = the
@@ -174,6 +180,7 @@ structure GoodsValueTax where
 
 /-- The tax on a value `v` taxed in units of `u` ml out of `q` ml (`u = q = 1`: the whole line), rounded down once. -/
 def dutyAt (sched : List (Int × Int)) (u q v : Int) : Int := divR .down (bandNum sched 0 (v * u) q) (u * BP)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem dutyAt_flat (r v : Int) : dutyAt [(-1, r)] 1 1 v = divR .down (r * pos v) BP := by
   simp [dutyAt, bandNum]
@@ -210,7 +217,7 @@ def valueOn (t : GoodsValueTax) (b : GoodsValueBase) (s : Spend) (c : CustomsX) 
   | .exFactory => if 0 ≤ lv.exFactoryValue then some lv.exFactoryValue else none
   | .customs => if 0 ≤ c.customsValue then some c.customsValue else none
 
-/-- **The value taxed** and the base it is on: the line's own value, else the declared fallback, else `none` (incomplete). -/
+/-- **The value taxed** and the base it is on: the line's own value, else the declared fallback, else `none` (grade C). -/
 def valueOf (t : GoodsValueTax) (s : Spend) (x : SpendX) (c : CustomsX) (lv : LineValueX) (u q : Int) :
     Option (Int × GoodsValueBase) :=
   let b := if x.imported then t.valueImported.getD t.value else t.value
@@ -219,13 +226,15 @@ def valueOf (t : GoodsValueTax) (s : Spend) (x : SpendX) (c : CustomsX) (lv : Li
   | none => match t.fallback with
     | some f => (t.valueOn f s c lv u q).map fun v => (v, f)
     | none => none
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem valueOf_given (t : GoodsValueTax) (s : Spend) (x : SpendX) (c : CustomsX) (lv : LineValueX) (u q : Int)
     (hx : x.imported = false) (hb : t.value = .exFactory) (hv : 0 ≤ lv.exFactoryValue) :
     t.valueOf s x c lv u q = some (lv.exFactoryValue, .exFactory) := by
   simp [valueOf, valueOn, hx, hb, hv]
 
-/-- **The manufacturer's value is never guessed**: not given and no declared fallback, no value (incomplete). -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **The manufacturer's value is never guessed**: not given and no declared fallback, no value (grade C). -/
 theorem valueOf_missing (t : GoodsValueTax) (s : Spend) (x : SpendX) (c : CustomsX) (lv : LineValueX) (u q : Int)
     (hx : x.imported = false) (hb : t.value = .exFactory) (hv : lv.exFactoryValue < 0) (hf : t.fallback = none) :
     t.valueOf s x c lv u q = none := by
@@ -266,18 +275,20 @@ def charges (t : GoodsValueTax) (g : CanonGlobal) : List Charge :=
         (level := t.level) (bearer := .consumer) (statute := st))
     | _ => none
 
-/-- The lines the tax cannot compute (incomplete). -/
+/-- The lines the tax cannot compute (grade C). -/
 def unknown (t : GoodsValueTax) (g : CanonGlobal) : List String :=
   (consumptionV g).zipIdx.filterMap fun ((s, x, c, lv), i) =>
     match t.lineOutcome g.year s x c lv with
-    | .unknown why => some s!"{t.oecd.code} {t.name}: line {i + 1} ({s.good.name}): {why} (incomplete)"
+    | .unknown why => some s!"{t.oecd.code} {t.name}: line {i + 1} ({s.good.name}): {why} (grade C)"
     | _ => none
 
 def family (t : GoodsValueTax) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_ofCanon (t : GoodsValueTax) (c : Canon) : t.charges (CanonGlobal.ofCanon c) = [] := by
   simp [charges, consumptionV, consumptionC, consumptionX, CanonGlobal.ofCanon]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unknown_ofCanon (t : GoodsValueTax) (c : Canon) : t.unknown (CanonGlobal.ofCanon c) = [] := by
   simp [unknown, consumptionV, consumptionC, consumptionX, CanonGlobal.ofCanon]
@@ -293,6 +304,7 @@ def GlobalModel.withGoodsValueTaxes (m : GlobalModel) (ts : List GoodsValueTax)
     (name : String := "taxes on the value of goods") : GlobalModel :=
   { m with families := m.families ++ [goodsValueFamily ts name],
            unsupported := fun args g => m.unsupported args g ++ ts.flatMap (·.unknown g) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem withGoodsValueTaxes_pit (m : GlobalModel) (ts : List GoodsValueTax) (n : String) (args : List String)
     (g : CanonGlobal) : ((m.withGoodsValueTaxes ts n).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl

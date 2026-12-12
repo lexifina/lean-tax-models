@@ -2,6 +2,8 @@ import NlGlobal.CashReliefs
 import NlGlobal.DividendAccounting
 import NlGlobal.RecognizedPay
 import NLTax.DirectorProfile
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NlGlobal.CashReliefsRun
 open Lean TaxKernel TaxKernel.Global
@@ -15,10 +17,10 @@ def assessmentStatusLine (line : String) : String :=
   match Json.parse line with
   | .error _ => line
   | .ok j =>
-    let pit := j.getObjValD "pit"
+    let pit := j.getObjValD TaxKernel.K.«pit».name
     if (pit.getObjValAs? String "assessmentStatus").toOption != some "incomplete" then line else
-    let out := j.setObjVal! "assessmentStatus" (Json.str "incomplete")
-    (out.setObjVal! "uncomputedInputs" (pit.getObjValD "uncomputedInputs")).compress
+    let out := j.setObjVal! TaxKernel.K.«assessmentStatus».name (Json.str "incomplete")
+    (out.setObjVal! TaxKernel.K.«uncomputedInputs».name (pit.getObjValD TaxKernel.K.«uncomputedInputs».name)).compress
 
 /-- Wet IB3.112(1)-(3),3.120(1)(a), national Netherlands,2025/2026:
 "De eigenwoningwaarde is de volgens hoofdstuk IV van de Wet waardering
@@ -34,24 +36,24 @@ def homeValuationCoverage (input output : String) : String :=
     | .error _ => output
     | .ok g =>
       if g.entity != .household || (g.year != 2025 && g.year != 2026) then output else
-      let h := j.getObjValD "household"
-      let interest := if (h.getObjVal? "ownHomeMortgageInterest").isOk then
-          intField h "ownHomeMortgageInterest" else intField h "homeLoanInterest"
-      let qualifies := !(h.getObjVal? "ownHomeDebtQualifies").isOk ||
-        boolField h "ownHomeDebtQualifies"
+      let h := j.getObjValD TaxKernel.K.«household».name
+      let interest := if (h.getObjVal? TaxKernel.K.«ownHomeMortgageInterest».name).isOk then
+          TaxKernel.K.«ownHomeMortgageInterest».int h else TaxKernel.K.«homeLoanInterest».int h
+      let qualifies := !(h.getObjVal? TaxKernel.K.«ownHomeDebtQualifies».name).isOk ||
+        TaxKernel.K.«ownHomeDebtQualifies».bool h
       if interest <= 0 || !qualifies then output else
-      let home := (g.assets.zip (arrField j "assets").toList).find?
+      let home := (g.assets.zip (TaxKernel.K.«assets».arr j).toList).find?
         (fun a => a.1.kind == .home)
       let valued := home.any fun (a, raw) =>
         a.person < g.household.adults.length &&
         (NLTax.DirectorProfile.number raw "assessed" || NLTax.DirectorProfile.number raw "value")
       if valued then output else
-      let missing := (arrField out "uncomputedInputs").toList ++ [Json.str "assets.home.assessed"]
-      let pit := ((out.getObjValD "pit").setObjVal! "assessmentStatus" (Json.str "incomplete")).setObjVal!
-        "uncomputedInputs" (toJson missing)
-      ((((out.setObjVal! "pit" pit).setObjVal! "assessmentStatus" (Json.str "incomplete")).setObjVal!
-        "uncomputedInputs" (toJson missing)).setObjVal! "unsupported"
-        (toJson ((arrField out "unsupported").toList ++ [Json.str "WetIB3.112/3.120: eligible home mortgage interest needs the household home's assessed annual value or supported value input; the displayed tax is partial until that valuation is supplied."]))).compress
+      let missing := (TaxKernel.K.«uncomputedInputs».arr out).toList ++ [Json.str "assets.home.assessed"]
+      let pit := ((out.getObjValD TaxKernel.K.«pit».name).setObjVal! TaxKernel.K.«assessmentStatus».name (Json.str "incomplete")).setObjVal!
+        TaxKernel.K.«uncomputedInputs».name (toJson missing)
+      ((((out.setObjVal! TaxKernel.K.«pit».name pit).setObjVal! TaxKernel.K.«assessmentStatus».name (Json.str "incomplete")).setObjVal!
+        TaxKernel.K.«uncomputedInputs».name (toJson missing)).setObjVal! TaxKernel.K.«unsupported».name
+        (toJson ((TaxKernel.K.«unsupported».arr out).toList ++ [Json.str "WetIB3.112/3.120: eligible home mortgage interest needs the household home's assessed annual value or supported value input; the displayed tax is partial until that valuation is supplied."]))).compress
   | _, _ => output
 
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
@@ -63,8 +65,8 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
     (RecognizedPay.normalizeLine (DividendAccounting.normalizeLine (line.trimAscii.toString)))
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
-    o.putStrLn (homeValuationCoverage t (NLTax.DirectorProfile.coverage t
-      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine t)))))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (homeValuationCoverage t (NLTax.DirectorProfile.coverage t
+      (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) (← inputUseLine (TaxKernel.Global.aliasLine t)))))))
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

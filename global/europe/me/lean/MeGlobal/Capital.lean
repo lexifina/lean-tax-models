@@ -1,7 +1,9 @@
 import MeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# ME 2025 and 2026: gains of individuals on shares and property (1100), (2026-11-23)
+# ME 2025 and 2026: gains of individuals on shares and property (1100), reviewer G1 (2026-11-23)
 
 Poreska uprava, Zakon o porezu na dohodak fizičkih lica (published 12.1.2026, consolidated through 160/25), čl. 37f(1): „akcije i druge vlasničke hartije od vrijednosti”; ordinary debt securities are not equity securities. Čl. 50a: „godišnje po stopi od 15%”. Scope unchanged by the May 2026 amendment (čl. 1–2). Both tax years.
 For ordinary priced domestic listed-share sales the annual return offsets losses of the same individual in the same tax period. ZPDFL čl. 37h: „u istom poreskom periodu”; GPP-FL Dodatak C, red 9: „Ako je iznos ukupnog kapitalnog gubitka ... veći ... upisuje se nula”. Mixed or unclassified portfolios with a listed-share loss are not valued. Other in-scope asset classes retain their previous positive-gain estimate without indexation or personal exemptions.
@@ -41,17 +43,17 @@ def specialSaleFacts (record : Lean.Json) : Bool :=
     ![Lean.Json.null, .bool false, Lean.toJson (0 : Nat), .str "", .arr #[], Lean.Json.mkObj []].contains value
 
 def saleDateYear (year : Nat) (record : Lean.Json) : Option Nat :=
-  match (record.getObjVal? "date").toOption with
+  match (record.getObjVal? TaxKernel.K.«date».name).toOption with
   | none => some year
   | some (.str value) => if validDate value then dateYear? value else none
   | _ => none
 
 def annualResults (g : CanonGlobal) : List (List Charge × List String) :=
-  let raw := arrField g.raw "disposals"
+  let raw := TaxKernel.K.«disposals».arr g.raw
   let sales : List SaleRecord := g.disposals.zipIdx.filterMap fun (item, index) =>
     if inScope item then some (item, raw[index]?.getD Lean.Json.null) else none
   if sales.any (fun row => row.1.person >= g.household.adults.length ||
-      ((row.2.getObjVal? "person").toOption.any fun value => value.getNat?.toOption != some row.1.person)) then
+      ((row.2.getObjVal? TaxKernel.K.«person».name).toOption.any fun value => value.getNat?.toOption != some row.1.person)) then
     [([], ["1100 disposals: seller not identified for the annual capital loss calculation"])] else
   let sellers := (sales.map (fun row => row.1.person)).eraseDups
   sellers.map fun seller => Id.run do
@@ -79,7 +81,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 Gains of individuals on shares and property (G1)", covers := [],
+  [{ name := "1100 Gains of individuals on shares and property (reviewer G1)", covers := [],
      run := fun args g prev => charges g }]
 
 def absent : List Absent :=
@@ -100,10 +102,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun item => !inScope item && item.kind != .bonds) then
     ["1100 non-equity, non-property asset outside the assessed personal disposal categories"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax 100000 == 15000
 #guard gains [{ kind := .listedShares, proceeds := 300000, cost := 200000 }, { kind := .home, proceeds := 500000, cost := 400000, costs := 10000 }] == 190000
 #guard tax (gains [{ kind := .listedShares, proceeds := 300000, cost := 200000 }, { kind := .home, proceeds := 500000, cost := 400000, costs := 10000 }]) == 28500
 -- a loss is not offset; out-of-scope disposals are not taxed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gains [{ kind := .unlistedShares, proceeds := 100000, cost := 150000 }, { kind := .land, proceeds := 200000, cost := 100000 }] == 100000
 #guard gains [{ kind := .deposits, proceeds := 100000, cost := 50000 }, { kind := .pensionFund, proceeds := 100000, cost := 50000 }] == 0
 #guard (charges { id := "h", household := { id := "h" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000 }] }).map (·.due) == [60000]

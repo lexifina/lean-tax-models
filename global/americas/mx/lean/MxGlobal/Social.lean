@@ -1,10 +1,12 @@
 import MxGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mexico 2025: employer IMSS quotas (2200); retiro, cesantía y vejez and INFONAVIT listed as non-tax
 
-Source: Ley del Seguro Social (Cámara de Diputados PDF, copy of 2025-06), with the 2025 UMA of
-the 1.x model (`MxTax.umaDaily` = 113.14 pesos, INEGI DOF 10-01-2025).
+Source: Ley del Seguro Social (Cámara de Diputados PDF, an archived copy 2025-06; `mx/law/LSS.pdf`), with the 2025 UMA of
+the 1.x model (`MxTax.umaDaily` = 113.14 pesos, INEGI DOF 10-01-2025). Grade A.
 * **art. 106 fr. I** "una cuota diaria patronal equivalente al trece punto nueve por ciento" of one daily UMA per insured,
   raised by **transitorio décimo noveno** "sesenta y cinco centésimas de punto porcentual" each 1 July 1998-2007: 20.40 %;
   **fr. II** employer "seis por ciento" on the SBC above three UMA, reduced "cuarenta y nueve centésimas de punto
@@ -89,19 +91,19 @@ The CONASAMI general daily minimum for CDMX is MXN 278.80 from 1 January 2025 an
 from 1 January 2026. Declare any already integrated uniform in-kind addition in annual pesos
 using `mxImssEquitySbcPesos` (arts. 27 and 30). Only employer quotas are computed here. -/
 def declaredMonthlyImssCdmx (year : Int) (adult : Lean.Json) : Bool :=
-  (year == 2025 || year == 2026) && boolField adult "mxImssMonthlyFullYearCdmx" &&
-    intField adult "pension" == 0 && !boolField adult "mxAsimilado"
+  (year == 2025 || year == 2026) && TaxKernel.K.«mxImssMonthlyFullYearCdmx».bool adult &&
+    TaxKernel.K.«pension».int adult == 0 && !TaxKernel.K.«mxAsimilado».bool adult
 
 def householdEmployerImss (g : CanonGlobal) (ordinary : Int → Int)
     (dailyMinimum januaryUma laterUma : Int) (statute : String) : List Charge :=
-  let rawAdults := arrField g.household.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr g.household.raw
   g.household.adults.zipIdx.filterMap fun (adult, idx) =>
     let raw := (rawAdults[idx]?).getD Lean.Json.null
     let declared := declaredMonthlyImssCdmx g.year raw
-    let equity := if declared then pos (intField raw "mxImssEquitySbcPesos") else 0
+    let equity := if declared then pos (TaxKernel.K.«mxImssEquitySbcPesos».int raw) else 0
     -- 2 Dec 2026: LSS art. 12 fr. I insures those who work under LFT arts. 20-21
     -- (subordinated work); pay asimilado a salarios (LISR art. 94 fr. II-VI) is not such work: no cuotas patronales.
-    if (adult.wages ≤ 0 && equity == 0) || boolField raw "mxAsimilado" then none else
+    if (adult.wages ≤ 0 && equity == 0) || TaxKernel.K.«mxAsimilado».bool raw then none else
     let rate := rateSbc - 54355 + initialRiskRate g
     let (base, due) :=
       if declared then
@@ -133,8 +135,8 @@ from 1 January 2025 and MXN 315.04 from 1 January 2026 (CONASAMI tables). A high
 occupational minimum and correct wage integration must already be reflected in the declared SBC. -/
 def companyImssOnInsuredDays (g : CanonGlobal) (dailyMinimum januaryUma laterUma : Int) : Option Int := do
   if g.entity != .company || g.company.region != "CDMX" || g.company.employees != 1 then none else
-  let company ← (g.raw.getObjVal? "company").toOption
-  let coverage ← (company.getObjVal? "mxImssCoverage").toOption
+  let company ← (g.raw.getObjVal? TaxKernel.K.«company».name).toOption
+  let coverage ← (company.getObjVal? TaxKernel.K.«mxImssCoverage».name).toOption
   let januaryDays ← (coverage.getObjValAs? Int "januaryDays").toOption
   let laterDays ← (coverage.getObjValAs? Int "februaryDecemberDays").toOption
   let dailySbc ← (coverage.getObjValAs? Int "dailySbcCentavos").toOption
@@ -148,7 +150,7 @@ def companyImssOnInsuredDays (g : CanonGlobal) (dailyMinimum januaryUma laterUma
   some (divR .down (period januaryDays januaryUma + period laterDays laterUma) 1000000000)
 
 def hasCompanyImssCoverage (g : CanonGlobal) : Bool :=
-  g.entity == .company && ((g.raw.getObjValD "company").getObjVal? "mxImssCoverage").isOk
+  g.entity == .company && ((g.raw.getObjValD TaxKernel.K.«company».name).getObjVal? TaxKernel.K.«mxImssCoverage».name).isOk
 
 def companyImssCoverageNotes (g : CanonGlobal) (amount : Option Int) : List String :=
   when (hasCompanyImssCoverage g && amount.isNone)
@@ -184,13 +186,13 @@ expenditure in pesos for subordinated work in CDMX, net of art. 157 exclusions
 and not already included in wages. The federal option spread does not establish
 that expenditure. Only this payroll family uses the adjusted wages. -/
 def isnAdultPayroll (c : Canon) : List Adult :=
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.map fun (adult, idx) =>
     let raw := (rawAdults[idx]?).getD Lean.Json.null
-    let outlay := max 0 (intField raw "mxCdmxTaxableEquityOutlay")
+    let outlay := max 0 (TaxKernel.K.«mxCdmxTaxableEquityOutlay».int raw)
     -- 2 Dec 2026: Código Fiscal CDMX art. 156 taxes "remuneración al trabajo personal
     -- subordinado"; pay asimilado a salarios (`mxAsimilado`) is not subordinated work: outside the payroll tax.
-    if boolField raw "mxAsimilado" then { adult with wages := 0 } else
+    if TaxKernel.K.«mxAsimilado».bool raw then { adult with wages := 0 } else
     { adult with wages := max 0 adult.wages + outlay }
 
 def isnF : Family :=
@@ -221,14 +223,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company)
     ("IMSS employer quotas: mxInitialRiskClass1-5 declares first registration or activity change (LSS72/73); otherwise classI reference0.54355%. Subsequent experience assessment remains uncomputed; " ++
       (if actual.isSome then "declared insured days and integrated daily SBC" else "uniform daily wage over365days;31days atUMA108.57 and334days atUMA113.14 with daily caps and thresholds") ++
-      "; employer payment of quota at the minimum wage (art. 36) not added; retiro, cesantía y vejez (art. 168) and INFONAVIT 5 % are non-tax compulsory payments (OECD): not charged")
+      "; employer payment of the worker's quota at the minimum wage (art. 36) not added; retiro, cesantía y vejez (art. 168) and INFONAVIT 5 % are non-tax compulsory payments (OECD): not charged")
   ++ companyImssCoverageNotes g actual
   ++ when (g.household.adults.any (·.wages > 0)) "ISN (Código Fiscal CDMX art. 158, 4 %): the adult's employer taken as located in the Ciudad de México; art. 157 exclusions not inputs"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard uma == 11314
 -- 120,000 pesos crosses three January UMA but remains below three February UMA.
 #guard employerImss 120000 == 14448
 -- 2,000,000 pesos: daily SBC capped at25UMA in both periods.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerImss 2000000 == 70245
 #guard employerImss 0 == 0
 #guard isn.amount 120000 == 4800

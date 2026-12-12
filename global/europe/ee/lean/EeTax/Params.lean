@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Estonia 2025: parameters, each with its provision (amounts in euro CENTS, rates in basis points)
@@ -26,6 +27,9 @@ def rate : Int := 2200
 /-- The flat schedule of § 4(1) on taxable income in cents. -/
 def sched : Schedule := Schedule.flat rate
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- TuMS § 4(1^1): distributions "jagatakse maksustatav summa enne maksumääraga korrutamist arvuga 0,78":
 the company's tax on a net distribution D is D × 22/78 (CIT on distribution, § 50(1)). -/
 def citNum : Int := 22
@@ -37,6 +41,9 @@ olla väiksem kui null ja suurem kui 7848."  7848 / 10 800 = 109 / 150 exactly, 
 num = 109, den = 150 (every 150 cents of income above 14 400 euro withdraw 109 cents of exemption); the reduction
 is rounded down to the cent (the statute gives no rounding; EMTA computes to the cent). Band: 14 400 - 25 200 euro. -/
 def basicExemption : Taper := { full := 784800, start := 1440000, num := 109, den := 150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem basicExemption_valid : TaxKernel.Taper.wf basicExemption = true := by decide
 
 /-- 2026 (versioned law, used only when the input says `"year": 2026`): TuMS § 23(1) in redaction 118122025017
 (in force 1.1.2026): "maksuvaba tulu 8400 eurot"; § 23(2)-(5) "Kehtetu" (RT I 30.06.2023, 107, entry into force moved
@@ -52,6 +59,9 @@ def pensionAgeExemption : Int := 931200
 "654 – 654 / 900 × (väljamakse – 1200). Nimetatud summa ei või olla väiksem kui null ja suurem kui 654."
 654/900 = 109/150: the monthly taper is exactly the annual one divided by 12. -/
 def monthlyExemption : Taper := { full := 65400, start := 120000, num := 109, den := 150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthlyExemption_valid : TaxKernel.Taper.wf monthlyExemption = true := by decide
 
 /-- TuMS § 28^2(1): §§ 26-27 deductions (training, gifts/donations) "kokku kuni 1200 eurot maksumaksja kohta, kuid
 mitte rohkem kui 50% ulatuses maksumaksja sama maksustamisperioodi Eestis maksustatavast tulust". -/
@@ -131,9 +141,9 @@ those born up to 1960 have reached it in or before the year; an age of 65 at the
 def pensionAgeYears : Nat := 65
 
 /-! ## Earlier years 2022-2024 (round 2, 2026-11-19): the redactions in force on 1 January of each year, fetched
-from Riigi Teataja (2022, `tums_122122022010.txt` 2023, `tums_121112023006.txt` 2024;
-`phs_107062022003.txt` 2022, `phs_111012023009.txt`, `phs_130062023051.txt` 2023,
-`phs_106072023062.txt` 2024; `kops_116122022031.txt`, `kops_106072023045.txt`). -/
+from Riigi Teataja (`refs/tums_122122021041.txt` 2022, `tums_122122022010.txt` 2023, `tums_121112023006.txt` 2024;
+`refs/phs_122122021020.txt`, `phs_107062022003.txt` 2022, `phs_111012023009.txt`, `phs_130062023051.txt` 2023,
+`phs_106072023062.txt` 2024; `refs/kops_122122021039.txt`, `kops_116122022031.txt`, `kops_106072023045.txt`). -/
 
 /-- TuMS § 4(1) in the 2022, 2023 and 2024 redactions: "Tulumaksu määr ... on 20%." [RT I 2017-07-07 3]; 22 % from
 1.1.2025 (above). -/
@@ -143,6 +153,9 @@ def rateFor (y : Nat) : Int := if y ≤ 2024 then 2000 else rate
 summa – 14 400) ... ei või olla väiksem kui null ja suurem kui 6000"; 6000/10 800 = 5/9. From 2023 (RT I 2022-12-16 5,
 in force 1.1.2023) 7848 as in `basicExemption`. -/
 def exemption2022 : Taper := { full := 600000, start := 1440000, num := 5, den := 9 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem exemption2022_valid : TaxKernel.Taper.wf exemption2022 = true := by decide
 
 /-- The § 23 exemption schedule of a year (2022: 6000; 2023-2025: 7848). -/
 def exemptionFor (y : Nat) : Taper := if y ≤ 2022 then exemption2022 else basicExemption

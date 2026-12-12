@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Ghana: income tax of a resident individual, Income Tax Act 2015 (Act 896) as amended, year of assessment 2025
 
-Sources:
+Sources (files in `gh/law/`):
 * Income Tax Act 2015 (Act 896) as enacted (GRA "Acts" page, gra.gov.gh/wp-content/uploads/2020/09/INCOME-TAX-ACT-2015-
   ACT-896.pdf, a 182-page scan read by OCR, `act896_ocr.txt`). s. 51: "In arriving at the chargeable income of a
   resident individual for a year of assessment ... deduct the personal reliefs specified in the Fifth Schedule". Fifth
@@ -20,8 +21,8 @@ Sources:
   (GRA notice "Amendments - Income Tax Act, 2026 (Act 1178)"). The Income Tax (Amendment) Act 2025 (Act 1134, assent
   2 April 2025) only removes withholding on lottery winnings and unprocessed gold.
 * National Pensions Act 2008 (Act 766) (Global law `ghana/national/acts/act/2008/766`, official text on
-  repository.parliament.gh) s. 3(1): "contribution of an amount equal to five and half per centum of the
-  salary"; s. 89(1): "Tax is not payable by an employer or employee in respect of contribution towards
+  repository.parliament.gh) s. 3(1): "a worker's contribution of an amount equal to five and half per centum of the
+  worker's salary"; s. 89(1): "Tax is not payable by an employer or employee in respect of contribution towards
   retirement or pension schemes under this Act". s. 63(3): "Despite subsection (1) the maximum contribution shall not exceed thirteen and half per centum of a
   maximum amount that may be determined periodically by the Trust in consultation with the Board of the Authority"
   (official Parliament copy, 12 Dec 2008, SHA-256 b6d33af177a4b1b2f91a8346fc3bc88c6e990e22fcca93a94e745dcc85830e86).
@@ -40,9 +41,15 @@ open TaxKernel
     covers 238,760 - 600,000 (361,240 instead of the printed 366,240). -/
 def schedExplicit : Schedule :=
   Schedule.ofList [(0, 0), (5880, 500), (7200, 1000), (8760, 1750), (46760, 2500), (238760, 3000), (600000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedExplicit_valid : TaxKernel.Schedule.wf schedExplicit = true := by decide
 /-- The same table read as a chain of "Next" amounts: 30 % up to 605,000, 35 % above. -/
 def schedChain : Schedule :=
   Schedule.ofList [(0, 0), (5880, 500), (7200, 1000), (8760, 1750), (46760, 2500), (238760, 3000), (605000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedChain_valid : TaxKernel.Schedule.wf schedChain = true := by decide
 /-- Act 766 s. 3(1). -/
 def ssnitRate : Int := 550
 /-- Act 766 s. 63(3); SSNIT Public Notice of 13 Jan 2026 ("from GHS 61,000.00 to GHS 69,000.00"): 2025 monthly MIE. -/
@@ -75,7 +82,8 @@ def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let s := if chain then schedChain else schedExplicit
   { tax := s.tax Rule.unitDown ci, chargeable := ci, ssnit := ssnit, relief := min relief assessable }
 
-/- Act 766 s. 3(1) (2025): “contribution of an amount equal to five and half per centum of salary for the period.” For the DEV input GHS5,166 (annual wages), summing the linear 5.5% across twelve assumed equal periods gives GHS284.13; the whole-GHS output is GHS284. These are test input/output values, not statutory figures. -/
+/- Act 766 s. 3(1) (2025): “a worker's contribution of an amount equal to five and half per centum of the worker's salary for the period.” For the DEV input GHS5,166 (annual wages), summing the linear 5.5% across twelve assumed equal periods gives GHS284.13; the whole-GHS output is GHS284. These are test input/output values, not statutory figures. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person false { age := 34, wages := 5166 } 0).ssnit = 284
 #guard (person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
 #guard (person false { age := 40, wages := 12 * 70000 } 0).ssnit = 40260
@@ -106,14 +114,34 @@ def country : Country := { code := "GH", name := "Ghana (Income Tax Act 2015, Ac
 
 /-- The default schedule (the explicit-threshold reading). -/
 def sched : Schedule := schedExplicit
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 theorem chain_progressive : schedChain.progressive = true := by decide
 
 /- The two readings differ on chargeable income between 600,000 and 605,000 only: at most 5 % of 5,000 = 250 cedis. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard schedChain.tax Rule.unitDown 605000 + 250 = schedExplicit.tax Rule.unitDown 605000
 #guard schedChain.tax Rule.unitDown 600000 = schedExplicit.tax Rule.unitDown 600000
 #guard schedChain.tax Rule.unitDown 700000 + 250 = schedExplicit.tax Rule.unitDown 700000
 /- The "Next" amounts of Act 1111 sum to 605,000 while row 7 starts at 600,000; Act 1094 (2023) summed to 600,000. -/
+
+/- readings.json GH-1 (open). The GRA's own table for 2024 (in force through August 2026; GRA PAYE page captured
+2025-03-25, `gh/law/gh_gra_paye_page_wb20250325.html`, sha256 978311f1…) prints "Next 366,240 | 30 | 109,872 |
+605,000 | 164,744" (rate, tax payable, cumulative income, cumulative tax) and then "Exceeding 600,000 | 35"; the
+monthly table likewise "Next 30,520 | 30 | 9156.00 | 50,416.67 | 13,728.67" then "Exceeding 50,000.00 | 35". Its
+cumulative columns follow the chain of Next amounts (checked below), its last row the explicit threshold, so the
+administrator's table repeats the conflict rather than settling it; Acts 1094 and 1178 both make the Next amounts
+add up to 600,000. The default stays the explicit threshold. -/
+-- provenance: independent (GRA's printed cumulative-tax column, 2024 table, not the model's output)
+#guard schedChain.tax Rule.unitDown 7200 = 66 ∧ schedChain.tax Rule.unitDown 8760 = 222 ∧
+  schedChain.tax Rule.unitDown 46760 = 6872 ∧ schedChain.tax Rule.unitDown 238760 = 54872 ∧
+  schedChain.tax Rule.unitDown 605000 = 164744
+-- provenance: regression (the explicit reading at the GRA's cumulative point; 250 GHS above the GRA's column)
+#guard schedExplicit.tax Rule.unitDown 605000 = 164994
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 5880 + 1320 + 1560 + 38000 + 192000 + 366240 = 605000
 #guard 4824 + 1320 + 1560 + 36000 + 196740 + 359556 = 600000
 

@@ -61,7 +61,7 @@ establishment, and ordinary CPP6/EI5 pensionable/insured private arm-length
 employment without regulatory exceptions or reduced EI plan. No other
 CPP/QPP base, payer succession, disability, election, retirement receipt,
 special remuneration, partial employment, exemption, foreign arrangement
-or status change is in scope. Known contrary facts remain incomplete.
+or status change is in scope. Known contrary facts remain grade C.
 The annual pay-period flag is required: CRA's monthly exemption is291.66,
 so a monthly payment profile is not inferred from annual wages.
 Only adults aged19-64 throughout the declared year, households only.
@@ -136,7 +136,7 @@ def plan (y : Nat) : YearPlan :=
     keepUnsupported := false,
     unsupported := fun _ g =>
       if outsideProfile g then
-        ["2200 employer CPP/EI: historical final ordinary annual base/full-year annual-payment/Ontario/insurance facts absent or contrary age/status/geography condition (incomplete)"]
+        ["2200 employer CPP/EI: historical final ordinary annual base/full-year annual-payment/Ontario/insurance facts absent or contrary age/status/geography condition (grade C)"]
       else
         ["Historical federal CPP/EI only: confirmed ordinary annual cash base and one annual payment; EHT employer-wide payroll, WSIB class/experience and monthly payroll remittance settlement not modelled"],
     notes := [s!"{y}: selected primary federal employer CPP/EI provisions, cent-rounding regulations and annual CRA figures read; other historical global families/PIT unread"] }

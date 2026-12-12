@@ -1,8 +1,11 @@
 import GaGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
-/-! # Gabon 2026: VAT, excise (two dated versions), FNH, CNSS employer, patente
+/-! # Gabon 2026: VAT, excise (two dated versions), FNH, CNSS employer, patente (builder B9)
 
-(research/ga.json; JO texts research/src/ga/r8/jo_22265.txt = LF 2026, jo_22595.txt = LFR 2026,
+Reviewer R8 (research/ga.json; JO texts research/src/ga/r8/jo_22265.txt = LF 2026, jo_22595.txt = LFR 2026,
 jo_22255.txt = décret 0487):
 * **VAT** CGI art. 221 nouveau (LF 2026, Loi 041/2025 du 30.12.2025): 18 % standard; 10 % now includes the supply of
   water and electricity (social and ordinary meters), at 5 % in 2025; staple foods at 5 % (the basket's food line is
@@ -35,9 +38,13 @@ def tva26 : Vat :=
       | .health | .medicines | .education | .insurance | .rent | .newspapers | .gas => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem tva26_valid : TaxKernel.Global.Vat.wf tva26 = true := by decide
+
 def vat26 : Family :=
   R4.vatFamily tva26 ("CGI art. 221 nouveau (" ++ lf26 ++ "): 18 / 10 / 5 %; supply of water and electricity 10 % (5 % in 2025); art. 210-211 (exemptions)")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva26.embedded { good := .water, amount := 11000 } == 1000
 #guard GaGlobal.tva.embedded { good := .water, amount := 10500 } == 500
 #guard tva26.embedded { good := .other, amount := 11800 } == GaGlobal.tva.embedded { good := .other, amount := 11800 }
@@ -65,10 +72,12 @@ def excise26 : Family :=
     (versions [("2026-01-01", R4.exciseFamily exciseName accLF26), ("2026-07-17", R4.exciseFamily exciseName accLFR26)])
 
 -- local beer, 1 l for 1 180 F (VAT incl.): 2025 20 F + 22 % = 196; LF 2026 40 F + 22 % of 786 = 212; LFR 2026 120 F + 158 = 278
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges GaGlobal.accises [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }]).map (·.due) == [196]
 #guard (R4.exciseCharges accLF26 [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }]).map (·.due) == [212]
 #guard (R4.exciseCharges accLFR26 [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }]).map (·.due) == [278]
 -- imported wine 1 l for 11 800 F: LF 2026 as 2025 (25 % + 500); LFR 2026 32 % + 1 750: (10 000 - 1 750) / 1,32 = 6 250, 32 % = 2 000, + 1 750
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accLF26 [{ good := .wine, amount := 11800, quantity := 1000, abvBp := 1200 }] ["wine"]).map (·.due) ==
   (R4.exciseCharges GaGlobal.accises [{ good := .wine, amount := 11800, quantity := 1000, abvBp := 1200 }] ["wine"]).map (·.due)
 #guard (R4.exciseCharges accLFR26 [{ good := .wine, amount := 11800, quantity := 1000, abvBp := 1200 }] ["wine"]).map (·.due) == [3750]
@@ -115,10 +124,12 @@ def fnh26 : Family :=
 
 -- 36 000 000 of payroll, one employee (ceiling 18 000 000): 2026 18 000 000 x (2 % x 197 + 3 % x 168) / 365 = 442 849;
 -- 2025 rule 360 000; all of a year at 3 %: 540 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fnh3Days 2026 == 168 ∧ fnh3Days 2025 == 0 ∧ fnh3Days 2027 == 365
 #guard fnhDue 2026 18000000 == 442849
 #guard fnhDue 2025 18000000 == 360000 ∧ fnhDue 2027 18000000 == 540000
 def fnhT26 : CanonGlobal := { id := "c", year := 2026, entity := .company, household := { id := "c" }, company := { payroll := 36000000, employees := 1 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((fnh26.run [] fnhT26 []).map (·.due)) == [442849]
 
 def cnss26 : Family :=
@@ -128,6 +139,7 @@ def cnss26 : Family :=
     name := "2200 CNSS employer contributions in 2025 (family 8 %, work accidents 3 %, pensions 5 %; up to 1 500 000 F a month)" }
 
 -- 36 000 000 of payroll, one employee: 18 % of 18 000 000 = 3 240 000 (2025 16 %: 2 880 000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cnss26.run [] fnhT26 []).map (·.due)) == [3240000]
 #guard ((GaGlobal.cnss.run [] fnhT26 []).map (·.due)) == [2880000]
 
@@ -135,13 +147,13 @@ def cnss26 : Family :=
 
 /-- LF 2026 CGI art. 254: newly created enterprises in their first fiscal period. -/
 def newEnterpriseFirstPeriod26 (g : CanonGlobal) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  g.year == 2026 && g.entity == .company && boolField cj "gaNewEnterpriseFirstFiscalPeriod"
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  g.year == 2026 && g.entity == .company && TaxKernel.K.«gaNewEnterpriseFirstFiscalPeriod».bool cj
 
 /-- CGI 2026 art. 254: a company whose only patentable activity is mining. -/
 def patenteSoleMining26 (g : CanonGlobal) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  g.year == 2026 && g.entity == .company && boolField cj "gaPatenteSoleMiningOperator"
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  g.year == 2026 && g.entity == .company && TaxKernel.K.«gaPatenteSoleMiningOperator».bool cj
 
 def patenteExempt26 (g : CanonGlobal) : Bool :=
   newEnterpriseFirstPeriod26 g || patenteSoleMining26 g
@@ -155,6 +167,7 @@ def patente26 : Family :=
     run := fun args g prev => if patenteExempt26 g then [] else base.run args g prev }
 
 def patT (t : Int) : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := t, profit := 0, payroll := 0 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((patente26.run [] (patT 500000000) []).map (·.due)) == [500000]
 #guard ((patente26.run [] (patT 100000000) []).map (·.due)) == [150000]
 #guard ((patente26.run [] (patT 20000000000) []).map (·.due)) == [10000000]

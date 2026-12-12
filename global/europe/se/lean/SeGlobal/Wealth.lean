@@ -1,10 +1,10 @@
 import SeGlobal.Pit
 
 /-!
-# SE 2025: Wealth family not reached (incomplete)
+# SE 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (arvsskatt abolished 2005 (not cited)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (förmögenhetsskatt abolished 2007 (not cited)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (arvsskatt abolished 2005 (not cited)): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (förmögenhetsskatt abolished 2007 (not cited)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 
 * **4200 not levied (cited)**: Lag (1997:323) om statlig förmögenhetsskatt: the act's record at Regeringskansliet/Lagrummet (data.riksdagen.se sfs-1997-323) reads "Upphävd: 2008-01-01": no net wealth tax in 2025
 

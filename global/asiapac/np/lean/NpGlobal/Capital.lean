@@ -1,9 +1,11 @@
 import NpGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Nepal FY 2082/83: final withholding on investment income and gains (1100)
-Source: ITA 2058 (as amended through FA 2082), copy ird_ita2058_fa2082.pdf
+Source: ITA 2058 (as amended through FA 2082), held copy ird_ita2058_fa2082.pdf
 SHA256 8a1ca760b1a0bd02de293edeb31c2ab111c9c1f151841e27164cf55081d4a7b0, read 2026-11-27.
 Provision in force for FY 2081/82 (year key 2025) and FY 2082/83 (year key 2026 base):
   s. 88: dividends 5 %, interest (individuals) 6 %, rent 10 % (final);
@@ -43,16 +45,16 @@ def fam0 : Family :=
 /-- s. 95A(2)(ka): the 5 % rate is for shares "held > 365 days". A disposal record that states `heldDays` is classed on
 the days (exactly 365 days is not more than 365: 7.5 %); without it the months stand in (12 or more). -/
 def longListed (g : CanonGlobal) (d : Disposal) (k : Nat) : Bool :=
-  let j := (arrField g.raw "disposals").toList.getD k Lean.Json.null
+  let j := (TaxKernel.K.«disposals».arr g.raw).toList.getD k Lean.Json.null
   let ord? := fun (s : String) => (do
     let key <- dateKey? s
     let y := key / 10000
     let day <- dayOfYear? y s
     let prev := y - 1
     pure (365 * prev + prev / 4 - prev / 100 + prev / 400 + day) : Option Nat)
-  if intField j "heldDays" (-1) >= 0 then decide (intField j "heldDays" > 365) else
+  if TaxKernel.K.«heldDays».int j (-1) >= 0 then decide (TaxKernel.K.«heldDays».int j > 365) else
   -- a record with both dates and no day count: the days between them
-  match ord? (strField j "acquired"), ord? (strField j "date") with
+  match ord? (TaxKernel.K.«acquired».str j), ord? (TaxKernel.K.«date».str j) with
   | some a, some b => decide (b > a + 365)
   | _, _ => decide ((d.heldMonths : Int) ≥ 12)
 
@@ -103,6 +105,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [6000]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 200000, cost := 100000 }] } []).map (·.due) == [7500]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .unlistedShares, proceeds := 200000, cost := 100000 }] } []).map (·.due) == [10000]

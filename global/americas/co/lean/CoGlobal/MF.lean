@@ -5,6 +5,8 @@ import CoGlobal.CxeConcepts
 import CoGlobal.HouseholdConcepts
 import CoGlobal.EmployeeContributions
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # CO: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -23,14 +25,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -50,9 +52,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -85,8 +87,8 @@ def dividendRentierAmount (base : Int) : Int := pct 1600 base + pct 1250 base
 is not a condition for an independent resident receiving bank interest. -/
 private def residentRentierHealthProfile (m : GlobalModel) (g : CanonGlobal) : Bool :=
   let household := g.household
-  let adults := arrField household.raw "adults"
-  let actual := g.raw.getObjValD "household"
+  let adults := TaxKernel.K.«adults».arr household.raw
+  let actual := g.raw.getObjValD TaxKernel.K.«household».name
   (m.year == "2025" || m.year == "2026") && m.year.toNat? == some g.year &&
     EmployeeContributions.declaredYearMatches actual g.year && g.entity == .household &&
     g.incomes.isEmpty && household.rentalIncome >= 0 && household.interest >= 0 &&
@@ -107,7 +109,7 @@ def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charg
   let household := g.household
   if !residentRentierHealthProfile m g then [] else
   let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
-  let schedule := (household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").bind
+  let schedule := (household.raw.getObjVal? TaxKernel.K.«coResidentRentierMonthlyHealthNet».name).bind
       (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
   match schedule with
     | .ok months =>
@@ -119,7 +121,7 @@ def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charg
           (dividendRentierBase minimum) (pct 1250) (event := s!"adult 1, month {month + 1}")
           (level := .social) (statute := "DUR 780/2016 art. 2.1.4.1; Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 y 204"))
     | .error _ =>
-      if !boolField household.raw "coEvenMonthlyNetCapitalReceipts" then [] else
+      if !TaxKernel.K.«coEvenMonthlyNetCapitalReceipts».bool household.raw then [] else
       let netTotal := household.rentalIncome + household.interest
       if netTotal < 12 * minimum then [] else
       [charge .sscSelf "Salud sobre rentas de arrendamientos e intereses" netTotal
@@ -138,7 +140,7 @@ def dividendRentierCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   | [adult] =>
     if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 || h.interest != 0 ||
         h.rentalIncome != 0 || h.capitalGains != 0 || !g.incomes.isEmpty then [] else
-    let netMonths := (g.raw.getObjVal? "coDividendRentierMonthlyNet").bind
+    let netMonths := (g.raw.getObjVal? TaxKernel.K.«coDividendRentierMonthlyNet».name).bind
       (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
     match netMonths with
     | .error _ => []
@@ -166,7 +168,7 @@ personal-services contract, twelve equal full contribution months, its value
 excluding VAT, and no concurrent pension contribution bases. -/
 def independentServiceSolidarity (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   if (m.year != "2025" && m.year != "2026") ||
-      !boolField g.raw "coOrdinaryIndependentServiceTwelveMonths" ||
+      !TaxKernel.K.«coOrdinaryIndependentServiceTwelveMonths».bool g.raw ||
       independentServicePensionCeased g 0 then [] else
   match g.household.adults with
   | [adult] =>
@@ -248,15 +250,15 @@ bases below the solidarity threshold are determined. No PIT payment inferred. -/
 private def concurrentRentierCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Charge) := do
   guard (concurrentRentier g && (m.year == "2025" || m.year == "2026"))
   let adult ← g.household.adults.head?
-  let actualHousehold := g.raw.getObjValD "household"
-  let adults := arrField g.household.raw "adults"
+  let actualHousehold := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   let adultRecord ← adults[0]?
   guard (adults.size == 1 && EmployeeContributions.residentProfile g.raw &&
     EmployeeContributions.residentProfile actualHousehold && EmployeeContributions.residentProfile adultRecord &&
     EmployeeContributions.declaredYearMatches actualHousehold g.year && m.year.toNat? == some g.year &&
     EmployeeContributions.noItems actualHousehold "incomes" && EmployeeContributions.noItems actualHousehold "disposals" &&
     EmployeeContributions.noItems g.raw "incomes" && EmployeeContributions.noItems g.raw "disposals" &&
-    !boolField adultRecord "coEmployerOldAgePensionCessationConfirmed")
+    !TaxKernel.K.«coEmployerOldAgePensionCessationConfirmed».bool adultRecord)
   let records ← (g.household.raw.getObjValAs? (Array Json) "coConcurrentRentierMonths").toOption
   guard (records.size == 12 && !independentServicePensionCeased g 0)
   let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
@@ -284,19 +286,19 @@ ciento (40%)». Ley 100/1993 art. 204: «12,5% del ingreso o salario base de cot
 Only the common minimum component is assessed; no additional IBC or paid amount is inferred. -/
 private def concurrentCapitalHealth (m : GlobalModel) (g : CanonGlobal) : Option Charge := do
   let household := g.household
-  let actual := g.raw.getObjValD "household"
+  let actual := g.raw.getObjValD TaxKernel.K.«household».name
   guard (g.entity == .household && (m.year == "2025" || m.year == "2026") &&
     m.year.toNat? == some g.year && EmployeeContributions.declaredYearMatches actual g.year &&
-    boolField household.raw "coPrincipalCapitalRentierTaxDeclarant" &&
-    boolField household.raw "coEvenMonthlyNetCapitalReceipts" &&
+    TaxKernel.K.«coPrincipalCapitalRentierTaxDeclarant».bool household.raw &&
+    TaxKernel.K.«coEvenMonthlyNetCapitalReceipts».bool household.raw &&
     EmployeeContributions.residentProfile g.raw && EmployeeContributions.residentProfile actual &&
     g.incomes.isEmpty && EmployeeContributions.noItems actual "incomes" &&
     EmployeeContributions.noItems g.raw "incomes" && household.rentalIncome == 0 &&
     household.capitalGains == 0 && household.dividends >= 0 && household.interest >= 0)
   let [adult] := household.adults | none
-  let #[record] := arrField household.raw "adults" | none
+  let #[record] := TaxKernel.K.«adults».arr household.raw | none
   guard (EmployeeContributions.residentProfile record && adult.wages > 0 &&
-    adult.selfEmployment == 0 && adult.pension == 0 && intField record "employerPensionContribution" == 0)
+    adult.selfEmployment == 0 && adult.pension == 0 && TaxKernel.K.«employerPensionContribution».int record == 0)
   let net := household.dividends + household.interest
   let minimum := EmployeeContributions.minimumWage g.year
   guard (net >= 12 * minimum && adult.wages + (net + 11) / 12 <= 25 * minimum)
@@ -315,8 +317,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
       ["2300 includes only the independent health component on 40% of qualifying monthly net capital receipts. The full concurrent IBC, additional health or pension amounts, and PILA rounding are not determined; this is not a payment or PIT deduction."] else []) ++
     (if concurrentRentier g && (concurrentRentierCharges m g).isNone then
       ["2300 concurrent rent and interest: independent pension and health not determined. Annual amounts do not establish monthly net income or the lawful allocation of the contribution base. Supply twelve coConcurrentRentierMonths for an ordinary resident subject to both contributions, with no other concurrent bases. Subminimum allocated IBCs, solidarity tiers, and PILA rounding are not determined."] else []) ++
-    (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome ||
-        (boolField g.household.raw "coEvenMonthlyNetCapitalReceipts" && !(rentalInterestHealthCharges m g).isEmpty) then
+    (if (g.household.raw.getObjVal? TaxKernel.K.«coResidentRentierMonthlyHealthNet».name).toOption.isSome ||
+        (TaxKernel.K.«coEvenMonthlyNetCapitalReceipts».bool g.household.raw && !(rentalInterestHealthCharges m g).isEmpty) then
       ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."]
      else if g.household.rentalIncome == 0 && residentRentierHealthProfile m g then
       ["2300 independent health on interest is not determined by annual interest alone. Supply coResidentRentierMonthlyHealthNet with the twelve eligible net amounts on the applicable receipt or accrual basis."] else []) ++

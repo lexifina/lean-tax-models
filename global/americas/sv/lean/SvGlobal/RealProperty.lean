@@ -8,7 +8,7 @@ The held undated DGII F-09 shows the USD formula. The effective 2025 and 2026 ve
 
 The existing approximation uses `property.transfers[].price` and a whole-dollar threshold. Truncating the threshold
 can affect the reported whole-dollar due; the source review does not change the approximation. Statutory valuation
-and exemptions are not evaluated. See for source versions. -/
+and exemptions are not evaluated. See `owners/SV/PROPERTY_TRANSFER_PROVENANCE_REVIEW.md` for source versions. -/
 
 namespace SvGlobal.RealProperty
 open TaxKernel TaxKernel.Global
@@ -35,6 +35,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 3 % of (100 000 - 28 571) = 2 142,87 -> 2 142; at most 28 571: computed, nothing due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":100000,\"date\":\"2025-09-01\"}]}") == [2142]
 #guard dues (hh 2026 "{\"transfers\":[{\"price\":100000}]}") == [2142]
 #guard dues (hh 2026 "{\"transfers\":[{\"price\":20000}]}") == [0]

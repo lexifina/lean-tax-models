@@ -1,5 +1,7 @@
 import MkGlobal.Residence
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.Interest
 open Lean TaxKernel TaxKernel.Global
@@ -7,8 +9,8 @@ open Lean TaxKernel TaxKernel.Global
 private def assessment (g : CanonGlobal) (income : Income) (record : Json) (index : Nat) :
     Except String (Option Charge) := do
   if income.kind != .interest then return none
-  let some instrument := propVal record "interestClass" | return none
-  let amount ← (record.getObjVal? "amount" >>= Json.getNat?).mapError (fun _ =>
+  let some instrument := TaxKernel.K.«interestClass».propVal record | return none
+  let amount ← (record.getObjVal? TaxKernel.K.«amount».name >>= Json.getNat?).mapError (fun _ =>
     "assessed interest must be nonnegative whole denars")
   if amount == 0 then return none
   let kind ← instrument.getStr?.mapError (fun _ => "interest instrument must be a recognised string")
@@ -16,18 +18,18 @@ private def assessment (g : CanonGlobal) (income : Income) (record : Json) (inde
       "mkPublicLoan"].contains kind then return none
   if !(["loan", "privateBond"].contains kind) then throw "interest instrument is not classified"
   if g.household.interest != 0 then throw "the receipt may already be included in aggregate household interest"
-  if readKey record "payerResident" readBoolVal != .flag true then throw "a domestic payer is not established"
-  match readKey record "foreign" readBoolVal with
+  if TaxKernel.K.«payerResident».readFlag record != .flag true then throw "a domestic payer is not established"
+  match TaxKernel.K.«foreign».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "foreign interest and credits are not computed"
-  if (propVal record "withheld").any (fun value => value.getNat?.toOption != some 0) then
+  if (TaxKernel.K.«withheld».propVal record).any (fun value => value.getNat?.toOption != some 0) then
     throw "prior withholding and credits are not computed"
-  if (propVal record "person").any (fun value => value.getNat?.toOption != some income.person) then
+  if (TaxKernel.K.«person».propVal record).any (fun value => value.getNat?.toOption != some income.person) then
     throw "recipient index must be a nonnegative integer"
-  let adults := arrField g.household.raw "adults"
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   let some adult := adults[income.person]? | throw "individual recipient is missing"
-  if readKey adult "resident" readBoolVal != .flag true then throw "individual residence is not established"
-  if (propVal record "date").isSome then
+  if TaxKernel.K.«resident».readFlag adult != .flag true then throw "individual residence is not established"
+  if (TaxKernel.K.«date».propVal record).isSome then
     let (year, _, _) ← MkGlobal.Residence.dateParts record "date"
     if year != g.year then throw "receipt date must be in the rule year"
   if amount % 10 != 0 then throw "fractional denar settlement is not computed"
@@ -37,7 +39,7 @@ private def assessment (g : CanonGlobal) (income : Income) (record : Json) (inde
                                       "PIT Act arts. 11(1), 55(4), 56, 57(2)"))
 
 private def decisions (g : CanonGlobal) : List (Except String (Option Charge)) :=
-  let records := (arrField g.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || records.length != g.incomes.length then [] else
     (g.incomes.zip records).zipIdx.map fun ((income, record), index) => assessment g income record (index + 1)
 

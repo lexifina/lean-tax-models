@@ -1,4 +1,6 @@
 import TaxKernel
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ITTax.IseeParents
 open Lean TaxKernel
@@ -8,7 +10,7 @@ open Lean TaxKernel
 figli minorenni». For (c) a nonresident parent who acknowledged the children counts unless art. 7(1)(a)–(e) applies. -/
 def scaleIncrease (family : Canon) (comparison : Bool) : Int :=
   if !family.children.any (fun child => child.age < 18) then 0 else
-    let adults := arrField family.raw "adults"
+    let adults := TaxKernel.K.«adults».arr family.raw
     let working := !family.adults.isEmpty && family.adults.zipIdx.all fun (adult, idx) =>
       match ((adults.toList.getD idx Json.null).getObjValAs? Int "itIseeReferenceWorkMonths").toOption with
       | some months => 6 ≤ months && months ≤ 12

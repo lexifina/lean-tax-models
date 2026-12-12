@@ -1,9 +1,9 @@
 import UyGlobal.Pit
 
 /-!
-# Uruguay 2025: Impuesto al Patrimonio of individuals (4200); inheritance incomplete
+# Uruguay 2025: Impuesto al Patrimonio of individuals (4200); inheritance grade C
 
-Sources (ARCHIVE_INDEX.tsv):
+Sources (`uy/law/`, ARCHIVE_INDEX.tsv):
 * Texto Ordenado DGI 2023, **Título 14** (IMPO, `todgi_t14_2024.html`): **art. 53 A)** scale for personas físicas,
   núcleos familiares y sucesiones indivisas (0.70 % to 2.75 % by multiples of the mínimo), with the statutory cuts: from
   2016 "las tasas correspondientes a las escalas 1) a 7) se reducirán en un 0,10% anual. Dicha reducción no podrá
@@ -19,7 +19,7 @@ Sources (ARCHIVE_INDEX.tsv):
   núcleo familiar).
 * DGI "Tasas del Impuesto al Patrimonio personas físicas 2025" (gub.uy, `dgi_tasas_ip_pf_2025.html`): from 6.653.000:
   0,10 % (residents); confirms the computation.
-. Model: each person separately (the joint núcleo familiar option with a doubled mínimo gives the same result
+Grade A. Model: each person separately (the joint núcleo familiar option with a doubled mínimo gives the same result
 when assets split evenly), assets at their statutory value (valor real for real estate), home less 50 % of its value
 up to the mínimo, bonds treated as exempt (public debt is; others are not), pension funds out; debts not deducted
 (only certain debts are admitted); ajuar ficto added when home is present (10% of net assets up to 2×mínimo, 20%
@@ -78,6 +78,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (!g.assets.isEmpty && g.entity != .company) "impuesto al patrimonio per person: bonds taken as exempt (only public debt is), debts not deducted, all assets taken as located in Uruguay"
   ++ when (g.entity == .company) "impuesto al patrimonio of companies (1.5 %, IRAE abatement) not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipTax [{ kind := .realEstate, value := 16653000 }] == 10000
 #guard ipTax [{ kind := .home, value := 12000000 }] == 0
 #guard ipTax [{ kind := .home, value := 20000000 }] == 8032

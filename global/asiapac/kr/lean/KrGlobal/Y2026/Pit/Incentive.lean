@@ -2,7 +2,7 @@ import KrGlobal.Y2026.Pit.Basic
 import KrGlobal.Y2026.Pit.IncentiveData
 import KrGlobal.Y2026.Pit.IncentiveData2023
 
--- Copied from the vendored 1.x `KrTax/Incentive.lean` (namespace KrTax26); only the
+-- Copied from the vendored 1.x `KrTax/Incentive.lean` by y2026/tools/pit_copy.py (namespace KrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # 근로장려금 and 자녀장려금 (조세특례제한법 §100의2–§100의13, §100의27–§100의31)

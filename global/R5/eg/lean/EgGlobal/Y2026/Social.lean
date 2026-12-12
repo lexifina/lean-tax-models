@@ -2,7 +2,7 @@ import EgGlobal.Social
 
 /-! # Egypt 2026: employer social insurance contributions (2200)
 
-Research eg.json entry 2 (B; RESEARCH_ERRATA 2026-11-22 eg 2): the employer shares of Law 148/2019 (arts 19 (1) (a),
+Research eg.json entry 2 (reviewer D, B; RESEARCH_ERRATA 2026-11-22 eg 2): the employer shares of Law 148/2019 (arts 19 (1) (a),
 36 (2), 46, 70 (1) (a) (2), 86 (1); 18.75 % as in 2025) are charged on the same contribution wage as the employee share,
 so the NOSI notice of 30/11/2025 raising the monthly limits to EGP 2,700 - 16,700 from 1 January 2026 applies: annual
 ceiling 16,700 x 12 = 200,400 (2025: 174,000). The rate is the 2025 build's (the art. 19 seven-year step not re-read);
@@ -48,12 +48,14 @@ def socialNotes26 (g : CanonGlobal) : List String :=
 
 def socialFamilies26 : List Family := [social26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard egCap26 == 200400
 private def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 /- above both ceilings: 200 400 x 18.75 % in 2026, 174 000 x 18.75 % in 2025 -/
 #guard (social26.run [] (hh 300000) []).map (·.due) == [37575]
 #guard (EgGlobal.social.run [] (hh 300000) []).map (·.due) == [32625]
 /- between the ceilings (15 000 a month): capped in 2025 only -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (social26.run [] (hh 180000) []).map (·.due) == [33750]
 #guard (EgGlobal.social.run [] (hh 180000) []).map (·.due) == [32625]
 /- below both: equal -/

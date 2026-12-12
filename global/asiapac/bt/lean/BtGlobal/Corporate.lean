@@ -1,15 +1,16 @@
 import BtGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Bhutan 2025: corporate income tax (1200)
 
-Income Tax Act 2001 (fourth edition); the Income Tax Act
+Income Tax Act 2001 (fourth edition, `world/B11-south-asia/bt/law/…2001_Fourth-Edition.txt`); the Income Tax Act
 2025 comes into force on the 13th day of the 11th month of the Wood Female Snake year (January 2026), so 2025 is under
 the 2001 Act. Part I, chapter 9, s. 45 (DRC Fourth Edition): s. 45.1 "The rate of income tax for State Enterprise
 companies under full tax liability shall be 30 per cent on the net profit"; s. 45.1A (inserted by the Income Tax
 (Amendment) Act of Bhutan 2020) "The rate of income tax for companies other than the state enterprise under full tax
 liability shall be 25 percent of the net profit". A company whose input carries the flag "stateEnterprise" pays 30 %,
-any other 25 % (2025-fix, tax-law monitor MC6, 2026-11-24; the model charged every company 30 %). TDS on non-residents: not reached.
+any other 25 % (2025-fix, tax-law monitor MC6, 2026-11-24; the model charged every company 30 %). TDS on non-residents: not reached (C).
 -/
 
 namespace BtGlobal.Corporate
@@ -20,8 +21,14 @@ def cit : CorpRegime :=
   { name := "Corporate income tax",
     sched := Schedule.flat 2500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 /-- ITA 2001 s. 45.1: State Enterprise companies (Public Finance (Amendment) Act 2012), 30 % of the net profit. -/
 def citState : CorpRegime := { cit with sched := Schedule.flat 3000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citState_valid : TaxKernel.Global.CorpRegime.wf citState = true := by decide
 
 def isStateEnterprise (co : Company) : Bool := co.flags.contains "stateEnterprise"
 
@@ -35,6 +42,9 @@ def wht : Wht :=
       { kind := .interest, rateBp := 500, statute := "ITA 2001 Part I s. 45.2 (c), Part IV s. 14.2 (5 %, final)" },
       { kind := .royalty, rateBp := 500, statute := "ITA 2001 Part I s. 45.2 (c), Part IV s. 15.2 (5 %, final)" },
       { kind := .services, rateBp := 300, statute := "ITA 2001 Part I s. 45.2 (b): contractors and consultants 3 % of the contract value; Part IV s. 18.2 (3 %, final)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- National Bhutan, 2025: Fifth Edition 2020 Rules, Rule10(4)(l)(i):
 "loans are taken from a recognised financial institution"; Rule10(4)(l)(iv):
@@ -78,6 +88,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["1200 BT2025 Rule10(4)(l)(v): btPreCommissioningInterest identifies the entire positive interestExpense as interest paid before project commissioning or business commencement. The current interest deduction is added back once. Asset capitalization and depreciation are not calculated; accounting profit must already contain separately determined allowable asset depreciation"]
   else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 250000
 #guard citState.citTax { profit := 1000000 } == 300000
 #guard isStateEnterprise { flags := ["stateEnterprise"] } && !isStateEnterprise {}

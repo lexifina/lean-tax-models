@@ -1,21 +1,24 @@
 import BeGlobal.Pit
 import BeGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # BE 2025: Impôt des sociétés (1200) and withholding on payments abroad
 
-Source: Loi du 25 décembre 2017 portant réforme de l'impôt des sociétés (MB 29.12.2017, numac 2017014414), eTaamb (etaamb.openjustice.be).
+Source: Loi du 25 décembre 2017 portant réforme de l'impôt des sociétés (MB 29.12.2017, numac 2017014414), eTaamb (etaamb.openjustice.be, `be/law/loi20171225_reforme_isoc_n2017014414.html`); sha256 in `law/SHA256SUMS`.
 * art. 54, 1°: "Art. 215. Le taux de l'impôt des sociétés est fixé à 29 p.c. Pour les sociétés qui ... sont considérées comme des petites sociétés, le taux de l'impôt sur la première tranche de 0 à 100 000 euros est toutefois fixé à 20 p.c."
 * art. 54, 3°: "dans l'alinéa 1er, remplacé par le 1°, les mots \"29 p.c.\" sont remplacés par les mots \"25 p.c.\""
 * art. 86 B2: "Les articles ... 54, 3° ... entrent en vigueur le 1er janvier 2020 et sont applicables à partir de l'exercice d'imposition 2021"
 
 
-## 1200 Précompte mobilier: dividend, interest, royalty
-Source: PwC Worldwide Tax Summaries, Belgium, Corporate - Withholding taxes, accessed 2025-08-02 (archived copy).
+## 1200 Précompte mobilier: dividend, interest, royalty (pass 8, grade B)
+Source: PwC Worldwide Tax Summaries, Belgium, Corporate - Withholding taxes, accessed 2025-08-02 (an archived copy; `law/pwc_wht_wb2025.txt`).
 * non-treaty rates: dividends 30 %, interest 30 %, royalties and certain rentals 30 %
 
 
-## 1200 withholding still incomplete
+## 1200 withholding still grade C (pass 9)
 * no Belgian provision on service fees paid to non-residents is on disk (CIR 92 art. 228 § 3 and the précompte professionnel on non-residents' service income, art. 248, 270)
 * would unlock: CIR 92 art. 228 § 3, 248 and 270 (Justel / Fisconetplus text)
 -/
@@ -27,12 +30,15 @@ def cit : CorpRegime :=
   { name := "Impôt des sociétés", sched := Schedule.flat 2500,
     lossFull := 1000000, lossExcessBp := 7000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "CIR 92 art. 215, al. 1 (25 p.c.), as replaced by the Loi du 25 décembre 2017 art. 54, 1° and 3° (in force for exercice d'imposition 2021 onwards, art. 86 B2)"
 
 /-- CIR92 art215, al2: 20% on the first EUR 100,000 for a qualifying small company.
 Source: SPF Fisconet, CIR92 art.215 historical (document 16fad994-5297-4eb2-849b-1a0e1adf3c77,
 modified 10 August 2026, SHA256 78b6a13d2aa66b8f4b365eaf2de4b2554caaab0af6de329b6329d8294f1afb00),
-operative French (AI2026 and AI2027):
+held global/owners/BE/fisconet_art215.json; operative French (AI2026 and AI2027):
 «Pour les sociétés qui sont considérées comme des petites sociétés, le taux de l'impôt
 sur la première tranche de 0 à 100.000 euros est toutefois fixé à 20 %».
 Small company (petite société) is defined in CSA art.1:24 (Code des sociétés et des
@@ -104,23 +110,23 @@ exchange-value restriction. Prior deductible write-downs less previously taxed
 gains are supplied separately. Special investment/insurance/CFC branches are
 outside this ordinary-company calculation. No annual indexation of thresholds. -/
 def liquidationRelief (g : CanonGlobal) : Int :=
-  let j := g.raw.getObjValD "company"
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
   let generated := if g.year == 2026 then BeGlobal.CxeConcepts.params26.liq
     else BeGlobal.CxeConcepts.params.liq
-  let stake := intField j "participationBp"
-  let cost := intField j "participationCost"
-  let small := boolField j "participationSmallCompany"
-  let financial := boolField j "participationFinancialFixedAsset"
+  let stake := TaxKernel.K.«participationBp».int j
+  let cost := TaxKernel.K.«participationCost».int j
+  let small := TaxKernel.K.«participationSmallCompany».bool j
+  let financial := TaxKernel.K.«participationFinancialFixedAsset».bool j
   let eligibleStake := stake >= 1000 || (cost >= 2500000 && (small || financial))
   let exclusions := ["participationIncomeExcluded203", "participationTradingPortfolio",
     "participationSecuritiesLoan", "participationSpecialCompany"]
-  let fullOwnership := match j.getObjVal? "participationFullOwnership" with
+  let fullOwnership := match j.getObjVal? TaxKernel.K.«participationFullOwnership».name with
     | .error _ => true
     | .ok x => x == Lean.Json.bool true
   if g.entity != .company || !(g.year == 2025 || g.year == 2026) ||
-    generated.isSome || !eligibleStake || intField j "participationHeldDays" < 365 ||
+    generated.isSome || !eligibleStake || TaxKernel.K.«participationHeldDays».int j < 365 ||
     !fullOwnership || exclusions.any (boolField j ·) then 0 else
-    pos (intField j "liquidationGain" - pos (intField j "participationNetPriorWriteDown"))
+    pos (TaxKernel.K.«liquidationGain».int j - pos (TaxKernel.K.«participationNetPriorWriteDown».int j))
 
 def liquidationCompany (g : CanonGlobal) : Company :=
   let relief := liquidationRelief g
@@ -128,9 +134,10 @@ def liquidationCompany (g : CanonGlobal) : Company :=
     { g.company with exemptIncome := g.company.exemptIncome + relief }
 
 def countryCitStatute (g : CanonGlobal) : String :=
-  citStatuteFor g.company ++ (if intField (g.raw.getObjValD "company") "liquidationGain" <= 0 then "" else
+  citStatuteFor g.company ++ (if TaxKernel.K.«liquidationGain».int (g.raw.getObjValD TaxKernel.K.«company».name) <= 0 then "" else
     "; CIR92 arts192§1,202§1/2,203: ordinary liquidation share gain, full relief on eligible net amount; 10% or EUR2500000 qualifying financial/small-company holding, full ownership one year; FY2025/2026")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (citFor { profit := 100000, flags := ["qualifiedSmallCompany"] }).citTax
   { profit := 100000, flags := ["qualifiedSmallCompany"] } == 20000
 #guard (citFor { profit := 150000, flags := ["qualifiedSmallCompany"] }).citTax
@@ -142,31 +149,36 @@ def p8wht : Wht :=
   { name := "Précompte mobilier", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 3000, statute := "CIR 92 art. 269: précompte mobilier 30 % on dividends" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 3000, statute := "CIR 92 art. 269: précompte mobilier 30 % on interest" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 3000, statute := "CIR 92 art. 269: précompte mobilier 30 % on royalties" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impôt des sociétés", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [(citFor g.company).citCharge (liquidationCompany g) (countryCitStatute g)] else []) },
-   { name := "1200 Précompte mobilier (8)", covers := [.cit],
+   { name := "1200 Précompte mobilier (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["BE 1200: CIR 92 art. 215 historical Fisconet document 16fad994, AI2026/AI2027: ordinary 25%; 20% on first EUR 100000 only with explicit small-company qualification", "BE 1200 withholding (dividend, interest, royalty): 2025-08-02"]
+def notes : List String := ["BE 1200: CIR 92 art. 215 historical Fisconet document 16fad994, AI2026/AI2027: ordinary 25%; 20% on first EUR 100000 only with explicit small-company qualification", "BE 1200 withholding pass 8 (dividend, interest, royalty): 2025-08-02 (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && intField (g.raw.getObjValD "company") "liquidationGain" > 0 then
+  ++ (if g.entity == .company && TaxKernel.K.«liquidationGain».int (g.raw.getObjValD TaxKernel.K.«company».name) > 0 then
     ["BE liquidation art192: supplied gain included in profit, net of tax basis and exchange-value restrictions; ordinary taxed source and full ownership assumed unless contradicted; participationIncomeExcluded203 blocks resolved source/hybrid/commercial exclusions; trading/securities-loan/special-company inputs exclude unsupported branches; supplied net prior write-down reduces relief; holding days required; cost route requires explicit small-company or financial-fixed-asset fact; insurance, investment-fund and CFC alternatives not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (citFor { profit := 2000000, lossesForward := 2000000 }).citTax
   { profit := 2000000, lossesForward := 2000000 } == 75000
 #guard (citFor { profit := 1000000, lossesForward := 2000000 }).citTax
   { profit := 1000000, lossesForward := 2000000 } == 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (citFor { profit := 2000000, lossesForward := 2000000, flags := ["qualifiedNewSmallCompanyLossException"] }).citTax
   { profit := 2000000, lossesForward := 2000000 } == 0
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 25000

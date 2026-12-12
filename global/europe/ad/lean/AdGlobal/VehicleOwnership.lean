@@ -1,4 +1,6 @@
 import AdGlobal.PensionSocial
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National vehicle ownership tax,2025/2026. Llei5April1994 arts1-6, art5 replaced
 by Llei18/2019DF6. Cars/vans: "Fins a120 ...24,00", "De121 a160 ...48,00",
@@ -10,18 +12,18 @@ Rates stored in cents, converted once per vehicle to the whole-euro interface. -
 namespace AdGlobal.VehicleOwnership
 open Lean TaxKernel TaxKernel.Global
 
-def status (j : Json) : String := strField j "adVehicleStatus" "ordinary"
+def status (j : Json) : String := TaxKernel.K.«adVehicleStatus».str j "ordinary"
 def excluded (j : Json) : Bool :=
   ["outsideRegister", "museum", "collectionPlate", "disabledOwnerDriver", "diplomatic"].contains (status j)
 
 def fullYear (g : CanonGlobal) (v : Vehicle) (j : Json) : Bool :=
-  !v.newReg && v.firstRegYear <= g.year && intField j "months" 12 == 12 &&
+  !v.newReg && v.firstRegYear <= g.year && TaxKernel.K.«months».int j 12 == 12 &&
   (v.heldFrom == "" || v.heldFrom == s!"{g.year}-01-01") &&
   (v.heldTo == "" || v.heldTo == s!"{g.year}-12-31")
 
 /-- Compare exact JSON horsepower to statutory bounds; do not round12.1 down to12. -/
 def hpCents (j : Json) (van : Bool) : Option Int :=
-  match j.getObjVal? "fiscalHp" with
+  match j.getObjVal? TaxKernel.K.«fiscalHp».name with
   | .ok (.num n) =>
     let d : Int := (10 : Int) ^ n.exponent
     if n.mantissa <= 0 then none else
@@ -33,7 +35,7 @@ def hpCents (j : Json) (van : Bool) : Option Int :=
 
 def carVanCents (v : Vehicle) (j : Json) : Option Int :=
   if !(v.kind == "car" || v.kind == "van") then none else
-  match j.getObjVal? "co2GKm" with
+  match j.getObjVal? TaxKernel.K.«co2GKm».name with
   | .ok (.num n) =>
     let d : Int := (10 : Int) ^ n.exponent
     if n.mantissa < 0 then hpCents j (v.kind == "van") else
@@ -51,7 +53,7 @@ def positiveAttribute (j : Json) (key : String) : Option (Int × Int) :=
   | _ => none
 
 def emissionClass (j : Json) : Option Int :=
-  match j.getObjVal? "euroClass" with
+  match j.getObjVal? TaxKernel.K.«euroClass».name with
   | .ok (.num n) =>
     let d : Int := (10 : Int) ^ n.exponent
     if n.mantissa >= 0 && n.mantissa % d == 0 then some (n.mantissa / d) else none
@@ -71,7 +73,7 @@ def additionalCents (v : Vehicle) (j : Json) : Option Int :=
   if v.kind == "truck" || v.kind == "bus" then
     -- "Motor euro6 i posteriors, o de mobilitat electrica, o de pila de combustible":24.
     -- Hydrogen combustion alone does not establish a fuel cell.
-    if v.fuel == .electric || strField j "fuel" == "fuelCell" then some 2400 else
+    if v.fuel == .electric || TaxKernel.K.«fuel».str j == "fuelCell" then some 2400 else
     (emissionClass j).map fun x => if x >= 6 then 2400 else if x == 5 then 4800 else if x == 4 then 9600 else 19200
   else if v.kind == "snowmobile" then some 7500
   else if v.kind == "tractor" then
@@ -81,7 +83,7 @@ def additionalCents (v : Vehicle) (j : Json) : Option Int :=
   else if v.kind == "special" then hpCents j true
   else if v.kind == "motorcycle" || v.kind == "moped" then
     if v.fuel == .electric then some 1550 else
-    let key := match j.getObjVal? "engineCcm" with | .error _ => "engineCc" | _ => "engineCcm"
+    let key := match j.getObjVal? TaxKernel.K.«engineCcm».name with | .error _ => "engineCc" | _ => "engineCcm"
     (positiveAttribute j key).bind fun (n,d) =>
       -- Original table overlaps exactly80/250cc; leave these values unresolved.
       if n == 80*d || n == 250*d then none else
@@ -113,7 +115,7 @@ def unsupported (g : CanonGlobal) : List String :=
 def family : Family :=
   { name := "5200 annual registered vehicle ownership", covers := [.useOfGoods], run := fun _ g _ => charges g }
 
-def oldNote : String := "5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"
+def oldNote : String := "5200 Taxes on use of goods (motor vehicle taxes): not modelled (grade C: not read in the P7 pass)"
 def model (m : GlobalModel) : GlobalModel :=
   let extended := { m with families := m.families ++ [family] }
   { extended with unsupported := fun args g => (m.unsupported args g).filter (· != oldNote) ++ unsupported g }

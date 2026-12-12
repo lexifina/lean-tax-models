@@ -26,6 +26,7 @@ def stateTax (co : Company) (_stateExemption : Int := 0) : Int :=
     (Corporate.caRegime ca).citTax ca
   else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stateTax { profit := 70000 } 65000 == 0
 #guard stateTax { profit := 70000, region := "CA" } 65000 == 6188
 
@@ -33,6 +34,7 @@ def allowed (dividend rate income : Int) : Int :=
   let full := divR .down (pos dividend * rate) 10000
   if rate == 10000 || income - full < 0 then full
   else min full (divR .down (pos income * rate) 10000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowed 100000 6500 70000 == 45500
 #guard allowed 100000 6500 60000 == 65000
 #guard allowed 100000 6500 65000 == 42250

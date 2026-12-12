@@ -5,7 +5,7 @@ import FiTax.Assess
 
 The 2025 model keeps its constants and proofs; an earlier year goes through the per-year record `YP` and `stageY`,
 which follows `Assess.stage` step by step with that year's parameters and the earned-income deduction (TVL 105 a §,
-2023-2024 wording). Sources (saved in `refs/years/`):
+2023-2024 wording). Sources (saved in `refs/years/`, `refs/tvl_current.txt`, `refs/yle_484_2012.dec.txt`):
 * State scale: Laki vuoden 2024 tuloveroasteikosta 1193/2023: 0 -> 12,64 %; 20 500 -> 19 %; 30 500 -> 30,25 %;
   50 400 -> 34 %; 88 200 -> 42 %; 150 000 -> 44 %.
 * TVL 105 a § [L 20.12.2022/1123] (in force 2023-2024, repealed by 702/2024): "Vähennys on 51 prosenttia ...

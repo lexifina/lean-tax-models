@@ -4,6 +4,8 @@ import EsGlobal.Y2026.Model
 import EsGlobal.HouseholdConcepts
 import EsGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # ES: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -23,14 +25,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -50,9 +52,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -77,8 +79,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
 /-- LGSS arts. 305.1 and 308.1: habitual activity establishes coverage independently of profit.
 `esRetaFullYearMinimum` declares ordinary coverage all year, the minimum base of the applicable tranche, and no special reduction. -/
 private def confirmedRetaMinimum (household : Canon) (adultIndex : Nat) : Bool :=
-  let adult := (arrField household.raw "adults").toList.getD adultIndex Json.null
-  match adult.getObjVal? "esRetaFullYearMinimum" with
+  let adult := (TaxKernel.K.«adults».arr household.raw).toList.getD adultIndex Json.null
+  match adult.getObjVal? TaxKernel.K.«esRetaFullYearMinimum».name with
   | .ok (.bool true) => true
   | _ => false
 
@@ -90,7 +92,7 @@ private def confirmedArt213RetaExemption (year : String) (household : Canon) (ad
     if year == "2025" then 1657600 -- RD 87/2025 art. 3.1: «cuantía anual inferior a 16 576 euros».
     else if year == "2026" then 1709400 -- RD 126/2026 art. 3.1: «cuantía anual inferior a 17 094 euros».
     else 0
-  let adult := (arrField household.raw "adults").toList.getD adultIndex Json.null
+  let adult := (TaxKernel.K.«adults».arr household.raw).toList.getD adultIndex Json.null
   if annualLimitCents <= 0 || pension <= 0 || wages != 0 ||
       !(adult.getObjValAs? Bool "esArt213RetirementPensionConfirmed").toOption.getD false then false
   else match (adult.getObjValAs? Int "esOwnAccountAnnualGrossReceiptsCents").toOption with
@@ -118,7 +120,7 @@ private structure RetaAssessment where
   regularisationConfirmed : Bool
 
 private def retaAnnualMinimum (year : String) (household : Canon) (adultIndex : Nat) (profit : Int) : RetaAssessment :=
-  let adult := (arrField household.raw "adults").toList.getD adultIndex Json.null
+  let adult := (TaxKernel.K.«adults».arr household.raw).toList.getD adultIndex Json.null
   let receipts := ESTax.optionalCentsField adult "selfEmployment"
   let regular := (year == "2025" || year == "2026") && confirmedRetaMinimum household adultIndex &&
     (adult.getObjValAs? Bool "esRetaFullYearOrdinaryRegularisationConfirmed").toOption.getD false && receipts.isSome
@@ -133,15 +135,15 @@ private def retaAnnualMinimum (year : String) (household : Canon) (adultIndex : 
   else ⟨annualCents / 100, pct rate (annualCents / 100), false⟩ -- RD 2064/1995 art. 46.2: una estimación sin los días de alta no es una regularización.
 
 private def unresolvedRetaCoverage (g : CanonGlobal) (adultIndex : Nat) : Bool :=
-  let adult := (arrField g.household.raw "adults").toList.getD adultIndex Json.null
+  let adult := (TaxKernel.K.«adults».arr g.household.raw).toList.getD adultIndex Json.null
   (g.year == 2025 || g.year == 2026) && EsGlobal.Cover.declaredNonresident adult &&
     !confirmedRetaMinimum g.household adultIndex -- LGSS arts. 7.1(b), 305.1, 308.1: «ejerzan su actividad en territorio nacional», «incluidas en este régimen especial».
 
 private def retaScopeNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
   g.household.adults.zipIdx.filterMap fun (adult, index) =>
-    let raw := (arrField g.household.raw "adults").toList.getD index Json.null
-    if !unresolvedRetaCoverage g index || (raw.getObjVal? "selfEmployment").isOk == false ||
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).toList.getD index Json.null
+    if !unresolvedRetaCoverage g index || (raw.getObjVal? TaxKernel.K.«selfEmployment».name).isOk == false ||
         confirmedArt213RetaExemption m.year g.household index adult.pension adult.wages adult.selfEmployment then none
     else
       let conditional := if adult.selfEmployment > 0 then
@@ -182,11 +184,11 @@ def family (m : GlobalModel) : Family :=
 /-- LIRPF arts. 11.3 and 25.1(a): an expressly attributed domestic cash dividend belongs to its holder.
 An unassigned record or an undifferentiated household aggregate is not evidence of sole ownership. -/
 private def ownedDomesticDividends (g : CanonGlobal) : List Int := Id.run do
-  let adults := (arrField g.household.raw "adults").toList
-  let records := (arrField g.raw "incomes").toList
+  let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   if !(g.year == 2025 || g.year == 2026) || g.entity != .household || adults.length != 2 ||
       g.household.married || !g.household.children.isEmpty || records.length != g.incomes.length ||
-      !(adults.all fun adult => boolField adult "taxResident" && !EsGlobal.Cover.art93Signal adult) then return []
+      !(adults.all fun adult => TaxKernel.K.«taxResident».bool adult && !EsGlobal.Cover.art93Signal adult) then return []
   return [0, 1].map fun owner => isum (((g.incomes.zip records).filter fun (item, record) =>
     item.kind == .dividend && !item.foreign && item.withheld == 0 && item.amount > 0 &&
     item.person == owner && (record.getObjValAs? Nat "person").toOption == some owner &&
@@ -206,8 +208,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
     { c with raw := c.raw.setObjVal! key (toJson owned) } else c
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with pitCharges := fun result => m.pitCharges (bookedReturn m.year result),

@@ -1,4 +1,6 @@
 import KhGlobal.Rental
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: resident private royalty and service receipts, 2025 and 2026
@@ -14,7 +16,7 @@ namespace KhGlobal.PrivateReceipts
 open TaxKernel TaxKernel.Global Lean
 
 def rawIncome (g : CanonGlobal) (k : Nat) : Json :=
-  (arrField g.raw "incomes").toList.getD k Json.null
+  (TaxKernel.K.«incomes».arr g.raw).toList.getD k Json.null
 
 def whole (j : Json) (key : String) : Except String Int := do
   match j.getObjVal? key with
@@ -30,7 +32,7 @@ def flatTax (amount : Int) : Except String Int := do
   return amount * 3 / 20
 
 def serviceTax (j : Json) (amount : Int) : Except String Int := do
-  let xs := arrField j "serviceSupplies"
+  let xs := TaxKernel.K.«serviceSupplies».arr j
   if xs.isEmpty then throw "serviceSupplies with full grossValue and recognizedAmount are required"
   let records ← xs.toList.mapM fun x => do
     let recognized ← whole x "recognizedAmount"
@@ -49,14 +51,14 @@ def applicable (g : CanonGlobal) (i : Income) : Bool :=
 def amount (g : CanonGlobal) (i : Income) (k : Nat) : Except String Int := do
   if i.person ≥ g.household.adults.length then throw "recipient index has no household adult"
   let adult := g.household.adults.getD i.person {}
-  let aj := (arrField g.household.raw "adults").toList.getD i.person Json.null
-  if !boolField aj "taxResident" true then throw "nonresident receipts and treaty treatment are not computed"
-  if boolField aj "selfAssessmentTaxpayer" false || adult.selfEmployment != 0 then
+  let aj := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i.person Json.null
+  if !TaxKernel.K.«taxResident».bool aj true then throw "nonresident receipts and treaty treatment are not computed"
+  if TaxKernel.K.«selfAssessmentTaxpayer».bool aj false || adult.selfEmployment != 0 then
     throw "self-assessment/business receipts require annual income-tax and credit treatment"
   if i.foreign then throw "foreign-source receipts are not computed"
   if i.amount < 0 then throw "negative gross receipts are outside the input contract"
   let raw := rawIncome g k
-  if strField raw "payer" != "residentSelfAssessment" then
+  if TaxKernel.K.«payer».str raw != "residentSelfAssessment" then
     throw "resident self-assessment business payer classification is required"
   if i.kind == .royalty then flatTax i.amount else serviceTax raw i.amount
 

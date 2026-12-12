@@ -1,15 +1,18 @@
 import UsGlobal.Pit
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Massachusetts personal income tax, tax year 2026: Part A 8.5 % and 12 % gains, exempt contributory pensions, rent
-and commuter deductions, No Tax Status and the Limited Income Credit
+and commuter deductions, No Tax Status and the Limited Income Credit 
 
 The 2026 resident tax of the parameter engine (`StateParams26.pMA`: 5 % on gross income less the social security and
 Medicare deduction and the exemptions, 4 % surtax above $1,107,750) taxes every income at 5 % and has none of the rules
 below. This module computes the Form 1 tax with them and adds the difference to the engine's charge as one line.
 
-Official text read (so the Department's pages and the 2025 Form 1 booklet, which state the rules of M.G.L. c. 62, are the source):
+Official text read (Massachusetts Department of Revenue, mass.gov, read on 4 Dec 2026 in the laptop browser; malegislature.gov
+refuses every route, so the Department's pages and the 2025 Form 1 booklet, which state the rules of M.G.L. c. 62, are the source):
 - Tax Rates page (updated December 30, 2025): "Short-term capital gains from the sale or exchange of capital assets 8.5%";
   "Long-term gains from sale or exchange of collectibles 12.00% (subject to a 50% deduction)"; "Tax year 2026: For income
   exceeding $1,107,750, there is an additional surtax of 4%" (M.G.L. c. 62 s. 4 (a), (b), (c), (d)).
@@ -82,6 +85,7 @@ def ntsLic (filing : String) (deps agi tax : Int) : Int :=
   else if agi ≤ lic then min tax (divR .halfUp ((agi - nts) * 10) 100)
   else tax
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rnd (taxBp 58000 4400 0 50000 0 0) == 6930
 #guard rnd (taxBp 0 4400 0 50000 0 0) == 3876
 #guard rnd (taxBp 58000 4400 0 0 20000 0) == 3880
@@ -91,33 +95,33 @@ def ntsLic (filing : String) (deps agi tax : Int) : Int :=
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "MA" then [] else
-  if !boolField h "resident" true || boolField h "nonresident" false || boolField h "partYear" false then [] else
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "MA" then [] else
+  if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
   match StateEngine26.engineCompute StateParams26.pMA g with
   | none => []
   | some r =>
     let married := g.household.married
     let filers := if married then g.household.adults.take 2 else g.household.adults.take 1
-    let rawAd := arr (h.getObjValD "adults")
+    let rawAd := arr (h.getObjValD TaxKernel.K.«adults».name)
     let ra := routedAdd g
     let interest := pos (g.household.interest + ra.interest)
-    let usEx := min (pos (intField h "usBondInterest") + pos (intField h "usTreasuryInterest")) interest
+    let usEx := min (pos (TaxKernel.K.«usBondInterest».int h) + pos (TaxKernel.K.«usTreasuryInterest».int h)) interest
     let idv := interest - usEx + g.household.dividends + ra.dividends
     let ltcg := g.household.capitalGains + ra.capitalGains
     let payDed := isum (filers.map (fun a => min 2000 (divR .halfUp (pos a.wages * 765) 10000)))
     -- Part B after the social security and Medicare deduction, as the engine has it
     let partB := r.stAgi - idv - ltcg
-    let adultFlag := fun (i : Nat) => ((rawAd.drop i).head?.map (fun j => boolField j "contributoryPublicPension" false || boolField j "governmentPension" false)).getD false
+    let adultFlag := fun (i : Nat) => ((rawAd.drop i).head?.map (fun j => TaxKernel.K.«contributoryPublicPension».bool j false || TaxKernel.K.«governmentPension».bool j false)).getD false
     let penEx := isum ((filers.zipIdx).map (fun (a, i) => if adultFlag i then pos a.pension else 0))
-    let rentDed := min 4000 (divR .down (pos (intField h "rentPaid")) 2)
+    let rentDed := min 4000 (divR .down (pos (TaxKernel.K.«rentPaid».int h)) 2)
     let commOf := fun (x : Int) => min 750 (pos (x - 150))
-    let comm1 := pos (intField h "transitExpenses") + pos (intField h "commuterExpenses")
-    let commAd := isum ((List.range filers.length).map (fun i => ((rawAd.drop i).head?.map (fun j => pos (intField j "commuterExpenses"))).getD 0))
+    let comm1 := pos (TaxKernel.K.«transitExpenses».int h) + pos (TaxKernel.K.«commuterExpenses».int h)
+    let commAd := isum ((List.range filers.length).map (fun i => ((rawAd.drop i).head?.map (fun j => pos (TaxKernel.K.«commuterExpenses».int j))).getD 0))
     let commDed := if commAd > 0 then
-        isum ((List.range filers.length).map (fun i => commOf (((rawAd.drop i).head?.map (fun j => pos (intField j "commuterExpenses"))).getD 0 + (if i == 0 then comm1 else 0))))
+        isum ((List.range filers.length).map (fun i => commOf (((rawAd.drop i).head?.map (fun j => pos (TaxKernel.K.«commuterExpenses».int j))).getD 0 + (if i == 0 then comm1 else 0))))
       else commOf comm1
-    let stcg := pos (intField h "shortTermCapitalGains")
-    let coll := pos (intField h "collectiblesGains")
+    let stcg := pos (TaxKernel.K.«shortTermCapitalGains».int h)
+    let coll := pos (TaxKernel.K.«collectiblesGains».int h)
     let deps : Int := g.household.children.length
     let base := rnd (taxBp partB r.exemptions idv 0 0 ltcg)
     let full0 := rnd (taxBp (partB - penEx - rentDed - commDed) r.exemptions idv stcg coll ltcg)
@@ -129,7 +133,7 @@ def charges (g : CanonGlobal) : List Charge :=
       (statute := s!"M.G.L. c. 62 ss. 2 (a) (2) (E), 3 B (a) (9), (15), 4, 5 (a) (tax year 2026; DOR Tax Rates, NTS/LIC page, 2025 Form 1 booklet and Schedule B): Form 1 tax {full0} with short-term gains {stcg} at 8.5 %, collectibles {coll} (50 % deducted) at 12 %, exempt contributory pensions {penEx}, rent deduction {rentDed}, commuter deduction {commDed}; Massachusetts AGI {agi}, {r.filing}, dependents {deps}: after No Tax Status / Limited Income Credit {full}; engine tax {base}; difference {delta}")]
 
 def family : Family :=
-  { name := "1321 Massachusetts Form 1 rules beyond the parameter engine (us1)",
+  { name := "1321 Massachusetts Form 1 rules beyond the parameter engine",
     covers := [],
     run := fun _ g _ => charges g }
 

@@ -1,10 +1,11 @@
 import TaxKernel.Global2
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Gabon 2025: VAT (5111) and excises (5121)
 
-Source: Code général des impôts 2025 (DGI), with the LF 2025 notes.
+Source: Code général des impôts 2025 (DGI), with the LF 2025 notes: `world/B08-central-africa-fr/ga/law/cgi2025.txt`.
 
 * **TVA** art. 221 (LF 2025): "Taux normal : 18 % …; Taux réduit : 10 % … viandes et volailles d'importation; huiles
   de table importées; sucre …; Taux réduit : 5 % … eau minérale produite au Gabon; … fourniture d'eau et
@@ -31,6 +32,9 @@ def tva : Vat :=
       | .water | .electricity => .reduced2
       | .health | .medicines | .education | .insurance | .rent | .newspapers | .gas => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def vat : Family := R4.vatFamily tva "CGI art. 221 (18 / 10 / 5 %), art. 210-211 (exemptions)"
 
@@ -88,6 +92,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .communication) then ["CGI art. 250: 5 % excise on mobile calls not modelled (basket line is all communication)"] else [])
 
 -- local beer, 1 180 F per litre: net 1 000, base (1 000 − 20) / 1,22 = 803, duty 20 + 176
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .beer, amount := 1180, quantity := 1000 }]).map (·.due) == [196]
 -- a pack of 20 imported or local cigarettes at 0 F: the specific 250 F
 #guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 0, quantity := 20000 }]).map (·.due) == [250]

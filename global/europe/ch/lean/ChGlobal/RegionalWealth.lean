@@ -1,4 +1,6 @@
 import ChGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Nominal 2025 wealth tariffs on an expressly stated taxable wealth base.
@@ -82,6 +84,7 @@ def geAdditionalTicks26 (x : Int) : Int :=
     (fun total (b,q,t) => if x >= b then t+(x-b)*q/10 else total) 0
 
 -- Official Art.18(1) cumulative amounts at the next band's lower bound.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard geBaseTicks26 118723 == 176900000
 #guard geBaseTicks26 1780824 == 5197650000
 
@@ -162,14 +165,14 @@ https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/op
 SHA256 ff0a56608feeb4610e25aa63d2d2c80a6ffb7fb424374e3e53bd9005d282639b.
 Published2026 municipality totals, church excluded; otherTGmunicipalities not priced. -/
 def locationMultipliers (g : CanonGlobal) : Option (Int × Int) :=
-  if g.year == 2026 && strField g.raw "canton" == "TG" then
-    match strField g.raw "municipality" with
+  if g.year == 2026 && TaxKernel.K.«canton».str g.raw == "TG" then
+    match TaxKernel.K.«municipality».str g.raw with
     | "4566" => some (10900, 14200)
     | "4671" => some (10900, 13600)
     | _ => none
-  else if strField g.raw "canton" == "AI" && strField g.raw "municipality" == "3112" &&
-    intField g.raw "chTaxLocationID" == 905000003 then some (9600,6300)
-  else multipliers (strField g.raw "canton") (strField g.raw "municipality")
+  else if TaxKernel.K.«canton».str g.raw == "AI" && TaxKernel.K.«municipality».str g.raw == "3112" &&
+    TaxKernel.K.«chTaxLocationID».int g.raw == 905000003 then some (9600,6300)
+  else multipliers (TaxKernel.K.«canton».str g.raw) (TaxKernel.K.«municipality».str g.raw)
 
 def legalReference (cc : String) : String :=
   match cc with
@@ -200,8 +203,8 @@ def legalReference (cc : String) : String :=
 
 
 def nominalBase (g : CanonGlobal) : Int :=
-  if strField g.raw "canton" == "GE" || strField g.raw "canton" == "SO" then pos (intField g.raw "chTaxableFortune")
-  else toMultiple .down 1000 (pos (intField g.raw "chTaxableFortune"))
+  if TaxKernel.K.«canton».str g.raw == "GE" || TaxKernel.K.«canton».str g.raw == "SO" then pos (TaxKernel.K.«chTaxableFortune».int g.raw)
+  else toMultiple .down 1000 (pos (TaxKernel.K.«chTaxableFortune».int g.raw))
 
 /-- Collection minima apply here only when all stated household income sources are zero.
 SG StV 811.11 Art.88(1): simple income and wealth tax <= CHF20 is not invoiced.
@@ -226,7 +229,7 @@ wealth yield or income tax on that yield is supplied by the model. -/
 def bsReducedTicks (g : CanonGlobal) : Int :=
   let b := nominalBase g
   let t := nominalTicks "BS" b g.household.married
-  let statedWealth := pos (intField g.raw "chTaxableFortune")
+  let statedWealth := pos (TaxKernel.K.«chTaxableFortune».int g.raw)
   let retained := if statedWealth <= 100000 then 25 else if statedWealth <= 200000 then 50 else if statedWealth <= 400000 then 75 else 100
   t * retained / 100
 
@@ -238,7 +241,7 @@ def bsAssessedZeroYield (g : CanonGlobal) : Bool :=
   (g.raw.getObjValAs? Int "chIncomeTaxOnWealthYield").toOption == some 0
 
 def bsNominalSupported (g : CanonGlobal) : Bool :=
-  if strField g.raw "canton" != "BS" then true else
+  if TaxKernel.K.«canton».str g.raw != "BS" then true else
     zeroStatedIncome g &&
     (!bsAssessedZeroYield g || bsReducedTicks g <= 5000 * nominalBase g)
 
@@ -246,21 +249,21 @@ def geNominalSupported (g : CanonGlobal) : Bool :=
   -- LIPP Art.60: "60% du revenu net imposable"; "domiciliés en Suisse".
   -- This route prices the ordinary tariff; a final income-limited assessment
   -- is a separate input stage, requiring facts not supplied by taxable wealth.
-  strField g.raw "canton" != "GE" ||
-  strField g.raw "chWealthAssessmentStage" != "after income-dependent limitation"
+  TaxKernel.K.«canton».str g.raw != "GE" ||
+  TaxKernel.K.«chWealthAssessmentStage».str g.raw != "after income-dependent limitation"
 
 def enabled (g : CanonGlobal) : Bool :=
   -- BS StG640.100 §50 is unchanged; GE RCEPF Art.18 supplies separate2026 bands.
   (g.year == 2025 || (g.year == 2026 &&
-    (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE" ||
-     strField g.raw "canton" == "TG"))) &&
+    (TaxKernel.K.«canton».str g.raw == "BS" || TaxKernel.K.«canton».str g.raw == "GE" ||
+     TaxKernel.K.«canton».str g.raw == "TG"))) &&
   g.entity != .company &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
   (locationMultipliers g).isSome && geNominalSupported g && bsNominalSupported g
 
 
 def charges (g : CanonGlobal) : List Charge :=
-  let cc := strField g.raw "canton"
+  let cc := TaxKernel.K.«canton».str g.raw
   match locationMultipliers g with
   | none => []
   | some (statePct, cityPct) =>
@@ -273,7 +276,7 @@ def charges (g : CanonGlobal) : List Charge :=
        (cc == "TG" && divR .halfUp (nominalTicks cc b) 1000000 < 30)))
     let due := fun pct => if collectible then divR .halfUp
       (pct * (if cc == "GE" then geTicks else nominalTicks cc b
-        (g.household.married || boolField g.raw "wealthChildTariff"))) 10000000000 else 0
+        (g.household.married || TaxKernel.K.«wealthChildTariff».bool g.raw))) 10000000000 else 0
     -- BS StG640.100 §2(3), official editions6558(2025)/6834(2026):
     -- "In der Stadt Basel werden keine kommunalen Steuern erhoben."
     -- BS location support is Stadt Basel BFS2701: total liability is cantonal.
@@ -307,8 +310,8 @@ jurisdiction allocation or church tax. Only municipalitySchwyz is priced here;
 other municipalities need their own stated identity and published annual rates. -/
 def szEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company &&
-  strField g.raw "canton" == "SZ" && strField g.raw "municipality" == "1372" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions"
+  TaxKernel.K.«canton».str g.raw == "SZ" && TaxKernel.K.«municipality».str g.raw == "1372" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions"
 
 def szCharges (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
@@ -336,12 +339,12 @@ def luMultipliers26 (bfs : String) : Option (Int × Int) :=
 
 def luEnabled26 (g : CanonGlobal) : Bool :=
   g.year == 2026 && g.entity != .company &&
-  strField g.raw "canton" == "LU" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
-  (luMultipliers26 (strField g.raw "municipality")).isSome
+  TaxKernel.K.«canton».str g.raw == "LU" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
+  (luMultipliers26 (TaxKernel.K.«municipality».str g.raw)).isSome
 
 def luCharges26 (g : CanonGlobal) : List Charge :=
-  match luMultipliers26 (strField g.raw "municipality") with
+  match luMultipliers26 (TaxKernel.K.«municipality».str g.raw) with
   | none => []
   | some (statePct, cityPct) =>
     let b := nominalBase g
@@ -362,9 +365,9 @@ not reduce the charge. It does not infer that fact from household gross income.
 https://www.sv.fin.be.ch/de/start/themen/steuern-berechnen/steueranlagen.html -/
 def beEnabled26 (g : CanonGlobal) : Bool :=
   g.year == 2026 && g.entity != .company &&
-  strField g.raw "canton" == "BE" && strField g.raw "municipality" == "351" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
-  boolField g.raw "chWealthNoCapReductionConfirmed"
+  TaxKernel.K.«canton».str g.raw == "BE" && TaxKernel.K.«municipality».str g.raw == "351" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
+  TaxKernel.K.«chWealthNoCapReductionConfirmed».bool g.raw
 
 def beCharges26 (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
@@ -385,9 +388,9 @@ ordinary income/wealth taxes with a property minimum; require an explicit fact
 that this replacement does not apply. https://www.ow.ch/publikationen/8258 -/
 def owEnabled26 (g : CanonGlobal) : Bool :=
   g.year == 2026 && g.entity != .company &&
-  strField g.raw "canton" == "OW" && strField g.raw "municipality" == "1407" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
-  boolField g.raw "chOrdinaryTaxNotReplacedConfirmed"
+  TaxKernel.K.«canton».str g.raw == "OW" && TaxKernel.K.«municipality».str g.raw == "1407" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
+  TaxKernel.K.«chOrdinaryTaxNotReplacedConfirmed».bool g.raw
 
 def owCharges26 (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
@@ -423,13 +426,13 @@ SHA256da81f82a04d3b7225c3e3f68e251f7596ad7867e6c164c329482eeff5171381e.
 Original words: "60 % du revenu imposable net"; "revenu minimal de 1% de la fortune".
 Annual tariff and municipal coefficients remain the separately published figures.
 Official tax-authority source URLs, year publications, hashes and full conditions
-are recorded Lausanne BFS5586, both years:
+are recorded in owners/CH/FIXES.md. Lausanne BFS5586, both years:
 "FortuneRateCanton":155,"FortuneRateCity":78.5, ESTV annual metadata.
 Final stated taxable wealth must equal the supplied domestic listed-share values,
 with no debt, business deduction, real-estate valuation or allocation.
 The positive ordinary tariff includes childless single adults from the annual
 summary anchor CHF60000; other profiles retain CHF120000. Lower-wealth
-exemption routing is not priced. Source-/
+exemption routing is not priced. Source: owners/CH/VD_SINGLE_POSITIVE_SOURCE.md. -/
 def vdTariffCents (year : Nat) (b : Int) : Int :=
   let last : Int × Int × Int := if year == 2026 then (711000,175735,339) else (710000,175420,339)
   let anchors := ([(60000,3265,97),(95000,6660,169),(120000,10885,169),
@@ -444,18 +447,18 @@ def vdBaseCents (g : CanonGlobal) : Int :=
 
 def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-  strField g.raw "canton" == "VD" &&
-  (strField g.raw "municipality" == "5586" || strField g.raw "municipality" == "5589") &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  TaxKernel.K.«canton».str g.raw == "VD" &&
+  (TaxKernel.K.«municipality».str g.raw == "5586" || TaxKernel.K.«municipality».str g.raw == "5589") &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
   !g.assets.isEmpty &&
   g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "VD" && a.statutoryValue >= 0) &&
-  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
+  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == TaxKernel.K.«chTaxableFortune».int g.raw &&
   (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
   (nominalBase g >= 120000 ||
     (!g.household.married && g.household.children.isEmpty && nominalBase g >= 60000)) &&
   -- VD LI art.59(1), annual2025/2026 tables: ordinary tariff before limitation.
   -- LICom art.8(3)/LI art.29 concern a separate final income-limited assessment.
-  strField g.raw "chWealthAssessmentStage" != "after income-dependent limitation"
+  TaxKernel.K.«chWealthAssessmentStage».str g.raw != "after income-dependent limitation"
 
 def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   -- VD LI art.59(1), official ESTV2025/2026 annual coefficients:
@@ -465,7 +468,7 @@ def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   -- 2025 rawSHA84ebdf99a415924acdda75f46558b8708cf7cc254c78d287c868949f6e391380;
   -- 2026 rawSHA2145e3ac7c18792d3b0ff02cf680568215dd17c2d3dd1756b077805436f6a772.
   -- SourceURL https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_exportManySimpleRates
-  let prilly := strField g.raw "municipality" == "5589"
+  let prilly := TaxKernel.K.«municipality».str g.raw == "5589"
   let cityName := if prilly then "Prilly" else "Lausanne"
   let cityPct := if prilly then 7250 else 7850
   let b := nominalBase g
@@ -475,8 +478,9 @@ def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
     (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; ordinary tariff before income-dependent limitation under LICom art.8(3)/LI art.29"),
    charge .wealth s!"Impôt sur la fortune {cityName} (commune)" b id (fun _ => due cityPct)
     (event := s!"31 December {g.year}") (level := .local)
-    (statute := s!"VD LI art.59(1); {cityName} BFS{strField g.raw "municipality"}; published {g.year} communal coefficient{cityPct}/100%; ordinary tariff before income-dependent limitation; supplied final net taxable wealth; church tax excluded")]
+    (statute := s!"VD LI art.59(1); {cityName} BFS{TaxKernel.K.«municipality».str g.raw}; published {g.year} communal coefficient{cityPct}/100%; ordinary tariff before income-dependent limitation; supplied final net taxable wealth; church tax excluded")]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vdTariffCents 2025 60000 == 3265
 #guard vdTariffCents 2026 60000 == 3265
 #guard vdTariffCents 2025 711000 == 175760
@@ -495,25 +499,25 @@ Sources, German quotations and conditions: Y26D/FIXES.md.
 https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6834 -/
 def bsAssessedRequested (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-  strField g.raw "canton" == "BS" && boolField g.raw "chBsWealthAssessmentConfirmed"
+  TaxKernel.K.«canton».str g.raw == "BS" && TaxKernel.K.«chBsWealthAssessmentConfirmed».bool g.raw
 
 def bsAssessedEnabled (g : CanonGlobal) : Bool :=
-  bsAssessedRequested g && strField g.raw "municipality" == "2701" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  bsAssessedRequested g && TaxKernel.K.«municipality».str g.raw == "2701" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
   (g.raw.getObjValAs? Int "chTaxableFortune").toOption.isSome &&
-  intField g.raw "chTaxableFortune" >= 0 &&
+  TaxKernel.K.«chTaxableFortune».int g.raw >= 0 &&
   (g.raw.getObjValAs? Int "chBsTaxableIncome").toOption.isSome &&
-  intField g.raw "chBsTaxableIncome" >= 0 &&
+  TaxKernel.K.«chBsTaxableIncome».int g.raw >= 0 &&
   (g.raw.getObjValAs? Bool "chBsDependentDeductionEligible").toOption.isSome &&
-  boolField g.raw "chWealthNoCapReductionConfirmed" &&
+  TaxKernel.K.«chWealthNoCapReductionConfirmed».bool g.raw &&
   g.household.adults.length == (if g.household.married then 2 else 1) &&
   g.household.adults.all (fun a => decide (a.age >= 18))
 
 def bsAssessedTicks (g : CanonGlobal) : Int :=
-  let wealth := intField g.raw "chTaxableFortune"
+  let wealth := TaxKernel.K.«chTaxableFortune».int g.raw
   let incomeLimit : Int := if g.household.married ||
-      boolField g.raw "chBsDependentDeductionEligible" then 20000 else 14000
-  let retained : Int := if intField g.raw "chBsTaxableIncome" > incomeLimit then 100
+      TaxKernel.K.«chBsDependentDeductionEligible».bool g.raw then 20000 else 14000
+  let retained : Int := if TaxKernel.K.«chBsTaxableIncome».int g.raw > incomeLimit then 100
     else if wealth <= 100000 then 25 else if wealth <= 200000 then 50
     else if wealth <= 400000 then 75 else 100
   nominalTicks "BS" (nominalBase g) g.household.married * retained / 100
@@ -522,7 +526,7 @@ def bsAssessedCharges (g : CanonGlobal) : List Charge :=
   if !bsAssessedEnabled g then [] else
     let b := nominalBase g
     let ref := if g.year == 2026 then "6834 (1 January 2026)" else "6558 (1 January 2025)"
-    [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" (intField g.raw "chTaxableFortune")
+    [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" (TaxKernel.K.«chTaxableFortune».int g.raw)
       (fun _ => b) (fun _ => divR .halfUp (bsAssessedTicks g) 1000000)
       (event := s!"31 December {g.year}") (level := .state)
       (statute := s!"BS StG 640.100 §§2(3),3,6,9,50-53; official version {ref}; final assessed inputs; §52 non-reduction certified; whole-CHF display only")]
@@ -551,11 +555,11 @@ the ordinary tariff. §52's floor uses the stated taxable wealth itself.
 Whole-CHF half-up is the existing interface display convention, not a claim
 about final payment rounding. URLs, hashes and conditions: owners/CH/FIXES.md. -/
 def bsExplicitZeroIncome (g : CanonGlobal) : Bool :=
-  let h := g.raw.getObjValD "household"
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
   let fields := ["interest", "dividends", "capitalGains", "rentalIncome"]
   (h.getObjValAs? Bool "married").toOption.isSome &&
   fields.all (fun key => (h.getObjValAs? Int key).toOption == some 0) &&
-  match (h.getObjValD "adults").getArr?.toOption with
+  match (h.getObjValD TaxKernel.K.«adults».name).getArr?.toOption with
   | none => false
   | some adults => !adults.isEmpty && adults.all (fun a =>
       (["wages", "selfEmployment", "pension"] : List String).all
@@ -563,26 +567,26 @@ def bsExplicitZeroIncome (g : CanonGlobal) : Bool :=
 
 def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-  strField g.raw "canton" == "BS" && strField g.raw "municipality" == "2701" &&
-  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
-  intField g.raw "chTaxableFortune" > 400000 && !g.assets.isEmpty &&
+  TaxKernel.K.«canton».str g.raw == "BS" && TaxKernel.K.«municipality».str g.raw == "2701" &&
+  TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
+  TaxKernel.K.«chTaxableFortune».int g.raw > 400000 && !g.assets.isEmpty &&
   g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "BS" && a.statutoryValue >= 0) &&
-  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
+  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == TaxKernel.K.«chTaxableFortune».int g.raw &&
   -- BS StG640.100 §52 requires the assessed yield and the income tax on that yield.
   bsAssessedZeroYield g &&
   g.incomes.isEmpty && bsExplicitZeroIncome g && zeroStatedIncome g &&
   g.household.adults.length == (if g.household.married then 2 else 1) &&
   g.household.adults.all (fun a => decide (a.age >= 18)) &&
-  nominalTicks "BS" (nominalBase g) g.household.married > 5000 * intField g.raw "chTaxableFortune"
+  nominalTicks "BS" (nominalBase g) g.household.married > 5000 * TaxKernel.K.«chTaxableFortune».int g.raw
 
 def bsZeroYieldCharges (g : CanonGlobal) : List Charge :=
   -- BS StG640.100 §2(3), both2025/2026: "In der Stadt Basel werden keine kommunalen Steuern erhoben."
   -- BS StG640.100 §52: "höchstens jedoch auf 5 Promille des steuerbaren Vermögens".
   -- With zero yield, the reduction stops at this floor (unchanged in 2025/2026).
-  let bsTotal := divR .halfUp (5000 * intField g.raw "chTaxableFortune") 1000000
+  let bsTotal := divR .halfUp (5000 * TaxKernel.K.«chTaxableFortune».int g.raw) 1000000
   let stateDue := bsTotal
   let cityDue : Int := 0
-  let wealth := intField g.raw "chTaxableFortune"
+  let wealth := TaxKernel.K.«chTaxableFortune».int g.raw
   [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" wealth id
     (fun _ => stateDue)
     (event := s!"31 December {g.year}") (level := .state)

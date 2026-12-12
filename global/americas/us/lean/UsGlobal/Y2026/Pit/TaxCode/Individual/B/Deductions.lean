@@ -272,7 +272,7 @@ def nonItemizerCharity (_h : Household) : Int := 0
 deducts its cash gifts to (b)(1)(A) organizations "not in excess of $1,000 ($2,000 in the case of a joint return)",
 with the 60 % limit of (b)(1)(G). The 0.5 % floor of (b)(1)(I) does not apply: 170 (p) counts the cash contributions
 "determined without regard to subsections (b)(1)(G)(ii), (b)(1)(I), and (d)(1)" (united-states-law title-26/170.md,
-commit 85c96ffa7903; RESEARCH_ERRATA 2026-11-22, reverted its us_patch26_170p.py). -/
+commit 85c96ffa7903; RESEARCH_ERRATA 2026-11-22, reviewer C; builder 2 reverted its us_patch26_170p.py). -/
 def nonItemizerCharity26 (h : Household) (agi : Int) : Int :=
   -- Y2026: no (b)(1)(I) floor on the 170(p) deduction (170 (p) parenthetical)
   min (if h.filing = .mfj then 2000 else 1000) (min (max 0 h.charitableCash) (max 0 (roundDollar (60 * agi) 100)))
@@ -305,7 +305,10 @@ instructions 2025, line 13a; Form 8995 instructions 2025. The statute's base is 
 the case of a joint return)", so a separate return uses $197,300. -/
 def qbiThreshold : Filing → Int
   -- Y2026: Rev. Proc. 2025-32 4.26: $403,500 joint, $201,750 others
+  -- A1 law fix (2026-12-11): Rev. Proc. 2025-32 § 4.26 table: "Married Individuals Filing Separate $201,775 $276,775
+  -- Returns" (threshold, end of the phase-in range); the separate-return threshold is $201,775, not $201,750.
   | .mfj => 403500
+  | .mfs => 201775
   | _ => 201750
 
 /-- §199A(b)(3)(B), (d)(3) as in force for 2025: phase-in range "$50,000 ($100,000 in the case of a joint return)".

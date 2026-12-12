@@ -1,14 +1,17 @@
 import SvGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # El Salvador 2025: Impuesto a la Transferencia de Bienes Muebles y a la Prestación de Servicios (5111); FOVIAL, tobacco, alcohol and soft-drink taxes (5121)
 
 Source: Ley de Impuesto a la Transferencia de Bienes Muebles y a la Prestación de Servicios, D.L. 296 of 24 July 1992
 (D.O. 143, T. 316, 31 July 1992), Asamblea Legislativa consolidated text (Índice Legislativo, `leyes-y-decretos/view/3544`,
-fetched 2026-11-21; ARCHIVE_INDEX.tsv). Its reform list runs to D.L. 586 of 20 May
+fetched 2026-11-21; `sv/law/ley_iva_dl296_asamblea.pdf`, ARCHIVE_INDEX.tsv). Its reform list runs to D.L. 586 of 20 May
 2026; the 2025-2026 entries are special-purpose decrees (projects, CEL contracts, renewable energy, statistics) that do not
-touch arts. 46 or 54.
+touch arts. 46 or 54. Grade A.
 * **Art. 54**: "LA TASA DEL IMPUESTO ES EL TRECE POR CIENTO" (reform (2), D.L. 370 of 1995); no reduced rate.
 * **Art. 46 (exempt services, 2025 and 2026)**: the `sub` field on each basket, sale or input line attests all
   conditions of the applicable exemption; absent or mismatched tags leave ordinary domestic services at 13 %.
@@ -44,8 +47,8 @@ touch arts. 46 or 54.
   the transfer is non-subject, not exempt or zero-rated. Exclude the non-subject sale from proration only if
   `svNoAttributableInputCredit` asserts “NO EXISTEN CRÉDITOS FISCALES ATRIBUIBLES A LAS OPERACIONES NO SUJETAS”.
 
-**Excises (- the compilations are of August 2022 and later reforms were not checked (FT 6); Ministerio de Hacienda "Índice Legislativo" compilations, copy of 23 Aug 2022,
-reforms after August 2022 not checked):**
+**Excises (pass 12, grade B - the compilations are of August 2022 and later reforms were not checked (FT reviewer 6); Ministerio de Hacienda "Índice Legislativo" compilations, an archived copy captures of 23 Aug 2022,
+`sv/law/mh_dc58*.pdf`; reforms after August 2022 not checked):**
 * **FOVIAL: Ley del Fondo de Conservación Vial (D.L. 208/2000) art. 26**: "EL VALOR DE LA CONTRIBUCIÓN DE CONSERVACIÓN
   VIAL SERÁ DE VEINTE CENTAVOS DE DÓLAR AMERICANO (US $0.20) POR GALÓN DE DIESEL, GASOLINAS O SUS MEZCLAS": 0.20 /
   3.785 per litre. **COTRANS** (US$ 0.10 per gallon, Ley transitoria de estabilización de tarifas del transporte) is not
@@ -78,13 +81,16 @@ def vat : Vat :=
       | .health | .rent | .education | .financial | .water | .transport | .insurance | .recreation => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 inductive VatServiceRef where
   | securitiesInterest
   | ruralDomesticWater
   deriving BEq
 
 private def vatServiceRef (good : Good) (line : Lean.Json) : Option VatServiceRef :=
-  match good, strField line "sub" with
+  match good, TaxKernel.K.«sub».str line with
   | .financial, "svEligibleSecuritiesInterest" => some .securitiesInterest
   | .water, "svQualifiedRuralDomesticWater" => some .ruralDomesticWater
   | _, _ => none
@@ -108,10 +114,10 @@ def qualifiedVatService (good : Good) (category : String) : Bool :=
   | _ => false
 
 def vatGood (good : Good) (line : Lean.Json) : Good :=
-  if vat.classOf good == .exempt && !qualifiedVatService good (strField line "sub") then .other else good
+  if vat.classOf good == .exempt && !qualifiedVatService good (TaxKernel.K.«sub».str line) then .other else good
 
 def vatSpend (g : CanonGlobal) : List (Spend × Option VatServiceRef) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (spend, index) =>
     let line := raw[index]?.getD Lean.Json.null
     let good := vatGood spend.good line
@@ -126,31 +132,31 @@ structure BusinessVatSupply where
 def vatSupplies (supplies : List Supply) (raw : Array Lean.Json) : List BusinessVatSupply :=
   supplies.zipIdx.map fun (supply, index) =>
     let line := raw[index]?.getD Lean.Json.null
-    let assignedMonths := ((line.getObjVal? "svFixedAssetUseMonths").bind Lean.Json.getNat?).toOption.getD 0
-    let nonSubject := !supply.exported && strField line "good" == "other" &&
-      strField line "sub" == "svOccasionalFixedAssetTransfer" && decide (48 ≤ assignedMonths)
+    let assignedMonths := ((line.getObjVal? TaxKernel.K.«svFixedAssetUseMonths».name).bind Lean.Json.getNat?).toOption.getD 0
+    let nonSubject := !supply.exported && TaxKernel.K.«good».str line == "other" &&
+      TaxKernel.K.«sub».str line == "svOccasionalFixedAssetTransfer" && decide (48 ≤ assignedMonths)
     let good := vatGood supply.good line
     { supply := { supply with good := good }, nonSubject := nonSubject,
-      excludeFromProration := nonSubject && boolField line "svNoAttributableInputCredit",
+      excludeFromProration := nonSubject && TaxKernel.K.«svNoAttributableInputCredit».bool line,
       serviceRef := vatServiceRef good line }
 
 private def vatCompanyRaw (g : CanonGlobal) : Lean.Json :=
-  (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
 
 def businessVatInputIssue (g : CanonGlobal) : Option String :=
   let rawCompany := vatCompanyRaw g
-  let sales := arrField rawCompany "sales"
-  let inputs := arrField rawCompany "inputs"
+  let sales := TaxKernel.K.«sales».arr rawCompany
+  let inputs := TaxKernel.K.«inputs».arr rawCompany
   let invalidList := fun key =>
     match rawCompany.getObjVal? key with
     | .error _ | .ok .null | .ok (.arr _) => false
     | _ => true
   let invalidNet := fun line : Lean.Json =>
-    match line.getObjVal? "net" with
+    match line.getObjVal? TaxKernel.K.«net».name with
     | .ok (.num _) => false
     | _ => true
   let invalidExport := fun line : Lean.Json =>
-    match line.getObjVal? "export" with
+    match line.getObjVal? TaxKernel.K.«export».name with
     | .error _ | .ok .null | .ok (.bool _) => false
     | _ => true
   let invalidText := fun (line : Lean.Json) key =>
@@ -170,8 +176,8 @@ def businessVatInputIssue (g : CanonGlobal) : Option String :=
 
 def vatCompany (g : CanonGlobal) : List BusinessVatSupply × List BusinessVatSupply :=
   let rawCompany := vatCompanyRaw g
-  (vatSupplies g.company.sales (arrField rawCompany "sales"),
-    vatSupplies g.company.inputs (arrField rawCompany "inputs"))
+  (vatSupplies g.company.sales (TaxKernel.K.«sales».arr rawCompany),
+    vatSupplies g.company.inputs (TaxKernel.K.«inputs».arr rawCompany))
 
 /-- Art. 64: represent the period balance exactly until reporting it in whole USD. -/
 def vatPeriodBalance (sales inputs : List BusinessVatSupply) : Option (Int × Int) :=
@@ -241,12 +247,12 @@ def tobaccoF : Family :=
           (bearer := .consumer) (statute := "Ley de Impuestos sobre Productos del Tabaco (D.L. 539/2004) art. 4 A), B)"))
       else none }
 
-/-! 2025 fix (research entry 14): impuesto especial a la primera matrícula de vehículos
+/-! 2025 fix (builder 5, research c2025/sv.json entry 14, B): impuesto especial a la primera matrícula de vehículos
 automotores (Decreto Legislativo 234 de 2009; lexifina/el-salvador-law decreto/2009/0234, version from 2025-09-02, arts.
 7-8 read 2026-11-22). New vehicles bought in the country, at first registration: art. 7 a) base 'el precio total fijado
 en la operación, excluyendo el Impuesto a la Transferencia de Bienes Muebles' (the list price read as IVA-inclusive,
 13 %); art. 8 cars (subcategorías 2.1, 2.2: 4x2) 4 %, motorcycles to 250 cm3 1 %, above 8 %. Cars read as 4x2 (4x4 pay
-6 %: lower bound). Not modelled: imported or used vehicles (customs value plus duties, art. 7 b), c)), buses,
+6 %: lower bound, B). Not modelled (C): imported or used vehicles (customs value plus duties, art. 7 b), c)), buses,
 goods vehicles, special vehicles, trailers, vessels and aircraft. -/
 def svMatName : String := "Impuesto especial a la primera matrícula de vehículos automotores"
 def svMatRule (kind : String) (w : List (VehicleAttr × Int × Int)) (bp : Int) (what : String) : VehicleTax :=
@@ -263,7 +269,7 @@ private def svMatFutureRegistration (year : Nat) (vehicle : Vehicle) : Bool :=
 private def svMatRulesFor (year : Nat) (vehicle : Vehicle) : List VehicleTax :=
   if svMatExceedsCarCapacity vehicle || svMatFutureRegistration year vehicle then [] else svMat
 private def svMatBadRegistrationFlag (raw : Lean.Json) : Bool :=
-  match raw.getObjVal? "registeredThisYear" with
+  match raw.getObjVal? TaxKernel.K.«registeredThisYear».name with
   | .error _ | .ok .null | .ok (.bool _) => false
   | _ => true
 private def svMatValidVehicles (records : List (Vehicle × Lean.Json × String)) : List Vehicle :=
@@ -288,9 +294,9 @@ def svMatNotes (g : CanonGlobal) : List String :=
   let consistent := (svMatValidVehicles (vehicleRecords g)).filter fun vehicle => !svMatFutureRegistration g.year vehicle
   let inCapacity := consistent.filter fun vehicle => !svMatExceedsCarCapacity vehicle
   (if inCapacity.any (fun vehicle => svMat.any (·.selects g.year vehicle) &&
-      !svMat.any (·.computesIn g vehicle)) then ["5200 primera matrícula: a new vehicle lacks its price, cm3 or first-registration year (incomplete)"] else [])
-  ++ (if consistent.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != "car" && v.kind != "motorcycle"))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (incomplete)"] else [])
-  ++ (if inCapacity.any (fun v => v.newReg && v.kind == "car") then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound"] else [])
+      !svMat.any (·.computesIn g vehicle)) then ["5200 primera matrícula: a new vehicle lacks its price, cm3 or first-registration year (grade C)"] else [])
+  ++ (if consistent.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != "car" && v.kind != "motorcycle"))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (grade C)"] else [])
+  ++ (if inCapacity.any (fun v => v.newReg && v.kind == "car") then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound (B)"] else [])
   ++ svMatInputNotes g
 def svMatAmt (v : Vehicle) : Int :=
   match (svMatRulesFor 2025 v).find? (·.computes 2025 v) with
@@ -300,7 +306,7 @@ def svMatAmt (v : Vehicle) : Int :=
 def families : List Family := [vatF, exciseF, tobaccoF, svMatF]
 
 def absent : List Absent :=
-  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G): Constitución art. 231: \"No pueden imponerse contribuciones sino en virtud de una ley y para el servicio público\". no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: D.L. 296/1992 arts. 46, 54; Ley del Fondo de Conservación Vial art. 26; D.L. 539/2004 art. 4 (reform D.L. 235/2009); D.L. 640/1996 art. 43 (reforms D.L. 239/2009, 462/2010); D.L. 237/2009 art. 4; Ley de Impuesto sobre la Renta (D.L. 134/1991) art. 41 (D.L. 957/2011): 30 %)." }]
+  [{ oecd := .salesTax, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 231: \"No pueden imponerse contribuciones sino en virtud de una ley y para el servicio público\" (`sv/law/const_art-231.md`). no law read in this build levies a general sales or turnover tax beside the VAT of the 5111 row (laws read include: D.L. 296/1992 arts. 46, 54; Ley del Fondo de Conservación Vial art. 26; D.L. 539/2004 art. 4 (reform D.L. 235/2009); D.L. 640/1996 art. 43 (reforms D.L. 239/2009, 462/2010); D.L. 237/2009 art. 4; Ley de Impuesto sobre la Renta (D.L. 134/1991) art. 41 (D.L. 957/2011): 30 %)." }]
 
 def notes : List String := []
 
@@ -312,20 +318,24 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .spirits) "spirits at US$ 0.09 per % vol per litre (rum, vodka > 37 %); whisky, gin, liqueurs US$ 0.16 (upper rate not applied)"
   ++ when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes || s.good == .nonAlcoholic) "the suggested consumer price taken equal to the price paid; non-alcoholic drinks read as carbonated (10 %)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1130 } == 130
 #guard vat.embedded { good := .food, amount := 1130 } == 130
 #guard vat.embedded { good := vatGood .rent Lean.Json.null, amount := 1130 } == 130
 #guard vat.embedded { good := vatGood .transport (Lean.Json.mkObj [("sub", .str "svPublicLandPassengerTransport")]), amount := 1130 } == 0
 -- 100 litres of petrol: FOVIAL 100 x 0.20 / 3.785 = 5.28
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 120, quantity := 100000 } == 5
 -- 100 litres of beer at 5 % vol for US$ 300: 5 l pure x 9 = 45; 300 / 1.13 = 265, less 45 = 220, / 1.08 = 203, 8 % = 16
 #guard (lines.find? (·.good == .beer)).get!.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 61
 -- 1,000 cigarettes for US$ 226: specific 22.5 -> 22; 226 / 1.13 = 200, less 22 = 178, 39 % = 69.4
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tobDuty { good := .cigarettes, amount := 226, quantity := 1000000 } == 91
 -- soft drinks US$ 113: 100 net of IVA, / 1.10 = 90, 10 % = 9
 #guard (lines.find? (·.good == .nonAlcoholic)).get!.duty { good := .nonAlcoholic, amount := 113 } == 9
 
--- 2025 fix guards: prices including IVA 13 %; a car first registered before 2025 pays none
+-- 2025 fix guards (builder 5): prices including IVA 13 %; a car first registered before 2025 pays none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard svMatAmt { kind := "car", fuel := .petrol, listPrice := 22600, firstRegYear := 2025, newReg := true } == 800
 #guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 200, listPrice := 11300, firstRegYear := 2025, newReg := true } == 100
 #guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 600, listPrice := 11300, firstRegYear := 2025, newReg := true } == 800

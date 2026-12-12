@@ -1,8 +1,8 @@
 name = "GyGlobal"
 version = "0.1.0"
-defaultTargets = ["GyGlobal", "gyglobal"]
+defaultTargets = ["GyGlobal", "gyglobal", "GyTax"]  # GyTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); GyTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); GyTax = the 1.x model, vendored from world/B13-caribbean/gy/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

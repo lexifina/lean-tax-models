@@ -1,6 +1,6 @@
 import AuGlobal.Y2027.Pit.Person
 
--- Copied from the vendored 1.x `AuTax/Household.lean` (namespace AuTax27); only the
+-- Copied from the vendored 1.x `AuTax/Household.lean` by y2026/tools/pit_copy.py (namespace AuTax27); only the
 -- 2027 parameters are patched (marked `-- Y2027`). Never edit the vendored original.
 /-!
 # The household: family tax benefit, the Medicare levy's family reduction and surcharge

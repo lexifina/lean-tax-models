@@ -1,4 +1,5 @@
 import MxTax.Params
+import TaxKernel.Keys
 
 /-!
 # Wage income: the exempt aguinaldo and prima vacacional, previsión social, the monthly withholding with the
@@ -26,7 +27,7 @@ structure EmployeeImssCoverage where
   deriving Repr
 
 def employeeImssCoverage (adult : Lean.Json) : Option EmployeeImssCoverage := do
-  let coverage ← (adult.getObjVal? "mxImssEmployeeCoverage").toOption
+  let coverage ← (adult.getObjVal? TaxKernel.K.«mxImssEmployeeCoverage».name).toOption
   let januaryDays ← (coverage.getObjValAs? Int "januaryDays").toOption
   let laterDays ← (coverage.getObjValAs? Int "februaryDecemberDays").toOption
   let dailyCash ← (coverage.getObjValAs? Int "dailyCashCentavos").toOption
@@ -142,9 +143,9 @@ def branch365 (wC n u rate : Int) (excessOnly : Bool) : Int :=
   n * rate * b
 
 /-- LSS art. 36: «en los casos en que éstos perciban como cuota diaria el salario mínimo».
-The cash daily quota determines liability; contribution branches under LSS arts.
+The cash daily quota determines the worker's liability; contribution branches under LSS arts.
 25, 106–107, 147 and 168 use the separately declared integrated SBC and the UMA in each period.
-This calculates only share, with the existing annual rounding convention. -/
+This calculates only the worker's share, with the existing annual rounding convention. -/
 def imssForCoverage (coverage : Option EmployeeImssCoverage)
     (year minimum januaryUma laterUma : Int) : Option Imss := do
   let actual ← coverage
@@ -164,8 +165,8 @@ def imssForCoverage (coverage : Option EmployeeImssCoverage)
       invalidez := branch rInvalidez false
       cesantia := branch rCesantia false }
 
-/-- The employee's quotas for wage `W` pesos. LSS art. 36: when daily wage is the minimum wage the
-employer pays quota ("Corresponde al patrón pagar íntegramente la cuota señalada para los trabajadores,
+/-- The employee's quotas for wage `W` pesos. LSS art. 36: when the worker's daily wage is the minimum wage the
+employer pays the worker's quota ("Corresponde al patrón pagar íntegramente la cuota señalada para los trabajadores,
 en los casos en que éstos perciban como cuota diaria el salario mínimo"); we read "el salario mínimo" as a daily
 wage not above it. Calendar convention: 31 days at the 2024 UMA, 334 at the 2025 UMA, each branch rounded to the
 centavo on the year. OECD convention: the annual 2025 UMA (3 × 41,273.52) for the year. -/

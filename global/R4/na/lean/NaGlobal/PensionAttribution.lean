@@ -1,16 +1,18 @@
 import NaTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.PensionAttribution
 open Lean TaxKernel
 
 def declared (record : Json) (fieldName : String) : Except String (Option Int) := do
-  let .ok value := record.getObjVal? "pensionContributions" | return none
+  let .ok value := record.getObjVal? TaxKernel.K.«pensionContributions».name | return none
   let .ok amount := value.getInt? | throw (fieldName ++ " is not a whole NAD amount")
   if amount < 0 then throw (fieldName ++ " is negative")
   return some amount
 
 def amounts (household : Canon) : Except String (Option (List Int)) := do
-  let raw := (arrField household.raw "adults").toList
+  let raw := (TaxKernel.K.«adults».arr household.raw).toList
   let personal ← raw.mapM (fun member => declared member "member contribution")
   let total := (← declared household.raw "household contribution total").getD 0
   if !(personal.any fun amount => amount.getD 0 > 0) then return none

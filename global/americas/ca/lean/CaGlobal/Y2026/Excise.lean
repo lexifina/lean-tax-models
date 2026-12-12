@@ -1,8 +1,8 @@
 import CaGlobal.Consumption
 
-/-! # Canada 2026: 5121 excises (federal fuel excise, Ontario gasoline, fuel and tobacco taxes)
+/-! # Canada 2026: 5121 excises (federal fuel excise, Ontario gasoline, fuel and tobacco taxes) (builder B1)
 
-Research ca 2, 3:
+Research ca 2, 3 (reviewer H6, A):
 * Excise Tax Act Sched. I s. 9.2 (S.C. 2026, c. 22, s. 11, assented 18.6.2026: tax payable after 19.4.2026 and before
   8.9.2026; S.C. 2026, c. 25, s. 2, assented 29.10.2026: before February 2027): s. 9 (a) $0.10 (gasoline) and s. 9.1
   $0.04 (diesel) a litre are read as $0.00. Justice Laws consolidation current to 29.10.2026.
@@ -53,14 +53,17 @@ def diesel1000 : Spend := { good := .diesel, amount := 1500, quantity := 1000000
 def cig200 : Spend := { good := .cigarettes, amount := 150, quantity := 200000 }
 
 -- 1 000 litres of petrol: 190 (2025 and to 19.4.2026), 90 from 20.4.2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty CaGlobal.Consumption.lines petrol1000 == 190
 #guard duty linesA petrol1000 == 190
 #guard duty linesB petrol1000 == 90
 -- diesel: 130, then 90
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty CaGlobal.Consumption.lines diesel1000 == 130
 #guard duty linesA diesel1000 == 130
 #guard duty linesB diesel1000 == 90
 -- 200 cigarettes: 22.20 -> 22 in every version
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty CaGlobal.Consumption.lines cig200 == 22
 #guard duty linesA cig200 == 22 && duty linesB cig200 == 22
 -- the version boundary

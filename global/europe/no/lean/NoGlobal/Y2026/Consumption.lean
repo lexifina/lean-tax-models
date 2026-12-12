@@ -1,6 +1,8 @@
 import NoGlobal.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Norway 2026: særavgifter on alcohol, cigarettes and road use (entry 2, I2)
+/-! # Norway 2026: særavgifter on alcohol, cigarettes and road use (builder 5, research I c2025/no.json entry 2, I2)
 
 Lovdata texts of the Stortingsvedtak for 2026 (`research/src/no`): FOR-2025-12-18-2753 § 1 (alkohol: brennevinsbasert
 9,23 per volumprosent per liter; annen 3,72 / 13,98 / 24,20 per liter in the bands over 0,7 / 2,7 / 3,7 t.o.m. 2,7 /
@@ -51,7 +53,7 @@ private def roadFuelCarbon26 (spend : Spend) (raw : Lean.Json) : Option Charge :
 
 private def roadFuelCarbonCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-    (g.consumption.zip (arrField g.raw "consumption").toList).filterMap fun (spend, raw) =>
+    (g.consumption.zip (TaxKernel.K.«consumption».arr g.raw).toList).filterMap fun (spend, raw) =>
       roadFuelCarbon26 spend raw
 
 def saerF26 : Family :=
@@ -64,6 +66,7 @@ def dueOn (rs : List ExciseRule) (y : Nat) (s : Spend) (d : String) : List Int :
 
 -- changed values: 1 l spirits at 40 %: 369 (2025: 361); 10 l beer at 4,5 %: 242 (236); 10 l at 2,5 %: 37 (36);
 -- 1 l wine at 12 %: 64 (63); 200 cigarettes 662 (648); 100 l petrol 377 / 0 / 377 around 1.4 and 1.9.2026 (2025: 416)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn saerRules26 2026 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } "2026-06-01" == [369]
 #guard dueOn saerRules25 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } "2025-06-01" == [361]
 #guard dueOn saerRules26 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 450 } "2026-06-01" == [242]

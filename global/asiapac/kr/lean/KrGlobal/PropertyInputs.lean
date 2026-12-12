@@ -1,9 +1,11 @@
 import KrGlobal.Property
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Property tax with supplied municipal facts, 2025 and 2026
 
-Official versions and original-language extracts
+Official versions and original-language extracts: global/owners/KR/sources/property_held_articles.json.
 Local Tax Act art. 111(1)1(a), official table alt text: "5,000만원 이하 1,000분의 2",
 "5,000만원 초과 1억원 이하 ... 1,000분의3", "1억원 초과 ... 1,000분의5".
 Decree art. 109(1)1: "토지 및 건축물: 시가표준액의 100분의 70".
@@ -31,10 +33,10 @@ namespace KrGlobal.PropertyInputs
 open TaxKernel TaxKernel.Global Lean
 
 def records (g : CanonGlobal) : List (Asset × Json) :=
-  g.assets.zip ((arrField g.raw "assets").toList)
+  g.assets.zip ((TaxKernel.K.«assets».arr g.raw).toList)
 
 def aggregateLand (p : Asset × Json) : Bool :=
-  p.1.kind == .land && !p.1.region.isEmpty && boolField p.2 "krLandAggregate"
+  p.1.kind == .land && !p.1.region.isEmpty && TaxKernel.K.«krLandAggregate».bool p.2
 
 def landBase (a : Asset) : Int := divR .down (pos a.statutoryValue * 70) 100
 
@@ -65,30 +67,30 @@ def urbanBase (g : CanonGlobal) (a : Asset) : Int :=
   else landBase a
 
 def urbanEligible (p : Asset × Json) : Bool :=
-  p.1.kind.isRealEstate && !p.1.region.isEmpty && boolField p.2 "krUrbanTaxable"
-    && 0 < intField p.2 "krUrbanRateBp" && intField p.2 "krUrbanRateBp" ≤ 23
+  p.1.kind.isRealEstate && !p.1.region.isEmpty && TaxKernel.K.«krUrbanTaxable».bool p.2
+    && 0 < TaxKernel.K.«krUrbanRateBp».int p.2 && TaxKernel.K.«krUrbanRateBp».int p.2 ≤ 23
 
 def urbanCharges (g : CanonGlobal) : List Charge :=
   ((records g).zipIdx.filter fun (p, _) => urbanEligible p).map fun (p, i) =>
     charge .propertyRecurrent "재산세 도시지역분" (urbanBase g p.1) id
-      (fun b => divR .down (b * intField p.2 "krUrbanRateBp") BP)
+      (fun b => divR .down (b * TaxKernel.K.«krUrbanRateBp».int p.2) BP)
       (event := s!"asset {i + 1}, {p.1.region}") (level := .local)
       (statute := "지방세법 제110조, 제112조 제1항 제2호ㆍ제2항ㆍ제3항; 시행령 제109조ㆍ제111조; supplied municipality, eligible uncapped base and adopted rate; excluded from 제151조 제1항 제6호 education base")
 
 def fireBase (g : CanonGlobal) (p : Asset × Json) : Int :=
   if p.1.kind == .realEstate then landBase p.1
-  else if p.1.kind == .home && 0 ≤ intField p.2 "krFireBuildingAssessed" (-1) then
+  else if p.1.kind == .home && 0 ≤ TaxKernel.K.«krFireBuildingAssessed».int p.2 (-1) then
     let ratio := if (Property.oneHomeValue g).isSome then Property.oneHomeRatio p.1.statutoryValue else 60
-    divR .down (intField p.2 "krFireBuildingAssessed" * ratio) 100
+    divR .down (TaxKernel.K.«krFireBuildingAssessed».int p.2 * ratio) 100
   else 0
 
 def fireCharges (g : CanonGlobal) : List Charge :=
   ((records g).zipIdx.filter fun (p, _) =>
-    !p.1.region.isEmpty && boolField p.2 "krFireTaxable" && 0 < fireBase g p &&
-      [1, 2, 3].contains (intField p.2 "krFireMultiplier")).map fun (p, i) =>
+    !p.1.region.isEmpty && TaxKernel.K.«krFireTaxable».bool p.2 && 0 < fireBase g p &&
+      [1, 2, 3].contains (TaxKernel.K.«krFireMultiplier».int p.2)).map fun (p, i) =>
     charge .propertyRecurrent "지역자원시설세 (소방분)" (fireBase g p) id
       (fun b => (Schedule.ofList [(0, 4), (6000000, 5), (13000000, 6), (26000000, 8),
-        (39000000, 10), (64000000, 12)]).tax {} b * intField p.2 "krFireMultiplier")
+        (39000000, 10), (64000000, 12)]).tax {} b * TaxKernel.K.«krFireMultiplier».int p.2)
       (event := s!"asset {i + 1}, {p.1.region}") (level := .local)
       (statute := "지방세법 제142조 제2항 제3호, 제143조 제3호, 제144조 제3호, 제145조 제2항, 제146조 제3항ㆍ제4항ㆍ제5항; 시행령 제138조; supplied fire benefit, taxable building, standard rates and risk class")
 

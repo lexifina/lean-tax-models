@@ -1,4 +1,6 @@
 import CnGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 China, national: IITLaw2018 art.3(3), "财产转让所得 ... 税率为百分之二十";
@@ -53,8 +55,8 @@ def originalFacts : List String :=
 
 def taxableGain (g : CanonGlobal) : Int :=
   let c := g.household
-  let amount := intField c.raw "cnRestrictedShareFiscalGain" (-1)
-  let exchange := strField c.raw "cnRestrictedShareExchange"
+  let amount := TaxKernel.K.«cnRestrictedShareFiscalGain».int c.raw (-1)
+  let exchange := TaxKernel.K.«cnRestrictedShareExchange».str c.raw
   if ![2025, 2026].contains g.year || g.entity != .household ||
       c.adults.length != 1 ||
       !(facts.all (fun k => boolField c.raw k false) ||

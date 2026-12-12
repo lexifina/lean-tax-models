@@ -5,6 +5,8 @@ import PkGlobal.HouseholdConcepts
 import PkGlobal.CxeConcepts
 import PkGlobal.MF
 import PkGlobal.SourceOfFundsConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 -- statutory corrections (cover/MF): PkGlobal.MF.dated wraps PkGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (PkGlobal.HouseholdConcepts.dated (PkGlobal.CxeConcepts.wrapD PkGlobal.MF.dated)); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -13,7 +15,7 @@ import PkGlobal.SourceOfFundsConcepts
 def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
-        ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
+        ["1100 grade C: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) }
 
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
@@ -22,11 +24,11 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
 /- Missing asset-transfer facts require a stated attribution assumption. -/
 def parentAttributionCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
-      (if (TaxKernel.arrField g.household.raw "children").toList.any (fun k =>
-         TaxKernel.intField k "age" < 18 && TaxKernel.intField k "childInvestmentIncome" > 0 &&
-         (TaxKernel.intField k "transferorAdultIndex" (-1) < 0 ||
-          TaxKernel.intField k "transferorAdultIndex" >= Int.ofNat g.household.adults.length)) then
-        ["1100 incomplete: minor-child asset income needs a valid transferorAdultIndex; absent input uses the parent with highest earned income"] else []) }
+      (if (TaxKernel.K.«children».arr g.household.raw).toList.any (fun k =>
+         TaxKernel.K.«age».int k < 18 && TaxKernel.K.«childInvestmentIncome».int k > 0 &&
+         (TaxKernel.K.«transferorAdultIndex».int k (-1) < 0 ||
+          TaxKernel.K.«transferorAdultIndex».int k >= Int.ofNat g.household.adults.length)) then
+        ["1100 grade C: minor-child asset income needs a valid transferorAdultIndex; absent input uses the parent with highest earned income"] else []) }
 def datedParentAttributionCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := parentAttributionCoverage d.base, years := d.years.map parentAttributionCoverage }
 
@@ -34,43 +36,43 @@ def datedParentAttributionCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel
 Income from Other Sources (and Global.Transfer represents transfers received by the entity).
 Absent direction/role uses the received-transfer contract; explicit donor/outgoing markers exclude the record. -/
 def receivedTransfer (t : Lean.Json) : Bool :=
-  let dirOk := match (t.getObjVal? "direction").toOption with
+  let dirOk := match (t.getObjVal? TaxKernel.K.«direction».name).toOption with
     | none | some .null => true
     | some (.str s) =>
       let d := s.trimAscii.toString.toLower
       d == "received" || d == "incoming" || d == "in" || d == "donee" ||
         d == "recipient" || d == "receipt"
     | some _ => false
-  let roleOk := match (t.getObjVal? "role").toOption with
+  let roleOk := match (t.getObjVal? TaxKernel.K.«role».name).toOption with
     | none | some .null => true
     | some (.str s) =>
       let r := s.trimAscii.toString.toLower
       r == "donee" || r == "recipient" || r == "beneficiary" ||
         r == "receiver" || r == "transferee"
     | some _ => false
-  let donorFlag := TaxKernel.boolField t "isDonor" || TaxKernel.boolField t "outgoing" ||
-    (match (t.getObjVal? "donor").toOption with | some (.bool true) => true | _ => false) ||
-    (match (t.getObjVal? "isDonee").toOption with | some (.bool false) => true | _ => false) ||
-    (match (t.getObjVal? "isRecipient").toOption with | some (.bool false) => true | _ => false)
+  let donorFlag := TaxKernel.K.«isDonor».bool t || TaxKernel.K.«outgoing».bool t ||
+    (match (t.getObjVal? TaxKernel.K.«donor».name).toOption with | some (.bool true) => true | _ => false) ||
+    (match (t.getObjVal? TaxKernel.K.«isDonee».name).toOption with | some (.bool false) => true | _ => false) ||
+    (match (t.getObjVal? TaxKernel.K.«isRecipient».name).toOption with | some (.bool false) => true | _ => false)
   dirOk && roleOk && !donorFlag
 
 def donorTransferNote : String :=
   "ITO s.39(1)(la): non-received or donor-side transfer records are excluded from received-gift income under Income from Other Sources; capital-asset disposals by gift under s.79 require disposal records."
 
 def filterJsonTransfers (input : Lean.Json) : Lean.Json × Bool :=
-  let (j1, d1) := match (input.getObjVal? "transfers").toOption with
+  let (j1, d1) := match (input.getObjVal? TaxKernel.K.«transfers».name).toOption with
     | some (.arr ts) =>
       let kept := ts.toList.filter receivedTransfer
-      if kept.length != ts.size then (input.setObjVal! "transfers" (Lean.Json.arr kept.toArray), true)
+      if kept.length != ts.size then (input.setObjVal! TaxKernel.K.«transfers».name (Lean.Json.arr kept.toArray), true)
       else (input, false)
     | _ => (input, false)
-  match (j1.getObjVal? "household").toOption with
+  match (j1.getObjVal? TaxKernel.K.«household».name).toOption with
   | some (hh@(.obj _)) =>
-    match (hh.getObjVal? "transfers").toOption with
+    match (hh.getObjVal? TaxKernel.K.«transfers».name).toOption with
     | some (.arr hts) =>
       let hkept := hts.toList.filter receivedTransfer
       if hkept.length != hts.size then
-        (j1.setObjVal! "household" (hh.setObjVal! "transfers" (Lean.Json.arr hkept.toArray)), true)
+        (j1.setObjVal! TaxKernel.K.«household».name (hh.setObjVal! TaxKernel.K.«transfers».name (Lean.Json.arr hkept.toArray)), true)
       else (j1, d1)
     | _ => (j1, d1)
   | _ => (j1, d1)
@@ -78,10 +80,10 @@ def filterJsonTransfers (input : Lean.Json) : Lean.Json × Bool :=
 def appendUnsupportedJson (outLine : String) (note : String) : String :=
   match Lean.Json.parse outLine with
   | .ok outJson =>
-    if (outJson.getObjVal? "error").toOption.isSome then outLine else
-      let cur := (TaxKernel.arrField outJson "unsupported").toList
+    if (outJson.getObjVal? TaxKernel.K.«error».name).toOption.isSome then outLine else
+      let cur := (TaxKernel.K.«unsupported».arr outJson).toList
       if cur.any (fun x => x == Lean.Json.str note) then outLine else
-        (outJson.setObjVal! "unsupported" (Lean.Json.arr (cur ++ [Lean.Json.str note]).toArray)).compress
+        (outJson.setObjVal! TaxKernel.K.«unsupported».name (Lean.Json.arr (cur ++ [Lean.Json.str note]).toArray)).compress
   | .error _ => outLine
 
 def donorTransferCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
@@ -106,15 +108,15 @@ def normalizeFlatTransfers (line : String) : String :=
   | .ok input =>
     if ((input.getObjValAs? String "entity").toOption.getD "") == "company" then line
     else
-      match (input.getObjVal? "household").toOption with
+      match (input.getObjVal? TaxKernel.K.«household».name).toOption with
       | none =>
-        if !(TaxKernel.arrField input "transfers").isEmpty then
-          (input.setObjVal! "household" input).compress
+        if !(TaxKernel.K.«transfers».arr input).isEmpty then
+          (input.setObjVal! TaxKernel.K.«household».name input).compress
         else line
       | some (hh@(.obj _)) =>
-        if (TaxKernel.arrField input "transfers").isEmpty &&
-           !(TaxKernel.arrField hh "transfers").isEmpty then
-          (input.setObjVal! "transfers" (Lean.Json.arr (TaxKernel.arrField hh "transfers"))).compress
+        if (TaxKernel.K.«transfers».arr input).isEmpty &&
+           !(TaxKernel.K.«transfers».arr hh).isEmpty then
+          (input.setObjVal! TaxKernel.K.«transfers».name (Lean.Json.arr (TaxKernel.K.«transfers».arr hh))).compress
         else line
       | some _ => line
 
@@ -125,8 +127,8 @@ def incompleteAggregateHousehold (input : Lean.Json) : Bool :=
     "rentalIncome", "interest", "dividends", "capitalGains", "farmIncome", "incomes", "assets",
     "disposals", "transfers", "purchases", "consumption", "company"]
   ((input.getObjValAs? String "entity").toOption.getD "") != "company" &&
-    (input.getObjVal? "people").toOption.isSome &&
-    (input.getObjVal? "years").toOption.isSome && TaxKernel.intField input "total" != 0 &&
+    (input.getObjVal? TaxKernel.K.«people».name).toOption.isSome &&
+    (input.getObjVal? TaxKernel.K.«years».name).toOption.isSome && TaxKernel.K.«total».int input != 0 &&
     !(facts.any fun key => (input.getObjVal? key).toOption.isSome)
 
 def pkPeriodsLine (dm : TaxKernel.Global.DatedModel) (args : List String)
@@ -134,7 +136,7 @@ def pkPeriodsLine (dm : TaxKernel.Global.DatedModel) (args : List String)
   match Lean.Json.parse line with
   | .ok input =>
     if incompleteAggregateHousehold input then
-      (Lean.Json.mkObj [("id", (input.getObjVal? "id").toOption.getD Lean.Json.null),
+      (Lean.Json.mkObj [("id", (input.getObjVal? TaxKernel.K.«id».name).toOption.getD Lean.Json.null),
         ("error", Lean.Json.str "Aggregate people, total and years do not provide household income heads or recipient facts. Supply actual adult income and transfer records and a single fiscal year key. Nothing computed.")]).compress
     else
       let isCompany := ((input.getObjValAs? String "entity").toOption.getD "") == "company"
@@ -152,7 +154,7 @@ partial def pkPeriodsLoop (dm : TaxKernel.Global.DatedModel) (args : List String
   let text := line.trimAscii.toString
   if !text.isEmpty then
     -- Keep the shared year/date guard before the country input normalization.
-    o.putStrLn (TaxKernel.Global.guardLine lawDate (pkPeriodsLine dm args lawDate) (← TaxKernel.Global.inputUseLine text))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs text (TaxKernel.Global.guardLine lawDate (pkPeriodsLine dm args lawDate) (← TaxKernel.Global.inputUseLine (TaxKernel.Global.aliasLine text))))
   pkPeriodsLoop dm args lawDate h o
 
 /- Pakistan federal income tax, nationwide, normal TY2026 and TY2027:
@@ -178,8 +180,8 @@ def legacyReceiptCompute (args : List String) (c : TaxKernel.Canon) : TaxKernel.
   let (cleanRaw, droppedDonor) := if household then filterJsonTransfers c.raw else (c.raw, false)
   let cClean := if droppedDonor then { c with raw := cleanRaw } else c
   let g := TaxKernel.Global.CanonGlobal.ofCanon cClean
-  let transfers := TaxKernel.arrField cClean.raw "transfers"
-  let adults := TaxKernel.arrField cClean.raw "adults"
+  let transfers := TaxKernel.K.«transfers».arr cClean.raw
+  let adults := TaxKernel.K.«adults».arr cClean.raw
   let aligned := adults.size == cClean.adults.length &&
     adults.toList.all (fun a => match a with | .obj _ => true | _ => false)
   -- ITO39(1)(la)/85(5): apply the existing bounded completed-receipt allocation to legacy PIT.
@@ -187,7 +189,7 @@ def legacyReceiptCompute (args : List String) (c : TaxKernel.Canon) : TaxKernel.
   let out := PkTax.country.computeWith args routed
   let notes := (if !household || transfers.isEmpty then [] else
     if !aligned then
-      ["1100 incomplete: legacy received-gift inference requires explicit flat adult records and a valid recipient. Supply the flat adult records or use --global with a household object and top-level transfers; an adjudicated adult.pkTaxableGiftReceipts total may declare the ordinary receipt. No gift amount is inferred from an incomplete adult structure."]
+      ["1100 grade C: legacy received-gift inference requires explicit flat adult records and a valid recipient. Supply the flat adult records or use --global with a household object and top-level transfers; an adjudicated adult.pkTaxableGiftReceipts total may declare the ordinary receipt. No gift amount is inferred from an incomplete adult structure."]
     else
       (PkGlobal.GiftReceipts.notes g).filter
         (fun s => !(s.startsWith "PK global compatibility:"))) ++

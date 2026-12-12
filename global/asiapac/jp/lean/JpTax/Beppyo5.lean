@@ -11,6 +11,7 @@ kernel checks every row at both ends; monotonicity then gives every yen in betwe
 
 namespace JpTax
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The rows tile [1,900,000, 6,600,000) without gaps. -/
 theorem beppyo5_rows_count : beppyo5Chunks.length = 47 ∧ (beppyo5Chunks.map List.length).sum = 1175 := by
   simp only [beppyo5Chunks, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.length_cons,
@@ -18,6 +19,7 @@ theorem beppyo5_rows_count : beppyo5Chunks.length = 47 ∧ (beppyo5Chunks.map Li
   simp only [beppyo5Chunk0, beppyo5Chunk46, List.length_cons, List.length_nil]
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The closed form is the table**: for every row (以上 `lo`, 未満 `hi`, value `v`) of 別表第五 and every salary `w`
 in the row, `kyuyoShotoku w = v`. -/
 theorem beppyo5_eq_table (lo hi v : Int) (hrow : (lo, hi, v) ∈ beppyo5Rows) (w : Int) (h1 : lo ≤ w) (h2 : w < hi) :
@@ -29,6 +31,7 @@ theorem beppyo5_eq_table (lo hi v : Int) (hrow : (lo, hi, v) ∈ beppyo5Rows) (w
   obtain ⟨⟨hlo, hhi⟩, _⟩ := hr
   exact const_of_mono_ends kyuyoShotoku (fun a b h => kyuyoShotoku_mono h) lo (hi - 1) v w hlo hhi h1 (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The rows of the table below 1,900,000 yen, copied: "６５１，０００円未満 | ０" and "６５１，０００ | １，９００，０００ |
 給与等の金額から６５０，０００円を控除した金額". -/
 theorem beppyo5_low (w : Int) :
@@ -40,6 +43,7 @@ theorem beppyo5_low (w : Int) :
     have : ¬ w < 651000 := by omega
     simp [this, h2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 4,000-yen steps.** Inside a row the 給与所得 does not move; at the start of each row it jumps by 2,800 yen
 (below 3,600,000) or 3,200 yen (from 3,600,000 to 6,600,000): one more yen of salary at 1,903,999 → 1,904,000 adds
 2,800 yen of income. -/
@@ -49,6 +53,7 @@ theorem beppyo5_step (k : Int) (h1 : 476 ≤ k) (h2 : k < 1650) :
   unfold kyuyoShotoku
   constructor <;> (repeat (first | split | omega))
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The first step (at 1,900,000 yen the table joins the "給与等の金額から650,000円" rows without a jump), and the step at
 6,600,000 yen where the formula of 第28条第3項 takes over. -/
 theorem beppyo5_joins :

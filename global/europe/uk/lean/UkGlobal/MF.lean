@@ -6,6 +6,8 @@ import UkGlobal.CoverModel
 import UkGlobal.HouseholdConcepts
 import UkGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # UK: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -24,14 +26,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -51,9 +53,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -86,7 +88,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 set_option linter.unusedVariables false in
@@ -132,11 +134,11 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
     | [] => 0
     | x :: xs => if xs.all (fun y => y.person == x.person) && x.person < 2 then x.person + 1 else 0
   let sole := g.year ≥ 2026 && c.adults.length == 2 && owner != 0 && c.interest == 0 && c.dividends == 0
-    && c.rentalIncome == 0 && c.capitalGains == 0 && !(c.raw.getObjVal? "investmentTo").isOk
-  let raw1 := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r))
+    && c.rentalIncome == 0 && c.capitalGains == 0 && !(c.raw.getObjVal? TaxKernel.K.«investmentTo».name).isOk
+  let raw1 := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r))
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := if sole then raw1.setObjVal! "investmentTo" (toJson owner) else raw1 }
+           raw := if sole then raw1.setObjVal! TaxKernel.K.«investmentTo».name (toJson owner) else raw1 }
 
 /-- OWN3 2026-11-29. ITTOIA 2005 s. 579 (1) (legislation.gov.uk, revised text): «Income tax is charged on royalties and other
 income from intellectual property.» It is not savings income (ITA 2007 s. 18 (3) lists only ITTOIA Part 4 Chapters 2, 7, 8 and
@@ -146,13 +148,13 @@ its person's `pension` (a person outside `adults` to the first adult), the 1.x n
 is charged once, inside the 1.x income tax (both year keys: `withMF` wraps every key). -/
 def foldRoyalties (g : CanonGlobal) (c : Canon) : Canon :=
   let recs := g.incomes.filter (·.kind == .royalty)
-  let rawAdults := (arrField c.raw "adults").toList
+  let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   if recs.isEmpty || c.adults.isEmpty || rawAdults.length != c.adults.length then c else
   let n := c.adults.length
   let amt := fun (i : Nat) => isum ((recs.filter (fun r => (if r.person < n then r.person else 0) == i)).map (·.amount))
   { c with adults := c.adults.zipIdx.map (fun (a, i) => { a with pension := a.pension + amt i }),
-           raw := c.raw.setObjVal! "adults"
-             (Json.arr (rawAdults.zipIdx.map (fun (j, i) => j.setObjVal! "pension" (toJson (intField j "pension" + amt i)))).toArray) }
+           raw := c.raw.setObjVal! TaxKernel.K.«adults».name
+             (Json.arr (rawAdults.zipIdx.map (fun (j, i) => j.setObjVal! TaxKernel.K.«pension».name (toJson (TaxKernel.K.«pension».int j + amt i)))).toArray) }
 
 /-- ITA 2007 s. 18 and ITTOIA 2005 ss. 369–370: the capital-income family charges itemized interest once.
 Later income and gains use the household including that interest, without adding that charge to baseline PIT. -/
@@ -162,9 +164,9 @@ def itemizedInterest (g : CanonGlobal) : Bool :=
 def interestContext (g : CanonGlobal) : CanonGlobal :=
   if !itemizedInterest g then g else
   let household := foldRecords [.interest] g g.household
-  let records := (arrField g.raw "incomes").filter (fun row => (parseIncome row).kind != .interest)
-  let raw := g.raw.setObjVal! "incomes" (.arr records)
-  let raw := if (raw.getObjVal? "household").isOk then raw.setObjVal! "household" household.raw else raw
+  let records := (TaxKernel.K.«incomes».arr g.raw).filter (fun row => (parseIncome row).kind != .interest)
+  let raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (.arr records)
+  let raw := if (raw.getObjVal? TaxKernel.K.«household».name).isOk then raw.setObjVal! TaxKernel.K.«household».name household.raw else raw
   { g with household, incomes := g.incomes.filter (·.kind != .interest), raw }
 
 def withInterestContext (f : Family) : Family :=

@@ -4,6 +4,8 @@ import LkGlobal.Periods
 import LkGlobal.HouseholdConcepts
 import LkGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # LK: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -22,14 +24,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -49,9 +51,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -80,9 +82,9 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   -- Ordinary covered employment is the same default as the existing employee EPF.
   g.household.adults.zipIdx.flatMap fun (a, i) =>
     if a.wages <= 0 then [] else
-    let raw := (arrField g.household.raw "adults").getD i Json.null
-    let covered := (match raw.getObjVal? "lkEpfCovered" with
-      | .ok (.bool false) => false | _ => true) && !boolField raw "lkEpfApprovedFund"
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
+    let covered := (match raw.getObjVal? TaxKernel.K.«lkEpfCovered».name with
+      | .ok (.bool false) => false | _ => true) && !TaxKernel.K.«lkEpfApprovedFund».bool raw
     let st := "EPF Act No. 15 of 1958 ss. 8, 10 (1)-(2), 27; Act No. 1 of 1985 s. 4"
     if covered then
       [charge .sscEmployer "Employer EPF contribution (12 %)" a.wages pos
@@ -99,13 +101,13 @@ IRA 2017 s. 9(1): "shall be exempt from the payment of tax"; Third Schedule (h):
 "gain made on realisation of an asset consisting of shares quoted in any official list
 published by any stock exchange licensed by the Securities and Exchange Commission of Sri Lanka".
 Held official IRD consolidation through 31 March 2025:
-SHA256
+lk/law/lk_ira_cons2025_ird_wb20260308.pdf, SHA256
 1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c.
 Official URL: https://www.ird.gov.lk/en/publications/Acts_Income%20Tax_2017/IRA_Cons_Act_-_2025_Changes.pdf
 Act No. 11 of 2026 s. 38 changes (a), (i), (s), (x) and adds (ttt), leaving (h) intact.
 The exemption therefore applies to both 2025 and 2026. -/
 def quotedShareAmount (g : CanonGlobal) : Int :=
-  intField g.household.raw "lkQuotedInvestmentShareGains"
+  TaxKernel.K.«lkQuotedInvestmentShareGains».int g.household.raw
 
 def invalidQuotedShareAmount (g : CanonGlobal) : Bool :=
   let q := quotedShareAmount g
@@ -115,7 +117,7 @@ def classifyQuotedShareGains (g : CanonGlobal) (c : Canon) : Canon :=
   let q := quotedShareAmount g
   if q <= 0 || invalidQuotedShareAmount g then c else
   { c with capitalGains := c.capitalGains - q,
-           raw := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains - q)) }
+           raw := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson (c.capitalGains - q)) }
 
 def quotedShareExemption (g : CanonGlobal) : List Charge :=
   let q := quotedShareAmount g
@@ -133,8 +135,8 @@ is independent of exemption from the statutory EPF fund. -/
 def etfCharges (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   g.household.adults.zipIdx.flatMap fun (a, i) =>
-    let raw := (arrField g.household.raw "adults").getD i Json.null
-    let covered := match raw.getObjVal? "lkEtfCovered" with
+    let raw := (TaxKernel.K.«adults».arr g.household.raw).getD i Json.null
+    let covered := match raw.getObjVal? TaxKernel.K.«lkEtfCovered».name with
       | .ok (.bool false) => false | _ => true
     if a.wages <= 0 || !covered then [] else
     [charge .sscEmployer "Employer ETF contribution (3 %)" a.wages pos
@@ -161,8 +163,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with

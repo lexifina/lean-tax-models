@@ -1,5 +1,7 @@
 import PhGlobal.Pit
 import TaxKernel.Global2.Valuation
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Philippines 2025: estate tax and donor's tax (4300)
@@ -18,17 +20,17 @@ This restricted2025 branch requires the complete estate, the decedent's eligible
 family-home ownership value, and confirmation that no other deduction applies.
 Later statutory amendment audit, other deductions and special regimes remain open. -/
 def completeFamilyHomeEstate25 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (strField g.raw "eventDate").startsWith "2025" &&
-  (strField g.raw "deathDate").startsWith "2025" &&
+  g.year == 2025 && (TaxKernel.K.«eventDate».str g.raw).startsWith "2025" &&
+  (TaxKernel.K.«deathDate».str g.raw).startsWith "2025" &&
   g.transfers.length == 1 && g.assets.isEmpty && g.purchases.isEmpty &&
-  boolField g.raw "phEstateCompleteFacts" &&
-  boolField g.raw "phCitizenOrResidentDecedentConfirmed" &&
-  boolField g.raw "phOneDecedentWholeEstateConfirmed" &&
-  boolField g.raw "phGrossEstateValuationsAndFamilyHomeShareConfirmed" &&
-  boolField g.raw "phNoSpousalShareDebtsPreviousTaxCreditsOrOtherDeductions" &&
-  boolField g.raw "phNoForeignAssetsAmnestyOrSpecialClaims" &&
-  boolField g.raw "phFamilyHomeStatutoryEligibilityConfirmed" &&
-  boolField g.raw "phNoPriorOrOtherTransfersConfirmed" &&
+  TaxKernel.K.«phEstateCompleteFacts».bool g.raw &&
+  TaxKernel.K.«phCitizenOrResidentDecedentConfirmed».bool g.raw &&
+  TaxKernel.K.«phOneDecedentWholeEstateConfirmed».bool g.raw &&
+  TaxKernel.K.«phGrossEstateValuationsAndFamilyHomeShareConfirmed».bool g.raw &&
+  TaxKernel.K.«phNoSpousalShareDebtsPreviousTaxCreditsOrOtherDeductions».bool g.raw &&
+  TaxKernel.K.«phNoForeignAssetsAmnestyOrSpecialClaims».bool g.raw &&
+  TaxKernel.K.«phFamilyHomeStatutoryEligibilityConfirmed».bool g.raw &&
+  TaxKernel.K.«phNoPriorOrOtherTransfersConfirmed».bool g.raw &&
   g.transfers.all (fun t => t.kind == .inheritance && t.relation == .child &&
     t.prior.isEmpty && t.businessValue == 0 && t.homeValue > 0 &&
     t.homeValue <= max t.value t.assessed)
@@ -55,12 +57,13 @@ def inhF : Family :=
 def families : List Family := [inhF]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "No net wealth tax" }]
+  [{ oecd := .wealth, why := "No net wealth tax; grade B" }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 15000000, relation := .child }] } []).map (·.due) == [600000]
 
 end PhGlobal.Transfers

@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AR: a non-resident adult (`household.adults[0].resident = false`), 2025 and 2026 keys (G-gfr2b-AR)
 
 The model computes every household as resident (personal deductions, the art. 94 scale, the art. 26 (h) exemption).
 A non-resident individual is a "beneficiario del exterior" and the Ley de Impuesto a las Ganancias (texto ordenado
-Decreto 824/2019, as amended to Ley 27.802 of 6 March 2026; read
+Decreto 824/2019, as amended to Ley 27.802 of 6 March 2026; held `americas/ar/law/lig_actualizado.txt`, read
 2026-11-30) charges otherwise:
 * Art. 102: "Cuando se paguen beneficios netos de cualquier categoría a sociedades, empresas o cualquier otro
   beneficiario del exterior —con excepción de los dividendos ...— corresponde que quien los pague retenga e ingrese ...
@@ -35,51 +37,51 @@ line and the non-resident charges added; social security is unchanged.
 namespace ArGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j))
 
 /-- Argentine-source (dividends, interest other than deposit interest, rent). -/
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let ip := payerFacts g "interest"
-  let pIA := strField ip "payer"
+  let pIA := TaxKernel.K.«payer».str ip
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
   let sumK := fun (k : String) (keep : Json → Bool) =>
-    isum ((rs.filter (fun j => kindOf j == k && keep j)).map (fun j => pos (intField j "amount")))
+    isum ((rs.filter (fun j => kindOf j == k && keep j)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   ((if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends) + sumK "dividend" (fun _ => true),
    (if foreignRec ip || pIA == "" || pIA == "bank" then 0 else pos h.interest) +
-     sumK "interest" (fun j => let p := strField j "payer"; !(p == "" || p == "bank")),
+     sumK "interest" (fun j => let p := TaxKernel.K.«payer».str j; !(p == "" || p == "bank")),
    pos h.rentalIncome + sumK "rent" (fun _ => true))
 
 def pct (bp x : Int) : Int := divR .halfUp (bp * x) BP
 
 def nrCharges (g : CanonGlobal) : List Charge :=
-  let w := pos (intField (adult0 g.household.raw) "wages")
+  let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
   let (d, i, r) := amounts g
   [flatCharge .pit "Retención beneficiario del exterior: sueldos (35 % sobre el 70 % presumido)" (pct 3500 (pct 7000 w))
      (base := w) (statute := "Ley de Impuesto a las Ganancias arts. 102, 104 inc. e)"),
@@ -102,6 +104,7 @@ def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pct 3500 (pct 7000 1000) == 245
 
 end ArGlobal.Residence

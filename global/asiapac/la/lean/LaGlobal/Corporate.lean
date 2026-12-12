@@ -1,10 +1,11 @@
 import LaGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Lao PDR 2025: profit tax (1200)
 
-Law on Income Tax No. 67/NA (2019): not(the 1.x `rescue` folder only); rate from the registry reading (B).
-* Profit tax 20 % (lump-sum regime for small businesses not modelled). Withholding on non-residents: not reached.
+Law on Income Tax No. 67/NA (2019): not on the build server (the 1.x `rescue` folder only); rate from the registry reading (B).
+* Profit tax 20 % (lump-sum regime for small businesses not modelled). Withholding on non-residents: not reached (C).
 -/
 
 namespace LaGlobal.Corporate
@@ -13,6 +14,9 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Profit tax",
     sched := Schedule.flat 2000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 
 def citStatute : String := "Law on Income Tax No. 67/NA (2019)"
 
@@ -23,6 +27,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 500, statute := "Law on Income Tax No. 67/NA (2019) art. 46 (5), art. 49 (3) (5 % of the gross: copyrights, patents, trade marks), art. 50" },
       { kind := .services, toCompany := some true, rateBp := 300, statute := "Law on Income Tax No. 67/NA (2019) art. 12 (2) (non-residents without an enterprise in Laos), art. 13 (2), art. 14 (2) (deemed profit 15 % of revenue for commerce and services), art. 15 (20 %), art. 20 (the purchaser declares): 3 % of the gross" },
       { kind := .services, toCompany := some false, rateBp := 1000, statute := "Law on Income Tax No. 67/NA (2019) art. 46 (2) (remuneration of board members, artists, athletes and others), art. 49 (2) (10 %), art. 50" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -39,6 +46,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["lump-sum small-business regime and mining rates not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 200000
 #guard wht.amount { kind := .services, amount := 1000 } == 30
 #guard wht.amount { kind := .royalty, amount := 1000, toCompany := false } == 50

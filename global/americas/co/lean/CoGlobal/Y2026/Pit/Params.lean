@@ -1,6 +1,7 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `CoTax/Params.lean` (namespace CoTax26); only the
+-- Copied from the vendored 1.x `CoTax/Params.lean` by y2026/tools/pit_copy.py (namespace CoTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Colombia 2025 (año gravable 2025): parameters with their dated sources
@@ -23,8 +24,8 @@ open TaxKernel
 valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025". -/
 def uvt : Int := 49799
 
--- Y2026: the UVT of the line's tax year: 2026 = $52.374 (Res. DIAN 000238 de 2025, ET art. 868;
--- y2026 pit); every other year the 1.x constant (the 1.x model has no year).
+-- Y2026 (builder 2): the UVT of the line's tax year: 2026 = $52.374 (Res. DIAN 000238 de 2025, ET art. 868;
+-- y2026 research co.json pit); every other year the 1.x constant (the 1.x model has no year).
 def uvtFor (y : Nat) : Int := if y = 2026 then 52374 else uvt
 
 /-- ET art. 241 (Ley 2010 de 2019 art. 34), table as printed: "Rangos en UVT ... >1090 1700 19% (Base Gravable en UVT
@@ -37,6 +38,9 @@ def art241 : List CumRow :=
 /-- The bands the table is built from (same thresholds and rates). -/
 def art241Bands : Schedule :=
   Schedule.ofList [(0, 0), (1090, 1900), (1700, 2800), (4100, 3300), (8670, 3500), (18970, 3700), (31000, 3900)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art241Bands_valid : TaxKernel.Schedule.wf art241Bands = true := by decide
 
 /-- ET art. 206 num. 10 (Ley 2277 de 2022 art. 2): "El veinticinco por ciento (25%) del valor total de los pagos
 laborales limitada anualmente a setecientos noventa (790) UVT", computed after INCR, deductions and other exempt income. -/

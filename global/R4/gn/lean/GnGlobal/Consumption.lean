@@ -1,10 +1,13 @@
 import TaxKernel.Global2
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Guinea 2025: VAT (5111) and excises (5121) (generated from `R4/specs/gn.json`)
+# Guinea 2025: VAT (5111) and excises (5121) (generated from `R4/specs/gn.json` by `R4/tools/gen_country.py`)
 
-Sources: CGI 2021, Loi 2024-23 (LF) OCR.
+Sources: CGI 2021 (`world/B07-west-africa-fr-pt/gn/src/cgi2021.txt`), Loi 2024-23 (LF) OCR.
 
 art. 373: "Le taux de droit commun de la Taxe sur la Valeur Ajoutée est de dix-huit pourcent (18%). II. Toutefois … sont imposables au taux de zéro pourcent (0%)" (exports). Exemptions not read.
 
@@ -20,9 +23,13 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
+
 def vat : Family := R4.vatFamily vatX "CGI art. 373 (18 %)"
 
 -- the standard rate as printed: 18 % inside a tax-inclusive 11800
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11800 } == 1800
 def accises : List R4.Exc :=
   [ { good := .beer, name := "Droit d'accise bières", advBp := 1200, vatBp := 1800, imported := some false, statute := "CGI art. 435 I b (12 %)" },
@@ -65,17 +72,19 @@ def declaredCharges2025 (g : CanonGlobal) : List Charge :=
 def excise : Family :=
   { (R4.exciseFamily "Droits d'accises (produits fabriqués en Guinée)" accises) with run := fun _ g _ => declaredCharges2025 g }
 -- CGI art. 435 I b (12 %): 10000 paid for 1 unit(s) at 5 % vol → 907
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .beer, name := "Droit d'accise bières", advBp := 1200, vatBp := 1800, imported := some false, statute := "CGI art. 435 I b (12 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [907]
 -- CGI art. 435 I c (12 %): 10000 paid for 1 unit(s) at 12 % vol → 907
 #guard (R4.exciseCharges [{ good := .wine, name := "Droit d'accise vins", advBp := 1200, vatBp := 1800, imported := some false, statute := "CGI art. 435 I c (12 %)" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [907]
 -- CGI art. 435 I d (15 %): 10000 paid for 1 unit(s) at 40 % vol → 1105
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .spirits, name := "Droit d'accise spiritueux", advBp := 1500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I d (15 %)" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [1105]
 -- CGI art. 435 I a (35 %): 10000 paid for 1 unit(s) at 0 % vol → 2196
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Droit d'accise produits du tabac", advBp := 3500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I a (35 %)" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [2196]
 
 def companyConsumptionNotes (g : CanonGlobal) : List String :=
-  if g.companyOnly && (arrField g.raw "consumption").any
-      (fun j => intField j "amount" != 0 || intField j "quantity" != 0)
+  if g.companyOnly && (TaxKernel.K.«consumption».arr g.raw).any
+      (fun j => TaxKernel.K.«amount».int j != 0 || TaxKernel.K.«quantity».int j != 0)
   then ["Company consumption inputs: not parsed; consumption taxes not computed"] else []
 
 def consumptionNotes (g : CanonGlobal) : List String :=

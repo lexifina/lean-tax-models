@@ -1,16 +1,18 @@
 import PhGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Philippines 2025: final taxes on passive income, gains, stock transaction tax (1100, 4400)
-To 30 June 2025: NIRC as amended by RA 10963 (TRAIN; official copy, R3, `p23.txt`): s. 24 (B) (1)
+To 30 June 2025: NIRC as amended by RA 10963 (TRAIN; official copy, R3 OCR `ph/law/train/p04.txt`, `p23.txt`): s. 24 (B) (1)
 interest 20 % final, (2) dividends from domestic corporations 10 % final; s. 127 (A) stock transaction tax "six-tenths of one
 percent (6/10 of 1%) of the gross selling price". From 1 July 2025: RA 12214 (CMEPA), read in lexifina/philippines-law `ra/2025/12214` (gap-closing session; official
 source elibrary.judiciary.gov.ph showdocs/2/99213): s. 4 re-enacts s. 24 (B) (1) interest 20 %, (2) dividends 10 % and
 s. 24 (C) unlisted shares 15 %; s. 17: s. 127 (A) "one-tenths of one percent (1/10 of 1%)"; s. 28 (transitory): the
 new rates apply from July 1, 2025. s. 24 (C): gains on unlisted shares 15 %; s. 24 (D): sale of real property
 6 % of the gross selling price. Session 11 (year in force): the stock transaction tax takes the rate of the disposal's date
-(`"date"` on the disposal record); an undated disposal of listed shares books nothing and is listed (incomplete).
+(`"date"` on the disposal record); an undated disposal of listed shares books nothing and is listed (grade C).
 -/
 
 namespace PhGlobal.Capital
@@ -38,7 +40,7 @@ def rpF : Family :=
 
 /-- The date of disposal `i` (`"date"` on the input record), as yyyymmdd. -/
 def dispDay (g : CanonGlobal) (i : Nat) : Option Nat :=
-  AdvanceTax.dayOfRecord ((arrField g.raw "disposals").toList.getD i Lean.Json.null)
+  AdvanceTax.dayOfRecord ((TaxKernel.K.«disposals».arr g.raw).toList.getD i Lean.Json.null)
 /-- s. 127 (A): 0.6 % (RA 10963) on sales to 30 June 2025, 0.1 % (RA 12214) from 1 July 2025. -/
 def sttBp (day : Nat) : Int := if day < 20250701 then 60 else 10
 def sttF : Family :=
@@ -58,8 +60,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.disposals.zipIdx.any (fun (d, k) => d.kind == .listedShares && (dispDay g k).isNone) then ["stock transaction tax: a listed-share sale without a date (0.6 % to 30 June 2025, 0.1 % from 1 July 2025): not booked (incomplete)"] else [])
+  (if g.disposals.zipIdx.any (fun (d, k) => d.kind == .listedShares && (dispDay g k).isNone) then ["stock transaction tax: a listed-share sale without a date (0.6 % to 30 June 2025, 0.1 % from 1 July 2025): not booked (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [20000]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .unlistedShares, proceeds := 200000, cost := 100000 }] } []).map (·.due) == [15000]
 #guard (rpF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .land, proceeds := 1000000, cost := 1 }] } []).map (·.due) == [60000]

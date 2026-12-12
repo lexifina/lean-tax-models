@@ -1,20 +1,23 @@
 import McGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# MC 2025: Corporate family not reached (incomplete)
+# MC 2025: Corporate family not reached (grade C)
 
 * 1200 Corporate income tax (Impôt sur les bénéfices (Ordonnance souveraine n° 3.152 du 19 mars 1964), 25 %): tried legimonaco.mc not captured; would unlock: the ISB ordinance in force 2025
 * 1200 Withholding on payments abroad (statutory withholding on dividends, interest, royalties): tried legimonaco.mc not captured; would unlock: the ISB ordinance in force 2025
 
 
-## 1200 Impôt sur les bénéfices
-Source: Ordonnance Souveraine n° 3.152 du 19 mars 1964 instituant un impôt sur les bénéfices, Legimonaco, archived copy.
+## 1200 Impôt sur les bénéfices (pass 9, grade A)
+Source: Ordonnance Souveraine n° 3.152 du 19 mars 1964 instituant un impôt sur les bénéfices, Legimonaco via the Internet Archive (`mc/law/legimonaco_isb_wb.txt`).
 * art. 1: the tax falls on a) enterprises with an industrial or commercial activity in Monaco "lorsque leur chiffre d'affaires provient à concurrence de 25 % au moins, d'opérations faites ... en dehors du territoire monégasque", b) companies whose Monaco activity is collecting royalties from patents, trademarks, processes or literary and artistic property
 * art. 21: "À compter du 1er janvier 2022, le taux normal est fixé à 25 %"
 * a company below the 25 % test owes no profits tax: the model books none for it
 
 
-## 1200 withholding still incomplete
+## 1200 withholding still grade C (pass 9)
 * OS n° 3.152 (profits tax) read: it contains no withholding on payments abroad; no Monegasque text stating the absence of withholding was found
 * would unlock: a Monegasque official text listing the taxes levied (Département des Finances) to cite the absence
 
@@ -34,14 +37,14 @@ Art. 1(2): « les bénéfices nets ou les déficits qui sont imputables » aux �
 
 Loi n° 1.211 du 28 décembre 1998, art. 4 : « La fraction de franc ou d’euro égale à 0,50 est comptée pour un. Cette règle d’arrondissement est applicable également au résultat de la liquidation desdites impositions. » Assiette et liquidation de l’ISB à l’euro le plus proche (2025 et 2026).
 
-OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessation intervient moins de cinq ans après la création ou l’achat du fonds ; pour le cinquième de leur montant si la cession ou cessation intervient après ce délai ». Cession effective de matériel immobilisé lors de la cession totale ou partielle ou de la cessation de l’entreprise (2025 et 2026). See for the per-company event and overlap contract.
+OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessation intervient moins de cinq ans après la création ou l’achat du fonds ; pour le cinquième de leur montant si la cession ou cessation intervient après ce délai ». Cession effective de matériel immobilisé lors de la cession totale ou partielle ou de la cessation de l’entreprise (2025 et 2026). See owners/MC/BUSINESS_DISPOSAL.md for the per-company event and overlap contract.
 
-OS 3.152 art. 10(1), (3) : engagement de remploi annexé à la déclaration, matériel immobilisé en cours d’exploitation et reprise à l’expiration du délai. Exercices civils 2025 et 2026 ; voir
+OS 3.152 art. 10(1), (3) : engagement de remploi annexé à la déclaration, matériel immobilisé en cours d’exploitation et reprise à l’expiration du délai. Exercices civils 2025 et 2026 ; voir owners/MC/REINVESTMENT.md.
 
-OS 3.152 art. 10(2) : vente d'une obligation ordinaire du portefeuille et remploi en matériel, 2025 et 2026 ; voir
+OS 3.152 art. 10(2) : vente d'une obligation ordinaire du portefeuille et remploi en matériel, 2025 et 2026 ; voir owners/MC/PORTFOLIO_REINVESTMENT.md.
 
 ## Outbound corporate withholding tax: statutory 0 % (2025 and 2026)
-Gouvernement Princier, Mon Service Public, « La fiscalité monégasque » (https://monservicepublic.gouv.mc/thematiques/fiscalite/informations-sur-la-fiscalite/informations-generales/la-fiscalite-monegasque, updated 2026-08-27, SHA-256 `d96c277dcee39690a7de2bdc6171ab516f20ad77bfd5f8633daff340d583bb1d`): « Le seul impôt direct perçu en Principauté est l’impôt sur les bénéfices des activités industrielles et commerciales. » Same wording for 2025 in Mon Service Public, "Tax in Monaco" (captured 2025-05-18, last updated 2023-03-13, SHA-256 `e19c1a8cbbd63ef251a5683e44e11271d6f4d7bc1e3c367f14bb1937e0854cea`): « The only direct tax in the Principality is a tax on the profits of industrial and commercial activities. » Ordonnance Souveraine n° 3.152 du 19 mars 1964 (the sole direct tax; held 2024-06-21, 2026-05-08, and 2026-10-31 consolidations) levies no withholding tax on dividends, interest, royalties, or services paid abroad. Historical EU-MC savings withholding on individual interest was repealed effective 2017 (OS n° 6.207 du 16 décembre 2016, held `journal-os6207.html.gz`). Both 2025 and 2026.
+Gouvernement Princier, Mon Service Public, « La fiscalité monégasque » (https://monservicepublic.gouv.mc/thematiques/fiscalite/informations-sur-la-fiscalite/informations-generales/la-fiscalite-monegasque, updated 2026-08-27, held `owners/MC/mc-pit-guide-20260827.html.gz`, SHA-256 `d96c277dcee39690a7de2bdc6171ab516f20ad77bfd5f8633daff340d583bb1d`): « Le seul impôt direct perçu en Principauté est l’impôt sur les bénéfices des activités industrielles et commerciales. » Same wording for 2025 in Mon Service Public, "Tax in Monaco" (captured 2025-05-18, last updated 2023-03-13, held `y2026/research/src/mc/r22/wb2025_msp_tax-in-monaco.html`, SHA-256 `e19c1a8cbbd63ef251a5683e44e11271d6f4d7bc1e3c367f14bb1937e0854cea`): « The only direct tax in the Principality is a tax on the profits of industrial and commercial activities. » Ordonnance Souveraine n° 3.152 du 19 mars 1964 (the sole direct tax; held 2024-06-21, 2026-05-08, and 2026-10-31 consolidations) levies no withholding tax on dividends, interest, royalties, or services paid abroad. Historical EU-MC savings withholding on individual interest was repealed effective 2017 (OS n° 6.207 du 16 décembre 2016, held `journal-os6207.html.gz`). Both 2025 and 2026.
 -/
 
 namespace McGlobal.Corporate
@@ -66,6 +69,9 @@ def mcTurnoverNotes (entity : CanonGlobal) : List String :=
 /-- Ordonnance Souveraine n° 3.152 du 19 mars 1964 art. 1 a), art. 21 (25 % from 1.1.2022) -/
 def p9cit : CorpRegime :=
   { name := "Impôt sur les bénéfices", sched := Schedule.flat 2500, round := .unitHalfUp, lossFull := 1000000, lossExcessBp := 5000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p9cit_valid : TaxKernel.Global.CorpRegime.wf p9cit = true := by decide
 
 
 open Lean
@@ -368,7 +374,7 @@ private def mcIsbResult (entity : CanonGlobal) : Except String (List Charge) := 
   let rights := mcRightsScope entity
   if !ordinary && rights != some true then
     if rights.isNone && ((mcField (mcRawCompany entity) "localActivity").isSome ||
-        (arrField entity.raw "incomes").any (fun value => let item := parseIncome value; item.kind == .royalty && item.amount != 0)) then
+        (TaxKernel.K.«incomes».arr entity.raw).any (fun value => let item := parseIncome value; item.kind == .royalty && item.amount != 0)) then
       throw "ISB art. 1(1)(b): the local company's activity and the character of its rights receipts are not established; no charge determined on this basis"
     return []
   let some territorial := mcOperatingAdjustment entity | throw "ISB art. 1(2): the signed result attributable to the stated foreign operations is not determined; no profits tax computed"
@@ -400,22 +406,26 @@ def mcWht : Wht :=
     rules := Wht.zeroOn [.dividend, .interest, .royalty, .services]
       "Gouvernement Princier, Mon Service Public « La fiscalité monégasque » (2025/2026) : « Le seul impôt direct perçu en Principauté est l'impôt sur les bénéfices des activités industrielles et commerciales » ; OS n° 3.152 du 19 mars 1964 (aucune retenue à la source sur les paiements à l'étranger)" }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem mcWht_valid : TaxKernel.Global.Wht.wf mcWht = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Impôt sur les bénéfices (9)", covers := [.cit],
+  [{ name := "1200 Impôt sur les bénéfices (pass 9)", covers := [.cit],
      run := fun args g prev =>
        mcIsbCharges g ++ (if g.entity == .company then mcWht.charges g.company else []) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["MC 1200 Impôt sur les bénéfices Legimonaco, copy of 2026-05-08"]
+def notes : List String := ["MC 1200 Impôt sur les bénéfices pass 9: Legimonaco, Internet Archive capture 2026-05-08 (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && (mcField (mcRawCompany g) "localActivity").isNone then ["the 25 % test is read on the exported share of the company's sales; royalty-collecting companies (art. 1 b)) and the option of other companies are not tested"] else [])
   ++ mcIsbNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p9cit.citTax { profit := 100000, turnover := 10000000 } == 25000
 #guard p9cit.citTax { profit := 0, turnover := 10000000 } == 0
 #guard mcIsbScope { sales := [{ good := .other, net := 75, exported := false }, { good := .other, net := 25, exported := true }] } == true

@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # DO: a non-resident adult (`resident: false` or `taxResident: false`), 2025 and 2026 keys (G-gfr2c-DO)
 
 The model computed a non-resident's Dominican-source income as a resident's: the art. 296 scale with its exempt band
 on wages and rent. `resident: false` changed nothing. The Código Tributario, Título II (held
-read 2026-11-30):
+`americas/do/law/ct_titulo2_wb20250404.txt`, read 2026-11-30):
 * art. 296: the progressive scale is for "Las personas naturales residentes o domiciliadas en el país";
 * art. 305 (Ley 253-12): "quienes paguen o acrediten en cuenta rentas gravadas de fuente dominicana a personas físicas,
   jurídicas o entidades no residentes o no domiciliadas en el país, deberán retener e ingresar a la Administración, con
@@ -26,35 +28,35 @@ TSS contributions are unchanged.
 namespace DoGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def sumK (g : CanonGlobal) (k : String) : Int :=
-  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k && !foreignRec j)).map (fun j => pos (intField j "amount")))
+  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k && !foreignRec j)).map (fun j => pos (TaxKernel.K.«amount».int j)))
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j))
 
 def nrCharges (g : CanonGlobal) : List Charge :=
-  let w := pos (intField (adult0 g.household.raw) "wages")
+  let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
   let r := pos g.household.rentalIncome + sumK g "rent"
   let i := pos g.household.interest + sumK g "interest"
   let d := pos g.household.dividends + sumK g "dividend"

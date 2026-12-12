@@ -1,4 +1,5 @@
 import KzGlobal.Y2026.Subsoil
+import TaxKernel.Keys
 
 /-!
 # Kazakhstan 2026: Environmental Payment <100 MRP Annual Buyout vs Quarterly Schedule (art. 640(8), art. 640(10))
@@ -10,7 +11,7 @@ Model fix for job `mfx71` (Tax year 2026 only: wired into
 1. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01),
    official Russian text:
    - URL: `https://old.adilet.zan.kz/rus/docs/K2500000214`
-   - Held official copy
+   - Held official copy: `global/y2026/workB/fetch/kz/tc2025.html.txt`
    - SHA-256: `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`
 2. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01),
    official Kazakh text:
@@ -253,7 +254,7 @@ def latePenalty (base : Int) (nbkBaseRateBp : Int) (days : Int) (horizontalMonit
 
 private def emissionsFeeCalc (g : CanonGlobal) (kerZero top50 lifeSupport utility : Bool) : Int :=
   (Subsoil.envItems g).foldl (fun acc j =>
-    let water := (match j.getObjVal? "medium" with | .ok v => (v.getStr?).toOption.getD "" | .error _ => "") == "water"
+    let water := (match j.getObjVal? TaxKernel.K.«medium».name with | .ok v => (v.getStr?).toOption.getD "" | .error _ => "") == "water"
     match Subsoil.envRate j with
     | none => acc
     | some (r, per) =>
@@ -440,10 +441,12 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Checks (hand figures from the statute) -/
 
 -- 2026 MRP and 100 MRP threshold (Budget Law No. 239-VIII art. 7(4); Tax Code 2025 art. 640(8))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mrp26 == 4325
 #guard buyoutLimit26 == 432500
 
 -- Art. 640(8) eligibility boundaries: Cat I & II < 432 500 KZT; Cat III and >= 432 500 KZT ineligible
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isBuyoutEligible 1 432499 == true
 #guard isBuyoutEligible 2 432499 == true
 #guard isBuyoutEligible 1 432500 == false
@@ -452,17 +455,20 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard isBuyoutEligible 1 0 == false
 
 -- Quarterly split preserves exact total
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard splitQuarters 400000 == (100000, 100000, 100000, 100000)
 #guard splitQuarters 432499 == (108124, 108124, 108124, 108127)
 #guard (let (a, b, c, d) := splitQuarters 432499; a + b + c + d) == 432499
 #guard splitQuarters 346000 == (86500, 86500, 86500, 86500)
 
 -- Art. 640(3) subpara. 2 municipal solid waste landfill coefficient 0.2; KER 0; Top-50 2.0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mswApplyCoef 300000 false true false false == 60000
 #guard mswApplyCoef 300000 true true false false == 0
 #guard mswApplyCoef 300000 false false true false == 600000
 
 -- Art. 5(2) and art. 85(1) late-payment penalty (`пеня`): 400 000 KZT, 16.50% NBK base rate, 90 days
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard latePenalty 400000 1650 90 false == 20342
 #guard latePenalty 400000 1650 90 true == 10578
 #guard latePenalty 400000 1650 0 false == 0

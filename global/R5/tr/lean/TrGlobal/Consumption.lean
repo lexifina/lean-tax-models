@@ -1,56 +1,57 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Türkiye 2025: KDV (5111); ÖTV (5121): list (I) motor fuels, list (III) (A) drinks, (III) (B) cigarettes
 
 Sources:
-* Katma Değer Vergisi Kanunu No. 3065 (mevzuat.gov.tr PDF, registry copy)
+* Katma Değer Vergisi Kanunu No. 3065 (mevzuat.gov.tr PDF, registry copy `registry/afm_data/fetch/TR/tr_3065.pdf`)
   art. 28: "Katma değer vergisi oranı, vergiye tabi her bir işlem için % 10'dur. Cumhurbaşkanı bu oranı, dört katına
   kadar artırmaya, % 1'e kadar indirmeye … farklı vergi oranları tespit etmeye … yetkilidir": the rates are set by
   decision.
-* Cumhurbaşkanı Kararı No. 7346 (Resmî Gazete 7 July 2023, No. 32241, OCR in
-) art. 1: in BKK 2007/13033 art. 1(1)(a) "%18" becomes "%20" (general rate) and (c) "%8"
+* Cumhurbaşkanı Kararı No. 7346 (Resmî Gazete 7 July 2023, No. 32241, `law/kdv_karar7346_rg20230707-11.pdf`, OCR in
+  `law/kdv_karar7346_ocr.txt`) art. 1: in BKK 2007/13033 art. 1(1)(a) "%18" becomes "%20" (general rate) and (c) "%8"
   becomes "%10"; in force on the third day after publication (art. 3); no later change of the general rate before 2026
-  was found in the 2025 Resmî Gazete indexes checked (none read).
+  was found in the 2025 Resmî Gazete indexes checked (none read): **grade B**.
 * BKK 2007/13033 list II item 5 includes “iç ve dış giyim eşyası”; Decision 7346 art. 1(1)(c) makes the
   reduced rate 10 % from 10 July 2023. GİB's “Güncel KDV Oranları” compilation (17 February 2025) confirms both
   for 2025. The GİB decision index through 22 November 2026 lists no later change to the rate decision. Generic
   `clothing` is placed in list II for both years. Remaining list I and II classifications have not been read.
 * ÖTV (Özel Tüketim Vergisi Kanunu No. 4760), list (III) (A), non-alcoholic drinks: mevzuat.gov.tr text archived
-  2023-07-12, "Uygulanacak Vergi Oranı (%)": 20.09 fruit juices with added
+  2023-07-12 (`law/mevzuat_4760_wayback20230712.txt`), "Uygulanacak Vergi Oranı (%)": 20.09 fruit juices with added
   sugar 10; 22.02 sweetened/flavoured waters and other non-alcoholic drinks 10; 2202.10.00.00.11 sade gazozlar 10,
   .12 meyvalı gazozlar 10, .13 kolalı gazozlar 35; 2202.91 alkolsüz biralar 10; no minimum specific amount. Footnote
   81: set by CK 540 (RG 31/12/2018, 4. Mük.) from 2019-01-01. GİB's list of ÖTV Presidential decisions
-  has no list (III) (A) decision on these goods between CK 540 and CK 10799
+  (`law/gib_cbk_4760_list_20261121.json`) has no list (III) (A) decision on these goods between CK 540 and CK 10799
   (RG 31/12/2025, 5. Mük., in force that day, re-setting the same 10 / 35 %); CK 9309 (RG 25/12/2024) touched only
   spirits and nargile tobacco. Base (art. 11): the sale price before ÖTV; KDV is charged on the ÖTV-inclusive price
   (KDV Law art. 21): `beforeTax` with `vatBp` 2000 (the KDV rate this model applies to every good). Canonical
-  `softDrinks` = separately listed sade/meyvalı gazoz (10 %); the TR-specific sub `cola` = separately listed kolalı gazoz (35 %). Broad `sweetenedDrinks`/`energyDrinks` require packaged or wholesale delivery and exclusion-class facts not in SpendX, so they remain unread. Official GİB 2025/2026 words, URLs, hashes and conditions
+  `softDrinks` = separately listed sade/meyvalı gazoz (10 %); the TR-specific sub `cola` = separately listed kolalı gazoz (35 %). Broad `sweetenedDrinks`/`energyDrinks` require packaged or wholesale delivery and exclusion-class facts not in SpendX, so they remain unread. Official GİB 2025/2026 words, URLs, hashes and conditions: owners/TR/DRINK_SCOPE_2025_2026.md.
 * ÖTV list (III) (B), cigarettes (2402.20, and 2402.90 substitute cigarettes): 4760 art. 11(2)(b) (asgari maktu
   per stick, maktu per 20-stick pack, pro rata for other packs), 11(4) (base: retail price to the final consumer,
   tax-inclusive: `.retail`), 11(5) (maktu plus the ad valorem tax, the latter not less than the asgari amount), so
   `ÖTV = maktu/20 · n + max(rate · price, asgari · n)` = kernel `max(specific + adValorem, minimum)` with
   `minimum = asgari + maktu/20` per stick. Art. 12(3): the asgari and maktu amounts last set are deemed revalued in
   January and July by TÜİK's six-month PPI change, from the day it is announced, unless a decision suspends it.
-  Chain for 2025 (decisions, scans read with tesseract):
+  Chain for 2025 (decisions in `law/`, scans read with tesseract, `law/*_ocr.txt`):
   - CK 8001 (RG 28/12/2023, from 1/1/2024): 57 %, asgari 1,4249, maktu 4,8058; art. 2 suspends 12(3) for Jan-Jun 2024.
-  - 3/7/2024 revaluation +19,49 % (GİB e-beyanname notice of 02.08.2024,
+  - 3/7/2024 revaluation +19,49 % (GİB e-beyanname notice of 02.08.2024, `law/gib_duyuru_otv3b_2024_2025.json`;
     the same 19,49 appears as June 2024's change from December in TÜİK's June 2025 table): asgari 1,7026.
   - CK 8958 (RG 14/9/2024, in force that day): 53,5 %, maktu 7,8000; asgari kept (GİB explanatory note).
   - 3/1/2025 revaluation +7,56 % (GİB e-beyanname notice of 03.02.2025, "03/01/2025 tarihinden itibaren ... %7,56"):
     asgari 1,8313, maktu 8,3896 (GİB printed list III(B)). CK 9309 (RG 25/12/2024) changed only spirits and nargile tobacco, no suspension.
   - CK 9583 (RG 15/3/2025, in force that day): 50 %, maktu 10,5000; asgari kept (GİB note and notice of 01.04.2025).
-  - 3/7/2025 revaluation +15,71 %: TÜİK Yİ-ÜFE bulletin June 2025 (No. 53867, released 2025-07-03 10:00; archive
-    2025-08-05): "Aralık ayına göre %15,71"; no decision suspends
+  - 3/7/2025 revaluation +15,71 %: TÜİK Yİ-ÜFE bulletin June 2025 (No. 53867, released 2025-07-03 10:00; an archived copy
+    2025-08-05, `law/tuik_yiufe_haziran2025_wayback20250805.html`): "Aralık ayına göre %15,71"; no decision suspends
     July 2025 (GİB list of ÖTV decisions): GİB prints asgari 2,1189, maktu 12,1495.
   - CK 10520 (RG 24/10/2025, in force that day): 45 %, asgari 1,9750 (GİB note: lowered, consistent with GİB 2,1189
     before), maktu 16,0000.
   - CK 10799 (RG 31/12/2025, 5. Mük., in force that day): 45 %, asgari 1,9750, maktu 17,2720.
   The GİB dated list III(B) PDFs print the 2025 cigarette amounts directly; those printed four-decimal amounts
   govern where a half-up calculation differs. Other tobacco (24.03, per gram; cigars) is not computed.
-* List (I) fuels: computed since (section "List (I): motor fuels" below). List (III) (A) alcohol: computed since
-  (section "List (III) (A): alcoholic beverages" below).
+* List (I) fuels: computed since pass 3n (section "List (I): motor fuels" below). List (III) (A) alcohol: computed since
+  pass 3l (section "List (III) (A): alcoholic beverages" below).
 -/
 
 namespace TrGlobal
@@ -61,6 +62,9 @@ def kdvGeneral : Int := 2000
 def kdv : Vat :=
   { name := "Katma Değer Vergisi (KDV)", standard := kdvGeneral, reduced := 1000,
     classOf := fun good => if good == .clothing then .reduced else .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem kdv_valid : TaxKernel.Global.Vat.wf kdv = true := by decide
 
 def otvOf (sub : String) (bp : Int) (what : String) : ExciseRule :=
   { good := .nonAlcoholic, sub, name := "Özel Tüketim Vergisi (III) sayılı liste", adValoremBp := bp,
@@ -99,6 +103,7 @@ SHA-256 7cd3bb549deacff6d6fd6815b5bf08fc97213688d1c0f8f61d1e35a74ff284be. -/
 def asgari25b : Int := 21189 -- printed “2,1189” TL per cigarette
 def maktu25b : Int := 121495 -- printed “12,1495” TL per 20-stick package
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard asgari24 == 17026
 #guard (asgari25a, maktu25a) == (18313, 83896)
 #guard (asgari25b, maktu25b) == (21189, 121495)
@@ -111,9 +116,9 @@ def tobacco : List ExciseRule :=
    sigara "2025-10-24" "2025-12-31" 4500 19750 160000 "CK 10520 45 %, asgari 1,9750, maktu 16,00 from 24/10/2025",
    sigara "2025-12-31" "" 4500 19750 172720 "CK 10799 45 %, asgari 1,9750, maktu 17,2720 from 31/12/2025"]
 
-/-! ## List (III) (A): alcoholic beverages
+/-! ## List (III) (A): alcoholic beverages (pass 3l)
 
-ÖTV Kanunu 4760 art. 11(2)(a) (mevzuat consolidation, copy of 2023-07-12): the
+ÖTV Kanunu 4760 art. 11(2)(a) (mevzuat consolidation, an archived copy 2023-07-12, `law/mevzuat_4760_wayback20230712.txt`): the
 asgari maktu amounts of list (III) (A) are per degree of alcohol in a litre for beer (2203.00), per litre for 22.04,
 22.05 (2205.10.90.00.12 excepted) and 2206.00, and per litre of alcohol contained for the other goods. Applied rate and
 amounts as set by **CK 5614** (RG 27/5/2022, footnotes 81, 83, 85 of the consolidation): beer 63 % / 4,4096; 22.04 wine
@@ -124,7 +129,7 @@ notice 27/5/2022). Art. 12(3) PPI changes after that (TÜİK Yİ-ÜFE six-month 
 Dec 2022 bulletin, +97,72 % on Dec 2021, and +61,68 %: 1,9772 / 1,6168), 3/7/2023 +14,82 %, 3/1/2024 +25,61 % (GİB
 notice of 3/1/2024; CK 8001 suspended it for cigarettes only), 3/7/2024 +19,49 %, 3/1/2025 +7,56 %, 3/7/2025 +15,71 %.
 **CK 9309** (RG 25/12/2024, in force on publication, no suspension) set 1.428,44 TL for 2205.10.90.00.12, 2207.20 and
-22.08. No other (III) (A) decision appears in GİB's notices from 2022 to 2025 (checked list of
+22.08 (`law/ck9309_ocr.txt`). No other (III) (A) decision appears in GİB's notices from 2022 to 2025 (checked list of
 `gibportal/duyuru` type 1). The 25/12/2024, 3/1/2025 and 3/7/2025 GİB list III(A) PDFs print the amounts directly; their
 four-decimal figures control 2025 instead of a reconstruction from rounded PPI changes.
 Beer: ÖTV = max(63 % of the price before ÖTV and KDV, asgari): with the price before taxes `b = n − ÖTV` (n net of
@@ -227,7 +232,7 @@ def biraCharges (g : CanonGlobal) : List Charge :=
 
 /-! ### Amounts set by decision (CK 10799), shared with key 2026
 
-CK 10799 art. 2 (1) (RG 31/12/2025 5. Mük., in force on publication)
+CK 10799 art. 2 (1) (RG 31/12/2025 5. Mük., in force on publication; `y2026/research/src/tr/20251231M5-5_ocr.txt`)
 re-set every (III) (A) amount, so its amounts apply from 31/12/2025: the 2025 model answers that day with them
 (`alkW31`), key 2026 from 1/1/2026 (FIXES_2025 row 92, FINDINGS TR 2025-FIX-1). -/
 
@@ -287,6 +292,7 @@ def alcoholCharges (g : CanonGlobal) : List Charge :=
   biraCharges g ++ biraChargesW [alkW31] g ++ alkWindows.flatMap (fun w => exciseRuleCharges (ickiIn w) g (firstOnly := true))
     ++ exciseRuleCharges (ickiIn26 alkW31) g (firstOnly := true)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard chain24 44096 == 92932
 #guard (alkWindows.map fun (_, _, up) => up (chain24 44096)) == [92928, 99953, 115655]
 #guard (alkWindows.map fun (_, _, up) => up 14284400) == [14284400, 15364300, 17778031]
@@ -296,45 +302,49 @@ def alcoholCharges (g : CanonGlobal) : List Charge :=
 #guard (alkWindows.map fun (_, _, up) => up (chain24 1755698)) == [3700103, 3979830, 4605061]
 #guard (alkWindows.map fun (_, _, up) => up (chain24 (reval 295849 6168))) == [1008066, 1084275, 1254614]
 -- 1 litre of 5 % beer on 1/8/2025 at 120 TL: asgari 11,5655 × 5 = 57,8275; 63 % case 0,63 × 100 / 1,63 = 38,65: 57
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (biraAsgari (alkWindows.getD 2 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 57
 #guard (biraOran (alkWindows.getD 2 default)).dutyOn { good := .beer, amount := 120, quantity := 1000, abvBp := 500 } {} == 38
 -- 0,7 l of 40 % spirits on 1/8/2025: 0,28 l × 1.777,8031 = 497,78
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 700, abvBp := 4000 } {} == 497
 -- rakı (CK 5614 base; not re-set by CK 9309), GİB lists: 1.269,7257 / 1.365,7169 / 1.580,2710; CK 10799 1.705,9025
 -- (CK 10799 set the 31/12/2025 amount separately; its printed 22.08 amount is 1.919,1384)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (alkWindows.map fun (_, _, up) => up (chain24 6024843)) == [12697257, 13657169, 15802710]
 -- 1 l of 45 % rakı on 1/8/2025: 0,45 × 1.580,2710 = 711,12 (the 22.08 amount would give 800,01)
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 6 default).dutyOn { good := .spirits, amount := 1500, quantity := 1000, abvBp := 4500 } { sub := "raki" } == 711
 #guard ((ickiIn (alkWindows.getD 2 default)).getD 7 default).dutyOn { good := .spirits, amount := 1500, quantity := 1000, abvBp := 4500 } {} == 800
 -- the 3/7/2025 window ends where CK 10799 starts
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (alkWindows.getLast?.map (·.2.1)) == some alkW31.1
 def alkProbe (d sub : String) : CanonGlobal :=
   match Lean.Json.parse (r#"{"id":"t","household":{"id":"t","adults":[{"age":40}]},"consumption":[{"good":"spirits","sub":""# ++ sub ++ r#"","amount":1500,"quantity":1000,"abvBp":4500,"date":""# ++ d ++ r#""},{"good":"beer","amount":120,"quantity":1000,"abvBp":500,"date":""# ++ d ++ r#""}]}"#) with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 -- 30/12/2025: beer 11,5655 × 5 = 57,8275, rakı 711,12; 31/12/2025 (CK 10799): beer 12,4849 × 5 = 62,42, rakı 0,45 × 1.705,9025 = 767,66
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (alcoholCharges (alkProbe "2025-12-30" "raki")).map (·.due) == [57, 711]
 #guard (alcoholCharges (alkProbe "2025-12-31" "raki")).map (·.due) == [62, 767]
 -- other spirits on 31/12/2025: 0,45 × 1.919,1384 = 863,61
 #guard (alcoholCharges (alkProbe "2025-12-31" "")).map (·.due) == [62, 863]
 
-/-! ## List (I): motor fuels
+/-! ## List (I): motor fuels (pass 3n)
 
 ÖTV Kanunu 4760 art. 12(1): list (I) goods are taxed at the specific amounts set against them (per litre for petrol
-and gas oil). **CK 9380** (RG 31/12/2024 No. 32769, in force on publication; GİB copy, scanned,
-GİB explanatory note) art. 1, (A) cetveli: 2710.12.45 kurşunsuz benzin
+and gas oil). **CK 9380** (RG 31/12/2024 No. 32769, in force on publication; GİB copy `law/tr_ck9380.pdf`, scanned,
+`law/tr_ck9380_ocr.txt`; GİB explanatory note `law/tr_ck9380not.pdf`) art. 1, (A) cetveli: 2710.12.45 kurşunsuz benzin
 95 oktan (also E10, others RON 95-98) **11,9819 TL/l**; 2710.12.49 kurşunsuz benzin 98 oktan **12,5605**; 2710.19.43.00.11
 and 2710.20.11.00.11 motorin (≤ 0,001 % S) **11,2327**; art. 2: art. 12(5) not applied for January-June 2025.
-Art. 12(5) (text as quoted in GİB's notices of 3/1/2024 and 3/7/2024): the list (I)
+Art. 12(5) (text as quoted in GİB's notices of 3/1/2024 and 3/7/2024, `law/tr_gib_duyuru1_otv.json`): the list (I)
 amounts last set are deemed revalued in January and July by TÜİK's domestic PPI change over the last six months, from
 the day it is announced. July 2025: TÜİK Yİ-ÜFE June 2025 (released 3/7/2025 10:00;
-read): +15,71 % on December; no (I) decision between CK 9380 and CK 10799 in GİB's
-list of ÖTV decisions: amounts from **3/7/2025** = CK 9380 × 1,1571 (4
+`law/tuik_yiufe_haziran2025_wayback20250805.html`, read in pass 3f): +15,71 % on December; no (I) decision between CK 9380 and CK 10799 in GİB's
+list of ÖTV decisions (`law/gib_cbk_4760_list_20261121.json`): amounts from **3/7/2025** = CK 9380 × 1,1571 (4
 decimal places taken under art. 12(5), as printed in the GİB 3/7/2025 list (I)(A): 13,8642 / 14,5337 / 12,9973. **CK 10799** (RG 31/12/2025, 5. Mük., in force on
-publication): 95 oktan 14,8277, 98 oktan 15,5437, motorin 13,9006 from **31/12/2025**; its GİB
-note says these are a 6,95 % rise in place of the PPI update due for July-December 2025,
+publication, `law/ck10799_ocr.txt`): 95 oktan 14,8277, 98 oktan 15,5437, motorin 13,9006 from **31/12/2025**; its GİB
+note (`law/tr_ck10799_abn.pdf`) says these are a 6,95 % rise in place of the PPI update due for July-December 2025,
 i.e. on the July 2025 amounts: 14,8277 / 1,0695 = 13,8641, 15,5437 / 1,0695 = 14,5336, 13,9006 / 1,0695 = 12,9973,
-consistent with the GİB 3/7/2025 list (I)(A) printed figures. Official list URL, version, hash and original Turkish amounts are KDV is charged on the
+consistent with the GİB 3/7/2025 list (I)(A) printed figures: **grade A**. Official list URL, version, hash and original Turkish amounts are in owners/TR/FUEL_SOURCE_2025.md. KDV is charged on the
 ÖTV-inclusive price (the basket KDV line already reads the price paid). Goods: `petrol` (sub `""` = 95 oktan;
 TR-specific sub `"98"`), `diesel` (motorin). Not computed: LPG/otogaz and natural gas (no kernel good), heating oil
 (kalorifer yakıtı is taxed per kg), other list (I) goods. -/
@@ -368,10 +378,12 @@ def yakitIn (w : String × String × Int × Int × Int) : List ExciseRule :=
 def fuelCharges (g : CanonGlobal) : List Charge :=
   yakitWindows.flatMap (fun w => exciseRuleCharges (yakitIn w) g (firstOnly := true))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard yakitWindows.getD 1 default == ("2025-07-03", "2025-12-31", 138642, 145337, 129973)
 -- 40 l of 95 octane on 1/8/2025: 40 × 13,8642 = 554,568
 #guard ((yakitIn (yakitWindows.getD 1 default)).getD 1 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {} == 554
 -- 50 l of motorin on 1/3/2025: 50 × 11,2327 = 561,64
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((yakitIn (yakitWindows.getD 0 default)).getD 2 default).dutyOn { good := .diesel, amount := 2800, quantity := 50000 } {} == 561
 
 def consumption : Family :=
@@ -401,12 +413,14 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["ÖTV list III(A) broad 20.09/22.02 drinks: packaged or wholesale delivery and excluded-product class not stated in the input contract; not computed"] else [])
 
 -- BKK 2007/13033 list II item 5; CK 7346 art. 1: clothing 10 % from 10/7/2023, unchanged in 2025/2026 decision index.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kdv.embedded { good := .clothing, amount := 1100 } == 100
 #guard kdv.embedded { good := .food, amount := 12000 } == 2000
 -- cola 35 % before KDV: 162 paid = (100 + 35) × 1.20
 #guard (otv.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 162 } { sub := "cola" } == 35
 #guard (otv.getD 0 default).dutyOn { good := .nonAlcoholic, amount := 132 } { sub := "softDrinks" } == 10
 -- 20 sticks at 100 TL on 1/8/2025: maktu 12,1496 + max(50 % × 100, 2,1190 × 20 = 42,38) = 62
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((tobacco.getD 3 default).dutyOn { good := .cigarettes, amount := 100, quantity := 20000 } {}) == 62
 -- a cheap pack (60 TL) under CK 10520: maktu 16 + max(27, 1,975 × 20 = 39,5) = 55
 #guard ((tobacco.getD 4 default).dutyOn { good := .cigarettes, amount := 60, quantity := 20000 } {}) == 55

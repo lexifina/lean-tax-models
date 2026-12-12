@@ -55,6 +55,7 @@ def families : List Family :=
              charge .cit "Kirchensteuer Zürich (juristische Personen)" g.company.profit id (fun p => kirchensteuer26 p) (level := .local) (statute := "StG ZH §§ 201, 203; official Gemeinde-Steuerfuss 2026: juristische Personen 129.03 %, city 119 %, church 10.03 %")] else []) }]
 
 -- Existing arithmetic checks; unchanged by the primary-source citation refresh.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bundessteuer26 1000000 == 68447
 #guard bundessteuer 1000000 == 68332
 #guard staatssteuer26 1000000 == 53549

@@ -1,5 +1,7 @@
 import BdGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bangladesh 2025: VAT and turnover tax
@@ -63,8 +65,8 @@ def basketCharges (g : CanonGlobal) : List Charge :=
   [charge .vat "Value added tax" (isum (g.consumption.map (·.amount))) id (fun _ => due)
     (event := "basket") (bearer := .consumer) (statute := source)]
 
-def regime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
-def fact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD "company") key (-1)
+def regime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
+def fact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD TaxKernel.K.«company».name) key (-1)
 def businessDate (g : CanonGlobal) : String := (g.str? "date").getD ""
 def enlistment (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then 5000000 else 3000000
 def registration (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then 30000000 else 5000000
@@ -142,12 +144,12 @@ def notes : List String := ["BD2025: headline VAT and turnover tax under VATAct2
 def unsupportedWithBusinessReady (g : CanonGlobal) (businessIsReady : Bool) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
     (x.sub == "sdImportHomeValue" || x.sub == "sdImportForExportValue") && !supplementaryReady g s x) then
-      ["5121 incomplete: declared statutory SDvalue needs importedgoods inNovember-December2025; spirits must have knownstrength below80percent (SecondScheduleTable1HS2208); otherethanol categories unpriced"] else []) ++
+      ["5121 grade C: declared statutory SDvalue needs importedgoods inNovember-December2025; spirits must have knownstrength below80percent (SecondScheduleTable1HS2208); otherethanol categories unpriced"] else []) ++
   (if !g.consumption.isEmpty && !basketReady g then
-    ["5111 incomplete: domestic registered-supplier ordinary goods or explicitly qualified July-December2025 headline category needed; imports and unresolved basket categories unpriced"] else []) ++
+    ["5111 grade C: domestic registered-supplier ordinary goods or explicitly qualified July-December2025 headline category needed; imports and unresolved basket categories unpriced"] else []) ++
   (if g.entity == .company && !g.company.sales.isEmpty && !businessIsReady then
-    ["5111 incomplete: dated2025 ordinary domestic supplies, valid vatRegime and eligible inputs required; lower regimes need prior/projected12month turnover; input-credit refund balances unpriced",
-     "5112 incomplete: valid turnover enlistment, statutory vatTurnoverTaxBase and threshold facts required; registration exceptions and transitions unpriced"] else [])
+    ["5111 grade C: dated2025 ordinary domestic supplies, valid vatRegime and eligible inputs required; lower regimes need prior/projected12month turnover; input-credit refund balances unpriced",
+     "5112 grade C: valid turnover enlistment, statutory vatTurnoverTaxBase and threshold facts required; registration exceptions and transitions unpriced"] else [])
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   unsupportedWithBusinessReady g (businessReady g)
@@ -156,7 +158,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 Use its already established s2(48)/(57) thresholds in the readiness check;
 do not restart the earlier January2025 interval in the notice path.
 No charge, rate or eligibility is added. Held official sources and conditions:
-and VAT_NOTICE_SCOPE.md. -/
+owners/BD/VAT_2026_THRESHOLDS.md and VAT_NOTICE_SCOPE.md. -/
 def carriedUnsupported2026 (g : CanonGlobal) : List String :=
   (unsupportedWithBusinessReady g (businessReadyWithLimits g 3000000 5000000)).map
     (fun s => s.replace "2025" "2026" ++ "; 2026 carried category rules remain unverified")

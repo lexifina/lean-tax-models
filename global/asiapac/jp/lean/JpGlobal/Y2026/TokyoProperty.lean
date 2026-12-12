@@ -1,6 +1,8 @@
 import JpGlobal.Property
 import JpGlobal.TokyoLandClass
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tokyo 2026: ordinary land parcels with prior-year assessment facts
@@ -37,19 +39,19 @@ namespace JpGlobal.Y2026.TokyoProperty
 open TaxKernel TaxKernel.Global Lean
 
 def priorEvidence : String :=
-  "地方税法 350 (固定資産税 1.4 %) and 702の4 (都市計画税, max 0.3 %) identical in e-Gov texts as of 2025-07-01 and 2026-07-01"
+  "地方税法 350 (固定資産税 1.4 %) and 702の4 (都市計画税, max 0.3 %) identical in e-Gov texts as of 2025-07-01 and 2026-07-01 (research jp.json entry 10, reviewer C, A)"
 
 /-- FY2026 supplementary18(4)/25(4): "〇・六以上〇・七以下" retains each
 prior base;18(5)/25(5): "〇・七を超える", "十分の七" caps it at 70%.
 Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_ordinary_area.json. -/
 def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
-  let area := intField j "landAreaM2"
-  let fp := intField j "priorFixedAssetTaxBase"
-  let cp := intField j "priorCityPlanningTaxBase"
-  a.kind == .land && strField j "region" == "Tokyo" && a.statutoryValue > 0 &&
+  let area := TaxKernel.K.«landAreaM2».int j
+  let fp := TaxKernel.K.«priorFixedAssetTaxBase».int j
+  let cp := TaxKernel.K.«priorCityPlanningTaxBase».int j
+  a.kind == .land && TaxKernel.K.«region».str j == "Tokyo" && a.statutoryValue > 0 &&
     area > 0 && fp > 0 && cp > 0 &&
-    (boolField j "residential" || TokyoLandClass.commercial g.year j) &&
-    (area <= 200 || !(boolField j "residential" || boolField j "smallNonResidentialRelief"))
+    (TaxKernel.K.«residential».bool j || TokyoLandClass.commercial g.year j) &&
+    (area <= 200 || !(TaxKernel.K.«residential».bool j || TaxKernel.K.«smallNonResidentialRelief».bool j))
 
 def annualBase (price prior : Int) (residential city : Bool) : Int :=
   let standard := if residential then price / (if city then 3 else 6) else price
@@ -61,12 +63,12 @@ def annualBase (price prior : Int) (residential city : Bool) : Int :=
   min adjusted (prior * 110 / 100)
 
 def parcelCharge (a : Asset) (j : Json) (i : Nat) (city : Bool) : Charge :=
-  let residential := boolField j "residential"
+  let residential := TaxKernel.K.«residential».bool j
   let prior := intField j (if city then "priorCityPlanningTaxBase" else "priorFixedAssetTaxBase")
   let base := annualBase a.statutoryValue prior residential city
   let initial := base * (if city then 30 else 140) / 10000
   let relief := if residential then (if city then (initial + 1) / 2 else 0)
-    else if boolField j "smallNonResidentialRelief" then (initial + 4) / 5 else 0
+    else if TaxKernel.K.«smallNonResidentialRelief».bool j then (initial + 4) / 5 else 0
   charge .propertyRecurrent (if city then Property.prop1.name else Property.prop0.name)
     a.statutoryValue (fun _ => base) (fun _ => initial - relief)
     (event := s!"asset {i + 1}") (level := .local)
@@ -75,7 +77,7 @@ def parcelCharge (a : Asset) (j : Json) (i : Nat) (city : Bool) : Charge :=
       else "地方税法349-3-2; 附則18; 東京都都税条例122,134,附則15-3; 2026 small non-residential remission sections1-6 (parcel equivalent)")
 
 def charges (g : CanonGlobal) (city : Bool) : List Charge :=
-  let raw := arrField g.raw "assets"
+  let raw := TaxKernel.K.«assets».arr g.raw
   let p := if city then Property.prop1 else Property.prop0
   (g.assets.zipIdx.filter fun (a, i) => p.kinds.contains a.kind &&
     !(TokyoLandClass.blocked g.year a (raw[i]?.getD Json.null))).map fun (a, i) =>

@@ -1,12 +1,15 @@
 import TaxKernel.World
 import KzTax.OwnSocial
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Kazakhstan: individual income tax (Tax Code K1700000120, in force until 2025-12-31) with the mandatory pension
 contribution (OPV) and the employee's medical-insurance contribution (VOSMS), tax year 2025
 
 adilet.zan.kz serves a script page and its API needs credentials (not used); the texts were read from the Internet
-Archive's copies of the official adilet pages (sha256 in PROGRESS):
+Archive's copies of the official adilet pages (files in `kz/law/`, sha256 in PROGRESS):
 * Tax Code, adilet K1700000120 as archived 2025-06-11: art. 320(1) "Доходы налогоплательщика облагаются налогом по
   ставке 10 процентов"; art. 342(1) deductions in this order: OPV, VOSMS contributions, standard deductions, the
   large-family deduction; art. 342(3) cap 564 MRP for the large-family and other deductions; note to art. 342: the MRP
@@ -33,12 +36,16 @@ def mrp : Int := 3932         -- budget law Z2400000141 art. 9(4)
 def mzp : Int := 85000        -- art. 9(1)
 def rate : Int := 1000        -- Tax Code art. 320(1)
 def sched : Schedule := Schedule.flat rate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def opvRate : Int := 1000     -- Social Code art. 249(1)(1)
 def opvCapYear : Int := 12 * 50 * mzp
 def vosmsRate : Int := 200    -- Law on OSMS art. 28(1)
 def vosmsCapYear : Int := 12 * 10 * mzp
 /-- art. 346(1)(1): 14 MRP a month, at most 168 MRP a year. -/
 def stdYear : Int := min (12 * 14 * mrp) (168 * mrp)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stdYear = 660576
 /-- art. 347(1)(1): 23 MRP a month to one parent, at most 282 MRP; art. 342(3) overall cap 564 MRP. -/
 def largeFamilyYear : Int := min (12 * 23 * mrp) (282 * mrp)
@@ -80,7 +87,7 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : In
 Receipt activates the supported profile; SC207(1) age remains the OPV exemption test. -/
 def retirementRulesFor (c : Canon) (a : Adult) (enabled : Bool) : Bool :=
   -- Social Code art. 248(3)(1) with art. 207(1): at 63 either sex has reached the age, so the exemption needs no further fact.
-  enabled || a.pension > 0 || a.age >= 63 || TaxKernel.Global.strField c.raw "kzPensionEmployerCategory" "" == "retirementAge"
+  enabled || a.pension > 0 || a.age >= 63 || TaxKernel.K.«kzPensionEmployerCategory».str c.raw "" == "retirementAge"
 
 def out (c : Canon) (retirementRules : Bool := false) : Out :=
   let large := c.childrenUnder 18 ≥ 4
@@ -99,14 +106,16 @@ def out (c : Canon) (retirementRules : Bool := false) : Out :=
        "self-employment taxed at 10 % on the given profit; ordinary IP medical payment deducted; special regimes not modelled; own pension requires independently declared contribution income",
        "interest assumed bank-deposit interest: excluded (art. 341(1)(2))",
        "pensions assumed age pensions: excluded (art. 341(1)(27))",
-       "texts read, archived copy copies of adilet.zan.kz (the site serves scripts only)"])
+       "texts read from Internet Archive copies of adilet.zan.kz (the site serves scripts only)"])
 
 def country : Country := { code := "KZ", name := "Kazakhstan (IIT + OPV + VOSMS)", currency := "KZT", year := "2025", compute := fun c => out c false }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- TC2017 arts.353(1),357(1), 300 000/month: annual base 2 507 424;
    monthly base 208 952, rounded monthly PIT 20 895, annual sum 250 740. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "k", adults := [{ wages := 3600000 }] }).incomeTax = 250740
 /- IP income 1 020 000 alone: base 1 020 000 - 71 400 - 660 576 = 288 024, tax 28 802 (was 102 000 without the deduction);
    with wages 10 200: OPV 1 020, VOSMS 204, base 1 030 200 - 1 224 - 71 400 - 660 576 = 297 000, tax 29 700. -/

@@ -1,13 +1,14 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Guatemala 2025 & 2026: Impuesto Sobre la Renta de personas individuales (Decreto 10-2012, Libro I)
 
 Primary official source: Decreto Número 10-2012, Ley de Actualización Tributaria, SAT consolidated text captured
 2026-04-17 (`https://portal.sat.gob.gt/portal/descarga/1899/legislacion-tributaria/78389/decreto-no-10-2012-ley-de-actualizacion-tributaria-2.pdf`,
-SHA-256
+held at `americas/gt/law/sat_decreto_10-2012_lat_wb20260417.pdf`, SHA-256
 `e2de77e5e36d616bc8a856e4fc931df952734c04ea0783479026020c8f2768d8`; also 2022-07-02 capture SHA-256 `5433ea7389e70091…`),
-in force for both 2025 and 2026:
+in force for both 2025 and 2026 (Grade A):
 * **Art. 2**: cedular categories ("1. Las rentas de las actividades lucrativas. 2. Las rentas del trabajo. 3. Las rentas
   del capital y las ganancias de capital. ... el impuesto se liquida en forma separada, conforme a cada uno de los
   títulos de este libro").
@@ -38,7 +39,7 @@ in force for both 2025 and 2026:
     (effective 7 % on gross non-habitual rent).
   - **Art. 93**: dividends "cinco por ciento (5%)".
 * **Employee IGSS (`employeeSocial`)**: when `gtIgss` is not given, computed from IGSS Junta Directiva Acuerdos
-  Acuerdo 410 art. 62 b) 2 % + Acuerdo 1002 art. 46 b) 1 % + Acuerdo 1124
+  (`world/B12-latin-america/gt/law/w5/`): Acuerdo 410 art. 62 b) 2 % + Acuerdo 1002 art. 46 b) 1 % + Acuerdo 1124
   art. 40 b) 1.83 % = 4.83 % of wages, no ceiling, deducted under art. 72 c).
 -/
 
@@ -49,6 +50,9 @@ open TaxKernel
 el excedente de Q.300,000.00". -/
 def art73 : List CumRow := [⟨0, 0, 500⟩, ⟨300000, 15000, 700⟩]
 def art73Bands : Schedule := Schedule.ofList [(0, 500), (300000, 700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art73Bands_valid : TaxKernel.Schedule.wf art73Bands = true := by decide
 /-- Art. 44-45 (Régimen Opcional Simplificado annualised over 12 months): 5 % to Q.360,000; Q.18,000 + 7 % above. -/
 def art44Annual : List CumRow := [⟨0, 0, 500⟩, ⟨360000, 18000, 700⟩]
 /-- Art. 36 (Régimen Sobre las Utilidades): "veinticinco por ciento (25%)". -/
@@ -72,6 +76,7 @@ structure Person where
 /-- W5 pattern A: employee IGSS 2 % + 1 % + 1.83 % = 4.83 % of wages (Acuerdos 410 art. 62, 1002 art. 46, 1124 art. 40). -/
 def igssEmployee (w : Int) : Int := divR .halfUp (483 * pos w) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard igssEmployee 100000 = 4830
 
 def person (wage igss vat : Int) : Person :=
@@ -121,7 +126,7 @@ def out (c : Canon) : Out :=
      ["IGSS employee contribution (rate set by IGSS Junta Directiva agreements): pass gtIgss (annual household total) or w5Contrib=true; employeeSocial = gtIgss"]) ++ [
      "VAT-paid deduction (art. 72 a, up to Q 12.000) needs gtVatPaid; taken as 0",
      "aguinaldo and Bono 14 (art. 70 num. 5, 6) exempt only with gtFourteenPays (wages = 14 equal payments); default: none in wages"] ++
-    (if c.adults.any (·.selfEmployment > 0) && seUnknown then [s!"selfEmployment: elected regime \"{seReg}\" not modelled (incomplete): no tax charged on selfEmployment"] else
+    (if c.adults.any (·.selfEmployment > 0) && seUnknown then [s!"selfEmployment: elected regime \"{seReg}\" not modelled (grade C): no tax charged on selfEmployment"] else
      if c.adults.any (·.selfEmployment > 0) then ["selfEmployment: taxed separately under Decreto 10-2012 arts. 2, 10 num. 7, 12, 14, 36, 50 (default Régimen Sobre las Utilidades 25 % on net income; pass \"regime\": \"opcionalSimplificado\" for arts. 43-45 gross-income tariff)"] else []) ++
     (if c.rentalIncome != 0 then ["rentalIncome: Decreto 10-2012 arts. 84 num. 1 a, 88 num. 2, 92 (non-habitual immovable rent: 30 % statutory expense deduction, 10 % rate; proof of higher actual expenses not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains (1.x field): art. 92 10 % on the amount given"] else []) ++
@@ -135,6 +140,7 @@ def country : Country :=
   { code := "GT", name := "Guatemala (ISR personas individuales, Decreto 10-2012)", currency := "GTQ", year := "2025",
     compute := out }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 48000 0 0).tax == 0
 #guard (person 348000 0 0).tax == 15000
 #guard (selfEmpPerson "" 100000).tax == 25000
@@ -143,6 +149,7 @@ def country : Country :=
 
 end GtTax
 
-/- W5: wages 140,000 in fourteen payments: 20,000 exempt (art. 70 num. 5, 6); base 120,000 - 48,000 =
+/- W5 review pass 2: wages 140,000 in fourteen payments: 20,000 exempt (art. 70 num. 5, 6); base 120,000 - 48,000 =
 72,000; tax 5 % = 3,600 (without the input: 92,000, 4,600). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GtTax.person (140000 - 2 * 140000 / 14) 0 0).tax = 3600 ∧ (GtTax.person 140000 0 0).tax = 4600

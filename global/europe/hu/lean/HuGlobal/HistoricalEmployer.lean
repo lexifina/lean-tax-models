@@ -1,5 +1,6 @@
 import HuGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Hungary ordinary employer social-contribution tax, 2022, 2023, 2024
@@ -76,6 +77,9 @@ open TaxKernel TaxKernel.Global
 def contribution : Contribution :=
   { name := "Szociális hozzájárulási adó", sched := Schedule.flat 1300, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem contribution_valid : TaxKernel.Contribution.wf contribution = true := by decide
+
 def outsideProfile (g : CanonGlobal) : Bool :=
   !(g.household.bool? "huEmployerOrdinaryAnnualBase").getD false ||
   g.entity == .company ||
@@ -96,7 +100,7 @@ def family (y : Nat) : Family :=
 
 def profileNotes (g : CanonGlobal) : List String :=
   if outsideProfile g then
-    ["2200 employer social-contribution tax: historical final ordinary employee-base profile not declared or company/pensioner/foreign insurance/employer allowance declared (incomplete)"]
+    ["2200 employer social-contribution tax: historical final ordinary employee-base profile not declared or company/pensioner/foreign insurance/employer allowance declared (grade C)"]
   else ["Historical employer tax: final ordinary employee base declared; minimum-base calculation, specific exemptions/allowances and other payroll quantities not modelled"]
 
 def plan (y : Nat) : YearPlan :=
@@ -109,6 +113,7 @@ def plan (y : Nat) : YearPlan :=
 def dated (d : DatedModel) : DatedModel :=
   { d with years := d.years ++ ([2022, 2023, 2024].map fun y => HuGlobal.model.forYear (plan y)) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contribution.amount 50000 == 6500
 #guard contribution.amount 200000 == 26000
 #guard contribution.amount 100000000 == 13000000

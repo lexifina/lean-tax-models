@@ -1,4 +1,6 @@
 import AdGlobal.Itp
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Andorra la Vella ordinances17December2024/18December2025,annual2025/2026,
 art50: "suma de les rendes efectivament acreditades"; "fins a40.000euros ...3%",
@@ -9,7 +11,7 @@ and conditions: owners/AD/COMMUNAL_RENT_REVIEW.md. Integer-euro interface only. 
 namespace AdGlobal.CommunalRent
 open Lean TaxKernel TaxKernel.Global
 
-def rentalClass (j : Json) : String := strField j "adCommunalRentClass" "ordinary"
+def rentalClass (j : Json) : String := TaxKernel.K.«adCommunalRentClass».str j "ordinary"
 def excluded (j : Json) : Bool :=
   ["touristDwelling", "touristManager", "touristManagementContract", "publicInstitution", "internationalNonprofitBody"].contains (rentalClass j)
 def classKnown (j : Json) : Bool := ["ordinary", "sublease", "management"].contains (rentalClass j)
@@ -28,19 +30,19 @@ def has (j : Json) (key : String) : Bool :=
   | .error _ => false
 
 def lease (a : Asset) (j : Json) : Bool :=
-  a.kind.isRealEstate && (boolField j "let" || has j "rent")
+  a.kind.isRealEstate && (TaxKernel.K.«let».bool j || TaxKernel.K.«rent».hasEntry j)
 
 def rent (j : Json) : Option Int :=
-  if boolField j "adCommunalRentUnresolved" then none else
-  if has j "rent" then whole j "rent"
-  else if boolField j "let" then whole j "annualValue" else none
+  if TaxKernel.K.«adCommunalRentUnresolved».bool j then none else
+  if TaxKernel.K.«rent».hasEntry j then whole j "rent"
+  else if TaxKernel.K.«let».bool j then whole j "annualValue" else none
 
 def person (g : CanonGlobal) (a : Asset) : Nat := if g.entity == .company then 0 else a.person
 
 def personKnown (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   if g.entity == .company then true else
   a.person < g.household.adults.length &&
-    (if has j "person" then (whole j "person").isSome else true)
+    (if TaxKernel.K.«person».hasEntry j then (whole j "person").isSome else true)
 
 def known (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   alv a && classKnown j && (rent j).isSome && personKnown g a j

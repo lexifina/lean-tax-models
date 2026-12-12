@@ -1,13 +1,13 @@
 import PtGlobal.Pit
 
 /-!
-# PT 2025: Capital family not reached (incomplete)
+# PT 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (CIRS art. 10, 43, 72 (28 %)): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (CIRS art. 10, 43, 72 (28 %)): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 Mais-valias mobiliárias (taxa especial)
-Source: PwC Worldwide Tax Summaries, Portugal, Individual - Income determination, accessed 2025-06-03 (archived copy).
+## 1100 Mais-valias mobiliárias (taxa especial) (pass 6)
+Source: PwC Worldwide Tax Summaries, Portugal, Individual - Income determination, accessed 2025-06-03 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * securities: 28 % (50 % of the gain for unlisted micro / small company shares)
 * from 2023: net gain on securities held < 365 days aggregated where taxable income ≥ EUR 83 696
 -/
@@ -32,7 +32,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["PT 1100 Mais-valias mobiliárias (taxa especial): PwC WWTS Individual - Income determination, 2025-06-03 (archived copy)"]
+def notes : List String := ["PT 1100 Mais-valias mobiliárias (taxa especial): PwC WWTS Individual - Income determination, 2025-06-03 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -40,6 +40,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any (fun d => d.heldMonths < 12) then ["1100 short-term gains of high earners are aggregated at progressive rates (not modelled)"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 28000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 

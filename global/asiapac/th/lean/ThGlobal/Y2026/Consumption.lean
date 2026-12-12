@@ -1,14 +1,14 @@
 import ThGlobal.Consumption
 
-/-! # Thailand 2026: ภาษีสรรพสามิต (5121)
+/-! # Thailand 2026: ภาษีสรรพสามิต (5121; builder 6, research reviewer H6 th 3, grade A)
 
-Excise Department law database (list of tariff regulations in force, read 22.11.2026): after ฉบับที่ 42 the
+Excise Department law database (list of tariff regulations in force, read 22.11.2026 by reviewer H6): after ฉบับที่ 42 the
 regulations are ฉบับที่ 43 (06.01/06.02 PHEV cars, 1.1.2026), 44 (antique cars, 12.9.2025), 45 (17.01 entertainment
 venues, 1.1.2026), 46 (06.01-06.03 cars and pickups, 07.01 motorcycles, 1.1.2026) and **ฉบับที่ 47** พ.ศ. 2569 (Royal Gazette
-143/66 ก, 27.10.2026): 01.01 (4) gasohol E20 **0.358 baht per litre from 28.10.2026 to
+143/66 ก, 27.10.2026; `y2026/research/src/th/mr47_ocr.txt`): 01.01 (4) gasohol E20 **0.358 baht per litre from 28.10.2026 to
 27.1.2027** (6.000 before) and 01.05 (5/1) diesel B20 (not a separate line here). None touches 01.01 (1), (3), 01.05 (1)-(2),
 13.01, 13.02 or 14.01: benzine 7.500, E10 6.750, diesel 7.440 (ฉบับที่ 42, from 7.5.2025), beer, wine, spirits (ฉบับที่ 39)
-and cigarettes (ฉบับที่ 17) are the 2025 rules. The annual vehicle tax (ภาษีรถประจำปี) stays not modelled for 2026. -/
+and cigarettes (ฉบับที่ 17) are the 2025 rules. The annual vehicle tax (ภาษีรถประจำปี) stays not modelled for 2026 (C). -/
 
 namespace ThGlobal.Y2026
 open TaxKernel TaxKernel.Global ThGlobal.Consumption
@@ -67,10 +67,12 @@ def excise26 (g : CanonGlobal) : List Charge :=
         { c with statute := c.statute ++ "; MR42 clauses2-3 / MR47 clause2: ลิตร เศษของลิตร ให้นับเป็นหนึ่งลิตร; https://lawelcs.excise.go.th/" }
 
 -- 100 l of E20: 600 baht to 27.10.2026, 35 baht (35.8) from 28.10.2026; the same in 2025 from 7.5.2025: 600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((thPeriods26.getD 0 []).find? (fun e => e.sub == "e20")).map (fun e => e.dutyOn { good := .petrol, amount := 3500, quantity := 100000 } {}) == some 600
 #guard ((thPeriods26.getD 1 []).find? (fun e => e.sub == "e20")).map (fun e => e.dutyOn { good := .petrol, amount := 3500, quantity := 100000 } {}) == some 35
 #guard ((thPeriods.getD 1 []).find? (fun e => e.sub == "e20")).map (fun e => e.dutyOn { good := .petrol, amount := 3500, quantity := 100000 } {}) == some 600
 -- E10 and diesel the same on both sides of 28.10.2026 and as in 2025 (from 7.5.2025): 100 l E10 675, diesel 744
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((thPeriods26.getD 1 []).find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.dutyOn { good := .petrol, amount := 3500, quantity := 100000 } {}) == some 675
 #guard ((thPeriods26.getD 0 []).find? (fun e => e.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 3500, quantity := 100000 } {}) == some 744
 #guard ((thPeriods.getD 1 []).find? (fun e => e.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 3500, quantity := 100000 } {}) == some 744

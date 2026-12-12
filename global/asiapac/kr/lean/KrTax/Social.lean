@@ -35,7 +35,7 @@ def pensionEmployee (age : Nat) (wages : Int) (y : Int := 2025) : Int :=
 /-- 2025 월별 보험료액 상한 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제1호·제2호, 2024.12.30 개정, 2025.01.01 시행;
     "1. 직장가입자의 보수월액보험료 : 9,008,340원" [근로자 부담 4,504,170원/월 = 연 54,050,040원],
     "2. 직장가입자의 소득월액 보험료 및 지역가입자의 월별 보험료액 : 4,504,170원" [연 54,050,040원];
-    
+    held `owners/KR/sources/nhis_health_limit_body2025_26.response.gz`,
     sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
 def healthCapAnnual2025 : Int := 12 * 4504170
 
@@ -75,7 +75,7 @@ def pensionSelf (age : Nat) (biz : Int) : Int :=
 
 /-- 2025 지역가입자 월별 보험료액 하한 (국민건강보험법 §69⑥, 시행령 §32, 시행규칙 §44③ 단서 [월 28만원 이하],
     보건복지부고시 제2024-289호 제3조 제2호 [2024.12.30 개정, 2025.01.01 시행]: "2. 지역가입자의 월별 보험료액 : 19,780원"
-    [연 237,360원]; sha256 `ab49085e...`). -/
+    [연 237,360원]; held `owners/KR/sources/nhis_health_limit_body2025_26.response.gz`, sha256 `ab49085e...`). -/
 def healthFloorAnnual2025 : Int := 12 * 19780
 
 /-- 2025 지역가입자 건강보험료 + 장기요양보험료 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
@@ -106,7 +106,7 @@ exceeds 1천만원, then in full; 사업소득 in full; 연금 at 100분의 50 (
 def nhiOtherIncome (biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 국민건강보험법 시행령 제9조 제1호 (lsiSeq=289701, sha256 `28937f350331e061`, unchanged 2025 & 2026):
+/-- 국민건강보험법 시행령 제9조 제1호 (lsiSeq=289701, held `owners/KR/sources/nhis_decree_2026_body.html.gz`, sha256 `28937f350331e061`, unchanged 2025 & 2026):
     "1. 비상근 근로자 또는 1개월 동안의 소정(所定)근로시간이 60시간 미만인 단시간근로자" → 직장가입자 제외, 지역가입자 적용.
     When explicit `monthlyHours` is supplied, test `< 60`; otherwise for 2025/2026 ordinary annual wages without `krMonthlyPay`,
     annual wages below 60 h/mo × 12 mo × statutory hourly minimum wage (최저임금위원회 고시, held `minwage_commission_decision.html.gz`,
@@ -122,7 +122,7 @@ def isPartTimeUnder60 (y wages : Int) (monthlyHours : Option Int := none) (hasMo
 def nhiRegionalIncome (wages biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + pos wages / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 고용보험법 제10조 제2항 (lsiSeq=286253, sha256 `692bbd76aa460fac`, unchanged 2025 & 2026):
+/-- 고용보험법 제10조 제2항 (lsiSeq=286253, held `owners/KR/sources/ei_act_2026_body.html.gz`, sha256 `692bbd76aa460fac`, unchanged 2025 & 2026):
     "65세 이후에 고용(65세 전부터 피보험 자격을 유지하던 사람이 65세 이후에 계속하여 고용된 경우는 제외한다)되거나 자영업을 개시한 사람에게는 제4장 및 제5장을 적용하지 아니한다"
     → 제4장 실업급여 (0.9% employee & employer) 면제; 제3장 고용안정·직업능력개발사업(0.25% employer)은 계속 적용. -/
 def eiExempt65 (y : Int) (age : Nat) (hiredBefore65 : Bool := false) : Bool :=

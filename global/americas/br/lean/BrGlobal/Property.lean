@@ -1,4 +1,6 @@
 import BrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # BR 2025: São Paulo inheritance and gift tax
@@ -36,27 +38,27 @@ SHA-256 bf7bc87ad7c5e8d8b442dd06f5942dff7ee24b65e26ff86e87d12494c668f035.
 The input registry defines pensionPlan as VGBL/PGBL paid to a beneficiary on the holder's death;
 the inheritance-kind check excludes lifetime gifts. -/
 def itcmdEligible25 (t : Transfer) (raw : Lean.Json) : Bool :=
-  if t.kind == .inheritance && boolField raw "pensionPlan" then true else
-  (t.relation != .charity || boolField raw "itcmdQualifiedExempt" || boolField raw "itcmdOrganizationTaxable") &&
-  (t.kind != .inheritance || strField raw "assetKind" != "deposits" ||
+  if t.kind == .inheritance && TaxKernel.K.«pensionPlan».bool raw then true else
+  (t.relation != .charity || TaxKernel.K.«itcmdQualifiedExempt».bool raw || TaxKernel.K.«itcmdOrganizationTaxable».bool raw) &&
+  (t.kind != .inheritance || TaxKernel.K.«assetKind».str raw != "deposits" ||
     -- Lei10705Art6I(d): estatefinancialaggregate >= actualtransmittedbankshare.
     -- A share above1000UFESP already rules out that exemption; no fullaggregate needed.
     decide (pos t.statutoryValue * 100 > 1000 * ufesp2025Cents) ||
-    decide (pos t.statutoryValue ≤ intField raw "itcmdEstateDepositsValue" (-1))) &&
+    decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateDepositsValue».int raw (-1))) &&
   (t.kind != .gift || t.prior.isEmpty ||
-    (decide (0 ≤ intField raw "itcmdSameYearPriorValue" (-1)) && decide (0 ≤ intField raw "itcmdPriorTaxPaid" (-1))))
+    (decide (0 ≤ TaxKernel.K.«itcmdSameYearPriorValue».int raw (-1)) && decide (0 ≤ TaxKernel.K.«itcmdPriorTaxPaid».int raw (-1))))
 
 def itcmdExempt25 (t : Transfer) (raw : Lean.Json) (base : Int) : Bool :=
-  (t.kind == .inheritance && boolField raw "pensionPlan") ||
-  boolField raw "itcmdQualifiedExempt" || boolField raw "itcmdOwnCommunityShare" ||
+  (t.kind == .inheritance && TaxKernel.K.«pensionPlan».bool raw) ||
+  TaxKernel.K.«itcmdQualifiedExempt».bool raw || TaxKernel.K.«itcmdOwnCommunityShare».bool raw ||
   (if t.kind == .gift then decide (base * 100 ≤ 2500 * ufesp2025Cents) else
-    let k := strField raw "assetKind"
-    (k == "deposits" && decide (pos t.statutoryValue ≤ intField raw "itcmdEstateDepositsValue" (-1)) &&
-       decide (intField raw "itcmdEstateDepositsValue" * 100 ≤ 1000 * ufesp2025Cents)) ||
+    let k := TaxKernel.K.«assetKind».str raw
+    (k == "deposits" && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateDepositsValue».int raw (-1)) &&
+       decide (TaxKernel.K.«itcmdEstateDepositsValue».int raw * 100 ≤ 1000 * ufesp2025Cents)) ||
     ((k == "home" || k == "realEstate") &&
-      ((boolField raw "itcmdFamilyResidentNoOtherProperty" && decide (pos t.statutoryValue ≤ intField raw "itcmdPropertyValue" (-1)) && decide (intField raw "itcmdPropertyValue" * 100 ≤ 5000 * ufesp2025Cents)) ||
-       (boolField raw "itcmdSolePropertyTransmitted" && decide (pos t.statutoryValue ≤ intField raw "itcmdPropertyValue" (-1)) && decide (intField raw "itcmdPropertyValue" * 100 ≤ 2500 * ufesp2025Cents)))) ||
-    (k == "householdGoods" && decide (pos t.statutoryValue ≤ intField raw "itcmdEstateGoodsValue" (-1)) && decide (intField raw "itcmdEstateGoodsValue" * 100 ≤ 1500 * ufesp2025Cents)) ||
+      ((TaxKernel.K.«itcmdFamilyResidentNoOtherProperty».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ 5000 * ufesp2025Cents)) ||
+       (TaxKernel.K.«itcmdSolePropertyTransmitted».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ 2500 * ufesp2025Cents)))) ||
+    (k == "householdGoods" && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateGoodsValue».int raw (-1)) && decide (TaxKernel.K.«itcmdEstateGoodsValue».int raw * 100 ≤ 1500 * ufesp2025Cents)) ||
     (k == "employmentEntitlement"))
 
 /-- Lei SP 10.705/2000 art. 34: “Fica dispensado o recolhimento de imposto que,
@@ -67,25 +69,25 @@ Decreto 46.655/2002 art. 31 §1 item 2 grants “desconto de 5% (cinco por cento
 recolhido no prazo de 90 (noventa) dias”; only that discount needs complete payment facts.
 https://legislacao.fazenda.sp.gov.br/Paginas/dec46655.aspx
 Comunicado DICAR 88/2024, DOE 18-12-2024: “para o período de 1º de janeiro a 31 de dezembro
-de 2025, será de R$ 37,02 (trinta e sete reais e dois centavos)”. Official copy
+de 2025, será de R$ 37,02 (trinta e sete reais e dois centavos)”. Official held copy
 Y26C/sources/BR_UFESP_2025_ORIGIN.html, SHA-256 f5b036855e006789cced97ca206bc5d4693354550010bf9f5302452f5f26f23e.
 Compare the unrounded principal with the year's UFESP before whole-R$ output precision;
 multiple taxable events of one contributor are not aggregated here. -/
 def itcmdPayment25 (t : Transfer) (raw : Lean.Json) (base : Int) (singleRecipientRecord : Bool := true) : Int :=
   if itcmdExempt25 t raw base then 0 else
-  let timely := t.kind == .inheritance && boolField raw "itcmdCompletePaymentFacts" &&
-    decide (0 ≤ intField raw "itcmdPaymentDaysAfterOpening" (-1)) &&
-    decide (intField raw "itcmdPaymentDaysAfterOpening" ≤ 90) &&
-    !boolField raw "itcmdRetificationAfter90Days"
+  let timely := t.kind == .inheritance && TaxKernel.K.«itcmdCompletePaymentFacts».bool raw &&
+    decide (0 ≤ TaxKernel.K.«itcmdPaymentDaysAfterOpening».int raw (-1)) &&
+    decide (TaxKernel.K.«itcmdPaymentDaysAfterOpening».int raw ≤ 90) &&
+    !TaxKernel.K.«itcmdRetificationAfter90Days».bool raw
   let ticks := base * 400 * (if timely then 9500 else 10000)
   if singleRecipientRecord && ticks * 100 < ufesp2025Cents * BP * BP then 0
   else divR .down ticks (BP * BP)
 
 def itcmdDue25 (t : Transfer) (raw : Lean.Json) (singleRecipientRecord : Bool := true) : Int :=
-  let prior := if t.kind == .gift then pos (intField raw "itcmdSameYearPriorValue") else 0
+  let prior := if t.kind == .gift then pos (TaxKernel.K.«itcmdSameYearPriorValue».int raw) else 0
   let base := pos t.statutoryValue + prior
   let gross := itcmdPayment25 t raw base singleRecipientRecord
-  pos (gross - if t.kind == .gift then pos (intField raw "itcmdPriorTaxPaid") else 0)
+  pos (gross - if t.kind == .gift then pos (TaxKernel.K.«itcmdPriorTaxPaid».int raw) else 0)
 
 /- Minas Gerais domestic inheritance/gifts in 2025. Lei14941/2003 arts1-4,
 10 (5% from28March2008),11 (three calendar years of gifts to the same recipient),
@@ -104,45 +106,45 @@ https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/resolucoes/2024/rr5
 def mgUfemg2025Ticks : Int := 55310
 
 def mgFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
-  g.year == 2025 && strField g.raw "region" == "MG"
-  && boolField g.raw "brMgDomesticTaxNexusConfirmed"
-  && boolField j "mgComplete2025TransferFacts"
-  && boolField j "mgHomologatedMarketValueConfirmed"
-  && boolField j "mgPaymentAndValuationIn2025"
-  && boolField j "mgNoOtherExemptionsOrCredits"
-  && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
-  && strField j "assetCountry" == "BR" && (strField j "date").startsWith "2025-"
-  && (strField j "assetKind" == "deposits" || strField j "assetKind" == "home"
-      || strField j "assetKind" == "householdGoods")
-  && (strField j "donorState" == "" || strField j "donorState" == "MG")
+  g.year == 2025 && TaxKernel.K.«region».str g.raw == "MG"
+  && TaxKernel.K.«brMgDomesticTaxNexusConfirmed».bool g.raw
+  && TaxKernel.K.«mgComplete2025TransferFacts».bool j
+  && TaxKernel.K.«mgHomologatedMarketValueConfirmed».bool j
+  && TaxKernel.K.«mgPaymentAndValuationIn2025».bool j
+  && TaxKernel.K.«mgNoOtherExemptionsOrCredits».bool j
+  && TaxKernel.K.«fullOwnership».bool j && TaxKernel.K.«declaredValueIsNet».bool j
+  && TaxKernel.K.«assetCountry».str j == "BR" && (TaxKernel.K.«date».str j).startsWith "2025-"
+  && (TaxKernel.K.«assetKind».str j == "deposits" || TaxKernel.K.«assetKind».str j == "home"
+      || TaxKernel.K.«assetKind».str j == "householdGoods")
+  && (TaxKernel.K.«donorState».str j == "" || TaxKernel.K.«donorState».str j == "MG")
   && t.homeValue == 0 && t.businessValue == 0
-  && (if t.kind == .gift then boolField j "mgCompleteGiftHistory3CalendarYears"
-      && decide (intField j "mgPriorGiftValueAt2025Ufemg" (-1) >= 0)
-      && decide (intField j "mgPriorPrincipalTaxPaid" (-1) >= 0)
+  && (if t.kind == .gift then TaxKernel.K.«mgCompleteGiftHistory3CalendarYears».bool j
+      && decide (TaxKernel.K.«mgPriorGiftValueAt2025Ufemg».int j (-1) >= 0)
+      && decide (TaxKernel.K.«mgPriorPrincipalTaxPaid».int j (-1) >= 0)
     else t.prior.isEmpty)
 
 def mgDue25 (t : Transfer) (j : Lean.Json) : Int :=
   let gift := t.kind == .gift
-  let base := pos t.statutoryValue + if gift then pos (intField j "mgPriorGiftValueAt2025Ufemg") else 0
-  let household := strField j "assetKind" == "householdGoods"
-    && boolField j "mgEligibleHouseholdGoodsNoDeclarableOrInsuredArt"
-  let home := !gift && strField j "assetKind" == "home"
-    && boolField j "mgSoleResidentialPropertyInEstate"
-    && decide (intField j "mgWholeResidentialPropertyValue" (-1) >= pos t.statutoryValue)
-    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" (-1) >= intField j "mgWholeResidentialPropertyValue")
-    && decide (intField j "mgWholeResidentialPropertyValue" * 10000 <= 40000 * mgUfemg2025Ticks)
-    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" * 10000 <= 48000 * mgUfemg2025Ticks)
+  let base := pos t.statutoryValue + if gift then pos (TaxKernel.K.«mgPriorGiftValueAt2025Ufemg».int j) else 0
+  let household := TaxKernel.K.«assetKind».str j == "householdGoods"
+    && TaxKernel.K.«mgEligibleHouseholdGoodsNoDeclarableOrInsuredArt».bool j
+  let home := !gift && TaxKernel.K.«assetKind».str j == "home"
+    && TaxKernel.K.«mgSoleResidentialPropertyInEstate».bool j
+    && decide (TaxKernel.K.«mgWholeResidentialPropertyValue».int j (-1) >= pos t.statutoryValue)
+    && decide (TaxKernel.K.«mgWholeEstateValueExcludingHouseholdGoods».int j (-1) >= TaxKernel.K.«mgWholeResidentialPropertyValue».int j)
+    && decide (TaxKernel.K.«mgWholeResidentialPropertyValue».int j * 10000 <= 40000 * mgUfemg2025Ticks)
+    && decide (TaxKernel.K.«mgWholeEstateValueExcludingHouseholdGoods».int j * 10000 <= 48000 * mgUfemg2025Ticks)
   let exempt := household || home || (gift && decide (base * 10000 <= 10000 * mgUfemg2025Ticks))
   let factor := if gift && decide (base * 10000 <= 90000 * mgUfemg2025Ticks)
-      && boolField j "mgPaidBeforeFiscalAction" then 5000
-    else if !gift && boolField j "mgPaidWithin90Days" && boolField j "mgDeclarationWithin90Days"
-      && boolField j "mgDeclarationTruthful" then 8500 else 10000
+      && TaxKernel.K.«mgPaidBeforeFiscalAction».bool j then 5000
+    else if !gift && TaxKernel.K.«mgPaidWithin90Days».bool j && TaxKernel.K.«mgDeclarationWithin90Days».bool j
+      && TaxKernel.K.«mgDeclarationTruthful».bool j then 8500 else 10000
   let principal := if exempt then 0 else divR .down (base * 500 * factor) (BP * BP)
-  pos (principal - if gift then pos (intField j "mgPriorPrincipalTaxPaid") else 0)
+  pos (principal - if gift then pos (TaxKernel.K.«mgPriorPrincipalTaxPaid».int j) else 0)
 
 def mgCharges25 (g : CanonGlobal) : List Charge :=
-  (g.transfers.zipIdx.filter fun (t,i) => mgFacts25 g t ((arrField g.raw "transfers").getD i Lean.Json.null)).map fun (t,i) =>
-    let j := (arrField g.raw "transfers").getD i Lean.Json.null
+  (g.transfers.zipIdx.filter fun (t,i) => mgFacts25 g t ((TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null)).map fun (t,i) =>
+    let j := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
     charge .estate "ITCD (Minas Gerais2025)" (pos t.statutoryValue) id (fun _ => mgDue25 t j)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
       (statute := "Lei MG14941/2003 arts1-4,10,11; Decreto43981/2005 arts6,22-24; Res5850/2024 art1; qualified2025 market values/history/payment")
@@ -162,18 +164,18 @@ donorState, only an unstated or São Paulo top-level region uses the São Paulo 
 an explicitly stated other State has no São Paulo charge under art. 3 §§ 1-2. -/
 def itcmdCharges25 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
-  let place := strField g.raw "region"
+  let place := TaxKernel.K.«region».str g.raw
   let mg := place == "MG"
   let spCharges : List Charge := (g.transfers.zipIdx).flatMap fun (t, i) =>
-    let raw := (arrField g.raw "transfers").getD i Lean.Json.null
-    let k := strField raw "assetKind"
-    let valuation := if k == "unlistedShares" && intField raw "bookValue" (-1) >= 0 then
-      intField raw "bookValue"
+    let raw := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
+    let k := TaxKernel.K.«assetKind».str raw
+    let valuation := if k == "unlistedShares" && TaxKernel.K.«bookValue».int raw (-1) >= 0 then
+      TaxKernel.K.«bookValue».int raw
     else if k == "home" || k == "realEstate" || k == "land" then
       max (pos t.value) (pos t.statutoryValue)
     else t.statutoryValue
     let valued : Transfer := { t with assessed := valuation }
-    let state := strField raw "donorState"
+    let state := TaxKernel.K.«donorState».str raw
     if (if state == "" then place != "" && place != "SP" else state != "SP") ||
        !itcmdEligible25 valued raw then [] else
     [charge .estate "ITCMD (São Paulo)" (pos valued.statutoryValue) id
@@ -188,17 +190,18 @@ def itcmdF : Family :=
 def families : List Family := [itcmdF]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G): Constituição art. 150 I: \"exigir ou aumentar tributo sem lei que o estabeleça\"; Constituição art. 153 VII: \"grandes fortunas, nos termos de lei complementar\". The tax on grandes fortunas of art. 153 VII needs a lei complementar, which has not been enacted; no law read in this build levies a recurrent tax on net wealth (laws read include: Lei SP 6.374/1989 art. 34; Lei 10.637/2002 art. 2; Lei municipal 13.701/2003 art. 16; TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026 (no chapter 22 or 24 change noted after 2022): 2202.10.00 / 2202.99.00 2,6 %; Decreto 7.212/2010 art. 212-B (Decreto 12.127/2024); Lei 10.336/2001 art. 5)." }]
+  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G, pass 12): Constituição art. 150 I: \"exigir ou aumentar tributo sem lei que o estabeleça\" (`br/law/const_art-150.md`); Constituição art. 153 VII: \"grandes fortunas, nos termos de lei complementar\" (`br/law/const_art-153.md`). The tax on grandes fortunas of art. 153 VII needs a lei complementar, which has not been enacted; no law read in this build levies a recurrent tax on net wealth (laws read include: Lei SP 6.374/1989 art. 34; Lei 10.637/2002 art. 2; Lei municipal 13.701/2003 art. 16; TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026 (no chapter 22 or 24 change noted after 2022): 2202.10.00 / 2202.99.00 2,6 %; Decreto 7.212/2010 art. 212-B (Decreto 12.127/2024); Lei 10.336/2001 art. 5)." }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   -- Preserve the existing income-only2025 global output when no property event is supplied.
-  when g.transfers.isEmpty "Inheritance, gift and wealth taxes: statute not reached in a dated form (incomplete): not computed"
-  ++ when (!g.transfers.isEmpty && strField g.raw "region" == "MG") "ITCD Minas Gerais2025: supplied domestic nexus, complete market valuation and2025payment/history facts required; residential exemption uses whole property/estate, eligible household goods exclude declarable or insured art; international, usufruct, pension, interest and penalties need further rules"
-  ++ when (!g.transfers.isEmpty && strField g.raw "region" != "MG") "ITCMD2025: São Paulo domestic complete-market-value transfers only; other states/foreign nexus, usufruct fractions, timing/interest/discount and specific exemption facts require further inputs; debts not deducted; charity requires itcmdQualifiedExempt or itcmdOrganizationTaxable; bank-deposit shares at/below R$37020 need complete itcmdEstateDepositsValue; higher shares disqualify the estate financial exemption by their lower bound; gifts with prior records need itcmdSameYearPriorValue and itcmdPriorTaxPaid"
+  when g.transfers.isEmpty "Inheritance, gift and wealth taxes: statute not reached in a dated form (grade C): not computed"
+  ++ when (!g.transfers.isEmpty && TaxKernel.K.«region».str g.raw == "MG") "ITCD Minas Gerais2025: supplied domestic nexus, complete market valuation and2025payment/history facts required; residential exemption uses whole property/estate, eligible household goods exclude declarable or insured art; international, usufruct, pension, interest and penalties need further rules"
+  ++ when (!g.transfers.isEmpty && TaxKernel.K.«region».str g.raw != "MG") "ITCMD2025: São Paulo domestic complete-market-value transfers only; other states/foreign nexus, usufruct fractions, timing/interest/discount and specific exemption facts require further inputs; debts not deducted; charity requires itcmdQualifiedExempt or itcmdOrganizationTaxable; bank-deposit shares at/below R$37020 need complete itcmdEstateDepositsValue; higher shares disqualify the estate financial exemption by their lower bound; gifts with prior records need itcmdSameYearPriorValue and itcmdPriorTaxPaid"
 
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard itcmdDue25 { kind := .gift, value := 92550, relation := .child } Lean.Json.null == 0
 #guard itcmdDue25 { kind := .gift, value := 92551, relation := .child } Lean.Json.null == 3702
 #guard itcmdDue25 { kind := .inheritance, value := 1000000, relation := .spouse } Lean.Json.null == 40000

@@ -1,11 +1,13 @@
 import UkGlobal.Capital
 import UkGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United Kingdom 2026-27: 1100 CGT on disposals, stacked on the 2026-27 PIT
 
 TCGA 1992 ss. 1H (18 % / 24 %), 222-223 and the annual exempt amount (£3,000) are not amended by FA 2026 (research
-contents and ss. 1-4, 9, 11, 12, 65, 89-92, 97 read). The stack is the 2026-27 PIT
+`y2026/research/uk.json`: contents and ss. 1-4, 9, 11, 12, 65, 89-92, 97 read). The stack is the 2026-27 PIT
 (`pitOf26`: bands frozen, dividend rates 10.75 % / 35.75 %), so the family is rewritten, not reused.
 -/
 
@@ -22,12 +24,12 @@ the year of return), `yearsNonResident` or `monthsNonResident` (length of the pe
 (absent: true), `acquiredWhileNonResident` (s. 1N). Such a disposal is left out of the year's gains when the period
 is longer than 5 years, the 4-of-7 test fails or the asset was acquired while abroad. No key: charged as before. -/
 def notChargedOnReturn (j : Lean.Json) : Bool :=
-  boolField j "accruedWhileNonResident" &&
-    (let m := if intField j "monthsNonResident" > 0 then intField j "monthsNonResident" else 12 * intField j "yearsNonResident"
-     m > 60 || !boolField j "residentFourOfSevenBefore" true || boolField j "acquiredWhileNonResident")
+  TaxKernel.K.«accruedWhileNonResident».bool j &&
+    (let m := if TaxKernel.K.«monthsNonResident».int j > 0 then TaxKernel.K.«monthsNonResident».int j else 12 * TaxKernel.K.«yearsNonResident».int j
+     m > 60 || !TaxKernel.K.«residentFourOfSevenBefore».bool j true || TaxKernel.K.«acquiredWhileNonResident».bool j)
 
 def chargeable (g : CanonGlobal) : List Disposal :=
-  let raw := arrField g.raw "disposals"
+  let raw := TaxKernel.K.«disposals».arr g.raw
   (g.disposals.zipIdx.filter fun (_, i) => !notChargedOnReturn (raw.getD i Lean.Json.null)).map (·.1)
 
 def charges (args : List String) (g : CanonGlobal) : List Charge :=

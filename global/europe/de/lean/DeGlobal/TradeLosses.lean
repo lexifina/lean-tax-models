@@ -1,5 +1,7 @@
 import DeGlobal.Model
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Germany: eligible trade-tax loss carryforward
@@ -11,7 +13,7 @@ https://www.gesetze-im-internet.de/gewstg/__10a.html
 zu kürzen"; "Die Höhe der vortragsfähigen Fehlbeträge ist gesondert festzustellen".
 The §36(1) temporal rule applies the current version from Erhebungszeitraum2021;
 §36 special dates do not replace the sentences1-2 allowance for2025 or2026.
-Source HTML hashes and operative condition quotes
+Source HTML hashes and operative condition quotes: owners/DE/sources/gewst10a.json
 and gewst36.json. Federal loss rule; municipal Gewerbesteuer with the existing
 user-supplied Hebesatz, no municipality-specific rate introduced.
 
@@ -28,7 +30,7 @@ namespace DeGlobal.TradeLosses
 open TaxKernel TaxKernel.Global
 
 def eligibleLoss (g : CanonGlobal) : Int :=
-  pos (intField (g.raw.getObjValD "company") "deEligibleTradeTaxLossCarryforward")
+  pos (TaxKernel.K.«deEligibleTradeTaxLossCarryforward».int (g.raw.getObjValD TaxKernel.K.«company».name))
 
 /-- §10a: 1 Million Euro full offset, 60 Prozent of excess in2025 and2026. -/
 def offset (income available : Int) : Int :=

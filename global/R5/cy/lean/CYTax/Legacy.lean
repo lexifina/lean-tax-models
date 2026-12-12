@@ -1,4 +1,5 @@
 import CYTax
+import TaxKernel.Keys
 
 /-! `cytax`: the kernel's runner, except that money is written in euros with cents (the model computes in cents;
 the kernel's `Out.toJson` writes whole units). Detail fields ending in `_cents` stay in cents (copied from
@@ -22,7 +23,7 @@ def runLineCY (args : List String) (line : String) : String :=
   | .ok j =>
     match parseCanon j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok c => Json.compress (outJson (CYTax.country.computeWith args c))
 

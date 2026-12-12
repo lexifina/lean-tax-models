@@ -1,4 +1,6 @@
 import DeGlobal.AssessedEstate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Optional initial ordinary assessments from stated acquisition asset values.
@@ -20,52 +22,52 @@ statutory requirements; valuation and continued ten-year occupancy are separate.
 namespace DeGlobal.EstateExtended
 open TaxKernel TaxKernel.Global Lean
 
-def large (r : Json) : Bool := strField r "acquisitionScope" == "beforeRemission28a"
+def large (r : Json) : Bool := TaxKernel.K.«acquisitionScope».str r == "beforeRemission28a"
 
 def supported (r : Json) : Bool :=
-  strField r "kind" == "inheritance" && strField r "relation" == "child" &&
+  TaxKernel.K.«kind».str r == "inheritance" && TaxKernel.K.«relation».str r == "child" &&
   if large r then
-    intField r "eligibleBusinessValue" (-1) > 26000000 &&
-    intField r "noneligibleBusinessValue" (-1) >= 0 &&
-    intField r "cash" (-1) >= 0 && intField r "associatedBusinessDebt" (-1) >= 0 &&
-    intField r "associatedBusinessDebt" 0 <= intField r "eligibleBusinessValue" 0 + intField r "noneligibleBusinessValue" 0 &&
-    intField r "assessedPreDiscountPercent" (-1) >= 0 && intField r "assessedPreDiscountPercent" 0 <= 30 &&
-    divR .down (intField r "eligibleBusinessValue" 0 * (100 - intField r "assessedPreDiscountPercent" 0)) 100 > 26000000
+    TaxKernel.K.«eligibleBusinessValue».int r (-1) > 26000000 &&
+    TaxKernel.K.«noneligibleBusinessValue».int r (-1) >= 0 &&
+    TaxKernel.K.«cash».int r (-1) >= 0 && TaxKernel.K.«associatedBusinessDebt».int r (-1) >= 0 &&
+    TaxKernel.K.«associatedBusinessDebt».int r 0 <= TaxKernel.K.«eligibleBusinessValue».int r 0 + TaxKernel.K.«noneligibleBusinessValue».int r 0 &&
+    TaxKernel.K.«assessedPreDiscountPercent».int r (-1) >= 0 && TaxKernel.K.«assessedPreDiscountPercent».int r 0 <= 30 &&
+    divR .down (TaxKernel.K.«eligibleBusinessValue».int r 0 * (100 - TaxKernel.K.«assessedPreDiscountPercent».int r 0)) 100 > 26000000
   else
-    strField r "acquisitionScope" == "beforeForeignCredit21" &&
-    intField r "domesticPropertyValue" 0 >= 0 && intField r "foreignPropertyValue" 0 >= 0 &&
-    intField r "foreignFamilyHomeValue" 0 >= 0 && intField r "cash" 0 >= 0 &&
-    intField r "claimedCompulsoryShare" 0 >= 0 &&
-    (intField r "foreignFamilyHomeValue" 0 == 0 || boolField r "qualifiedChildFamilyHomeAssessment" false)
+    TaxKernel.K.«acquisitionScope».str r == "beforeForeignCredit21" &&
+    TaxKernel.K.«domesticPropertyValue».int r 0 >= 0 && TaxKernel.K.«foreignPropertyValue».int r 0 >= 0 &&
+    TaxKernel.K.«foreignFamilyHomeValue».int r 0 >= 0 && TaxKernel.K.«cash».int r 0 >= 0 &&
+    TaxKernel.K.«claimedCompulsoryShare».int r 0 >= 0 &&
+    (TaxKernel.K.«foreignFamilyHomeValue».int r 0 == 0 || TaxKernel.K.«qualifiedChildFamilyHomeAssessment».bool r false)
 
 def eligibleValue (r : Json) : Int :=
-  divR .down (pos (intField r "eligibleBusinessValue") * (100 - intField r "assessedPreDiscountPercent" 0)) 100
+  divR .down (pos (TaxKernel.K.«eligibleBusinessValue».int r) * (100 - TaxKernel.K.«assessedPreDiscountPercent».int r 0)) 100
 
 def companyValue (r : Json) : Int :=
-  pos (intField r "eligibleBusinessValue") + pos (intField r "noneligibleBusinessValue")
+  pos (TaxKernel.K.«eligibleBusinessValue».int r) + pos (TaxKernel.K.«noneligibleBusinessValue».int r)
 
 def companyDebtDeduction (r : Json) : Int :=
   let total := companyValue r
   if total == 0 then 0 else divR .down
-    (pos (intField r "associatedBusinessDebt") * (eligibleValue r + pos (intField r "noneligibleBusinessValue"))) total
+    (pos (TaxKernel.K.«associatedBusinessDebt».int r) * (eligibleValue r + pos (TaxKernel.K.«noneligibleBusinessValue».int r))) total
 
 def eligibleDebtDeduction (r : Json) : Int :=
   let total := companyValue r
   if total == 0 then 0 else divR .down
-    (pos (intField r "associatedBusinessDebt") * eligibleValue r) total
+    (pos (TaxKernel.K.«associatedBusinessDebt».int r) * eligibleValue r) total
 
-def foreignTaxableAssets (r : Json) : Int := pos (intField r "foreignPropertyValue")
+def foreignTaxableAssets (r : Json) : Int := pos (TaxKernel.K.«foreignPropertyValue».int r)
 
 def totalTaxableAssets (r : Json) : Int :=
-  pos (intField r "domesticPropertyValue") + foreignTaxableAssets r + pos (intField r "cash")
+  pos (TaxKernel.K.«domesticPropertyValue».int r) + foreignTaxableAssets r + pos (TaxKernel.K.«cash».int r)
 
 def costs (raw r : Json) : Int :=
-  max (if intField raw "deEstateLawYear" 2025 == 2020 then 10300 else 15000)
-    (pos (intField r "acquisitionExpenses"))
+  max (if TaxKernel.K.«deEstateLawYear».int raw 2025 == 2020 then 10300 else 15000)
+    (pos (TaxKernel.K.«acquisitionExpenses».int r))
 
 def netAcquisition (r : Json) : Int :=
-  if large r then pos (eligibleValue r + pos (intField r "noneligibleBusinessValue") + pos (intField r "cash") - companyDebtDeduction r)
-  else pos (totalTaxableAssets r - pos (intField r "claimedCompulsoryShare"))
+  if large r then pos (eligibleValue r + pos (TaxKernel.K.«noneligibleBusinessValue».int r) + pos (TaxKernel.K.«cash».int r) - companyDebtDeduction r)
+  else pos (totalTaxableAssets r - pos (TaxKernel.K.«claimedCompulsoryShare».int r))
 
 def taxable (raw r : Json) : Int :=
   toMultiple .down 100 (pos (netAcquisition r - costs raw r - 400000))
@@ -81,22 +83,22 @@ def eligibleTax (raw r : Json) : Int :=
 def availableAssets (raw r : Json) : Int :=
   let total := companyValue r
   let otherDebt := if total == 0 then 0 else divR .down
-    (pos (intField r "associatedBusinessDebt") * pos (intField r "noneligibleBusinessValue")) total
+    (pos (TaxKernel.K.«associatedBusinessDebt».int r) * pos (TaxKernel.K.«noneligibleBusinessValue».int r)) total
   divR .down
-    (pos (intField r "noneligibleBusinessValue" + intField r "cash" - otherDebt - costs raw r) + pos (intField r "ownNoneligibleValue")) 2
+    (pos (TaxKernel.K.«noneligibleBusinessValue».int r + TaxKernel.K.«cash».int r - otherDebt - costs raw r) + pos (TaxKernel.K.«ownNoneligibleValue».int r)) 2
 
 def component (raw r : Json) : Option Int :=
   let rr := match r with
     | .obj fields => Json.mkObj ((fields.toList.filter (fun p => p.1 != "kind")) ++ [("kind",toJson "inheritance")])
     | _ => r
   if !supported rr then none else
-    match strField r "kind" with
+    match TaxKernel.K.«kind».str r with
     | "largeEstateNet10" => if large rr then some (netAcquisition rr) else none
     | "largeEstateEligibleNet28a" => if large rr then some (eligibleNet rr) else none
     | "largeEstateEligibleTax28a" => if large rr then some (eligibleTax raw rr) else none
     | "largeEstateAvailable28a" | "largeEstateRemission28a" =>
-      if !large rr || intField rr "ownNoneligibleValue" (-1) < 0 then none else
-        if strField r "kind" == "largeEstateAvailable28a" then some (availableAssets raw rr)
+      if !large rr || TaxKernel.K.«ownNoneligibleValue».int rr (-1) < 0 then none else
+        if TaxKernel.K.«kind».str r == "largeEstateAvailable28a" then some (availableAssets raw rr)
         else some (pos (eligibleTax raw rr - availableAssets raw rr))
     | "foreignCreditLimit21" =>
       let total := totalTaxableAssets rr
@@ -107,18 +109,18 @@ def component (raw r : Json) : Option Int :=
     | _ => none
 
 def enabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && boolField g.raw "deEstateExtendedFacts" false &&
-  (intField g.raw "deEstateLawYear" 2025 == 2020 || intField g.raw "deEstateLawYear" 2025 == 2025) &&
+  g.year == 2025 && TaxKernel.K.«deEstateExtendedFacts».bool g.raw false &&
+  (TaxKernel.K.«deEstateLawYear».int g.raw 2025 == 2020 || TaxKernel.K.«deEstateLawYear».int g.raw 2025 == 2025) &&
   !g.transfers.isEmpty && g.transfers.all (fun t => t.kind == .inheritance && t.prior.isEmpty) &&
-  (arrField g.raw "transfers").all supported
+  (TaxKernel.K.«transfers».arr g.raw).all supported
 
 def charges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t,k) =>
-    let r := (arrField g.raw "transfers").getD k Json.null
+    let r := (TaxKernel.K.«transfers».arr g.raw).getD k Json.null
     charge .estate "Erbschaftsteuer" t.value (fun _ => taxable g.raw r) (AssessedEstate.tax 1)
       (event := s!"inheritance {k+1}")
       (statute := if large r then
-        s!"ErbStG §§10(1),(5) Nr.3,(6) (2020),13a(9),16(1) Nr.2,19,28a(1),(8); legal year {intField g.raw "deEstateLawYear" 2025}; assessed business eligibility/restriction discount; initial ordinary assessment before remission and §17 support"
-        else s!"ErbStG §§10(1),(5) Nr.2/Nr.3,13(1) Nr.4c,16(1) Nr.2,19,21; legal year {intField g.raw "deEstateLawYear" 2025}; stated property/cash/compulsory-share facts; conditional family-home assessment; ordinary assessment before foreign credit and §17 support")
+        s!"ErbStG §§10(1),(5) Nr.3,(6) (2020),13a(9),16(1) Nr.2,19,28a(1),(8); legal year {TaxKernel.K.«deEstateLawYear».int g.raw 2025}; assessed business eligibility/restriction discount; initial ordinary assessment before remission and §17 support"
+        else s!"ErbStG §§10(1),(5) Nr.2/Nr.3,13(1) Nr.4c,16(1) Nr.2,19,21; legal year {TaxKernel.K.«deEstateLawYear».int g.raw 2025}; stated property/cash/compulsory-share facts; conditional family-home assessment; ordinary assessment before foreign credit and §17 support")
 
 end DeGlobal.EstateExtended

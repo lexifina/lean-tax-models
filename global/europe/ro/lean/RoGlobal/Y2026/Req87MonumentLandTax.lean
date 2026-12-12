@@ -1,13 +1,14 @@
 import RoTax.Basic
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
 # Romania 2026: local land tax and historical monument built-footprint exemption (Codul fiscal art. 463, art. 464 alin. (2) lit. m), art. 464 alin. (3), art. 465)
 
-## Primary statutory authority (verified official copy, in force tax year 2026)
+## Primary statutory authority (verified held official copy, in force tax year 2026)
 - Act: Legea nr. 227/2015 privind Codul fiscal (consolidated 2026-11-22 on Portal Legislativ)
 - Official URL: https://legislatie.just.ro/Public/DetaliiDocument/171282
-- Held official copy
+- Held official copy: global/y2026/research/src/ro/codfiscal_171282_20261122.html
 - SHA256: 94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80
 - Rounding norm: HG nr. 1/2016 Normele metodologice de aplicare a Legii nr. 227/2015, Titlul IX pct. 11 lit. n)
   (exact halves / 50 bani rounded up to the next integer RON).
@@ -199,22 +200,22 @@ def art457_6CoeffHundredths (zone rank : String) : Int :=
 def art465_7BuiltRange : Int × Int := (60, 83)
 
 private def localRatesLandTax (raw : Json) : Option Int :=
-  match raw.getObjVal? "localRates" with
+  match raw.getObjVal? TaxKernel.K.«localRates».name with
   | .ok lr =>
-    match lr.getObjVal? "landTax" with
+    match lr.getObjVal? TaxKernel.K.«landTax».name with
     | .ok lt => intOpt lt "rate"
     | _ => none
   | _ => none
 
 private def parcelsOf (g : CanonGlobal) : List Json :=
   let getArr (j : Json) : List Json :=
-    match j.getObjVal? "roLandParcels" with
+    match j.getObjVal? TaxKernel.K.«roLandParcels».name with
     | .ok (.arr a) => a.toList
     | _ => []
   let top := getArr g.raw
   if !top.isEmpty then top else
-  let hh := match g.raw.getObjVal? "household" with | .ok h => getArr h | _ => []
-  let co := match g.raw.getObjVal? "company" with | .ok c => getArr c | _ => []
+  let hh := match g.raw.getObjVal? TaxKernel.K.«household».name with | .ok h => getArr h | _ => []
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => getArr c | _ => []
   hh ++ co
 
 structure ParcelResult where
@@ -388,6 +389,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
 
 -- 1. Bucharest Rank 0 Zone A monument (250 m² built = total, 18,000 lei/ha -> gross 450 RON):
 --    strict literal 2026 text (broken art. 456(2)(t) ref) -> 0 exemption, 450 RON due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("rank", toJson "0"), ("zone", toJson "A"),
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
@@ -396,6 +398,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 450 && r.exemptionRelief == 0 && r.due == 450 && r.refFaultTriggered)
 
 -- 2. Same parcel under teleological_grant -> 450 RON relief, 0 RON due (quantifies 450 RON/yr drafting fault)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("rank", toJson "0"), ("zone", toJson "A"),
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
@@ -405,6 +408,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 450 && r.exemptionRelief == 450 && r.due == 0 && !r.refFaultTriggered)
 
 -- 3. Built-footprint limit (`suprafețele construite`): 500 m² total, 250 m² built -> only 250 m² exempt (450 due)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("totalAreaSqm", toJson (500 : Int)), ("builtAreaSqm", toJson (250 : Int)),
     ("rateLeiPerHa", toJson (18000 : Int)),
@@ -413,6 +417,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 900 && r.exemptionRelief == 450 && r.due == 450)
 
 -- 4. Economic-activity exclusion (100% economic) -> 0 exemption even under teleological_grant
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
     ("rateLeiPerHa", toJson (18000 : Int)),
@@ -421,6 +426,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 450 && r.exemptionRelief == 0 && r.due == 450)
 
 -- 5. Partial economic use (40% economic, 60% non-economic) -> 270 relief, 180 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
     ("rateLeiPerHa", toJson (18000 : Int)),
@@ -430,6 +436,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 450 && r.exemptionRelief == 270 && r.due == 180)
 
 -- 6. Art. 464(3) prior-year tax unpaid -> 0 exemption
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
     ("rateLeiPerHa", toJson (18000 : Int)),
@@ -438,6 +445,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 450 && r.exemptionRelief == 0 && r.due == 450)
 
 -- 7. No local council resolution -> 0 exemption
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("totalAreaSqm", toJson (250 : Int)), ("builtAreaSqm", toJson (250 : Int)),
     ("rateLeiPerHa", toJson (18000 : Int)),
@@ -447,6 +455,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
 
 -- 8. Extravilan art. 465(7) x art. 457(6): Rank II Zone B (coeff 2.30), 80 lei/ha, 10,000 m² total, 5,000 m² built
 --    gross = 184 RON; teleological_grant -> 92 relief, 92 due
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("location", toJson "extravilan"), ("rank", toJson "II"), ("zone", toJson "B"),
     ("totalAreaSqm", toJson (10000 : Int)), ("builtAreaSqm", toJson (5000 : Int)),
@@ -456,6 +465,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
   ]); r.gross == 184 && r.exemptionRelief == 92 && r.due == 92)
 
 -- 9. Analogous art. 456(2)(r)/(s) mode: false -> 0 relief; true -> full 450 relief
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r1 := evalParcel none (mkP [
     ("totalAreaSqm", toJson (250 : Int)), ("rateLeiPerHa", toJson (18000 : Int)),
     ("isHistoricalMonument", toJson true), ("councilExemptionGranted", toJson true),
@@ -468,6 +478,7 @@ private def mkP (fs : List (String × Json)) : Json := Json.mkObj fs
 
 -- 10. Statutory table fallback (Rank 0 Zone A max = 20,706 lei/ha) + HG 1/2016 half-up rounding:
 --     250 m² * 20,706 / 10,000 = 517.65 -> rounds to 518 RON
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (let r := evalParcel none (mkP [
     ("rank", toJson "0"), ("zone", toJson "A"),
     ("totalAreaSqm", toJson (250 : Int)), ("tableBound", toJson "max")

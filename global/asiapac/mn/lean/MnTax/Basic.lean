@@ -1,15 +1,18 @@
 import TaxKernel.World
 import TaxKernel.Extra38
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Mongolia: personal income tax on employment income, social and health insurance, 2025
 
-Access tier A (statute and amounts as dated law). Sources (sha256 in PROGRESS.md):
+Access tier A (statute and amounts as dated law). Sources (saved in `mn/law/`, sha256 in PROGRESS.md):
 * Law on Personal Income Tax (Хувь хүний орлогын албан татварын тухай хууль, revised 2019-03-22, in force
   2020-01-01; Global law `mongolia/national/acts/law/2019/14410`, official https://legalinfo.mn/mn/detail?lawId=14410).
   Global law holds only the 2026-10-28 consolidated text, whose art. 21.1 and 23.1 were replaced/repealed by the law of
   2026-06-26 **from 2027-01-01**; the wording in force in 2025 is read from the archived official page
-  (archived snapshot 2025-06-25 of legalinfo.mn/mn/detail/14410, `wb_14410_20250625081427.html`):
+  (an archived copy 2025-06-25 of legalinfo.mn/mn/detail/14410, `wb_14410_20250625081427.html`):
   - art. 21.1 (as reworded by the law of 2022-11-11): "0-120 000 000 хүртэлх төгрөгийн албан татвар ногдуулах орлого
     олсон тохиолдолд 10 хувиар, 120 000 001-180 000 000 хүртэлх ... 12 000 000 төгрөг дээр 120 000 000 төгрөгөөс дээш
     давсан орлогод 15 хувиар, 180 000 000 төгрөгөөс дээш ... 21 000 000 төгрөг дээр ... 20 хувиар".
@@ -41,7 +44,11 @@ open TaxKernel
 /-- PIT Law art. 21.1 (2025 wording): 10 % to 120m, 15 % to 180m, 20 % above, on the year's taxable employment income. -/
 def sched : Schedule := Schedule.ofList [(0, 1000), (120000000, 1500), (180000000, 2000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- The statute's printed fixed sums: 12,000,000 at 120m and 21,000,000 at 180m. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.ticks 120000000 = 12000000 * BP ∧ sched.ticks 180000000 = 21000000 * BP
 
 /-- art. 23.1 credit table (annual taxable income; the printed rows overlap at each 6m boundary: "0-6 000 000
@@ -66,10 +73,12 @@ def employeeSocial (wages : Int) (year : Nat := 2025) : Int :=
   perPeriodIdx 12 (fun month m =>
     siMonthlyWithMinimum (if year == 2025 && month < 3 then minWage2025Q1 else minWage) m) wages
     + perPeriod 12 hiMonthly wages
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem employeeSocial_2026_unchanged (wages : Int) :
     employeeSocial wages 2026 = perPeriod 12 siMonthly wages + perPeriod 12 hiMonthly wages := by rfl
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employeeSocial 79200000 2025 == 9108000 && employeeSocial 79200000 2026 == 9108000
 #guard employeeSocial 95040000 2025 == 10553400 && employeeSocial 95040000 2026 == 10929600
 #guard employeeSocial 120000000 2025 == 11052600 && employeeSocial 120000000 2026 == 11428800
@@ -84,19 +93,20 @@ Working-age Mongolian citizens not covered by payroll employment (art. 6.1.1), n
 themselves (arts. 6.1.2, 6.1.12, 8.1.2, 8.2.2): 2026 full year 12 * 2 % * 792,000 = 190,080 MNT.
 2025 retains the released own-account-only gate (182,160 MNT when selfEmployment > 0). -/
 def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
-  let nationality := match raw.getObjVal? "nationality" with
+  let nationality := match raw.getObjVal? TaxKernel.K.«nationality».name with
     | .ok (.str s) => s
     | _ => "MN"
   let pensionOnly := a.pension > 0 && a.selfEmployment ≤ 0
   if a.wages > 0 || a.age ≤ 18 || nationality != "MN"
-      || !boolField raw "national" true || boolField raw "mnHealthStateFunded"
-      || boolField raw "mnHealthPayrollCovered" then 0
+      || !TaxKernel.K.«national».bool raw true || TaxKernel.K.«mnHealthStateFunded».bool raw
+      || TaxKernel.K.«mnHealthPayrollCovered».bool raw then 0
   else if c.year == 2025 then
     if a.selfEmployment > 0 then 182160 else 0
   else if c.year == 2026 then
     if pensionOnly then 0 else 190080
   else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ownAccountHealth { id := "t", year := 2026 } { age := 45 } Lean.Json.null == 190080
 #guard ownAccountHealth { id := "t", year := 2026 } { age := 45, selfEmployment := 1 } Lean.Json.null == 190080
 #guard ownAccountHealth { id := "t", year := 2026 } { age := 65, pension := 10000000 } Lean.Json.null == 0
@@ -112,13 +122,14 @@ def invRate : Int := 1000
 The receipt flags assert publicly traded shares (`listed`) and a Mongolian resident issuer
 (`issuerResident`); domestic or international primary/secondary markets qualify. -/
 def qualifyingPublicDividend (raw : Lean.Json) : Bool :=
-  boolField raw "listed" && boolField raw "issuerResident"
+  TaxKernel.K.«listed».bool raw && TaxKernel.K.«issuerResident».bool raw
 
 /-- Unclassified/private-company dividends retain PIT 21.2.4: "10 хувиар". -/
 def dividendTax (year : Nat) (raw : Lean.Json) (amount : Int) : Int :=
   let rate := if (year == 2025 || year == 2026) && qualifyingPublicDividend raw then 500 else invRate
   divR .down (rate * pos amount) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dividendTax 2025 ((Lean.Json.parse "{\"listed\":true,\"issuerResident\":true}").toOption.getD Lean.Json.null) 4752000 == 237600
 #guard dividendTax 2026 ((Lean.Json.parse "{\"listed\":true,\"issuerResident\":true}").toOption.getD Lean.Json.null) 23760000 == 1188000
 #guard dividendTax 2025 ((Lean.Json.parse "{\"listed\":false,\"issuerResident\":true}").toOption.getD Lean.Json.null) 4752000 == 475200
@@ -164,23 +175,24 @@ def childMoneyMonthly : Int := 100000
 def childMoneyChild (c : Canon) (ch : Child) (childRaw : Lean.Json) : Int :=
   if c.year != 2026 || ch.age ≥ 18 then 0
   else
-    let nat := match childRaw.getObjVal? "nationality" with
+    let nat := match childRaw.getObjVal? TaxKernel.K.«nationality».name with
       | .ok (.str s) => s
-      | _ => match c.raw.getObjVal? "nationality" with
+      | _ => match c.raw.getObjVal? TaxKernel.K.«nationality».name with
         | .ok (.str s) => s
         | _ => "MN"
-    let isNational := nat == "MN" && boolField childRaw "national" (boolField c.raw "national" true)
-    let hasTreaty := boolField childRaw "socialSecurityTreaty" (boolField c.raw "socialSecurityTreaty" false)
-    let optedToFund := boolField childRaw "childMoneyToFund" (boolField c.raw "childMoneyToFund" false)
+    let isNational := nat == "MN" && TaxKernel.K.«national».bool childRaw (TaxKernel.K.«national».bool c.raw true)
+    let hasTreaty := TaxKernel.K.«socialSecurityTreaty».bool childRaw (TaxKernel.K.«socialSecurityTreaty».bool c.raw false)
+    let optedToFund := TaxKernel.K.«childMoneyToFund».bool childRaw (TaxKernel.K.«childMoneyToFund».bool c.raw false)
     if (isNational || hasTreaty) && !optedToFund then 12 * childMoneyMonthly else 0
 
 def childMoney (c : Canon) : Int :=
   if c.year != 2026 then 0
   else
-    let rawChildren := arrField c.raw "children"
+    let rawChildren := TaxKernel.K.«children».arr c.raw
     sumInts (c.children.zipIdx.map fun (ch, i) =>
       childMoneyChild c ch (rawChildren.getD i Lean.Json.null))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard childMoney { id := "t", year := 2025, children := [{ age := 5 }, { age := 10 }] } == 0
 #guard childMoney { id := "t", year := 2026, children := [] } == 0
 #guard childMoney { id := "t", year := 2026, children := [{ age := 0 }, { age := 17 }] } == 2400000
@@ -210,7 +222,7 @@ def out (c : Canon) : Out :=
   let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP) + gainTax + divTax
   let seTax := sumInts (c.adults.map fun a => divR .down (invRate * pos a.selfEmployment) BP)
   let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
-    ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
+    ownAccountHealth c a ((TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null))
   let ss := sumInts (ps.map (·.2.2.2)) + ownHealth
   let childBenefit := childMoney c
   Out.make c "MN" "MNT" wageTax (surtaxes := [("investmentIncomeTax", invTax), ("businessIncomeTax", seTax)])
@@ -225,11 +237,13 @@ def out (c : Canon) : Out :=
         ["Own-account health insurance (Health Insurance Law arts. 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2): ordinary national full-year worker pays 2 % of each month's minimum wage (2025 182,160; 2026 190,080 MNT). Age <=18 is state-paid. Explicit non-national status is unsupported; nationality defaults to MN. State-paid coverage and other payroll coverage can be stated by mnHealthStateFunded and mnHealthPayrollCovered. Partial-year status and zero-profit own-account activity are not inferred from annual net income; voluntary social insurance remains separate."] else []))
 
 def country : Country := { code := "MN", name := "Mongolia", currency := "MNT", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Credit notches: at 6m, 12m, ... 30m the credit falls by 24,000 for one more tugrik; at 36m it falls by 120,000. -/
 def netTaxAt (t : Int) : Int := pos (sched.tax Rule.unitDown t - credit t)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard netTaxAt 36000001 - netTaxAt 36000000 = 120000
 #guard (List.range 5).all fun k =>
   let t : Int := 6000000 * (k + 1)

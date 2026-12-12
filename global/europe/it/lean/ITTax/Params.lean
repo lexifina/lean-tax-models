@@ -1,4 +1,5 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Italy, periodo d'imposta 2025: every parameter, with its provision
@@ -8,7 +9,7 @@ each line to the euro). Rates are kernel basis points (2300 = 23 %); every 2025 
 number of basis points. Ratios that the statute says are taken "nelle prime quattro cifre decimali" are integers in
 units of 10⁻⁴ (`r4`).
 
-Texts: (normattiva.it, as in force on 2025-12-31; Lazio from Global law `italy/lazio/acts`; Roma
+Texts: `law/*.md` (normattiva.it, as in force on 2025-12-31; Lazio from Global law `italy/lazio/acts`; Roma
 Capitale from the MEF register of municipal rates).
 -/
 
@@ -22,6 +23,9 @@ def eur (x : Int) : Int := 100 * x
 "a) fino a 28.000 euro, 23 per cento; b) oltre 28.000 euro e fino a 50.000 euro, 35 per cento;
 c) oltre 50.000 euro, 43 per cento" -/
 def irpefSched : Schedule := Schedule.ofList [(0, 2300), (eur 28000, 3500), (eur 50000, 4300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem irpefSched_valid : TaxKernel.Schedule.wf irpefSched = true := by decide
 
 /-! ## Art. 13 c. 1 (lavoro dipendente), c. 1.1, c. 3 (pensione), c. 3-bis, c. 5 (autonomo), c. 5-ter -/
 /-- c. 1 a): "1.955 euro, se il reddito complessivo non supera 15.000 euro" (1.955 by L. 207/2024 c. 2 b)). -/
@@ -107,12 +111,18 @@ them. -/
 def charityRate : Int := 3000
 def charityCap : Int := eur 30000
 
-/-! ## Addizionale regionale Lazio 2025, comunale Roma -/
+/-! ## Addizionale regionale Lazio 2025 (`law/lazio_addizionale_2025.md`), comunale Roma (`law/roma_addizionale_2025.md`) -/
 /-- 1,23 % base (D.Lgs. 68/2011 art. 6 c. 1) + 0,50 % (L. 311/2004 art. 1 c. 174) = 1,73 %, on the whole base
 when it is up to 28.000 (L.R. 22/2024 art. 2 c. 2 lifts the 1,60 % maggiorazione there). -/
 def lazioLow : Schedule := Schedule.flat 173
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lazioLow_valid : TaxKernel.Schedule.wf lazioLow = true := by decide
 /-- Above 28.000: 1,73 % to 15.000 and 1,73 + 1,60 = 3,33 % above (L.R. 1/2023 art. 2 c. 1). -/
 def lazioHigh : Schedule := Schedule.ofList [(0, 173), (eur 15000, 333)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lazioHigh_valid : TaxKernel.Schedule.wf lazioHigh = true := by decide
 def lazioNoMagg : Int := eur 28000
 /-- L.R. 22/2024 art. 2 c. 3: "detrazione ... pari a 60,00 euro ... compreso tra 28.001 e 35.000,00 euro";
 "non può, comunque, derivare il riconoscimento di alcun credito d'imposta". -/
@@ -128,7 +138,7 @@ def romaExempt : Int := eur 14000
 /-- FPLD employee 9,19 % + 0,30 % employee share of CIGS/FIS (the OECD's 9,49 %). The 0,30 % is D.Lgs. 148/2015 art. 23
 c. 1 (normattiva, text in force from 1-1-2022, read !vig=2025-01-01 in round 8: "contributo ordinario nella misura dello
 0,90 per cento ... di cui 0,60 per cento a carico dell'impresa ... e 0,30 per cento a carico del lavoratore",
-); it applies to workers within the CIGS rules (c. 1-bis: from 2022 also
+`improve-central/refs/it/r8/dlgs148.html`); it applies to workers within the CIGS rules (c. 1-bis: from 2022 also
 employers with more than 15 employees on average), so the household is taken to work for such an employer; +1 % on pay above the first
 pensionable band (DL 384/1992 art. 3-ter); band 55.448 and massimale 120.607 (L. 335/1995 art. 2 c. 18) for 2025,
 INPS circolare 26/2025. -/
@@ -179,6 +189,9 @@ cento; d) oltre 50.000 euro, 43 per cento". For 2024, D.Lgs. 216/2023 art. 1 c. 
 delle aliquote previste dall'articolo 11, comma 1 ... a) fino a 28.000 euro, 23 per cento; b) oltre 28.000 euro e
 fino a 50.000 euro, 35 per cento; c) oltre 50.000 euro, 43 per cento") = the 2025 schedule. -/
 def irpefSched2022 : Schedule := Schedule.ofList [(0, 2300), (eur 15000, 2500), (eur 28000, 3500), (eur 50000, 4300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem irpefSched2022_valid : TaxKernel.Schedule.wf irpefSched2022 = true := by decide
 def irpefSchedY (y : Nat) : Schedule := if y ≤ 2023 then irpefSched2022 else irpefSched
 
 /-- TUIR art. 13 c. 1 a) in force 2022-06-30, 2023-06-30 and 2024-06-30: "1.880 euro, se il reddito complessivo non
@@ -209,14 +222,14 @@ not above `cuneoCap2692` (and the extra point up to `cuneoCap1923`). Pay is take
 * 2022: L. 234/2021 art. 1 c. 121 ("per i periodi di paga dal 1° gennaio 2022 al 31 dicembre 2022 ... esonero ... di 0,8
   punti percentuali a condizione che la retribuzione imponibile, parametrata su base mensile per tredici mensilità, non
   ecceda l'importo mensile di 2.692 euro, maggiorato, per la competenza del mese di dicembre, del rateo di tredicesima";
-  normattiva Akoma Ntoso, vigente 2022-06-30), 0,8 points
+  normattiva Akoma Ntoso, vigente 2022-06-30, `improve-central/refs/it/akn/l234_2021_vig20220630.akn.xml`), 0,8 points
   for every pay period of 2022 incl. the tredicesima; DL 115/2022
   art. 20 c. 1: "Per i periodi di paga dal 1° luglio 2022 al 31 dicembre 2022, compresi la tredicesima ... è
   incrementato di 1,2 punti percentuali": 6 × 80 + 7 × 200 = 1.880.
 * 2023: L. 197/2022 art. 1 c. 281 ("per i periodi di paga dal 1° gennaio 2023 al 31 dicembre 2023 ... nella misura di 2
   punti percentuali ... ed è incrementato di un ulteriore punto percentuale, a condizione che la retribuzione
   imponibile ... non ecceda l'importo mensile di 1.923 euro"; Akoma Ntoso, vigente 2023-06-30,
-), 2 points (3 up to 1.923 a month) for every pay period incl. the
+  `refs/it/akn/l197_2022_vig20230630.akn.xml`), 2 points (3 up to 1.923 a month) for every pay period incl. the
   tredicesima; DL
   48/2023 art. 39 c. 1: "Per i periodi di paga dal 1° luglio 2023 al 31 dicembre 2023 ... incrementato di 4 punti
   percentuali, senza ulteriori effetti sul rateo di tredicesima": 7 × 200 + 6 × 600 = 5.000 (7 × 300 + 6 × 700 = 6.300).
@@ -238,6 +251,7 @@ def esoneroBp13 (y : Nat) (low : Bool) (oecd : Bool := false) (em : Bool := fals
   else if y = 2024 then (if low then 12 * 700 else 12 * 600)
   else 0
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- `--euromod` (convention, not statute): EUROMOD Country Report Italy 2022-2025 (JRC, 2026; software/euromod/
 country_reports/Y16_CR_IT.txt), section 2.2.1: "In the model the annual average social contribution rate (i.e. 4% and
 5% respectively) has been applied", and the notes to its employee SIC table: "In 2022: decontribution of -0.8 p.p. in
@@ -248,6 +262,7 @@ c. 281, DL 48/2023 art. 39) gives 0,8 / 2 points by pay period incl. the tredice
 the tredicesima at the January rate (2023). 2024: the same as statute (12 of 13 periods). -/
 theorem esonero_em_2024 (low : Bool) : esoneroBp13 2024 low false true = esoneroBp13 2024 low := by
   cases low <;> rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem esonero_em_2025 (low : Bool) : esoneroBp13 2025 low false true = esoneroBp13 2025 low := by
   cases low <;> rfl
 
@@ -277,7 +292,7 @@ def figlioOldMany : Int := eur 200
 redditi imponibili fino a euro 12.000,00; 0,9 Aliquota unica". -/
 def romaExemptY (y : Nat) : Int := if y ≤ 2024 then eur 12000 else romaExempt
 
-/-- Lazio, MEF register of regional rates: 1,73 % to 15.000 and 3,33 %
+/-- Lazio, MEF register of regional rates (`refs/it/mef_addreg_lazio_<year>.html`): 1,73 % to 15.000 and 3,33 %
 above in 2022, 2023 and 2024, with
 * 2022 (L.R. 29 marzo 2022 n. 7 art. 1 cc. 1-2; L.R. 17/2016 art. 2): 1,73 % on the whole base when it is "non
   superiore a 35.000,00 euro" (a); a detrazione of 300,00 euro for bases "non superiore a 40.000,00 euro" that do not

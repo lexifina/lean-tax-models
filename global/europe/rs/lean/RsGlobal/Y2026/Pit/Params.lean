@@ -1,6 +1,6 @@
 import TaxKernel.World
 
--- Copied from the vendored 1.x `RsTax/Params.lean` (namespace RsTax26); only the
+-- Copied from the vendored 1.x `RsTax/Params.lean` by y2026/tools/pit_copy.py (namespace RsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Serbia 2025: parameters, each with its dated source (whole dinars)
@@ -20,10 +20,10 @@ open TaxKernel
 def wageRate : Int := 1000
 /-- ЗПДГ чл. 15а ст. 2 (94/2024, from 2025-01-01): the base is the wage "умaњeнa зa изнoс oд 28.423 динара мeсeчнo зa
 лицe кoje рaди сa пуним рaдним врeмeнoм". -/
--- Y2026 (ownrs): ZPDG čl. 15a st. 2, 4, 5 as amended by Zakon o izmenama i dopunama ZPDG (Sl. glasnik RS 109/2025, parlament.gov.rs 2172-25-LAT..pdf, art. 1 & 7, effective 2026-01-01): "u članu 15a st. 2, 4. i 5. reči: „28.423 dinara” zamenjuju se rečima: „34.221 dinara”."
+-- Y2026 (ownrs, A): ZPDG čl. 15a st. 2, 4, 5 as amended by Zakon o izmenama i dopunama ZPDG (Sl. glasnik RS 109/2025, parlament.gov.rs 2172-25-LAT..pdf, art. 1 & 7, effective 2026-01-01): "u članu 15a st. 2, 4. i 5. reči: „28.423 dinara” zamenjuju se rečima: „34.221 dinara”."
 def monthlyNonTaxable : Int := 34221
 
--- Y2026 (ownrs): ЗПДГ чл. 21а ст. 1 т. 2 & ст. 2 monthly voluntary pension salary-tax exemption cap:
+-- Y2026 (ownrs, A): ЗПДГ чл. 21а ст. 1 т. 2 & ст. 2 monthly voluntary pension salary-tax exemption cap:
 -- * Jan 2026: 8.449 RSD/mo (Notice 05 br. 43-499/2025 of 23.01.2025, eff. 01.02.2025–31.01.2026)
 -- * Feb–Dec 2026: 8.677 RSD/mo (Notice 05 br. 43-441/2026 of 22.01.2026, eff. 01.02.2026, `purs_neoporezivi_2026.html`, SHA-256 `3f2d8e74...`)
 def pensionExemptJan : Int := 8449

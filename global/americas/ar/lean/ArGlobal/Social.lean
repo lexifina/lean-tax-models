@@ -1,10 +1,13 @@
 import ArGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# Argentina 2025: employer contributions to the national social security subsystems (2200); obra social and ART incomplete
+# Argentina 2025: employer contributions to the national social security subsystems (2200); obra social and ART grade C
 
 Source: Ley 27.541 (Ley de Solidaridad Social y Reactivación Productiva), texto actualizado, InfoLEG (fetched 2026-11-21;
-).
+`ar/law/ley27541_texact.htm`). Grade A.
 * **art. 19**: the employer contributions to INSSJP (ley 19.032), Fondo Nacional de Empleo (24.013), SIPA (24.241) and
   Asignaciones Familiares (24.714): "a) Veinte con cuarenta centésimos (20,40%) para los empleadores pertenecientes al
   sector privado cuya actividad principal encuadre en el sector 'Servicios' o en el sector 'Comercio' ... siempre que sus
@@ -14,10 +17,10 @@ Source: Ley 27.541 (Ley de Solidaridad Social y Reactivación Productiva), texto
   sesenta y ocho centavos ($ 7.003,68)", and 50 % of it from each semi-annual SAC installment: 13 x 7,003.68 =
   91,047.84 a year when the annual wage includes the SAC (read so). No ceiling applies to employer contributions.
 
-Obra social (added): Ley 23.660 (Obras Sociales), texto actualizado InfoLEG (
+Obra social (added in pass 3): Ley 23.660 (Obras Sociales), texto actualizado InfoLEG (`ar/law/ley23660_texact.htm`,
 fetched 2026-11-21) **art. 16 a)**: "Una contribución a cargo del empleador equivalente al seis por ciento (6%) de la
 remuneración de los trabajadores que presten servicios en relación de dependencia". Charged on the whole wage (SAC
-included), without the art. 22 detracción of Ley 27.541 (which applies to the art. 19 contributions). The ART
+included), without the art. 22 detracción of Ley 27.541 (which applies to the art. 19 contributions). Grade A. The ART
 (riesgos del trabajo) premium is a private insurance price, not a tax: not modelled.
 -/
 
@@ -57,7 +60,7 @@ def employerCompany2025 (g : CanonGlobal) : Int :=
 partner from compulsory dependent SIPA. Ley27.541 art20: "se distribuirán en igual
 proporción a la aplicable hasta el momento de entrada en vigencia de la presente ley".
 Art19 gives "Dieciocho por ciento (18%)" / "Veinte con cuarenta centésimos (20,40%)".
-Held official text, current snapshot fetched2026-11-21:
+Held official text ar/law/ley27541_texact.htm, current snapshot fetched2026-11-21:
 https://servicios.infoleg.gob.ar/infolegInternet/anexos/330000-334999/333564/texact.htm
 SHA256 59c6a6fa8f4e0cbd1f904cc47291178a5abe81137c905484de7aa93a4aa8afc1.
 Allocation source: official ARCA SICOSS47R9, published2026-11-02,
@@ -100,7 +103,7 @@ averaged over the year: 10.67 % or 12.25 %. 2026. -/
 def arRetireeG (g : CanonGlobal) (i : Nat) : Bool :=
   match g.household.adults[i]? with
   | some a => g.year == 2026 && a.wages > 0 &&
-      (match ((arrField g.household.raw "adults")[i]?.getD Lean.Json.null).getObjValD "arCondicionJubilado" with
+      (match ((TaxKernel.K.«adults».arr g.household.raw)[i]?.getD Lean.Json.null).getObjValD TaxKernel.K.«arCondicionJubilado».name with
        | .bool b => b | _ => a.pension > 0)
   | none => false
 
@@ -131,6 +134,9 @@ def sscF : Family :=
 /-- Ley 23.660 art. 16 a): "Una contribución a cargo del empleador equivalente al seis por ciento (6%) de la
 remuneración de los trabajadores que presten servicios en relación de dependencia". -/
 def obraSocial : Contribution := { name := "Obra social (contribución del empleador)", sched := Schedule.flat 600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem obraSocial_valid : TaxKernel.Contribution.wf obraSocial = true := by decide
 def osF0 : Family := employerFamily "2200 obra social (employer)" [obraSocial] "Ley 23.660 art. 16 a): 6 % de la remuneración (texto actualizado, InfoLEG)"
 /-- RG 3834 Anexo II: obra social for «Condición Jubilado» «a tasa CERO (0)»: the retiree is covered as a pensioner. -/
 def osF : Family :=
@@ -154,6 +160,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.household.adults.any (·.selfEmployment > 0))
     "2300 monotributo: qualifying enrolled sole self-employed profile; gross receipts select A..K, no adherents, 12 identical monthly payments from the published snapshot for the year. Other eligibility/category/period facts, provincial professional coverage and special regimes are unrepresented. General autonomous contributions above category K remain uncomputed; wage/pension concurrent cases need their distinct coverage facts."
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard detraccion == 9104784
 #guard employerAr 0 == 0
 #guard employerAr 10000000 == 1783611

@@ -3,15 +3,15 @@ import CoGlobal.Pit
 /-!
 # Colombia 2025: capital income and gains (1100): stacking on the 1.x model and ganancias ocasionales
 
-* (unchanged): additional interest, dividends, rent and listed-share gains held over 12 months are routed into the
+* Pass 1 (unchanged): additional interest, dividends, rent and listed-share gains held over 12 months are routed into the
   1.x household and charged as `stackedTax`.
-* **Ganancias ocasionales** (Estatuto Tributario, local copy): **art. 300** "Se consideran ganancias
+* **Ganancias ocasionales** (Estatuto Tributario, local copy `co/law/et/`): **art. 300** "Se consideran ganancias
   ocasionales ... las provenientes de la enajenación de bienes de cualquier naturaleza, que hayan hecho parte del activo
   fijo del contribuyente por un término de dos años o más. Su cuantía se determina por la diferencia entre el precio de
   enajenación y el costo fiscal"; **art. 314** (Ley 2277 de 2022 art. 33): "la tarifa única ... es quince por ciento
   (15%)"; **art. 311-1** (Ley 2277 art. 31): "Estarán exentas las primeras cinco mil (5.000) UVT de la utilidad generada
   en la venta de la casa o apartamento de habitación" (AFC deposit conditions assumed met). UVT 2025 of the 1.x model
-  (49,799). for the rule; the fiscal cost is the line's historical cost (art. 70/73 adjustments not applied).
+  (49,799). Grade A for the rule; the fiscal cost is the line's historical cost (art. 70/73 adjustments not applied).
 * Gains on assets held under two years are ordinary income (renta líquida, cédula general): not modelled (listed).
 -/
 
@@ -44,8 +44,10 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported g
   ++ when (g.entity != .company && g.disposals.any fun d => decide (d.heldMonths < 24) && !isLongListed d) "gains on assets held under two years (ordinary income, cédula general) not modelled"
   ++ when (g.entity != .company && g.disposals.any isGo) "ganancia ocasional on the historical cost (fiscal-cost adjustments of ET arts. 70, 73 not applied); losses not offset"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard uvt == 49799
 #guard goTax { kind := .realEstate, proceeds := 500000000, cost := 300000000, heldMonths := 36 } == 30000000

@@ -117,18 +117,29 @@ def eic2025 (h : Household) (earned agi : Int) : Int :=
 
 /-! ## Tests -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rev. Proc. 2024-40's "Maximum Amount of Credit" is the credit percentage times the earned income amount,
-rounded to the nearest dollar ($649.485 becomes $649 for no children). -/
-theorem maxCredit_is_rounded :
-    ∀ k ∈ [0, 1, 2, 3], roundDollar ((eicParams k).cp * (eicParams k).eia) 10000 = (eicParams k).maxCredit := by
-  decide
+rounded to the nearest dollar ($649.485 becomes $649 for no children). For every number of qualifying children `k`:
+`eicParams` has the four columns of §32(b) (none, 1, 2, "3 or more"), every `k ≥ 3` taking the last. -/
+theorem maxCredit_is_rounded (k : Nat) :
+    roundDollar ((eicParams k).cp * (eicParams k).eia) 10000 = (eicParams k).maxCredit := by
+  match k with
+  | 0 | 1 | 2 => decide
+  | _ + 3 => show roundDollar ((eicParams 3).cp * (eicParams 3).eia) 10000 = (eicParams 3).maxCredit; decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rev. Proc. 2024-40's "Completed Phaseout Amount" is the threshold plus (rounded maximum credit ÷ phase-out
-percentage), rounded to the nearest dollar. (So for 3+ children 2.7 cents of formula credit remain at $61,555.) -/
-theorem completed_phaseout_consistent : ∀ k ∈ [0, 1, 2, 3], ∀ j ∈ [false, true],
+percentage), rounded to the nearest dollar, for every number of qualifying children (as above) and both the joint and
+the other thresholds. (So for 3+ children 2.7 cents of formula credit remain at $61,555.) -/
+theorem completed_phaseout_consistent (k : Nat) (j : Bool) :
     roundDollar ((eicParams k).thr j * (eicParams k).pp + 10000 * (eicParams k).maxCredit) (eicParams k).pp
       = (eicParams k).co j := by
-  decide
+  match k with
+  | 0 | 1 | 2 => cases j <;> decide
+  | _ + 3 =>
+    show roundDollar ((eicParams 3).thr j * (eicParams 3).pp + 10000 * (eicParams 3).maxCredit) (eicParams 3).pp
+      = (eicParams 3).co j
+    cases j <;> decide
 
 /-- Every cell of the Pub. 596 (2025) EIC Table, checked at both ends of its band. -/
 def tableCheck : Bool :=
@@ -137,10 +148,17 @@ def tableCheck : Bool :=
       let v := vs.getD i (-1)
       v < 0 || (eicTable (i % 4) (decide (4 ≤ i)) a == v && eicTable (i % 4) (decide (4 ≤ i)) (max a 1 + 48) == v)
 
+-- source: official-example (published table: IRS, Publication 596 (2025), EIC Table pp. 29-38, law/p596_2025_20261211.pdf, sha256
+-- 29e8c6695912318253743210fcd68aaa10ad874c76edcab4aa7dc4b23ff51dbf; all 1,374 rows of `eicTable2025Text` equal the parse of
+-- that PDF by the build tools, 2026-12-11). The table is the Secretary's (§32(f)(1)); the check
+-- fails if a parameter of `eicParams` or a transcribed cell is wrong.
+-- provenance: official-example (IRS Pub. 596 (2025) EIC Table vs the §32 formula; law/p596_2025_20261211.pdf, sha256 29e8c6695912318253743210fcd68aaa10ad874c76edcab4aa7dc4b23ff51dbf; transcription = parse by the build tools)
 #guard eicTable2025.length = 1374
 #guard tableCheck
--- Pub. 596 (2025) footnotes to the starred cells (pp. 32, 38):
+-- source: official-example (IRS, Publication 596 (2025), footnotes to the starred cells, same file)
+-- Pub. 596 (2025) footnotes to the starred cells (pp. 32-38):
 -- "at least $19,100 but less than $19,104, and you have no qualifying children ... your credit is $0"
+-- provenance: official-example (IRS Pub. 596 (2025), footnotes to the starred cells, same file)
 #guard eicTable 0 false 19100 = 0 ∧ eicTable 0 false 19103 = 0 ∧ eicTable 0 false 19104 = 0
 -- "at least $57,300 but less than $57,310, and you have two qualifying children ... your credit is $1"
 #guard eicTable 2 false 57300 = 1 ∧ eicTable 2 false 57309 = 1 ∧ eicTable 2 false 57310 = 0
@@ -150,17 +168,26 @@ def tableCheck : Bool :=
 #guard eicTable 3 false 61550 = 1 ∧ eicTable 3 false 61554 = 1 ∧ eicTable 3 false 61555 = 0
 -- (Review) Pub. 596 (2025): "at least $26,200 but less than $26,214" (MFJ, no qualifying child): "your credit is $1".
 #guard eicTable 0 true 26200 = 1 ∧ eicTable 0 true 26213 = 1 ∧ eicTable 0 true 26214 = 0
+-- "at least $50,400 but less than $50,434, and you have one qualifying child ... your credit is $3"
+#guard eicTable 1 false 50400 = 3 ∧ eicTable 1 false 50433 = 3 ∧ eicTable 1 false 50434 = 0
+-- "at least $64,400 but less than $64,430, and you have two qualifying children ... your credit is $3" (MFJ column)
+#guard eicTable 2 true 64400 = 3 ∧ eicTable 2 true 64429 = 3 ∧ eicTable 2 true 64430 = 0
+-- "at least $68,650 but less than $68,675, and you have three qualifying children ... your credit is $3" (MFJ column)
+#guard eicTable 3 true 68650 = 3 ∧ eicTable 3 true 68674 = 3 ∧ eicTable 3 true 68675 = 0
 -- Pub. 596 (2025) p. 29, Example: "single, you have one qualifying child, and the amount ... is $2,455, you would
 -- enter $842."
 #guard eicTable 1 false 2455 = 842
+-- provenance: official-example (IRS, Publication 596 (2025), Rule 6, same file)
 -- Pub. 596 (2025) Rule 6: "You can't claim the EIC unless your investment income is $11,950 or less."
 #guard eicInvestmentLimit = 11950
 
 /-! ## Properties -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The statute's credit is never negative and never above the credit percentage of the earned income amount. -/
 theorem eicScaled_bounds (cp pp eia thr e a : Int) : 0 ≤ eicScaled cp pp eia thr e a := by
   unfold eicScaled pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem eicScaled_le_max (k : Nat) (j : Bool) (e a : Int) :
     let p := eicParams k
@@ -168,6 +195,7 @@ theorem eicScaled_le_max (k : Nat) (j : Bool) (e a : Int) :
   match k with
   | 0 | 1 | 2 | _ + 3 => cases j <;> simp [eicParams, EicParams.thr, eicScaled, pos] <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The phase-out is monotone: more AGI never raises the credit. -/
 theorem eicScaled_antitone_agi (k : Nat) (j : Bool) (e a : Int) :
     let p := eicParams k
@@ -175,6 +203,7 @@ theorem eicScaled_antitone_agi (k : Nat) (j : Bool) (e a : Int) :
   match k with
   | 0 | 1 | 2 | _ + 3 => cases j <;> simp [eicParams, EicParams.thr, eicScaled, pos] <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The statute has no notch: one more dollar of income (earned income = AGI) changes the credit by at most the
 credit percentage going up and at most the phase-out percentage going down. -/
 theorem eicScaled_step (k : Nat) (j : Bool) (x : Int) :
@@ -184,6 +213,7 @@ theorem eicScaled_step (k : Nat) (j : Bool) (x : Int) :
   match k with
   | 0 | 1 | 2 | _ + 3 => cases j <;> simp [eicParams, EicParams.thr, eicScaled, pos] <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Worksheet = statute.** Looking up earned income and (when at or over the threshold) AGI and taking the smaller
 gives exactly the statute's "AGI (or, if greater, the earned income)" rule, for every number of children. -/
 theorem worksheet_rule_exact (k : Nat) (j : Bool) (e a : Int) :
@@ -201,6 +231,7 @@ income). The bounds are attained, so they are tight. The table can pay up to $13
 children, at $17,850: formula $8,032.50, table $8,046) and up to $11.05 less. -/
 
 set_option maxHeartbeats 1000000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem table_vs_statute_0 (j : Bool) (x : Int) (hx : 0 ≤ x) :
     let p := eicParams 0
@@ -209,6 +240,7 @@ theorem table_vs_statute_0 (j : Bool) (x : Int) (hx : 0 ≤ x) :
   cases j <;> simp only [eicTable, eicParams, EicParams.thr, EicParams.co, eicScaled, eicTab, pos] <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;> repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem table_vs_statute_1 (j : Bool) (x : Int) (hx : 0 ≤ x) :
     let p := eicParams 1
@@ -217,6 +249,7 @@ theorem table_vs_statute_1 (j : Bool) (x : Int) (hx : 0 ≤ x) :
   cases j <;> simp only [eicTable, eicParams, EicParams.thr, EicParams.co, eicScaled, eicTab, pos] <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;> repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem table_vs_statute_2 (j : Bool) (x : Int) (hx : 0 ≤ x) :
     let p := eicParams 2
@@ -225,6 +258,7 @@ theorem table_vs_statute_2 (j : Bool) (x : Int) (hx : 0 ≤ x) :
   cases j <;> simp only [eicTable, eicParams, EicParams.thr, EicParams.co, eicScaled, eicTab, pos] <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;> repeat' split
   all_goals omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem table_vs_statute_3 (j : Bool) (x : Int) (hx : 0 ≤ x) :
     let p := eicParams 3
@@ -233,7 +267,11 @@ theorem table_vs_statute_3 (j : Bool) (x : Int) (hx : 0 ≤ x) :
   cases j <;> simp only [eicTable, eicParams, EicParams.thr, EicParams.co, eicScaled, eicTab, pos] <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;> repeat' split
   all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := table_vs_statute_3 true 30000 (by decide)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The bounds are attained (tight): over by $13.50 at $17,850 (3+ children), under by $11.05 at $17,849. -/
 theorem table_vs_statute_tight :
     let p := eicParams 3
@@ -241,15 +279,18 @@ theorem table_vs_statute_tight :
     10000 * eicTable 3 false 17849 - eicScaled p.cp p.pp p.eia (p.thr false) 17849 17849 = -110500 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The table's $50 bands make small notches the statute does not have: one more dollar can cost $12 of credit
 (joint return, 3+ children, $30,499 → $30,500: the band holding the $30,470 threshold shows the maximum). -/
 theorem table_notch : eicTable 3 true 30499 - eicTable 3 true 30500 = 12 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem table_step_le_12 (j : Bool) (x : Int) : eicTable 3 j x - eicTable 3 j (x + 1) ≤ 12 := by
   cases j <;> simp only [eicTable, eicParams, EicParams.thr, EicParams.co, eicTab] <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;> repeat' split
   all_goals omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- With no children the statute's maximum is $649.485, not $649: the unrounded statutory credit is still positive
 at $19,104–$19,109 (where the table has stopped), though below 50 cents. -/
 theorem zero_child_tail :
@@ -265,12 +306,14 @@ def cliffFamily (interest : Int) : Household :=
   { filing := .hoh, head := ⟨35, false⟩, dependents := [{ age := 4 }, { age := 6 }, { age := 8 }],
     taxableInterest := interest }
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **Cliff.** $1 more of interest (from $11,950 to $11,951) removes the whole credit: $8,046. The cliff is the full
 credit at that point, so the largest possible cliff is the largest credit, $8,046. -/
 theorem investment_income_cliff :
     eic2025 (cliffFamily 11950) 20000 20000 = 8046 ∧ eic2025 (cliffFamily 11951) 20000 20000 = 0 := by
   decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The table never exceeds the published maximum credit, so no §32(i) cliff exceeds $8,046 (3+ children). -/
 theorem table_le_max (k : Nat) (j : Bool) (x : Int) : eicTable k j x ≤ (eicParams k).maxCredit := by
   match k with

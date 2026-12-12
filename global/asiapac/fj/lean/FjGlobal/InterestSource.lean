@@ -1,4 +1,6 @@
 import FjGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Fiji: company-paid household interest, 2025 and 2026
@@ -21,7 +23,7 @@ Official Act revised 1 August 2025:
 https://frcs.org.fj/files/2026/06/INCOME-TAX-ACT-2015-Revised-to-1-August-2025.pdf
 SHA256 87855fedb8d9b58c8b4a64a25d40ba48fc1f7f4fd6a2335fd2c1b7378d3bf4c4.
 Fresh official s125 and rate copies, operative quotes, hashes and conditions:
-and FIXES.md. The held Act compilation's
+owners/FJ/SOURCE_RECONCILIATION.md and FIXES.md. The held Act compilation's
 former company-interest exemption is superseded by the primary Gazette.
 
 Existing incomePayers metadata describes a homogeneous household aggregate.
@@ -38,16 +40,16 @@ namespace FjGlobal.InterestSource
 open TaxKernel TaxKernel.Global Lean
 
 def payer (g : CanonGlobal) : Json :=
-  (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
 
-def payerKind (g : CanonGlobal) : String := strField (payer g) "payer"
+def payerKind (g : CanonGlobal) : String := TaxKernel.K.«payer».str (payer g)
 
 def active (g : CanonGlobal) : Bool :=
   g.entity != .company && payerKind g != "" && payerKind g != "bank"
 
 def withoutInterest (c : Canon) : Canon :=
   if c.interest == 0 then c else
-  { c with interest := 0, raw := c.raw.setObjVal! "interest" (toJson (0 : Int)) }
+  { c with interest := 0, raw := c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int)) }
 
 def amounts (c : Canon) : List (Nat × Int) :=
   if c.adults.length == 1 then [(0, c.interest)] else
@@ -63,11 +65,11 @@ inductive Mode where
   deriving BEq
 
 def mode (g : CanonGlobal) (c : Canon) (i : Nat) : Mode :=
-  let instrument := strField (payer g) "instrument"
-  if payerKind g != "company" || !boolField (payer g) "payerResident" ||
+  let instrument := TaxKernel.K.«instrument».str (payer g)
+  if payerKind g != "company" || !TaxKernel.K.«payerResident».bool (payer g) ||
       !((c.bool? "resident").getD true) || recordContextUnknown g ||
       (instrument != "" && instrument != "loan") ||
-      intField (payer g) "withheld" != 0 then .unpriced else
+      TaxKernel.K.«withheld».int (payer g) != 0 then .unpriced else
   match c.adults[i]? with
   | none => .unpriced
   | some a =>

@@ -1,11 +1,12 @@
 import KzGlobal.Pit
 import KzGlobal.VatFacts
+import TaxKernel.WellFormed
 
 /-!
 # Kazakhstan 2025: VAT (5111) and excises (5121)
 
 Source: Tax Code of the Republic of Kazakhstan (Кодекс от 25.12.2017 № 120-VI, adilet K1700000120) as archived on
-2025-06-11; the 2017 Code
+2025-06-11 (`world/B05-former-ussr/kz/law/tc_wb20250611.txt`, sha256 in `law/SOURCES.tsv`); the 2017 Code
 governs 2025 (the new Code of 18.07.2025 applies from 2026-01-01).
 * **art. 422 (1)**: "Ставка налога на добавленную стоимость составляет 12 процентов"; (2) exports at the zero rate.
 * **art. 82 (4)**: "Минимум оборота составляет 20 000-кратный размер месячного расчетного показателя"; МРП 2025 =
@@ -28,6 +29,9 @@ def vat : Vat :=
       | .medicines | .health | .education | .rent | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def excise : Excise :=
   { rates := [
       { good := .spirits, name := "Акциз (алкогольная продукция)", perUnitNum := 2550, onPureAlcohol := true,
@@ -37,6 +41,9 @@ def excise : Excise :=
         statute := "ст. 463 п. 4 пп. 1) стр. 12 (90 тенге/литр)" },
       { good := .cigarettes, name := "Акциз (сигареты)", perUnitNum := 15900, perUnitDen := 1000,
         statute := "ст. 463 п. 4 пп. 1) стр. 14 (15 900 тенге/1 000 штук)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 def vatStatute : String := "Налоговый кодекс 2017 ст. 422 (12 %), ст. 394, 396, 397 (освобождения), ст. 82 п. 4 (минимум оборота 20 000 МРП)"
 
@@ -56,12 +63,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .tobaccoOther) then ["excise on other tobacco (art. 463 row 18, per kg) not modelled"] else [])
 
 -- art. 422: 12 % inside a tax-inclusive 11 200
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 11200 } == 1200
 #guard vat.embedded { good := .rent, amount := 11200 } == 0
 -- art. 82 (4): the minimum turnover 78 640 000 tenge; at it no VAT is due
 #guard vat.threshold == 78640000
 #guard vat.net { turnover := 78640000, sales := [{ good := .other, net := 78640000 }] } == 0
 -- 1 litre of 40 % vodka: 0.4 l of pure alcohol × 2 550
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .spirits, amount := 5000, quantity := 1000, abvBp := 4000 } == 1020
 -- a pack of 20 cigarettes: 20 × 15.9
 #guard excise.duty { good := .cigarettes, amount := 1000, quantity := 20000 } == 318

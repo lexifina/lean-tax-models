@@ -1,6 +1,8 @@
 import JpGlobal.Capital
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Japan: a verified ordinary annual share balance that is nonpositive.
@@ -45,7 +47,7 @@ def sameYear (j : Json) (y : Int) : Bool :=
   integer j "year" (some y) == some y
 
 def sameDateOrAbsent (j : Json) (date : String) : Bool :=
-  absent j "date" || strField j "date" == date
+  absent j "date" || TaxKernel.K.«date».str j == date
 
 def required : List String :=
   ["completeCalendarYearLedgerVerified", "sameBeneficialOwnerVerified",
@@ -59,12 +61,12 @@ def required : List String :=
    "noPriorShareLossBalanceVerified", "noDepartureOrPartialYearStatusVerified"]
 
 def fiscalDisposal (j : Json) (d : Disposal) (kind : String) (year : Int) : Bool :=
-  let date := strField j "date"
+  let date := TaxKernel.K.«date».str j
   let listedOK := absent j "listed" ||
-    (match j.getObjVal? "listed" with
+    (match j.getObjVal? TaxKernel.K.«listed».name with
      | .ok (.bool b) => b == (kind == "listedShares")
      | _ => false)
-  strField j "kind" == kind && integer j "person" == some 0 && d.person == 0 &&
+  TaxKernel.K.«kind».str j == kind && integer j "person" == some 0 && d.person == 0 &&
   validDate date && (date.take 4).toString == toString year &&
   integer j "proceeds" == some d.proceeds && integer j "cost" == some d.cost &&
   integer j "costs" (some 0) == some d.costs &&
@@ -72,28 +74,28 @@ def fiscalDisposal (j : Json) (d : Disposal) (kind : String) (year : Int) : Bool
   integer j "indexBp" (some 10000) == some 10000 && d.indexBp == 10000 && listedOK
 
 def profile (g : CanonGlobal) : Option (CanonGlobal × String) := do
-  let e := g.raw.getObjValD "jpAnnualShareBalance"
-  let h := g.raw.getObjValD "household"
-  let adults := arrField h "adults"
+  let e := g.raw.getObjValD TaxKernel.K.«jpAnnualShareBalance».name
+  let h := g.raw.getObjValD TaxKernel.K.«household».name
+  let adults := TaxKernel.K.«adults».arr h
   let adult := adults.getD 0 Json.null
   let year ← integer g.raw "year"
-  let kind := strField e "instrumentClass"
+  let kind := TaxKernel.K.«instrumentClass».str e
   let assetKind := if kind == "listedShares" then AssetKind.listedShares else AssetKind.unlistedShares
   let endDate := s!"{year}-12-31"
-  let rawDisposals := (arrField g.raw "disposals").toList
+  let rawDisposals := (TaxKernel.K.«disposals».arr g.raw).toList
   let balance := (g.disposals.map Disposal.gain).foldl (· + ·) 0
   if g.entity != .household || (year != 2025 && year != 2026) ||
       (g.year : Int) != year || integer e "taxYear" != some year ||
       integer e "localAssessmentYear" != some (year + 1) || integer e "person" != some 0 ||
-      strField e "scope" != "ordinaryCapitalNonPositive" ||
+      TaxKernel.K.«scope».str e != "ordinaryCapitalNonPositive" ||
       !["listedShares", "unlistedShares"].contains kind ||
-      strField e "periodStart" != s!"{year}-01-01" || strField e "periodEnd" != endDate ||
+      TaxKernel.K.«periodStart».str e != s!"{year}-01-01" || TaxKernel.K.«periodEnd».str e != endDate ||
       integer e "annualFiscalBalance" != some balance || balance > 0 ||
       integer e "disposalCount" != some (g.disposals.length : Int) ||
-      strField e "prefecture" == "" || strField e "municipality" == "" ||
+      TaxKernel.K.«prefecture».str e == "" || TaxKernel.K.«municipality».str e == "" ||
       !(required.all (verified e)) || !absent g.raw "company" ||
       g.household.adults.length != 1 || adults.size != 1 || !verified adult "resident" ||
-      strField h "jpGains" != "declared" ||
+      TaxKernel.K.«jpGains».str h != "declared" ||
       !absent adult "departureDate" || !sameYear h year || !sameYear adult year ||
       !sameDateOrAbsent g.raw endDate || !sameDateOrAbsent h endDate ||
       !sameDateOrAbsent adult endDate ||

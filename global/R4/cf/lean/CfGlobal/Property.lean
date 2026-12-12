@@ -33,24 +33,28 @@ def cfpb : Family :=
   scopePropertyAssets (R4.propertyAnnualFamily "Contribution foncière des propriétés bâties (15 % of rental value less 40 %, at least 30 000 F; main home exempt)" 1500 [.realEstate] "CGI 2017 (edition 2023) art. 169 12°, 170, 177" (abateBp := 4000) (floor := 30000)) true
 
 def cfpbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, region := "urban", value := 0, annualValue := 1000000 }, { kind := .realEstate, region := "urban", value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cfpb.run [] cfpbT []).map (·.due)) == [90000, 30000]
 
 def cfpnb : Family :=
   scopePropertyAssets (R4.propertyValueFamily "Contribution foncière des propriétés non bâties (27,5 % of 12 % of market value in urban centres)" 330 [.land] "CGI 2017 (edition 2023) art. 180 a), 184") false
 
 def cfpnbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .land, region := "urban", value := 1000000 }, { kind := .vehicle, value := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cfpnb.run [] cfpnbT []).map (·.due)) == [33000]
 
 def mutBati : Family :=
   scopePropertyPurchases (R4.transferDutyFamily "Droit d'enregistrement, mutations d'immeubles bâtis (7,5 %)" 750 [.home, .realEstate] "CGI 2017 (edition 2023) art. 77, 301")
 
 def mutBatiT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, region := "urban", price := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((mutBati.run [] mutBatiT []).map (·.due)) == [75000]
 
 def mutNonBati : Family :=
   scopePropertyPurchases (R4.transferDutyFamily "Droit d'enregistrement, mutations d'immeubles urbains non bâtis (6 %)" 600 [.land] "CGI 2017 (edition 2023) art. 301")
 
 def mutNonBatiT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .land, region := "urban", price := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((mutNonBati.run [] mutNonBatiT []).map (·.due)) == [60000]
 
 def propertyNotes (g : CanonGlobal) : List String :=

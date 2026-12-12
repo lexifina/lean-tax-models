@@ -1,5 +1,5 @@
 import json,pathlib,subprocess,copy
-C=pathlib.Path(".") / 'global/loopholes/cover';W=C/'MF7/work';M=json.loads((C/'data/meta.json').read_text());results=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';W=C/'MF7/work';M=json.loads((C/'data/meta.json').read_text());results=[]
 def run(cc,y,rows):
  raw=''.join(json.dumps(dict(r,id=f'check-{i}',year=y))+'\n' for i,r in enumerate(rows))
  p=subprocess.run(['nice','-n','10',M[cc]['exe'],'--global'],input=raw,text=True,capture_output=True,check=True)

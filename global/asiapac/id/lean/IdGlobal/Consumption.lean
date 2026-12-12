@@ -1,11 +1,14 @@
 import IdGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Indonesia 2025: value added tax, PPN (5111); cukai on alcoholic drinks (5121); tobacco cukai (5121)
 
-Source: UU 7/2021 (Harmonisasi Peraturan Perpajakan), official text(
-OCR of the JDIH PDF), amending UU 8/1983 (PPN):
+Source: UU 7/2021 (Harmonisasi Peraturan Perpajakan), official text on the build server (`world/B02-g20/id/law/uu_7_2021.txt`,
+OCR of the JDIH PDF; sha256 in `law/SOURCES.tsv`), amending UU 8/1983 (PPN):
 * **Pasal 7 (1)**: "Tarif Pajak Pertambahan Nilai yaitu: a. sebesar 11% … mulai berlaku pada tanggal 1 April 2022;
   b. sebesar 12% (dua belas persen) yang mulai berlaku paling lambat pada tanggal 1 Januari 2025"; (2) 0 % on exports.
 * **Pasal 4A (2) c, (3) l**: food and drink served by hotels, restaurants and caterers, and hotel rooms, are not subject to
@@ -17,14 +20,14 @@ OCR of the JDIH PDF), amending UU 8/1983 (PPN):
   price, so 12 % × 11/12 = 11 % effective; the basket uses the effective 11 % on standard goods, the statutory 12 % on
   `recreation` (luxury goods proxy: not distinguished).
 
-**Cukai MMEA (session 6)**: PMK 160 Tahun 2023 tentang Tarif Cukai Etil Alkohol, Minuman yang Mengandung Etil
+**Cukai MMEA (session 6, grade A)**: PMK 160 Tahun 2023 tentang Tarif Cukai Etil Alkohol, Minuman yang Mengandung Etil
 Alkohol, dan Konsentrat yang Mengandung Etil Alkohol (in force 1 January 2024, art. on commencement; JDIH Kemenkeu
 status "Berlaku" when read 2026-11-21), art. 3 (5) groups and Lampiran II, rupiah per litre, domestic production:
 group A (up to 5 %) 16 500; group B (above 5 % to 20 %) 42 500 (imports 53 000); group C (above 20 % to 55 %) 101 000
 (imports 152 000). Applied by the line's strength to beer, wine and spirits; domestic rates (the basket carries no
 origin). Tobacco cukai (PMK 97/2024, not read) not modelled.
 
-**Cukai hasil tembakau (session 8)**: PMK 97 Tahun 2024 (third amendment of PMK 192/PMK.010/2021; signed
+**Cukai hasil tembakau (session 8, grade A)**: PMK 97 Tahun 2024 (third amendment of PMK 192/PMK.010/2021; signed
 4 December 2024), Lampiran I (domestic products) "mulai berlaku pada tanggal 1 Januari 2025", rupiah per stick by type
 and producer class (golongan, set by the producer's annual output, not by price; the line field `"sub"` names it):
 SKM I 1 231 (default for a line without `"sub"`: machine-made kretek of the largest producers), SKM II 746, SPM I 1 336,
@@ -41,6 +44,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .restaurants | .hotels | .food | .health | .financial | .insurance | .education | .transport => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "UU 8/1983 Pasal 7 (1) b as amended by UU 7/2021 (12 %), PMK 131/2024 (DPP 11/12: 11 % effective), Pasal 4A, Pasal 16B (1a) j"
 
@@ -66,13 +72,13 @@ def idDate (date : String) : Bool :=
   | _ => false
 
 def idRate (good : Good) (raw : Lean.Json) (date : String) : Option Int :=
-  let sub := strField raw "sub"
+  let sub := TaxKernel.K.«sub».str raw
   match good, sub with
   | .other, "idOrdinaryNonLuxury" | .food, "idOrdinaryProcessedFood" => some 1100
   | .other, "idLuxuryFinalConsumer" => some (if date < "2025-02-01" then 1100 else 1200)
   | .other, "idLuxuryNonFinalBuyer" => some 1200
   | .electricity, "idResidentialElectricity" =>
-    let power := intField raw "powerVA" (-1)
+    let power := TaxKernel.K.«powerVA».int raw (-1)
     if power <= 0 then none else some (if power <= 6600 then 0 else 1100)
   | .food, "idWhiteCaneSugar" | .financial, "idDepositService"
   | .insurance, "idInsuranceUnderwriting" | .health, "idLicensedMedicalService"
@@ -82,20 +88,20 @@ def idRate (good : Good) (raw : Lean.Json) (date : String) : Option Int :=
 def idScopedStatute : String := "PMK131/2024arts2-6;PP49/2022arts6(2)(l)/(r),10/11/14/15/16;PMK68/2010arts1-3/7as197/2013;PMK164/2023arts17-21/24; https://www.pajak.go.id/id/peraturan/ob1jjz41VB-131-tahun-2024"
 
 def idLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def idBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "id"
 
 def idBasketRates (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if idDate (idLineDate line g) then idRate s.good line (idLineDate line g) else none
 
 def idBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && idDate (strField g.raw "date")
+  g.year == 2025 && idDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (idBasketRates g).all (·.isSome)
 
@@ -109,27 +115,27 @@ def idBasket (g : CanonGlobal) : List Charge :=
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
     (event := "basket") (bearer := .consumer) (statute := idScopedStatute)]
 
-def idRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def idRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def idBusinessActive (g : CanonGlobal) : Bool := (idRegime g).startsWith "id"
 
 def idBusinessRates (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if idDate (idLineDate line g) then idRate s.good line (idLineDate line g) else none
 
 def idBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let annual := intField co "vatBookYearTaxableTurnover" (-1)
-  let previous := intField co "vatPreviousBookYearTaxableTurnover" (-1)
-  g.year == 2025 && idDate (strField g.raw "date")
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let annual := TaxKernel.K.«vatBookYearTaxableTurnover».int co (-1)
+  let previous := TaxKernel.K.«vatPreviousBookYearTaxableTurnover».int co (-1)
+  g.year == 2025 && idDate (TaxKernel.K.«date».str g.raw)
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (idBusinessRates g).all (·.isSome)
   && (if idRegime g == "idSmallUnregistered2025" then
       annual >= 0 && annual <= 4800000000 && annual >= isum (g.company.sales.map (·.net))
       && previous >= 0 && previous <= 4800000000
-      && boolField co "vatNoPriorRegistrationLiability" false
+      && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
       && (idBusinessRates g).all (· == some 1100)
     else idRegime g == "idRegistered2025")
 
@@ -144,9 +150,9 @@ def idBusiness (g : CanonGlobal) : List Charge :=
     -- Rp4.8 bn and not `consumptionTaxRegistered` (registration on request or earlier notification, art. 18(2)) -> no VAT due.
     -- Absent input: the earlier path (VAT charged). Conditions: previous-year turnover (input), election (input flag),
     -- an earlier PKP status kept below the limit (input flag consumptionTaxRegistered); turnover aggregation rules not modelled.
-    let cj := g.raw.getObjValD "company"
-    let prev := intField cj "vatPreviousBookYearTaxableTurnover" (-1)
-    if prev ≥ 0 && prev ≤ 4800000000 && !boolField cj "consumptionTaxRegistered" false then
+    let cj := g.raw.getObjValD TaxKernel.K.«company».name
+    let prev := TaxKernel.K.«vatPreviousBookYearTaxableTurnover».int cj (-1)
+    if prev ≥ 0 && prev ≤ 4800000000 && !TaxKernel.K.«consumptionTaxRegistered».bool cj false then
       [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0) (event := "supplies") (bearer := .consumer)
         (statute := vatStatute ++ "; PMK 197/PMK.03/2013 art. 3(1), PMK 164/2023 art. 17-18 (pengusaha kecil: previous book year turnover not above Rp4.8 bn)")]
     else [vat.businessCharge g.company vatStatute]
@@ -190,9 +196,9 @@ def notes : List String := ["ID 5111: UU 7/2021 Pasal 7, 4A, 16B; effective 11 %
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if idBasketActive g && !g.consumption.isEmpty && !idBasketReady g then
-    ["5111 incomplete: explicit2025domestic product qualification and valid date required; imports, unknown/mixed qualification unpriced"] else []) ++
+    ["5111 grade C: explicit2025domestic product qualification and valid date required; imports, unknown/mixed qualification unpriced"] else []) ++
   (if idBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !idBusinessReady g then
-    ["5111 incomplete: established2025PKP or qualifiedunregistered status, bookyear totals and no earlierregistrationliability required; inputs,exports,unknownstatus and invaliddates unpriced"] else []) ++
+    ["5111 grade C: established2025PKP or qualifiedunregistered status, bookyear totals and no earlierregistrationliability required; inputs,exports,unknownstatus and invaliddates unpriced"] else []) ++
   (if idBasketActive g || idBusinessActive g then
     ["5111 explicit domestic VAT only: PMK131art4 special bases/amounts excluded; PPnBM and input-credit eligibility not computed"] else []) ++
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["PBBKB (regional fuel tax, UU 1/2022) not modelled"] else [])
@@ -202,6 +208,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["cukai hasil tembakau by producer class: a line without \"sub\" is taken as SKM golongan I; PPN on tobacco products (PPN hasil tembakau) and the regional cigarette tax (pajak rokok, UU 1/2022) are not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["cukai on cigars, klobot and cut tobacco (TIS, KLB, CRT per stick or gram) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11100 } == 1100
 #guard vat.embedded { good := .restaurants, amount := 11100 } == 0
 #guard idMmea.length == 9
@@ -212,3 +219,22 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((idTobacco.filter (fun e => e.sub == "SKT")).getD 1 default).perUnitNum == 378
 
 end IdGlobal.Consumption
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (IdGlobal.Consumption.idDate "2025-01-31") && !(IdGlobal.Consumption.idDate "2025-01-32")
+#guard (IdGlobal.Consumption.idDate "2025-02-28") && !(IdGlobal.Consumption.idDate "2025-02-29")
+#guard (IdGlobal.Consumption.idDate "2025-03-31") && !(IdGlobal.Consumption.idDate "2025-03-32")
+#guard (IdGlobal.Consumption.idDate "2025-04-30") && !(IdGlobal.Consumption.idDate "2025-04-31")
+#guard (IdGlobal.Consumption.idDate "2025-05-31") && !(IdGlobal.Consumption.idDate "2025-05-32")
+#guard (IdGlobal.Consumption.idDate "2025-06-30") && !(IdGlobal.Consumption.idDate "2025-06-31")
+#guard (IdGlobal.Consumption.idDate "2025-07-31") && !(IdGlobal.Consumption.idDate "2025-07-32")
+#guard (IdGlobal.Consumption.idDate "2025-08-31") && !(IdGlobal.Consumption.idDate "2025-08-32")
+#guard (IdGlobal.Consumption.idDate "2025-09-30") && !(IdGlobal.Consumption.idDate "2025-09-31")
+#guard (IdGlobal.Consumption.idDate "2025-10-31") && !(IdGlobal.Consumption.idDate "2025-10-32")
+#guard (IdGlobal.Consumption.idDate "2025-11-30") && !(IdGlobal.Consumption.idDate "2025-11-31")
+#guard (IdGlobal.Consumption.idDate "2025-12-31") && !(IdGlobal.Consumption.idDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(IdGlobal.Consumption.idDate "2025-13-01") && !(IdGlobal.Consumption.idDate "2025-01-00")
+-- B1 helper tests: end

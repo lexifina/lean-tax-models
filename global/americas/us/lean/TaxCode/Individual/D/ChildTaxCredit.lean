@@ -112,50 +112,60 @@ def householdCtcCounts (h : Household) (taxpayerSSN : Bool := true) : CtcCounts 
 
 -- Rev. Proc. 2024-40 §3.05: "the amount used in § 24(d)(1)(A) ... is $1,700"; Schedule 8812 instructions (2025):
 -- "CTC maximum is $2,200 per qualifying child", income limits "$400,000" joint, "$200,000" all others.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard actcPerChildCap = 1700 ∧ ctcPerChild = 2200
 #guard ctcThreshold .mfj = 400000 ∧ ctcThreshold .single = 200000 ∧ ctcThreshold .hoh = 200000
 -- Credit Limit Worksheet B line 6 (2025 instructions): "Check whether line 2 is $5,100 or more" — three children.
 #guard actcPerChildCap * 3 = 5100
 -- Schedule 8812 instructions (2025), Example 1: a child who turned 17 on 30 Dec 2025 is not a CTC child; she is
 -- still a dependent, so she gets the $500 credit for other dependents.
+-- provenance: official-example (cited, unverified)
 #guard householdCtcCounts { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 17 }] } = ⟨0, 1⟩
 #guard ctcTentative (householdCtcCounts { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 17 }] })
   = 500
 -- Instructions (2025): "A qualifying child without a valid SSN cannot be used for the CTC or ACTC" — ODC instead.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard householdCtcCounts { filing := .mfj, head := ⟨40, false⟩, dependents := [{ age := 5, ssn := false }] } = ⟨0, 1⟩
 -- §24(b)(1) "or fraction thereof": $1 over the threshold costs a full $50.
 #guard ctcReduction .single 200000 = 0 ∧ ctcReduction .single 200001 = 50 ∧ ctcReduction .single 201000 = 50
   ∧ ctcReduction .single 201001 = 100
 -- One child, single: fully phased out once 44 steps are used, i.e. above $243,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ctcAfterPhaseout .single 243000 ⟨1, 0⟩ = 50 ∧ ctcAfterPhaseout .single 243001 ⟨1, 0⟩ = 0
 
 /-! ## Properties -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The phase-out never pushes the credit below zero nor above the tentative credit. -/
 theorem ctc_bounds (f : Filing) (magi : Int) (c : CtcCounts) (h1 : 0 ≤ c.children) (h2 : 0 ≤ c.others) :
     0 ≤ ctcAfterPhaseout f magi c ∧ ctcAfterPhaseout f magi c ≤ ctcTentative c := by
   have : 0 ≤ ctcReduction f magi := by unfold ctcReduction ceilDiv pos; omega
   unfold ctcAfterPhaseout ctcTentative ctcPerChild odcPerDependent pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ctcReduction_mono (f : Filing) (m : Int) : ctcReduction f m ≤ ctcReduction f (m + 1) := by
   unfold ctcReduction ceilDiv pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Monotone: more MAGI never increases the credit. -/
 theorem ctc_antitone (f : Filing) (m : Int) (c : CtcCounts) :
     ctcAfterPhaseout f (m + 1) c ≤ ctcAfterPhaseout f m c := by
   have := ctcReduction_mono f m
   unfold ctcAfterPhaseout pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Notch.** One dollar of MAGI costs at most $50 of credit, and the very first dollar over the threshold costs
 exactly $50 whenever $50 of credit is left: a $1 raise loses $50 (a 5,000% marginal rate on that dollar). -/
 theorem ctc_step_le_50 (f : Filing) (m : Int) (c : CtcCounts) :
     ctcAfterPhaseout f m c - ctcAfterPhaseout f (m + 1) c ≤ 50 := by
   unfold ctcAfterPhaseout ctcReduction ceilDiv pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ctc_notch_at_threshold (f : Filing) (c : CtcCounts) (h : 50 ≤ ctcTentative c) :
     ctcAfterPhaseout f (ctcThreshold f) c - ctcAfterPhaseout f (ctcThreshold f + 1) c = 50 := by
   unfold ctcAfterPhaseout ctcReduction ceilDiv pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The refundable part never exceeds $1,700 per qualifying child, and is never negative. -/
 theorem actc_le_cap (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (b : Bool) (hc : 0 ≤ c.children) :
     0 ≤ actcStatute f magi c t e s k b ∧ actcStatute f magi c t e s k b ≤ actcPerChildCap * c.children := by
@@ -163,6 +173,7 @@ theorem actc_le_cap (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (b
     actcPerChildCap
   split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The split never exceeds the credit.** Nonrefundable part plus refundable part is at most the credit after
 the phase-out, hence at most $2,200 per child plus $500 per other dependent. Same for the form's version. -/
 theorem ctc_split_le (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (b : Bool)
@@ -176,17 +187,20 @@ theorem ctc_split_le (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (
     ctcPerChild odcPerDependent actcPerChildCap at *
   split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The statute's refundable credit is also capped by the CHILD credit after the phase-out (§24(h)(5): (d)(1)(A)
 "applied without regard to paragraph (4)"). -/
 theorem actc_le_child_credit (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (b : Bool) :
     actcStatute f magi c t e s k b ≤ pos (ctcPerChild * c.children - ctcReduction f magi) := by
   unfold actcStatute actcCapA pos; split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The form never gives less than the statute (absent §911) ... -/
 theorem form_ge_statute (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) :
     actcStatute f magi c t e s k false ≤ actcForm f magi c t e s k := by
   unfold actcStatute actcForm actcCapA; simp only [Bool.false_eq_true, ↓reduceIte]; unfold pos; omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- ... and can give more. Single, one qualifying child and one other dependent, MAGI $240,000 (reduction $2,000),
 no tax left after a foreign tax credit, earned income $240,000. Statute: the child credit after the phase-out is
 $200, so the refundable credit is $200. Schedule 8812: unused combined credit $700 against a $1,700 cap: $700. -/
@@ -194,10 +208,12 @@ theorem form_exceeds_statute :
     actcStatute .single 240000 ⟨1, 1⟩ 0 240000 0 0 = 200 ∧ actcForm .single 240000 ⟨1, 1⟩ 0 240000 0 0 = 700 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §24(h)(7)(A)(i): without the taxpayer's SSN, two children are worth $1,000 instead of $4,400. -/
 theorem taxpayer_ssn_cost :
     ctcTentative (ctcCounts true 2 0 0) = 4400 ∧ ctcTentative (ctcCounts false 2 0 0) = 1000 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- (Review) The statute and Schedule 8812 agree whenever there is no other dependent: the departure in
 `form_exceeds_statute` comes only from the $500 credits of §24(h)(4), which (h)(5) excludes from (d)(1)(A) and the
 form does not. -/
@@ -207,6 +223,7 @@ theorem actc_statute_eq_form_no_others (f : Filing) (magi : Int) (n : Int) (t e 
   simp only [Bool.false_eq_true, ↓reduceIte]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- (Review) A lower bound, so that a function returning 0 cannot satisfy the ACTC theorems: with no tax left and an
 earned-income amount at least the (d)(1)(A) cap, the whole cap is refundable. -/
 theorem actc_full (f : Filing) (magi : Int) (c : CtcCounts) (t e s k : Int) (h1 : 0 ≤ c.children) (h2 : 0 ≤ c.others)

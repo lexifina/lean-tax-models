@@ -1,5 +1,5 @@
 import json,pathlib,sys
-C=pathlib.Path(".") / 'global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';sys.path.insert(0,str(C/'MF3/bin'));import relayer as R
 G=pathlib.Path(R.G)
 def write(cc,tag,rel,patches,extra,provision,reason,source,trigger):
  (C/'MF7/work/spec'/f'{cc.lower()}.{tag}.json').write_text(json.dumps(dict(country=cc,tag=tag,rel=rel,patches=patches,extra=extra,provision=provision,reason=reason,source=source,trigger=trigger),indent=1))
@@ -41,7 +41,7 @@ def parentAttributionCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glo
          TaxKernel.intField k "age" < 18 && TaxKernel.intField k "childInvestmentIncome" > 0 &&
          (TaxKernel.intField k "transferorAdultIndex" (-1) < 0 ||
           TaxKernel.intField k "transferorAdultIndex" >= Int.ofNat g.household.adults.length)) then
-        ["1100 incomplete: minor-child asset income needs a valid transferorAdultIndex; absent input uses the parent with highest earned income"] else []) }
+        ["1100 grade C: minor-child asset income needs a valid transferorAdultIndex; absent input uses the parent with highest earned income"] else []) }
 def datedParentAttributionCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := parentAttributionCoverage d.base, years := d.years.map parentAttributionCoverage }
 

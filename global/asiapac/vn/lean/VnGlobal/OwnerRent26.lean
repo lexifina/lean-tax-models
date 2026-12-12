@@ -8,14 +8,14 @@ individual business income from tax period 2026 (art. 29(2)):
 "Cá nhân cho thuê bất động sản, trừ hoạt động kinh doanh lưu trú, nộp thuế thu
 nhập cá nhân được xác định bằng phần doanh thu vượt trên mức quy định tại
 khoản 1 Điều này nhân (x) với thuế suất 5%."
-Official Gazette 37, 22 January 2026, copy
-SHA256
+Official Gazette 37, 22 January 2026, held copy
+`y2026/workB/fetch/vn/l109.pdf`, SHA256
 051955b8e3a4d53279736573e7ee3f258b4d973341b23abb473f3054161c74db;
 https://congbaocdn.chinhphu.vn/180507251028987904/2026/1/24/109signed-17692403594311667615452.pdf
 
 Law 09/2026/QH16 art. 1 delegates the exempt-revenue level to the Government;
 art. 5(2) makes that change effective 1 January 2026. Official Gazette 286,
-27 May 2026, SHA256
+27 May 2026, held `y2026/workB/fetch/vn/l09_2026.pdf`, SHA256
 3499f857fb0630353fc6cfaadc6e04997b273537013346f629aae3170b734da2;
 https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469536-1779329464_v1_1779843299_signed.pdf
 
@@ -75,6 +75,7 @@ def amend (m : GlobalModel) : GlobalModel :=
 def dated : DatedModel := { MF.dated with years := MF.dated.years.map amend }
 
 -- Statutory boundaries of the 2026 annual excess; 2025 is not wrapped.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rentDue 1000000000 == 0
 #guard rentDue 1200000000 == 10000000
 

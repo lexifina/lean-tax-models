@@ -1,10 +1,11 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
 /-!
 # Austria, tax year 2025: parameters (euro **cents**, rates in **basis points**)
 
 Every number cites its provision. Statute texts: RIS (Rechtsinformationssystem des Bundes, www.ris.bka.gv.at),
-consolidated "Fassung vom 01.07.2025" unless stated, saved in `../law/`:
+consolidated "Fassung vom 01.07.2025" unless stated, saved in `../law/` (`*_2025-07-01.txt`):
 EStG 1988 (Gesetzesnummer 10004570), ASVG (10008147), AMPFG (10008903), AKG 1992 (10008787),
 WBFG 2018 (20010012), GSVG (10008422), FLAG 1967 (10008220). Where RIS prints a base amount with an "Anm." note
 giving the value for a year, the note and the BGBl. II ordinance it names are cited. The 2025 EStG amounts in
@@ -23,6 +24,9 @@ Euro beträgt der Steuersatz in den Kalenderjahren 2016 bis 2029 55%". Cents. -/
 def tariff : Schedule := Schedule.ofList
   [(0, 0), (1330800, 2000), (2161700, 3000), (3583600, 4000), (6916600, 4800), (10307200, 5000),
    (100000000, 5500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tariff_valid : TaxKernel.Schedule.wf tariff = true := by decide
 
 /-- § 39 Abs. 3: "Die im Bescheid festgesetzte Einkommensteuer ist auf volle Euro abzurunden oder aufzurunden.
 Dabei sind Beträge unter 0,50 Euro abzurunden, Beträge ab 0,50 Euro aufzurunden." (cents → euros) -/
@@ -57,14 +61,23 @@ def vab : Int := 48700
 Steuerpflichtigen 19 424 Euro im Kalenderjahr nicht übersteigt. Der Zuschlag vermindert sich zwischen Einkommen von
 19 424 Euro und 29 743 Euro gleichmäßig einschleifend auf null." A kernel `Taper`: 790 € over 10 319 €. -/
 def zuschlag : Taper := { full := 79000, start := 1942400, num := 79000, den := 2974300 - 1942400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem zuschlag_valid : TaxKernel.Taper.wf zuschlag = true := by decide
 def zuschlagEnd : Int := 2974300
 
 /-- § 33 Abs. 6 Z 3: Pensionistenabsetzbetrag "1 002 Euro … vermindert sich gleichmäßig einschleifend zwischen zu
 versteuernden laufenden Pensionseinkünften von 21 245 Euro und 30 957 Euro auf null". -/
 def pab : Taper := { full := 100200, start := 2124500, num := 100200, den := 3095700 - 2124500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pab_valid : TaxKernel.Taper.wf pab = true := by decide
 /-- § 33 Abs. 6 Z 2: erhöhter Pensionistenabsetzbetrag "1 476 Euro, wenn die laufenden Pensionseinkünfte …
 24 196 Euro … nicht übersteigen … zwischen … 24 196 Euro und 30 957 Euro auf null". -/
 def pabHigh : Taper := { full := 147600, start := 2419600, num := 147600, den := 3095700 - 2419600 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pabHigh_valid : TaxKernel.Taper.wf pabHigh = true := by decide
 /-- § 33 Abs. 6 Z 1: erhöhter PAB if the partner has "Einkünfte im Sinne des Abs. 4 Z 1 von höchstens 2 673 Euro". -/
 def pabPartnerLimit : Int := 267300
 
@@ -86,6 +99,9 @@ def svrPenMax : Int := 71000
 für die nächsten 24 380 Euro 6%, für die nächsten 25 000 Euro 27%, für die nächsten 33 333 Euro 35,75%".
 (Above 83 333 Euro: § 67 Abs. 2 and 10, at the tariff.) -/
 def szSchedule : Schedule := Schedule.ofList [(0, 0), (62000, 600), (2500000, 2700), (5000000, 3575)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem szSchedule_valid : TaxKernel.Schedule.wf szSchedule = true := by decide
 /-- § 67 Abs. 2: "nach Abzug der in Abs. 12 genannten Beträge mehr als 83 333 Euro" → tariff. -/
 def szFixedMax : Int := 8333300
 /-- § 41 Abs. 4 (Veranlagung): recomputed "wenn diese sonstigen Bezüge 2 570 Euro übersteigen" (Freigrenze, also
@@ -137,7 +153,7 @@ def avRateFull : Int := 295
 /-- AMPFG § 2a Abs. 1 (base amounts 1 648 / 1 798 / 1 948 €, in force July 2018, § 10 Abs. 66, 68) raised by Abs. 2
 "jährlich mit der Aufwertungszahl gemäß § 108a ASVG … kaufmännisch auf volle Eurobeträge zu runden" with the
 Aufwertungszahlen 2019-2025 (1,020 1,031 1,033 1,021 1,031 1,035 1,063; ASVG § 108a Anm. 1): 2 074 / 2 262 /
-2 451 € (computed, `test set/ampfg_chain.py`). Employee share 0 / 1 / 2 % below them. -/
+2 451 € (computed, `harness/ampfg_chain.py`). Employee share 0 / 1 / 2 % below them. -/
 def avStep1 : Int := 207400
 def avStep2 : Int := 226200
 def avStep3 : Int := 245100
@@ -199,14 +215,14 @@ Every year-dependent amount, collected per tax year. Sources (RIS consolidated v
   January 2022), Z 394 (Kindermehrbetrag 550 € for 2022), Z 407 (2022 Teuerungsabsetzbetrag 500 € and the 2022
   SV-Rückerstattung of 70 %, at most 1 550 €), Z 449 (§ 41 Abs. 4 / § 67 Abs. 1: 2 447 € and 2 330 € for 2024).
   Kinderabsetzbetrag: 58,40 € (2022, § 33 Abs. 3 Z 1), 61,8 € (2023, BGBl. II Nr. 413/2022), 67,80 € (2024).
-* ASVG: the annual ordinances BGBl. II Nr. 590/2021 (2022), 459/2022 (2023), 407/2023 (2024):
+* ASVG: the annual ordinances BGBl. II Nr. 590/2021 (2022), 459/2022 (2023), 407/2023 (2024) (`bgbl_*.txt`):
   "die tägliche Höchstbeitragsgrundlage auf Grund des § 108 Abs. 3 ASVG mit 189,00 € / 195,00 € / 202,00 €";
   "im § 5 Abs. 2 statt 475,86 € mit 485,85 €" / "statt 485,85 € mit 500,91 €" / "statt 500,91 € mit 518,44 €";
   GSVG § 48 maximum 6 615 / 6 825 / 7 070 € a month; ASVG § 74 Abs. 1 Z 1 10,64 / 10,97 / 11,35 €; Aufwertungszahl
   1,021 / 1,031 / 1,035. ASVG § 51 Abs. 3 (3,87 % KV, 10,25 % PV) in the 2022-09-01, 2023-07-01, 2024-07-01 versions.
 * AMPFG § 2 Abs. 1: "6 vH" (versions 2022-09-01, 2023-07-01), "5,9 vH" from 1 January 2024 (§ 10 Abs. 83,
   Budgetbegleitgesetz 2024, BGBl. I Nr. 152/2023); § 2a thresholds by the Aufwertungszahl chain
-  (`test set/ampfg_chain.py`): 1 828 / 1 994 / 2 161 € (2022), 1 885 / 2 056 / 2 228 € (2023), 1 951 / 2 128 / 2 306 € (2024).
+  (`harness/ampfg_chain.py`): 1 828 / 1 994 / 2 161 € (2022), 1 885 / 2 056 / 2 228 € (2023), 1 951 / 2 128 / 2 306 € (2024).
 * FLAG 1967 § 8 Abs. 2, 3, 8, 10 and § 9 (versions 2022-09-01, 2023-07-01, 2024-07-01; RIS Anm. 1-12 with
   BGBl. II Nr. 413/2022 for 2023 and Nr. 328/2023 for 2024); § 8 Abs. 10: "Die Familienbeihilfe erhöht sich für den
   August 2022 um eine Einmalzahlung von 180 Euro für jedes Kind".
@@ -269,6 +285,9 @@ structure YP where
 
 /-- No allowance (a taper with nothing to withdraw). -/
 def noTaper : Taper := { full := 0 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem noTaper_valid : TaxKernel.Taper.wf noTaper = true := by decide
 
 /-- 2025: exactly the constants above (so every 2025 result is unchanged). -/
 def yp2025 : YP :=
@@ -386,9 +405,11 @@ def fbByAgeY (y : YP) (age : Nat) : Int :=
 def geschwisterY (y : YP) (n : Nat) : Int :=
   if n ≤ 1 then 0 else if n = 2 then y.gs2 else if n = 3 then y.gs3 else if n = 4 then y.gs4
   else if n = 5 then y.gs5 else if n = 6 then y.gs6 else y.gs7
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem avabAmountY_2025 : ∀ n, n ≤ 8 → avabAmountY yp2025 n = avabAmount n := by decide
 theorem fbByAgeY_2025 : ∀ a, a ≤ 30 → fbByAgeY yp2025 a = fbByAge a := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem geschwisterY_2025 : ∀ n, n ≤ 12 → geschwisterY yp2025 n = geschwister n := by decide
 theorem ypOf_2025 : ypOf 2025 = yp2025 := rfl
 

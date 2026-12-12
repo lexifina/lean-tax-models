@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.Professional
 open TaxKernel TaxKernel.Global Lean
@@ -18,8 +20,8 @@ private def admissible (record : Json) (check : String → Json → Bool) : Bool
 
 private def personalVehicles (assets : Json) : Bool :=
   assets.getArr?.toOption.any fun rows => rows.all fun row =>
-    strField row "kind" == "vehicle" && strField row "situs" == "RW" &&
-    ["car", "motorcycle"].contains (strField row "vehicleKind") && admissible row fun key value =>
+    TaxKernel.K.«kind».str row == "vehicle" && TaxKernel.K.«situs».str row == "RW" &&
+    ["car", "motorcycle"].contains (TaxKernel.K.«vehicleKind».str row) && admissible row fun key value =>
       if key == "person" then value == toJson (0 : Nat)
       else if key == "heldTo" then value == Json.str ""
       else if key == "months" then value.getNat?.toOption.any (· ≤ 12)
@@ -34,15 +36,15 @@ private def neutralForNet (key : String) (value : Json) : Bool :=
   else value == toJson (0 : Nat) || value == Json.bool false || value == Json.arr #[]
 
 private def goodsReturn (adult : Json) : Bool :=
-  strField adult "businessActivity" == "goods" && (adult.getObjVal? "simplifiedRegime").toOption == some (Json.bool true)
+  TaxKernel.K.«businessActivity».str adult == "goods" && (adult.getObjVal? TaxKernel.K.«simplifiedRegime».name).toOption == some (Json.bool true)
 
 private def ordinaryFacts (g : CanonGlobal) (adult : Json) (reportedNet : Bool := false) (goods : Bool := false) (farm : Bool := false) : Bool :=
   let fits := fun (record : Json) (criterion : String → Json → Bool) => admissible record fun key value =>
     criterion key value || (reportedNet && neutralForNet key value)
   let household := g.household.raw
-  let members := arrField household "adults"
+  let members := TaxKernel.K.«adults».arr household
   let separateAccounts := if farm then members.size == 1 else members.all fun person =>
-    strField person "businessActivity" == "profession" || (goods && goodsReturn person) || fits person fun key value =>
+    TaxKernel.K.«businessActivity».str person == "profession" || (goods && goodsReturn person) || fits person fun key value =>
       if key == "selfEmployment" && reportedNet then value.getInt?.isOk
       else if key == "age" || key == "wages" then value.getNat?.isOk
       else ["pension", "selfEmployment", "farmIncome"].contains key && value == toJson (0 : Nat)
@@ -107,7 +109,7 @@ private def farmInput (adult : Json) : Bool :=
 
 private def farmScope (g : CanonGlobal) (adult : Json) : Bool :=
   ordinaryFacts g adult true false true &&
-    (adult.getObjVal? "businessActivity").toOption.all (· == Json.str "goods")
+    (adult.getObjVal? TaxKernel.K.«businessActivity».name).toOption.all (· == Json.str "goods")
 
 private def farmProfit (adult : Json) : Option Int := do
   let field := fun key => (adult.getObjVal? key).toOption
@@ -127,14 +129,14 @@ private def farmProfit (adult : Json) : Option Int := do
 private def farmFiling (year : String) (record : Json) : Except String Unit := do
   unless admissible record (fun key _ => ["periodStart", "periodEnd", "notifiedOn", "submittedOn"].contains key) do
     throw "expected the dates of the actual-profit return and its notification, without additional status or amendment facts"
-  let start := strField record "periodStart"
-  let finish := strField record "periodEnd"
+  let start := TaxKernel.K.«periodStart».str record
+  let finish := TaxKernel.K.«periodEnd».str record
   if start != year ++ "-01-01" || finish != year ++ "-12-31" then
     throw "the actual-profit return does not cover this entire calendar tax year"
-  let notified := strField record "notifiedOn"
+  let notified := TaxKernel.K.«notifiedOn».str record
   if !validDate notified || notified < "2022-10-28" || notified > start then
     throw "a notification under the current Act effective for the full period has not been established"
-  let submitted := strField record "submittedOn"
+  let submitted := TaxKernel.K.«submittedOn».str record
   if !validDate submitted || submitted ≤ finish then
     throw "submission of the annual actual-profit return after period close has not been established"
 
@@ -142,7 +144,7 @@ private def exemptFarmTitle := "Personal income tax on exempt own agricultural o
 
 private def farmAssessment (year : String) (g : CanonGlobal) (adult : Json) (index : Nat) : Assessment := Id.run do
   if !farmScope g adult then return .incomplete "separate sources, taxpayers or residence require separate assessment"
-  let some sales := (adult.getObjVal? "ownFarmSales").toOption.bind (fun value => value.getNat?.toOption)
+  let some sales := (adult.getObjVal? TaxKernel.K.«ownFarmSales».name).toOption.bind (fun value => value.getNat?.toOption)
     | return .incomplete "annual sales from the adult's own agricultural or livestock production are missing or invalid"
   let some profit := farmProfit adult | do
     let field := fun key => (adult.getObjVal? key).toOption
@@ -151,11 +153,11 @@ private def farmAssessment (year : String) (g : CanonGlobal) (adult : Json) (ind
       return .assessed (charge .pit exemptFarmTitle sales (fun _ => 0) (fun _ => 0) (event := s!"adult {index + 1}")
         (statute := "Law 027/2022 art. 21: annual sales from the person's own agricultural or livestock activity do not exceed RWF 12,000,000; sales establish exemption, not net profit"))
     return .incomplete "farm net, sales and costs are missing, inconsistent or include other trading"
-  if sales > 12000000 && (adult.getObjVal? "simplifiedRegime").toOption == some (Json.bool true) then
+  if sales > 12000000 && (adult.getObjVal? TaxKernel.K.«simplifiedRegime».name).toOption == some (Json.bool true) then
     return .incomplete "allocation under a small-business return or a conflicting turnover method is not established"
   if sales > 12000000 && sales ≤ 20000000 then
     let defaultReason := "allocation under a small-business return or a conflicting turnover method is not established"
-    let some record := (adult.getObjVal? "rwRealRegimePitReturn").toOption | return .incomplete defaultReason
+    let some record := (adult.getObjVal? TaxKernel.K.«rwRealRegimePitReturn».name).toOption | return .incomplete defaultReason
     if record == Json.null || record == toJson (0 : Nat) || record == Json.bool false || record == Json.mkObj [] then return .incomplete defaultReason
     if let .error reason := farmFiling year record then return .incomplete reason
     return annual index profit.toNat (profit.toNat - 12000000) "Law 027/2022 arts. 14 and 21; Law 020/2023 art. 16: notified actual-profit method, full-year PIT return, RWF 12,000,000 excluded from own agricultural or livestock income"
@@ -174,7 +176,7 @@ private def assess (year : String) (g : CanonGlobal) (index : Nat) : Assessment 
     let some net := (field "selfEmployment").bind (fun value => value.getInt?.toOption) | return .outside
     if net ≤ 0 then return .outside
     return annual index net.toNat net.toNat "Law 027/2022 arts. 11, 14 Table 2 and 19 (Official Gazette 28/10/2022): reported net business profit on the ordinary actual-profit basis; net alone does not determine a turnover or special regime"
-  if strField adult "businessActivity" != "profession" then return .outside
+  if TaxKernel.K.«businessActivity».str adult != "profession" then return .outside
   if (field "businessRevenue").isNone && (field "businessCosts").isNone then
     let some net := field "selfEmployment" | return .outside
     if !ordinaryFacts g adult then return .outside
@@ -206,22 +208,22 @@ private def wrap (model : GlobalModel) : GlobalModel :=
     families := model.families.map (route model.year)
     pit := fun args household =>
       let output := model.pit args household
-      let notes := arrField output "unsupported"
+      let notes := TaxKernel.K.«unsupported».arr output
       -- Match the legacy scope notice's Law 027/2022 art. 14 citation.
       let clarified := notes.map fun item => if item == Json.str "business profits (Law 027/2022 art. 14 annual tables) not modelled" then
         Json.str "Business profit is outside this payroll subtotal; see the separate annual business income tax assessment and qualifications in the global journal." else item
-      if clarified == notes then output else output.setObjVal! "unsupported" (Json.arr clarified)
+      if clarified == notes then output else output.setObjVal! TaxKernel.K.«unsupported».name (Json.arr clarified)
     unsupported := fun args g => model.unsupported args g ++ (results model.year g).zipIdx.filterMap fun ((event, outcome), index) => match outcome with
         | .incomplete reason => if farmInput (adultJson g index) then
             some s!"Own agricultural or livestock income tax ({event}): {reason}; annual assessment not computed. Resource totals may be partial if the net is not separately established."
-          else if strField (adultJson g index) "businessActivity" == "profession" then
+          else if TaxKernel.K.«businessActivity».str (adultJson g index) == "profession" then
             some s!"Professional income tax ({event}): {reason}; annual professional assessment not computed."
           else if goodsReturn (adultJson g index) then some s!"Goods business income tax ({event}): {reason}; annual assessment not computed."
           else some s!"Business income tax ({event}): {reason}; annual actual-profit assessment not computed."
         | .assessed line => if line.tax == exemptFarmTitle then
             some s!"Own agricultural or livestock income ({event}): tax on own sales is exempt; net resources are unknown without separately established profit or accounts. Gross and net household totals are partial."
-          else if line.tax == goodsTitle && ((adultJson g index).getObjVal? "selfEmployment").toOption.isNone &&
-            ((adultJson g index).getObjVal? "businessCosts").toOption.isNone then
+          else if line.tax == goodsTitle && ((adultJson g index).getObjVal? TaxKernel.K.«selfEmployment».name).toOption.isNone &&
+            ((adultJson g index).getObjVal? TaxKernel.K.«businessCosts».name).toOption.isNone then
             some s!"Goods business income ({event}): turnover tax is computed, but net resources are unknown without annual net profit or deductible costs." else none
         | _ => none }
 
@@ -231,13 +233,13 @@ private def withNet (entity : CanonGlobal) (adult : Json) : Json := Id.run do
   if farmInput adult then
     if !farmScope entity adult then return adult
     let some profit := farmProfit adult | return adult
-    return adult.setObjVal! "selfEmployment" (toJson profit)
+    return adult.setObjVal! TaxKernel.K.«selfEmployment».name (toJson profit)
   let goods := goodsReturn adult
-  if (!goods && strField adult "businessActivity" != "profession") || (adult.getObjVal? "selfEmployment").isOk ||
+  if (!goods && TaxKernel.K.«businessActivity».str adult != "profession") || (adult.getObjVal? TaxKernel.K.«selfEmployment».name).isOk ||
       !ordinaryFacts entity adult goods goods then return adult
-  let .ok revenue := (adult.getObjVal? "businessRevenue").bind Json.getNat? | return adult
-  let .ok costs := (adult.getObjVal? "businessCosts").bind Json.getNat? | return adult
-  return adult.setObjVal! "selfEmployment" (toJson ((revenue : Int) - costs))
+  let .ok revenue := (adult.getObjVal? TaxKernel.K.«businessRevenue».name).bind Json.getNat? | return adult
+  let .ok costs := (adult.getObjVal? TaxKernel.K.«businessCosts».name).bind Json.getNat? | return adult
+  return adult.setObjVal! TaxKernel.K.«selfEmployment».name (toJson ((revenue : Int) - costs))
 
 private def resourceLine (lawDate : Option String) (line : String) : String := Id.run do
   if !line.contains "businessActivity" && !line.contains "ownFarmSales" && !line.contains "farmIncome" && !line.contains "\\" then return line
@@ -245,11 +247,11 @@ private def resourceLine (lawDate : Option String) (line : String) : String := I
   let .ok checked := jsonGuard lawDate raw | return line
   let .ok entity := parseGlobal (checked.getD raw) | return line
   if ![2025, 2026].contains (lineWhen lawDate entity).year || entity.entity != .household then return line
-  let .ok household := raw.getObjVal? "household" | return line
-  let adults := arrField household "adults"
+  let .ok household := raw.getObjVal? TaxKernel.K.«household».name | return line
+  let adults := TaxKernel.K.«adults».arr household
   let updated := adults.map (withNet entity)
   if updated == adults then return line
-  return (raw.setObjVal! "household" (household.setObjVal! "adults" (Json.arr updated))).compress ++ "\n"
+  return (raw.setObjVal! TaxKernel.K.«household».name (household.setObjVal! TaxKernel.K.«adults».name (Json.arr updated))).compress ++ "\n"
 
 def mainWithResources (legacy : List String → IO UInt32) (model : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return ← legacy args

@@ -3,8 +3,8 @@ import PwGlobal.Pit
 /-!
 # Palau 2025: employer social security and healthcare fund contributions (2200)
 
-Palau National Code Annotated Title 41 (Social Security), PacLII consolidation (Supp. 18,
-copy of 2024-10-25):
+Palau National Code Annotated Title 41 (Social Security), PacLII consolidation `pw/legis/consol_act/sst41226.pdf` (Supp. 18,
+an archived copy 20241025034041; `pw/law/pw_pnca_t41_paclii_wb20241025.pdf`):
 * **41 PNCA § 744 (e)**: an employer contributes 7 % of the remuneration paid "after 1 October 2017" (RPPL 10-12 § 32);
   **§ 742**: "On October 1, 2017, there will no longer be a maximum amount of remuneration" (no ceiling); § 743 (a) (5):
   employees 7 %.
@@ -47,6 +47,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["employees are taken to be participating employees of a participating employer (§ 924); self-employed deemed remuneration (§ 741, § 924 (d)) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
 #guard (famEmployee.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
 

@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Initial component assessments under ErbStG §§3(1) Nr.2,13a(1),(2),(6) Nr.3/Nr.4,
@@ -33,18 +35,18 @@ def eligibleAfterRelief (value : Int) : Int :=
   pos (rest - allowance)
 
 def amount (r : Json) : Option Int :=
-  match strField r "kind" with
+  match TaxKernel.K.«kind».str r with
   | "businessFinance13b" =>
-    let value := intField r "businessValue" (-1)
-    let finance := intField r "financialAssets" (-1)
-    let debt := intField r "businessDebt" (-1)
-    let mode := strField r "financeAssessmentStage"
-    let young := if mode == "beforeYoungAdjustment" then 0 else intField r "youngFinancialAssets" (-1)
+    let value := TaxKernel.K.«businessValue».int r (-1)
+    let finance := TaxKernel.K.«financialAssets».int r (-1)
+    let debt := TaxKernel.K.«businessDebt».int r (-1)
+    let mode := TaxKernel.K.«financeAssessmentStage».str r
+    let young := if mode == "beforeYoungAdjustment" then 0 else TaxKernel.K.«youngFinancialAssets».int r (-1)
     if value < 0 || finance < 0 || debt < 0 || young < 0 ||
       !(mode == "standard15" || mode == "beforeYoungAdjustment") then none else
       some (pos (pos (finance - min finance young - debt) - divR .down (value * 15) 100))
   | "businessWithdrawals13a" =>
-    let share := intField r "companyOwnershipBp" (-1)
+    let share := TaxKernel.K.«companyOwnershipBp».int r (-1)
     let profits := nums r "companyProfits"
     let distributions := nums r "companyDistributions"
     let withdrawals := nums r "personalWithdrawals"
@@ -54,22 +56,22 @@ def amount (r : Json) : Option Int :=
       some (pos (divR .down (isum distributions * share) BP + isum withdrawals -
         divR .down (isum profits * share) BP - 150000))
   | "businessExchange13a" =>
-    let original := intField r "originalEligibleValue" (-1)
-    let current := intField r "currentExchangedValue" 0
-    let replacement := intField r "replacementValue" (-1)
+    let original := TaxKernel.K.«originalEligibleValue».int r (-1)
+    let current := TaxKernel.K.«currentExchangedValue».int r 0
+    let replacement := TaxKernel.K.«replacementValue».int r (-1)
     if original < 0 || current <= 0 || replacement < 0 then none else
       some (divR .down (original * pos (current - replacement)) current)
   | "acquiredShareDisposed13a" =>
-    let prior := intField r "priorOwnershipBp" (-1)
-    let acquired := intField r "acquiredOwnershipBp" (-1)
-    let sold := intField r "soldOwnershipBp" (-1)
+    let prior := TaxKernel.K.«priorOwnershipBp».int r (-1)
+    let acquired := TaxKernel.K.«acquiredOwnershipBp».int r (-1)
+    let sold := TaxKernel.K.«soldOwnershipBp».int r (-1)
     if prior < 0 || acquired < 0 || sold < 0 || prior + acquired > BP || sold > prior + acquired then none else
       some (min acquired (pos (sold - prior)))
   | "businessCompensation13b" =>
-    let value := intField r "wholeEligibleValue" (-1)
-    let compensation := intField r "wholeCompensation" (-1)
-    let num := intField r "shareNum" 0
-    let den := intField r "shareDen" 0
+    let value := TaxKernel.K.«wholeEligibleValue».int r (-1)
+    let compensation := TaxKernel.K.«wholeCompensation».int r (-1)
+    let num := TaxKernel.K.«shareNum».int r 0
+    let den := TaxKernel.K.«shareDen».int r 0
     if value < 0 || value > 26000000 || compensation < 0 || num <= 0 || num > den then none else
       some (eligibleAfterRelief (divR .down (pos (value - compensation) * num) den))
   | "businessEligible13a" | "businessSignedNet13b" =>
@@ -78,7 +80,7 @@ def amount (r : Json) : Option Int :=
     let value := isum aa
     if aa.isEmpty || !["eligibleAssets","otherSignedAssets"].all (validNums r) || !aa.all (· >= 0) || value > 26000000 then none else
       let eligible := eligibleAfterRelief value
-      some (if strField r "kind" == "businessSignedNet13b" then eligible + isum other else eligible)
+      some (if TaxKernel.K.«kind».str r == "businessSignedNet13b" then eligible + isum other else eligible)
   | _ => none
 
 end DeGlobal.EstateBusinessExtra

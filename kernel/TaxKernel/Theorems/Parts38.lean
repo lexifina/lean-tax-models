@@ -15,6 +15,7 @@ set_option linter.deprecated false
 namespace TaxKernel
 
 /-! ## Lists of amounts -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem foldl_add_init (l : List Int) (a : Int) : l.foldl (· + ·) a = a + l.foldl (· + ·) 0 := by
   induction l generalizing a with
@@ -23,6 +24,7 @@ theorem foldl_add_init (l : List Int) (a : Int) : l.foldl (· + ·) a = a + l.fo
     simp only [List.foldl]
     rw [ih (a + x), ih (0 + x)]
     omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sumInts_nil : sumInts [] = 0 := rfl
 
@@ -34,11 +36,13 @@ theorem sumInts_cons (a : Int) (l : List Int) : sumInts (a :: l) = a + sumInts l
 
 /-! ## Multipliers -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A multiplier with a non-negative rate and a monotone rounding rule is monotone in the base tax. -/
 theorem Multiplier.amount_mono (m : Multiplier) (hr : 0 ≤ m.rate) (hs : 0 < m.round.step)
     (hm : m.round.mode.isMonotoneMode) {a b : Int} (h : a ≤ b) : m.amount a ≤ m.amount b :=
   Rule.ofTicks_mono _ hs hm (mul_le_mul_rate hr h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Charging an income at the average rate the tariff reaches on that same income gives the tariff. -/
 theorem atAverageRate_self (f : Int → Int) {x : Int} (hx : 0 < x) : atAverageRate .down f x x = f x := by
   unfold atAverageRate
@@ -46,6 +50,7 @@ theorem atAverageRate_self (f : Int → Int) {x : Int} (hx : 0 < x) : atAverageR
   simp only [divR]
   exact Int.mul_ediv_cancel (f x) (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rate splitting with divisor 2 on an even income is splitting: twice the tariff on half. -/
 theorem rateSplitting_two (f : Int → Int) {k : Int} (hk : 0 < k) : rateSplitting .down f 20000 (2 * k) = 2 * f k := by
   unfold rateSplitting
@@ -60,6 +65,7 @@ theorem rateSplitting_two (f : Int → Int) {k : Int} (hk : 0 < k) : rateSplitti
   rw [this]
   exact Int.mul_ediv_cancel _ (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A credit allocated in order is never used for more than its amount. -/
 theorem allocateOrdered_total_le (v : Int) (ts : List Int) : sumInts (allocateOrdered v ts) ≤ pos v := by
   induction ts generalizing v with
@@ -72,6 +78,7 @@ theorem allocateOrdered_total_le (v : Int) (ts : List Int) : sumInts (allocateOr
     unfold pos at *
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- …and never for more than the tax it is set against. -/
 theorem allocateOrdered_head_le (v t : Int) (rest : List Int) :
     (allocateOrdered v (t :: rest)).head? = some (min (pos t) (pos v)) := by
@@ -79,10 +86,12 @@ theorem allocateOrdered_head_le (v t : Int) (rest : List Int) :
 
 /-! ## Income attribution, low-band allowance, spill -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Attribution between spouses moves income; it does not create or remove any. -/
 theorem attributeIncome_sum (a b pct cap : Int) :
     (attributeIncome a b pct cap).1 + (attributeIncome a b pct cap).2 = a + b := by
   simp only [attributeIncome]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem attributedAmount_bounds (a b pct cap : Int) :
     0 ≤ attributedAmount a b pct cap ∧ attributedAmount a b pct cap ≤ pos cap := by
@@ -90,6 +99,7 @@ theorem attributedAmount_bounds (a b pct cap : Int) :
   generalize pct * (a + b) / BP - b = q
   unfold pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A zero band is never worth less than the same allowance given at the lowest rates** (convex schedule, no tax
 on nothing): `s.ticks (x - a) ≤ s.ticks x - s.ticks a` for `0 ≤ a ≤ x`. The difference is what a higher earner
 gains from the zero band (DE/AT/LU) and does not get from a low-band reduction (BE). -/
@@ -105,12 +115,14 @@ theorem lowBand_le_zeroBand (s : Schedule) (hp : s.progressive = true) {a x : In
   rw [e] at this
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With the allowance inside the income, tax after the low-band reduction is the tax on the slice above it. -/
 theorem taxAfterLowBand_slice (s : Schedule) (hp : s.progressive = true) {a x : Int} (ha : 0 ≤ a) (hax : a ≤ x) :
     taxAfterLowBand s a x = s.sliceTicks a x := by
   have hm := Schedule.ticks_mono_of_progressive s hp a x hax
   unfold taxAfterLowBand lowBandReduction Schedule.sliceTicks
   rw [pos_of_nonneg ha, pos_of_nonneg (by omega)]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem spillAllowance_nonneg (allowance income rate : Int) (hr : 0 ≤ rate) :
     0 ≤ (spillAllowance allowance income rate).2 := by
@@ -121,6 +133,7 @@ theorem spillAllowance_nonneg (allowance income rate : Int) (hr : 0 ≤ rate) :
 
 namespace SteppedTaper
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Complete steps never withdraw more than the proportional reading of the same words. -/
 theorem proportional_le_stepped (t : SteppedTaper) (hw : t.WellFormed) (inc : Int) :
     t.toTaper.amount inc ≤ t.amount inc := by
@@ -135,6 +148,7 @@ theorem proportional_le_stepped (t : SteppedTaper) (hw : t.WellFormed) (inc : In
   have h3 : t.perStep * (e / t.step) ≤ t.perStep * e / t.step := (Int.le_ediv_iff_mul_le hs).2 h2
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The staircase notch**: at the `k`-th step boundary (`k ≥ 1`), one more unit of income removes `perStep` at
 once, while the amount is above its floor. -/
 theorem stepped_notch (t : SteppedTaper) (hw : t.WellFormed) {k : Int} (hk : 1 ≤ k)

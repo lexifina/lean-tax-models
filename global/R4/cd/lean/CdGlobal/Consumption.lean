@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
-# DR Congo 2025: VAT (5111) and excises (5121) (generated from `R4/specs/cd.json`)
+# DR Congo 2025: VAT (5111) and excises (5121) (generated from `R4/specs/cd.json` by `R4/tools/gen_country.py`)
 
-Sources: Code des impôts 2023. Code des accises (Ordonnance-loi n° 18/002 du 8 mars 2018) from droitcongolais.info (file 621.03.18-Code-des-accises.pdf); finance laws 2019-2025 not read for later changes.
+Sources: Code des impôts 2023 (`world/B08-central-africa-fr/cd/law/CODE-DES-IMPOTS-2023.txt`). Pass 11: Code des accises (Ordonnance-loi n° 18/002 du 8 mars 2018) from droitcongolais.info (file 621.03.18-Code-des-accises.pdf, R4/fetch/cd11, SHA256SUMS); finance laws 2019-2025 not read for later changes.
 
 TVA art. 35: "les taux de la taxe sur la valeur ajoutée sont les suivants : taux normal : 16% applicable à toutes les opérations imposables à l'exclusion des opérations soumises au taux" réduit / zéro (lists not read). Exemptions not read.
 
@@ -19,9 +20,13 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
+
 def vat : Family := R4.vatFamily vatX "Ordonnance-loi TVA art. 35 (taux normal 16 %) [text version: Ordonnance-loi TVA as printed in the DGI Code des impôts, édition 2023 (texts in force to 2023); the finance laws for 2024 and 2025 not held (flag)]"
 
 -- the standard rate as printed: 16 % inside a tax-inclusive 11600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11600 } == 1600
 def accises : List R4.Exc :=
   [ { good := .beer, name := "Droits d'accises bières de malt (< 6°)", advBp := 3000, vatBp := 1600, maxAbvBp := 599, statute := "LF 2025 n 24/011 art. 13, annexe XVIII: 30 % (Code des accises 2018 art. 28 17) i.: 24 %)" },
@@ -34,18 +39,22 @@ def accises : List R4.Exc :=
     { good := .diesel, name := "Droits d'accises gasoils", advBp := 2500, vatBp := 1600, statute := "art. 28 33) i.: 25 %" } ]
 def excise : Family := R4.exciseFamily "Droits d'accises" accises
 -- LF 2025 art. 13 annexe XVIII: 30 %: 10000 paid for 1 unit(s) at 5 % vol → 1989
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .beer, name := "Droits d'accises bières de malt (< 6°)", advBp := 3000, vatBp := 1600, maxAbvBp := 599, statute := "LF 2025 n 24/011 art. 13, annexe XVIII: 30 % (Code des accises 2018 art. 28 17) i.: 24 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [1989]
 -- LF 2025 art. 13 annexe XVIII: 35 %: 10000 paid for 1 unit(s) at 6.99 % vol → 2234
 #guard (R4.exciseCharges [{ good := .beer, name := "Droits d'accises bières de malt (6° et plus)", advBp := 3500, vatBp := 1600, minAbvBp := 599, statute := "LF 2025 n 24/011 art. 13, annexe XVIII: 35 % (Code des accises 2018 art. 28 17) ii.: 28 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 699 }] []).map (·.due) == [2234]
 -- art. 28 75): 45 %: 10000 paid for 1 unit(s) at 12 % vol → 2674
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .wine, name := "Droits d'accises vins", advBp := 4500, vatBp := 1600, statute := "art. 28 75): 45 %" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [2674]
 -- art. 28 31): 80 %: 10000 paid for 1 unit(s) at 40 % vol → 3830
 #guard (R4.exciseCharges [{ good := .spirits, name := "Droits d'accises boissons spiritueuses", advBp := 8000, vatBp := 1600, statute := "art. 28 31): 80 %" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [3830]
 -- art. 28 18): 10 %: 10000 paid for 1 unit(s) at 0 % vol → 783
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .nonAlcoholic, name := "Droits d'accises boissons sucrées", advBp := 1000, vatBp := 1600, statute := "art. 28 18): 10 %" }] [{ good := .nonAlcoholic, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [783]
 -- art. 28 22): 60 %: 10000 paid for 1 unit(s) at 0 % vol → 3232
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Droits d'accises cigarettes", advBp := 6000, vatBp := 1600, statute := "art. 28 22): 60 %" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [3232]
 -- art. 28 33) i.: 25 %: 10000 paid for 1 unit(s) at 0 % vol → 1724
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .petrol, name := "Droits d'accises essences", advBp := 2500, vatBp := 1600, statute := "art. 28 33) i.: 25 %" }] [{ good := .petrol, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1724]
 -- art. 28 33) i.: 25 %: 10000 paid for 1 unit(s) at 0 % vol → 1724
 #guard (R4.exciseCharges [{ good := .diesel, name := "Droits d'accises gasoils", advBp := 2500, vatBp := 1600, statute := "art. 28 33) i.: 25 %" }] [{ good := .diesel, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1724]

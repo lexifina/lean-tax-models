@@ -1,4 +1,6 @@
 import FiGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Finland, 2025 and 2026: TVL 1535/1992 46 § 1 mom.
 Official current and held2025 paragraph: owners/FI/SECURITIES_COST_SOURCE.json.
@@ -24,16 +26,16 @@ Only a person's positive ordinary-securities-only annual list is priced here.
 Other-law exempt property/personalgoods and50§loss cases are not inferred.
 The household's aggregatecapitalGains supplies no other sales' proceeds. -/
 def smallTotal (g : CanonGlobal) (person : Nat) : Bool :=
-  let annual := (arrField g.raw "disposals").toList.filter (fun j => natField j "person" == person)
-  let exponent : Nat := annual.foldl (fun e j => match j.getObjVal? "proceeds" with
+  let annual := (TaxKernel.K.«disposals».arr g.raw).toList.filter (fun j => TaxKernel.K.«person».nat j == person)
+  let exponent : Nat := annual.foldl (fun e j => match j.getObjVal? TaxKernel.K.«proceeds».name with
     | .ok (.num n) => max e n.exponent
     | _ => e) 0
   let scale : Int := (10 : Int)^exponent
-  let amount := annual.foldl (fun a j => match j.getObjVal? "proceeds" with
+  let amount := annual.foldl (fun a j => match j.getObjVal? TaxKernel.K.«proceeds».name with
     | .ok (.num n) => a + n.mantissa * (10 : Int)^(exponent-n.exponent)
     | _ => a + 1001*scale) 0
   !annual.isEmpty && decide (amount <= 1000*scale) && annual.all (fun j =>
-    match j.getObjVal? "proceeds" with
+    match j.getObjVal? TaxKernel.K.«proceeds».name with
     | .ok (.num n) => decide (n.mantissa >= 0)
     | _ => false)
 def smallExempt (g : CanonGlobal) (d : Disposal) : Bool :=

@@ -1,11 +1,13 @@
 import TdGlobal.Corporate
 import TdGlobal.EventYear
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.OutboundDividend
 open Lean TaxKernel TaxKernel.Global
 
-private def stateCode (row : Json) := (strField row "recipientState").toUpper
+private def stateCode (row : Json) := (TaxKernel.K.«recipientState».str row).toUpper
 
 private def isoStates := "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".splitOn " "
 
@@ -15,17 +17,17 @@ private def ordinaryRate (year : Nat) (row : Json) (kind : IncomeKind) : Except 
   let state := stateCode row
   if !foreignState state then
     throw "foreign recipient's ISO state of seat or domicile not established"
-  if (row.getObjVal? "whtExempt").isOk && optBoolField row "whtExempt" != some false then
+  if (row.getObjVal? TaxKernel.K.«whtExempt».name).isOk && TaxKernel.K.«whtExempt».optBool row != some false then
     throw "a separate exemption is asserted or unresolved; its application has not been verified"
-  let effective := optBoolField row "beneficialOwner"
-  if effective == some false || ((row.getObjVal? "beneficialOwner").isOk && effective.isNone) then
+  let effective := TaxKernel.K.«beneficialOwner».optBool row
+  if effective == some false || ((row.getObjVal? TaxKernel.K.«beneficialOwner».name).isOk && effective.isNone) then
     throw "nominee or unresolved beneficial recipient; the intermediary's residence is insufficient"
   if year != 2025 && year != 2026 then throw "payment date outside the verified years"
-  if (optBoolField row "toCompany").isNone then throw "recipient legal form not stated"
+  if (TaxKernel.K.«toCompany».optBool row).isNone then throw "recipient legal form not stated"
   let regional := ["CM", "CF", "CG", "GA", "GQ"].contains state
   if kind == .interest then
-    if (row.getObjVal? "interestInstrument").isOk &&
-        !["tradeReceivable", "ordinaryCommercialLoan"].contains (strField row "interestInstrument") then
+    if (row.getObjVal? TaxKernel.K.«interestInstrument».name).isOk &&
+        !["tradeReceivable", "ordinaryCommercialLoan"].contains (TaxKernel.K.«interestInstrument».str row) then
       throw "special or unclassified instrument; banking, deposit and financing exceptions not determined"
     if (regional || year == 2026) && effective != some true then
       throw "beneficial recipient's seat or domicile required for the interest rate"
@@ -33,18 +35,18 @@ private def ordinaryRate (year : Nat) (row : Json) (kind : IncomeKind) : Except 
   if !regional then
     if year == 2026 && effective != some true then throw "beneficial recipient's seat or domicile required for the extra-regional dividend rate"
     return if year == 2026 then 1500 else 1800
-  match optBoolField row "toCompany" with
+  match TaxKernel.K.«toCompany».optBool row with
   | some false => return 1000
   | none => throw "recipient legal form not stated"
   | some true =>
-    let some stake := ((row.getObjVal? "stakeBp").toOption.bind (·.getNat?.toOption))
+    let some stake := ((row.getObjVal? TaxKernel.K.«stakeBp».name).toOption.bind (·.getNat?.toOption))
       | throw "company's direct or indirect holding in the payer not stated"
     if stake > 10000 then throw "holding exceeds the share capital"
     if stake < 2500 then return 1000
     if effective == some true then return 500
     throw "beneficial ownership required to decide the 25-percent participation tier"
 
-private def rows (g : CanonGlobal) := arrField ((g.raw.getObjVal? "company").toOption.getD .null) "paymentsAbroad"
+private def rows (g : CanonGlobal) := arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null) "paymentsAbroad"
 
 private def capitalPayment (kind : IncomeKind) := kind == .dividend || kind == .interest
 

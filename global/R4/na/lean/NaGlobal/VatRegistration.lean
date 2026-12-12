@@ -1,6 +1,8 @@
 import NaGlobal.Consumption
 import NaGlobal.ConsumptionTaxConcepts
 import NaGlobal.SupplyTaxConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.VatRegistration
 open Lean TaxKernel TaxKernel.Global
@@ -23,17 +25,17 @@ def taxableTurnover (input : CanonGlobal) : Option Int := Id.run do
 
 def status (input : CanonGlobal) : Status := Id.run do
   let company := ConsumptionTaxConcepts.companyJ input
-  let timing := strField company "vatRegistrationPeriod"
+  let timing := TaxKernel.K.«vatRegistrationPeriod».str company
   if timing == "beforeEffectiveDate" then return .notEffective "s. 16: supplies before registration took effect"
   if timing != "" then return .unresolved "s. 16: supply and credit periods require allocation at the effective date"
   if ConsumptionTaxConcepts.registered true input then return .applies "ss. 15-17: registration effective for these supplies"
-  if ["namibianStatutoryRegionalCouncil", "namibianLocalAuthorityCouncil"].contains (strField company "vatAuthorityClass") then
+  if ["namibianStatutoryRegionalCouncil", "namibianLocalAuthorityCouncil"].contains (TaxKernel.K.«vatAuthorityClass».str company) then
     return .applies "ss. 15(5), 16(4)(b): regional or local authority carrying on the reported taxable activity"
-  let relief := strField company "vatCommissionerSoleExcessReason"
+  let relief := TaxKernel.K.«vatCommissionerSoleExcessReason».str company
   if ["cessation", "substantialPermanentReduction", "replacementOfCapitalGoods"].contains relief then
     return .notEffective "s. 15(3): Commissioner satisfied the excess has solely the specified cause"
   if relief != "" then return .unresolved "s. 15(3): stated Commissioner determination not classified"
-  if intField company "reasonablyExpectedTaxableSupplies12Months" > 1000000 then
+  if TaxKernel.K.«reasonablyExpectedTaxableSupplies12Months».int company > 1000000 then
     return .applies "s. 15(1)(b)(ii): taxable supplies reasonably expected to exceed N$1,000,000 in 12 months"
   match taxableTurnover input with
   | some amount =>

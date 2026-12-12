@@ -1,5 +1,7 @@
 import BoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Bolivia central TGB, Ley 843 Title VI
@@ -36,7 +38,7 @@ def inObject : Option AssetKind → Option Bool
 def due (r v : Int) : Int := divR .down (r * pos v) BP
 
 
-/- Owner 2026 exemption conditions, generated
+/- Owner 2026 exemption conditions, generated from owners/BO/TGB_INPUTS.json.
 Official SIN compilation 31 October 2026, PDF SHA256
 0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
 Ley843 art103(b): "autorizadas legalmente", exclusive statutory purposes,
@@ -58,7 +60,7 @@ def nonprofitFacts (j : Lean.Json) : Option Bool :=
 
 /-- Ordinary BO registration contract; an explicitly foreign registration is outside DS21789art3. -/
 def registeredAbroad (j : Lean.Json) : Option Bool :=
-  match j.getObjVal? "tgbRegisteredAbroad" with
+  match j.getObjVal? TaxKernel.K.«tgbRegisteredAbroad».name with
   | .error _ => some false
   | .ok (.bool b) => some b
   | _ => none
@@ -77,27 +79,27 @@ def otherExemption (j : Lean.Json) : Option Bool :=
 /-- The shared company-only parser omits transfers; recover only BO2026 TGB records locally. -/
 def transferInput (g : CanonGlobal) : CanonGlobal :=
   if g.year == 2026 && g.companyOnly && g.transfers.isEmpty then
-    { g with transfers := (arrField g.raw "transfers").toList.map parseTransfer }
+    { g with transfers := (TaxKernel.K.«transfers».arr g.raw).toList.map parseTransfer }
   else g
 
 /-- New company records must state readable kind, relation and nonnegative value/assessment. -/
 def companyRecordReadable (j : Lean.Json) : Bool :=
-  let kindOk := match j.getObjVal? "kind" with
+  let kindOk := match j.getObjVal? TaxKernel.K.«kind».name with
     | .ok (.str k) => ["gift", "inheritance"].contains k
     | _ => false
-  let relationOk := match j.getObjVal? "relation" with
+  let relationOk := match j.getObjVal? TaxKernel.K.«relation».name with
     | .error _ => true -- ordinary legal-person beneficiary defaults unrelated
     | .ok (.str k) => ["spouse", "child", "grandchild", "parent", "sibling", "nieceNephew", "otherRelative", "unrelated", "charity"].contains k
     | _ => false
-  let valueOk := match readKey j "value" readNumVal with | .num _ => true | _ => false
-  let assessedOk := match j.getObjVal? "assessed" with
+  let valueOk := match TaxKernel.K.«value».readNum j with | .num _ => true | _ => false
+  let assessedOk := match j.getObjVal? TaxKernel.K.«assessed».name with
     | .error _ => true
     | .ok .null => true
-    | _ => match readKey j "assessed" readNumVal with | .num _ => true | _ => false
+    | _ => match TaxKernel.K.«assessed».readNum j with | .num _ => true | _ => false
   kindOk && relationOk && valueOk && assessedOk
 
 def recipientRate (g : CanonGlobal) (t : Transfer) (i : Nat) : Option Int :=
-  let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+  let raw := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
   if g.year == 2026 && g.companyOnly &&
       (!companyRecordReadable raw || !(t.relation == .unrelated || t.relation == .charity)) then none
   else if g.year == 2026 && (t.relation == .charity || g.companyOnly) then
@@ -140,7 +142,7 @@ def notes (g : CanonGlobal) : List String :=
     else none
   let charity := if g.year == 2026 then
     (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
-      let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+      let raw := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
       if t.relation == .charity && objectFor g t x != some false &&
           registeredAbroad raw != some true && nonprofitFacts raw != some true &&
           otherExemption raw != some true &&
@@ -150,11 +152,11 @@ def notes (g : CanonGlobal) : List String :=
     else if g.transfers.any (fun t => t.relation == .charity) then
       ["4300 " ++ name ++ ": a transfer to a non-profit institution taken as exempt (art. 103 b): its statutes must meet the condition)"] else []
   let companyNotes := if g.year == 2026 && g.companyOnly then
-    let listNote := match g.raw.getObjVal? "transfers" with
+    let listNote := match g.raw.getObjVal? TaxKernel.K.«transfers».name with
       | .error _ | .ok .null | .ok (.arr _) => []
       | _ => ["4300 " ++ name ++ ": company transfer list unreadable (expected an array): not computed"]
     let recordNotes := (transfersX g).zipIdx.filterMap fun ((t, x), i) =>
-      let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+      let raw := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
       if !companyRecordReadable raw then
         some s!"4300 {name}: company transfer {i + 1} kind, relation, value or assessment unreadable: not computed"
       else if !(t.relation == .unrelated || t.relation == .charity) then
@@ -177,11 +179,13 @@ def hh (y : Nat) (tr : String) : CanonGlobal :=
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 
 -- art. 102 a) 1 %: a home of 1 000 000 inherited by a child; a gift of shares to a spouse
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"child\",\"assetKind\":\"home\"}") == [10000]
 #guard dues (hh 2026 "{\"kind\":\"gift\",\"value\":300000,\"relation\":\"spouse\",\"assetKind\":\"listedShares\"}") == [3000]
 -- b) 10 %: a sibling's vehicle; the avalúo (assessed) is the base when given
 #guard dues (hh 2025 "{\"kind\":\"gift\",\"value\":250000,\"assessed\":200000,\"relation\":\"sibling\",\"assetKind\":\"vehicle\"}") == [20000]
 -- c) 20 %: land to an unrelated legatee
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"kind\":\"inheritance\",\"value\":500000,\"relation\":\"unrelated\",\"assetKind\":\"land\"}") == [100000]
 -- outside the object (deposits), exempt (charity), not known (no assetKind: listed)
 #guard dues (hh 2025 "{\"kind\":\"gift\",\"value\":500000,\"relation\":\"child\",\"assetKind\":\"deposits\"}") == []
@@ -192,6 +196,7 @@ def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 #guard (notes (hh 2025 "{\"kind\":\"gift\",\"value\":500000,\"relation\":\"child\",\"assetKind\":\"home\"}")).length == 0
 #guard dues (hh 2025 "") == []
 -- two transfers: one charge each, rounded down (1 % of 1 234 567 = 12 345)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"kind\":\"inheritance\",\"value\":1234567,\"relation\":\"parent\",\"assetKind\":\"realEstate\"},{\"kind\":\"inheritance\",\"value\":100000,\"relation\":\"nieceNephew\",\"assetKind\":\"unlistedShares\"}") == [12345, 10000]
 
 end BoGlobal.Tgb

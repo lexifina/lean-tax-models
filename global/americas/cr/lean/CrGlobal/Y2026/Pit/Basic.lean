@@ -1,6 +1,6 @@
 import CrGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `CrTax/Basic.lean` (namespace CrTax26); only the
+-- Copied from the vendored 1.x `CrTax/Basic.lean` by y2026/tools/pit_copy.py (namespace CrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Costa Rica 2025: schedular income tax of an individual
@@ -146,26 +146,32 @@ def out (args : List String) (c : Canon) : Out :=
 
 def country : Country :=
   { code := "CR", name := "Costa Rica (impuesto al salario, utilidades, rentas de capital)", currency := "CRC",
-    -- Y2026
+    -- Y2026 (builder 2)
     year := "2026", compute := out [], computeWith := out }
 
 -- Ley 7092 art. 15 c) mixed wage + SE exempt-band offset (2026: SE exempt 6.244.000):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 13000000 0 4000000 0 0 0 0 0 false).profitTax == 400000
 #guard (person true 2600000 0 4000000 0 0 0 0 0 false).profitTax == 15600
 #guard (person true 0 0 4000000 0 0 0 0 0 false).profitTax == 0
 -- Ley 7092 art. 32 ch) & art. 34 (2026): pension 12.000.000/yr = 1.000.000/mo -> (1.000.000-918.000)*10%=8.200/mo; credits 1.710+2.590=4.300 -> 12*3.900=46.800
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 0 12000000 0 0 0 0 0 1 true).pensionTax == 46800
 
 -- Ley 7983 art. 71 (2026, 10 % cap): wage 26.000.000 (sal12=24.000.000), penContrib 3.000.000 -> cap 2.400.000 -> sNet=1.800.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 26000000 0 0 0 0 0 0 0 false 3000000 0).salary == 1800000
 -- Ley 7092 art. 8 q) (2026, 10 % cap on SE net income): se 10.000.000, charitable 2.000.000 -> seNet 9.000.000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 0 0 10000000 0 0 0 0 0 false 0 2000000).profitTax == (profitScale.tax Rule.unitHalfUp 9000000)
 
 
 -- Ley 7092 arts. 32-34: taxBeforeCredits equals gross tax before art. 34 credits (salaryTax + creditsUsed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 13000000 0 0 0 0 0 0 1 true).taxBeforeCredits == (person true 13000000 0 0 0 0 0 0 1 true).salaryTax + (person true 13000000 0 0 0 0 0 0 1 true).creditsUsed
 
 -- Ley 7092 art. 34 i/ii (DE 45333-H art. 2) & art. 35 b (aguinaldo) on 2026 key:
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person true 10340494 0 0 0 0 0 0 2 true).childTaxCredit == 41040
 #guard (person true 10340494 0 0 0 0 0 0 2 true).spouseTaxCredit == 31080
 #guard (person true 10340494 0 0 0 0 0 0 2 true).aguinaldoExempt == 795423

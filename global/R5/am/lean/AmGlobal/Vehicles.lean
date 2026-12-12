@@ -2,10 +2,10 @@ import TaxKernel.Global2
 import R5Common
 
 /-!
-# Armenia 2025: vehicle property tax (5200, local)
+# Armenia 2025: vehicle property tax (5200, local), pass 3l
 
 Tax Code HO-165-N, official English translation (arlis.am acts/229632, to HO-487-N of 17/12/2025;
-), Section 12 (art. 240-249). (text read).
+`law/am_tc_en_arlis229632.txt`), Section 12 (art. 240-249). **Grade A** (text read).
 * art. 244(1)(1) passenger cars up to 10 seats, by engine horsepower (whole power at the rate of its band):
   1-120 hp AMD 200 per hp; 121-250 hp AMD 300 per hp plus AMD 1 000 per hp above 150; 251 hp and more AMD 500 per hp
   plus AMD 1 000 per hp above 150. (1)(2) cars and trucks with 10 seats or more: 1-200 hp AMD 100, 201 and more AMD 200.
@@ -15,7 +15,7 @@ Tax Code HO-165-N, official English translation (arlis.am acts/229632, to HO-487
 * art. 244(7): power in kilowatts × 1,36. (8) community surcharge up to 10 % not applied.
 * art. 246: liability from the month after ownership: the vehicle's `months`.
 Inputs: vehicle assets (kernel 2.4.0) `"vehicleKind"` car / motorcycle, `"engineKw"`, `"seats"`, `"firstRegYear"`
-(taken as the release year), `"months"`. A vehicle without `engineKw` or `firstRegYear` is listed as incomplete.
+(taken as the release year), `"months"`. A vehicle without `engineKw` or `firstRegYear` is listed as grade C.
 The annual environmental tax on vehicles (art. 168(1)(2), AMD 2,5-50 per hp by power and age) is not computed (noted).
 -/
 
@@ -42,7 +42,7 @@ def vptApplies (v : Vehicle) : Bool := v.kind == "car" || v.kind == "motorcycle"
 
 def vptReady (v : Vehicle) : Bool := v.engineKw > 0 && v.firstRegYear > 0
 
-/-! ## Annual environmental tax on vehicles
+/-! ## Annual environmental tax on vehicles (pass 3m)
 Tax Code art. 168(1)(2) (as edited by HO-338-N of 21/06/2018 and HO-68-N of 25/06/2019; art. 168(2) repealed): for
 motor vehicles other than cargo vehicles registered and operated in Armenia, an **annual rate per horsepower by power
 band and production year**: bands ≤ 50, 51-80, 81-100, 101-150, 151-200, 201-250, 251-300, 301+ hp at AMD 2,5 / 5 /
@@ -87,21 +87,24 @@ def vehicles : Family :=
 def vehiclesUnsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zipIdx.filterMap fun (v, k) =>
     if !vptApplies v then some s!"vehicle {k + 1} ({v.kind}): vehicle property tax for this kind (water vehicles, snowmobiles, quadricycles 150/hp) not computed"
-    else if !vptReady v then some s!"vehicle {k + 1}: vehicle property tax needs engineKw and firstRegYear (incomplete)"
+    else if !vptReady v then some s!"vehicle {k + 1}: vehicle property tax needs engineKw and firstRegYear (grade C)"
     else none)
   ++ (if g.vehicles.isEmpty then [] else
       ["community surcharges (art. 244(8)) not computed; firstRegYear taken as the release (production) year; environmental tax booked for the whole year (cargo vehicles, art. 168(1)(1), not inputs)"])
 
 -- 100 kW = 136 hp car (≤ 10 seats), released 2020, tax year 2025: 136 × 300 = 40 800 at 70 % = 28 560
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vptFull "car" 5 13600 == 4080000
 #guard vptAgePct 2025 2020 == 70
 #guard vptAgePct 2025 2010 == 50
 #guard vptAgePct 2025 2023 == 100
 -- 200 hp car: 200 × 300 + 50 × 1 000 = 110 000; 300 hp: 300 × 500 + 150 × 1 000 = 300 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vptFull "car" 5 20000 == 11000000
 #guard vptFull "car" 5 30000 == 30000000
 #guard vptFull "car" 5 12000 == 2400000
 -- environmental tax: 136 hp, produced 2020, 2025 = 6th year: 10 x 1,6 = 16 per hp -> 2 176; 27,2 hp in its 2nd year: 2,5 -> 68
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard envBase10 13600 == 100
 #guard envYearFactor10 2025 2020 == 16
 #guard envYearFactor10 2025 2010 == 20

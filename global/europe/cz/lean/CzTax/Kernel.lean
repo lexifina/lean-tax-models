@@ -68,28 +68,35 @@ def cappedMonthly (bp cap : Int) (months : List Int) : Int × Int :=
     let b := max 0 (min w (cap - used))
     (acc.1 + bpCeil b bp, used + b)
   months.foldl step (0, 0)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem floorTo100_le (x : Int) (h : 0 ≤ x) : floorTo 100 x ≤ x := by unfold floorTo pos; omega
 theorem floorTo100_gt (x : Int) (h : 0 ≤ x) : x < floorTo 100 x + 100 := by unfold floorTo pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem floorTo100_mono {a b : Int} (h : a ≤ b) : floorTo 100 a ≤ floorTo 100 b := by unfold floorTo pos; omega
 
 theorem cdiv_mono {a a' : Int} (b : Int) (hb : 0 < b) (h : a ≤ a') : cdiv a b ≤ cdiv a' b := by
   unfold cdiv; exact Int.ediv_le_ediv hb (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Rounding up to the crown (division by 100, the § 16 cents): never below, less than one crown above. -/
 theorem cdiv100_ge (a : Int) : a ≤ 100 * cdiv a 100 := by unfold cdiv; omega
 theorem cdiv100_lt (a : Int) : 100 * cdiv a 100 < a + 100 := by unfold cdiv; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem cdiv10000_ge (a : Int) : a ≤ 10000 * cdiv a 10000 := by unfold cdiv; omega
 
 /-- The used part of a credit never exceeds the tax, nor the credit. -/
 theorem creditUsed_le (t c : Int) : creditUsed t c ≤ pos t ∧ creditUsed t c ≤ pos c := by
   unfold creditUsed; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem creditUsed_nonneg (t c : Int) : 0 ≤ creditUsed t c := by unfold creditUsed pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Used part plus refundable part never exceed the credit. -/
 theorem credit_total_le (t c m : Int) (e : Bool) : creditUsed t c + refundable t c m e ≤ pos c := by
   unfold refundable
@@ -97,6 +104,7 @@ theorem credit_total_le (t c m : Int) (e : Bool) : creditUsed t c + refundable t
   have := creditUsed_le t c
   split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A schedule with non-negative rates is monotone in the income. -/
 theorem schedBp_mono (l : List (Int × Int)) (hr : ∀ p ∈ l, 0 ≤ p.2) {a b : Int} (h : a ≤ b) :
     schedBp l a ≤ schedBp l b := by

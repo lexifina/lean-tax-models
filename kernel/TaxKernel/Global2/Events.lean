@@ -26,25 +26,30 @@ namespace TaxKernel.Global
 open Lean TaxKernel
 
 def kernelVersionEvents : String := "TaxKernel 2.13.0 (2026-11-22)"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem filter_byEvent_false (l : List Charge) :
     (l.filter (fun c => c.byEvent == false)).filter (·.byEvent) = [] := by
   induction l with
   | nil => rfl
   | cons c t ih => by_cases h : c.byEvent <;> simp_all
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem filter_byEvent_true (l : List Charge) :
     (l.filter (fun c => c.byEvent == true)).filter (·.byEvent) = l.filter (·.byEvent) := by
   induction l with
   | nil => rfl
   | cons c t ih => by_cases h : c.byEvent <;> simp_all
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem apply_year (w : LineWhen) (g : CanonGlobal) : (w.apply g).year = w.year := by
   simp only [LineWhen.apply]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem apply_household_year (w : LineWhen) (g : CanonGlobal) : (w.apply g).household.year = w.year := by
   simp only [LineWhen.apply]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **2.10 dispatcher: the event charges are the event model's for the event date's calendar year.** -/
 theorem datedOut_event (base : GlobalModel) (ms : YearModels) (args : List String) (g0 : CanonGlobal) (w : LineWhen)
     (m : GlobalModel) (hm : ms w.eventYear = some m) :
@@ -58,6 +63,7 @@ theorem datedOut_event (base : GlobalModel) (ms : YearModels) (args : List Strin
   · refine ⟨w.applyEvent (w.apply g0), w.applyEvent_year _, w.applyEvent_household_year _, ?_⟩
     cases ha : ms w.year <;> simp [datedOut, h, hm, ha]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **2.11 dispatcher: the event charges are the event key's model's, run for the event date's calendar year.** -/
 theorem datedOutK_event (base : GlobalModel) (ms : YearModels) (args : List String) (g0 : CanonGlobal) (k : KeyWhen)
     (m : GlobalModel) (hm : keyModel ms k.event = some m) :
@@ -81,6 +87,7 @@ theorem datedOutK_event (base : GlobalModel) (ms : YearModels) (args : List Stri
     refine ⟨k.w.applyEvent (k.apply g0), k.w.applyEvent_year _, k.w.applyEvent_household_year _, ?_⟩
     unfold datedOutK
     cases keyModel ms k.annual <;> simp [hc, hm, List.filter_append]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem headingPart_byEvent (ss : List HeadingSel) (o : Option OutGlobal) (cl : Option HeadingSel) :
     (headingPart ss o cl).filter (·.byEvent) = [] := by
@@ -93,6 +100,7 @@ theorem headingPart_byEvent (ss : List HeadingSel) (o : Option OutGlobal) (cl : 
     intro c _
     cases c.byEvent <;> simp
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **2.12 dispatcher: the event charges are the event key's model's, run for the event date's calendar year**,
 whatever the heading keys. -/
 theorem headingsOut_event (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
@@ -105,6 +113,7 @@ theorem headingsOut_event (base : GlobalModel) (ms : YearModels) (args : List St
     List.filter_filter, Bool.and_self, List.nil_append]
   rw [Headings.flatMap_nil (fun _ _ => rfl), List.nil_append]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The event entity of a line answered by `periodsLine` / `headingsLine` has the event date's calendar year. -/
 theorem keyWhen_event_year (ps : Periods) (l : Option String) (g : CanonGlobal) :
     ((keyWhen ps l g).w.applyEvent g).year = (lineWhen l g).eventYear := by

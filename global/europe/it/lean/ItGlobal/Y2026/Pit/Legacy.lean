@@ -1,6 +1,6 @@
 import ItGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `ITTax/Legacy.lean` (namespace ITTax26); only the
+-- Copied from the vendored 1.x `ITTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace ITTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace ITTax26R
 open Lean TaxKernel

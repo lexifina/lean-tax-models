@@ -5,7 +5,7 @@ import R5Common
 # Oman 2025: employer social protection contributions (2200)
 
 Social Protection Law (Royal Decree 52/2023, 1 Muharram 1445H), Qanoon.om consolidated text (1.x
-); RD art. 6: in force 1 January 2024, except the injury branch for non-Omanis (after five
+`law/qanoon_l2023052.txt`); RD art. 6: in force 1 January 2024, except the injury branch for non-Omanis (after five
 years), Part III chapter 6 (sickness leave: after three years, i.e. from July 2026) and chapter 7 (maternity leave:
 after one year, i.e. from July 2024). For an Omani employee in 2025:
 * art. 70(1): old age, disability and death, employer "(١١٪) أحد عشر في المائة من الأجر الشهري … وفقا لحكم المادة (٥٢)";
@@ -35,6 +35,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) || nationalityOm g == "national" then [] else
   ["non-Omani employee: savings scheme 9 % (art. 139(1)) starts on a board date (not read): not computed"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard omCap == 36000
 
 end OmGlobal

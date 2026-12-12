@@ -1,4 +1,6 @@
 import SiGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Slovenia: corporate participation relief on share gains/losses and dividends (2025 and 2026)
@@ -36,36 +38,36 @@ Conditions (updated per Q6 audit 2026-11-26):
 namespace SiGlobal.ShareGainParticipation
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def gain (g : CanonGlobal) : Int := intField (companyJ g) "shareGain" 0
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
+def gain (g : CanonGlobal) : Int := TaxKernel.K.«shareGain».int (companyJ g) 0
 
 def heldOk (co : Json) : Bool :=
-  if CxeConcepts.has co "siShareGainSixCalendarMonths" then
-    boolField co "siShareGainSixCalendarMonths" false
+  if TaxKernel.K.«siShareGainSixCalendarMonths».has co then
+    TaxKernel.K.«siShareGainSixCalendarMonths».bool co false
   else
-    CxeConcepts.has co "participationHeldDays" && intField co "participationHeldDays" 0 >= 183
+    TaxKernel.K.«participationHeldDays».has co && TaxKernel.K.«participationHeldDays».int co 0 >= 183
 
 def empOk (co : Json) : Bool :=
-  if CxeConcepts.has co "siShareGainContinuousFullTimeEmployee" then
-    boolField co "siShareGainContinuousFullTimeEmployee" false
+  if TaxKernel.K.«siShareGainContinuousFullTimeEmployee».has co then
+    TaxKernel.K.«siShareGainContinuousFullTimeEmployee».bool co false
   else
-    CxeConcepts.has co "employees" && intField co "employees" 0 >= 1
+    TaxKernel.K.«employees».has co && TaxKernel.K.«employees».int co 0 >= 1
 
 def commonEligible (g : CanonGlobal) : Bool :=
   let co := companyJ g
   g.entity == .company &&
-  intField co "participationBp" 0 >= 800 &&
+  TaxKernel.K.«participationBp».int co 0 >= 800 &&
   heldOk co &&
   empOk co &&
-  boolField co "siShareGainResidentOrPE" true &&
-  boolField co "siShareGainOrdinaryDisposal" true
+  TaxKernel.K.«siShareGainResidentOrPE».bool co true &&
+  TaxKernel.K.«siShareGainOrdinaryDisposal».bool co true
 
 def gainEligible (g : CanonGlobal) : Bool :=
   let co := companyJ g
   commonEligible g &&
-  boolField co "siShareGainIssuerOutsideExcludedLists" true &&
-  !(boolField co "payerPrivilegedRegime" false) &&
-  boolField co "siShareGainSellerRecaptureResolved" true
+  TaxKernel.K.«siShareGainIssuerOutsideExcludedLists».bool co true &&
+  !(TaxKernel.K.«payerPrivilegedRegime».bool co false) &&
+  TaxKernel.K.«siShareGainSellerRecaptureResolved».bool co true
 
 /-- Signed reduction of the supplied fiscal profit, at the model integer unit: 50% exempt less 5% of exempt gain (net 19/40 = 47.5%) on qualifying gains, -50% on qualifying losses. -/
 def reduction (g : CanonGlobal) : Int :=
@@ -80,9 +82,9 @@ def reduction (g : CanonGlobal) : Int :=
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let r := reduction g
   if r == 0 then g else
-  let co := (companyJ g).setObjVal! "profit"
-    (toJson (intField (companyJ g) "profit" 0 - r))
-  { g with company := parseCompany co, raw := g.raw.setObjVal! "company" co }
+  let co := (companyJ g).setObjVal! TaxKernel.K.«profit».name
+    (toJson (TaxKernel.K.«profit».int (companyJ g) 0 - r))
+  { g with company := parseCompany co, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>

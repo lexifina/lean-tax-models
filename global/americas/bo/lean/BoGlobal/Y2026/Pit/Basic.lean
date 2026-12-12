@@ -1,14 +1,14 @@
 import BoGlobal.PensionHealth
 import TaxKernel.World
 
--- Copied from the vendored 1.x `BoTax/Basic.lean` (namespace BoTax26); only the
+-- Copied from the vendored 1.x `BoTax/Basic.lean` by y2026/tools/pit_copy.py (namespace BoTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Bolivia 2025: Regimen Complementario al Impuesto al Valor Agregado (RC-IVA), Ley 843 Titulo II
 
 Sources (read 2026-11-20):
 * Ley 843 (Texto Ordenado), SIN compilation "Ley N° 843 ... actualizado" `sac.impuestos.gob.bo/formularios/pdf/
-  1.-LEY N° 843-09-23.pdf` (copy of 2024-08-09; 576 pages; sha256 in src/NOTES.md): arts. 19 (objeto:
+  1.-LEY N° 843-09-23.pdf` (Internet Archive capture 2024-08-09; 576 pages; sha256 in src/NOTES.md): arts. 19 (objeto:
   wages e), rents a), interest c) excluding dividends and term deposits, independent professions g)), 25 (contributions
   excluded), 26 ("deducir, en concepto de minimo no imponible el monto equivalente a dos salarios minimos nacionales"),
   28 ("El periodo fiscal sera mensual"), 30 ("alicuota del 13%"), 31 (VAT in invoices "como pago a cuenta").
@@ -22,8 +22,8 @@ Sources (read 2026-11-20):
 Unit: the individual (art. 22). The year is twelve equal months; the monthly balances in favour carry forward
 (mantenimiento de valor in UFV ignored), so the year's tax is max(0, sum of monthly taxes - sum of credits).
 
-W5 pattern A (2026-11-20): when `boEmployeeContrib` is not given, each dependent SIP contributions are
-computed (APS copies on aps.gob.bo): Ley 065 de Pensiones (text updated to Nov 2019) art. 88 (Cotización
+W5 pattern A (2026-11-20): when `boEmployeeContrib` is not given, each dependent worker's SIP contributions are
+computed (APS copies on aps.gob.bo, `bo/law/w5/`): Ley 065 de Pensiones (text updated to Nov 2019) art. 88 (Cotización
 10 % of Total Ganado), art. 87 b) (Aporte Solidario del Asegurado 0,5 %), art. 151 a) (Comisión 0,5 %), art. 83 b)
 (Prima por Riesgo Común, deducted from Total Ganado, paid until 65), art. 87 f) (Aporte Nacional Solidario: 1 % of
 Total Solidario over Bs 13.000, 5 % over 25.000, 10 % over 35.000, each on the difference), glossary "Total Ganado":
@@ -37,7 +37,7 @@ Total Solidario over Bs 13.000, 5 % over 25.000, 10 % over 35.000, each on the d
 namespace BoTax26
 open TaxKernel
 
--- Y2026: SMN 2026 Bs 3 300 (D.S. 5516 of 13.1.2026, from 1.1.2026; SIN Ley 843 T.O. al 31.10.2026)
+-- Y2026: SMN 2026 Bs 3 300 (D.S. 5516 of 13.1.2026, from 1.1.2026; SIN Ley 843 T.O. al 31.10.2026), builder B5
 /-- Salario Minimo Nacional 2026 = Bs 3.300 (Y2026 copy). -/
 def smn : Int := 3300
 -- Y2026: D.S. 21531 art. 8 c) 2 as modified by D.S. 5383 (1.5.2025), Disposicion Adicional Unica: the IVA rate
@@ -137,13 +137,14 @@ def sipAnnual (w : Int) (age : Nat) : Int :=
   let ansNumerator := 115 * pos (w - 12 * 13000) + 574 * pos (w - 12 * 25000) + 1148 * pos (w - 12 * 35000)
   divR .halfUp (rate * tg + ansNumerator) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 483 ∧ sipMonthly 200000 40 = 25166 + 31138
 #guard sipMonthly 10000 70 = 1100
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -285,6 +286,7 @@ def country : Country :=
 /- With no invoices and no contributions, a monthly wage of four SMN (Bs 11.000) pays nothing: 13 % of 2 SMN of base
 is cancelled by the 13 % of 2 SMN credit. -/
 -- Y2026: 2026 values: base 11 000 - 2 x 3 300 = 4 400 a month, 13 % = 572, less 429 (13 % of 1 SMN): 143 a month
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person (12 * 11000) 0 0 0 0).wageTax == 1716
 #guard (person (12 * 11100) 0 0 0 0).wageTax == 1872
 

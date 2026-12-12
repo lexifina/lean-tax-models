@@ -1,29 +1,29 @@
 import TaxKernel.Global2
 
 /-!
-# IS 2: Vörugjald, olíugjald og kolefnisgjald á eldsneyti (5121), 2025 and 2026
+# IS 2: Vörugjald, olíugjald og kolefnisgjald á eldsneyti (5121), 2025 and 2026 (grade A)
 
-Primary statutory sources (official Lagasafn XMLs):
+Primary statutory sources (official Lagasafn XMLs in `is/law/`, SHA-256 in `is/law/SHA256SUMS`):
 * Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.:
-  - 2025 (as amended by L. 127/2024, 51.-52. gr.):
+  - 2025 (`is/law/156b_1993_29.xml`, as amended by L. 127/2024, 51.-52. gr.):
     14. gr.: "Greiða skal 34,55 kr. vörugjald af hverjum lítra af bensíni."
     15. gr. 1. mgr.: "Af blýlausu bensíni skal greiða 55,65 kr. af hverjum lítra..."
-  - 2026: 14. og 15. gr. repealed from 2026-01-01 (replaced by universal kílómetragjald).
+  - 2026 (`is/law/158a_1993_29.xml`): 14. og 15. gr. repealed from 2026-01-01 (replaced by universal kílómetragjald).
 * Lög nr. 87/2004 um olíugjald og kílómetragjald:
-  - 2025 (as amended by L. 127/2024, 53. gr.):
+  - 2025 (`is/law/156b_2004_87.xml`, as amended by L. 127/2024, 53. gr.):
     1. gr. 4. mgr.: "Fjárhæð olíugjalds skal vera 77,30 kr. á hvern lítra af olíu." (non-fossil biofuel share exempt: not modelled).
-  - 2026: "Felld úr gildi skv. l. 100/2025, 28. gr." (abolished from 2026-01-01).
+  - 2026 (`is/law/158a_2004_87.xml`): "Felld úr gildi skv. l. 100/2025, 28. gr." (abolished from 2026-01-01).
 * Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald):
-  - 2025 (as amended by L. 127/2024, 49. gr.):
+  - 2025 (`is/law/156b_2009_129.xml`, as amended by L. 127/2024, 49. gr.):
     1. gr. 3. mgr.: "Fjárhæð kolefnisgjalds skal vera 21,40 kr. á hvern lítra af gas- og dísilolíu, 18,60 kr. á hvern lítra af bensíni..."
-  - 2026 (as amended by L. 100/2025, 29. gr., effective 2026-01-01):
+  - 2026 (`is/law/158a_2009_129.xml`, as amended by L. 100/2025, 29. gr., effective 2026-01-01):
     1. gr. 3. mgr.: "Fjárhæð kolefnisgjalds skal vera 28,30 kr. á hvern lítra af gas- og dísilolíu, 24,25 kr. á hvern lítra af bensíni..."
 -/
 
 namespace IsGlobal.F1Excise2
 open TaxKernel TaxKernel.Global
 
-def name : String := "5121 Vörugjald og kolefnisgjald á eldsneyti (F1)"
+def name : String := "5121 Vörugjald og kolefnisgjald á eldsneyti (reviewer F1)"
 
 def gl (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -83,6 +83,7 @@ def family26 : Family := { name := name, covers := [.excise], run := fun _ g _ =
 def notes25 (g : CanonGlobal) : List String := notesOf rules25 g
 def notes26 (g : CanonGlobal) : List String := notesOf rules26 g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":100000,\"quantity\":10000}]}") == [345, 556, 186]
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":100000,\"quantity\":10000}]}") == [773, 214]
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"heatingOil\",\"amount\":100000,\"quantity\":10000}]}") == [214]

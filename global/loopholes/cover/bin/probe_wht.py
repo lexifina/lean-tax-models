@@ -2,7 +2,7 @@
 """Read each country model's own withholding on payments to non-residents (no recipient state given), for the 2026
 key: a company line paying 1,000,000 of each kind to a company (portfolio and 100 % parent) and to an individual.
 Writes data/wht_model.json: {cc: {kind: {company, parent, individual: bp or null}, statutes}}; null = the model books
-no rule for it (incomplete)."""
+no rule for it (grade C)."""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compose as C

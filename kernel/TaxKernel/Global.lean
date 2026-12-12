@@ -14,8 +14,8 @@ Import it explicitly (`import TaxKernel.Global`; it imports `TaxKernel.World2`, 
 kernel). Neither the root module `TaxKernel` nor `World`/`World2` imports it, so every 1.x model and its oleans are
 unchanged by construction.
 
-2.3.0 (2026-11-21, global/KERNEL_REQUESTS.md R-FT2-1): `computeGlobal` reports withholding that no
-rule computes as incomplete in `unsupported` instead of booking a 0 (`Master`, `WhtRead`; a statutory zero is a cited 0 %
+2.3.0 (2026-11-21, global/KERNEL_REQUESTS.md R-FT2-1 and R1 Europe pass 4): `computeGlobal` reports withholding that no
+rule computes as grade C in `unsupported` instead of booking a 0 (`Master`, `WhtRead`; a statutory zero is a cited 0 %
 rule: `WhtRule.zero`, `Wht.zeroOn`, `Wht.family` in `Capital`), and `CorpRegime.smallEmployees` adds an employee limit
 to the small-company test (`Corporate`). Totals and every household output are unchanged (API.md §4e.2).
 -/

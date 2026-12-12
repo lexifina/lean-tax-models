@@ -1,5 +1,7 @@
 import PlGlobal.LegalFacts
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Poland: explicit employer-provided car facts, PIT Act art. 12(2a)-(2c).
 Sources: Dz.U. 2025 poz. 163 and Dz.U. 2026 poz. 592, official Sejm text;
@@ -41,33 +43,33 @@ def statute : String :=
 
 /-- Called only after the complete record passes the shared shape check. -/
 def monthlyAmount (car : Json) : Int :=
-  let fuel := strField car "fuelType"
-  let lowPower := (SharedFacts.getNumber (car.getObjValD "enginePowerKw")).any
+  let fuel := TaxKernel.K.«fuelType».str car
+  let lowPower := (SharedFacts.getNumber (car.getObjValD TaxKernel.K.«enginePowerKw».name)).any
     (fun power => SharedFacts.numberLE power (.fromInt 60))
   if lowPower || fuel == "electric" || fuel == "hydrogen" then 250 else 400
 
 /-- A whole calendar month gets the statutory monthly amount. A partial
 month gets 1/30 for each day. Payments are applied to their own period. -/
 def periodNumerator (monthly : Int) (period : Json) : Int :=
-  let units := if boolField period "wholeMonth" then 30 else intField period "days"
-  pos (monthly * units - 30 * intField period "employeePayment")
+  let units := if TaxKernel.K.«wholeMonth».bool period then 30 else TaxKernel.K.«days».int period
+  pos (monthly * units - 30 * TaxKernel.K.«employeePayment».int period)
 
 def evaluate (year : Int) (adult : Json) : Result :=
-  let car := adult.getObjValD "companyCar"
+  let car := adult.getObjValD TaxKernel.K.«companyCar».name
   if car == .null then { state := .absent } else
   let v := SharedFacts.validateRecord shape car year "adult.companyCar"
   if v.issues.any (·.kind == "invalid") then { state := .invalid, issues := v.issues }
   else if !v.issues.isEmpty then { state := .unknown, issues := v.issues }
-  else if ((arrField car "privateUseMonths").toList.any (fun period =>
-      !boolField period "wholeMonth" && intField period "days" ==
-        SharedFacts.daysInMonth year (intField period "month"))) then
+  else if ((TaxKernel.K.«privateUseMonths».arr car).toList.any (fun period =>
+      !TaxKernel.K.«wholeMonth».bool period && TaxKernel.K.«days».int period ==
+        SharedFacts.daysInMonth year (TaxKernel.K.«month».int period))) then
     { state := .invalid, issues := SharedFacts.issue "adult.companyCar.privateUseMonths"
         "all calendar days require wholeMonth=true" "invalid" }
   else if year != 2025 && year != 2026 then
     { state := .unknown, issues := SharedFacts.issue "year" "dated statutory scope is 2025 and 2026" "unknown" }
   else
     { state := .valued,
-      numerator := ((arrField car "privateUseMonths").toList.map
+      numerator := ((TaxKernel.K.«privateUseMonths».arr car).toList.map
         (periodNumerator (monthlyAmount car))).foldl (· + ·) 0 }
 
 /-- Ordynacja podatkowa art. 63 § 1: half-up rounding of `numerator / 30` to whole PLN. -/
@@ -88,16 +90,16 @@ def Result.json (r : Result) : Json :=
 there is no other employment pay and each of the twelve months has the same
 whole-month car benefit with no employee payment. -/
 def fullYearCarOnly (a : Json) : Bool :=
-  let periods := (arrField (a.getObjValD "companyCar") "privateUseMonths").toList
-  intField a "wages" == 0 && intField a "employerHousingValue" == 0 &&
-    intField a "employeeShareBenefit" == 0 && intField a "companyCarListPrice" == 0 &&
-    intField a "terminationPayment" == 0 && intField a "employerPensionContribution" == 0 &&
-    periods.length == 12 && periods.all (fun p => boolField p "wholeMonth" && intField p "employeePayment" == 0)
+  let periods := (TaxKernel.K.«privateUseMonths».arr (a.getObjValD TaxKernel.K.«companyCar».name)).toList
+  TaxKernel.K.«wages».int a == 0 && TaxKernel.K.«employerHousingValue».int a == 0 &&
+    TaxKernel.K.«employeeShareBenefit».int a == 0 && TaxKernel.K.«companyCarListPrice».int a == 0 &&
+    TaxKernel.K.«terminationPayment».int a == 0 && TaxKernel.K.«employerPensionContribution».int a == 0 &&
+    periods.length == 12 && periods.all (fun p => TaxKernel.K.«wholeMonth».bool p && TaxKernel.K.«employeePayment».int p == 0)
 
 /-- Employment view adding the statutory annual value (in whole PLN) to each adult's wages
 when `adult.companyCar` is present and valid. -/
 def carView (year : Int) (g : CanonGlobal) : Except String (Option CanonGlobal) := do
-  let adults := (arrField g.household.raw "adults").toList
+  let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
   if adults.all (fun a => (evaluate year a).state == .absent) then return none
   let mut revised : List Json := []
   for a in adults do
@@ -108,17 +110,18 @@ def carView (year : Int) (g : CanonGlobal) : Except String (Option CanonGlobal) 
     | .unknown => throw "incomplete or out-of-scope adult.companyCar facts"
     | .valued =>
       let vZl := roundZl r.numerator
-      let next := a.setObjVal! "wages" (toJson (intField a "wages" + vZl))
-      let next := if fullYearCarOnly a then next.setObjVal! "plHealth83MonthlyCarOnly" (.bool true) else next
+      let next := a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + vZl))
+      let next := if fullYearCarOnly a then next.setObjVal! TaxKernel.K.«plHealth83MonthlyCarOnly».name (.bool true) else next
       revised := revised ++ [next]
-  let hh := g.household.raw.setObjVal! "adults" (.arr revised.toArray)
+  let hh := g.household.raw.setObjVal! TaxKernel.K.«adults».name (.arr revised.toArray)
   match parseCanon hh with
   | .error e => throw e
   | .ok c =>
     let updated : CanonGlobal := { g with household := c, raw :=
-      if (g.raw.getObjVal? "household").isOk then g.raw.setObjVal! "household" hh else hh }
+      if (g.raw.getObjVal? TaxKernel.K.«household».name).isOk then g.raw.setObjVal! TaxKernel.K.«household».name hh else hh }
     return some updated
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard roundZl 90000 == 3000
 #guard roundZl 144000 == 4800
 #guard roundZl 250 == 8

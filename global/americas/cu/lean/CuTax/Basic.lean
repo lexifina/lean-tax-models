@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Cuba: Impuesto sobre los Ingresos Personales and Contribución Especial a la Seguridad Social, 2025 (access B)
 
-Sources (Gaceta Oficial de la República de Cuba, gacetaoficial.gob.cu):
+Sources (Gaceta Oficial de la República de Cuba, gacetaoficial.gob.cu; files in `cu/law/`):
 * Ley 113 "Del Sistema Tributario", text "Anotada y Concordada" (G.O. Edición Especial No. 1 de 2021, GOC-2021-152-ES1,
   `goc-2021-es1.pdf`): art. 19 g) "los salarios" are taxable income; art. 20: base = income of the fiscal year less
   "a) el mínimo exento ... c) los tributos pagados, excepto el Impuesto sobre Ingresos Personales"; art. 22 (as
@@ -43,6 +44,9 @@ open TaxKernel
 /-- Ley 113 art. 26. -/
 def sched : Schedule := Schedule.ofList [(0, 1500), (10000, 2000), (20000, 3000), (30000, 4000), (50000, 5000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def minimoExento : Int := 39120
 
 /-- Resolution41/2023 III monthly thresholds annualised for equal monthly pay.
@@ -52,6 +56,10 @@ def wageSched : Schedule := Schedule.ofList
   [(0, 0), (3260 * 12, 300), (9510 * 12, 500), (15000 * 12, 750),
    (20000 * 12, 1000), (25000 * 12, 1500), (30000 * 12, 2000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wageSched_valid : TaxKernel.Schedule.wf wageSched = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageSched.tax Rule.unitDown (17000 * 12) == 612 * 12
 #guard wageSched.tax Rule.unitDown (24310 * 12) == 1268 * 12
 #guard wageSched.tax Rule.unitDown (12500 * 12) == 337 * 12
@@ -68,6 +76,7 @@ def cessAnnual (w : Int) : Int :=
   divR .down (500 * min (pos w) (15000 * 12) + 1000 * pos (w - 15000 * 12)) 10000
 
 -- CUP 1,619/month: 80.95 * 12 = 971.40, reported in annual whole CUP.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cessAnnual 19428 == 971
 #guard cessAnnual (17000 * 12) == 950 * 12
 #guard cessAnnual (24310 * 12) == 1681 * 12
@@ -105,9 +114,11 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ (if reading == "annual" || reading == "none" then ["explicit cuWageTax annual/none compatibility reading; ordinary salaries use Resolution41/2023 withholding"] else []) ++ ["uniform monthly pay at one employer; uneven payments and separate-employer thresholds not modelled"])
 
 def country : Country := { code := "CU", name := "Cuba (Ley 113 Del Sistema Tributario; Ley 174 presupuesto 2025)", currency := "CUP", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 50000 = 14500
 #guard cessMonth 15000 = 750
 #guard cessMonth 20000 = 1250

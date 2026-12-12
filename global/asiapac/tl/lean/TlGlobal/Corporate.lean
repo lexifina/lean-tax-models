@@ -1,9 +1,10 @@
 import TlGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Timor-Leste 2025: income tax on companies and withholding (1200)
 
-Source: Lei 8/2008 (Lei Tributária), Jornal da República 2008 n.º 26.
+Source: Lei 8/2008 (Lei Tributária), Jornal da República 2008 n.º 26 (`world/B03-asia-east-se/tl/law/jr2008_no26.txt`).
 * Income tax rate table: "No caso de uma pessoa colectiva 10%".
 * Withholding: royalties (art. 54), rent of land or buildings (art. 55), prizes (art. 56): "à taxa de 10%" of the gross;
   payments to non-residents (art. 60) at the same rate.
@@ -17,6 +18,9 @@ def cit : CorpRegime :=
     sched := Schedule.flat 1000,
     participationBp := BP }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "Lei 8/2008, tabela do imposto sobre o rendimento"
 
 def wht : Wht :=
@@ -26,6 +30,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1000, statute := "Lei 8/2008 art. 49 (1) (g), art. 57 (10 %)" },
       { kind := .services, rateBp := 1000, statute := "Lei 8/2008 art. 49 (1) (g) (management fees paid by a resident), art. 57 (10 %)" },
       { kind := .rent, rateBp := 1000, statute := "Lei 8/2008 art. 57 (10 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -40,6 +47,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 100000
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 #guard wht.amount { kind := .rent, amount := 1000 } == 100

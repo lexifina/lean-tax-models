@@ -1,10 +1,12 @@
 import BgGlobal.Y2026.Pit.Social
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace BgLossActivity
 open Lean TaxKernel TaxKernel.Global
 
-private def declared (adult : Json) := (adult.getObjVal? "bgProfessionalLossMonths").toOption
+private def declared (adult : Json) := (adult.getObjVal? TaxKernel.K.«bgProfessionalLossMonths».name).toOption
 
 private def activeMonths? (adult : Json) (income : Int) : Option (List Nat) := do
   let calendar := List.range 12
@@ -28,7 +30,7 @@ def minimum (year : Nat) (adult : Json) (income wages : Int) (june january : Boo
 
 def notes (household : Canon) : List String := Id.run do
   if !(household.year == 2025 || household.year == 2026) then return []
-  let inputs := (arrField household.raw "adults").toList
+  let inputs := (TaxKernel.K.«adults».arr household.raw).toList
   let people := (household.adults.zip inputs).take 2
   let annual := people.any fun (person, raw) =>
     person.selfEmployment < 0 && person.pension == 0 && (declared raw).isNone

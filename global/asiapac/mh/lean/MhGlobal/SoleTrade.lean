@@ -1,4 +1,6 @@
 import MhGlobal.HealthFund
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.SoleTrade
 open Lean TaxKernel TaxKernel.Global
@@ -13,7 +15,7 @@ def amount (record : Json) (key : String) : Except String Int := do
 
 def receipts (record accounts : Json) : Except String Receipts := do
   let labels := ["q1", "q2", "q3", "q4"]
-  let reported ← if (record.getObjVal? "businessRevenue").isOk then
+  let reported ← if (record.getObjVal? TaxKernel.K.«businessRevenue».name).isOk then
     some <$> amount record "businessRevenue" else pure none
   if labels.any (fun key => (accounts.getObjVal? key).isOk) then
     let quarters ← labels.mapM (amount accounts)
@@ -41,8 +43,8 @@ def assessment (g : CanonGlobal) (adult : Adult) (index : Nat) : List Charge × 
   let record := adultJson g index
   let event := s!"adult {index + 1}"
   let unpriced := fun (reason : String) => ([], [s!"Sole trade, {event}: {reason}"])
-  let .ok accounts := record.getObjVal? "soleTradeAccounts" | return ([], [])
-  if (strField accounts "workCountry").toUpper != "MH" then
+  let .ok accounts := record.getObjVal? TaxKernel.K.«soleTradeAccounts».name | return ([], [])
+  if (TaxKernel.K.«workCountry».str accounts).toUpper != "MH" then
     return unpriced "the location of the individual's work in the Republic is not established; off-island activity is not computed."
   if (amount accounts "workers").toOption != some 0 then
     return unpriced "a zero count of other workers is not established; the rules using actual wages or the highest-paid worker are not computed."
@@ -50,9 +52,9 @@ def assessment (g : CanonGlobal) (adult : Adult) (index : Nat) : List Charge × 
       (item.kind == .wages || item.kind == .selfEmployment)) then
     return unpriced "concurrent employment or separately reported trade income requires quarterly coverage and attribution; no additional base inferred."
   let .ok facts := receipts record accounts | return unpriced "four nonnegative whole-dollar quarterly gross receipts or consistent annual businessRevenue required; net income is not receipts."
-  let retirement := if (accounts.getObjVal? "retirementExcluded").isOk && (jsonBool? accounts "retirementExcluded").isNone then
+  let retirement := if (accounts.getObjVal? TaxKernel.K.«retirementExcluded».name).isOk && (jsonBool? accounts "retirementExcluded").isNone then
       unpriced "retirement exclusion status unreadable."
-    else if boolField accounts "retirementExcluded" then ([], []) else
+    else if TaxKernel.K.«retirementExcluded».bool accounts then ([], []) else
       fund facts 10000 16 "Sole-trader retirement contributions" event "49 MIRC ch. 1 §§103(k),(kk),104,129(1)(d),130(d): 75% of gross receipts by quarter; both 8% shares borne by the owner"
   let health := match HealthFund.coverage record with
     | .ordinary => fund facts 5000 7 "Sole-trader Health Fund contributions" event "7 MIRC ch. 2 §§202(h),(gg),(kk),204,216,217: 75% of gross receipts by quarter; both 3.5% shares borne by the owner"
@@ -72,8 +74,8 @@ def family26 := family25
 def notes26 := notes25
 
 def wageHealthNotes (g : CanonGlobal) :=
-  let records := g.household.adults.zipIdx.filter fun (_, index) => ((adultJson g index).getObjVal? "soleTradeAccounts").isOk
-  let superseded := records.map fun (_, index) => s!"Health Fund, adult {index + 1}: self-employed quarterly gross receipts or highest-paid earnings not established"
+  let records := g.household.adults.zipIdx.filter fun (_, index) => ((adultJson g index).getObjVal? TaxKernel.K.«soleTradeAccounts».name).isOk
+  let superseded := records.map fun (_, index) => s!"Health Fund, adult {index + 1}: self-employed quarterly gross receipts or highest-paid worker's earnings not established"
   (HealthFund.notes25 g).filter fun note => !superseded.contains note
 
 end MhGlobal.SoleTrade

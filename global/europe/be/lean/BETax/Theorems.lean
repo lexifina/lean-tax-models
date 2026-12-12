@@ -10,24 +10,29 @@ namespace BETax
 open TaxKernel
 
 /-! ## Art. 130 and art. 134 tariffs -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem art130_progressive : art130.progressive = true := by decide
 theorem art134_progressive : art134.progressive = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem art130_mono : Monotone' art130.ticks := Schedule.ticks_mono_of_progressive _ art130_progressive
 theorem art130_convex : Convex art130.ticks := Schedule.ticks_convex _ art130_progressive
 theorem art134_convex : Convex art134.ticks := Schedule.ticks_convex _ art134_progressive
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem art130_no_jump {x y : Int} (h : x ≤ y) : art130.ticks y - art130.ticks x ≤ art130.maxRate * (y - x) :=
   (Schedule.ticks_lipschitz_of_progressive _ art130_progressive h).2
 theorem art130_le_top {x : Int} (h : 0 ≤ x) : art130.ticks x ≤ 5000 * x := by
   have := Schedule.ticks_le_maxRate_mul _ art130_progressive h
   have e : art130.maxRate = 5000 := by decide
   rwa [e] at this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem art130_marginal (x : Int) : art130.ticks (x + 1) - art130.ticks x = art130.rate x := Schedule.ticks_succ _ x
 /-- Splitting would never cost more than separate assessment under art. 130 (Belgium does not split; the quotient
 conjugal is a capped partial transfer, see `quotient_sum`). -/
 theorem art130_split_ok (a b : Int) : splitting art130.ticks a b ≤ separate art130.ticks a b :=
   splitting_le_separate _ art130_convex art130_mono a b
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The two tariffs: on the slice 11.460-16.320 EUR the art. 130 tariff charges 25 % while the exempt sum is valued
 at 30 % (art. 134 § 2 keeps the pre-2017 tariff). For every income `x` in that slice the exempt-sum tariff exceeds
 the income tariff by exactly 5 % of `x − 11.460`. The kernel's `lowBandReduction` (one schedule for both) does not
@@ -39,27 +44,33 @@ theorem exempt_tariff_gap {x : Int} (h1 : 1146000 ≤ x) (h2 : x ≤ 1632000) :
 
 /-! ## The official worked example (SPF Finances, "Taux d'imposition", année de revenus 2025): Jean, single, taxable
 38.000 EUR: 4.080 + 4.992 + 4.140 = 13.212; exempt 10.910 × 25 % = 2.727,50; tax 10.484,50. -/
+-- provenance: official-example (cited, unverified)
 
 theorem jean_basic : schedTax art130 3800000 = 1321200 := by decide
 theorem jean_exempt : schedTax art134 exemptBase = 272750 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem jean_tax : taxAfterExempt 3800000 { nonchild := exemptBase, child := 0 } = 1048450 := by decide
 
 /-! ## Quotient conjugal (art. 87-88) -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem quotient_sum (a b : Int) :
     (attributeIncome a b quotientPct quotientCap).1 + (attributeIncome a b quotientPct quotientCap).2 = a + b :=
   attributeIncome_sum a b quotientPct quotientCap
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem quotient_le_cap (a b : Int) : attributedAmount a b quotientPct quotientCap ≤ 1346000 := by
   have := (attributedAmount_bounds a b quotientPct quotientCap).2
   simp only [quotientCap, pos] at this ⊢; omega
 
 /-! ## Regional and municipal -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Brussels ordinance 15.12.2014 art. 2: centimes = [100/(100 − f)] × [99,5 − (100 − f)], "arrondi au millième
 supérieur", f = 24,957 (AR 19.12.2017): in thousandths of a percent this is 32.591. -/
 theorem bxl_centimes_formula :
     ceilDiv (100000 * (99500 - (100000 - autonomyPcm))) (100000 - autonomyPcm) = brusselsCentimesPcm := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The design target: federal (reduced) plus Brussels regional tax is 99,5 % of the impôt Etat, to within the
 rounding of the centimes: (1 − 24,957 %) × (1 + 32,591 %) ∈ [99,500 %, 99,501 %). -/
 theorem bxl_total_share :
@@ -68,21 +79,26 @@ theorem bxl_total_share :
 
 /-! ## Single parent's additional supplement (art. 133 al. 2-3) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Full up to 19.250, nothing from 24.390, linear in between (no notch at either end). -/
 theorem spExtra_ends : spExtra 1925000 500000 = 129000 ∧ spExtra 2438999 500000 = 0 ∧ spExtra 2439000 500000 = 0 :=
   by decide
-/-- Inside the band every 5.140 EUR of taxable income withdraws 1.290 EUR of exempt sum (25,1 %); valued at the
-art. 134 marginal rate (30-40 %) this adds 7,5-10 points to the marginal rate. -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- Inside the band (19.250-24.390 EUR) the 1.290 EUR extra exempt sum is withdrawn over 5.140 EUR of taxable income
+(25,1 % per euro); valued at the art. 134 marginal rate (30-40 %) this adds 7,5-10 points to the marginal rate.
+Checked from 20.000 EUR (1.101,77 EUR left) to 25.140 EUR (nil). -/
 theorem spExtra_slope : spExtra 2000000 500000 - spExtra 2514000 500000 = 110177 := by decide
 
 /-! ## CSSS (loi 30.03.1994 art. 108) -/
 
-/-- Continuity of the individual scale at every threshold (no notch; within one cent). -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- Continuity of the individual scale at its four thresholds (no notch; within one cent at each). -/
 theorem csss_individual_continuous :
     csssIndividual 2107096 = 12395 ∧ csssIndividual 2107097 = 12395 ∧
     csssIndividual 3734400 = 33550 ∧ csssIndividual 3734401 = 33550 ∧
     csssIndividual 4099726 = 48196 ∧ csssIndividual 4099727 = 48196 ∧
     csssIndividual 6018195 = 73128 ∧ csssIndividual 6018196 = 73128 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem csss_joint_continuous :
     csssJoint 6018195 = 63239 ∧ csssJoint 6018196 = 63239 ∧ csssJoint 8194400 = 73128 := by decide
 /-- The household scale: two individually taxed earners with 48.269,16 EUR each pay 2 × 576,47 = 1.152,94; married,
@@ -93,10 +109,12 @@ theorem csss_marriage_bonus :
 
 /-! ## Famiris notches -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- At the first ceiling (39.792,84 EUR of household taxable income, February-December 2025 barème) the social
 supplement of a two-child couple falls from 2 × 87,04 to 2 × 31,09 a month: 111,90 EUR a month for one euro. -/
 theorem famiris_notch_plafond1 :
     famNewMonth famFeb 3979283 [3, 5] false - famNewMonth famFeb 3979284 [3, 5] false = 11190 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- At the second ceiling (57.763,80 EUR) the remaining 2 × 31,09 disappear. -/
 theorem famiris_notch_plafond2 :
     famNewMonth famFeb 5776379 [3, 5] false - famNewMonth famFeb 5776380 [3, 5] false = 6218 := by decide
@@ -117,6 +135,7 @@ def citSme (profit pay : Int) : Int :=
   if pay ≥ 5000000 ∨ pay ≥ profit then pctBp 2000 (min profit 10000000) + pctBp 2500 (pos (profit - 10000000))
   else pctBp 2500 profit
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The notch: with 150.000 EUR of profit before the director's pay, paying 50.000 instead of 49.999 EUR lowers the
 company's tax by 5.000,25 EUR (one euro more salary, 5.000 EUR less corporate tax). -/
 theorem cit_pay_notch :

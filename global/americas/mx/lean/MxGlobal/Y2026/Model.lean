@@ -3,15 +3,18 @@ import MxGlobal.Y2026.Consumption
 import MxGlobal.Y2026.Capital
 import MxGlobal.Y2026.Social
 import MxGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mexico: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: (DOF 22.12.2025 Acuerdo; LIEPS reform).
+Research: `y2026/research/mx.json` (DOF 22.12.2025 Acuerdo; LIEPS reform). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/mx_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT | changed | tarifas art. 96/152 2026, UMA 2026, subsidio 2026 |
+| PIT | changed (B) | tarifas art. 96/152 2026, UMA 2026, subsidio 2026 |
 | 5121 excises | changed (Y2026/Consumption.lean): tobacco 200 % + $0.8516, flavoured drinks $3.0818; alcohol and fuels dropped C | LIEPS art. 2o I C), G) |
 | others | unknown | |
 -/
@@ -39,24 +42,24 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 excises" => .replace (MxGlobal.Y2026.Consumption.families ++ [carriedExcise])
   | "1100 capital income and gains stacked on the 1.x model" => .replace [MxGlobal.Y2026.Capital.capF26]
   | "1100 ISR enajenación de inmuebles (LISR arts. 120, 121, 124)" => .replace [MxGlobal.Y2026.Capital.reF26]
-  | "1100 ISR art. 129 (10 %): listed shares held 12 months or less" => .same "LISR art. 129 fr. I (10 %): LISR not reformed between DOF 01-04-2024 and DOF 13-11-2026, whose decree is in force from 1.1.2027 (Cámara de Diputados reform list; errata H3 mx)"
-  | "1200 Impuesto sobre la renta (personas morales)" => .same "LISR art. 9 (30 %) and the withholding on non-residents (arts. 140, 164, 166, 167): LISR not reformed between DOF 01-04-2024 and DOF 13-11-2026, whose decree is in force from 1.1.2027 (Cámara de Diputados reform list; errata H3 mx)"
+  | "1100 ISR art. 129 (10 %): listed shares held 12 months or less" => .same "LISR art. 129 fr. I (10 %): LISR not reformed between DOF 01-04-2024 and DOF 13-11-2026, whose decree is in force from 1.1.2027 (Cámara de Diputados reform list; errata H3 mx, research mx 1, 2, 6, 7)"
+  | "1200 Impuesto sobre la renta (personas morales)" => .same "LISR art. 9 (30 %) and the withholding on non-residents (arts. 140, 164, 166, 167): LISR not reformed between DOF 01-04-2024 and DOF 13-11-2026, whose decree is in force from 1.1.2027 (Cámara de Diputados reform list; errata H3 mx, research mx 1, 2, 6, 7)"
   | "2200 IMSS employer quotas" => .replace [MxGlobal.Y2026.Social.sscF26]
   | "3000 Impuesto sobre Nóminas (Ciudad de México)" =>
-    .same "Código Fiscal CDMX art. 158 (nómina 4 %): mexico-mexico-city-law versions to 9.10.2026, last changed 1.1.2025"
+    .same "Código Fiscal CDMX art. 158 (nómina 4 %): mexico-mexico-city-law versions to 9.10.2026, last changed 1.1.2025 (errata reviewer H6 mx 17, A)"
   | "5200 tenencia (CDMX)" =>
-    .same "Código Fiscal CDMX arts. 160, 161 BIS 2, 4, 5, 9, 10 (tenencia): last changed 2020 or earlier in mexico-mexico-city-law (versions to 9.10.2026); the 19.12.2025 decree touched only 161 BIS 7 and 16"
+    .same "Código Fiscal CDMX arts. 160, 161 BIS 2, 4, 5, 9, 10 (tenencia): last changed 2020 or earlier in mexico-mexico-city-law (versions to 9.10.2026); the 19.12.2025 decree touched only 161 BIS 7 and 16 (errata reviewer H6 mx 19, A)"
   | "Impuesto al Valor Agregado" =>
-    .same "the Chamber of Deputies reform list of the LIVA (copy of 12.10.2026) shows the last reform at DOF 12-11-2021: arts. 1o, 2o-A, 9, 15, 20 unchanged in 2026 to 12.10.2026; a Paquete Económico 2027 reform after the capture (LISR was reformed DOF 13-11-2026) not checked: B."
+    .same "the Chamber of Deputies reform list of the LIVA (an archived copy 12.10.2026) shows the last reform at DOF 12-11-2021: arts. 1o, 2o-A, 9, 15, 20 unchanged in 2026 to 12.10.2026 (A); a Paquete Económico 2027 reform after the capture (LISR was reformed DOF 13-11-2026) not checked: B. (Reviewer H2; bulk builder, B)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "LISR art. 96 tarifa 2026 (Anexo 8 RMF 2026, DOF 28.12.2025; UNAM transcription), art. 152 annual rows as monthly x 12 (B), UMA 2026 (INEGI, A), subsidio para el empleo 2026 (DOF 31.12.2025 via secondary); 1.x copy MxGlobal/Y2026/Pit (mxY2026); salario mínimo 2026 not read (2025 value)",
+    pit := .line (fun args c => pitLine26 args c.raw) "LISR art. 96 tarifa 2026 (Anexo 8 RMF 2026, DOF 28.12.2025; UNAM transcription, B), art. 152 annual rows as monthly x 12 (B), UMA 2026 (INEGI, A), subsidio para el empleo 2026 (DOF 31.12.2025 via secondary, B); 1.x copy MxGlobal/Y2026/Pit (mxY2026); salario mínimo 2026 not read (2025 value)",
     families := familyYear,
-    absent := [{ oecd := .estate, why := "PwC WWTS Mexico (pages last reviewed 6.8.2026, after the 2026 tax reform, which touched IEPS, platforms and invoicing): there is no specific inheritance, estate or gift tax in Mexico; inheritances ..." }, { oecd := .salesTax, why := "bulk-touches: repo mexico-law constitucion: the versions of 2025-10-10, 2025-10-16, 2026-03-03, 2026-04-11, 2026-04-24, 2026-05-07, 2026-06-02, 2026-06-03, 2026-10-08 change 21 unit file(s), none ..." }, { oecd := .wealth, why := "bulk-touches: repo mexico-law constitucion: the versions of 2025-10-10, 2025-10-16, 2026-03-03, 2026-04-11, 2026-04-24, 2026-05-07, 2026-06-02, 2026-06-03, 2026-10-08 change 21 unit file(s), none ..." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, MEX, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribuciones de mejoras yield no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
-    notes := ["Mexico 2026: kernel 2.10.0 dated model; family statuses in MxGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .estate, why := "PwC WWTS Mexico (pages last reviewed 6.8.2026, after the 2026 tax reform, which touched IEPS, platforms and invoicing): there is no specific inheritance, estate or gift tax in Mexico; inheritances ... (builder B13)" }, { oecd := .salesTax, why := "bulk-touches: repo mexico-law constitucion: the versions of 2025-10-10, 2025-10-16, 2026-03-03, 2026-04-11, 2026-04-24, 2026-05-07, 2026-06-02, 2026-06-03, 2026-10-08 change 21 unit file(s), none ... (bulk builder)" }, { oecd := .wealth, why := "bulk-touches: repo mexico-law constitucion: the versions of 2025-10-10, 2025-10-16, 2026-03-03, 2026-04-11, 2026-04-24, 2026-05-07, 2026-06-02, 2026-06-03, 2026-10-08 change 21 unit file(s), none ... (bulk builder)" }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: reviewer RF 2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, MEX, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribuciones de mejoras yield no recorded revenue. Grade B (dataset, no tax guide reviewed in 2026 contradicts). (reviewer X3)" }],
+    notes := ["Mexico 2026: kernel 2.10.0 dated model; family statuses in MxGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => MxGlobal.Y2026.Consumption.unsupported args g ++ MxGlobal.Capital.unsupported args g ++ MxGlobal.Corporate.unsupported args g ++ MxGlobal.Y2026.Social.unsupported26 g }
 
@@ -124,6 +127,7 @@ def guadalajara26 : Family :=
         some (flatCharge .transactions "Impuesto sobre transmisiones patrimoniales (Guadalajara)" due (event := s!"purchase {i + 1}") (level := .local) (base := v)
           (statute := "Ley de Hacienda Municipal del Estado de Jalisco arts. 112-114; Ley de Ingresos del Municipio de Guadalajara 2026 art. 28 tabla 1: 2.50 % to 3.50 % by band with a cuota fija, on the acquirer"))) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gdlPredial 1000000 == 1524
 #guard gdlTransmision 3000000 == 85650
 #guard gdlTransmision 300000 == 7500
@@ -134,12 +138,12 @@ individual accumulates the real interest into the art. 152 annual base. A dispos
 (publicly placed) adds its gain, less the stated mxInflationAdjustment (the art. 134 adjustment, default 0), to the
 household's interest. Bonds not publicly placed (art. 120 disposal of goods) are not computed here. -/
 def mxBondRoute (g : CanonGlobal) (c : Canon) : Canon :=
-  let ds := (match g.raw.getObjValD "disposals" with | .arr a => a.toList | _ => []).filter fun j =>
-    strField j "kind" == "bonds" && boolField j "listed"
-  let gain := isum (ds.map fun j => pos (intField j "proceeds" - intField j "cost" - intField j "costs" - intField j "mxInflationAdjustment"))
+  let ds := (match g.raw.getObjValD TaxKernel.K.«disposals».name with | .arr a => a.toList | _ => []).filter fun j =>
+    TaxKernel.K.«kind».str j == "bonds" && TaxKernel.K.«listed».bool j
+  let gain := isum (ds.map fun j => pos (TaxKernel.K.«proceeds».int j - TaxKernel.K.«cost».int j - TaxKernel.K.«costs».int j - TaxKernel.K.«mxInflationAdjustment».int j))
   match c.raw with
   | .obj _ => if gain == 0 then c else
-      { c with interest := c.interest + gain, raw := c.raw.setObjVal! "interest" (Lean.toJson (c.interest + gain)) }
+      { c with interest := c.interest + gain, raw := c.raw.setObjVal! TaxKernel.K.«interest».name (Lean.toJson (c.interest + gain)) }
   | _ => c
 
 def model : GlobalModel :=
@@ -147,6 +151,7 @@ def model : GlobalModel :=
     families := modelBase26.families ++ [guadalajara26],
     route := fun g => mxBondRoute g (modelBase26.route g) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MxGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -157,14 +162,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Mexico with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end MxGlobal

@@ -1,15 +1,17 @@
 import CyGlobal.Model
 import CyGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cyprus 2026: personal deduction for electric vehicle capital spending (ITL art. 14B(1)(γ)(iii), Law 244(I)/2025)
 
 Model fix for job `mfx81` (4 Neon, 2026-12-04). Tax year 2026 only (an extra family of `CyGlobal.Y2026.plan`).
 
-## Official statutory sources (copies verified)
+## Official statutory sources (held copies verified)
 1. **Ο περί Φορολογίας του Εισοδήματος (Τροποποιητικός) (Αρ. 4) Νόμος του 2025 — Law 244(I)/2025**
    (Official Gazette Ε.Ε. Παρ. Ι(Ι), Αρ. 5070, 31.12.2025; URL `http://www.cylaw.org/nomoi/arith/2025_1_244.pdf`;
-   copy,
+   held copy `global/R5/cy/law/2025_1_244.txt`,
    SHA-256 `db47f4833cbdecc42abeb3c7fa31772bbf660f1cff959d9f9539e2c96382eac5`):
    * **s. 25**: «Ο παρών Νόμος τίθεται σε ισχύ την 1η Ιανουαρίου 2026.» (Tax year 2026 only.)
    * **s. 6(α)**: extends ITL art. 10(2) third proviso through 2030.
@@ -45,7 +47,7 @@ Model fix for job `mfx81` (4 Neon, 2026-12-04). Tax year 2026 only (an extra fam
 
 2. **Income Tax Law 118(I)/2002 (consolidation as of 2025-11-09)**
    (URL `http://www.cylaw.org/nomoi/enop/non-ind/2002_1_118/full.html`;
-   copy,
+   held copy `global/R5/cy/law/itl_118_2002_as_of_2025-11-09.txt`,
    SHA-256 `0407a74e333e58b04adc41c880e60b0a51fe1725c808db9043dbf5af0136102e`):
    * **art. 10(2) third proviso**: «“κεφαλαιουχικές δαπάνες που διενεργούνται για ηλεκτρικά οχήματα” σημαίνει
      κεφαλαιουχικές δαπάνες για απόκτηση- (i) καινούργιων ηλεκτρικών οχημάτων κατηγορίας Μ2· (ii) καινούργιων
@@ -190,7 +192,7 @@ private def hasNonNeutralModifier (j : Json) : Bool :=
 /-- True only when a household has positive `evCapitalSpending` (or `ev14B.capitalSpending`), or pairs positive
 `cyGreenCapex` with a non-neutral Req81 modifier. Neutral/absent keys return `false`. -/
 def hasReq81Input (raw : Json) : Bool :=
-  let adults := (arrField raw "adults").toList
+  let adults := (TaxKernel.K.«adults».arr raw).toList
   let anyPosReq := (hhEvCapexOpt raw).isSome || adults.any fun a => (adultEvCapexOpt a).isSome
   let anyCyGreen := adults.any fun a => CYTax26.centsOf a "cyGreenCapex" > 0
   let anyMod := hasNonNeutralModifier raw || adults.any hasNonNeutralModifier
@@ -324,7 +326,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
     if na == 0 then (if ps0.length == 1 then limitSingleCents else limit0to2Cents)
     else if na ≤ 2 then limit0to2Cents else if na ≤ 4 then limit3to4Cents else limit5plusCents
   let hbOkOld := o.year == 2026 && !CYTax26.allNonResidentCy raw && fam0 ≤ hbLimitOld
-  let adultsJ := (arrField raw "adults").toList
+  let adultsJ := (TaxKernel.K.«adults».arr raw).toList
   let rel : String :=
     (strSub raw "evRelationship" "relationshipStatus").orElse (fun _ => strOpt raw "relationshipStatus") |>.getD "auto"
   let (relOk, statLimit, isCouple) := relationshipRule rel ps0.length na
@@ -488,6 +490,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ["1100 ITL art. 14B(1)(γ)(iii) & proviso (iv) (Law 244(I)/2025 s. 10): proviso (iv) directs interpretation to art. 10(2) third proviso (new M2/M3/N/M-taxi EVs and AC/DC charging stations only, excluding private M1 passenger EVs and used EVs; selectable via ev14BReading = purposive | literal); 4-year carry-forward of excess 2026 expenditure to 2027-2030 (proviso (i)), dependent-child status of a single adult (art. 14B(3)(β)), and previous-year CBL family-income verification are not modelled"]
 
 -- Unit guards: vehicle qualification (purposive vs literal art. 10(2) third proviso), relationship ceilings, and input detection
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evQualifies "m1_private" true true "purposive" == true
 #guard evQualifies "m1_private" true true "literal" == false
 #guard evQualifies "m1_private" false true "purposive" == true
@@ -502,6 +505,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard evQualifies "charger_ac" true false "purposive" == true
 #guard evQualifies "non_ev" true true "purposive" == false
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard relationshipRule "auto" 1 0 == (true, 4000000, false)
 #guard relationshipRule "auto" 1 1 == (true, 10000000, false)
 #guard relationshipRule "auto" 2 0 == (true, 10000000, true)
@@ -509,6 +513,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard relationshipRule "auto" 2 5 == (true, 20000000, true)
 #guard relationshipRule "cohabiting" 2 0 == (false, 4000000, false)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hasReq81Input (Json.mkObj [("evCapitalSpending", 0), ("adults", Json.arr #[Json.mkObj [("wages", 35000)]])]) == false
 #guard hasReq81Input (Json.mkObj [("adults", Json.arr #[Json.mkObj [("wages", 35000), ("cyGreenCapex", 1000)]])]) == false
 #guard hasReq81Input (Json.mkObj [("evCapitalSpending", 1000), ("adults", Json.arr #[Json.mkObj [("wages", 35000)]])]) == true

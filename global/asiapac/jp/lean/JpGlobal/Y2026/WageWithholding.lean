@@ -1,4 +1,7 @@
 import JpGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import JpGlobal.Y2026.TableAnchors
 
 /-!
 # Japan 2026: monthly wage withholding (源泉徴収) when the line asks for it (30 Nov 2026)
@@ -28,9 +31,9 @@ namespace JpGlobal.Y2026.WageWithholding
 open TaxKernel TaxKernel.Global Lean
 
 def period? (g : CanonGlobal) : Option String :=
-  let v := (match g.household.raw.getObjVal? "withholdingPeriod" with
+  let v := (match g.household.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with
     | .ok (.str s) => s
-    | _ => match g.raw.getObjVal? "withholdingPeriod" with | .ok (.str s) => s | _ => "").toLower
+    | _ => match g.raw.getObjVal? TaxKernel.K.«withholdingPeriod».name with | .ok (.str s) => s | _ => "").toLower
   if ["year", "month", "payslip"].contains v then some v else none
 
 /-- 月額表 rows (以上, 未満, 甲 0..7, 乙), yen. -/
@@ -311,8 +314,8 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
     if g.entity != .household then [] else
     let c := g.household
     let months : Int := if p == "year" then 12 else 1
-    let otsuTable := (strField c.raw "withholdingTable").toLower == "otsu" || strField c.raw "withholdingTable" == "乙"
-    let persons := ((JpGlobal.Y2026.pitLine26 args c.raw).getObjValD "detail").getObjValD "persons"
+    let otsuTable := (TaxKernel.K.«withholdingTable».str c.raw).toLower == "otsu" || TaxKernel.K.«withholdingTable».str c.raw == "乙"
+    let persons := ((JpGlobal.Y2026.pitLine26 args c.raw).getObjValD TaxKernel.K.«detail».name).getObjValD TaxKernel.K.«persons».name
     let pj := fun (i : Nat) => match persons with | .arr a => a.getD i Json.null | _ => Json.null
     let annual := (prev.filter (fun ch => ch.oecd == .pit && ch.due != 0)).map fun ch =>
       flatCharge ch.oecd ch.tax (-ch.due) (event := ch.event) (level := ch.level) (bearer := ch.bearer)
@@ -321,18 +324,18 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
     annual ++ (List.range n).flatMap fun i =>
       let a := c.adults.getD i default
       if a.wages ≤ 0 then [] else
-      let pay := if i == 0 && intField c.raw "jpMonthlyPay" > 0 then intField c.raw "jpMonthlyPay" else a.wages / 12
+      let pay := if i == 0 && TaxKernel.K.«jpMonthlyPay».int c.raw > 0 then TaxKernel.K.«jpMonthlyPay».int c.raw else a.wages / 12
       -- model review, 2 Dec 2026 (CALC-JP-1): a stated `jpMonthlySocialInsurance` is the month's 社会保険料等 also when it
       -- is 0 (所得税法 別表第二: the row is "その月の社会保険料等控除後の給与等の金額"; nothing withheld = nothing taken off)
-      let soc := if i == 0 && (c.raw.getObjVal? "jpMonthlySocialInsurance").toOption.isSome then pos (intField c.raw "jpMonthlySocialInsurance")
-        else TaxKernel.Global.jInt ((pj i).getObjValD "deductions") "social_shakaiHokenryo" / 12
+      let soc := if i == 0 && (c.raw.getObjVal? TaxKernel.K.«jpMonthlySocialInsurance».name).toOption.isSome then pos (TaxKernel.K.«jpMonthlySocialInsurance».int c.raw)
+        else TaxKernel.Global.jInt ((pj i).getObjValD TaxKernel.K.«deductions».name) "social_shakaiHokenryo" / 12
       let w := pos (pay - soc)
-      let ownIncome := TaxKernel.Global.jInt (pj i) "totalIncome_gokeiShotoku"
+      let ownIncome := TaxKernel.Global.jInt (pj i) TaxKernel.K.«totalIncome_gokeiShotoku».name
       let spouse := c.married && n == 2 && ownIncome ≤ 9000000 && TaxKernel.Global.jInt (pj (1 - i)) "totalIncome_gokeiShotoku" ≤ 950000 &&
         ((c.adults.getD (1 - i) default).wages < a.wages || ((c.adults.getD (1 - i) default).wages == a.wages && i == 0))
       let kids := if i == 0 then (c.children.filter (·.age ≥ 16)).length else 0
-      let single := if TaxKernel.Global.jInt ((pj i).getObjValD "deductions") "singleParent_hitorioya" > 0 then 1 else 0
-      let fam := if i == 0 && intField c.raw "withholdingDependents" (-1) ≥ 0 then (intField c.raw "withholdingDependents").toNat
+      let single := if TaxKernel.Global.jInt ((pj i).getObjValD TaxKernel.K.«deductions».name) "singleParent_hitorioya" > 0 then 1 else 0
+      let fam := if i == 0 && TaxKernel.K.«withholdingDependents».int c.raw (-1) ≥ 0 then (TaxKernel.K.«withholdingDependents».nat c.raw)
         else (if spouse then 1 else 0) + kids + single
       let m := if otsuTable then otsu w else kou w fam
       [flatCharge .pit "Withholding: 所得税及び復興特別所得税 (所得税法 §185 ① 別表第二, 復興財源確保法 §§28, 29 ① 一)" (m * months)
@@ -349,10 +352,26 @@ def unsupported (g : CanonGlobal) : List String :=
   | some p => [s!"withholdingPeriod {p}: 1100 is the monthly wage withholding by the 月額表 (x12 for year), not the annual tax; bonuses (賞与), 日額表, disability/widow/working-student additions other than ひとり親, and dependants other than spouse and children 16+ are not inputs (use withholdingDependents)"]
 
 -- NTA 令和8年 月額表: 356,000-359,000 yen, 甲 2 人: 7,020 yen (request: 84,240 yen a year)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kou 357000 2 == 7020 && kou 357000 0 == 12220 && otsu 357000 == 71900
 -- 740,000 exactly and above: 71,680 (0 人); 800,000, 0 人: 81,890 + 10,000 x 23.483 % = 84,238
 #guard kou 740000 0 == 71680 && kou 800000 0 == 84238
 -- 8 扶養親族等 at 357,000: 7 人 0 less 1,610: 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kou 357000 8 == 0 && kou 104999 0 == 0 && otsu 100000 == 3063
+
+-- source: official-example (published table: NTA, 給与所得の源泉徴収税額表 (令和8年分) (一) 月額表 = 平成24年財務省告示第115号
+-- 別表第一 as amended by 令和7年財務省告示第122号; law/nta_gensen_getsugaku_r8_20261121.pdf, sha256
+-- c583c9c33cb4e99f4a1505431f2aa768a585b84f09bb9bfb6929b0e8b0c37699; parsed by the build tools into
+-- JpGlobal/Y2026/TableAnchors.lean)
+-- provenance: statute (expected table parsed from the official source law/nta_gensen_getsugaku_r8_20261121.pdf (令和8年分 月額表, 平成24年財務省告示第115号別表第一), sha256 c583c9c33cb4e99f4a1505431f2aa768a585b84f09bb9bfb6929b0e8b0c37699; parser the build tools)
+/-- The model's 月額表 is the Finance Minister's table as printed: all 231 rows (105,000-740,000 yen, 甲 0-7 人 and 乙),
+and the 9 rows at an exact amount (740,000 ... 3,500,000 yen) with the 甲欄 rate on the excess. A wrong cell breaks the
+build. -/
+theorem rows_matches_source : rows = TableAnchors.expectedRows := by decide
+
+-- source: official-example (same file and parser)
+-- provenance: statute (expected table parsed from the official source law/nta_gensen_getsugaku_r8_20261121.pdf (月額表, exact-amount rows and rates), sha256 c583c9c33cb4e99f4a1505431f2aa768a585b84f09bb9bfb6929b0e8b0c37699; parser the build tools)
+theorem anchors_matches_source : anchors = TableAnchors.expectedAnchors := by decide
 
 end JpGlobal.Y2026.WageWithholding

@@ -139,6 +139,7 @@ def childBenefit (parents : Nat) (kids : Nat) (famIncome : Int) : Int :=
   childBenefitAnnual (divR .down (famIncome * 4) q) kids
 
 -- ΚΦΕ art. 28Β: pension offsets the supplied floor; diagnostic amounts are not annual wage constants.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personCalc 2025 { pension := eur 15000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 1000
 #guard (personCalc 2025 { pension := eur 10000, selfEmp := eur 1000, presumedMin := eur 14000 }).business == eur 4600
 #guard (personCalc 2025 { pension := eur 20000, selfEmp := eur 1000, presumedMin := eur 60000 }).business == eur 31200

@@ -1,8 +1,9 @@
 import TwGlobal.Pit
+import TaxKernel.Keys
 
 /-!
 # Taiwan 2025: employer social insurance (2200)
-(official 2025 tables.) 勞工保險條例 art. 13 + 就業保險法: 12.5 % (incl. 1 % employment insurance), employer 70 %: 8.75 %,
+(B, official 2025 tables.) 勞工保險條例 art. 13 + 就業保險法: 12.5 % (incl. 1 % employment insurance), employer 70 %: 8.75 %,
 insured salary capped at 45,800 a month (549,600 a year); 全民健康保險法 art. 18, 27: 5.17 % × 60 % × (1 + 0.56 average
 dependants) = 4.839 %, capped at 313,000 a month; 勞工退休金條例 art. 14: employer 6 %, capped at 150,000 a month.
 -/
@@ -51,7 +52,7 @@ The annual fixed-pay cap is 12 * 313000 = 3756000. Monthly grading and rounding
 are separate from this cap correction and remain outside the existing employer approximation.
 https://gazette.nat.gov.tw/EG_FileManager/eguploadpub/eg030237/ch08/type1/gov70/num27/Eg.pdf
 SHA256 197919c304117452d2c73639a81746e9a5961801de289e004d89b735c43375f2.
-Generated -/
+Generated through owners/TW/tools/generate_nhi.py. -/
 def nhiAnnualCap : Int := 3756000
 
 /-- Per-employee facts for ordinary LI/EI, fixed pay over twelve full insured months.
@@ -60,13 +61,13 @@ Rules27/28-1/33: reported regular pay, 「每月以三十日計算」,
 「以新臺幣元為單位，角以下四捨五入」. EI eligibility under Act5 is explicit.
 The year-specific base/amount functions below use the published 114/115 tables.
 No employee allocation is inferred from total payroll. The array lists every employee.
-Generated
-Sources and all conditions-/
+Generated through owners/TW/tools/generate_employee_schedule.py.
+Sources and all conditions: owners/TW/EMPLOYEE_SCHEDULE_REVIEW.md. -/
 def companyEmployeeSchedule (g : CanonGlobal) : Array Lean.Json :=
   (g.raw.getObjValAs? (Array Lean.Json) "twInsuredEmployeeMonthlySchedule").toOption.getD #[]
 
 def companyEmployeeSchedulePresent (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "twInsuredEmployeeMonthlySchedule" with
+  match g.raw.getObjVal? TaxKernel.K.«twInsuredEmployeeMonthlySchedule».name with
   | .ok .null => false
   | .ok (.arr rows) => !rows.isEmpty
   | .ok _ => true
@@ -118,13 +119,13 @@ MOHW1130154547, effective2025-01-01. Each monthly premium is rounded before summ
 Held NHIA PDF SHA2565a02df89fb708b2cb77700f1b7ec6dff6e7a29b7b5de51cb901c19decb3bffd6.
 https://www.nhi.gov.tw/ (publisher; original held asset URL not preserved).
 https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060001
-Full sources/conditions
-Generated -/
+Full sources/conditions: owners/TW/NHI_COMPANY_2025_REVIEW.md.
+Generated through owners/TW/tools/generate_company_nhi25.py. -/
 def companyNhiSchedule (g : CanonGlobal) : Array Lean.Json :=
   (g.raw.getObjValAs? (Array Lean.Json) "twPrivateEmployeeNhiMonthlySchedule").toOption.getD #[]
 
 def companyNhiSchedulePresent (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "twPrivateEmployeeNhiMonthlySchedule" with
+  match g.raw.getObjVal? TaxKernel.K.«twPrivateEmployeeNhiMonthlySchedule».name with
   | .ok .null => false
   | .ok (.arr rows) => !rows.isEmpty
   | .ok _ => true
@@ -191,7 +192,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .payroll, why := "No payroll tax in Taiwan" }]
+  [{ oecd := .payroll, why := "No payroll tax in Taiwan; grade B" }]
 
 def notes : List String := []
 
@@ -202,8 +203,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["2025ordinary LI assessment assumes constant regular monthly wages,12fullmonths and explicit insured status. twEmploymentInsured supplies UI eligibility. Part-time, sheltered and vocational grades, subsidies, changing wages and partial months require separate facts; NHI and private pension retain their existing calculation."]
   else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [48090, 29034, 36000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nhiAnnualCap = 12 * 313000
 
 end TwGlobal.Social

@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Antigua and Barbuda 2025: personal income tax repealed in 2016; social security and medical benefits
 
-Sources (laws.gov.ag, read 2026-11-20):
+Sources (laws.gov.ag, read 2026-11-20; `ag/law/`):
 * Unincorporated Business Tax Act, 2016 (No. 7 of 2016; Gazette 23 June 2016; `ubt_2016.pdf`), s. 47 "Repeal: The
   Personal Income Tax Act 2005 is repealed with effect from 1st July, 2016"; s. 46 transitional. (The Personal
   Income Tax (Amendment) Act 2016, No. 8 of 2016, set the 2016 allowance at $21,000 and the last returns.) The
@@ -32,9 +33,21 @@ open TaxKernel
 
 def ceiling : Int := 6500 * 12
 def ssPrivate : Contribution := Contribution.flatCapped "socialSecurity" 700 ceiling   -- S.I. 60/2016 Sch. 1, 2025
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ssPrivate_valid : TaxKernel.Contribution.wf ssPrivate = true := by decide
 def ssPublic : Contribution := Contribution.flatCapped "socialSecurity" 600 ceiling    -- idem, public service
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ssPublic_valid : TaxKernel.Contribution.wf ssPublic = true := by decide
 def mbUnder60 : Contribution := { name := "medicalBenefits", sched := Schedule.flat 350 }  -- reg. 17(2)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mbUnder60_valid : TaxKernel.Contribution.wf mbUnder60 = true := by decide
 def mb60to70 : Contribution := { name := "medicalBenefits", sched := Schedule.flat 250 }   -- reg. 17(3)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mb60to70_valid : TaxKernel.Contribution.wf mb60to70 = true := by decide
 
 def ss (isPublic : Bool) (a : Adult) : Int :=
   if a.age < 16 then 0 else if isPublic then ssPublic.amount a.wages else ssPrivate.amount a.wages

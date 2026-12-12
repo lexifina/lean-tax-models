@@ -1,6 +1,6 @@
 import JpGlobal.Y2026.Pit.Deductions
 
--- Copied from the vendored 1.x `JpTax/Tax.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Tax.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The rate (所得税法第89条), 配当控除 (第92条), 復興特別所得税
@@ -68,12 +68,14 @@ def fukko (kijun : Int) : Int := pos kijun * 21 / 1000
 def nationalPayable (kijun : Int) : Int := trunc100 (pos kijun + fukko kijun)
 
 /-! ## Properties of the rate -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem slice_mono (rate lo hi : Int) {a b : Int} (hr : 0 ≤ rate) (h : a ≤ b) :
     slice rate lo hi a ≤ slice rate lo hi b := by
   unfold slice
   exact Int.mul_le_mul_of_nonneg_left (pos_mono (by omega)) hr
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **第89条 is non-decreasing** in the 課税総所得金額. -/
 theorem tax89c_mono {a b : Int} (h : a ≤ b) : tax89c a ≤ tax89c b := by
   unfold tax89c
@@ -86,11 +88,13 @@ theorem tax89c_mono {a b : Int} (h : a ≤ b) : tax89c a ≤ tax89c b := by
   have : 45 * pos (a - 40000000) ≤ 45 * pos (b - 40000000) :=
     Int.mul_le_mul_of_nonneg_left (pos_mono (by omega)) (by omega)
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem tax89_mono {a b : Int} (h : a ≤ b) : tax89 a ≤ tax89 b := by
   unfold tax89
   exact Int.ediv_le_ediv (by omega) (tax89c_mono h)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Continuity of 第89条: the 控除額 formulation equals the bracket sum**, for every amount (not only multiples of
 1,000 yen). The 速算表 is the statute's progressive schedule written as one line per bracket; the two agree at every
 bracket boundary, so the schedule has no jump. -/
@@ -118,6 +122,7 @@ theorem tax89c_eq_quick (t : Int) : tax89c t = quick t := by
               · simp only [h6, ite_true]; omega
               · simp only [h6, ite_false]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The marginal rate of 第89条 is between 5 % and 45 % on every step of 1,000 yen above zero. -/
 theorem tax89_step (t : Int) (h : 0 ≤ t) (h1 : t % 1000 = 0) :
     50 ≤ tax89 (t + 1000) - tax89 t ∧ tax89 (t + 1000) - tax89 t ≤ 450 := by
@@ -129,16 +134,19 @@ theorem tax89_step (t : Int) (h : 0 ≤ t) (h1 : t % 1000 = 0) :
   · simp only [h0, ite_false]
     repeat (first | split | omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- On a multiple of 1,000 yen the tax is a whole number of yen: nothing is lost by `/ 100`. -/
 theorem tax89_exact (t : Int) (h : t % 1000 = 0) : tax89c t % 100 = 0 := by
   rw [tax89c_eq_quick]; unfold quick
   repeat (first | split | omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The tax is never more than 45 % of the amount. -/
 theorem tax89_le (t : Int) (h : 0 ≤ t) : tax89c t ≤ 45 * t := by
   rw [tax89c_eq_quick]; unfold quick
   repeat (first | split | omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 復興特別所得税 is non-decreasing in the 基準所得税額. -/
 theorem fukko_mono {a b : Int} (h : a ≤ b) : fukko a ≤ fukko b := by
   unfold fukko pos; omega

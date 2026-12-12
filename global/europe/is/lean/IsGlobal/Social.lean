@@ -3,8 +3,8 @@ import IsGlobal.Pit
 /-!
 # IS 2025 and 2026: Tryggingagjald — employer social contributions (2200)
 
-Sources (official parliamentary XMLs and Skatturinn circulars):
-* Lög nr. 113/1990 um tryggingagjald, Lagasafn 156b (2025-09-01) and 158a (2026-10-01):
+Sources (official parliamentary XMLs in `is/law/` and Skatturinn circulars, SHA-256 in `is/law/SHA256SUMS`):
+* Lög nr. 113/1990 um tryggingagjald, Lagasafn 156b (2025-09-01, `is/law/156b_1990_113.xml`) and 158a (2026-10-01, `is/law/158a_1990_113.xml`):
   - 2. gr. 1. mgr. (in force 2025 and 2026): "Atvinnutryggingagjald skal vera 1,35% af gjaldstofni skv. III. kafla."
   - 2. gr. 3. mgr. (in force 2025 and 2026): "Almennt tryggingagjald skal vera 4,90% af gjaldstofni skv. III. kafla."
   - 6. gr. 1. mgr. (in force 2025 and 2026): "Stofn til tryggingagjalds er allar tegundir launa eða þóknana fyrir starf, hverju nafni sem nefnist, sem skattskyld eru skv. 1. tölul. A-liðar 7. gr. laga nr. 90/2003, um tekjuskatt."
@@ -17,7 +17,7 @@ Sources (official parliamentary XMLs and Skatturinn circulars):
 * Lög nr. 129/1997 um skyldutryggingu lífeyrisréttinda og starfsemi lífeyrissjóða (`156b_1997_129.xml`, `158a_1997_129.xml`, in force 2025 and 2026):
   - 1. gr. 4. mgr.: "Öllum launamönnum og þeim sem stunda atvinnurekstur eða sjálfstæða starfsemi er rétt og skylt að tryggja sér lífeyrisréttindi með aðild að lífeyrissjóði frá og með 16 ára til 70 ára aldurs."
   - 2. gr. 1. mgr.: "Lágmarksiðgjald til lífeyrissjóðs skal vera a.m.k. 15,5% af iðgjaldsstofni." (less the 4 % employee contribution under Lög nr. 90/2003 30. gr. A 4. tölul. = 11,5 % mandatory employer mótframlag).
-* Skatturinn, Orðsending nr. 1/2025 and Orðsending nr. 1/2026 til launagreiðenda:
+* Skatturinn, Orðsending nr. 1/2025 (`is/law/rsk_0601_1_2025.pdf`) and Orðsending nr. 1/2026 (`is/law/rsk_0601_1_2026.pdf`) til launagreiðenda:
   - "Mótframlag: Skilagrein reiknar mótframlag 11,5% á móti 4% iðgjaldi í lífeyrissjóð ... Ef launþegi er 70 ára eða eldri á ekki að greiða iðgjald né mótframlag. Börn 15 ára og yngri greiða ekki í lífeyrissjóð."
 
 Conditions (Lög nr. 113/1990 & Lög nr. 129/1997):
@@ -80,7 +80,7 @@ def families26 : List Family :=
 def absent : List Absent := []
 
 def notes : List String :=
-  ["IS 2200 Tryggingagjald (6,35 % on wages + 11,5 % mandatory employer pension mótframlag): Lög nr. 113/1990 2. og 7. gr., Lög nr. 129/1997 1.-2. gr., Lög nr. 88/2003 23. gr., Lög nr. 38/2010 5. gr. (Lagasafn 156b/158a; RSK 6.01 1/2025 & 1/2026)"]
+  ["IS 2200 Tryggingagjald (6,35 % on wages + 11,5 % mandatory employer pension mótframlag): Lög nr. 113/1990 2. og 7. gr., Lög nr. 129/1997 1.-2. gr., Lög nr. 88/2003 23. gr., Lög nr. 38/2010 5. gr. (Lagasafn 156b/158a; RSK 6.01 1/2025 & 1/2026) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -88,6 +88,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["2200 tryggingagjald on self-employed reiknað endurgjald (Lög nr. 113/1990 4. gr., 6. gr. 2.-3. mgr., min. 748.224 kr.) not separated from business profit"]
    else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOf (baseOf true 550000) == 38941
 #guard taxOf (baseOf true 600000) == 42482
 #guard taxOf (baseOf true 10000000) == 708025

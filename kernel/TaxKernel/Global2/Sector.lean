@@ -1,4 +1,5 @@
 import TaxKernel.Global2.CorpRule
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global2.Sector (2.5.0, 2026-11-21): the company's sector and CIT rates by sector (R2-P9-1)
@@ -17,7 +18,7 @@ lets a dataset check its names). `Company` is unchanged: `companySectors g` read
 a `CorpRule`, its provision), the first whose sectors meet the company's applies; a company whose sector is given and in
 none of them is under the general rule (the statute's "any other company"). **What an absent sector means is declared by
 the model** (`ifAbsent`, no default): `.general` (the general rule, and the charge's statute ends with `absentSectorNote`;
-`SectorCorp.notes` adds a line), or `.gradeC` (no CIT charge; `SectorCorp.unknown` lists it as incomplete). A rule without
+`SectorCorp.notes` adds a line), or `.gradeC` (no CIT charge; `SectorCorp.unknown` lists it as grade C). A rule without
 `bySector` never reads the sector and books exactly the `CorpRule`'s charge (`ofRule_citCharges`).
 
 Theorems: `SectorCorp.ofRule_citCharges`, `pick_given`, `pick_absent_general`, `pick_absent_gradeC`, `pick_noSilent`.
@@ -35,9 +36,9 @@ def Sector.isCanonical (s : String) : Bool := Sector.canonical.contains s
 
 /-- The company's sectors from `company.sector` (a string, or an array of strings); `none`: not given. -/
 def companySectors (g : CanonGlobal) : Option (List String) :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok cj =>
-    match cj.getObjVal? "sector" with
+    match cj.getObjVal? TaxKernel.K.«sector».name with
     | .ok (.str s) => if s.isEmpty then none else some [s]
     | .ok (.arr a) =>
       let l := a.toList.filterMap fun x => match x with | .str s => some s | _ => none
@@ -49,7 +50,7 @@ def companySectors (g : CanonGlobal) : Option (List String) :=
 inductive SectorAbsent where
   /-- the general rule (the charge's statute says so: `absentSectorNote`) -/
   | general
-  /-- no CIT charge: incomplete -/
+  /-- no CIT charge: grade C -/
   | gradeC
   deriving Repr, DecidableEq, Inhabited, BEq
 
@@ -77,13 +78,13 @@ structure SectorCorp where
   statute : String
   bySector : List SectorRule := []
   ifAbsent : SectorAbsent
-  /-- 2.7.0 (R4-18-2): sectors outside this tax (no charge; `unknown` names the other Act, incomplete) -/
+  /-- 2.7.0 (R4-18-2): sectors outside this tax (no charge; `unknown` names the other Act, grade C) -/
   outside : List SectorOutside := []
   deriving Repr, Inhabited
 
 namespace SectorCorp
 
-/-- The rule and provision for the entity; `none`: the sector decides, is not given, and the model said incomplete. -/
+/-- The rule and provision for the entity; `none`: the sector decides, is not given, and the model said grade C. -/
 def pick (s : SectorCorp) (g : CanonGlobal) : Option (CorpRule × String) :=
   if s.bySector.isEmpty then some (s.general, s.statute) else
   match companySectors g with
@@ -112,9 +113,9 @@ def citCharges (s : SectorCorp) (g : CanonGlobal) (credit : Int := 0) : List Cha
 /-- For `unsupported`: the CIT not computed for want of a sector (company entities). -/
 def unknown (s : SectorCorp) (name : String) (g : CanonGlobal) : List String :=
   if g.entity == .company && (s.outsideOf g).isSome then
-    [s!"1200 {name}: company.sector is taxed under {((s.outsideOf g).map (·.statute)).getD ""}, not this tax (incomplete)"]
+    [s!"1200 {name}: company.sector is taxed under {((s.outsideOf g).map (·.statute)).getD ""}, not this tax (grade C)"]
   else if g.entity == .company && (s.pick g).isNone then
-    [s!"1200 {name}: company.sector not given; the rate depends on it (incomplete)"]
+    [s!"1200 {name}: company.sector not given; the rate depends on it (grade C)"]
   else []
 
 /-- For `notes`: the general rule taken for want of a sector (company entities, `ifAbsent := .general`). -/
@@ -129,36 +130,43 @@ def family (s : SectorCorp) (name : String) (w : Wht) (extra : Company → List 
   { name := s!"1200 {name}", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else s.citCharges g ++ w.charges g.company ++ extra g.company }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A rule without sector rates never reads the sector: exactly the `CorpRule`'s charge. -/
 theorem ofRule_citCharges (r : CorpRule) (st : String) (a : SectorAbsent) (g : CanonGlobal) (cr : Int) :
     ({ general := r, statute := st, ifAbsent := a } : SectorCorp).citCharges g cr = [r.citCharge g st cr] := by
   simp [citCharges, pick, outsideOf]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.7.0: without `outside` entries the charges are those of 2.6.0 (the pick). -/
 theorem citCharges_noOutside (s : SectorCorp) (g : CanonGlobal) (cr : Int) (h : s.outside = []) :
     s.citCharges g cr = (match s.pick g with | some (r, st) => [r.citCharge g st cr] | none => []) := by
   simp [citCharges, outsideOf, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.7.0: a company of a sector outside this tax is not charged under it. -/
 theorem citCharges_outside (s : SectorCorp) (g : CanonGlobal) (cr : Int) (h : (s.outsideOf g).isSome) :
     s.citCharges g cr = [] := by
   simp [citCharges, h]
 
-/-- A given sector: the first rule that lists it, else the general rule (never incomplete). -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A given sector: the first rule that lists it, else the general rule (never grade C). -/
 theorem pick_given (s : SectorCorp) (g : CanonGlobal) (secs : List String) (h : companySectors g = some secs) :
     (s.pick g).isSome := by
   unfold pick; split
   · rfl
   · rw [h]; simp only; split <;> rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pick_absent_general (s : SectorCorp) (g : CanonGlobal) (hb : s.bySector ≠ []) (h : companySectors g = none)
     (ha : s.ifAbsent = .general) : s.pick g = some (s.general, s.statute ++ absentSectorNote) := by
   simp [pick, hb, h, ha]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pick_absent_gradeC (s : SectorCorp) (g : CanonGlobal) (hb : s.bySector ≠ []) (h : companySectors g = none)
     (ha : s.ifAbsent = .gradeC) : s.pick g = none := by
   simp [pick, hb, h, ha]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never silent**: when sector rates exist and the sector is not given, the CIT is either booked with the declared
 note at the end of its statute, or not booked at all. -/
 theorem pick_noSilent (s : SectorCorp) (g : CanonGlobal) (hb : s.bySector ≠ []) (h : companySectors g = none) :

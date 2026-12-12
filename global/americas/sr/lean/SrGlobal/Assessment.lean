@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import SrTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SrGlobal.Assessment
 open TaxKernel TaxKernel.Global Lean
@@ -35,23 +37,23 @@ inductive AovScope where
   deriving BEq
 
 def personalScope (facts : Json) : AovScope :=
-  let months := (facts.getObjValD "residentMonths").getInt?.toOption
-  let country := strField facts "residenceCountry"
+  let months := (facts.getObjValD TaxKernel.K.«residentMonths».name).getInt?.toOption
+  let country := TaxKernel.K.«residenceCountry».str facts
   let fiscalAway := ["resident", "taxResident"].any fun key => (facts.getObjValD key).getBool?.toOption == some false
-  let disagree := (facts.getObjValD "resident").getBool?.toOption.any fun resident =>
-    (facts.getObjValD "taxResident").getBool?.toOption.any (fun other => resident != other)
-  let exempt := boolField facts "aovExemptArt19_2"
+  let disagree := (facts.getObjValD TaxKernel.K.«resident».name).getBool?.toOption.any fun resident =>
+    (facts.getObjValD TaxKernel.K.«taxResident».name).getBool?.toOption.any (fun other => resident != other)
+  let exempt := TaxKernel.K.«aovExemptArt19_2».bool facts
   let badFlag := ["aovExemptArt19_2", "resident", "taxResident"].any fun key =>
     (facts.getObjVal? key).toOption.any fun value => !value.getBool?.isOk
-  if badFlag || disagree || ((facts.getObjVal? "residentMonths").isOk && months.isNone) ||
-    ((facts.getObjVal? "residenceCountry").isOk && !(facts.getObjValD "residenceCountry").getStr?.isOk) then .undetermined
+  if badFlag || disagree || ((facts.getObjVal? TaxKernel.K.«residentMonths».name).isOk && months.isNone) ||
+    ((facts.getObjVal? TaxKernel.K.«residenceCountry».name).isOk && !(facts.getObjValD TaxKernel.K.«residenceCountry».name).getStr?.isOk) then .undetermined
   else if exempt then
-    if boolField facts "national" || strField facts "nationality" == "SR" ||
-      (facts.getObjVal? "national").toOption.any (fun value => !value.getBool?.isOk) ||
-      (facts.getObjVal? "nationality").toOption.any (fun value => !value.getStr?.isOk) then .undetermined else .excluded
+    if TaxKernel.K.«national».bool facts || TaxKernel.K.«nationality».str facts == "SR" ||
+      (facts.getObjVal? TaxKernel.K.«national».name).toOption.any (fun value => !value.getBool?.isOk) ||
+      (facts.getObjVal? TaxKernel.K.«nationality».name).toOption.any (fun value => !value.getStr?.isOk) then .undetermined else .excluded
   else if months == some 0 && fiscalAway && country != "SR" then .excluded
   else if (months.isSome && months != some 12) || (country != "" && country != "SR") ||
-    ((facts.getObjValD "yearsResident").getInt?.toOption == some 0 && months != some 12) ||
+    ((facts.getObjValD TaxKernel.K.«yearsResident».name).getInt?.toOption == some 0 && months != some 12) ||
     (fiscalAway && !(country == "SR" && months == some 12)) then .undetermined
   else .ordinary
 
@@ -65,7 +67,7 @@ def recordScope (person household line : Json) : AovScope := Id.run do
       fields := (key, first) :: fields
   for key in ["national", "nationality", "aovExemptArt19_2"] do
     if let .ok value := person.getObjVal? key then fields := (key, value) :: fields
-  if [household, line].any (fun obj => (obj.getObjVal? "aovExemptArt19_2").toOption.any
+  if [household, line].any (fun obj => (obj.getObjVal? TaxKernel.K.«aovExemptArt19_2».name).toOption.any
       (fun value => value.getBool?.toOption != some false)) then return .undetermined
   return personalScope (Json.mkObj fields)
 
@@ -77,7 +79,7 @@ def assessment (g : CanonGlobal) : BusinessAssessment :=
   match g.household.adults with
   | [adult] =>
     let facts := adultJson g 0
-    let age := (facts.getObjValD "age").getInt?.toOption
+    let age := (facts.getObjValD TaxKernel.K.«age».name).getInt?.toOption
     if age.any (· >= 60) then .none else
     match recordScope facts g.household.raw g.raw with
     | .excluded => .none
@@ -108,13 +110,13 @@ def notices (g : CanonGlobal) (existing : List String) : List String :=
   previous ++ business ++ (if wealth then ["Vermogensbelasting (4200): net wealth at the start of liability, subject to residence, valuation and exemptions (Wet Vermogensbelasting 1944 arts. 1-15); current assessment parameters not established. No amount computed."] else [])
 
 def invalidWageAge (facts : Json) : Bool :=
-  match facts.getObjVal? "age" with
+  match facts.getObjVal? TaxKernel.K.«age».name with
   | .error _ => false
   | .ok (.num number) => number.mantissa < 0 || number.mantissa % (10 : Int) ^ number.exponent != 0
   | .ok _ => true
 
 def wageScopeFor (input : CanonGlobal) (household : Canon) (adult : Adult) (index : Nat) : AovScope :=
-  let person := (arrField household.raw "adults")[index]?.getD .null
+  let person := (TaxKernel.K.«adults».arr household.raw)[index]?.getD .null
   let invalidAge := invalidWageAge person
   if adult.wages <= 0 || (!invalidAge && adult.age >= 60) then .ordinary else
   let line := if input.entity == .household then input.raw else .null
@@ -147,7 +149,7 @@ def wageLedger (model : GlobalModel) : Family :=
 def wageNotice (input : CanonGlobal) (household : Canon) : List String :=
   match wageChange input household with
   | none => if household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 &&
-      invalidWageAge ((arrField household.raw "adults")[index]?.getD .null)) then
+      invalidWageAge ((TaxKernel.K.«adults».arr household.raw)[index]?.getD .null)) then
       ["2100 wage AOV not computed: a wage earner's stated age is not a nonnegative whole number of years; personal liability under Wet AOV art. 19 is unresolved. The legacy PIT field uses its canonical age."]
     else ["2100 wage AOV not computed: full-year residence, wage attribution during a move, or the personal art. 19(2) determination is unresolved. The legacy PIT employeeSocial field assumes ordinary residence."]
   | some removed => if removed == 0 then [] else ["2100 wage AOV follows the individual scope of Wet AOV art. 19. The legacy PIT employeeSocial field is the unadjusted resident payroll calculation."]
@@ -167,7 +169,7 @@ def otherIncomeFamily : Family :=
       match g.household.adults with
       | [adult] =>
         let facts := adultJson g 0
-        let age := (facts.getObjValD "age").getInt?.toOption
+        let age := (facts.getObjValD TaxKernel.K.«age».name).getInt?.toOption
         let rent := g.household.rentalIncome
         if age.any (· >= 60) || !age.any (· >= 0) || rent ≤ 0 || !(0 < adult.wages || 0 < adult.selfEmployment) then [] else
         match recordScope facts g.household.raw g.raw with

@@ -1,11 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Türkiye 2025: veraset ve intikal vergisi (4300) and değerli konut vergisi (4100)
 
-**Veraset ve İntikal Vergisi Kanunu No. 7338** (mevzuat.gov.tr) with the 2025 amounts of the
-VİVK Genel Tebliği Seri No. 56 (Resmî Gazete 30/12/2024, 32768 2. Mükerrer), in force
+**Veraset ve İntikal Vergisi Kanunu No. 7338** (`law/tr_7338.pdf.txt`, mevzuat.gov.tr) with the 2025 amounts of the
+VİVK Genel Tebliği Seri No. 56 (Resmî Gazete 30/12/2024, 32768 2. Mükerrer; `law/rg_20241230M2-5.htm`), in force
 1/1/2025:
 * art. 4(b): each descendant's (füruğ, adopted children included) and the spouse's inheritance share is exempt up to
   2.316.628 TL; the spouse's share up to 4.636.103 TL when there are no descendants (input `noDescendants`: true);
@@ -14,8 +15,8 @@ VİVK Genel Tebliği Seri No. 56 (Resmî Gazete 30/12/2024, 32768 2. Mükerrer),
   2.400.000, next 5.700.000, next 12.000.000, next 24.000.000 TL and above 44.100.000 TL; second paragraph: gifts to
   a person from the mother, father, spouse or children are taxed at half the gratuitous rates.
   (The 2026 paragraph of Law 7582 on art. 20/D heirs is not in force in 2025.)
-**Emlak Vergisi Kanunu No. 1319**, fourth part (7194/7221) with the 2025 amounts of the EVK
-Genel Tebliği Seri No. 86 (same Gazette) art. 5-6: dwellings whose building tax value
+**Emlak Vergisi Kanunu No. 1319**, fourth part (7194/7221; `law/tr_1319.pdf.txt`) with the 2025 amounts of the EVK
+Genel Tebliği Seri No. 86 (same Gazette, `law/rg_20241230M2-9.htm`) art. 5-6: dwellings whose building tax value
 (bina vergi değeri: the asset's `assessed` value, else market value) exceeds 15.709.000 TL; on the excess binde 3 up
 to 23.564.000 TL, binde 6 up to 31.421.000 TL, binde 10 above (art. 44). Art. 46(b): an owner of a single dwelling
 is exempt, and an owner of several is exempt on the lowest-valued subject dwelling. Assets of kind `home` are the
@@ -51,7 +52,13 @@ def ivazsiz : InheritanceTax :=
     classes := [{ allowance := 53339, sched := vivkSched 500 750 1000 1250 1500 },
                 { allowance := 53339, sched := vivkSched 1000 1500 2000 2500 3000 }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ivazsiz_valid : TaxKernel.Global.InheritanceTax.wf ivazsiz = true := by decide
+
 def dkSched : Schedule := Schedule.ofList [(0, 0), (15709000, 30), (23564000, 60), (31421000, 100)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dkSched_valid : TaxKernel.Schedule.wf dkSched = true := by decide
 
 /-- The subject dwellings of one owner after the art. 46(b) exemption. -/
 def dkTaxed (homes : List Asset) : List Asset :=
@@ -77,6 +84,7 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
   (if g.transfers.any (fun t => t.prior.length > 0) then ["VİVK: earlier gifts from the same donor not aggregated"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["değerli konut: assets of kind realEstate not treated as dwellings"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (veraset false).tax { kind := .inheritance, value := 4716628, relation := .child } == 24000
 #guard (veraset true).tax { kind := .inheritance, value := 4636103, relation := .spouse } == 0
 #guard ivazsiz.tax { kind := .gift, value := 1053339, relation := .unrelated } == 100000

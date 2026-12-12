@@ -1,29 +1,31 @@
 import RuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# RU 2025: Other family not reached (incomplete)
+# RU 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes recorded by the registry (Transport tax (НК гл. 28, regional), mineral extraction tax (гл. 26)): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: obsolete placement: transport tax belongs to 5200; mineral extraction tax is sector-only (minor)
+* **6000 triage (pass 7)**: obsolete placement: transport tax belongs to 5200; mineral extraction tax is sector-only (minor)
 -/
 
 namespace RuGlobal.Other
 open TaxKernel TaxKernel.Global
 
-/-- 2025 fix (I entry 7): транспортный налог, Moscow (НК РФ гл. 28; Закон г.
+/-- 2025 fix (builder 5, research reviewer I c2025/ru.json entry 7): транспортный налог, Moscow (НК РФ гл. 28; Закон г.
 Москвы от 09.07.2008 N 33 ст. 2 as worded by the law of 13.11.2024 N 21, which sets dated rates for 2025-2036; mos.ru
-consolidated text ред. 01.11.2025). Rate per horsepower by band, on all the power (not marginal): cars up to 100 /
+consolidated text ред. 01.11.2025, A). Rate per horsepower by band, on all the power (not marginal): cars up to 100 /
 125 / 150 / 200 / 225 / 250 / above 250 л.с. 13 / 28 / 35 / 50 / 72 / 75 / 150 руб.; motorcycles up to 20 / 35 / above
 35 л.с. 8 / 17 / 50 руб. The input gives kW: hp = kW x 1,35962 (1 л.с. = 0,73549875 кВт), so the bands are read on
 whole kW (73 / 91 / 110 / 147 / 165 / 183 kW for cars, 14 / 25 kW for motorcycles: each whole kW falls in the band of
-its hp) and the tax is rate x 1,35962 per kW, rounded down (the registered hp may differ by rounding); months
+its hp) and the tax is rate x 1,35962 per kW, rounded down (the registered hp may differ by rounding: grade B); months
 held / 12 (НК ст. 362 п. 3). Electric cars, the art. 4 benefits and the luxury multiplier of НК ст. 362 п. 2 (average
-cost of 10 million and more) are not applied (incomplete). -/
+cost of 10 million and more) are not applied (grade C). -/
 def tnName : String := "Транспортный налог (Москва)"
 def tnHp : Int := 135962
 def tnRule (kind : String) (lo hi rate : Int) (st : String) : VehicleTax :=
@@ -57,13 +59,13 @@ def tnRawAssetVehicle (g : CanonGlobal) (k : Nat) : Lean.Json :=
     (fun (_, i) => assetJson g i)).getD k Lean.Json.null
 
 def tnExactHp25 (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
-  let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+  let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
   g.year == 2025 && 0 < hp && v.kind == "car" && v.region == "77" && v.fuel == .petrol &&
     0 ≤ v.value && v.value < 10000000
 
 def tnCharge25 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
   if tnExactHp25 g v k then
-    let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+    let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
     [charge .useOfGoods "транспортный налог (Москва)" hp (fun x => x)
       (fun x => x * tnHpRate25 hp * Int.ofNat v.months / 12)
       (event := s!"vehicle {k + 1} ({v.source})") (level := .state)
@@ -80,10 +82,10 @@ def tnF : Family :=
     run := fun _ g _ => tnCharges25 g }
 
 def tnNotes (vs : List VehicleTax) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle no rule reaches: electric cars, buses, trucks, boats (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => vs.any (·.selects g.year v)) then ["5200 Транспортный налог: horsepower taken as engineKw x 1,35962; the benefits of Moscow law N 33 art. 4 not applied"] else [])
-  ++ (if g.vehicles.any (fun v => v.kind == "car" && 10000000 ≤ v.value) then ["5200 Транспортный налог: the multiplier 3 for cars of an average cost of 10 million roubles and more (НК ст. 362 п. 2, Minpromtorg list) is not applied (incomplete)"] else [])
+  (if !(vehicleTaxUnknown tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle no rule reaches: electric cars, buses, trucks, boats (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => vs.any (·.selects g.year v)) then ["5200 Транспортный налог: horsepower taken as engineKw x 1,35962 (grade B); the benefits of Moscow law N 33 art. 4 not applied"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind == "car" && 10000000 ≤ v.value) then ["5200 Транспортный налог: the multiplier 3 for cars of an average cost of 10 million roubles and more (НК ст. 362 п. 2, Minpromtorg list) is not applied (grade C)"] else [])
 
 def tnNotes25 (g : CanonGlobal) : List String :=
   if g.vehicles.zipIdx.all (fun (v, k) => tnExactHp25 g v k) then [] else tnNotes tn25 g
@@ -98,11 +100,12 @@ def notes : List String := []
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   tnNotes25 g
-  ++ (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
+  ++ (if true then ["6000 Other taxes recorded by the registry: not modelled (grade C: the registry's row (background, not a read text); not modelled)"] else [])
 
 
--- 2025 fix guards: 110 kW (149,56 hp) car: 35 x 149,56 = 5 234; 111 kW (150,92 hp): 50 x = 7 545; 73 kW
+-- 2025 fix guards (builder 5): 110 kW (149,56 hp) car: 35 x 149,56 = 5 234; 111 kW (150,92 hp): 50 x = 7 545; 73 kW
 -- (99,25 hp): 13 x = 1 290; 74 kW: 28 x 100,61 = 2 817; 200 kW (271,92 hp): 150 x = 40 788; 6 months: half
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tn25.filter (·.computes 2025 { kind := "car", engineKw := 110, fuel := .petrol, firstRegYear := 2020 })).map (·.amount 2025 { kind := "car", engineKw := 110, fuel := .petrol, firstRegYear := 2020 }) == [5234]
 #guard (tn25.filter (·.computes 2025 { kind := "car", engineKw := 111, fuel := .petrol, firstRegYear := 2020 })).map (·.amount 2025 { kind := "car", engineKw := 111, fuel := .petrol, firstRegYear := 2020 }) == [7545]
 #guard (tn25.filter (·.computes 2025 { kind := "car", engineKw := 73, fuel := .petrol, firstRegYear := 2020 })).map (·.amount 2025 { kind := "car", engineKw := 73, fuel := .petrol, firstRegYear := 2020 }) == [1290]

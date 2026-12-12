@@ -8,6 +8,7 @@ open TaxKernel TaxKernel.Global
 def absentList : List Absent :=
   [{ oecd := .wealth, why := "SN CGI annoté janvier 2025 (complete code, Livres I-III): no tax on net wealth; the full text has no 'fortune' or 'patrimoine net' charging provision" }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absentList.length == 1
 
 end SnGlobal

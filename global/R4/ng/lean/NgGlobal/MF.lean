@@ -3,6 +3,8 @@ import NgGlobal.Y2026.Model
 import NgGlobal.Cover
 import NgGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # NG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -25,8 +27,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -46,9 +48,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -67,22 +69,22 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
 
 -- PITA Cap. P8 s. 75(1) proviso & Third Sch. (2025) and Nigeria Tax Act 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s) (2026): foreign-source dividend or interest brought into Nigeria through approved channels is exempt; unremitted/non-approved-channel foreign investment income of a resident individual is taxed at progressive PIT rates (PITA ss. 3(1), 11; NTA 2025 ss. 12(1)(a), 28(2)(a)(iii), 58 & Fourth Schedule; NTAA 2025 s. 51(3) franking applies only to Nigerian-company dividends).
 def approvedForEx (j : Json) : Bool :=
-  boolField j "ngApprovedChannelRemittance" || boolField j "documentationHeld" ||
-  boolField j "ngForeignApprovedChannelInterest" || boolField j "ngForeignApprovedChannelDividend"
+  TaxKernel.K.«ngApprovedChannelRemittance».bool j || TaxKernel.K.«documentationHeld».bool j ||
+  TaxKernel.K.«ngForeignApprovedChannelInterest».bool j || TaxKernel.K.«ngForeignApprovedChannelDividend».bool j
 
 def jNonRes (j : Json) : Bool :=
-  boolField j "ngNonResident" || (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
+  TaxKernel.K.«ngNonResident».bool j || (match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false)
 
 def addSelfEmp (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 def stackedEnsureAdult (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
   let cRouted := m.route g
   let c := if cRouted.adults.isEmpty then
-    { cRouted with adults := [NgTax.adultW 0], raw := cRouted.raw.setObjVal! "adults" (Json.arr #[Json.mkObj [("wages", toJson (0 : Int)), ("selfEmployment", toJson (0 : Int))]]) }
+    { cRouted with adults := [NgTax.adultW 0], raw := cRouted.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr #[Json.mkObj [("wages", toJson (0 : Int)), ("selfEmployment", toJson (0 : Int))]]) }
   else cRouted
   let c0 := prev.foldl (fun acc (i, d) => addSelfEmp acc i d) c
   pos (jsonIncomeTax (m.pit args (adds.foldl (fun acc (i, d) => addSelfEmp acc i d) c0)) - jsonIncomeTax (m.pit args c0))
@@ -97,10 +99,10 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  let hhFor := boolField g.raw "foreign" || boolField h.raw "foreign"
+  let hhFor := TaxKernel.K.«foreign».bool g.raw || TaxKernel.K.«foreign».bool h.raw
   let hhApp := approvedForEx g.raw || approvedForEx h.raw
   let hhNr := jNonRes g.raw || jNonRes h.raw
-  let rawIncs := (arrField g.raw "incomes").toList
+  let rawIncs := (TaxKernel.K.«incomes».arr g.raw).toList
   let hhDivCs : List Charge :=
     if h.dividends ≤ 0 then []
     else if !hhFor then
@@ -153,7 +155,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) ((if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
@@ -187,8 +189,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 

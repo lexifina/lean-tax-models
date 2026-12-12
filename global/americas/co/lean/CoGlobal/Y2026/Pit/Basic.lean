@@ -1,6 +1,6 @@
 import CoGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `CoTax/Basic.lean` (namespace CoTax26); only the
+-- Copied from the vendored 1.x `CoTax/Basic.lean` by y2026/tools/pit_copy.py (namespace CoTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Colombia 2025: impuesto sobre la renta of a resident individual (cédula general, pensiones, dividendos)
@@ -25,7 +25,7 @@ W5 pattern A (2026-11-20; input `"w5Contrib": false` restores the earlier output
   0.4 / 0.6 / 0.8 / 1 % from 16 / 17 / 18 / 19 / 20 SMMLV; part of the mandatory pension contribution, so INCR (art. 55);
 * SMMLV 2025 = 1.423.500 (Decreto 1572 de 2024 art. 1, D.O. 52.980; repealed for 2026 by Decreto 1469 de 2025).
 Texts: Global law `colombia/act/2003/reforma-pensional` (Ley 797 as in force to 2025-12-31); decrees from the
-Colpensiones normogram (official). Ley 2381 de 2024 (art. 94: from 1 July 2025) has its own FSP rules:
+Colpensiones normogram (official, `co/law/w5/`). Ley 2381 de 2024 (art. 94: from 1 July 2025) has its own FSP rules:
 not applied (its articles are not in the Global law copy; entry into force in 2025 not established here). The 1-SMMLV
 floor of art. 18 and the PILA rounding to the hundred pesos are not applied (monthly amounts rounded to the peso).
 Children count as dependants for the parent with the larger labour income (the statute lets one taxpayer claim each
@@ -36,14 +36,14 @@ namespace CoTax26
 open TaxKernel
 
 def u (n : Int) : Int := n * uvt
--- Y2026: UVT conversions at the line's tax year
+-- Y2026 (builder 2): UVT conversions at the line's tax year
 def uY (y : Nat) (n : Int) : Int := n * uvtFor y
 
 /-- Art. 241 tax in pesos on a base in pesos: the printed table with thresholds and fixed amounts converted at the UVT
 (the statute writes "Base Gravable en UVT"; exact rational arithmetic, rounded half-up to the peso at the end). -/
 def art241Pesos : List CumRow := art241.map fun r => { r with lo := u r.lo, base := u r.base }
 def tax241 (base : Int) : Int := divR .halfUp (cumTicks art241Pesos base) BP
--- Y2026
+-- Y2026 (builder 2)
 def art241PesosY (y : Nat) : List CumRow := art241.map fun r => { r with lo := uY y r.lo, base := uY y r.base }
 /-- ET art.241, current DIAN compilation and Ley2010/2019 art.34 original table image read26November2026:
 "Rangos en UVT / Desde / hasta": 0 to1090; >1090 to1700; >1700 to4100; >4100 to8670;
@@ -84,6 +84,7 @@ def w5Contribs (w : Int) : Int × Int :=
   let ibc := min (pos w / 12) (25 * smmlv2025)
   (12 * divR .halfUp (ibc * (4000 + fspTenthBp ibc)) 100000, 12 * divR .halfUp (ibc * healthRateEmployee) BP)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fspTenthBp (4 * smmlv2025) = 1000 ∧ fspTenthBp (16 * smmlv2025) = 1200 ∧ fspTenthBp (25 * smmlv2025) = 2000
 #guard (w5Contribs (12 * 1000000)).1 = 12 * 40000 ∧ (w5Contribs (12 * 100000000)).1 = 12 * 2135250
 
@@ -103,7 +104,7 @@ structure Person where
   deriving Repr
 
 def person (pRate : Int) (wage se interest rent pension dividends : Int) (deps : Nat) (w5 : Bool := false) (y : Nat := 2025) : Person :=
-  -- Y2026: `y` = the line's tax year (UVT)
+  -- Y2026 (builder 2): `y` = the line's tax year (UVT)
   let pc := if w5 then (w5Contribs wage).1 else pensionContribAt pRate wage
   let hc := if w5 then (w5Contribs wage).2 else healthContrib wage
   let incr := pc + hc
@@ -150,7 +151,7 @@ def out (args : List String) (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as rentas de trabajo no laborales with the 25 % exemption (art. 206 par. 5); contributions of independents (40 % IBC) not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: listed shares below 3 % of a company are not income (ET art. 36-1); taken as 0"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: ET art. 126-1, 257 not modelled"] else []) ++
-    -- Y2026
+    -- Y2026 (builder 2)
     (if c.year = 2026 then ["año gravable 2026: UVT 52.374 (Res. DIAN 000238 de 2025); ET art.241 tariff and 2026 UVT independently read from current DIAN compilation, Ley2010/2019 art.34 table and Res.DIAN000238/2025 art.1; exact upper endpoints assigned to preceding tariff row; remaining allowances/base qualifications require separate review; exact rational COP before declaration rounding under ET868; SMMLV 2026 not read: FSP thresholds and the 25-SMMLV cap at the 2025 SMMLV"] else []) ++
     ["ET art. 336 num. 5 (1 % of e-invoiced purchases, max 240 UVT) not modelled",
      "subsidio familiar (cajas de compensación; regional cuota monetaria) not modelled"] ++

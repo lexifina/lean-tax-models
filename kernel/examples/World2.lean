@@ -1,5 +1,8 @@
 import TaxKernel.World2
 
+-- Own namespace so that every example can be imported together (lib KernelExamples).
+namespace KernelExamples.World2
+
 /-!
 # The 1.4 parts on toy numbers (not statutes), checked by `#guard`
 
@@ -13,6 +16,7 @@ def colA : Schedule := Schedule.ofList [(0, 0), (50, 1000)]
 def colB : Schedule := Schedule.flat 1000
 def colC : Schedule := Schedule.flat 2000
 def toyCols : List (Int × Schedule) := [(100, colA), (200, colB)]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard columnTicks toyCols colC 100 = 50000
 #guard columnTicks toyCols colC 101 = 101000
 #guard columnTicks toyCols colC 201 = 402000
@@ -20,7 +24,10 @@ def toyCols : List (Int × Schedule) := [(100, colA), (200, colB)]
 #guard columnJumps toyCols colC = [(100, 50000), (200, 201000)]
 
 -- Indexed amounts: coefficient 1.4567, rounded half up
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard indexAmount .halfUp 14567 10000 1000 = 1457
 #guard indexChain .halfUp [(11, 10), (11, 10)] 1000 = 1210
 #guard indexReproduces .halfUp 14567 10000 [(1000, 1457), (2000, 2913)]
 #guard (colA.indexed .halfUp 14567 10000).bands.map Band.lo = [0, 73]
+
+end KernelExamples.World2

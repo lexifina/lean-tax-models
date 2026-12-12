@@ -1,5 +1,7 @@
 import Lean.Data.Json
 import UkTax.Household
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # `uktax`: canonical households in, contract outputs out (JSON Lines)
@@ -16,13 +18,6 @@ open Lean UkTax
 
 /-- A JSON number as a whole number (rounded down if it has a fraction). -/
 def numToInt (n : JsonNumber) : Int := n.mantissa / (10 ^ n.exponent : Nat)
-
-def getI (j : Json) (k : String) (d : Int := 0) : Int :=
-  match j.getObjVal? k with
-  | .ok v => match v.getNum? with
-    | .ok n => numToInt n
-    | .error _ => d
-  | .error _ => d
 
 def getB (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with
@@ -43,15 +38,15 @@ def getArr (j : Json) (k : String) : Array Json :=
 
 def parseHousehold (j : Json) : Household :=
   { id := getS j "id"
-    year := (getI j "year" 2025).toNat
+    year := (TaxKernel.K.«year».nat j 2025)
     adults := (getArr j "adults").toList.map fun a =>
-      { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
-        pension := getI a "pension", blind := getB a "blind" }
+      { age := (TaxKernel.K.«age».nat a 40), wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
+        pension := TaxKernel.K.«pension».int a, blind := getB a "blind" }
     married := getB j "married"
-    children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat
-    interest := getI j "interest", dividends := getI j "dividends", capitalGains := getI j "capitalGains",
-    rentalIncome := getI j "rentalIncome", charitable := getI j "charitable",
-    pensionContributions := getI j "pensionContributions",
+    children := (getArr j "children").toList.map fun c => (TaxKernel.K.«age».nat c 0)
+    interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
+    rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
+    pensionContributions := TaxKernel.K.«pensionContributions».int j,
     scottish := (getS j "region").toLower == "scotland" }
 
 /-- Pence as a JSON number of pounds with two decimals. -/

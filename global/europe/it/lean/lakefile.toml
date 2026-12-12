@@ -1,6 +1,6 @@
 name = "ItGlobal"
 version = "0.1.0"
-defaultTargets = ["ItGlobal", "itglobal"]
+defaultTargets = ["ItGlobal", "itglobal", "ITTax"]  # ITTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); ITTax = the 1.x model, vendored from continental/it/lean
 [[require]]

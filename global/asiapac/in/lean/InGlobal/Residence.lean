@@ -1,12 +1,14 @@
 import InTax.Basic
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # IN: a non-resident adult (`household.adults[0].resident = false`), tax year 2026-27 (key 2026) (G-gfr2-IN)
 
 The model computes every household as resident. The Income-tax Act 2025 (Gazette 21 August 2025, held as
-) treats a non-resident individual otherwise:
+`exchange/law/IN/income_tax_act_2025_official.pdf`) treats a non-resident individual otherwise:
 * s. 156 (1): the rebate (60,000 up to a total income of 12 lakh, with marginal relief) is for "An assesse, being an
   individual resident in India": no rebate for a non-resident.
 * s. 207 (1): "The income-tax payable on the total income of a non-resident (not being a company) ... which includes
@@ -29,22 +31,22 @@ income tax lines (1100) the model computed are reversed in one line and the non-
 namespace InGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (TaxKernel.K.«adults».arr hh).size == 1 && !(TaxKernel.K.«resident».bool (adult0 hh) true)
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
@@ -52,14 +54,14 @@ def payerFacts (g : CanonGlobal) (k : String) : Json :=
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
-  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   ((if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends) + sumK "dividend",
    (if foreignRec (payerFacts g "interest") then 0 else pos h.interest) + sumK "interest",
    pos h.rentalIncome + sumK "rent")
 
 /-- (income under item 8, dividends under item 1). -/
 def parts (g : CanonGlobal) : Int × Int :=
-  let w := pos (intField (adult0 g.household.raw) "wages")
+  let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
   let (d, i, r) := amounts g
   (w - min w 75000 + i + r * 7 / 10, d)
 
@@ -67,9 +69,9 @@ def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
   let (n, d) := parts g
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j)) &&
     n + d ≤ 5000000
 

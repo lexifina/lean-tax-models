@@ -27,6 +27,7 @@ def tax16 (b : Int) : Int := cdiv (tax16Cents b) 100
 
 /-- § 16 odst. 1 with the year's threshold `thr` (48× or 36× the průměrná mzda; `YearP.threshold23`). -/
 def tax16CentsAt (thr b : Int) : Int := rateLow / 100 * min (pos b) thr + rateHigh / 100 * pos (b - thr)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem tax16CentsAt_2025 (b : Int) : tax16CentsAt threshold23 b = tax16Cents b := rfl
 

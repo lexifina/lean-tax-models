@@ -1,4 +1,6 @@
 import FiGlobal.SecuritiesCost
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National Finland, 2025 and 2026, TVL30,32,45,124(2).
 “Pääomatulosta suoritetaan tuloveroa 30 prosenttia ... Siltä osin kuin
@@ -27,7 +29,7 @@ def scope (m : GlobalModel) (g : CanonGlobal) : Bool :=
   let c := m.route g
   g.entity == .household && !g.disposals.isEmpty &&
     (c.adults.length == 1 || c.adults.length == 2) &&
-    intField c.raw "fiUnlistedDividends" == 0 && (otherCapital m g).all (fun x => decide (x >= 0)) &&
+    TaxKernel.K.«fiUnlistedDividends».int c.raw == 0 && (otherCapital m g).all (fun x => decide (x >= 0)) &&
     g.disposals.all (fun d => supported d && decide (d.person < c.adults.length) &&
       decide (d.proceeds >= 0) && decide (d.gain >= 0) && propertyBasisKnown d &&
       (!propertySelected d || !FiGlobal.SecuritiesCost.smallTotal g d.person))

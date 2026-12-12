@@ -1,6 +1,6 @@
 import FrGlobal.Y2026.Pit.Income
 
--- Copied from the vendored 1.x `FrTax/Tax.lean` (namespace FrTax26); only the
+-- Copied from the vendored 1.x `FrTax/Tax.lean` by y2026/tools/pit_copy.py (namespace FrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Parts, the scale, the cap on the quotient familial, the décote

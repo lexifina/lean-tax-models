@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Azerbaijan 2025: property tax and land tax of natural persons (4100)
 
-Tax Code of the Republic of Azerbaijan (Vergi Məcəlləsi), e-qanun.az framework 46948, read, archived copy of
+Tax Code of the Republic of Azerbaijan (Vergi Məcəlləsi), e-qanun.az framework 46948, read from an archived copy captures of
 `e-qanun.az/frameworks/46/f_46948.html` of 04/12/2024 and 24/08/2026 (art. 198 and 206 identical apart from footnote
-numbers; extract):
+numbers; extract `law/eqanun_46948_art198-206.txt`):
 * art. 198.1.1: natural persons pay property tax per m² of the buildings they own ("yaşayış sahələrinə münasibətdə -
   onların 30 kvadratmetrdən artıq olan hissəsinin": for dwellings, the part above 30 m²), manat per m²: Baku 0.4
   (times a coefficient of 0.7 to 1.5 set by the executive authority); Ganja, Sumgait and Absheron district 0.3; other
@@ -19,7 +21,7 @@ numbers; extract):
 * art. 199.3: the property tax on buildings of listed persons (pensioners, art. 102.1-1 and 102.2 persons, conscripts'
   families) is reduced by 30 manat (not applied).
 Inputs: asset `"areaM2"` (floor area for `home`/`realEstate`, plot area for `land`); `region`: `baku` (default),
-`ganja`/`sumgait`/`absheron`/`xirdalan`, `city`, `village`. Baku coefficient taken as 1.0. (statute read).
+`ganja`/`sumgait`/`absheron`/`xirdalan`, `city`, `village`. Baku coefficient taken as 1.0. **Grade A** (statute read).
 -/
 
 namespace AzGlobal
@@ -43,7 +45,7 @@ def landTax (z : Nat) (area : Int) : Int :=
   let (r1, r2) := landRates z
   divR .down (min (pos area) 10000 * r1 + pos (area - 10000) * r2) 10000
 
-def areaOf (g : CanonGlobal) (i : Nat) : Int := intField ((arrField g.raw "assets").toList.getD i Lean.Json.null) "areaM2"
+def areaOf (g : CanonGlobal) (i : Nat) : Int := intField ((TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null) "areaM2"
 
 def property : Family :=
   { name := "4100 Əmlak vergisi, torpaq vergisi", covers := [.propertyRecurrent],
@@ -66,6 +68,7 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind.isRealEstate) then
     ["property and land tax need asset areaM2 (assets without it not computed); Baku coefficient (0.7-1.5) taken as 1.0; region default baku; 30-manat reduction (art. 199.3) and agricultural land not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bldTax 1 true 100 == 28
 #guard bldTax 4 false 100 == 10
 #guard landTax 1 600 == 3

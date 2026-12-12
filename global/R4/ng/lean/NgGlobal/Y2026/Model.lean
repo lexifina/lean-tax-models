@@ -2,21 +2,24 @@ import NgGlobal.Model
 import NgGlobal.Y2026.Corporate
 import NgGlobal.Y2026.Pit
 import NgGlobal.Y2026.Other
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Nigeria: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-117 Vol. 112, in force 2026-01-01).
+Research: `y2026/research/ng.json` (Nigeria Tax Act 2025, Official Gazette No. 117 Vol. 112, in force 2026-01-01). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ng_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
 | 1200 Tertiary education tax | repealed (NTA s. 196 (5)) |
-| all other families | unknown (incomplete) |
-| 1200 Companies income tax | changed: NTA s. 56 0 % / 30 %, development levy 4 % (s. 59) | `Y2026.Corporate` |
-| PIT (1.x) | changed: NTA s. 30, s. 58 Fourth Schedule, s. 162 (1) (t); CRA and minimum tax gone | `Y2026.Pit` |
-| 4400 Stamp duty on conveyances | changed: NTA s. 130, Ninth Schedule item 15 (1.5 %, exempt to N10 m) | `Y2026.Other` |
-| 5111 VAT, 1100 dividend WHT | same: NTA s. 147; s. 198 (b) |
-| 1200 CIT |'s family + the Withholding Regulations 2024 charges (NTA s. 198 (b), B) | `Y2026.Other` |
+| all other families | unknown (grade C) |
+| 1200 Companies income tax | changed (builder 2): NTA s. 56 0 % / 30 %, development levy 4 % (s. 59) | `Y2026.Corporate` |
+| PIT (1.x) | changed (builder 3): NTA s. 30, s. 58 Fourth Schedule, s. 162 (1) (t); CRA and minimum tax gone | `Y2026.Pit` |
+| 4400 Stamp duty on conveyances | changed (builder 3): NTA s. 130, Ninth Schedule item 15 (1.5 %, exempt to N10 m) | `Y2026.Other` |
+| 5111 VAT, 1100 dividend WHT | same (builder 3): NTA s. 147; s. 198 (b) |
+| 1200 CIT | builder 2's family + the Withholding Regulations 2024 charges (NTA s. 198 (b), B; builder 3) | `Y2026.Other` |
 -/
 
 namespace NgGlobal.Y2026
@@ -61,24 +64,24 @@ def interestWht26 : Family :=
         if noAdults && cRouted.interest > 0 then
           [({ kind := .interest, amount := cRouted.interest }, cRouted.raw, "household interest")]
         else []
-      let rawIncs := (arrField g.raw "incomes").toList
+      let rawIncs := (TaxKernel.K.«incomes».arr g.raw).toList
       let recItems : List (Income × Lean.Json × String) :=
         (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .interest && x.amount > 0)).map fun (x, i) =>
           (x, (rawIncs[i]?).getD Lean.Json.null, s!"income {i + 1} (interest)")
       let allItems := synthHhItems ++ recItems
       if allItems.isEmpty then [] else
-      let adultJs := (arrField cBase.raw "adults").toList
-      -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) & NTAA 2025 s. 51(2),(5) (supports typedFacts assetKind & documentationHeld on incomes[]).
+      let adultJs := (TaxKernel.K.«adults».arr cBase.raw).toList
+      -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) & NTAA 2025 s. 51(2),(5) (supports ENG44 typedFacts assetKind & documentationHeld on incomes[]).
       let classify (x : Income) (ij : Lean.Json) : Nat × Int :=
         let p := let s := Pit.jStr ij "payer"; if s.isEmpty then Pit.interestPayer cBase.raw else s
         let ak := Pit.jStr ij "assetKind"
-        let govEx := p == "government" || ak == "governmentSecurity" || boolField ij "ngGovBondInterest" || Pit.govBondInterestExempt cBase.raw
-        let forEx := x.foreign && (boolField ij "ngApprovedChannelRemittance" || boolField ij "documentationHeld" || boolField ij "ngForeignApprovedChannelInterest" || Pit.foreignApprovedInterestExempt cBase.raw)
+        let govEx := p == "government" || ak == "governmentSecurity" || TaxKernel.K.«ngGovBondInterest».bool ij || Pit.govBondInterestExempt cBase.raw
+        let forEx := x.foreign && (TaxKernel.K.«ngApprovedChannelRemittance».bool ij || TaxKernel.K.«documentationHeld».bool ij || TaxKernel.K.«ngForeignApprovedChannelInterest».bool ij || Pit.foreignApprovedInterestExempt cBase.raw)
         if govEx || forEx then (0, 0) else
         let sk := Pit.jStr ij "securityKind"
-        let secFin := (!x.foreign) && (boolField ij "ngShortTermOrCorpBondInterest" || sk == "shortTermSecurity" || sk == "corporateBond" || ak == "shortTermSecurity" || ak == "corporateBond" || Pit.qualifyingSecurityInterestFinal cBase.raw)
+        let secFin := (!x.foreign) && (TaxKernel.K.«ngShortTermOrCorpBondInterest».bool ij || sk == "shortTermSecurity" || sk == "corporateBond" || ak == "shortTermSecurity" || ak == "corporateBond" || Pit.qualifyingSecurityInterestFinal cBase.raw)
         let aj := (adultJs[x.person]?).getD Lean.Json.null
-        let nr := Pit.adultNonResident cBase.raw aj || boolField ij "ngNonResident" || Pit.jBoolFalse ij "resident"
+        let nr := Pit.adultNonResident cBase.raw aj || TaxKernel.K.«ngNonResident».bool ij || Pit.jBoolFalse ij "resident"
         if secFin then (1, pos x.amount)
         else if nr then (if x.foreign then (0, 0) else (1, pos x.amount))
         else (2, pos x.amount)
@@ -104,11 +107,13 @@ def interestWht26 : Family :=
 def interestCheck26 : CanonGlobal :=
   { id := "interest-check", household := { id := "interest-check" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 -- Ordinary resident individual interest N1,000,000: 0 % on first N800,000 + 15 % on N200,000 = N30,000 (Fourth Schedule).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((interestWht26.run [] interestCheck26 []).map (·.due)) == [30000]
 #guard ((interestWht26.run [] { interestCheck26 with incomes := [] } []).map (·.due)) == []
 -- Qualifying corporate bond / short-term security interest (NTAA 2025 s. 51(5)): 10 % final WHT = N100,000.
 #guard ((interestWht26.run [] { interestCheck26 with raw := Lean.Json.mkObj [("ngShortTermOrCorpBondInterest", Lean.Json.bool true)] } []).map (·.due)) == [100000]
 -- Top Fourth Schedule bracket (wages N60,000,000 -> total income N55,200,000 > N50,000,000): N10,000,000 company loan interest taxed at 25 % = N2,500,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((Pit.out26 { id := "loan-26", adults := [NgTax.adultW 60000000], interest := 10000000 }).incomeTax - (Pit.out26 { id := "loan-26", adults := [NgTax.adultW 60000000] }).incomeTax) == 2500000
 -- Government bond exemption (NTA 2025 s. 162(1)(n) / s. 163(1)(n)): N0.
 #guard ((Pit.out26 { id := "gov-26", adults := [NgTax.adultW 60000000], interest := 10000000, raw := Lean.Json.mkObj [("ngGovBondInterest", Lean.Json.bool true)] }).incomeTax - (Pit.out26 { id := "gov-26", adults := [NgTax.adultW 60000000] }).incomeTax) == 0
@@ -122,25 +127,26 @@ def retainedPoliceCharge : Family :=
 
 def policeCheck26 : CanonGlobal :=
   { id := "police-check", entity := .company, household := { id := "police-check" }, company := { profit := 1000000, turnover := 5000000 } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((retainedPoliceCharge.run [] policeCheck26 []).map (·.due)) == [50]
 #guard ((retainedPoliceCharge.run [] { policeCheck26 with company := {} } []).map (·.due)) == []
 
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "3000 Industrial Training Fund contribution (1 % of total annual payroll)" =>
-    .same "ITF Act (1 % of payroll) neither repealed (NTA 2025 s. 195) nor amended (s. 196); other 2025-26 acts not checked"
+    .same "ITF Act (1 % of payroll) neither repealed (NTA 2025 s. 195) nor amended (s. 196); other 2025-26 acts not checked (research ng.json entry 6, grade B)"
   | "2200 Employees' Compensation Fund (NSITF), employer contribution (1 % of monthly payroll)" =>
-    .same "Employees' Compensation Act not in the NTA 2025 s. 195 / 196 lists; other 2025-26 acts not checked"
+    .same "Employees' Compensation Act not in the NTA 2025 s. 195 / 196 lists; other 2025-26 acts not checked (research ng.json entry 7, grade B)"
   | "5111 Value Added Tax" =>
-    .same "Nigeria Tax Act 2025 s. 147: VAT 'at the rate of 7.5%' on all taxable supplies from 2026-01-01 (VAT Act Cap. V1 repealed, s. 195 (j)); the 2025 family applies the standard rate only, as before (read s. 147 in the gazette print)"
+    .same "Nigeria Tax Act 2025 s. 147: VAT 'at the rate of 7.5%' on all taxable supplies from 2026-01-01 (VAT Act Cap. V1 repealed, s. 195 (j)); the 2025 family applies the standard rate only, as before (research ng.json entry 0; builder 3 read s. 147 in the gazette print)"
   | "1100 Withholding tax on dividends received by individuals (10 %, final)" =>
     .replace [NgGlobal.divWht, interestWht26]
   | "1200 Companies income tax" => .replace [Other.corporate]
   | "4400 Stamp duty on conveyances or transfers on sale of any property (75 kobo per N50 of the consideration, on the vendee)" => .replace [Other.stampConveyance]
-  | "1200 Tertiary education tax (3 % of assessable profit)" => .repealed "TETFund Act ss. 1-3 (3) deleted by the Nigeria Tax Act 2025 s. 196 (5) from 2026-01-01; replaced by the development levy of 4 % of assessable profits (NTA s. 59 (1)), not modelled for 2026 (incomplete)"
+  | "1200 Tertiary education tax (3 % of assessable profit)" => .repealed "TETFund Act ss. 1-3 (3) deleted by the Nigeria Tax Act 2025 s. 196 (5) from 2026-01-01; replaced by the development levy of 4 % of assessable profits (NTA s. 59 (1)), not modelled for 2026 (grade C)"
   | "5123 customs import duties" =>
-    .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on all 50 national lines of the 22 pack headings (C566) (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
-  | "6000 Sector levies on company profit (NITDA, NASENI, Police Trust Fund) (F3)" => .replace [NgGlobal.F3Company5.family26, retainedPoliceCharge]
+    .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on all 50 national lines of the 22 pack headings (C566) (research errata 2026-11-22, reviewer H3, B; the 2025 tariff rules reused for 2026 events)"
+  | "6000 Sector levies on company profit (NITDA, NASENI, Police Trust Fund) (reviewer F3)" => .replace [NgGlobal.F3Company5.family26, retainedPoliceCharge]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -149,7 +155,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
     absent := [],
-    notes := ["Police Trust Fund duration: Act5/2025 section2 extends PrincipalAct section2(2) from six to twelve years, commencement16July2025, officialNASSgazette read. Companyrate/base and subsequent2026 changes: carried forward, 2026 unverified", "Nigeria 2026: kernel 2.10.0 dated model; family statuses in NgGlobal/Y2026/Model.lean"],
+    notes := ["Police Trust Fund duration: Act5/2025 section2 extends PrincipalAct section2(2) from six to twelve years, commencement16July2025, officialNASSgazette read. Companyrate/base and subsequent2026 changes: carried forward, 2026 unverified", "Nigeria 2026: kernel 2.10.0 dated model; family statuses in NgGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => NgGlobal.F3Company5.notes26 g ++ NgGlobal.nhiaNotes g ++ Corporate.unsupported g }
 
@@ -177,6 +183,7 @@ def model : GlobalModel :=
     families := modelBase26.families ++ [propertyRates26],
     unsupported := fun args g => modelBase26.unsupported args g ++ propertyRates.unknown g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -187,14 +194,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Nigeria with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end NgGlobal

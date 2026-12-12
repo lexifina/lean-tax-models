@@ -1,5 +1,6 @@
 import FjGlobal.MF
 import FjGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
 
 /-!
 Fiji FNPF reporting, 2025 and 2026.
@@ -49,12 +50,12 @@ def reportOut (year : Nat) (c : Canon) (o : Out) : Out :=
 
 def reportJson (year : Nat) (c : Canon) (j : Json) : Json :=
   if !(c.adults.any (fun a => a.wages > 0)) then j else
-  match j, j.getObjValD "detail" with
+  match j, j.getObjValD TaxKernel.K.«detail».name with
   | .obj _, .obj _ =>
     let cs := members year c
-    let detail := (j.getObjValD "detail").setObjVal! "fnpfEmployee" (toJson (displayed cs))
+    let detail := (j.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«fnpfEmployee».name (toJson (displayed cs))
     let detail := (extraDetail cs).foldl (fun d p => d.setObjVal! p.1 p.2) detail
-    (j.setObjVal! "employeeSocial" (toJson (displayed cs))).setObjVal! "detail" detail
+    (j.setObjVal! TaxKernel.K.«employeeSocial».name (toJson (displayed cs))).setObjVal! TaxKernel.K.«detail».name detail
   | _, _ => j
 
 def wrap (m : GlobalModel) : GlobalModel :=

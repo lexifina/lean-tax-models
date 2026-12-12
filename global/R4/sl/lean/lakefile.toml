@@ -1,8 +1,8 @@
 name = "SlGlobal"
 version = "0.1.0"
-defaultTargets = ["SlGlobal", "slglobal"]
+defaultTargets = ["SlGlobal", "slglobal", "SlTax"]  # SlTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); SlTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); SlTax = the 1.x model, vendored from world/B10-anglophone-africa/sl/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

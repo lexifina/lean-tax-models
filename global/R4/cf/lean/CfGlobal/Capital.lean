@@ -1,4 +1,6 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # CF 2025: Capital (P3-P7; generated from specs/pkgs/cf.json and owners/CF/generators/capital_housing_config.json)
 
@@ -13,6 +15,7 @@ def ircmDiv : Family :=
   R4.finalWhtFamily .dividend "IRPP on income from movable capital, dividends (15 % of gross)" 1500 "CGI 2017, official edition updated 2023 (DGID), art. 84 (LF 2025 OCR pp. 1-60 checked: art. 84 not amended; the rest of LF 2025 not read)"
 
 def ircmDivT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ircmDiv.run [] ircmDivT []).map (·.due)) == [150000]
 
 /-- CGI 2023 art. 53: "les intérêts de compte d’épargne logement pour les sommes inscrites
@@ -20,8 +23,8 @@ sur les comptes concernés" are exempt. The input identifies the account categor
 2026 finance laws continue earlier taxes subject to amendments, not all verified. -/
 def housingSavingsInterest (f : Family) : Family :=
   { f with run := fun args g prev =>
-    let exemptEvents := ((arrField g.raw "incomes").toList.zipIdx.filter
-      (fun (j, _) => strField j "interestType" == "housingSavings")).map
+    let exemptEvents := ((TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.filter
+      (fun (j, _) => TaxKernel.K.«interestType».str j == "housingSavings")).map
         (fun (_, i) => s!"income {i + 1} (interest)")
     (f.run args g prev).map fun ch =>
       if exemptEvents.contains ch.event then
@@ -32,6 +35,7 @@ def ircmInt : Family :=
   housingSavingsInterest (R4.finalWhtFamily .interest "IRPP on income from movable capital, interest on claims, deposits and current accounts (15 %)" 1500 "CGI 2017 (edition 2023) art. 49-50, 84")
 
 def ircmIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ircmInt.run [] ircmIntT []).map (·.due)) == [150000]
 
 def capitalNotes (g : CanonGlobal) : List String :=

@@ -1,6 +1,8 @@
 import TzGlobal.Model
 import TzGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TZ: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -29,18 +31,18 @@ Adding net profit to employment wages would create a contribution not made.
 First Schedule para.1(1): "Tshs. 816,000/= plus 25% of the amount in excess
 of 9,120,000/=" up to 12,000,000. The ordinary scale is unchanged by
 FA2024 s.46, FA2025 s.60 and FA2026 s.27; turnover assessment is separate.
-Official,
+Official held world/B10-anglophone-africa/tz/law/The_Income_Tax_Act.pdf,
 TRA https://www.tra.go.tz/resource-center/8, R.E.2023, SHA256
  a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
 -/
 def businessIncomeTax (m : GlobalModel) (g : CanonGlobal) : Int :=
   let c := m.route g
-  let raws := (arrField c.raw "adults").toList
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
   sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let p := TzTax.person { a with pension := TzTax.pensionAmount a (raws.getD i Json.null) } (boolField (raws.getD i Json.null) "tzApprovedFundMember" true)
+    let p := TzTax.person { a with pension := TzTax.pensionAmount a (raws.getD i Json.null) } (TaxKernel.K.«tzApprovedFundMember».bool (raws.getD i Json.null) true)
     let gain := TzTax.gainSplit c i (TzTax.taxableCapitalGains c)
     let special := TzTax.gainSplit c i
-      (min (TzTax.taxableCapitalGains c) (pos (intField c.raw "tzShareSecurityNetGains")))
+      (min (TzTax.taxableCapitalGains c) (pos (TaxKernel.K.«tzShareSecurityNetGains».int c.raw)))
     TzTax.taxWithGains (p.total + pos a.selfEmployment) gain special
       - TzTax.taxWithGains p.total gain special)
 
@@ -54,9 +56,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -87,7 +89,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) ((if (m.year == "2025" || m.year == "2026") && decide (2500 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=

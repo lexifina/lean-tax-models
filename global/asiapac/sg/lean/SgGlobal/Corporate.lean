@@ -1,9 +1,12 @@
 import SgGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Singapore income year 2025 (YA 2026): corporate income tax and withholding (1200)
 
-Income Tax Act 1947: the SSO historical text was not fetched for this package (deferred to the upgrade
+Income Tax Act 1947: the SSO historical text was not fetched for this package (laptop route works; deferred to the upgrade
 pass); rates from IRAS tables (B).
 * **s. 43 (1) (a)**: 17 %. **s. 43 (6)**: partial exemption, 75 % of the first $10,000 and 50 % of the next $190,000 of
   chargeable income exempt: modelled as effective bands 4.25 % / 8.5 % / 17 %.
@@ -17,6 +20,9 @@ def cit : CorpRegime :=
   { name := "Corporate income tax",
     sched := Schedule.ofList [(0, 425), (10000, 850), (200000, 1700)] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "ITA 1947 s. 43 (1) (a), s. 43 (6)"
 
 def wht : Wht :=
@@ -26,6 +32,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1000, statute := "ITA 1947 s. 12 (7) (a), (b), s. 43 (3A), s. 45A (10 %)" },
       { kind := .services, toCompany := some false, rateBp := 2400, statute := "ITA 1947 s. 12 (7) (c) management fees, s. 45A, s. 45 (1) (a) (i) (24 % for individuals)" },
       { kind := .services, rateBp := 1700, statute := "ITA 1947 s. 12 (7) (c) management fees, s. 45A, s. 45 (1) (a) (ii) (17 %)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- Income Tax Act 1947 s. 33 (1)-(2) (Singapore Statutes Online, current version 3 December 2026): where "the purpose or
 effect of any arrangement is directly or indirectly ... to reduce or avoid any liability imposed or which would
@@ -39,9 +48,9 @@ to the company's own profit, the tax is computed on the total, and the company b
 over its own tax is booked here. Without a flagged record nothing changes: association alone moves nothing. -/
 def associatedSplit (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let other := isum ((arrField co "associatedCompanies").toList.map fun r =>
-    if boolField r "artificialSplit" then max (intField r "profit" 0) 0 else 0)
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let other := isum ((TaxKernel.K.«associatedCompanies».arr co).toList.map fun r =>
+    if TaxKernel.K.«artificialSplit».bool r then max (TaxKernel.K.«profit».int r 0) 0 else 0)
   let own := max g.company.profit 0
   if other ≤ 0 || own ≤ 0 then [] else
   let t (p : Int) : Int := (cit.citCharge { g.company with profit := p } citStatute).due
@@ -72,6 +81,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["YA 2026 50 % CIT rebate (cap $40,000), start-up exemption (s. 43 (6A)) and the MNE minimum tax not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 1000000 } == 152575
 #guard wht.amount { kind := .interest, amount := 1000 } == 150
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100

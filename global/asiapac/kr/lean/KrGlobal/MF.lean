@@ -6,6 +6,8 @@ import KrGlobal.Cover
 import KrGlobal.CxeConcepts
 import KrGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # KR: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -28,24 +30,24 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Suppress 근로·자녀장려금 (EITC/CTC) when computing incremental 종합소득세 on non-wage business/rental income:
 소득세법 제19조 제1항 제12호 (부동산업 사업소득), 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항
-(official copy `소득세법_20260701.txt`, lsiSeq=280405, efYd=20260701, sha256 b79d7324...; unchanged 2025 & 2026). -/
+(held official copy `소득세법_20260701.txt`, lsiSeq=280405, efYd=20260701, sha256 b79d7324...; unchanged 2025 & 2026). -/
 def withNoIncentives (c : Canon) : Canon :=
   let noBiz := c.adults.all (·.selfEmployment ≤ 0)
   let r1 := match c.raw with
-    | .obj _ => c.raw.setObjVal! "krNoIncentives" (Json.bool true)
+    | .obj _ => c.raw.setObjVal! TaxKernel.K.«krNoIncentives».name (Json.bool true)
     | _ => Json.mkObj [("krNoIncentives", Json.bool true)]
-  let r2 := if noBiz then r1.setObjVal! "krNoSelfPension" (Json.bool true) else r1
+  let r2 := if noBiz then r1.setObjVal! TaxKernel.K.«krNoSelfPension».name (Json.bool true) else r1
   { c with raw := r2 }
 
 /-- Incremental national 종합소득세 (소득세법 제14조·제19조 제1항 제12호·제55조·제62조) and local 개인지방소득세
@@ -60,8 +62,8 @@ def stackedParts (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld :
   let c0 := prev.foldl add base0
   let j0 := m.pit args c0
   let j1 := m.pit args (adds.foldl add c0)
-  let nat := jInt j1 "incomeTax" - jInt j0 "incomeTax"
-  let loc := jInt j1 "localIncomeTax" - jInt j0 "localIncomeTax"
+  let nat := TaxKernel.K.«incomeTax».int j1 - TaxKernel.K.«incomeTax».int j0
+  let loc := TaxKernel.K.«localIncomeTax».int j1 - TaxKernel.K.«localIncomeTax».int j0
   if fld == "selfEmployment" then (pos nat, pos loc) else (nat, loc)
 
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
@@ -78,9 +80,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -102,7 +104,7 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- 소득세법 제12조 제2호 나목 (2025 & 2026; sha256 `f18fb67c...`):
+/-- 소득세법 제12조 제2호 나목 (2025 & 2026; held `law/lawgo/소득세법_20260701.txt`, sha256 `f18fb67c...`):
     "1개의 주택을 소유하는 자의 주택임대소득(제99조에 따른 기준시가가 12억원을 초과하는 주택 및 국외에 소재하는 주택의 임대소득은 제외한다)" — 비과세.
     Applies only when real-estate assets explicitly identify a single domestic dwelling with benchmark value `0 < v ≤ 1,200,000,000`
     and no commercial/foreign rental indicator; asset-free or commercial/multi-home/high-value (>12억) rent remains taxable under 제19조 제1항 제12호. -/
@@ -148,17 +150,17 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (event := "household rent") (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
     else []
   else [])
-  ++ (let rawDisps := (arrField g.raw "disposals").toList
+  ++ (let rawDisps := (TaxKernel.K.«disposals».arr g.raw).toList
       -- 소득세법 제94조 제1항 제3호 가목 1)(주권상장법인 대주주, 시행령 제157조 제1항 제1호 지분율 1% = 100bp 이상)·나목(비상장주식),
       -- 제103조 제1항 제2호(양도소득 기본공제 연 250만원), 제104조 제1항 제11호(20%/3억 초과 25%), 지방세법 제103조의3(10%) (2025 & 2026).
       let isTaxableShare (d : Disposal) (rj : Json) : Bool :=
-        let stake := max d.stakeBp (intField rj "participationBp" 0)
+        let stake := max d.stakeBp (TaxKernel.K.«participationBp».int rj 0)
         KrGlobal.Capital.isUnlistedShare d rj || (KrGlobal.Capital.isListedShare d rj && decide (100 ≤ stake))
       -- 제104조 제1항 제11호 나목 2) (model review, 2 Dec 2026, X-42172652): a holder who is not a 대주주 pays 20 % on the
       -- whole base; the 25 % above 3억 is 가목 2), 대주주 only. Unlisted: 대주주 from a 4 % stake or a holding of
       -- 50억원 (시행령 제157조); the proceeds stand for the value of the holding where it is not given.
       let isMinor (d : Disposal) (rj : Json) : Bool :=
-        let stake := max d.stakeBp (intField rj "participationBp" 0)
+        let stake := max d.stakeBp (TaxKernel.K.«participationBp».int rj 0)
         KrGlobal.Capital.isUnlistedShare d rj && decide (stake < 400) && decide (d.proceeds < 5000000000)
       let gains := fun (minor : Bool) => isum (g.disposals.zipIdx.filterMap fun (d, i) =>
         let rj := rawDisps[i]?.getD Json.null
@@ -180,7 +182,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 3000 dom else 0) + (if true && decide (2000 ≤ g.company.participationBp) then pct 5000 dom else 0) + (if true && decide (5000 ≤ g.company.participationBp) then pct 2000 dom else 0))
 
 set_option linter.unusedVariables false in

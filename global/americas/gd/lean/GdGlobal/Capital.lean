@@ -42,8 +42,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     g.incomes.any (fun i => i.amount != 0 &&
       (i.kind == .pension || i.kind == .royalty || i.kind == .services || i.kind == .other)))
     "additional pension, royalty, service or other income item not computed by the capital-income family: Income Tax Act Cap. 149 ss. 8 and 29 require receipt and source classification"
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by rfl
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
 end GdGlobal.Capital

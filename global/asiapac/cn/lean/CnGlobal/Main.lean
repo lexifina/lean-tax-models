@@ -8,6 +8,8 @@ import CnGlobal.Cover
 import CnGlobal.CxeConcepts
 import CnGlobal.HouseholdConcepts
 import CnGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 -- statutory corrections (cover/MF6): CnGlobal.MF.dated wraps CnGlobal.Cover.dated; concept layers build on it (MF3 order)
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain CnGlobal.model args
@@ -16,7 +18,7 @@ import CnGlobal.MF
 def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
-        ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
+        ["1100 grade C: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) }
 
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
@@ -64,18 +66,18 @@ open TaxKernel TaxKernel.Global Lean
 scope to the household pension calculation, including the bonus alternative.
 Only an absent nested region inherits root CN-BJ for a parsed household,
 including the parser's default household entity. Companies remain excluded.
-Source/conditions:; both2025/2026. -/
+Source/conditions: owners/CN/DEFAULT_HOUSEHOLD_LOCALITY_REVIEW.md; both2025/2026. -/
 def municipalityInput (input : String) : String :=
   match Json.parse input with
   | .error _ => input
   | .ok j =>
-    if strField j "entity" == "company" || strField j "region" != "CN-BJ" then input else
-    match j.getObjVal? "household" with
+    if TaxKernel.K.«entity».str j == "company" || TaxKernel.K.«region».str j != "CN-BJ" then input else
+    match j.getObjVal? TaxKernel.K.«household».name with
     | .ok (.obj fields) =>
       let h := Json.obj fields
-      match h.getObjVal? "region" with
+      match h.getObjVal? TaxKernel.K.«region».name with
       | .ok _ => input
-      | .error _ => Json.compress (j.setObjVal! "household" (h.setObjVal! "region" (toJson ("CN-BJ" : String))))
+      | .error _ => Json.compress (j.setObjVal! TaxKernel.K.«household».name (h.setObjVal! TaxKernel.K.«region».name (toJson ("CN-BJ" : String))))
     | _ => input
 
 /-- Country-specific additional gross receipts belong in both resource totals.
@@ -86,11 +88,11 @@ def line (input output : String) : String :=
     match parseGlobal j with
     | .ok g =>
       if g.entity != .household then output else
-      let extra := (arrField g.household.raw "adults").toList.foldl (fun s a =>
+      let extra := (TaxKernel.K.«adults».arr g.household.raw).toList.foldl (fun s a =>
         s + CnTax.otherComprehensiveKeys.foldl (fun n k => n + pos (intField a k)) 0) 0
       if extra <= 0 then output else
-      match (o.getObjValD "gross").getInt?, (o.getObjValD "net").getInt? with
-      | .ok gross, .ok net => Json.compress ((o.setObjVal! "gross" (toJson (gross + extra))).setObjVal! "net" (toJson (net + extra)))
+      match (o.getObjValD TaxKernel.K.«gross».name).getInt?, (o.getObjValD TaxKernel.K.«net».name).getInt? with
+      | .ok gross, .ok net => Json.compress ((o.setObjVal! TaxKernel.K.«gross».name (toJson (gross + extra))).setObjVal! TaxKernel.K.«net».name (toJson (net + extra)))
       | _, _ => output
     | .error _ => output
   | _, _ => output
@@ -101,7 +103,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if input.isEmpty then return
   let t := municipalityInput input.trimAscii.toString
   if !t.isEmpty then
-    o.putStrLn (line t (guardLine lawDate (yearsLine dm.base dm.forYear args lawDate) t))
+    o.putStrLn (TaxKernel.Global.withUnknownInputs t (line t (guardLine lawDate (yearsLine dm.base dm.forYear args lawDate) (TaxKernel.Global.aliasLine t))))
   loop dm args lawDate h o
 
 def run (dm : DatedModel) (args : List String) : IO UInt32 := do

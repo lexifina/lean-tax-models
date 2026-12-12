@@ -8,6 +8,7 @@ open TaxKernel TaxKernel.Global
 def absentList : List Absent :=
   [{ oecd := .wealth, why := "CD Code des impôts 2023 (complete code held): no tax on net wealth; full-text search for 'impôt sur la fortune', 'impôt sur le patrimoine', 'patrimoine net' finds no charging provision (only treaty clauses)" }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absentList.length == 1
 
 end CdGlobal

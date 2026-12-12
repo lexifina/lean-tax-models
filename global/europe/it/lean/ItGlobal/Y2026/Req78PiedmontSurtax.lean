@@ -1,5 +1,8 @@
 import TaxKernel.Global
 import ItGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Piedmont regional IRPEF surtax and family deductions — tax year 2026 (L.R. Piemonte 4/2022 artt. 1–2)
@@ -76,9 +79,9 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- Sub-national region string extracted from household JSON or top-level JSON, lowercased and trimmed. -/
 def regionStr (g : CanonGlobal) : String :=
-  let r1 := (strField g.household.raw "region").trimAscii.toString
-  let r2 := if r1.isEmpty then (strField g.raw "region").trimAscii.toString else r1
-  let r3 := if r2.isEmpty then (strField (g.raw.getObjValD "household") "region").trimAscii.toString else r2
+  let r1 := (TaxKernel.K.«region».str g.household.raw).trimAscii.toString
+  let r2 := if r1.isEmpty then (TaxKernel.K.«region».str g.raw).trimAscii.toString else r1
+  let r3 := if r2.isEmpty then (TaxKernel.K.«region».str (g.raw.getObjValD TaxKernel.K.«household».name)).trimAscii.toString else r2
   r3.toLower
 
 /-- True when the household's fiscal domicile is in Regione Piemonte (`IT-21`). -/
@@ -96,6 +99,9 @@ def piedmontSched26 : Schedule :=
     [(ITTax26.eur 15000, 162), (ITTax26.eur 28000, 268), (ITTax26.eur 50000, 331)]
     333
 
+-- provenance: property (well-formedness of the parameter record)
+theorem piedmontSched26_valid : TaxKernel.Schedule.wf piedmontSched26 = true := by decide
+
 /-- Gross 2026 Piedmont regional IRPEF surtax in cents for an IRPEF taxable base (in cents), before deductions. -/
 def grossSurtaxCents (imponibileCents : Int) : Int :=
   if imponibileCents ≤ 0 then 0
@@ -109,25 +115,25 @@ def disabledChildPerChildCents : Int := ITTax26.eur 500
 
 /-- Child-level Article 3 L. 104/1992 disability flag from child JSON. -/
 def childDisabled (cj : Json) : Bool :=
-  boolField cj "itDependentDisabilityArticle3"
-  || boolField cj "disabilityArticle3"
-  || boolField cj "disabled"
+  TaxKernel.K.«itDependentDisabilityArticle3».bool cj
+  || TaxKernel.K.«disabilityArticle3».bool cj
+  || TaxKernel.K.«disabled».bool cj
 
 /-- TUIR art. 12 c. 2 dependent-income eligibility for a child (omitted `income` assumed dependent). -/
 def childIncomeDependent (age : Nat) (cj : Json) : Bool :=
-  match cj.getObjVal? "income" with
+  match cj.getObjVal? TaxKernel.K.«income».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok _ =>
-    let incCents := ITTax26.eur (pos (intField cj "income"))
+    let incCents := ITTax26.eur (pos (TaxKernel.K.«income».int cj))
     let limit := if age ≤ 24 then ITTax26.eur 4000 else ITTax26.caricoLimit
     incCents ≤ limit
 
 /-- Children JSON array from the household record (falling back to top-level raw household if needed). -/
 def childrenJson (g : CanonGlobal) : List Json :=
-  let a1 := arrField g.household.raw "children"
+  let a1 := TaxKernel.K.«children».arr g.household.raw
   if !a1.isEmpty then a1.toList
-  else (arrField (g.raw.getObjValD "household") "children").toList
+  else (TaxKernel.K.«children».arr (g.raw.getObjValD TaxKernel.K.«household».name)).toList
 
 /-- Count `(nQual, nQualDisabled)` of children qualifying under L.R. Piemonte 4/2022 art. 2 c. 2
     -> TUIR art. 12 c. 1(c) & c. 2 (age 21..29, or 30+ with Art. 3 L. 104 disability; age < 21 excluded). -/
@@ -154,9 +160,9 @@ def incomeEntitled (nQual : Nat) (redditoRifCents : Int) : Bool :=
 
 /-- Optional TUIR art. 12 c. 1(c) parent agreement assigning 100% to the higher-earning married spouse. -/
 def higherEarnerAgreement (g : CanonGlobal) : Bool :=
-  boolField g.household.raw "itChildDeductionHigherEarner"
-  || boolField (g.raw.getObjValD "household") "itChildDeductionHigherEarner"
-  || boolField g.raw "itChildDeductionHigherEarner"
+  TaxKernel.K.«itChildDeductionHigherEarner».bool g.household.raw
+  || TaxKernel.K.«itChildDeductionHigherEarner».bool (g.raw.getObjValD TaxKernel.K.«household».name)
+  || TaxKernel.K.«itChildDeductionHigherEarner».bool g.raw
 
 /-- Parent allocation percentage (0, 50, or 100) for adult `i` under TUIR art. 12 c. 1(c). -/
 def adultSharePct (married higherEarner : Bool) (people : List (ITTax26.Person × ITTax26.Irpef × Int × Int × Int))
@@ -226,15 +232,18 @@ def unsupported (g : CanonGlobal) : List String :=
   ["1100 Piedmont regional IRPEF surtax (L.R. Piemonte 4/2022 artt. 1-2, 2026): art. 2 c. 2 ties entitlement and allocation to TUIR art. 12 c. 1(c) and following paragraphs, so children under age 21 (including disabled minors) do not qualify for the art. 2 c. 1-bis deductions; monthly proration (TUIR art. 12 c. 3), legal separation/custody rules, non-EU foreign-resident children (TUIR art. 12 c. 2-bis), and Piedmont municipal surtax are not modelled"]
 
 -- Statutory unit guards (2026 brackets and L.R. Piemonte 4/2022 art. 2 c. 1-bis & c. 2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossSurtaxCents (ITTax26.eur 0) == 0
 #guard grossSurtaxCents (ITTax26.eur 15000) == 24300
 #guard grossSurtaxCents (ITTax26.eur 28000) == 59140
 #guard grossSurtaxCents (ITTax26.eur 50000) == 131960
 #guard grossSurtaxCents (ITTax26.eur 60000) == 165260
 -- IT_pie2 imponibile = EUR 40,729.50 -> 243.00 + 348.40 + 421.35 = EUR 1,012.75
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grossSurtaxCents 4072950 == 101275
 
 -- Qualifying child counts under TUIR art. 12(1)(c): minors (<21) excluded even if disabled
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard qualifyingChildCounts [{ age := 8 }, { age := 10 }, { age := 12 }] [] == (0, 0)
 #guard qualifyingChildCounts [{ age := 22 }, { age := 24 }, { age := 26 }] [] == (3, 0)
 #guard qualifyingChildCounts [{ age := 10 }] [Json.mkObj [("itDependentDisabilityArticle3", true)]] == (0, 0)
@@ -244,10 +253,12 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard qualifyingChildCounts [{ age := 22 }, { age := 25 }, { age := 32 }]
   [Json.mkObj [], Json.mkObj [], Json.mkObj [("itDependentDisabilityArticle3", true)]] == (3, 1)
 -- TUIR art. 12 c. 2 income ceiling: <= 4,000 for age <= 24; <= 2,840.51 for age > 24
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard qualifyingChildCounts [{ age := 23 }, { age := 26 }]
   [Json.mkObj [("income", 3500)], Json.mkObj [("income", 3500)]] == (1, 0)
 
 -- Full deduction amounts (cents)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fullDeductionCents 0 0 == 0
 #guard fullDeductionCents 2 0 == 0
 #guard fullDeductionCents 3 0 == 30000
@@ -256,6 +267,7 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard fullDeductionCents 3 1 == 80000
 
 -- Income-ratio entitlement cutoff (TUIR art. 12 c. 1(c) & c. 4)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard incomeEntitled 3 4072950 == true
 #guard incomeEntitled 3 (ITTax26.eur 125000) == false
 #guard incomeEntitled 1 (ITTax26.eur 95000) == false

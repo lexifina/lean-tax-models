@@ -1,10 +1,11 @@
 import CrGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Costa Rica 2025: employer CCSS, Banco Popular and LPT contributions (2200); FODESAF, IMAS, INA (3000)
 
-Sources (SINALEVI texts held, fetched 2026-11-20 from
-sinalevi.go.cr; the CCSS site and its archived copies hold no rate table):
+Sources (SINALEVI texts held by the 1.x builder, `world/B01-oecd5/cr/src/sinalevi/`, fetched 2026-11-20 from
+sinalevi.go.cr; the CCSS site answers 403 and its an archived copy hold no rate table):
 * Reglamento del Seguro de Salud (Reglamento 7082, ficha 43463, versión 146812) **art. 62 (1) (b)**: "Patronos: 9.25% de
   los salarios de sus trabajadores".
 * Reglamento del Seguro de Invalidez, Vejez y Muerte (Reglamento 6898, ficha 26485, versión 148515) **Transitorio XI**
@@ -13,7 +14,7 @@ sinalevi.go.cr; the CCSS site and its archived copies hold no rate table):
 * Ley 4351, Ley Orgánica del Banco Popular (ficha 35582) **art. 5 (a)**: "Un aporte del ½ % mensual sobre las
   remuneraciones, sean salarios o sueldos que deben pagar los patronos".
 Base: the monthly salaries; the aguinaldo is not salary (Ley 2412), and the 1.x model's wage is 13 monthly salaries, so
-12/13 of the annual wage is in the base (`inBp` 9231). No ceiling. (the IVM row read from an OCR of the table
+12/13 of the annual wage is in the base (`inBp` 9231). No ceiling. Grade B (the IVM row read from an OCR of the table
 image; the other payroll charges collected with the CCSS planilla are not modelled).
 -/
 
@@ -21,15 +22,39 @@ namespace CrGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon CrGlobal
 
 def sem : Contribution := { name := "CCSS Seguro de Salud (patrono)", sched := Schedule.flat 925 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sem_valid : TaxKernel.Contribution.wf sem = true := by decide
 def ivm : Contribution := { name := "CCSS Invalidez, Vejez y Muerte (patrono)", sched := Schedule.flat 542 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ivm_valid : TaxKernel.Contribution.wf ivm = true := by decide
 def bp : Contribution := { name := "Banco Popular (patrono)", sched := Schedule.flat 50 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bp_valid : TaxKernel.Contribution.wf bp = true := by decide
 def sscF : Family := employerFamily "2200 CCSS and Banco Popular (employer)" [sem, ivm, bp] "Reglamento Seguro de Salud art. 62 (1) (b) 9.25 %; Reglamento IVM Transitorio XI 5.42 % (2023-2025); Ley 4351 art. 5 (a) 0.5 %; on the 12 monthly salaries" (inBp := 9231)
 def fcl : Contribution := { name := "Fondo de Capitalización Laboral (patrono)", sched := Schedule.flat 150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fcl_valid : TaxKernel.Contribution.wf fcl = true := by decide
 def rop : Contribution := { name := "Régimen Obligatorio de Pensiones Complementarias (patrono)", sched := Schedule.flat 300 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem rop_valid : TaxKernel.Contribution.wf rop = true := by decide
 def lptF : Family := employerFamily "2200 Ley de Protección al Trabajador (employer)" [fcl, rop] "Ley 7983 art. 3 (FCL 1.5 %, Ley 9906 de 2020), art. 13 c) (ROP 3 %); on the 12 monthly salaries" (inBp := 9231)
 def fodesaf : Contribution := { name := "FODESAF (Asignaciones Familiares)", sched := Schedule.flat 500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fodesaf_valid : TaxKernel.Contribution.wf fodesaf = true := by decide
 def imas : Contribution := { name := "IMAS", sched := Schedule.flat 50 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem imas_valid : TaxKernel.Contribution.wf imas = true := by decide
 def ina : Contribution := { name := "INA", sched := Schedule.flat 150 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ina_valid : TaxKernel.Contribution.wf ina = true := by decide
 def payStatute : String := "Ley N.° 5662 del 23 de diciembre de 1974 (Ley de Desarrollo Social y Asignaciones Familiares) art. 15 b) 5 %; Ley N.° 4760 del 4 de mayo de 1971 (Ley de Creación del Instituto Mixto de Ayuda Social (IMAS)) art. 14 a) 0.5 %; Ley N.° 6868 del 6 de mayo de 1983 (Ley Orgánica del Instituto Nacional de Aprendizaje (INA)) art. 15 a) 1.5 % (5 or more permanent workers); on the 12 monthly salaries"
 def payF : Family :=
   { name := "3000 FODESAF, IMAS and INA (employer)", covers := [.payroll],
@@ -53,6 +78,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer CCSS 9.25 % + 5.42 %, Banco Popular 0.5 %, LPT 1.5 % + 3 %, FODESAF 5 %, IMAS 0.5 %, INA 1.5 % (households: INA applied, employer size unknown); agricultural INA rate, the minimum contribution base and the INS work-risk premium not applied"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sem.amount 120000 == 11100
 #guard ivm.amount 120000 == 6504
 #guard bp.amount 120000 == 600

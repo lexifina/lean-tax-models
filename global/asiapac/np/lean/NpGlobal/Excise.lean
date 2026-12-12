@@ -1,7 +1,7 @@
 import NpGlobal.Pit
 import TaxKernel.Global2
 
-/-! # Nepal: excise duty on cigarettes and beer (5121)
+/-! # Nepal: excise duty on cigarettes and beer (5121; builder 6c, research K c2025/np.json idx 3, grade A)
 
 Excise Duty Act 2058 s. 3 and its Schedule (अन्तःशुल्क दरबन्दी), which each Finance Act substitutes whole for the fiscal
 year from Shrawan 1:
@@ -77,21 +77,24 @@ def unsupported (g : CanonGlobal) : List String :=
   (if xs.any (fun (s, x) => s.good == .cigarettes && !(["nonFilter", "le70mm", "70to75mm", "75to85mm", "gt85mm"].contains x.sub)) then
     ["5121 Excise duty (cigarettes): type not given (consumption sub nonFilter, le70mm, 70to75mm, 75to85mm or gt85mm); not computed"] else [])
   ++ (if xs.any (fun (s, x) => [Good.spirits, .wine, .tobaccoOther, .petrol, .diesel].contains s.good && !qualifiedGrapeWine g s x) then
-    ["5121 Excise duty (spirits by strength, wine, other tobacco, fuel and the other schedule rows): not modelled (incomplete)"] else [])
+    ["5121 Excise duty (spirits by strength, wine, other tobacco, fuel and the other schedule rows): not modelled (grade C)"] else [])
 
 def d (y : Nat) (s : Spend) (x : SpendX) : List Int :=
   (rules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 200 filter cigarettes up to 70 mm: FA 2081 200 x 1.740 = 348; FA 2082 200 x 1.792 = 358.4; FA 2083 200 x 1.845 = 369
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-03-01", sub := "le70mm" } == [348]
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01", sub := "le70mm" } == [358]
 #guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2026-03-01", sub := "le70mm" } == [358]
 #guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2026-09-01", sub := "le70mm" } == [369]
 -- the boundary: 16.7.2025 FA 2081, 17.7.2025 FA 2082 (1 000 non-filter: 755 / 778)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-16", sub := "nonFilter" } == [755]
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-17", sub := "nonFilter" } == [778]
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-17", sub := "gt85mm" } == [4410]
 #guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01" } == []
 -- 10 l of beer: 2 400 in 2025 and to 16.7.2026, 2 550 from 17.7.2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2025-09-01" } == [2400]
 #guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-07-16" } == [2400]
 #guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-07-17" } == [2550]

@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import TaxKernel.Keys
 
 /-!
 # The canonical household of the five-country comparison
@@ -70,30 +71,30 @@ def arrField (j : Json) (k : String) : Array Json :=
   | _ => #[]
 
 def parseAdult (j : Json) : Adult :=
-  { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
-    pension := intField j "pension" }
+  { age := natField j TaxKernel.K.«age».name 40, wages := intField j TaxKernel.K.«wages».name, selfEmployment := intField j TaxKernel.K.«selfEmployment».name,
+    pension := intField j TaxKernel.K.«pension».name }
 
 def parseCanon (j : Json) : Except String Canon := do
-  let id ← match j.getObjVal? "id" with
+  let id ← match j.getObjVal? TaxKernel.K.«id».name with
     | .ok (.str s) => pure s
     | .ok (.num n) => pure (toString (numToInt n))
     | _ => throw "missing id"
-  let adults := (arrField j "adults").toList.map parseAdult
+  let adults := (arrField j TaxKernel.K.«adults».name).toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
   -- CGI art. 6(5), in force in 2025 and 2026: « imposition commune ... pendant l'année du mariage ».
   -- A marriage-year flag with two recorded adults establishes the joint default; a separate-return
   -- election is applied by the French household concept rule.
-  let married := boolField j "married" || (boolField j "marriedThisYear" && adults.length == 2)
-  pure { id, year := natField j "year" 2025, adults, married,
-         children := (arrField j "children").toList.map fun c => { age := natField c "age" },
-         interest := intField j "interest", dividends := intField j "dividends",
-         capitalGains := intField j "capitalGains", frCapitalScaleOption := boolField j "frCapitalScaleOption",
-         frExceptionalIncome := intField j "exceptionalIncome",
-         frPriorAvg := (match (arrField j "priorYearsNetIncome").toList with
+  let married := boolField j TaxKernel.K.«married».name || (boolField j TaxKernel.K.«marriedThisYear».name && adults.length == 2)
+  pure { id, year := natField j TaxKernel.K.«year».name 2025, adults, married,
+         children := (arrField j TaxKernel.K.«children».name).toList.map fun c => { age := natField c TaxKernel.K.«age».name },
+         interest := intField j TaxKernel.K.«interest».name, dividends := intField j TaxKernel.K.«dividends».name,
+         capitalGains := intField j TaxKernel.K.«capitalGains».name, frCapitalScaleOption := boolField j TaxKernel.K.«frCapitalScaleOption».name,
+         frExceptionalIncome := intField j TaxKernel.K.«exceptionalIncome».name,
+         frPriorAvg := (match (arrField j TaxKernel.K.«priorYearsNetIncome».name).toList with
            | [a, b, c] => (max 0 (a.getInt?.toOption.getD 0) + max 0 (b.getInt?.toOption.getD 0) + max 0 (c.getInt?.toOption.getD 0)) / 3
            | _ => -1),
-         rentalIncome := intField j "rentalIncome",
-         charitable := intField j "charitable", pensionContributions := intField j "pensionContributions" }
+         rentalIncome := intField j TaxKernel.K.«rentalIncome».name,
+         charitable := intField j TaxKernel.K.«charitable».name, pensionContributions := intField j TaxKernel.K.«pensionContributions».name }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
 def Canon.gross (c : Canon) : Int :=

@@ -63,6 +63,7 @@ def ofFormula (lo hi w : Nat) (g : Int → Int → Int) : Table :=
     let a : Int := (lo : Int) + (i : Int) * (w : Int)
     let b : Int := a + (w : Int) - 1
     ⟨a, b, g a b⟩
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lookup_of_mem (r : Row) (rest : Table) (x d : Int) (h : r.lo ≤ x ∧ x ≤ r.hi) :
     lookup (r :: rest) x d = r.value := by
@@ -80,6 +81,7 @@ def perPeriod (n : Nat) (f : Int → Int) (annual : Int) : Int :=
   let q := annual / n
   let r := (annual % n).toNat
   (List.range n).foldl (fun acc i => acc + f (q + if i < r then 1 else 0)) 0
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem perPeriod_linear (n : Nat) (k annual : Int) (h : annual % n = 0) :
     perPeriod n (fun x => k * x) annual = (List.range n).foldl (fun acc _ => acc + k * (annual / n)) 0 := by

@@ -4,7 +4,7 @@ import DeTax.Basic
 # The income tax tariff: EStG § 32a
 
 Text for VZ 2025 (EStG § 32a as amended by the Steuerfortentwicklungsgesetz, BGBl. 2024 I Nr. 449, in force
-2025-01-01):
+2025-01-01; `law/2025/estg_32a.md`):
 
 > (1) ¹Die tarifliche Einkommensteuer bemisst sich nach dem auf volle Euro abgerundeten zu versteuernden Einkommen.
 > ²Sie beträgt ab dem Veranlagungszeitraum 2025 ... jeweils in Euro für zu versteuernde Einkommen

@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Deductible domestic dividend amounts
 
@@ -20,10 +22,10 @@ No generated source or generator input is changed by this layer.
 namespace NlGlobal.DividendTreatment
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def deductible (g : CanonGlobal) : Int :=
-  min (pos g.company.dividendsReceived) (pos (intField (companyJ g) "dividendsDeductibleAtSource"))
-def foreignAmount (g : CanonGlobal) : Int := pos (intField (companyJ g) "foreignDividendsReceived")
+  min (pos g.company.dividendsReceived) (pos (TaxKernel.K.«dividendsDeductibleAtSource».int (companyJ g)))
+def foreignAmount (g : CanonGlobal) : Int := pos (TaxKernel.K.«foreignDividendsReceived».int (companyJ g))
 def inScope (g : CanonGlobal) : Bool :=
   g.entity == .company && (g.year == 2025 || g.year == 2026) &&
   decide (0 < deductible g && 500 ≤ g.company.participationBp)
@@ -31,11 +33,11 @@ def active (g : CanonGlobal) : Bool := inScope g && foreignAmount g == 0
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let remaining := g.company.dividendsReceived - deductible g
-  let co := (companyJ g).setObjVal! "dividendsReceived" (toJson remaining)
+  let co := (companyJ g).setObjVal! TaxKernel.K.«dividendsReceived».name (toJson remaining)
   -- The amount has already been excluded from relief; nested layers must not subtract it again.
-  let co := co.setObjVal! "dividendsDeductibleAtSource" (toJson (0 : Int))
+  let co := co.setObjVal! TaxKernel.K.«dividendsDeductibleAtSource».name (toJson (0 : Int))
   { g with company := { g.company with dividendsReceived := remaining },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous =>

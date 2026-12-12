@@ -1,4 +1,6 @@
 import PeGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Peru national personal securities income, 2025 and 2026.
@@ -10,7 +12,7 @@ official SUNAT consolidated chapters read 28 November 2026:
 "seis coma veinticinco por ciento (6,25%) sobre sus rentas netas del capital".
 The Ley 31662 first final provision extends the listed-securities exemption
 only "hasta el 31.12.2023". LIR art. 19(p) was repealed from 2013.
-URLs, version dates, hashes and condition review
+URLs, version dates, hashes and condition review: owners/PE/aggregate_securities/LAW.json.
 The existing annual securities family applies its deduction, loss order and
 whole-PEN convention once to each person's aggregate and additional transactions.
 -/
@@ -25,7 +27,7 @@ def ordinary (g : CanonGlobal) : Bool :=
   (g.household.adults.length == 1 || g.household.adults.length == 2) &&
   PeGlobal.Capital.acquisitionFlagOk g.raw "resident" true &&
   PeGlobal.Capital.acquisitionFlagOk g.household.raw "resident" true &&
-  (arrField g.household.raw "adults").toList.all (fun a =>
+  (TaxKernel.K.«adults».arr g.household.raw).toList.all (fun a =>
     PeGlobal.Capital.acquisitionFlagOk a "resident" true &&
     PeGlobal.Capital.acquisitionFlagOk a "taxResident" true)
 
@@ -51,7 +53,7 @@ def scopeNotes (g : CanonGlobal) : List String :=
 amount stays its baseline; the annual securities family books the assessment. -/
 def pitNote (j : Json) (c : Canon) : Json :=
   if c.capitalGains == 0 then j else
-  j.setObjVal! "unsupported" (Json.arr ((arrField j "unsupported").map fun s =>
+  j.setObjVal! TaxKernel.K.«unsupported».name (Json.arr ((TaxKernel.K.«unsupported».arr j).map fun s =>
     if (s.getStr?.toOption.getD "").startsWith "capitalGains:" then
       Json.str "capitalGains: assessed by the global annual securities family when the domestic domiciled-person profile is established; other profiles remain unresolved. LIR arts. 2(a), 20, 36, 52-A; no current five-UIT exemption."
     else s))

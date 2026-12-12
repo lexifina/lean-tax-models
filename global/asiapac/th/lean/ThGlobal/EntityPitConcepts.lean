@@ -1,4 +1,6 @@
 import ThGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Personal income tax for non-juristic business entities
@@ -16,12 +18,12 @@ count does not silently select the maximum allowance.
 namespace ThGlobal.EntityPitConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def kind (g : CanonGlobal) : String := strField g.raw "entityKind" ""
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
+def kind (g : CanonGlobal) : String := TaxKernel.K.«entityKind».str g.raw ""
 def keyed (g : CanonGlobal) : Bool :=
   g.entity == .company && ["partnership", "bodyOfPersons"].contains (kind g)
 def residentPartnerCount (g : CanonGlobal) : Int :=
-  intField (companyJ g) "residentPartnerCount" (-1)
+  TaxKernel.K.«residentPartnerCount».int (companyJ g) (-1)
 def allowance (g : CanonGlobal) : Int :=
   60000 * min 2 (pos (residentPartnerCount g))
 def due (g : CanonGlobal) : Int :=
@@ -54,6 +56,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def wrapD (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ThTax.progressive (2000000 - 120000) = 335000
 #guard ThTax.minTax 4000000 = 20000
 

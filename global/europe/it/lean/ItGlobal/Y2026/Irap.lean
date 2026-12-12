@@ -1,4 +1,6 @@
 import ItGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Italy 2026: IRAP, imposta regionale sulle attività produttive (D.Lgs. 15 dicembre 1997, n. 446)
@@ -22,7 +24,7 @@ Sources: Normattiva, D.Lgs. 446/1997 artt. 5, 11, 16 (vigente 30.6.2026, fetched
 * Emilia-Romagna, l.r. 19/2006 art. 1 c. 1: 5,25 % for the ATECOFIN divisions 23, 40, 64, 65, 66, 67 (input
   `irapErHighDivision`); c. 1 bis "A decorrere dal periodo di imposta successivo a quello in corso al 31 dicembre 2025,
   l'aliquota ... di cui all'articolo 16, comma 1 ... è maggiorata di 0,30 punti percentuali" for the sectors of allegato A
-  (input `irapErAnnexA`; the allegato is not in the text). Region: company `region` Emilia-Romagna / IT-45 / ER.
+  (input `irapErAnnexA`; the allegato is not in the held text). Region: company `region` Emilia-Romagna / IT-45 / ER.
 
 Inputs (company object). IRAP is charged on a 2026 company line that carries `irap: true` or any of the keys below; a line
 without them is unchanged (keep_build gate: lines without the new keys keep their output, and the OECD statutory-rate tests
@@ -35,7 +37,7 @@ namespace ItGlobal.Y2026.Irap
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -54,9 +56,9 @@ def on (g : CanonGlobal) : Bool := g.entity == .company && irapKeys.any (has (cj
 /-- Art. 5 c. 1 and art. 11 c. 4-octies (model base, euro). -/
 def grossBase (g : CanonGlobal) : Int :=
   let j := cj g
-  if has j "irapBase" then pos (intField j "irapBase") else
+  if TaxKernel.K.«irapBase».hasEntry j then pos (TaxKernel.K.«irapBase».int j) else
   pos (g.company.profit + pos g.company.interestExpense - pos g.company.dividendsReceived
-    + pos (intField j "irapNonDeductibleLabour"))
+    + pos (TaxKernel.K.«irapNonDeductibleLabour».int j))
 
 /-- Art. 11 c. 4-bis, the base in euro cents. -/
 def ded4bisCents (bCents : Int) : Int :=
@@ -74,14 +76,14 @@ def isER (g : CanonGlobal) : Bool :=
 /-- The rate in hundredths of a basis point (3,9 % = 39000), so that 0,30 points and 0,92 points are exact. -/
 def rateHbp (g : CanonGlobal) : Int :=
   let j := cj g
-  let kind := strField j "irapKind" ""
+  let kind := TaxKernel.K.«irapKind».str j ""
   let natl : Int := if kind == "bank" then 42000 + 20000 else if kind == "insurance" then 53000 + 20000
     else if kind == "concessionaire" then 38000 else 39000
-  let dl21 : Int := if boolField j "irapDl21Table1" then 20000 else 0
+  let dl21 : Int := if TaxKernel.K.«irapDl21Table1».bool j then 20000 else 0
   let regional : Int :=
-    if has j "irapRegionalRateBp" then 10 * intField j "irapRegionalRateBp"
-    else if isER g && boolField j "irapErHighDivision" then 52500
-    else if isER g && boolField j "irapErAnnexA" && kind == "" then natl + 3000
+    if TaxKernel.K.«irapRegionalRateBp».hasEntry j then 10 * TaxKernel.K.«irapRegionalRateBp».int j
+    else if isER g && TaxKernel.K.«irapErHighDivision».bool j then 52500
+    else if isER g && TaxKernel.K.«irapErAnnexA».bool j && kind == "" then natl + 3000
     else natl
   regional + dl21
 
@@ -93,7 +95,7 @@ def statute (g : CanonGlobal) : String :=
 def family : Family :=
   { name := "1200 IRAP (imposta regionale sulle attività produttive)", covers := [.cit],
     run := fun _ g _ =>
-      if !on g || boolField (cj g) "irapExempt" then [] else
+      if !on g || TaxKernel.K.«irapExempt».bool (cj g) then [] else
       [charge .cit "IRAP (imposta regionale sulle attività produttive)" (grossBase g) (fun _ => netBase g)
         (fun b => divR .halfUp (rateHbp g * b) 1000000) (level := .state) (statute := statute g)] }
 
@@ -102,6 +104,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ["1200 IRAP: base from profit + interest expense − dividends received unless irapBase is given; regional rate variations (art. 16 c. 3) other than Emilia-Romagna only through irapRegionalRateBp; art. 11 c. 1 deductions (INAIL, apprentices, disabled, R&D staff) and c. 4-bis.1 not modelled"]
 
 -- 500 000 base at 3,9 % = 19 500; 100 000 base: (100 000 − 8 000) x 3,9 % = 3 588; ER annex A 4,2 %: 21 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (39000 * 500000) 1000000 == 19500
 #guard divR .halfUp (39000 * (100000 - ded4bisCents 10000000 / 100)) 1000000 == 3588
 #guard divR .halfUp ((39000 + 3000) * 500000) 1000000 == 21000

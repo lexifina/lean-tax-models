@@ -16,7 +16,7 @@ not an individual application. Ordinary bank tax needs no such flag.
 namespace BoGlobal.K4Attr13
 open TaxKernel TaxKernel.Global
 
-def name : String := "6000 Impuesto a las Transacciones Financieras (ITF) (K4)"
+def name : String := "6000 Impuesto a las Transacciones Financieras (ITF) (reviewer K4)"
 def tax : String := "Impuesto a las Transacciones Financieras (ITF)"
 def citation : String :=
   "Ley3446arts2(a)/5/6/9(c); DS28815arts3(a)/6(I)(c)/6(II)/7; Ley1546art9(I); 2025: 0.30%; savings prior balance <=USD2000 and effective generic SIN authorization; ITF_SCOPE_LAW.md"
@@ -113,6 +113,6 @@ def family26 : Family := { name, covers := [.other], run := fun _ _ _ => [] }
 def notes26 (g : CanonGlobal) : List String :=
   fxFlowNotes levies25 g ++
     (if pairs.any (fun p => present g p.1.key) then
-      ["6000 Impuesto a las Transacciones Financieras (ITF): not computed: 2026 original repeal and event scope not read; no annual proration inferred (ITF_SCOPE_LAW.md)"] else [])
+      ["6000 Impuesto a las Transacciones Financieras (ITF): not computed: 2026 original repeal law/publication and event scope not read; no annual proration inferred (ITF_SCOPE_LAW.md)"] else [])
 
 end BoGlobal.K4Attr13

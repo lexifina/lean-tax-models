@@ -1,25 +1,27 @@
 import RoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# RO 2025: Other family not reached (incomplete)
+# RO 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes (none recorded by the registry): tried registry row: no other notable tax; no provision read; would unlock: a statement in the statute or the tax authority's list of taxes for 2025
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
+* **6000 triage (pass 7)**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
 
 
-## 5200 Impozitul pe mijloacele de transport (kernel 2.4.0)
-Source: Codul fiscal, Legea nr. 227/2015, forma consolidată, legislatie.just.ro DetaliiDocument/171282 via copy of 2025-05-02.
+## 5200 Impozitul pe mijloacele de transport (pass 11, kernel 2.4.0, grade A)
+Source: Codul fiscal, Legea nr. 227/2015, forma consolidată, legislatie.just.ro DetaliiDocument/171282 via the Internet Archive 2025-05-02 (`ro/law/cf_wb20250502.txt`).
 * art. 470 (2): for motorcycles, cars, buses and other motor vehicles up to 12 t the tax is each group of 200 cmc or fraction of it times the row's amount: cars up to 1.600 cmc 8 lei, 1.601-2.000 cmc 18, 2.001-2.600 cmc 72, 2.601-3.000 cmc 144, above 3.000 cmc 290; motorcycles up to 1.600 cmc 8, above 9
 * art. 470 (3): hybrids require the local council decision, with at least 50 % reduction in 2025. The 2025 route is unpriced without that decision; historical table declarations are retained for earlier keys.
 * art. 469 (1) n): electrically driven motor vehicles are not taxed (hydrogen fuel alone does not establish electric propulsion; that classification is unpriced)
 * art. 491 (1): every amount in lei is indexed yearly by the local council for the previous year's inflation; art. 489: the council may add quotas: neither is applied (the statute's amounts are booked)
 
-* **6000 not levied (cited)**: European Commission TEDB, RO: list of the taxes in force on 1.7.2025 (types other direct and other indirect; taxIds 497, 801, 806, 884, 3301, 494, 1301) read against the OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, copy of 2022-12-15) § 85 (6000: taxes on bases other than those of headings 1000-5000): none of the taxes the TEDB lists for 2025 is levied on a base outside headings 1000-5000: taxes on buildings and land 4100; tax on means of transport 5200; non-residents' income tax 1100 / 1200; environmental stamp 5200 (§ 83); judicial stamp fee: a court fee, non-tax (§ 14); tax on domestic crude oil and gas production 5128 (TEDB searches for the situation on 1.7.2025)
+* **6000 not levied (cited, gap pass, grade B)**: European Commission TEDB, RO: list of the taxes in force on 1.7.2025 (types other direct and other indirect; taxIds 497, 801, 806, 884, 3301, 494, 1301) read against the OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, Internet Archive 2022-12-15, `tools/in_gap/oecd_interpretative_guide_wb20221215.pdf`) § 85 (6000: taxes on bases other than those of headings 1000-5000): none of the taxes the TEDB lists for 2025 is levied on a base outside headings 1000-5000: taxes on buildings and land 4100; tax on means of transport 5200; non-residents' income tax 1100 / 1200; environmental stamp 5200 (§ 83); judicial stamp fee: a court fee, non-tax (§ 14); tax on domestic crude oil and gas production 5128 (TEDB searches for the situation on 1.7.2025 (held as `tools/in_gap/tedb/search_*`))
 -/
 
 namespace RoGlobal.Other
@@ -31,7 +33,7 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
   | some t => t.amount 2025 v
   | none => -1
 
-/- Art.471(1), both year versions: "datorat pentru întregul an fiscal" for the owner at the previous31December. No months-held proration on the ordinary annual route. Source URLs, hashes and conditions-/
+/- Art.471(1), both year versions: "datorat pentru întregul an fiscal" for the owner at the previous31December. No months-held proration on the ordinary annual route. Source URLs, hashes and conditions: global/owners/RO/VEHICLE_ANNUAL_REVIEW.md. -/
 /-- Codul fiscal art. 470 alin. (2): lei for each group of 200 cmc or fraction of it, at the rate of the vehicle's row -/
 def p11roCcm (r : Int) : QtyTable := QtyTable.perUnit r 200 (step := 200)
 def p11roRow (k : String) (fs : List VehicleFuel) (lo hi r bp : Int) (st : String) : VehicleTax :=
@@ -60,11 +62,11 @@ def annualVehicleTaxes (g : CanonGlobal) : List VehicleTax :=
 /- Codul fiscal art.471(1), both official year editions: full-year liability
 requires ownership and Romanian registration at the previous 31 December.
 The dated facts below do not substitute current registration or first registration.
-Source quotations and remaining exceptions-/
+Source quotations and remaining exceptions: owners/RO/VEHICLE_PRIOR_SCOPE_REVIEW.md. -/
 def annualVehicleInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
   let inputs := (g.assets.zipIdx.filterMap fun (a, k) =>
     if a.kind == .vehicle then some (assetJson g k) else none)
-    ++ (if g.entity == .company then (arrField (g.raw.getObjValD "company") "vehicles").toList else [])
+    ++ (if g.entity == .company then (TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList else [])
   (inputs[i]?).getD Lean.Json.null
 
 /- HCGMB356/20.12.2024 arts.1/4, annex1 section3.1.I, in force2025;
@@ -74,27 +76,27 @@ owners/RO/BUCHAREST_VEHICLE_REVIEW.md. Selection is an explicit tax-situs fact. 
 def vehicleBucharest (g : CanonGlobal) (i : Nat) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
     ["București", "Bucureşti", "Bucuresti", "Bucharest"].contains
-      (strField (annualVehicleInput g i) "roVehicleTaxMunicipality")
+      (TaxKernel.K.«roVehicleTaxMunicipality».str (annualVehicleInput g i))
 
 def vehicleHasCouncilInput (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.vehicles.zipIdx.any fun (_, i) =>
-    match (annualVehicleInput g i).getObjVal? "roVehicleTaxMunicipality" with
+    match (annualVehicleInput g i).getObjVal? TaxKernel.K.«roVehicleTaxMunicipality».name with
     | .ok _ => true
     | .error _ => false
 
 def vehicleCouncilScope (g : CanonGlobal) (i : Nat) : Except String Unit := do
   if g.year != 2025 && g.year != 2026 then return ()
   let j := annualVehicleInput g i
-  match j.getObjVal? "roVehicleTaxMunicipality" with
+  match j.getObjVal? TaxKernel.K.«roVehicleTaxMunicipality».name with
   | .error _ => return ()
   | .ok _ =>
     if !vehicleBucharest g i then
       throw "roVehicleTaxMunicipality requires a supported municipal decision; only explicit Bucharest is read"
-  match j.getObjVal? "roVehicleRegistrationType" with
+  match j.getObjVal? TaxKernel.K.«roVehicleRegistrationType».name with
   | .error _ => pure ()
   | .ok (.str "national") => pure ()
   | .ok _ => throw "municipal route covers nationally registered vehicles (annex3.1.I); other registration classifications are not computed"
-  match j.getObjVal? "roOwnershipSharePct" with
+  match j.getObjVal? TaxKernel.K.«roOwnershipSharePct».name with
   | .error _ => pure ()
   | .ok (.num n) =>
     if n.exponent != 0 || numToInt n != 100 then
@@ -105,9 +107,9 @@ def vehicleCouncilScope (g : CanonGlobal) (i : Nat) : Except String Unit := do
   | some v =>
     if v.kind == "tractor" then
       if v.fuel == .other then throw "tractor propulsion classification is not established"
-      if strField j "roVehicleRegistrationType" != "national" then
+      if TaxKernel.K.«roVehicleRegistrationType».str j != "national" then
         throw "tractor requires explicit roVehicleRegistrationType=national; local registration regime is not computed"
-      match j.getObjVal? "roAgriculturalUse" with
+      match j.getObjVal? TaxKernel.K.«roAgriculturalUse».name with
       | .ok (.bool false) => pure ()
       | _ => throw "tractor requires explicit roAgriculturalUse=false; agricultural-use relief and evidence are not computed"
     if v.fuel != .electric then
@@ -174,10 +176,10 @@ def vehicleAnnualScope (g : CanonGlobal) (i : Nat) : Except String Bool := do
       | .ok (.bool false) => pure ()
       | .ok (.bool true) => throw s!"{key}: special exemption/relief conditions and evidence are not computed by the ordinary route"
       | .ok _ => throw s!"{key} must be a boolean scope fact"
-  if boolField j "roFinancialLeasing" then
+  if TaxKernel.K.«roFinancialLeasing».bool j then
     throw "financial leasing: taxpayer and contract-year conditions are not computed"
-  if g.year == 2026 && (boolField j "roSameYearAcquisitionRegistrationSale" ||
-      boolField j "roReregisteredAfterPriorYearRequestedDeregistration") then
+  if g.year == 2026 && (TaxKernel.K.«roSameYearAcquisitionRegistrationSale».bool j ||
+      TaxKernel.K.«roReregisteredAfterPriorYearRequestedDeregistration».bool j) then
     throw "2026 art.471(1^1)/(4^1) event/history exception: applicability and event dates are not computed"
   let owned ← vehiclePriorFact j "roOwnedPreviousDec31"
   let registered ← vehiclePriorFact j "roRegisteredPreviousDec31"
@@ -215,7 +217,7 @@ def vehicleHybridDecisionMissing (g : CanonGlobal) (v : Vehicle) (i : Nat) : Boo
 def vehicleHybridDecisionNotes (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, i) =>
     if vehicleAnnualEligible g i && vehicleHybridDecisionMissing g v i then
-      some s!"5200 ordinary vehicle {i + 1}:2025 hybrid council decision is required; the minimum50% reduction does not establish the exact principal (not computed; incomplete)"
+      some s!"5200 ordinary vehicle {i + 1}:2025 hybrid council decision is required; the minimum50% reduction does not establish the exact principal (not computed; grade C)"
     else none
 
 def annualVehicleCharges (ts : List VehicleTax) (g : CanonGlobal) : List Charge :=
@@ -230,7 +232,7 @@ def vehicleRoundingNotes (ts : List VehicleTax) (g : CanonGlobal) : List String 
     if !vehicleAnnualEligible g i || g.vehicles.length == 1 then none else
     match (vehicleCouncilTaxes ts g i).find? (·.computesIn g v) with
     | some t => if vehicleFractional t g v then
-        some s!"5200 ordinary vehicle {i + 1}: fractional multi-vehicle principal aggregation is not computed (not computed; incomplete)"
+        some s!"5200 ordinary vehicle {i + 1}: fractional multi-vehicle principal aggregation is not computed (not computed; grade C)"
       else none
     | none => none
 
@@ -251,7 +253,7 @@ Both-year official copies and remaining classification gap: owners/RO/VEHICLE_CO
 def vehiclePropulsionNotes (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, i) =>
     if vehicleAnnualEligible g i && v.fuel == .hydrogen then
-      some s!"5200 vehicle {i + 1}: hydrogen fuel alone does not establish electric propulsion; statutory propulsion classification is not supplied (not computed; incomplete)"
+      some s!"5200 vehicle {i + 1}: hydrogen fuel alone does not establish electric propulsion; statutory propulsion classification is not supplied (not computed; grade C)"
     else none
 
 def tractorCouncilNotes (g : CanonGlobal) : List String :=
@@ -265,18 +267,18 @@ def vehicleCouncilNotes (ts : List VehicleTax) (g : CanonGlobal) : List String :
   ["5200 municipal route: roVehicleTaxMunicipality is the tax domicile/seat/place-of-business, not physical situs. Bucharest HCGMB356/2024 for2025 and514/2025 for2026 supply ordinary principal rates and hybrid relief. National road registration and full ownership are assumed unless contrary facts are stated. Advance-payment bonuses, late charges, individual additional assessments, special sector relief and other registration classes are not computed."] ++
   (g.vehicles.zipIdx.filterMap fun (v, i) =>
     if !vehicleAnnualEligible g i || (vehicleCouncilTaxes ts g i).any (·.computesIn g v) then none else
-    some s!"5200 municipal vehicle {i + 1}: no supported tariff with the supplied type, propulsion, capacity and pollution/CO2 facts (not computed; incomplete)")
+    some s!"5200 municipal vehicle {i + 1}: no supported tariff with the supplied type, propulsion, capacity and pollution/CO2 facts (not computed; grade C)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Impozitul pe mijloacele de transport (11)", covers := [.useOfGoods],
+  [{ name := "5200 Impozitul pe mijloacele de transport (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
        annualVehicleCharges (annualVehicleTaxes g) g }]
 
 def absent : List Absent :=
   [{ oecd := .other, why := "none of the taxes the TEDB lists for 2025 is levied on a base outside headings 1000-5000: taxes on buildings and land 4100; tax on means of transport 5200; non-residents' income tax 1100 / 1200; environmental stamp 5200 (§ 83); judicial stamp fee: a court fee, non-tax (§ 14); tax on domestic crude oil and gas production 5128" }]
 
-def notes : List String := ["RO 5200 Impozitul pe mijloacele de transport legislatie.just.ro via copy of 2025-05-02 (unchanged in the 2025-11-25 capture)", "RO 6000: not levied (cited)"]
+def notes : List String := ["RO 5200 Impozitul pe mijloacele de transport pass 11: legislatie.just.ro via the Internet Archive, 2025-05-02 (`ro/law/cf_wb20250502.txt`; unchanged in the 2025-11-25 capture) (grade A)", "RO 6000 gap pass: not levied (cited, B)"]
 
 set_option linter.unusedVariables false in
 def baseUnsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -285,9 +287,9 @@ def baseUnsupported (args : List String) (g : CanonGlobal) : List String :=
   vehiclePropulsionNotes g ++
   vehicleOrdinaryScopeNotes g ++
   vehicleAnnualScopeNotes g ++
-  (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" (annualVehicleTaxes g) g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" (annualVehicleTaxes g) g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle no rule reaches: buses, lorries (art. 470 (2) I.7-I.9, (5)-(7) by axles and mass), trailers, other kinds (incomplete)"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 impozitul pe mijloacele de transport: the statute's amounts of art. 470 (2) are booked without the Bucharest council's 2025 indexation (art. 491) and additional quotas (art. 489) (incomplete for the local part)"] else [])
+  (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" (annualVehicleTaxes g) g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" (annualVehicleTaxes g) g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle no rule reaches: buses, lorries (art. 470 (2) I.7-I.9, (5)-(7) by axles and mass), trailers, other kinds (grade C)"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 impozitul pe mijloacele de transport: the statute's amounts of art. 470 (2) are booked without the Bucharest council's 2025 indexation (art. 491) and additional quotas (art. 489) (grade C for the local part)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 ordinary annual vehicle tax: roOwnedPreviousDec31 and roRegisteredPreviousDec31 state ownership and Romanian registration on the previous 31 December. Both are assumed true when absent. Current registrationCountry, physical country, firstRegYear and monthsHeld do not replace those dated facts. A false dated fact removes only the ordinary prior-year charge. Financial leasing and explicitly flagged 2026 art.471(1^1)/(4^1) exceptions are not computed; other relief and municipal-rate limitations remain."] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -296,6 +298,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   vehiclePropulsionNotes g ++ vehicleOrdinaryScopeNotes g ++ vehicleAnnualScopeNotes g ++
   vehicleCouncilNotes (annualVehicleTaxes g) g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p11roVeh { kind := "car", fuel := .petrol, engineCcm := 1598, firstRegYear := 2019 } == 64
 #guard p11amt p11roVeh { kind := "car", fuel := .diesel, engineCcm := 1968, firstRegYear := 2019 } == 180
 #guard p11amt p11roVeh { kind := "car", fuel := .petrol, engineCcm := 1600, firstRegYear := 2019 } == 64

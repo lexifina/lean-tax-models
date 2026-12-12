@@ -1,6 +1,8 @@
 import ChGlobal.Pit
 import ChGlobal.Corporate
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Switzerland (Zurich): optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -22,9 +24,9 @@ open TaxKernel TaxKernel.Global Lean
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def co (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def bp (x r : Int) : Int := divR .down (x * r) BP
-def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
+def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
 /-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
@@ -33,14 +35,14 @@ def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonG
   let upd (a : Adult) : Adult :=
     if k == "wages" then { a with wages := f a.wages } else if k == "selfEmployment" then { a with selfEmployment := f a.selfEmployment }
     else { a with pension := f a.pension }
-  let rawAdults (j : Json) : Json := match j.getObjValD "adults" with
-    | .arr xs => j.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
+  let rawAdults (j : Json) : Json := match j.getObjValD TaxKernel.K.«adults».name with
+    | .arr xs => j.setObjVal! TaxKernel.K.«adults».name (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
         if n == i then aj.setObjVal! k (toJson (f (intField aj k))) else aj)).toArray)
     | _ => j
   let c := g.household
   let c := { c with adults := c.adults.zipIdx.map (fun (a, n) => if n == i then upd a else a), raw := rawAdults c.raw }
-  let r := match g.raw.getObjVal? "household" with
-    | .ok h => g.raw.setObjVal! "household" (rawAdults h)
+  let r := match g.raw.getObjVal? TaxKernel.K.«household».name with
+    | .ok h => g.raw.setObjVal! TaxKernel.K.«household».name (rawAdults h)
     | .error _ => g.raw
   { g with household := c, raw := r }
 
@@ -49,25 +51,25 @@ def asIf (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
   (m.computeGlobal args g').total - (m.computeGlobal args g).total
 
 def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
-  { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
-    | .ok c => g.raw.setObjVal! "company" (c.setObjVal! "profit" (toJson p)) | .error _ => g.raw }
+  { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? TaxKernel.K.«company».name with
+    | .ok c => g.raw.setObjVal! TaxKernel.K.«company».name (c.setObjVal! TaxKernel.K.«profit».name (toJson p)) | .error _ => g.raw }
 
 
 def relief (g : CanonGlobal) : Int :=
   let c := co g
-  let pb := c.getObjValD "patentBoxIncome"
-  let box := if has c "patentBoxIncome" then bp (bp (pos (intField pb "amount")) (clamp 0 BP (intField pb "nexusBp" BP))) 9000 else 0
-  let rd := bp (pos (intField c "rdExpenses")) 5000
+  let pb := c.getObjValD TaxKernel.K.«patentBoxIncome».name
+  let box := if TaxKernel.K.«patentBoxIncome».has c then bp (bp (pos (TaxKernel.K.«amount».int pb)) (clamp 0 BP (TaxKernel.K.«nexusBp».int pb BP))) 9000 else 0
+  let rd := bp (pos (TaxKernel.K.«rdExpenses».int c)) 5000
   min (box + rd) (bp (pos g.company.profit) 7000)
 
 def keyed (g : CanonGlobal) : Bool :=
-  (g.entity == .company && (has (co g) "patentBoxIncome" || has (co g) "rdExpenses"))
-  || (arr (g.raw.getObjValD "consumption")).any (fun s => boolField s "freeport") || has g.household.raw "premiumSubsidy"
+  (g.entity == .company && (TaxKernel.K.«patentBoxIncome».has (co g) || TaxKernel.K.«rdExpenses».has (co g)))
+  || (arr (g.raw.getObjValD TaxKernel.K.«consumption».name)).any (fun s => TaxKernel.K.«freeport».bool s) || TaxKernel.K.«premiumSubsidy».has g.household.raw
 
 def withoutFreeport (g : CanonGlobal) : CanonGlobal :=
-  let js := arr (g.raw.getObjValD "consumption")
+  let js := arr (g.raw.getObjValD TaxKernel.K.«consumption».name)
   if js.length != g.consumption.length then g else
-  { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !boolField j "freeport").map (·.1) }
+  { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !TaxKernel.K.«freeport».bool j).map (·.1) }
 
 def wrapFam (f : Family) : Family :=
   if f.covers.contains .cit then
@@ -81,8 +83,8 @@ def wrapFam (f : Family) : Family :=
   else f
 
 def subsidy (c : Canon) : Int :=
-  let s := c.raw.getObjValD "premiumSubsidy"
-  if !has c.raw "premiumSubsidy" || c.gross > intField s "incomeLimit" 0 then 0 else pos (intField s "amount")
+  let s := c.raw.getObjValD TaxKernel.K.«premiumSubsidy».name
+  if !TaxKernel.K.«premiumSubsidy».has c.raw || c.gross > TaxKernel.K.«incomeLimit».int s 0 then 0 else pos (TaxKernel.K.«amount».int s)
 
 
 /-- Federal premium stamp duty on a domestic policyholder's policy with a foreign
@@ -161,8 +163,8 @@ def securitiesNoDealerFamily : Family :=
   recordLevyFamily "4400 Eidgenössische Umsatzabgabe without dealer" [securitiesNoDealerLevy]
 
 def securitiesNoDealerNotes (g : CanonGlobal) : List String :=
-  if (arr (g.raw.getObjValD "securitiesTrades")).any (fun r =>
-      match r.getObjVal? "dealer" with
+  if (arr (g.raw.getObjValD TaxKernel.K.«securitiesTrades».name)).any (fun r =>
+      match r.getObjVal? TaxKernel.K.«dealer».name with
       | .ok (.bool false) => true
       | _ => false) then
     recordLevyNotes [securitiesNoDealerLevy] g
@@ -178,23 +180,23 @@ Original quotations, source hashes, limits and year controls: Y26D/FIXES.md.
 No deduction or valuation is inferred from wages. Church tax, partial-year,
 cross-jurisdiction rates and special receipts are outside this profile. -/
 def incomeAssessment26 (y : Nat) (args : List String) (c : Canon) : Bool :=
-  let cc := strField c.raw "chIncomeCanton"
-  let city := strField c.raw "chIncomeMunicipality"
-  let tariff := strField c.raw "chIncomeTariff"
-  y == 2026 && args.isEmpty && boolField c.raw "chIncomeAssessmentConfirmed" &&
-  (c.int? "chIncomeTaxable").isSome && intField c.raw "chIncomeTaxable" >= 0 &&
+  let cc := TaxKernel.K.«chIncomeCanton».str c.raw
+  let city := TaxKernel.K.«chIncomeMunicipality».str c.raw
+  let tariff := TaxKernel.K.«chIncomeTariff».str c.raw
+  y == 2026 && args.isEmpty && TaxKernel.K.«chIncomeAssessmentConfirmed».bool c.raw &&
+  (c.int? "chIncomeTaxable").isSome && TaxKernel.K.«chIncomeTaxable».int c.raw >= 0 &&
   c.children.isEmpty && c.adults.all (fun a => a.age >= 18 && a.age < 64 &&
     a.selfEmployment == 0 && a.pension == 0) &&
   ((c.adults.length == 1 && !c.married && tariff == "single") ||
    (c.adults.length == 2 && c.married && tariff == "joint")) &&
-  intField c.raw "capitalWithdrawal" == 0 &&
+  TaxKernel.K.«capitalWithdrawal».int c.raw == 0 &&
   c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
-  (strField c.raw "church" == "" || strField c.raw "church" == "none") &&
+  (TaxKernel.K.«church».str c.raw == "" || TaxKernel.K.«church».str c.raw == "none") &&
   ((cc == "LU" && (city == "1061" || city == "1058") &&
-    boolField c.raw "chPersonalTaxLiableConfirmed") ||
+    TaxKernel.K.«chPersonalTaxLiableConfirmed».bool c.raw) ||
    (cc == "BE" && city == "351") ||
-   (cc == "SZ" && city == "1372" && (!c.married || intField c.raw "chIncomeTaxable" % 1900 == 0)) ||
-   (cc == "OW" && city == "1407" && boolField c.raw "chOrdinaryTaxNotReplacedConfirmed"))
+   (cc == "SZ" && city == "1372" && (!c.married || TaxKernel.K.«chIncomeTaxable».int c.raw % 1900 == 0)) ||
+   (cc == "OW" && city == "1407" && TaxKernel.K.«chOrdinaryTaxNotReplacedConfirmed».bool c.raw))
 
 def luIncomeTicks26 (joint : Bool) (b : Int) : Int :=
   if joint then
@@ -243,9 +245,9 @@ def regionalIncomeStatute26 (cc : String) : String :=
 
 def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Json :=
   if !incomeAssessment26 y args c then j else
-  let cc := strField c.raw "chIncomeCanton"
-  let city := strField c.raw "chIncomeMunicipality"
-  let b := toMultiple .down 100 (pos (intField c.raw "chIncomeTaxable"))
+  let cc := TaxKernel.K.«chIncomeCanton».str c.raw
+  let city := TaxKernel.K.«chIncomeMunicipality».str c.raw
+  let b := toMultiple .down 100 (pos (TaxKernel.K.«chIncomeTaxable».int c.raw))
   let ticks := if cc == "LU" then luIncomeTicks26 c.married b
     else if cc == "BE" then beIncomeTicks26 c.married b
     else if cc == "SZ" then szAssessedIncomeTicks26 true c.married b else b * 180
@@ -257,47 +259,57 @@ def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Jso
     "SZ StG172.200 §§9,36(2)-(3),36a,53,250j; SRSZ1February2026; ordinary joint final assessment, divisor1.9; state110%/Schwyz1372 city175% official2026 annual parameters; no church" else regionalIncomeStatute26 cc
   let personal : Int := if cc == "LU" then 50 else 0
   let due := divR .halfUp (ticks * state + cityTicks * cityUnits) 100000000 + personal
-  let detail := match j.getObjValD "detail" with
+  let detail := match j.getObjValD TaxKernel.K.«detail».name with
     | .obj xs => Json.mkObj (xs.toList.filter fun (k, _) =>
         !( ["zhTaxable", "zhSimpleTaxRp", "cantonTaxRp", "cityTaxRp", "churchTaxRp", "personalTax"].contains k))
     | _ => Json.mkObj []
-  let detail := detail.setObjVal! "regionalIncome26" (toJson true)
-    |>.setObjVal! "incomeCanton" (toJson cc)
-    |>.setObjVal! "incomeMunicipality" (toJson city)
-    |>.setObjVal! "cantonalTaxableIncome" (toJson b)
-    |>.setObjVal! "cantonalSimpleTaxTicks" (toJson ticks)
-    |>.setObjVal! "cantonTaxRp" (toJson (divR .halfUp (ticks * state) 1000000))
-    |>.setObjVal! "cityTaxRp" (toJson (divR .halfUp (cityTicks * cityUnits) 1000000))
-    |>.setObjVal! "churchTaxRp" (toJson (0 : Int))
-    |>.setObjVal! "personalTax" (toJson personal)
-    |>.setObjVal! "regionalIncomeStatute" (toJson regionalStatute)
-  let detail := if cc == "SZ" then detail.setObjVal! "citySimpleTaxTicks" (toJson cityTicks) else detail
+  let detail := detail.setObjVal! TaxKernel.K.«regionalIncome26».name (toJson true)
+    |>.setObjVal! TaxKernel.K.«incomeCanton».name (toJson cc)
+    |>.setObjVal! TaxKernel.K.«incomeMunicipality».name (toJson city)
+    |>.setObjVal! TaxKernel.K.«cantonalTaxableIncome».name (toJson b)
+    |>.setObjVal! TaxKernel.K.«cantonalSimpleTaxTicks».name (toJson ticks)
+    |>.setObjVal! TaxKernel.K.«cantonTaxRp».name (toJson (divR .halfUp (ticks * state) 1000000))
+    |>.setObjVal! TaxKernel.K.«cityTaxRp».name (toJson (divR .halfUp (cityTicks * cityUnits) 1000000))
+    |>.setObjVal! TaxKernel.K.«churchTaxRp».name (toJson (0 : Int))
+    |>.setObjVal! TaxKernel.K.«personalTax».name (toJson personal)
+    |>.setObjVal! TaxKernel.K.«regionalIncomeStatute».name (toJson regionalStatute)
+  let detail := if cc == "SZ" then detail.setObjVal! TaxKernel.K.«citySimpleTaxTicks».name (toJson cityTicks) else detail
   let detail := if cc == "SZ" && c.married then
-    detail.setObjVal! "szJointRateBase" (toJson (b * 10 / 19))
-      |>.setObjVal! "szJointDivisorNumerator" (toJson (19 : Int))
-      |>.setObjVal! "szJointDivisorDenominator" (toJson (10 : Int))
+    detail.setObjVal! TaxKernel.K.«szJointRateBase».name (toJson (b * 10 / 19))
+      |>.setObjVal! TaxKernel.K.«szJointDivisorNumerator».name (toJson (19 : Int))
+      |>.setObjVal! TaxKernel.K.«szJointDivisorDenominator».name (toJson (10 : Int))
     else detail
-  let notes := (arr (j.getObjValD "unsupported")) ++
+  let notes := (arr (j.getObjValD TaxKernel.K.«unsupported».name)) ++
     (if cc == "SZ" && c.married then [toJson "SZ joint2026: declared final full-year ordinary joint assessment under StG §§9/53. Divisor1.9 under§36(2); this implementation supports final bases divisible by1900CHF so both original and divided bases are exact hundreds. This is a support limit, not a statutory income quantum. Other joint bases and intermediate rate/base rounding remain uncomputed by this profile; existing whole-CHF output is presentation, not certified collection rounding."] else []) ++
     [toJson "Regional2026 income profile: declared final full-year ordinary taxable income; single/joint tariff eligibility certified, no children or other dependants, church tax, special receipts or cross-cantonal allocation; federal assessment and social contributions retain their existing scope. CHF100 truncation; combined state/municipal income tax rounded half up to contract wholeCHF. Deductions not recomputed."]
-  j.setObjVal! "localIncomeTax" (toJson due) |>.setObjVal! "detail" detail
-    |>.setObjVal! "unsupported" (Json.arr notes.toArray)
+  j.setObjVal! TaxKernel.K.«localIncomeTax».name (toJson due) |>.setObjVal! TaxKernel.K.«detail».name detail
+    |>.setObjVal! TaxKernel.K.«unsupported».name (Json.arr notes.toArray)
 
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
       let j := regionalIncome26 y args c (m.pit args c)
-      if !has c.raw "premiumSubsidy" then j else
+      if !TaxKernel.K.«premiumSubsidy».has c.raw then j else
       match j with
-      | .obj _ => j.setObjVal! "benefits" (toJson (intField j "benefits" + subsidy c))
+      | .obj _ => j.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int j + subsidy c))
       | _ => j,
     pitCharges := fun j =>
-      let detail := j.getObjValD "detail"
+      let detail := j.getObjValD TaxKernel.K.«detail».name
       (m.pitCharges j).map fun ch =>
-        if boolField detail "regionalIncome26" && ch.tax == "localIncomeTax" then
-          { ch with statute := strField detail "regionalIncomeStatute" }
+        if TaxKernel.K.«regionalIncome26».bool detail && ch.tax == "localIncomeTax" then
+          { ch with statute := TaxKernel.K.«regionalIncomeStatute».str detail }
         else ch,
     families := m.families.map wrapFam ++ [securitiesNoDealerFamily] ++ (if y == 2025 then [insuranceFamily25] else []),
-    unsupported := fun a g => m.unsupported a g ++ securitiesNoDealerNotes g ++ (if y == 2025 && has g.raw "documents" then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
+    unsupported := fun a g => m.unsupported a g ++ securitiesNoDealerNotes g ++ (if y == 2025 && TaxKernel.K.«documents».has g.raw then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
 
 end ChGlobal.Cover
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : ChGlobal.Cover.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : ChGlobal.Cover.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : ChGlobal.Cover.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

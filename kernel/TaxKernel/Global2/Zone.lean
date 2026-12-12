@@ -1,7 +1,7 @@
 import TaxKernel.Global2.Fx
 
 /-!
-# TaxKernel.Global2.Zone (2.7.0, 2026-11-21; 2.8.0): zone value ("objective value") and coefficients on real estate
+# TaxKernel.Global2.Zone (2.7.0, 2026-11-21; 2.8.0): zone value ("objective value") and coefficients on real estate (R1 Europe pass 15)
 
 GR ν. 4223/2013 art. 4 (ENFIA): the principal tax on a building is its floor area × the basic tax per m² of the band of
 the property's zone price (τιμή ζώνης, euros per m²) × coefficients for age, floor, frontage and use; land likewise by
@@ -27,7 +27,7 @@ facts.
 * `coefs := [{ fact, bands := [(from, factor bp), …] }]`: each the factor of the highest band whose `from` ≤ the fact
   (none reached: 10000); `coefsFor` per asset (kind, region) where the coefficients differ (buildings and land).
 
-**2.8.0: coefficients chosen from the asset's record.** `coefsAt g i a` (default `none`) gives the
+**2.8.0 (R1 Europe pass 17): coefficients chosen from the asset's record.** `coefsAt g i a` (default `none`) gives the
 coefficient list of asset `i` from anything its record holds (`assetFact? g i (.field "detached")`), before `coefsFor` and
 `coefs`: GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε, a detached house takes Σ.Μ. 1,02 instead of the floor coefficient:
 `coefsAt := fun g i _ => if assetFact? g i (.field "detached") == some 1 then some detachedCoefs else none`. The facts
@@ -35,7 +35,7 @@ an asset needs are those of its own list (`needsAt`; a detached house needs no f
 `coefsAtOf_default` (without `coefsAt`: as 2.7.0).
 
 Everything is multiplied exactly and rounded down once (then `round`). **A fact the tax reads that the asset does not
-give: no charge for it, `unknown` lists `"<code> <name>: asset <i> (<kind>): zoneValueM2, buildYear not given (incomplete)"`**:
+give: no charge for it, `unknown` lists `"<code> <name>: asset <i> (<kind>): zoneValueM2, buildYear not given (grade C)"`**:
 never guessed. Theorems: `ZoneTax.charges_noFacts` (an asset without every fact is not charged), `charges_ofCanon` (a
 1.x household is untouched), `unknown_ofCanon`, `coefBp_nil`, `factor_nil`, `assetFact?_null`.
 -/
@@ -75,6 +75,7 @@ def assetFact? (g : CanonGlobal) (i : Nat) : AssetFact → Option Int
   | .floor => jsonNum? (assetJson g i) "floor"
   | .frontages => (jsonNum? (assetJson g i) "frontages").filter (0 ≤ ·)
   | .field k => jsonNum? (assetJson g i) k
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem assetFact?_null (g : CanonGlobal) (i : Nat) (f : AssetFact) (h : assetJson g i = Json.null) :
     assetFact? g i f = none := by
@@ -122,6 +123,7 @@ def coefsAtOf (t : ZoneTax) (g : CanonGlobal) (a : Asset) (i : Nat) : List FactC
   match t.coefsAt g i a with
   | some l => l
   | none => t.coefsOf a
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem coefsAtOf_default (t : ZoneTax) (g : CanonGlobal) (a : Asset) (i : Nat) (h : t.coefsAt g i a = none) :
     t.coefsAtOf g a i = t.coefsOf a := by simp [coefsAtOf, h]
@@ -133,6 +135,7 @@ def needs (t : ZoneTax) (a : Asset) : List AssetFact :=
 /-- 2.8.0: the facts the tax reads for asset `i` (its own coefficient list). -/
 def needsAt (t : ZoneTax) (g : CanonGlobal) (a : Asset) (i : Nat) : List AssetFact :=
   ([AssetFact.areaM2, .zoneValueM2] ++ (t.coefsAtOf g a i).map (·.fact)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem needsAt_default (t : ZoneTax) (g : CanonGlobal) (a : Asset) (i : Nat) (h : t.coefsAt g i a = none) :
     t.needsAt g a i = t.needs a := by simp [needsAt, needs, coefsAtOf, h]
@@ -170,19 +173,22 @@ def charges (t : ZoneTax) (g : CanonGlobal) : List Charge :=
     charge t.oecd t.name r.1 pos (fun _ => r.2) (event := s!"{t.event} {i + 1}") (level := t.level)
       (statute := t.statute)
 
-/-- The assets of `kinds` the tax cannot compute, for `unsupported` (incomplete). -/
+/-- The assets of `kinds` the tax cannot compute, for `unsupported` (grade C). -/
 def unknown (t : ZoneTax) (g : CanonGlobal) : List String :=
   (g.assets.zipIdx.filter fun (a, i) => t.kinds.contains a.kind && !(t.missing g a i).isEmpty).map fun (a, i) =>
-    s!"{t.oecd.code} {t.name}: asset {i + 1} ({a.kind.name}): {", ".intercalate ((t.missing g a i).map (·.name))} not given (incomplete)"
+    s!"{t.oecd.code} {t.name}: asset {i + 1} ({a.kind.name}): {", ".intercalate ((t.missing g a i).map (·.name))} not given (grade C)"
 
 def family (t : ZoneTax) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem factor_nil (t : ZoneTax) (g : CanonGlobal) (a : Asset) (i : Nat) (h : t.coefsOf a = [])
     (ha : t.coefsAt g i a = none) : t.factor g a i = (1, 1) := by simp [factor, coefsAtOf, h, ha]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem coefBp_nil (f : AssetFact) (x : Int) : ({ fact := f, bands := [] } : FactCoef).bpOf x = 10000 := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never guessed**: an asset that does not give every fact the tax reads is not charged. -/
 theorem charges_noFacts (t : ZoneTax) (g : CanonGlobal) (h : ∀ p ∈ g.assets.zipIdx, (t.missing g p.1 p.2).isEmpty = false) :
     t.charges g = [] := by
@@ -191,9 +197,11 @@ theorem charges_noFacts (t : ZoneTax) (g : CanonGlobal) (h : ∀ p ∈ g.assets.
   intro p hp
   simp [h p hp]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household (no assets) is untouched. -/
 theorem charges_ofCanon (t : ZoneTax) (c : Canon) : t.charges (CanonGlobal.ofCanon c) = [] := by
   simp [charges, CanonGlobal.ofCanon]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem unknown_ofCanon (t : ZoneTax) (c : Canon) : t.unknown (CanonGlobal.ofCanon c) = [] := by
   simp [unknown, CanonGlobal.ofCanon]

@@ -1,9 +1,9 @@
 import TtGlobal.Social
 import TtGlobal.Y2026.PitLine
 
-/-! # Trinidad and Tobago 2026: employer National Insurance (2200) at the 16.2 % schedule (y2026 S3)
+/-! # Trinidad and Tobago 2026: employer National Insurance (2200) at the 16.2 % schedule (builder 2, y2026 S3)
 NIB "Earnings Classes and Contributions from 05 January 2026 (Based on a contribution rate of 16.2%)"
-(research/src/tt/NISContributions_20260105.pdf, official): employer's weekly contribution = 2 x the employee's
+(research/src/tt/NISContributions_20260105.pdf, official, A): employer's weekly contribution = 2 x the employee's
 (class XVI: 339.00 = 2 x 169.50). The 2025 family with the 2026 copy's employee contribution (`TtTax26.person`). -/
 
 namespace TtGlobal.Y2026.Social
@@ -35,6 +35,7 @@ def sscF : Family :=
 def families : List Family := [sscF]
 
 -- class XVI all year: 52 x 339.00 = 17 628 (2025: 52 x 276.20 = 14 362); class I: 52 x 29.20 = 1 518 (2025: 1 237)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerNis { age := 40, wages := 200000 } == 17628 && TtGlobal.Social.employerNis { age := 40, wages := 200000 } == 14362
 #guard employerNis { age := 40, wages := 14040 } == 1518 && TtGlobal.Social.employerNis { age := 40, wages := 14040 } == 1237
 #guard employerNis { age := 40, wages := 10000 } == 0

@@ -11,11 +11,11 @@ with `GlobalModel.forYear` and a `YearPlan` that says, **family by family** (by 
 | `.same evidence` | the provision as in force in the year was read and is unchanged | the 2025 code, every charge's `statute` + `"; 2026: <evidence>"` |
 | `.replace fs` | changed: the family rewritten for the year | `fs` |
 | `.repealed evidence` | no longer levied | no charge; a note naming the taxes |
-| `.unknown` (default) | not read for the year ("no news is not evidence") | no charge; each tax the 2025 code would charge listed as `"<oecd> <tax>: <year> not modelled (incomplete)"` |
+| `.unknown` (default) | not read for the year ("no news is not evidence") | no charge; each tax the 2025 code would charge listed as `"<oecd> <tax>: <year> not modelled (grade C)"` |
 
 and for the 1.x PIT (`PitYear`): `.same evidence` (the 1.x model, it reads the year itself or nothing changed),
 `.line pit evidence` (the year's PIT line function: `ofCountry` models give `fun args c => (k26.computeWith args c).toJson`,
-`ofLine` models the line function of their `Y2026` copy), or `.unknown` (`pit` null, PIT taxes incomplete). New taxes of
+`ofLine` models the line function of their `Y2026` copy), or `.unknown` (`pit` null, PIT taxes grade C). New taxes of
 the year go in `extra` (appended after the 2025 families).
 
     def dated : DatedModel := { base := model, years := [model.forYear plan2026] }
@@ -35,16 +35,17 @@ open Lean TaxKernel
 /-- A charge reused unchanged in another year cites that year's evidence. -/
 def Charge.citeYear (c : Charge) (y : Nat) (evidence : String) : Charge :=
   { c with statute := c.statute ++ s!"; {y}: {evidence}" }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Charge.citeYear_due (c : Charge) (y : Nat) (e : String) : (c.citeYear y e).due = c.due := rfl
 theorem Charge.citeYear_wf (c : Charge) (y : Nat) (e : String) (h : c.WF) : (c.citeYear y e).WF := h
 
 /-! ### 2.13.3: a year's citation never hides a withholding placeholder
 
-`Charge.citeYear` (a `.same` family) and a family that appends the year's evidence to every statute (y2026's
-`filter`, replacements) turned the placeholder statute `noWhtRule` into `"no withholding rule; 2026: …"`.
+`Charge.citeYear` (a `.same` family) and a family that appends the year's evidence to every statute (y2026 mkmodel's
+`filter`, builders' replacements) turned the placeholder statute `noWhtRule` into `"no withholding rule; 2026: …"`.
 `Charge.unreadWht` then no longer saw it: a year's model booked a 0 charge per payment abroad that no rule matches and
-listed none of them incomplete, where the 2025 path drops them and lists the payments (R-FT2-1, 2.3.0). Every family of a
+listed none of them grade C, where the 2025 path drops them and lists the payments (R-FT2-1, 2.3.0). Every family of a
 year's model (`forYear`: reused, replaced and new) now gives such a charge its placeholder statute back
 (`Charge.unciteWht`), so `computeGlobal` treats it exactly as on the 2025 path. The 2025 model (`DatedModel.base`) is not
 touched. -/
@@ -63,16 +64,20 @@ def Charge.unciteWht (c : Charge) : Charge :=
 /-- A family whose cited placeholders are placeholders again. -/
 def Family.unciteWht (f : Family) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map Charge.unciteWht }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Charge.unciteWht_due (c : Charge) : c.unciteWht.due = c.due := by
   unfold Charge.unciteWht; split <;> rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Charge.unciteWht_event (c : Charge) : c.unciteWht.event = c.event := by
   unfold Charge.unciteWht; split <;> rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem Charge.unciteWht_other (c : Charge) (h : c.yearPlaceholder = false) : c.unciteWht = c := by
   simp [Charge.unciteWht, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A cited placeholder is a placeholder again**: `WhtRead.kept` drops it and `WhtRead.unread` lists its payment. -/
 theorem Charge.unciteWht_unreadWht (c : Charge) (h : c.yearPlaceholder = true) : c.unciteWht.unreadWht = true := by
   have h' := h
@@ -80,12 +85,14 @@ theorem Charge.unciteWht_unreadWht (c : Charge) (h : c.yearPlaceholder = true) :
   simp only [Charge.unciteWht, h, ↓reduceIte, Charge.unreadWht, Bool.and_eq_true]
   exact ⟨⟨h'.1.1, by simp⟩, h'.1.2⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Restoring placeholders never changes an amount. -/
 theorem Family.unciteWht_due (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge) :
     (f.unciteWht.run args g prev).map (·.due) = (f.run args g prev).map (·.due) := by
   show ((f.run args g prev).map Charge.unciteWht).map (·.due) = (f.run args g prev).map (·.due)
   simp [Function.comp_def, Charge.unciteWht_due]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every cited placeholder of a year's family reaches `WhtRead` as a placeholder**, with its event and a due of 0. -/
 theorem Family.unciteWht_placeholder (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
     (c : Charge) (hc : c ∈ f.run args g prev) (h : c.yearPlaceholder = true) :
@@ -114,7 +121,7 @@ inductive PitYear where
 structure YearPlan where
   year : Nat
   pit : PitYear := .unknown
-  /-- by the 2025 family's `name`; default: not read (incomplete) -/
+  /-- by the 2025 family's `name`; default: not read (grade C) -/
   families : String → FamilyYear := fun _ => .unknown
   /-- new taxes of the year (after the 2025 families) -/
   extra : List Family := []
@@ -129,6 +136,7 @@ structure YearPlan where
 def Family.reuse (f : Family) (y : Nat) (evidence : String) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map (·.citeYear y evidence) }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Reusing a family never changes an amount.** -/
 theorem Family.reuse_due (f : Family) (y : Nat) (e : String) (args : List String) (g : CanonGlobal)
     (prev : List Charge) : ((f.reuse y e).run args g prev).map (·.due) = (f.run args g prev).map (·.due) := by
@@ -175,13 +183,16 @@ def GlobalModel.forYear (m : GlobalModel) (p : YearPlan) : GlobalModel :=
           | .unknown => ((m.pitTaxes args g).map (notModelledLine · p.year)).eraseDups
           | _ => [])
       ++ (((m.families.filter p.isUnknown).flatMap (fun f => (f.run args g []).map (notModelledLine · p.year))).eraseDups) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem GlobalModel.forYear_year (m : GlobalModel) (p : YearPlan) : (m.forYear p).year = toString p.year := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.13.3: a year's families are the plan's families with their cited placeholders restored. -/
 theorem GlobalModel.forYear_families (m : GlobalModel) (p : YearPlan) :
     (m.forYear p).families = (m.families.flatMap p.familiesOf ++ p.extra).map Family.unciteWht := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With the PIT unchanged for the year, the year's model prints the 1.x line of the 2025 model. -/
 theorem GlobalModel.forYear_pit_same (m : GlobalModel) (p : YearPlan) (ev : String) (h : p.pit = .same ev) :
     (m.forYear p).pit = m.pit := by
@@ -196,9 +207,11 @@ structure DatedModel where
 
 def DatedModel.forYear (dm : DatedModel) : YearModels := fun y =>
   if y == 2025 then some dm.base else dm.years.find? (fun m => m.year == toString y)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem DatedModel.forYear_2025 (dm : DatedModel) : dm.forYear 2025 = some dm.base := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **For every 2025 line the dated model's output is the 2025 model's, byte for byte.** -/
 theorem DatedModel.line_2025 (dm : DatedModel) (args : List String) (line : String) (h25 : Line2025 line) :
     yearsLine dm.base dm.forYear args none line = globalLineV29 dm.base args line :=
@@ -207,6 +220,7 @@ theorem DatedModel.line_2025 (dm : DatedModel) (args : List String) (line : Stri
 /-- The exe's `main` for a dated model: the 1.x `main` without `--global`. -/
 def datedMain (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 :=
   if args.contains "--global" then yearsRun dm.base dm.forYear args else legacy args
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem datedMain_legacy (legacy : List String → IO UInt32) (dm : DatedModel) (args : List String)
     (h : args.contains "--global" = false) : datedMain legacy dm args = legacy args := by

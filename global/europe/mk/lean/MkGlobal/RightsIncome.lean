@@ -1,5 +1,7 @@
 import MkGlobal.Residence
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.RightsIncome
 open Lean TaxKernel TaxKernel.Global
@@ -8,7 +10,7 @@ private def wholeDenars (record : Json) (key : String) : Except String Nat :=
   (record.getObjVal? key >>= Json.getNat?).mapError (fun _ => s!"{key} must be stated in nonnegative whole denars")
 
 private def originalWorkExpenses (record : Json) : Except String Nat :=
-  match strField record "workClass" with
+  match TaxKernel.K.«workClass».str record with
   | "sculpture" => pure 50
   | "musicalWork" => pure 40
   | "scientificWork" => pure 30
@@ -16,15 +18,15 @@ private def originalWorkExpenses (record : Json) : Except String Nat :=
   | _ => throw "the original work is not classified in a supported statutory expense group"
 
 private def taxableBasis (record : Json) (amount : Nat) : Except String (Nat × String) := do
-  let capacity := strField record "rightsCapacity"
+  let capacity := TaxKernel.K.«rightsCapacity».str record
   if !(["original", "heir", "transferee"].contains capacity) then
     throw "original ownership or a qualifying transfer must be identified"
-  let copyright := strField record "rightsClass" == "copyright"
-  if !copyright && (strField record "rightsClass" != "industrialProperty" ||
-      strField record "rightType" != "patent") then
+  let copyright := TaxKernel.K.«rightsClass».str record == "copyright"
+  if !copyright && (TaxKernel.K.«rightsClass».str record != "industrialProperty" ||
+      TaxKernel.K.«rightType».str record != "patent") then
     throw "only qualifying copyright and patent consideration is computed"
   if capacity == "original" then
-    if (propVal record "paidAgentFeesMkd").isSome then
+    if (TaxKernel.K.«paidAgentFeesMkd».propVal record).isSome then
       throw "paid agency fees are not combined with standard original-right expenses"
     let expense ← if copyright then originalWorkExpenses record else pure 10
     let numerator := amount * (100 - expense)
@@ -34,40 +36,40 @@ private def taxableBasis (record : Json) (amount : Nat) : Except String (Nat × 
     let fees ← wholeDenars record "paidAgentFeesMkd"
     if fees > amount then throw "qualifying paid agency fees exceed the separate receipt"
     return (amount - fees, "38, 39, 41, 80 point 2")
-  if (propVal record "paidAgentFeesMkd").isSome then
+  if (TaxKernel.K.«paidAgentFeesMkd».propVal record).isSome then
     throw "agency fees are not deducted from transferred patent consideration"
   return (amount, "48, 49, 50(2), 80 point 5")
 
 private def assessment (g : CanonGlobal) (income : Income) (record : Json) (index : Nat) :
     Except String (Option Charge) := do
-  if income.kind != .royalty || (propVal record "rightsClass").isNone then return none
+  if income.kind != .royalty || (TaxKernel.K.«rightsClass».propVal record).isNone then return none
   let amount ← wholeDenars record "amount"
   if amount == 0 then return none
-  if readKey record "payerResident" readBoolVal != .flag true then throw "a domestic payer is not established"
-  match readKey record "foreign" readBoolVal with
+  if TaxKernel.K.«payerResident».readFlag record != .flag true then throw "a domestic payer is not established"
+  match TaxKernel.K.«foreign».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "foreign rights income and credits are not computed"
-  match readKey record "includedInPayroll" readBoolVal with
+  match TaxKernel.K.«includedInPayroll».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "a payment separate from payroll is not established"
-  if (propVal record "withheld").any (fun value => value.getNat?.toOption != some 0) then
+  if (TaxKernel.K.«withheld».propVal record).any (fun value => value.getNat?.toOption != some 0) then
     throw "prior withholding and credits are not computed"
-  if (propVal record "person").any (fun value => value.getNat?.toOption != some income.person) then
+  if (TaxKernel.K.«person».propVal record).any (fun value => value.getNat?.toOption != some income.person) then
     throw "recipient index must be a nonnegative integer"
-  let some adult := (arrField g.household.raw "adults")[income.person]? | throw "individual recipient is missing"
-  if readKey adult "resident" readBoolVal != .flag true then throw "individual residence is not established"
-  if (propVal record "date").isSome then
+  let some adult := (TaxKernel.K.«adults».arr g.household.raw)[income.person]? | throw "individual recipient is missing"
+  if TaxKernel.K.«resident».readFlag adult != .flag true then throw "individual residence is not established"
+  if (TaxKernel.K.«date».propVal record).isSome then
     let (year, _, _) ← MkGlobal.Residence.dateParts record "date"
     if year != g.year then throw "payment date must be in the rule year"
   let (basis, articles) ← taxableBasis record amount
   if basis == 0 then return none
   if basis % 10 != 0 then throw "fractional denar settlement is not computed"
-  let name := if strField record "rightsClass" == "copyright" then "copyright" else "patent rights"
+  let name := if TaxKernel.K.«rightsClass».str record == "copyright" then "copyright" else "patent rights"
   return some (charge .pit s!"Personal income tax on {name}" (Int.ofNat amount) (fun _ => Int.ofNat basis)
     (fun taxable => taxable / 10) (event := s!"income {index}") (statute := s!"PIT Act arts. 11(1), {articles}, 84"))
 
 private def decisions (g : CanonGlobal) : List (Except String (Option Charge)) :=
-  let records := (arrField g.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || records.length != g.incomes.length then [] else
     (g.incomes.zip records).zipIdx.map fun ((income, record), index) => assessment g income record (index + 1)
 

@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Qualified national-company direct foreign income tax credit, 2025/2026
 
@@ -10,7 +12,7 @@ ET259 credit cannot exceed basic income tax. ET188: "cero por ciento (0%) a
 partir ...2021" presumptive income; thus no positive ET259 presumptive floor.
 ET240par6 minimum "quince por ciento (15%)", with ID=INR+DTC-IRP and DTC
 including ET254. Both2025/2026. Official Spanish/URL/version/hash/conditions:
-candidate20/work/direct_foreign_credit_source_review20.json.
+owners/CO/FIXES.md candidate20/work/direct_foreign_credit_source_review20.json.
 
 company.coDirectForeignIncomeTaxCreditScopeConfirmed affirms an ordinary
 national resident declaring company, ONE actual current-year foreign-source
@@ -29,13 +31,13 @@ other UD terms/IRP are zero; no other DTC. The ET254 credit is added back in ID,
 so ID remains the ordinary precredit tax. Runtime guard requires ID>=15%UD;
 no general accounting/group/minimum calculation is inferred. Other foreign
 payments and tax heads remain assessed. Declaration/payment precision and
-foreign tax are not computed; whole-COP DOWN convention retained.
+foreign tax law/rate are not computed; whole-COP DOWN convention retained.
 Missing/false flag is neutral; invalid profiles retain prior tax/uncomputed.
 -/
 namespace CoGlobal.DirectForeignTaxCredit
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def whole (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
   | .ok (.num n) =>
@@ -66,7 +68,7 @@ def simpleInput (g : CanonGlobal) : Bool :=
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    boolField (companyJ g) "coDirectForeignIncomeTaxCreditScopeConfirmed"
+    TaxKernel.K.«coDirectForeignIncomeTaxCreditScopeConfirmed».bool (companyJ g)
 def foreignNet (g : CanonGlobal) : Int :=
   (whole (companyJ g) "coDirectForeignTaxableNetIncome").getD 0
 def paid (g : CanonGlobal) : Int :=
@@ -76,7 +78,7 @@ def credit (g : CanonGlobal) : Int := min (paid g) (divR .down (foreignNet g * 3
 def inputQualified (g : CanonGlobal) : Bool :=
   selected g && g.entity == .company && !simpleInput g &&
     !(g.year == 2026 && ["financial", "extraction"].contains
-      (strField (companyJ g) "coCompanyWealthSector2026")) &&
+      (TaxKernel.K.«coCompanyWealthSector2026».str (companyJ g))) &&
     g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
     ["incomes", "disposals", "transfers"].all (emptyRecords g) &&
     (whole (companyJ g) "coDirectForeignTaxableNetIncome").isSome &&

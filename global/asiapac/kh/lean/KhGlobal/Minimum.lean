@@ -1,4 +1,6 @@
 import KhGlobal.Resource
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: ordinary company minimum tax, 2025 and 2026
@@ -36,8 +38,8 @@ def additional (g : CanonGlobal) : Except String Int := do
   if co.turnover < 0 then throw "negative annual turnover is outside the input contract"
   if (Resource.number? j "foreignTaxCredit").getD 0 != 0 ||
       (Resource.number? j "advanceDividendTaxPaid").getD 0 != 0 ||
-      ((arrField g.raw "incomes").toList.any fun i =>
-        boolField i "foreign" && intField i "withheld" != 0) then
+      ((TaxKernel.K.«incomes».arr g.raw).toList.any fun i =>
+        TaxKernel.K.«foreign».bool i && TaxKernel.K.«withheld».int i != 0) then
     throw "article 55 foreign/dividend credit ordering is not modelled; ordinary income tax remains before those credits"
   let regular := Corporate.cit.citTax co
   -- No accounting classification can create additional tax in this range.
@@ -45,7 +47,7 @@ def additional (g : CanonGlobal) : Except String Int := do
   let qip ← optionalBool j "qualifiedInvestmentProject"
   let audit ← optionalBool j "independentAuditReport"
   if qip == some true && audit == some true then return 0
-  let assessment ← match j.getObjVal? "accountingAssessment" with
+  let assessment ← match j.getObjVal? TaxKernel.K.«accountingAssessment».name with
     | .error _ => pure "unknown"
     | .ok .null => pure "unknown"
     | .ok (.str s) => pure s

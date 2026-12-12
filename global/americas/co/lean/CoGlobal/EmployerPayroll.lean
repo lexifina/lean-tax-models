@@ -1,5 +1,7 @@
 import CoGlobal.Y2026.Social
 import CoGlobal.EmployeeContributions
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Declared ordinary employer payroll, 2025 and 2026
 ET114-1: eligible declaring employers, each worker earning "menos de diez (10)
@@ -7,7 +9,7 @@ salarios mínimos mensuales legales vigentes"; par1 "diez ... o más" remains li
 Law21/1982 art12(2): SENA "dos por ciento (2%)"; Law89/1988 art1:
 ICBF "tres por ciento (3%) ... nómina mensual de salarios"; Law21 art17 base.
 Both current-year minimum wages and official original URLs/version/hashes/words
-are read candidate10 and SOURCES.json. No indexed figure
+are read in owners/CO/FIXES.md candidate10 and SOURCES.json. No indexed figure
 is carried from 2025 to 2026. The ordinary family uses the current-year threshold;
 this wrapper handles explicitly confirmed employer and individual worker inputs.
 
@@ -15,7 +17,7 @@ coEmployerOrdinaryExoneratedScopeConfirmed affirms ordinary private declaring
 income-tax employer, fully eligible under ET114-1, complete ordinary nonintegral
 salary base in twelve equal full-month periods. Company workers have uniform
 annual remuneration unless company.coEmployerOrdinaryEmployeeAnnualWages lists
-each ordinary annual remuneration. The list must match both the employee
+each worker's ordinary annual remuneration. The list must match both the employee
 count and total payroll. Without the list payroll divided by employees must be exact. Household
 worker employer facts apply to every represented wage earner. Special employers,
 noneligible employers, other payroll components, nonuniform periods and
@@ -24,17 +26,17 @@ Caja, pension and ARL remain untouched; above the current-year limit
 ordinary SENA/ICBF stay ON. No employer eligibility is inferred from entity kind.
 Registry record access: household flag or company flag takes precedence
 over legacy root when present, including false; legal scope is unchanged.
-See candidate11.
+See owners/CO/FIXES.md candidate11.
 -/
 namespace CoGlobal.EmployerPayroll
 open TaxKernel TaxKernel.Global Lean
 
 /-- Present record flag, including false, precedes legacy root; absence is compatible. -/
 def confirmed (g : CanonGlobal) : Bool :=
-  let recordJ := if g.entity == .company then g.raw.getObjValD "company" else g.household.raw
-  if (recordJ.getObjVal? "coEmployerOrdinaryExoneratedScopeConfirmed").toOption.isSome then
-    boolField recordJ "coEmployerOrdinaryExoneratedScopeConfirmed"
-  else boolField g.raw "coEmployerOrdinaryExoneratedScopeConfirmed"
+  let recordJ := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else g.household.raw
+  if (recordJ.getObjVal? TaxKernel.K.«coEmployerOrdinaryExoneratedScopeConfirmed».name).toOption.isSome then
+    TaxKernel.K.«coEmployerOrdinaryExoneratedScopeConfirmed».bool recordJ
+  else TaxKernel.K.«coEmployerOrdinaryExoneratedScopeConfirmed».bool g.raw
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
@@ -47,8 +49,8 @@ def workerDue (year : Nat) (w : Int) : Int :=
   else ordinarySenaIcbf w
 
 def companyWageInput (g : CanonGlobal) : Option Json :=
-  let company := g.raw.getObjValD "company"
-  (company.getObjVal? "coEmployerOrdinaryEmployeeAnnualWages").toOption
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  (company.getObjVal? TaxKernel.K.«coEmployerOrdinaryEmployeeAnnualWages».name).toOption
 
 def validatedCompanyWages (g : CanonGlobal) (detail : Json) : Option (List Int) :=
   match detail.getArr?.bind (fun records => records.toList.mapM Json.getInt?) with
@@ -140,7 +142,7 @@ private structure AllocationBase where
 
 private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
-  let adults := arrField g.household.raw "adults"
+  let adults := TaxKernel.K.«adults».arr g.household.raw
   g.household.adults.zipIdx.filterMap fun (adult, index) => do
     let record ← adults[index]?
     let (payment, treatment) ← Social.classifiedEmployerAllocation record
@@ -196,8 +198,8 @@ def wrap (m : GlobalModel) : GlobalModel :=
     return m.unsupported args g ++ notes g ++
     (allocations.filterMap fun (event, basis) => if basis.exempt114.isSome then none else
       some (event ++ ": employer health uncomputed: confirm ET art. 114-1 exemption for the worker; SENA/ICBF is also undetermined. The pension IBC is not the exemption threshold.")) ++
-    (if g.entity == .company then [] else (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (record, index) =>
-      if intField record "employerPensionContribution" > 0 && (allocations.lookup s!"adult {index + 1}").isNone then
+    (if g.entity == .company then [] else (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filterMap fun (record, index) =>
+      if TaxKernel.K.«employerPensionContribution».int record > 0 && (allocations.lookup s!"adult {index + 1}").isNone then
         some (s!"adult {index + 1}: employer contribution base uses wages only; private pension allocation requires confirmed ordinary salary or qualifying nonsalary treatment (CST arts. 127–128; Ley 1393/2010 art. 30).")
       else none) ++
     (if (oldAgePensionerEvents g).isEmpty then [] else

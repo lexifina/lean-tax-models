@@ -1,6 +1,6 @@
 import ChGlobal.Y2026.Pit.Years
 
--- Copied from the vendored 1.x `ChTax/Assess.lean` (namespace ChTax26); only the
+-- Copied from the vendored 1.x `ChTax/Assess.lean` by y2026/tools/pit_copy.py (namespace ChTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The assessment: DBG (federal) and StG ZH (canton, City of Zürich, church), one return at a time
@@ -131,6 +131,30 @@ def insRp (cv : Conv) (L : Layer) (r : Ret) : Int :=
     decide (p.bvgRp = 0) && decide (p.buyIn = 0) && decide (p.p3a = 0) && (!cv.insLiteral || decide (p.ahvRp = 0))
   let base := if noDE then base + base / 2 else base
   100 * base + 100 * L.insPerKid * r.kidHalves / 2
+
+/-! ### CH-1 (readings.json): the two readings of "ohne Beiträge nach lit. d und e" (a reviewer, 2026-12-11)
+StG ZH § 31 Abs. 1 lit. g / DBG Art. 33 Abs. 1 lit. g raise the cap by half "für Steuerpflichtige ohne Beiträge
+gemäss lit. d und e"; lit. d names AHV/IV contributions as well as the berufliche Vorsorge. The model (default) counts
+only BVG, buy-ins and Säule 3a; `Conv.insLiteral` also counts AHV/IV/EO. No authority settling it was checked: the
+reading stays explicit. They agree unless someone pays AHV while nobody pays BVG, buy-ins or Säule 3a; there the
+literal reading withholds the half. -/
+
+-- provenance: property (the readings agree on every return without AHV/IV/EO contributions)
+theorem ins_readings_agree (L : Layer) (r : Ret) (h : r.persons.all (fun p => decide (p.ahvRp = 0)) = true) :
+    insRp {} L r = insRp { insLiteral := true } L r := by
+  simp only [List.all_eq_true, decide_eq_true_eq] at h
+  have e : (r.persons.all fun p => decide (p.bvgRp = 0) && decide (p.buyIn = 0) && decide (p.p3a = 0) && (!(({} : Conv).insLiteral) || decide (p.ahvRp = 0)))
+      = (r.persons.all fun p => decide (p.bvgRp = 0) && decide (p.buyIn = 0) && decide (p.p3a = 0) && (!(({ insLiteral := true } : Conv).insLiteral) || decide (p.ahvRp = 0))) := by
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+    constructor <;> intro H p hp <;> have := H p hp <;> simp_all
+  unfold insRp; rw [e]
+
+/-- An employee with AHV contributions and no BVG or Säule 3a (wage 80 000, AHV 5,3 % = 4 240 Fr.). -/
+def insProbe : Ret := { persons := [{ wage := 80000, ahvRp := 424000 }] }
+
+-- provenance: property (where the readings differ: the half of the cap, in both layers)
+theorem ins_readings_differ : insRp {} zhLayer insProbe - insRp { insLiteral := true } zhLayer insProbe = 100 * (zhInsOther / 2)
+    ∧ insRp {} fedLayer insProbe - insRp { insLiteral := true } fedLayer insProbe = 100 * (fedInsOther / 2) := by decide
 
 /-- The two-earner deduction: only for a married couple who both have earned income. -/
 def twoEarnerRp (cv : Conv) (L : Layer) (r : Ret) : Int :=

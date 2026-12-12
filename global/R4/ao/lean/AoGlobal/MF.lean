@@ -1,6 +1,8 @@
 import AoGlobal.Model
 import AoGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AO: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -21,8 +23,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -42,9 +44,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -61,7 +63,7 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- Decreto Presidencial n.º 97/22 de 2 de Maio (Diário da República I Série n.º 77, p. 2991), arts.
+/-- Decreto Presidencial n.º 97/22 de 2 de Maio (Diário da República I Série n.º 77, p. 2991; exchange/law/AO), arts.
 8.º, 9.º: « o cálculo do montante das contribuições dos trabalhadores por conta própria tem por base a remuneração
 mensal declarada no momento da sua inscrição »; « A taxa contributiva ... na modalidade contributiva e de cobertura de
 prestações obrigatória, é de 8% do montante da remuneração declarada »; « 11% ... caso o trabalhador por conta própria
@@ -70,10 +72,10 @@ amount declared to the INSS), `contributionMonths` (default 12) and `aoExtendedS
 no charge (the base is the declaration, not the taxable profit). -/
 def ownAccount (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (a, i) =>
-    let dr := pos (intField a "declaredRemuneration")
-    let months := min 12 (pos (intField a "contributionMonths" 12))
-    let bp : Int := if boolField a "aoExtendedScheme" then 1100 else 800
+  (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filterMap fun (a, i) =>
+    let dr := pos (TaxKernel.K.«declaredRemuneration».int a)
+    let months := min 12 (pos (TaxKernel.K.«contributionMonths».int a 12))
+    let bp : Int := if TaxKernel.K.«aoExtendedScheme».bool a then 1100 else 800
     if dr ≤ 0 || months ≤ 0 then none else
     some (flatCharge .sscSelf "INSS own-account worker contribution" (pct bp (dr * months))
       (event := s!"adult {i + 1}") (base := dr * months)

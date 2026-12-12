@@ -2,7 +2,7 @@ import FrGlobal.Y2026.Pit.Tax
 import FrGlobal.Y2026.Pit.Social
 import FrGlobal.Y2026.Pit.HighIncome
 
--- Copied from the vendored 1.x `FrTax/Liquidation.lean` (namespace FrTax26); only the
+-- Copied from the vendored 1.x `FrTax/Liquidation.lean` by y2026/tools/pit_copy.py (namespace FrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # From the gross tax to the tax due
@@ -199,7 +199,7 @@ def compute (p : Params) (d : Decl) : Result :=
   let realCredits := cr - d.get "2CK"
   { quarters := quarters d, rng, rni, capped := c, decote := dec, reductions := red, credits := cr,
     flat := fl, foreign := ab, beforeCredits := before - ab, net, rfr := rf, social := socialLevies d, cehr := ce,
-    -- Y2026: CGI art. 224 IV A 2° (loi 2026-103 art. 2; RESEARCH_ERRATA fr pit CDHR, A): for income 2026
+    -- Y2026 (builder 2): CGI art. 224 IV A 2° (loi 2026-103 art. 2; RESEARCH_ERRATA fr pit CDHR, A): for income 2026
     -- the art. 200 gift reduction (the part imputed: at most the reductions imputed) is added back to the tax compared;
     -- the credits the same 2° names (199 undecies B, 200 undecies, 238 bis, 244 quater B-W) are not modelled
     cdhr := cdhr d rf (before - realCredits + flatLevyPaid d + pct 1900 (d.get "3VZ")

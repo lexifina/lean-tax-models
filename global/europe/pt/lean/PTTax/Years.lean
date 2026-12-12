@@ -12,7 +12,7 @@ Tributária's "Redações anteriores" pages (info.portaldasfinancas.gov.pt/.../c
 * art. 70: `irs70ra_202212` (Lei n.º 114/2017 wording: n.º 1 "rendimento líquido de imposto inferior a 1,5 x 14 x
   (valor do IAS)", n.º 2 the family exemptions, n.º 4 "não pode, por titular, ser inferior ao valor anual da
   retribuição mínima mensal"); `irs70ra_202312`: the Lei 24-D/2022 abatimento model, generally effective from 2024, but Lei 24-D/2022 art. 225 applies its
-  abatimento in 2023 with factors 2.3 / 1.3 and divisor 3.3 (official AT act); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
+  abatimento in 2023 with factors 2.3 / 1.3 and divisor 3.3 (official AT act, owners/PT/FIXES.md); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
   b) factor 2,60 and L with 3,60 (Lei 82/2023), c) factor 1,35 (Lei 34/2024);
 * art. 25: `irs25ra_202312` (income 2022 and 2023: n.º 1 a) "(euro) 4 104"), `irs25ra_202412` (income 2024:
   4 104 and n.º 7 "O valor referido na alínea a) do n.º 1 é atualizado anualmente à taxa de atualização do IAS"
@@ -81,7 +81,7 @@ def y2024 : YP :=
     -- Portaria n.º 422/2023, de 11 de dezembro (effects from 1 January 2024), art. 2 n.º 1: 1.º escalão € 183,03 /
     -- € 72,00; 2.º € 154,92 / € 72,00; 3.º € 126,57 / € 56,86 / € 52,09; 4.º € 84,75 / € 42,91; art. 3 a)
     -- € 62,25 / 55,24 / 52,09 / 37,64, b) € 102,51 / 88,47 / 82,18 / 53,38; art. 4 n.º 1 monoparental + 50 %
-    --. Escalão limits: DL 176/2003 art. 14 (x 14 x IAS 2024).
+    -- (law/hist/Portaria_422_2023.pdf). Escalão limits: DL 176/2003 art. 14 (x 14 x IAS 2024).
     abonoM := [(18303, 7200, 7200), (15492, 7200, 7200), (12657, 5686, 5209), (8475, 4291, 0)],
     abonoMaj2 := [6225, 5524, 5209, 3764], abonoMajN := [10251, 8847, 8218, 5338] }
 
@@ -145,7 +145,7 @@ def y2022FirstHalf : YP :=
     abonoIncomeLimitsTenths := [5, 10, 15, 25] }
 
 /-- Round 10: the art. 68 table **in force at the start of 2025** (AT "Redações anteriores", wording in force until July
-2025): limits "(Redação da Lei n.º 45-A/2024, de 31 de dezembro)" 8 059 ... 83 696 and
+2025, `../law/hist/irs68_ra202507.html`): limits "(Redação da Lei n.º 45-A/2024, de 31 de dezembro)" 8 059 ... 83 696 and
 rates A and B "(Redação da Lei n.º 33/2024, de 7 de agosto)": 13,00 / 13,000; 16,50 / 14,180; 22,00 / 16,482;
 25,00 / 18,419; 32,00 / 21,334; 35,50 / 25,835; 43,50 / 27,154; 45,00 / 35,408; 48,00. Lei n.º 55-A/2025 replaced it in
 July 2025 for the whole year (the statute-mode table). Used only under `--start-of-year`, the convention of Eurostat's
@@ -197,11 +197,13 @@ def meAbateY (p : YP) (rb de : Int) : Int := if p.meNew then min (meRawY p rb de
 
 /-! ## Checks: the year functions reproduce the 2025 ones, and the earlier years' tables -/
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 500000, 805900, 1216000, 1500000, 2840000, 4498700, 9000000].all fun x =>
   art68ScaledY y2025 1 x == art68Scaled 1 x && art68ScaledY y2025 2 x == art68Scaled 2 x
 #guard [0, 1000000, 1218000, 1300000, 1386305, 1400000, 1600000, 2000000].all fun rb =>
   meAbateY y2025 rb 446215 == meAbate rb 446215
 -- OECD 2022 S67: rendimento coletável 9 120,84 € -> 1 492,93 € (art. 68 n.º 2: 7 116 x 14,5 % + excess x 23 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (art68ScaledY y2022 1 912084) 100000 = 149293
 -- 2023: 10 301,74 € -> 7 479 x 14,5 % + 2 822,74 x 21 % = 1 677,23 €
 #guard divR .halfUp (art68ScaledY y2023 1 1030174) 100000 = 167723

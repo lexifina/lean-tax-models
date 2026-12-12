@@ -1,16 +1,19 @@
 import AuGlobal.Pit
 import AuGlobal.ResidentialLand
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Australia 2025 (NSW): land tax and transfer duty (4100, 4400)
-(thresholds indexed annually, as published by Revenue NSW.) Land Tax Act 1956 (NSW) s. 9: $100 + 1.6 % of land value above
+(B: thresholds indexed annually, as published by Revenue NSW.) Land Tax Act 1956 (NSW) s. 9: $100 + 1.6 % of land value above
 the $1,075,000 threshold, 2 % above the premium threshold $6,571,000 (`landTax`); the principal place of residence is exempt
 (homes not taxed). Duties Act 1997 (NSW) s. 32: $1.25 per $100 to $17,000, $1.50 to $36,000, $1.75 to $97,000, $3.50 to
 $364,000, $4.50 to $1,212,000, $5.50 above (marginal); s. 104N surcharge purchaser duty for foreign persons 8 %.
 
-FT review (2026-11-21). Duties Act 1997 (NSW), archived copy of legislation.nsw.gov.au "whole/html/inforce/
-current/act-1997-123" captured 2025-04-30:
+FT review (2026-11-21, third pass). Duties Act 1997 (NSW), Internet Archive copy of legislation.nsw.gov.au "whole/html/inforce/
+current/act-1997-123" captured 2025-04-30 (`au/law/nsw_duties_wb20250430.txt`; the live site answers 403 to scripts):
 * **s. 32 (4), Div. 3 ss. 33AB-33AD**: the s. 32 thresholds (2019: $14,000, $30,000, $81,000, $304,000, $1,013,000) are
   "adjustable amounts", multiplied each 1 July by A/B (Sydney CPI, March quarter of the preceding year over March 2019, to
   3 decimals) and rounded to the nearest $1,000. The model's thresholds are those amounts at A/B = 1.196 (Revenue NSW's
@@ -31,10 +34,10 @@ current/act-1997-123" captured 2025-04-30:
 Session 11 (year in force): the Div. 3 thresholds are re-indexed every 1 July. Revenue NSW "Transfer duty" page, Internet
 Archive 2025-06-21 ("From 1 July 2024": $17,000 / $36,000 / $97,000 / $364,000 / $1,212,000; premium over $3,636,000) and
 2025-09-15 ("From 1 July 2025": $17,000 / $37,000 / $99,000 / $372,000 / $1,240,000; premium over $3,721,000)
-. The schedule is taken by the purchase record's `"date"`; an undated purchase
-above $36,000 (where the two schedules differ) books no s. 32 / 32A duty and is listed (incomplete); the s. 104U surcharge (9 %)
+(`au/law/au_revnsw_transfer_duty_wb*.html`). The schedule is taken by the purchase record's `"date"`; an undated purchase
+above $36,000 (where the two schedules differ) books no s. 32 / 32A duty and is listed (grade C); the s. 104U surcharge (9 %)
 is the same in both years. Duties Act s. 25: purchases in one arrangement are one dutiable transaction (`aggregate`,
-22.11.2026).
+builder 6, 22.11.2026).
 -/
 
 namespace AuGlobal.Property
@@ -49,11 +52,20 @@ def landF : Family :=
 /-- s. 32 general rate (thresholds as indexed under Div. 3) and s. 104U (1) surcharge purchaser duty 9 %. -/
 def duty : TransferDuty :=
   { name := "Transfer duty (NSW)", sched := Schedule.ofList [(0, 125), (17000, 150), (36000, 175), (97000, 350), (364000, 450), (1212000, 550)], kinds := [.realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty_valid : TaxKernel.Global.TransferDuty.wf duty = true := by decide
 /-- residential land (homes): s. 32 plus the s. 32A premium band, $7 per $100 above $3,040,000 as indexed ($3,636,000). -/
 def dutyHome : TransferDuty :=
   { name := "Transfer duty (NSW)", sched := Schedule.ofList [(0, 125), (17000, 150), (36000, 175), (97000, 350), (364000, 450), (1212000, 550), (3636000, 700)], kinds := [.home] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHome_valid : TaxKernel.Global.TransferDuty.wf dutyHome = true := by decide
 /-- Chapter 2A, s. 104U (1): surcharge purchaser duty, 9 % of the dutiable value (foreign persons). -/
 def surcharge : TransferDuty := { name := "Surcharge purchaser duty (NSW)", sched := Schedule.flat 0, nonResidentBp := 900 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem surcharge_valid : TaxKernel.Global.TransferDuty.wf surcharge = true := by decide
 /-- Ordinary direct purchases: DutiesAct1997(NSW)s.21(1), "the greater of" the
 consideration and "the unencumbered value". Input price includes non-monetary consideration
 and assumed liabilities; assessed is declared unencumbered value at the liability date.
@@ -97,8 +109,17 @@ def foreignHomes (g : CanonGlobal) : List Purchase :=
 
 /-- s. 78A (1): approved first home buyers (citizens or permanent residents, s. 73 (5)): no duty to $800,000 (dwelling) / $350,000 (vacant land). -/
 def dutyHomeFH : TransferDuty := { dutyHome with firstHomeCap := 800000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHomeFH_valid : TaxKernel.Global.TransferDuty.wf dutyHomeFH = true := by decide
 def dutyLandFH : TransferDuty := { duty with kinds := [.land], firstHomeCap := 350000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyLandFH_valid : TaxKernel.Global.TransferDuty.wf dutyLandFH = true := by decide
 def dutyReFH : TransferDuty := { duty with kinds := [.realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyReFH_valid : TaxKernel.Global.TransferDuty.wf dutyReFH = true := by decide
 def fhEligible (p : Purchase) : Bool := p.firstHome && !p.nonResident
 def dutyF24 : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
@@ -111,17 +132,32 @@ def dutyF24 : Family :=
       ++ dutyHome.charges other st (level := .state) ++ duty.charges other st (level := .state)
       ++ surcharge.charges (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
 
-/-- 2025-26 thresholds (from 1 July 2025; Revenue NSW, copy of 2025-09-15). -/
+/-- 2025-26 thresholds (from 1 July 2025; Revenue NSW, Internet Archive 2025-09-15). -/
 def duty25 : TransferDuty := { duty with sched := Schedule.ofList [(0, 125), (17000, 150), (37000, 175), (99000, 350), (372000, 450), (1240000, 550)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty25_valid : TaxKernel.Global.TransferDuty.wf duty25 = true := by decide
 def dutyHome25 : TransferDuty := { dutyHome with sched := Schedule.ofList [(0, 125), (17000, 150), (37000, 175), (99000, 350), (372000, 450), (1240000, 550), (3721000, 700)] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHome25_valid : TaxKernel.Global.TransferDuty.wf dutyHome25 = true := by decide
 def dutyHomeFH25 : TransferDuty := { dutyHome25 with firstHomeCap := 800000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyHomeFH25_valid : TaxKernel.Global.TransferDuty.wf dutyHomeFH25 = true := by decide
 def dutyLandFH25 : TransferDuty := { duty25 with kinds := [.land], firstHomeCap := 350000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyLandFH25_valid : TaxKernel.Global.TransferDuty.wf dutyLandFH25 = true := by decide
 def dutyReFH25 : TransferDuty := { duty25 with kinds := [.realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem dutyReFH25_valid : TaxKernel.Global.TransferDuty.wf dutyReFH25 = true := by decide
 
 /-- NSW DutiesAct1997 s.33AD(3): "rounded to the nearest dollar (and an amount of
 50 cents is to be rounded down)". Book the actual published bases, not unrounded
 cumulative Schedule ticks. Official2024/25 and2025/26 annual publication held:
-SHA256a94ca170b23eb98c44533440dd158c859bcbff8cdebc8eeae0b31fef217a5810.
+au/law/au_revnsw_transfer_duty_wb20250915051152.html SHA256a94ca170b23eb98c44533440dd158c859bcbff8cdebc8eeae0b31fef217a5810.
 Official2026/27 publication updated in2026, fetched2026-11-27:
 https://www.revenue.nsw.gov.au/taxes-duties-levies-royalties/transfer-duty/understanding-transfer-duty/calculate-transfer-duty
 SHA2563858b929c41f78bc659edb353c96dabe6515d23b3ebe7d1987b6d39af410a4a3. -/
@@ -203,10 +239,10 @@ def publishedCharges (d : TransferDuty) (bands : List (Int × Int × Int))
 
 /-- The date of purchase `i` (`"date"` on the input record), as yyyymmdd. -/
 def purDay (g : CanonGlobal) (i : Nat) : Option Nat :=
-  AdvanceTax.dayOfRecord ((arrField g.raw "purchases").toList.getD i Lean.Json.null)
+  AdvanceTax.dayOfRecord ((TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null)
 /-- The `arrangement` field of purchase `i` on the input record ("" when absent or null). -/
 def purArr (g : CanonGlobal) (i : Nat) : String :=
-  match ((arrField g.raw "purchases").toList.getD i Lean.Json.null).getObjVal? "arrangement" with
+  match ((TaxKernel.K.«purchases».arr g.raw).toList.getD i Lean.Json.null).getObjVal? TaxKernel.K.«arrangement».name with
   | .ok .null => ""
   | .ok (.str s) => s
   | .ok v => v.compress
@@ -219,7 +255,7 @@ def lineDay (g : CanonGlobal) : Nat := (((eventDate g).replace "-" "").toNat?).g
 This edit corrects ordinary s.32 assessments for the declared AU household income year.
 Potential s.32A premium assessments require separate execution-date interpretation.
 RevenueNSW annual publication: from1July2024 "Over $3,636,000"; from1July2025 "Over $3,721,000".
-Held SHA256
+Held au/law/au_revnsw_transfer_duty_wb20250915051152.html SHA256
  a94ca170b23eb98c44533440dd158c859bcbff8cdebc8eeae0b31fef217a5810;
 https://www.revenue.nsw.gov.au/taxes-duties-levies-royalties/transfer-duty -/
 def ordinaryAssessment (g : CanonGlobal) (p : Purchase) : Bool :=
@@ -232,8 +268,8 @@ def ordinaryDay (g : CanonGlobal) (p : Purchase) : Nat :=
       (g.year == 2025 || g.year == 2026) && (lineDate? g).isNone && ordinaryAssessment g p then
     g.household.year * 10000 + 630
   else lineDay g
-/-- **s. 25 aggregation** (22.11.2026). Duties Act 1997 (NSW) as in force 30.4.2025 (
-l. 802-845); the NSW legislative history captured 5.5.2026 (latest version 3.12.2025)
+/-- **s. 25 aggregation** (builder 6, 22.11.2026). Duties Act 1997 (NSW) as in force 30.4.2025 (`au/law/nsw_duties_wb20250430.txt`
+l. 802-845); the NSW legislative history captured 5.5.2026 (`au/law/nsw_duties_lh_wb20260505.html`, latest version 3.12.2025)
 lists no amendment of s. 25 after 2023 No 18. Dutiable transactions relating to separate items of, or parts of or interests
 in, dutiable property, from the same transferor to the same transferee (or associated persons), that substantially form
 one arrangement "are to be aggregated and treated as a single dutiable transaction" (s. 25 (1)); the dutiable value is the
@@ -298,7 +334,7 @@ def dutyF : Family :=
     run := fun _ g _ =>
       let regular := dutyOn ((txns g).map fun (p, d) => (p, some (d.getD (ordinaryDay g p))))
       -- Duties Act 1997 (NSW) s. 273: minimum $20 on a taxable transaction.
-      -- Held official text:, s. 273 (1)-(2).
+      -- Held official text: au/law/nsw_duties_wb20250430.txt, s. 273 (1)-(2).
       -- https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123
       -- Ordinary resident lines only; exempt charges remain zero. Foreign
       -- purchaser minimum/surcharge interaction requires separate treatment.
@@ -338,6 +374,7 @@ def ratesF : Family :=
         ((councilRatesCents a.assessed + 50) / 100) (base := if a.assessed < 0 then 0 else a.assessed) (level := .local)
         (statute := "Local Government Act 1993 (NSW); City of Sydney Operational Plan 2026/27, rates made for 2026/27: minimum $734.80, ad valorem 0.00101133 of the land value" ++ (if a.assessed < 0 then " (land value not given: the minimum rate)" else "")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard councilRatesCents (-1) == 73480 && councilRatesCents 2000000 == 202266 && councilRatesCents 500000 == 73480
 
 def families : List Family := [landF, dutyF]
@@ -356,9 +393,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["published transfer-duty calculation uses nearest whole-AUD output; global currency fields do not carry full cent amounts"] else [])
   ++ valuationNotes g
   ++ (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
-    ["4400 surcharge purchaser duty: non-home residential status not supplied; surcharge not computed (incomplete)"] else [])
+    ["4400 surcharge purchaser duty: non-home residential status not supplied; surcharge not computed (grade C)"] else [])
   ++ aggNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax 2075000 == 16100
 #guard dutyHome.amount { kind := .home, price := 1000000 } == 39530
 -- s. 32A: 7 % above $3,636,000
@@ -367,6 +405,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard dutyHomeFH.amount { kind := .home, price := 800001, firstHome := true } == dutyHome.amount { kind := .home, price := 800001 }
 #guard dutyLandFH.amount { kind := .land, price := 350000, firstHome := true } == 0
 -- s. 104U: 9 % surcharge, its own charge
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard surcharge.amount { kind := .home, price := 1000000, nonResident := true } == 90000
 -- s. 32 (1): $33,233 is taken as $33,300: 212.50 + 163 x 1.50 = 457 (s. 33AD (3) base $212: 456.50)
 #guard dutyHome.amount (up100 { kind := .home, price := 33233 }) == 457
@@ -381,18 +420,22 @@ def splitEq (k : AssetKind) (v : Int) (d : Nat) : Bool :=
   dueOn (txnsOf [({ kind := k, price := v / 2 }, some d, "x"), ({ kind := k, price := v - v / 2 }, some d, "x")])
     == dueOn [(up100 { kind := k, price := v }, some d)]
 -- s. 25: both sides of every s. 32 threshold (2024-25 and 2025-26) and of the s. 32A premium threshold
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [17000, 36000, 97000, 364000, 1212000].all fun t => splitEq .land t 20250301 && splitEq .land (t + 100) 20250301
 #guard [17000, 37000, 99000, 372000, 1240000].all fun t => splitEq .land t 20250801 && splitEq .land (t + 100) 20250801
 #guard splitEq .home 3636000 20250301 && splitEq .home 3636100 20250301 && splitEq .home 3721000 20250801 && splitEq .home 3721100 20250801
 -- without a common arrangement the halves stay separate transactions: two of $1,212,000 bear less than one of $2,424,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, ""), ({ kind := .land, price := 1212000 }, some 20250301, "")]) == 2 * publishedAmount duty published24 { kind := .land, price := 1212000 }
 #guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, "a"), ({ kind := .land, price := 1212000 }, some 20250301, "a")]) == publishedAmount duty published24 { kind := .land, price := 2424000 }
 #guard duty.amount { kind := .land, price := 2424000 } > 2 * duty.amount { kind := .land, price := 1212000 }
 -- s. 25 (4A): parts dated 10.7.2025 and 20.6.2025 take the 2024-25 thresholds; both after 1.7.2025 the 2025-26 ones
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250620, "a")]) == publishedAmount dutyHome publishedHome24 { kind := .home, price := 1000100 }
 #guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250720, "a")]) == 39417 -- s.33AD published base11152 yields39416.50; nearestwhole-AUD output39417.
 #guard dutyHome.amount { kind := .home, price := 1000100 } != 39417
 -- s. 78A (1) on the aggregate value: first-home parts to $800,000 free, $800,100 full duty
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dueOn (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a"), ({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a")]) == 0
 #guard dueOn (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20250801, "a")]) == dutyHome25.amount { kind := .home, price := 800100 }
 -- undated: charged to $36,000 (both schedules agree), not above; undated parts aggregate first ($20,000 + $16,100)
@@ -401,6 +444,7 @@ def splitEq (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 #guard dueOn (txnsOf [({ kind := .land, price := 20000 }, none, "a"), ({ kind := .land, price := 16100 }, none, "a")]) == 0
 #guard dueOn (txnsOf [({ kind := .land, price := 20000 }, none, ""), ({ kind := .land, price := 16100 }, none, "")]) == duty.amount { kind := .land, price := 20000 } + duty.amount { kind := .land, price := 16100 }
 -- an aggregate takes its earliest dated part's date
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (txnsOf [({ kind := .land, price := 20000 }, none, "a"), ({ kind := .land, price := 16100 }, some 20250901, "a"), ({ kind := .land, price := 5 }, some 20250801, "a")]).map (·.2) == [some 20250801]
 
 end AuGlobal.Property

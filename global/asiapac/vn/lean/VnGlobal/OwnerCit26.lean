@@ -1,4 +1,5 @@
 import VnGlobal.OwnerRent26
+import TaxKernel.Keys
 
 /-!
 # Viet Nam 2026: small domestic-enterprise income exemption
@@ -7,7 +8,7 @@ Law 09/2026/QH16 art. 3 adds CIT Law art. 4(14a): "Thu nhập của doanh nghi�
 tổ chức được thành lập theo quy định của pháp luật Việt Nam có tổng doanh thu
 năm từ mức quy định của Chính phủ trở xuống được miễn thuế thu nhập doanh
 nghiệp". Art. 5(2) applies from 1 January 2026. Enacted 24 April 2026,
-official Gazette 286, 27 May 2026;
+official Gazette 286, 27 May 2026; held `y2026/workB/fetch/vn/l09_2026.pdf`,
 SHA256 3499f857fb0630353fc6cfaadc6e04997b273537013346f629aae3170b734da2;
 https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/27/469536-1779329464_v1_1779843299_signed.pdf
 
@@ -19,7 +20,7 @@ does not meet the exemption: "không áp dụng ... công ty con hoặc công ty
 quan hệ liên kết mà doanh nghiệp trong quan hệ liên kết không phải là doanh
 nghiệp đáp ứng điều kiện miễn thuế". Art. 3 makes the decree effective
 1 January 2026. Dated 29 April 2026, official Gazette 272, 14 May 2026;
-SHA256
+fetched `jobs/ownvn/nd141_2026.pdf`, SHA256
 5336a6dcbffc1a6ddff8e2629033dd0b02867f2d6ec12f7e9d2b69c237fac50f;
 https://congbaocdn.chinhphu.vn/180507251028987904/2026/5/14/469455-1778231931_v1_1778720623_signed.pdf
 
@@ -38,8 +39,8 @@ namespace VnGlobal.OwnerCit26
 open TaxKernel TaxKernel.Global Lean
 
 def hasTurnover (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "company" with
-  | .ok j => match j.getObjVal? "turnover" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok j => match j.getObjVal? TaxKernel.K.«turnover».name with
     | .ok (.num _) => true
     | _ => false
   | _ => false

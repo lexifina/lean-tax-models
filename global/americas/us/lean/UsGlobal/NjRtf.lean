@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # New Jersey deed realty transfer fee, 2025 and 2026
@@ -28,14 +30,14 @@ namespace UsGlobal.NjRtf
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def facts (g : CanonGlobal) (i : Nat) : Json :=
-  (arrField g.raw "purchases").getD i Json.null
+  (TaxKernel.K.«purchases».arr g.raw).getD i Json.null
 
 def eligible (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
   let j := facts g i
-  let cat := strField j "usNjRtfCategory"
+  let cat := TaxKernel.K.«usNjRtfCategory».str j
   (g.year == 2025 || g.year == 2026) && p.region == "NJ" &&
     p.kind.isRealEstate && p.price >= 100 &&
-    boolField j "usNjRtfEligibilityEstablished" &&
+    TaxKernel.K.«usNjRtfEligibilityEstablished».bool j &&
     (["ordinary", "partial", "newConstruction"].contains cat)
 
 /-- 18:16-4.2(e): "any fractional part of the $500.00 amount is rounded up
@@ -76,7 +78,7 @@ def fee : Family :=
     run := fun _ g _ =>
       (g.purchases.zipIdx.filter fun (p,i) => eligible g p i).map fun (p,i) =>
         charge .transactions "New Jersey Realty Transfer Fee" p.price id
-          (fun price => divR .down (centsDue price (strField (facts g i) "usNjRtfCategory" == "partial")) 100)
+          (fun price => divR .down (centsDue price (TaxKernel.K.«usNjRtfCategory».str (facts g i) == "partial")) 100)
           (event := s!"purchase {i+1}") (level := .state)
           (statute := "N.J.A.C. 18:16-4.2(a),(b),(e); N.J.S.A. 46:15-7,7.1; New Jersey state/county combined grantor RTF; partial category eligibility supplied (18:16-1.1, 2.5, 5.2, 5.12); 2025/2026 base schedule confirmed by NJ Treasury 2026-11-13") }
 
@@ -90,8 +92,8 @@ def gpfRateBp (price : Int) : Int :=
 
 def gpfApplies (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
   let j := facts g i
-  let d := strField j "date"
-  eligible g p i && p.kind != .land && strField j "usNjRtfCategory" != "partial" &&
+  let d := TaxKernel.K.«date».str j
+  eligible g p i && p.kind != .land && TaxKernel.K.«usNjRtfCategory».str j != "partial" &&
     (g.year == 2026 || (g.year == 2025 && d.length >= 10 && d >= "2025-07-10")) && gpfRateBp p.price > 0
 
 def gpf : Family :=

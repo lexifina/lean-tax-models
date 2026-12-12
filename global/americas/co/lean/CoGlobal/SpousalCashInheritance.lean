@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Declared surviving-spouse cash succession, 2025 and 2026
 
@@ -28,7 +30,7 @@ exemptions and declaration/payment precision require separate facts.
 namespace CoGlobal.SpousalCashInheritance
 open TaxKernel TaxKernel.Global Lean
 
-def record (g : CanonGlobal) : Json := ((arrField g.raw "transfers")[0]?).getD Json.null
+def record (g : CanonGlobal) : Json := ((TaxKernel.K.«transfers».arr g.raw)[0]?).getD Json.null
 
 def nonnegativeInteger (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -40,7 +42,7 @@ def nonnegativeInteger (j : Json) (key : String) : Option Int :=
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    (arrField g.raw "transfers").any (fun j => boolField j "coSpousalCashSuccessionScopeConfirmed")
+    (TaxKernel.K.«transfers».arr g.raw).any (fun j => TaxKernel.K.«coSpousalCashSuccessionScopeConfirmed».bool j)
 
 def zeroField (j : Json) (key : String) : Bool :=
   match j.getObjVal? key with
@@ -49,7 +51,7 @@ def zeroField (j : Json) (key : String) : Bool :=
   | _ => nonnegativeInteger j key == some 0
 
 def assessedValid (j : Json) (value : Int) : Bool :=
-  match j.getObjVal? "assessed" with
+  match j.getObjVal? TaxKernel.K.«assessed».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.num n) =>
@@ -59,21 +61,21 @@ def assessedValid (j : Json) (value : Int) : Bool :=
   | _ => false
 
 def priorEmpty (j : Json) : Bool :=
-  match j.getObjVal? "prior" with
+  match j.getObjVal? TaxKernel.K.«prior».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr a) => a.isEmpty
   | _ => false
 
 def qualified (m : GlobalModel) (g : CanonGlobal) : Bool :=
-  selected g && boolField (record g) "coSpousalCashSuccessionScopeConfirmed" &&
+  selected g && TaxKernel.K.«coSpousalCashSuccessionScopeConfirmed».bool (record g) &&
     g.entity == .household && g.household.adults.length == 1 &&
     (m.route g).adults.length == 1 &&
-    ((g.household.raw.getObjVal? "year").toOption.isNone || g.household.year == g.year) &&
-    (arrField g.raw "transfers").size == 1 &&
-    strField (record g) "kind" == "inheritance" &&
-    strField (record g) "relation" == "spouse" &&
-    strField (record g) "assetKind" == "cash" &&
+    ((g.household.raw.getObjVal? TaxKernel.K.«year».name).toOption.isNone || g.household.year == g.year) &&
+    (TaxKernel.K.«transfers».arr g.raw).size == 1 &&
+    TaxKernel.K.«kind».str (record g) == "inheritance" &&
+    TaxKernel.K.«relation».str (record g) == "spouse" &&
+    TaxKernel.K.«assetKind».str (record g) == "cash" &&
     match g.transfers with
     | [t] => t.kind == .inheritance && t.relation == .spouse && t.person == 0 &&
       t.homeValue == 0 && t.businessValue == 0 && t.prior.isEmpty &&
@@ -94,7 +96,7 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
 def wrap (m : GlobalModel) : GlobalModel :=
   if !(m.year == "2025" || m.year == "2026") then m else
   let families := m.families.map (fun f =>
-    if f.name == "4300 Ganancia ocasional (herencias, legados y donaciones) (F1)" then
+    if f.name == "4300 Ganancia ocasional (herencias, legados y donaciones) (reviewer F1)" then
       { f with run := fun args g prior =>
           let old := f.run args g prior
           if !qualified m g then old else old.map (fun c =>

@@ -1,5 +1,7 @@
 import RsGlobal.Social
 import RsGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Serbia 2026: employer contributions of a newly settled taxpayer (Закон о доприносима чл. 15а)
@@ -15,7 +17,7 @@ line is the 2026 family unchanged.
 namespace RsGlobal.Y2026.NewlySettled
 open TaxKernel TaxKernel.Global
 
-def adultsRaw (g : CanonGlobal) : List Lean.Json := (arrField g.household.raw "adults").toList
+def adultsRaw (g : CanonGlobal) : List Lean.Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 
 def any (g : CanonGlobal) : Bool :=
   g.entity != .company && (g.household.adults.zipIdx.any fun (a, i) =>

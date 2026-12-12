@@ -2,6 +2,8 @@ import AdGlobal.Model
 import AdGlobal.Y2026.Model
 import AdGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AD: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -26,14 +28,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -53,9 +55,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -88,7 +90,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) (0)
 
 set_option linter.unusedVariables false in
@@ -98,9 +100,9 @@ def coGains (m : GlobalModel) (g : CanonGlobal) : Int :=
   0
 
 set_option linter.unusedVariables false in
-/-- Amounts the statute adds to or takes from the company's profit (Llei95/2010 art20(1)(a)-(b),20(2)(b)-(c), redaccio Llei5/2023 art13, effective periods from2024-01-01; national AD,2025/2026. Official BOPA035017 and original Catalan quotes). -/
+/-- Amounts the statute adds to or takes from the company's profit (Llei95/2010 art20(1)(a)-(b),20(2)(b)-(c), redaccio Llei5/2023 art13, effective periods from2024-01-01; national AD,2025/2026. Official BOPA035017 and original Catalan quotes in owners/AD/COMPANY_LAW_REVIEW.md.). -/
 def coBase (m : GlobalModel) (g : CanonGlobal) : Int :=
-  (if (m.year == "2025" || m.year == "2026") then (let j := g.raw.getObjValD "company"; let dom := pos (g.company.dividendsReceived - pos (intField j "foreignDividendsReceived" 0)); let dt := strField j "dividendDate" (strField g.raw "date" s!"{g.year}-12-31"); let month := (((dt.splitOn "-").getD 1 "12").toNat?).getD 12; let need : Int := if g.year == 2025 && decide (month ≤ 2) then 366 else 365; let denied := g.company.flags.any (fun f => ["adDividendPayerExempt", "adDividendPayerReducedRate", "adIndirectParticipationNotQualified"].contains f); if decide (500 ≤ g.company.participationBp) && decide (need ≤ intField j "participationHeldDays" 36500) && !denied then -pos (dom - pos (intField j "dividendsDeductibleAtSource" 0)) else 0) else 0)
+  (if (m.year == "2025" || m.year == "2026") then (let j := g.raw.getObjValD TaxKernel.K.«company».name; let dom := pos (g.company.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int j 0)); let dt := TaxKernel.K.«dividendDate».str j (TaxKernel.K.«date».str g.raw s!"{g.year}-12-31"); let month := (((dt.splitOn "-").getD 1 "12").toNat?).getD 12; let need : Int := if g.year == 2025 && decide (month ≤ 2) then 366 else 365; let denied := g.company.flags.any (fun f => ["adDividendPayerExempt", "adDividendPayerReducedRate", "adIndirectParticipationNotQualified"].contains f); if decide (500 ≤ g.company.participationBp) && decide (need ≤ TaxKernel.K.«participationHeldDays».int j 36500) && !denied then -pos (dom - pos (TaxKernel.K.«dividendsDeductibleAtSource».int j 0)) else 0) else 0)
 
 def adjust (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
   let ex := exemptDivs m g
@@ -135,8 +137,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map (wrapCit m) ++ [family m], route := fun g => foldRecords [.interest, .dividend] g (m.route g) }

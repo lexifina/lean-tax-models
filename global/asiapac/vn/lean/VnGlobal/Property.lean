@@ -1,4 +1,7 @@
 import VnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Viet Nam 2025: non-agricultural land use tax and the registration fee (4100, 4400)
@@ -21,13 +24,16 @@ def landTaxAssets (g : CanonGlobal) : List Asset :=
 def flatLandProfile (g : CanonGlobal) : Bool :=
   match landTaxAssets g with
   | [a] => (g.year == 2025 || g.year == 2026) && a.assessed > 0 &&
-      !a.region.isEmpty && boolField g.raw "vnLandTaxFlatProfileConfirmed"
+      !a.region.isEmpty && TaxKernel.K.«vnLandTaxFlatProfileConfirmed».bool g.raw
   | _ => false
 
 def prop0 : PropertyTax :=
   { name := "Thuế sử dụng đất phi nông nghiệp (0.03 %)", sched := Schedule.flat 3,
     ratioNum := 1, ratioDen := 1, exempt := 0,
     kinds := [.land, .home, .realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
 
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
@@ -38,6 +44,9 @@ def fam0 : Family :=
 
 def duty0 : TransferDuty :=
   { name := "Lệ phí trước bạ (0.5 %)", sched := Schedule.flat 50, higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
 
 def fam1 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
@@ -54,9 +63,10 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if (g.year == 2025 || g.year == 2026) && !(landTaxAssets g).isEmpty &&
       !flatLandProfile g then
-    ["4100 incomplete: non-agricultural land assessment requires one parcel, a land-only statutory base from the named province or municipality, a confirmed flat use or quota class, and relief status; amount not computed"]
+    ["4100 grade C: non-agricultural land assessment requires one parcel, a land-only statutory base from the named province or municipality, a confirmed flat use or quota class, and relief status; amount not computed"]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .home, price := 1000000000 } == 5000000
 
 end VnGlobal.Property

@@ -2,7 +2,7 @@ name = "GeGlobal"
 version = "0.1.0"
 defaultTargets = ["GeGlobal", "geglobal"]
 
-# kernel-2.0 project (global/DESIGN.md §6); GeTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); GeTax = the 1.x model, vendored from world/B05-former-ussr/ge/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

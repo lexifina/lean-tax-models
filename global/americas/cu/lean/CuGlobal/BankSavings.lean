@@ -1,5 +1,7 @@
 import CuGlobal.Pit
 import CuGlobal.VehicleSales
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Cuba: personal savings-account interest in Cuban banks, 2025 and 2026.
@@ -13,21 +15,21 @@ namespace CuGlobal.BankSavings
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
 def rawIncome (g : CanonGlobal) (n : Nat) : Json :=
-  ((arrField g.raw "incomes")[n]?).getD Json.null
+  ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Json.null
 
 def candidate (i : Income) (j : Json) : Bool :=
-  i.kind == .interest && !(strField j "cuInterestSource").isEmpty
+  i.kind == .interest && !(TaxKernel.K.«cuInterestSource».str j).isEmpty
 
 def active (i : Income) (j : Json) : Bool :=
-  i.amount != 0 || i.withheld != 0 || intField j "foreignTaxPaid" != 0
+  i.amount != 0 || i.withheld != 0 || TaxKernel.K.«foreignTaxPaid».int j != 0
 
 def issue (g : CanonGlobal) (i : Income) (j : Json) : Option String :=
-  if strField j "cuInterestSource" != "bankSavings" || !(["savings", "bankSavings"].contains (strField j "cuAccountType" "savings")) then
+  if TaxKernel.K.«cuInterestSource».str j != "bankSavings" || !(["savings", "bankSavings"].contains (TaxKernel.K.«cuAccountType».str j "savings")) then
     some "savings-account interest classification not established"
-  else if (strField j "cuBankCountry").toUpper != "CU" || (strField j "sourceCountry").toUpper != "CU" || i.foreign then
+  else if (TaxKernel.K.«cuBankCountry».str j).toUpper != "CU" || (TaxKernel.K.«sourceCountry».str j).toUpper != "CU" || i.foreign then
     some "domestic Cuban-bank and account-source facts absent or inconsistent"
-  else if strField j "currency" "CUP" != "CUP" then some "amount outside CUP input scope"
-  else if i.withheld != 0 || intField j "foreignTaxPaid" != 0 then
+  else if TaxKernel.K.«currency».str j "CUP" != "CUP" then some "amount outside CUP input scope"
+  else if i.withheld != 0 || TaxKernel.K.«foreignTaxPaid».int j != 0 then
     some "savings-interest withholding or tax-credit treatment not modelled"
   else if (VehicleSales.wholeCount j "person" (some 0)).isNone || i.person >= g.household.adults.length then
     some "recipient person index invalid"

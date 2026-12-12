@@ -1,4 +1,6 @@
 import UkGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # UK 2026-27: the High Income Child Benefit Charge under 1100 when the line states the child benefit (30 Nov 2026)
@@ -20,13 +22,13 @@ open TaxKernel TaxKernel.Global Lean
 
 def charges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
-  let d := (UkGlobal.Y2026.pitLine26 args g.household.raw).getObjValD "detail"
+  let d := (UkGlobal.Y2026.pitLine26 args g.household.raw).getObjValD TaxKernel.K.«detail».name
   let into := (d.getObjValAs? String "hicbcIn").toOption.getD ""
-  let h := jInt d "hicbc"
+  let h := TaxKernel.K.«hicbc».int d
   if !(into.startsWith "1100") || h == 0 then [] else
-  let payer := jInt d "hicbcPayer"
+  let payer := TaxKernel.K.«hicbcPayer».int d
   [flatCharge .pit "High Income Child Benefit Charge" h (event := if payer > 0 then s!"adult {payer}" else "year")
-    (base := jInt d "childBenefit")
+    (base := TaxKernel.K.«childBenefit».int d)
     (statute := "ITEPA 2003 ss. 681B-681D: 1 % of the child benefit (whole pounds) for each whole £200 of adjusted net income above £60,000, all of it from £80,000 (s. 681C (2)-(3)); income tax on the partner with the higher adjusted net income (s. 681B); child benefit as stated on the line (childBenefit)")]
 
 def family : Family :=
@@ -42,6 +44,7 @@ private def hh (cb : String) (w : Nat) : CanonGlobal :=
   | .error _ => default
 
 -- HMRC 2026-27: £60,200 adjusted net income, child benefit £1,433.65: 1 % of £1,433 = £14.33, rounded down £14
+-- provenance: official-example (cited, unverified)
 #guard (charges [] (hh ",\"childBenefit\":1433.65" 60200)).map (·.due) == [14]
 -- £80,000 or more: all of it (£1,433); £60,000: nil; not stated: booked in benefits as before (no charge here)
 #guard (charges [] (hh ",\"childBenefit\":1433.65" 80000)).map (·.due) == [1433]

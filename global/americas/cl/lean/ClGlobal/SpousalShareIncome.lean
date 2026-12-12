@@ -1,4 +1,6 @@
 import ClGlobal.SharedWiring
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Chile, national: LIR (DL824 Article1), art.17 No8(a) and its concluding
@@ -35,7 +37,7 @@ def facts : List String :=
 
 def taxableGain (g : CanonGlobal) : Int :=
   let c := g.household
-  let declared := intField c.raw "clSpousalShareAnnualAmount" (-1)
+  let declared := TaxKernel.K.«clSpousalShareAnnualAmount».int c.raw (-1)
   if ![2025, 2026].contains g.year || g.entity != .household ||
       c.adults.length != 1 || !facts.all (fun k => boolField c.raw k false) ||
       declared <= 0 || c.capitalGains != 0 || c.dividends != 0 ||
@@ -52,7 +54,7 @@ def taxIncrement (m : GlobalModel) (args : List String) (g : CanonGlobal) (gain 
   let c' : Canon :=
     { c with
       rentalIncome := c.rentalIncome + gain,
-      raw := c.raw.setObjVal! "rentalIncome" (toJson (c.rentalIncome + gain)) }
+      raw := c.raw.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + gain)) }
   jsonIncomeTax (m.pit args c') - jsonIncomeTax (m.pit args c)
 
 def wrapFamily (m : GlobalModel) (f : Family) : Family :=

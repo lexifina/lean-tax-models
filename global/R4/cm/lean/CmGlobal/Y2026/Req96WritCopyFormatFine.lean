@@ -1,4 +1,6 @@
 import CmGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026 — Stamp-duty paper formatting fine on writ/judgment copies and official copies
@@ -9,7 +11,7 @@ import CmGlobal.Model
    *Code Général des Impôts — Édition 2026*, Direction Générale des Impôts (DGI), updated to 1 January 2026
    (incorporating Finance Law 2026).
    - URL: `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`
-   - Held copy
+   - Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
    - SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
 2. **English official edition**:
    *General Tax Code — 2026 Official Edition*, Directorate General of Taxation (DGT), ModDate 10 September 2026.
@@ -202,17 +204,17 @@ def parseTextVersion (s : String) : TextVersion :=
 def checkFormattingBreach (kind : DocKind) (fmt : PaperFormat) (j : Lean.Json) : (Bool × Bool) :=
   let maxL := maxLinesPerPage fmt
   let maxS := maxSyllablesPerLine fmt
-  let obsL := pos (intField j "linesPerPage" 0)
-  let obsS := pos (intField j "syllablesPerLine" 0)
-  let totL := pos (intField j "totalLines" 0)
-  let pages := pos (intField j "pageCount" 0)
-  let totS := pos (intField j "totalSyllables" 0)
-  let lines := pos (intField j "lineCount" 0)
+  let obsL := pos (TaxKernel.K.«linesPerPage».int j 0)
+  let obsS := pos (TaxKernel.K.«syllablesPerLine».int j 0)
+  let totL := pos (TaxKernel.K.«totalLines».int j 0)
+  let pages := pos (TaxKernel.K.«pageCount».int j 0)
+  let totS := pos (TaxKernel.K.«totalSyllables».int j 0)
+  let lines := pos (TaxKernel.K.«lineCount».int j 0)
   let hasMetrics :=
-    hasKey j "linesPerPage" || hasKey j "syllablesPerLine"
+    TaxKernel.K.«linesPerPage».hasEntry j || TaxKernel.K.«syllablesPerLine».hasEntry j
       || (totL > 0 && pages > 0) || (totS > 0 && lines > 0)
-      || hasKey j "legibilityBreach"
-  let explicitBreach := !hasMetrics && pos (intField j "breachingCopies" 0) > 0
+      || TaxKernel.K.«legibilityBreach».hasEntry j
+  let explicitBreach := !hasMetrics && pos (TaxKernel.K.«breachingCopies».int j 0) > 0
   let lineBreach :=
     if explicitBreach then true
     else match kind with
@@ -231,19 +233,19 @@ def checkFormattingBreach (kind : DocKind) (fmt : PaperFormat) (j : Lean.Json) :
   (lineBreach, syllableBreach)
 
 def effectiveCopies (j : Lean.Json) : Int :=
-  if hasKey j "copies" then pos (intField j "copies" 0)
-  else if hasKey j "breachingCopies" then pos (intField j "breachingCopies" 0)
+  if TaxKernel.K.«copies».hasEntry j then pos (TaxKernel.K.«copies».int j 0)
+  else if TaxKernel.K.«breachingCopies».hasEntry j then pos (TaxKernel.K.«breachingCopies».int j 0)
   else 1
 
 def formatChargesFromJson (j : Lean.Json) : List Charge :=
-  let kind := parseDocKind (strField j "documentKind" "writ_copy")
-  let fmt := parsePaperFormat (strField j "paperFormat" "half_normal")
-  let lang := parseTextVersion (strField j "textVersion" "fr")
+  let kind := parseDocKind (strField j TaxKernel.K.«documentKind».name "writ_copy")
+  let fmt := parsePaperFormat (strField j TaxKernel.K.«paperFormat».name "half_normal")
+  let lang := parseTextVersion (strField j TaxKernel.K.«textVersion».name "fr")
   let copies := effectiveCopies j
   let (lineBreach, syllableBreach) := checkFormattingBreach kind fmt j
   let art436Breach := lineBreach || syllableBreach
-  let art435Breach := boolField j "legibilityBreach" false
-  let omittedFoot := boolField j "omittedFootEntries" false
+  let art435Breach := TaxKernel.K.«legibilityBreach».bool j false
+  let omittedFoot := TaxKernel.K.«omittedFootEntries».bool j false
   let primaryCharges : List Charge :=
     if copies <= 0 then []
     else match kind with
@@ -336,8 +338,8 @@ def formatChargesFromJson (j : Lean.Json) : List Charge :=
                 statute := "CGI 2026 arts. 448 & 450(3) (Édition officielle DGI 2026, version française): expédition dépassant le plafond de lignes par page (compensation faite d'une feuille à l'autre) — amende de 2 000 F CFA par expédition"
               }
               let dutyCharges : List Charge :=
-                if boolField j "includeStampDuty" false then
-                  let sheetsPer := if hasKey j "sheetsPerCopy" then pos (intField j "sheetsPerCopy" 0) else 1
+                if TaxKernel.K.«includeStampDuty».bool j false then
+                  let sheetsPer := if TaxKernel.K.«sheetsPerCopy».hasEntry j then pos (TaxKernel.K.«sheetsPerCopy».int j 0) else 1
                   let totalSheets := sheetsPer * copies
                   if totalSheets <= 0 then []
                   else
@@ -426,13 +428,13 @@ def unsupported (g : CanonGlobal) : List String :=
   match formatObj g with
   | none => []
   | some j =>
-      let kind := parseDocKind (strField j "documentKind" "writ_copy")
-      let fmt := parsePaperFormat (strField j "paperFormat" "half_normal")
-      let lang := parseTextVersion (strField j "textVersion" "fr")
+      let kind := parseDocKind (strField j TaxKernel.K.«documentKind».name "writ_copy")
+      let fmt := parsePaperFormat (strField j TaxKernel.K.«paperFormat».name "half_normal")
+      let lang := parseTextVersion (strField j TaxKernel.K.«textVersion».name "fr")
       let copies := effectiveCopies j
       let (lineBreach, syllableBreach) := checkFormattingBreach kind fmt j
       let art436Breach := lineBreach || syllableBreach
-      let art435Breach := boolField j "legibilityBreach" false
+      let art435Breach := TaxKernel.K.«legibilityBreach».bool j false
       let charges := formatChargesFromJson j
       let totalDue : Int := charges.foldl (fun acc c => acc + c.due) (0 : Int)
       let bilingualNote :=
@@ -440,11 +442,11 @@ def unsupported (g : CanonGlobal) : List String :=
           ["6000 formatage copies (CGI 2026 arts. 435-437, 448): divergence entre la version française officielle (art. 437 et art. 448 renvoient à l'art. 436, plafonds lignes/syllabes) et la version anglaise DGT 2026 (secs. 437 et 448 renvoient à sec. 435, lisibilité/ratures/abréviations)"]
         else []
       let art434Note :=
-        if boolField j "subHalfSheetPaper" false then
+        if TaxKernel.K.«subHalfSheetPaper».bool j false then
           ["6000 formatage copies (CGI 2026 art. 434): l'emploi d'un papier inférieur à la demi-feuille de papier normal enfreint l'art. 434 mais n'est pas visé par le renvoi de l'art. 437 (l'amende générale art. 496, droit en sus min. 10 000 F CFA, peut s'appliquer séparément)"]
         else []
       let art450DutyNote :=
-        if kind == .expedition && lang == .fr && lineBreach && copies > 0 && !boolField j "includeStampDuty" false then
+        if kind == .expedition && lang == .fr && lineBreach && copies > 0 && !TaxKernel.K.«includeStampDuty».bool j false then
           ["6000 formatage expéditions (CGI 2026 arts. 450 al. dernier & 547): les contrevenants payent en outre les droits de timbre de dimension (1 500 F CFA/feuille — passer includeStampDuty: true pour les inclure)"]
         else []
       let art450SyllableNote :=
@@ -463,18 +465,21 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Unit checks on statutory formulas (CGI 2026 arts. 432, 435-437, 448, 450(3), 547)
 -- 1. Art. 436 boundary compliance on all three formats -> 0 fine
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (35 : Int)),
   ("syllablesPerLine", Lean.toJson (25 : Int))
 ])).map (·.due) == [0]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "normal"),
   ("linesPerPage", Lean.toJson (35 : Int)),
   ("syllablesPerLine", Lean.toJson (35 : Int))
 ])).map (·.due) == [0]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "register"),
   ("linesPerPage", Lean.toJson (40 : Int)),
@@ -482,12 +487,14 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == [0]
 
 -- 2. Art. 436 + Art. 437 (FR authoritative): 1 line or 1 syllable over ceiling -> 2,000 F CFA/copy
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (36 : Int)),
   ("syllablesPerLine", Lean.toJson (25 : Int))
 ])).map (·.due) == [2000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (35 : Int)),
@@ -495,6 +502,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ("copies", Lean.toJson (5 : Int))
 ])).map (·.due) == [10000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "register"),
   ("linesPerPage", Lean.toJson (41 : Int)),
@@ -502,12 +510,14 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == [6000]
 
 -- 3. Bilingual divergence: EN Section 437 cites Section 435 (legibility) instead of Section 436 (lines/syllables)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (40 : Int)),
   ("textVersion", Lean.toJson "en")
 ])).map (·.due) == [0]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (30 : Int)),
@@ -515,6 +525,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ("textVersion", Lean.toJson "en")
 ])).map (·.due) == [2000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "half_normal"),
   ("linesPerPage", Lean.toJson (30 : Int)),
@@ -523,6 +534,7 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == [0]
 
 -- 4. Art. 448 + Art. 450(3) expedition cross-sheet averaging: 70 lines / 2 pages on half_normal (avg 35) -> 0; 71 lines / 2 pages -> 2,000 + optional 1,500/sheet stamp duty
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("documentKind", Lean.toJson "expedition"),
   ("paperFormat", Lean.toJson "half_normal"),
@@ -530,6 +542,7 @@ def unsupported (g : CanonGlobal) : List String :=
   ("pageCount", Lean.toJson (2 : Int))
 ])).map (·.due) == [0]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("documentKind", Lean.toJson "expedition"),
   ("paperFormat", Lean.toJson "half_normal"),
@@ -540,6 +553,7 @@ def unsupported (g : CanonGlobal) : List String :=
 ])).map (·.due) == [2000, 3000]
 
 -- 5. Art. 432 foot omission fine combined with art. 437 formatting breach
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (formatChargesFromJson (Lean.Json.mkObj [
   ("paperFormat", Lean.toJson "normal"),
   ("linesPerPage", Lean.toJson (36 : Int)),

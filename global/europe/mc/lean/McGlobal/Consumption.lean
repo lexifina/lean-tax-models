@@ -1,20 +1,23 @@
 import McGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# MC 2025: Consumption family not reached (incomplete)
+# MC 2025: Consumption family not reached (grade C)
 
-* 5111 VAT (Code des taxes (TVA, art. A. 1 ff.)): tried legimonaco.mc not captured; would unlock: the Code des taxes text in force 2025 (legimonaco.mc)
-* 5121 Excise duties (French excise regime applied by convention): tried not reached; would unlock: the excise act's 2025 rate articles
+* 5111 VAT (Code des taxes (TVA, art. A. 1 ff.)): tried legimonaco.mc not captured by the Internet Archive; would unlock: the Code des taxes text in force 2025 (legimonaco.mc)
+* 5121 Excise duties (French excise regime applied by convention (CIBS, Légifrance blocked)): tried not reached in the P1 pass; would unlock: the excise act's 2025 rate articles
 
 
-## 5111 VAT still incomplete
+## 5111 VAT still grade C (pass 9)
 * Monaco applies French VAT through its own Code des taxes (1963 customs union); the code was not fetched
 * would unlock: Code des taxes sur le chiffre d'affaires, rate articles (Legimonaco)
 
 
-## 5111 Taxe sur la valeur ajoutée (Monaco)
-Source: Code des taxes sur le chiffre d'affaires (Monaco), legimonaco.mc, consolidated version dated 2025.01.01 as captured by copy of 2025-05-13.
+## 5111 Taxe sur la valeur ajoutée (Monaco) (pass 13, grade A)
+Source: Code des taxes sur le chiffre d'affaires (Monaco), legimonaco.mc, consolidated version dated 2025.01.01 as captured by the Internet Archive on 2025-05-13.
 * art. 51: "Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 %" (since 1 January 2014)
 * art. 52-0 A 1°: 5,5 % on foodstuffs for human consumption (not confectionery, most chocolate products, margarines, caviar, alcoholic drinks); A 6°: books, including e-books; B: only the standing charge (abonnement) of electricity up to 36 kVA, gas and heat
 * art. 56: 10 % on hotel accommodation (a), passenger transport (f), television subscriptions (h), sales for consumption on the premises and take-away prepared food, alcoholic drinks excepted (o, p)
@@ -32,17 +35,17 @@ Art. 89 : chiffre d'affaires national hors taxe ; art. 90 : pas de déduction so
 Champ : entreprise ordinaire établie à Monaco, activité continue, ventes nationales de vêtements et services
 de communication. Régimes particuliers, démarrage, option, déductions et opérations non classées non liquidés.
 Code au 1er janvier 2025 et au 1er août 2026 ; OS 10.832 art. 1 ; OS 12.056 arts. 5–6.
-Sources, empreintes et conditions
+Sources, empreintes et conditions : owners/MC/WHT_AND_VAT_FOLLOWUP.md.
 
-Boissons alcooliques, 2025/2026 : convention fiscale franco-monégasque du 18 mai 1963, art. 16, « mêmes bases et aux mêmes tarifs ». Les catégories et tarifs sont publiés par la DGDDI pour chaque année ; la rubrique n'est pas liquidée. Voir
+Boissons alcooliques, 2025/2026 : convention fiscale franco-monégasque du 18 mai 1963, art. 16, « mêmes bases et aux mêmes tarifs ». Les catégories et tarifs sont publiés par la DGDDI pour chaque année ; la rubrique n'est pas liquidée. Voir owners/MC/EXCISE_ALCOHOL.md.
 
-Énergie : Code des taxes sur le chiffre d’affaires, arts. 51 et 52-0 B ; OS 11.430 du 8 août 2025, art. 2 II, « périodes débutant à compter du 1er août 2025 ». Avant cette date, 5,5 % pour les abonnements de gaz naturel combustible en réseau et d’électricité en réseau à 36 kVA au plus par abonné et site ; 20 % sur la consommation et sur les abonnements ordinaires postérieurs. Même critère de période en 2026. Voir
+Énergie : Code des taxes sur le chiffre d’affaires, arts. 51 et 52-0 B ; OS 11.430 du 8 août 2025, art. 2 II, « périodes débutant à compter du 1er août 2025 ». Avant cette date, 5,5 % pour les abonnements de gaz naturel combustible en réseau et d’électricité en réseau à 36 kVA au plus par abonné et site ; 20 % sur la consommation et sur les abonnements ordinaires postérieurs. Même critère de période en 2026. Voir owners/MC/ENERGY_VAT.md.
 
-Code des taxes sur le chiffre d’affaires, art. 59 : « soit remboursables aux assurés sociaux soit agréés à l'usage des établissements de soins » et « médicaments soumis à l'autorisation temporaire d'utilisation », 2,10 % ; art. 53 : « destinés à l'usage de la médecine humaine et faisant l'objet d'une autorisation de mise sur le marché […] qui ne sont pas visés par l'article 59 », 10 %. Spécialités ordinaires pour les années 2025 et 2026. Voir
+Code des taxes sur le chiffre d’affaires, art. 59 : « soit remboursables aux assurés sociaux soit agréés à l'usage des établissements de soins » et « médicaments soumis à l'autorisation temporaire d'utilisation », 2,10 % ; art. 53 : « destinés à l'usage de la médecine humaine et faisant l'objet d'une autorisation de mise sur le marché […] qui ne sont pas visés par l'article 59 », 10 %. Spécialités ordinaires pour les années 2025 et 2026. Voir owners/MC/MEDICINE_PREFLIGHT.md.
 
-Alimentation au détail et restauration : articles 51, 52-0 A 1° b–d et 56 o–p, années 2025 et 2026. Voir
+Alimentation au détail et restauration : articles 51, 52-0 A 1° b–d et 56 o–p, années 2025 et 2026. Voir owners/MC/FOOD_SERVICE.md.
 
-Transports intérieurs : articles 12 4°, 23 4-4°, 51 et 56 f), années 2025 et 2026. Voir
+Transports intérieurs : articles 12 4°, 23 4-4°, 51 et 56 f), années 2025 et 2026. Voir owners/MC/TRANSPORT_VAT.md.
 -/
 
 namespace McGlobal.Consumption
@@ -56,6 +59,9 @@ def vat : Vat :=
       | .newspapers | .medicines => .superReduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Code des taxes sur le chiffre d'affaires (version du 1er janvier 2025) art. 51 (20 %), 52-0 (5,5 %), 56 (10 %), 59 et 95 (2,10 %), 87 I (franchise: 85 000 euros)"
 
@@ -73,7 +79,7 @@ def optionalEuros (record : Json) (key : String) : Except String (Option Int) :=
   return some amount
 
 def domesticDate (year : Nat) (record : Json) : Except String (Option Nat) := do
-  let some value := propVal record "date" | return none
+  let some value := TaxKernel.K.«date».propVal record | return none
   let .str text := value | throw "supply date is not an ISO date"
   let [ys, ms, ds] := text.splitOn "-" | throw "supply date is not an ISO date"
   let some (actualYear, day) := parseIsoDate text | throw "invalid supply date"
@@ -87,11 +93,11 @@ def domesticSale (year : Nat) (record : Json) : Except String DomesticSale := do
   let .ok fields := record.getObj? | throw "supply object required"
   unless fields.toList.all (fun field => ["good", "net", "date", "export", "country"].contains field.1) do
     throw "additional supply classification not assessed"
-  unless [PropRead.absent, .flag false].contains (readKey record "export" readBoolVal) &&
-      [PropRead.absent, .text "MC"].contains (readKey record "country" readStrVal) do
+  unless [PropRead.absent, .flag false].contains (TaxKernel.K.«export».readFlag record) &&
+      [PropRead.absent, .text "MC"].contains (TaxKernel.K.«country».readText record) do
     throw "non-domestic supply or place of supply not assessed"
   let some net ← optionalEuros record "net" | throw "net price required"
-  let good ← match readKey record "good" readStrVal with
+  let good ← match TaxKernel.K.«good».readText record with
     | .text "clothing" => pure Good.clothing
     | .text "communication" => pure Good.communication
     | _ => throw "goods, services or statutory treatment outside the classified domestic supplies"
@@ -130,8 +136,8 @@ def ordinaryDue (taxable : List Supply) : Except String Int := do
 
 def franchiseResult (person : CanonGlobal) : Except String (Option Charge) := do
   if person.entity != .company then return none
-  let company := (propVal person.raw "company").getD Json.null
-  let some records := propVal company "sales" | return none
+  let company := (TaxKernel.K.«company».propVal person.raw).getD Json.null
+  let some records := TaxKernel.K.«sales».propVal company | return none
   let .arr items := records | throw "sales list required"
   if items.isEmpty then return none
   for obj in [company, person.raw] do
@@ -143,7 +149,7 @@ def franchiseResult (person : CanonGlobal) : Except String (Option Charge) := do
     for key in ["vatElected", "newBusiness", "authorOrPerformer", "capitalDisposal"] do
       unless [PropRead.absent, .flag false].contains (readKey obj key readBoolVal) do
         throw s!"{key}: special treatment not assessed"
-  unless [none, some (Json.arr #[])].contains (propVal company "flags") do throw "company regime flags not classified"
+  unless [none, some (Json.arr #[])].contains (TaxKernel.K.«flags».propVal company) do throw "company regime flags not classified"
   let sales ← items.toList.mapM (domesticSale person.year)
   let total ← optionalEuros company "previousDomesticTurnover"
   let services ← optionalEuros company "previousDomesticServiceTurnover"
@@ -164,7 +170,7 @@ def franchiseResult (person : CanonGlobal) : Except String (Option Charge) := do
     if !priorSmall && isum (covered.map (·.net)) != itemised then throw "prior qualifying national total or services turnover required"
     pure covered
   let fullFranchise := priorSmall && !exceedsCurrent (itemised + remainder) (servicesNet sales + remainder)
-  if !fullFranchise && ![none, some (Json.arr #[])].contains (propVal company "inputs") then
+  if !fullFranchise && ![none, some (Json.arr #[])].contains (TaxKernel.K.«inputs».propVal company) then
     throw "input VAT entitlement and deduction dates not assessed"
   if remainder > 0 && taxable.any (fun sale => (vat.rateOf sale.good * sale.net) % 10000 != 0) then
     throw "unitemised turnover and VAT filing periods not classified"
@@ -190,32 +196,32 @@ def alcoholExciseNotes (entity : CanonGlobal) : List String :=
 private def energyGood (good : Good) : Bool := good == .electricity || good == .gas
 
 private def energyPreAugust (year : Nat) (record : Json) : Except String Bool := do
-  let some value := propVal record "supplyPeriodStart" | throw "subscription period start required"
+  let some value := TaxKernel.K.«supplyPeriodStart».propVal record | throw "subscription period start required"
   let .str stamp := value | throw "invalid subscription period start"
   let some (periodYear, _) := parseIsoDate stamp | throw "invalid subscription period start"
   unless 2025 ≤ periodYear && periodYear ≤ year do throw "subscription period outside supported years"
-  let .ok (some _) := domesticDate periodYear (record.setObjVal! "date" value) | throw "invalid subscription period start"
+  let .ok (some _) := domesticDate periodYear (record.setObjVal! TaxKernel.K.«date».name value) | throw "invalid subscription period start"
   return stamp < "2025-08-01"
 
 private def domesticPurchase (person : CanonGlobal) (record : Json) (spend : Spend) : Except String Unit := do
   let _ ← domesticDate person.year record
-  let place := readKey record "supplyCountry" readStrVal
-  let imported := readKey record "imported" readBoolVal
+  let place := TaxKernel.K.«supplyCountry».readText record
+  let imported := TaxKernel.K.«imported».readFlag record
   unless [PropRead.absent, .text "MC"].contains place && [PropRead.absent, .flag false].contains imported &&
       !(strList person.raw "importedGoods").contains spend.good.name do
     throw "domestic supply not established"
   return ()
 
 private def energyRate (person : CanonGlobal) (record : Json) (spend : Spend) : Except String Int := do
-  let component := readKey record "sub" readStrVal
+  let component := TaxKernel.K.«sub».readText record
   if component == .text "meteredSupply" then return vat.standard
   if component == .absent && ["supplyPeriodStart", "siteSubscribedKVA", "networkDelivered", "gasType"].all
       (fun key => (propVal record key).isNone) then return vat.standard
   let mixed := component == .absent || component == .text "mixedBill"
   unless mixed || component == .text "standingCharge" do throw "energy component classification not established"
-  let network := readKey record "networkDelivered" readBoolVal
+  let network := TaxKernel.K.«networkDelivered».readFlag record
   if network == .flag false then return vat.standard
-  let capacity := propVal record "siteSubscribedKVA"
+  let capacity := TaxKernel.K.«siteSubscribedKVA».propVal record
   if spend.good == .electricity then
     if let some (.num power) := capacity then
       if (36 : JsonNumber) < power then return vat.standard
@@ -227,7 +233,7 @@ private def energyRate (person : CanonGlobal) (record : Json) (spend : Spend) : 
       throw (if mixed then splitReason else "aggregate subscribed kVA at the site required")
     unless 0 < power.mantissa do throw "positive aggregate subscribed kVA at the site required"
   else
-    unless readKey record "gasType" readStrVal == .text "combustibleNaturalGas" do
+    unless TaxKernel.K.«gasType».readText record == .text "combustibleNaturalGas" do
       throw (if mixed then splitReason else "combustible natural gas classification required")
   if mixed then throw splitReason
   return vat.reduced2
@@ -249,22 +255,22 @@ private def medicineRate (record : Json) : Except String Int := do
   return vat.reduced
 
 private def retailProduct (record : Json) : Bool :=
-  ["caviar", "margarine", "retailCaviar", "retailMargarine", "retailCocoaBeans"].contains (strField record "sub")
+  ["caviar", "margarine", "retailCaviar", "retailMargarine", "retailCocoaBeans"].contains (TaxKernel.K.«sub».str record)
 
 private def retailRate (record : Json) : Except String Int := do
-  unless [PropRead.absent, .text "food"].contains (readKey record "supplyCategory" readStrVal) do
+  unless [PropRead.absent, .text "food"].contains (TaxKernel.K.«supplyCategory».readText record) do
     throw "retail food supply classification inconsistent"
-  match strField record "sub" with
+  match TaxKernel.K.«sub».str record with
   | "retailCaviar" | "retailMargarine" => return vat.standard
   | "retailCocoaBeans" => return vat.reduced2
   | _ => throw "retail product sale or prepared meal not distinguished"
 
 private def restaurantRate (record : Json) : Except String Int := do
-  let category := readKey record "supplyCategory" readStrVal
+  let category := TaxKernel.K.«supplyCategory».readText record
   let alcohol := category == .text "alcohol"
   unless alcohol || [PropRead.absent, .text "food", .text "catering"].contains category do
     throw "restaurant supply classification not established"
-  match readKey record "sub" readStrVal with
+  match TaxKernel.K.«sub».readText record with
   | .absent => return if alcohol then vat.standard else vat.reduced
   | .text "mixedUnallocatedBill" => throw "meal and beverage price allocation required"
   | .text "servedFermentedAlcohol" | .text "servedIntermediateAlcohol" | .text "servedSpirits" =>
@@ -287,12 +293,12 @@ private def transportRate (record : Json) : Except String Int := do
   unless ["departureCountry", "arrivalCountry"].all (fun key =>
       [PropRead.absent, .text "MC"].contains (readKey record key readStrVal)) do
     throw "domestic route not established"
-  let category := readKey record "supplyCategory" readStrVal
+  let category := TaxKernel.K.«supplyCategory».readText record
   let declaredPassenger := [PropRead.text "passengerTransport", .text "publicPassengerTransport"].contains category
-  let kind := readKey record "sub" readStrVal
-  let patient := readKey record "sickOrInjuredPassenger" readBoolVal
-  let vehicle := readKey record "vehicleAdaptedForPatientTransport" readBoolVal
-  let operator := readKey record "medicalTransportProviderApproved" readBoolVal
+  let kind := TaxKernel.K.«sub».readText record
+  let patient := TaxKernel.K.«sickOrInjuredPassenger».readFlag record
+  let vehicle := TaxKernel.K.«vehicleAdaptedForPatientTransport».readFlag record
+  let operator := TaxKernel.K.«medicalTransportProviderApproved».readFlag record
   let evidence := [patient, vehicle, operator]
   let medical := kind == .text "ambulanceTransfer"
   match kind with
@@ -323,7 +329,7 @@ private def classifiedLine (person : CanonGlobal) (record : Json) (spend : Spend
     | .medicines => "medicine"
     | _ => "energy"
   let calculate : Except String Int := do
-    let some amount := propVal record "amount" | throw s!"gross {kind} amount not established"
+    let some amount := TaxKernel.K.«amount».propVal record | throw s!"gross {kind} amount not established"
     unless amount.getInt?.toOption == some spend.amount && spend.amount ≥ 0 do throw s!"ordinary positive or zero whole-euro {kind} amount required"
     domesticPurchase person record spend
     let rate ← match spend.good with
@@ -345,7 +351,7 @@ private def classifiedBasketResult (person : CanonGlobal) : Except String (Optio
   unless person.consumption.any (fun spend => classifiedGood spend.good) do
     return some { ordinary with
       statute := vatStatute ++ "; art. 41 : liquidation sur déclarations des assujettis ; le panier de consommation ne précise pas les périodes déclaratives." }
-  let raw := (arrField person.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr person.raw).toList
   unless raw.length == person.consumption.length do throw "5111 basket not computed: classified purchase lines do not correspond"
   let dues ← (person.consumption.zip raw).mapM fun (spend, record) => classifiedLine person record spend
   let due := dues.sum
@@ -364,7 +370,7 @@ def classifiedBasketNotes (person : CanonGlobal) : List String :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 Taxe sur la valeur ajoutée (Monaco) (13)", covers := [.vat],
+  [{ name := "5111 Taxe sur la valeur ajoutée (Monaco) (pass 13)", covers := [.vat],
      run := fun args g prev =>
        classifiedBasketCharges g
        ++ franchiseCharges g }]
@@ -372,15 +378,16 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["MC 5111 Legimonaco, Code des taxes sur le chiffre d'affaires, version du 1er janvier 2025, via copy of 2025-05-13"]
+def notes : List String := ["MC 5111 pass 13: Legimonaco, Code des taxes sur le chiffre d'affaires, version du 1er janvier 2025, via the Internet Archive 2025-05-13 (`mc/law/code_taxes_ca_v20250101_wb20250513.xml`) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (alcoholExciseNotes g).isEmpty then (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: not modelled (incomplete: not reached)"] else []) else alcoholExciseNotes g)
+  (if (alcoholExciseNotes g).isEmpty then (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: not modelled (grade C: not reached in the P1 pass)"] else []) else alcoholExciseNotes g)
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["health, education, residential rent, financial services and insurance taken as exempt from the code's structure (the exemption articles were not read item by item)"] else [])
   ++ classifiedBasketNotes g
   ++ franchiseNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12000 } == 2000
 #guard vat.embedded { good := .food, amount := 10550 } == 550
 #guard vat.embedded { good := .restaurants, amount := 11000 } == 1000

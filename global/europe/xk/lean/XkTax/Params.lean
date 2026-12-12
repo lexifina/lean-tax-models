@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Kosovo 2025: parameters, each with its dated source (whole euros)
@@ -20,6 +21,9 @@ tremijë euro (3.000 €), deri në pesëmijë e katërqind (5.400 €) ... tet�
 (5,400 €), njëqind nëntëdhjetë e dy euro (192 €) plus dhjetë për qind (10%)" (annual taxable income). -/
 def schedule : Schedule := Schedule.ofList [(0, 0), (3000, 800), (5400, 1000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule_valid : TaxKernel.Schedule.wf schedule = true := by decide
+
 /-- The rate table as printed: lower limit, tax at the limit, marginal rate (08/L-142 neni 5). -/
 def printed : List CumRow := [⟨0, 0, 0⟩, ⟨3000, 0, 800⟩, ⟨5400, 192, 1000⟩]
 
@@ -27,6 +31,9 @@ def printed : List CumRow := [⟨0, 0, 0⟩, ⟨3000, 0, 800⟩, ⟨5400, 192, 1
 8 % to 5 400 ("81.6 €"), 10 % above ("273.6 €"); amounts in cents for the printed 81.6 and 273.6. Used only for the
 2024 comparison (FINDINGS F2). -/
 def schedule2015 : Schedule := Schedule.ofList [(0, 0), (960, 400), (3000, 800), (5400, 1000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule2015_valid : TaxKernel.Schedule.wf schedule2015 = true := by decide
 
 /-- 04/L-101 neni 6.2 (b): "çdo punonjës paguan një shumë që është baras me pesë përqind (5%) të rrogës së tërësishme
 të tij". -/

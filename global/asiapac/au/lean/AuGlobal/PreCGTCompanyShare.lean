@@ -1,5 +1,7 @@
 import AuGlobal.ShareTreatment
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Australia, federal company share disposal: ITAA1997 ss104-10(5)(a),104-230(9)(a),
@@ -40,13 +42,13 @@ def verified (j : Json) (k : String) : Bool :=
   | _ => false
 
 def matchingDate (j : Json) (date : String) : Bool :=
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ => true
   | .ok (.str s) => s == date
   | _ => false
 
 def matchingKind (j : Json) : Bool :=
-  match j.getObjVal? "entityKind" with
+  match j.getObjVal? TaxKernel.K.«entityKind».name with
   | .error _ => true
   | .ok (.str "company") => true
   | _ => false
@@ -67,19 +69,19 @@ def facts : List String :=
    "existingCompanyRateStatusVerified", "noExemptEntityOrSpecialRegimeVerified"]
 
 def gain (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
-  let t := co.getObjValD "preCGTShareSale"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let t := co.getObjValD TaxKernel.K.«preCGTShareSale».name
   let y := (integer g.raw "year" none).getD 0
   let amount := (integer t "fiscalGain" none).getD 0
-  let acquired := strField t "fiscalAcquisitionDate"
-  let event := strField t "eventDate"
+  let acquired := TaxKernel.K.«fiscalAcquisitionDate».str t
+  let event := TaxKernel.K.«eventDate».str t
   let baseRate := g.company.flags.contains "baseRate"
   let otherRate := g.company.flags.contains "notBaseRate"
   if g.entity != .company || !g.companyOnly || (y != 2025 && y != 2026) || g.year != y ||
       !matchingKind g.raw || integer t "taxYear" none != some y ||
       event != toString y ++ "-06-30" || !validDate event || !matchingDate g.raw event ||
       !validDate acquired || !(acquired < "1985-09-20") ||
-      strField t "instrument" != "ordinaryCompanyShare" ||
+      TaxKernel.K.«instrument».str t != "ordinaryCompanyShare" ||
       amount <= 0 || integer co "shareGain" none != some amount ||
       (integer co "profit" none).getD (-1) < amount ||
       integer co "profit" none != some g.company.profit ||
@@ -87,7 +89,7 @@ def gain (g : CanonGlobal) : Int :=
       g.company.exemptIncome < 0 || g.company.addBacks < 0 ||
       g.company.profit - g.company.exemptIncome < amount ||
       baseRate == otherRate ||
-      g.company.flags.contains "exemptEntity" || boolField co "exemptEntity" ||
+      g.company.flags.contains "exemptEntity" || TaxKernel.K.«exemptEntity».bool co ||
       AuGlobal.ShareTreatment.gainReduction g != 0 ||
       AuGlobal.ShareTreatment.lossAddBack g != 0 ||
       !g.disposals.isEmpty || !g.assets.isEmpty || !g.incomes.isEmpty ||
@@ -100,9 +102,9 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
   let amount := gain g
   if amount == 0 then g else
   let excluded := g.company.exemptIncome + amount
-  let co := (g.raw.getObjValD "company").setObjVal! "exemptIncome" (toJson excluded)
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«exemptIncome».name (toJson excluded)
   { g with company := { g.company with exemptIncome := excluded },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous =>

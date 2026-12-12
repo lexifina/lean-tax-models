@@ -1,4 +1,6 @@
 import DeGlobal.AssessedEstate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Optional ordinary §16 assessment for expressly classified limited liability.
@@ -16,35 +18,35 @@ namespace DeGlobal.EstateLimited
 open TaxKernel TaxKernel.Global Lean
 
 def foreignHistory (r : Json) : Int :=
-  isum ((arrField r "priorForeignGifts").toList.filter
-    (fun p => intField p "yearsBefore" 11 <= 10) |>.map (fun p => pos (intField p "value")))
+  isum ((TaxKernel.K.«priorForeignGifts».arr r).toList.filter
+    (fun p => TaxKernel.K.«yearsBefore».int p 11 <= 10) |>.map (fun p => pos (TaxKernel.K.«value».int p)))
 
 def allowance (r : Json) : Int :=
-  let foreign := pos (intField r "foreignPropertyValue") + foreignHistory r
-  let total := pos (intField r "domesticPropertyValue") + foreign
+  let foreign := pos (TaxKernel.K.«foreignPropertyValue».int r) + foreignHistory r
+  let total := pos (TaxKernel.K.«domesticPropertyValue».int r) + foreign
   if total == 0 then 0 else 500000 - divR .down (500000 * foreign) total
 
 def taxable (raw r : Json) : Int :=
-  let domestic := pos (intField r "domesticPropertyValue")
-  let value := if boolField r "qualifiedDomesticResidentialProperty" false then
+  let domestic := pos (TaxKernel.K.«domesticPropertyValue».int r)
+  let value := if TaxKernel.K.«qualifiedDomesticResidentialProperty».bool r false then
                  divR .down (domestic * 90) 100 else domestic
-  let costs := if intField raw "deEstateLawYear" 2025 == 2020 then 10300 else 15000
+  let costs := if TaxKernel.K.«deEstateLawYear».int raw 2025 == 2020 then 10300 else 15000
   toMultiple .down 100 (pos (value - costs - allowance r))
 
 def enabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && boolField g.raw "deEstateLimitedFacts" false &&
-  (intField g.raw "deEstateLawYear" 2025 == 2020 || intField g.raw "deEstateLawYear" 2025 == 2025) &&
+  g.year == 2025 && TaxKernel.K.«deEstateLimitedFacts».bool g.raw false &&
+  (TaxKernel.K.«deEstateLawYear».int g.raw 2025 == 2020 || TaxKernel.K.«deEstateLawYear».int g.raw 2025 == 2025) &&
   !g.transfers.isEmpty && g.transfers.all (fun t => t.kind == .inheritance && t.relation == .spouse) &&
-  (arrField g.raw "transfers").all (fun r =>
-    strField r "deTaxLiability" == "limited2" && strField r "acquisitionScope" == "ordinary16" &&
-    intField r "domesticPropertyValue" 0 > 0 && intField r "foreignPropertyValue" 0 >= 0)
+  (TaxKernel.K.«transfers».arr g.raw).all (fun r =>
+    TaxKernel.K.«deTaxLiability».str r == "limited2" && TaxKernel.K.«acquisitionScope».str r == "ordinary16" &&
+    TaxKernel.K.«domesticPropertyValue».int r 0 > 0 && TaxKernel.K.«foreignPropertyValue».int r 0 >= 0)
 
 def charges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (_,k) =>
-    let r := (arrField g.raw "transfers").getD k Json.null
-    charge .estate "Erbschaftsteuer" (pos (intField r "domesticPropertyValue"))
+    let r := (TaxKernel.K.«transfers».arr g.raw).getD k Json.null
+    charge .estate "Erbschaftsteuer" (pos (TaxKernel.K.«domesticPropertyValue».int r))
       (fun _ => taxable g.raw r) (AssessedEstate.tax 1)
       (event := s!"inheritance {k+1}")
-      (statute := s!"ErbStG §§2(1) Nr.3,10(1),(5) Nr.3,13d(1),16(1) Nr.1,(2),19; legal year {intField g.raw "deEstateLawYear" 2025}; stated domestic/foreign values and prior foreign acquisitions; ordinary §16 assessment before §17 support and foreign credits")
+      (statute := s!"ErbStG §§2(1) Nr.3,10(1),(5) Nr.3,13d(1),16(1) Nr.1,(2),19; legal year {TaxKernel.K.«deEstateLawYear».int g.raw 2025}; stated domestic/foreign values and prior foreign acquisitions; ordinary §16 assessment before §17 support and foreign credits")
 
 end DeGlobal.EstateLimited

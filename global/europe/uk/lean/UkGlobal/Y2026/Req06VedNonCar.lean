@@ -10,7 +10,7 @@ No new JSON input keys are required: reads standard `TaxKernel.Global2.Vehicle` 
 
 ## Official sources (all verified)
 1. **Vehicle Excise and Registration Act 1994 (c. 22), Schedule 1 (consolidated text current to 21 Nov 2026)**
-   - Held official copy
+   - Held official copy: `global/europe/uk/law/vera1994_sch1.txt`
    - SHA-256: `c0a6705b2a4169024a5a0aba1e7da217e1f99687c5e9c7db9dcbcd497fc51985`
    - Official URL: `https://www.legislation.gov.uk/ukpga/1994/22/schedule/1`
 2. **Finance Act 2026 (c. 11), s. 92 (enacted 18 March 2026; effective for licences taken out on or after 1 April 2026 per s. 92(11))**
@@ -40,11 +40,11 @@ No new JSON input keys are required: reads standard `TaxKernel.Global2.Vehicle` 
 ## Conditions and modelling status
 * Vehicle class (`vehicleKind`): modelled (`motorcycle`/`motorbike`/`motorbicycle`/`scooter`/`moped`; `tricycle`/`motortricycle`/`trike`; `van`/`lgv`/`lightGoodsVehicle`/`pickup`).
 * Unladen weight <= 450 kg (Part II para. 2(1)): modelled from `massKg`; if omitted (`-1`), assumed <= 450 kg with an informational note; if `> 450`, falls to Part I para. 1 general rate (£230 / £375).
-* Maximum mass <= 3,500 kg (Part IB para. 1H(2)): modelled from `massKg`; if omitted (`-1`), assumed <= 3,500 kg with an informational note; if `> 3500`, left outside this family (Part VIII HGV not modelled, incomplete).
-* Engine cylinder capacity (`engineCcm`): modelled; missing when needed raises incomplete.
+* Maximum mass <= 3,500 kg (Part IB para. 1H(2)): modelled from `massKg`; if omitted (`-1`), assumed <= 3,500 kg with an informational note; if `> 3500`, left outside this family (Part VIII HGV not modelled, grade C).
+* Engine cylinder capacity (`engineCcm`): modelled; missing when needed raises grade C.
 * Electrically propelled / zero-emission (`fuel` = `electric` or `hydrogen`): modelled.
 * First registration date (`firstRegYear`, `firstRegMonth`/`firstRegDate`): modelled for LGVs (1 March 2001, 1 March 2003, 1 Jan 2007, 1 Jan 2009, 1 Jan 2011 boundaries; boundary years 2001/2003 without month taken as on/after 1 March with note) and historic exemption (`firstRegYear < 1986` when given).
-* Emission limits for TC36 vans (paras. 1K, 1M): modelled via `euroClass` (>= 4 for para. 1K; >= 5 and diesel for para. 1M); missing when in window raises incomplete.
+* Emission limits for TC36 vans (paras. 1K, 1M): modelled via `euroClass` (>= 4 for para. 1K; >= 5 and diesel for para. 1M); missing when in window raises grade C.
 * EC/UK N1 type-approval certificate (para. 1H(1)(b)): assumed for LGV vehicle kinds registered on/after 1 March 2001 (not separately flagged).
 * Part II para. 2(3) regulatory exclusion of certain zero-emission motorcycles: not modelled (no input flag).
 * 6-month / direct-debit payment surcharges (VERA 1994 s. 3(2)): not modelled (annual licence rate pro-rated by `months / 12`, consistent with `TaxKernel.Global2.Vehicle`).
@@ -188,7 +188,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let lgvMassOmitted := g.vehicles.any fun v => isLgv v.kind && v.massKg < 0
   let lgvBoundaryNoMonth := g.vehicles.any fun v =>
     isLgv v.kind && v.massKg ≤ 3500 && (v.firstRegYear == 2001 || v.firstRegYear == 2003) && v.firstRegMonth == 0
-  (if missingAny then ["5200 Vehicle excise duty (motorcycles, tricycles, LGVs): a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  (if missingAny then ["5200 Vehicle excise duty (motorcycles, tricycles, LGVs): a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if motoMassOmitted then ["5200 Vehicle excise duty 2026-27: motorcycle/tricycle unladen weight not given; taken as not exceeding 450 kg (VERA 1994 Sch. 1 Part II para. 2(1))"] else [])
   ++ (if lgvMassOmitted then ["5200 Vehicle excise duty 2026-27: light goods vehicle mass not given; taken as Category N1 not exceeding 3,500 kg (VERA 1994 Sch. 1 Part IB para. 1H)"] else [])
   ++ (if lgvBoundaryNoMonth then ["5200 Vehicle excise duty 2026-27: light goods vehicle registered in 2001 or 2003 without month taken as on or after 1 March"] else [])
@@ -201,7 +201,7 @@ def filterOtherNotes (g : CanonGlobal) (otherVed : List VehicleTax) (notes : Lis
   let hasOtherBoundary := otherVehicles.any fun v =>
     v.firstRegYear == 2020 || v.firstRegYear == 2021 || v.firstRegYear == 2025 || v.firstRegYear == 2017
   notes.filter fun s =>
-    if s == "5200 Vehicle excise duty 2026-27: a vehicle no rule reaches (cars first registered before 1985, vehicles other than cars) (incomplete)" then
+    if s == "5200 Vehicle excise duty 2026-27: a vehicle no rule reaches (cars first registered before 1985, vehicles other than cars) (grade C)" then
       hasTrulyUnmatched
     else if s == "5200 Vehicle excise duty: a new diesel car is taken as meeting Euro 6d (Table 2 for other diesels not applied)" then
       hasOtherNewDiesel
@@ -223,6 +223,7 @@ def amt? (v : Vehicle) : Option Int :=
   | _ => none
 
 -- Brief example: 50 cc petrol motorcycle first registered 2023 -> £27
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "motorcycle", engineCcm := 50, fuel := .petrol, firstRegYear := 2023 } == some 27
 -- Motorcycle cylinder-capacity boundaries: 150, 151, 400, 401, 600, 601
 #guard amt? { kind := "motorcycle", engineCcm := 150, fuel := .petrol, firstRegYear := 2023 } == some 27
@@ -232,20 +233,24 @@ def amt? (v : Vehicle) : Option Int :=
 #guard amt? { kind := "motorcycle", engineCcm := 600, fuel := .petrol, firstRegYear := 2023 } == some 90
 #guard amt? { kind := "motorcycle", engineCcm := 601, fuel := .petrol, firstRegYear := 2023 } == some 125
 -- Electric motorcycle (no engineCcm) -> £27
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "motorcycle", fuel := .electric, firstRegYear := 2024 } == some 27
 -- Motorcycle over 450 kg unladen -> Part I general rate (£230 / £375)
 #guard amt? { kind := "motorcycle", engineCcm := 1200, massKg := 500, fuel := .petrol, firstRegYear := 2023 } == some 230
 #guard amt? { kind := "motorcycle", engineCcm := 1800, massKg := 500, fuel := .petrol, firstRegYear := 2023 } == some 375
 -- Tricycle: <= 150 cc -> £27; > 150 cc -> £125; electric -> £27
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "tricycle", engineCcm := 150, fuel := .petrol, firstRegYear := 2023 } == some 27
 #guard amt? { kind := "tricycle", engineCcm := 250, fuel := .petrol, firstRegYear := 2023 } == some 125
 #guard amt? { kind := "motortricycle", fuel := .electric, firstRegYear := 2023 } == some 27
 -- Historic motorcycle (< 1986) -> exempt
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalVehicle { kind := "motorcycle", engineCcm := 500, fuel := .petrol, firstRegYear := 1985 } == some (.exempt "VERA 1994 Sch. 2 para. 1A: historic vehicle constructed before 1 January 1986")
 -- Pro-rata part year: 6 months of £90 -> £45
 #guard amt? { kind := "motorcycle", engineCcm := 500, fuel := .petrol, firstRegYear := 2023, months := 6 } == some 45
 -- Light goods vehicles (vans <= 3,500 kg):
 -- Standard LGV (2023, petrol/diesel/electric) -> £360
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "van", fuel := .diesel, firstRegYear := 2023, massKg := 3000 } == some 360
 #guard amt? { kind := "lgv", fuel := .electric, firstRegYear := 2024 } == some 360
 -- Pre-1 March 2001 LGV -> Part I general rate (£230 <= 1,549 cc, £375 > 1,549 cc)
@@ -254,19 +259,23 @@ def amt? (v : Vehicle) : Option Int :=
 #guard amt? { kind := "van", engineCcm := 1900, fuel := .diesel, firstRegYear := 2001, firstRegMonth := 3 } == some 360
 -- Lower-emission vans (TC36 £140):
 -- Para. 1K (2003-03 to 2006-12, Euro 4 -> £140; Euro 3 -> £360; missing euroClass -> missing)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "van", fuel := .diesel, firstRegYear := 2005, euroClass := 4 } == some 140
 #guard amt? { kind := "van", fuel := .diesel, firstRegYear := 2005, euroClass := 3 } == some 360
 #guard evalVehicle { kind := "van", fuel := .diesel, firstRegYear := 2005 } == some (.missing "euroClass")
 -- Para. 1M (2009-2010 diesel Euro 5 -> £140; diesel Euro 4 -> £360; petrol -> £360)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "van", fuel := .diesel, firstRegYear := 2009, euroClass := 5 } == some 140
 #guard amt? { kind := "van", fuel := .diesel, firstRegYear := 2009, euroClass := 4 } == some 360
 #guard amt? { kind := "van", fuel := .petrol, firstRegYear := 2009 } == some 360
 -- Para. 1N (2003-03 to 2006-12 or 2009-2010 electric -> £140)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt? { kind := "van", fuel := .electric, firstRegYear := 2005 } == some 140
 #guard amt? { kind := "van", fuel := .electric, firstRegYear := 2010 } == some 140
 -- HGV (> 3,500 kg) -> not handled by this family (none)
 #guard evalVehicle { kind := "van", fuel := .diesel, firstRegYear := 2023, massKg := 4000 } == none
 -- Car -> not handled by this family (none)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalVehicle { kind := "car", co2GKm := 120, fuel := .petrol, firstRegYear := 2023 } == none
 
 end UkGlobal.Y2026.Req06VedNonCar

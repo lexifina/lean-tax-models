@@ -1,5 +1,7 @@
 import KzGlobal.Pit
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! National KZ VAT status and explicitly qualified supplies.
 Official Russian quotes, hashes, years and conditions are in owners/KZ/FIXES.md
@@ -10,20 +12,20 @@ Qualification rules below are read only for2025 through11June; no2026 category i
 namespace KzGlobal.VatFacts
 open TaxKernel TaxKernel.Global Lean
 
-def co (g : CanonGlobal) : Json := (g.raw.getObjVal? "company").toOption.getD Json.null
+def co (g : CanonGlobal) : Json := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null
 
-def mode (g : CanonGlobal) : String := strField (co g) "vatRegime"
+def mode (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (co g)
 def registered (g : CanonGlobal) : Bool := mode g == s!"kzRegistered{g.year}"
 def unregistered (g : CanonGlobal) : Bool := mode g == s!"kzUnregistered{g.year}"
 
 def withinRead25 (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   d == "" || (validDate d && (dateKey? d).getD 99999999 <= 20250611)
 
 /-- A `sub` is the statutory class fact on the corresponding good, not an election.
 No `sub`: retain canonical good classification. Unknown/mismatched class: unsupported. -/
 def rate? (v : Vat) (g : CanonGlobal) (j : Json) (good : Good) : Option Int :=
-  let sub := strField j "sub"
+  let sub := TaxKernel.K.«sub».str j
   if sub == "" || !sub.startsWith "kz" then some (v.rateOf good) else
   if (sub == "kzOrdinaryDomestic" && good == .other) ||
       (sub == "kzOrdinaryDomesticFood" && good == .food) then some v.standard else
@@ -37,23 +39,23 @@ def rate? (v : Vat) (g : CanonGlobal) (j : Json) (good : Good) : Option Int :=
       (sub == "kzNonMedicalWellness" && good == .health) then some v.standard else none
 
 def basketRates (v : Vat) (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => rate? v g (raw[i]?.getD Json.null) s.good
 
 def salesRates (v : Vat) (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (co g) "sales"
+  let raw := TaxKernel.K.«sales».arr (co g)
   g.company.sales.zipIdx.map fun (s,i) => rate? v g (raw[i]?.getD Json.null) s.good
 
 def statusRead (g : CanonGlobal) : Bool := g.year != 2025 || withinRead25 g
 
 def unregisteredSupported (v : Vat) (g : CanonGlobal) : Bool :=
   let j := co g
-  let cur := intField j "vatCurrentCalendarTaxableTurnover" (-1)
-  boolField j "vatOrdinaryCorporation" && boolField j "vatNoPriorRegistrationLiability" &&
-  boolField j "vatNoVoluntaryRegistration" && cur >= 0 && cur <= v.threshold
+  let cur := TaxKernel.K.«vatCurrentCalendarTaxableTurnover».int j (-1)
+  TaxKernel.K.«vatOrdinaryCorporation».bool j && TaxKernel.K.«vatNoPriorRegistrationLiability».bool j &&
+  TaxKernel.K.«vatNoVoluntaryRegistration».bool j && cur >= 0 && cur <= v.threshold
 
 def statusSupported (v : Vat) (g : CanonGlobal) : Bool :=
-  statusRead g && boolField (co g) "vatDomesticResident" true && g.company.inputs.isEmpty &&
+  statusRead g && TaxKernel.K.«vatDomesticResident».bool (co g) true && g.company.inputs.isEmpty &&
   !(g.company.sales.any (·.exported)) &&
   ((registered g && (salesRates v g).all Option.isSome) ||
    (unregistered g && unregisteredSupported v g))

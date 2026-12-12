@@ -1,4 +1,6 @@
 import SeGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Sweden, ordinary losses on unlisted shares, tax years 2025 and 2026.
@@ -7,7 +9,7 @@ IL 24 kap. 32-33 §§ and 25 a kap. 3,5 §§:
 "Andelen ska vara en kapitaltillgång ... Andelen är inte marknadsnoterad";
 "En kapitalförlust får dras av bara om en motsvarande kapitalvinst
 skulle ha tagits upp ... bortses från ... skalbolagsbeskattning i 9 §".
-Official text, hashes, amendment register and commencement clauses:
+Official held text, hashes, amendment register and commencement clauses:
 cover/SG1/SE_SHARE_STATUTE.md and SE_STATUTE_READINGS.json.
 The layer requires ordinary disposal, recognised loss included in profit,
 Swedish AB seller/issuer, capital-asset status and explicit classifications.
@@ -16,7 +18,7 @@ It does not classify listed shares, foreign issuers or special transactions.
 namespace SeGlobal.ShareLoss
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def knownFalse (co : Json) (key : String) : Bool :=
   match co.getObjVal? key with
   | .ok (.bool false) => true
@@ -30,13 +32,13 @@ def eligible (g : CanonGlobal) : Bool :=
   ["participationListed", "seShareLossSellerInvestmentCompany",
    "seShareLossIssuerPrivateHousingCompany"].all (knownFalse co)
 def addBack (g : CanonGlobal) : Int :=
-  if eligible g then pos (-intField (companyJ g) "shareGain" 0) else 0
+  if eligible g then pos (-TaxKernel.K.«shareGain».int (companyJ g) 0) else 0
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := addBack g
   if x == 0 then g else
-  let co := (companyJ g).setObjVal! "profit"
-    (toJson (intField (companyJ g) "profit" 0 + x))
-  { g with company := parseCompany co, raw := g.raw.setObjVal! "company" co }
+  let co := (companyJ g).setObjVal! TaxKernel.K.«profit».name
+    (toJson (TaxKernel.K.«profit».int (companyJ g) 0 + x))
+  { g with company := parseCompany co, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
@@ -45,7 +47,7 @@ def wrapFamily (f : Family) : Family :=
             "; IL 24 kap.32-33 §§,25 a kap.3,5 §§: declared ordinary unlisted Swedish AB capital-share loss included in supplied profit is nondeductible; shell-company taxation is disregarded for loss qualification" }
         else c }
 def diagnostics (g : CanonGlobal) : List String :=
-  if g.entity != .company || intField (companyJ g) "shareGain" 0 >= 0 then [] else
+  if g.entity != .company || TaxKernel.K.«shareGain».int (companyJ g) 0 >= 0 then [] else
   if eligible g then
     ["SE ordinary unlisted-share loss, 2025 and2026: explicit seller, issuer, capital-asset, listing and recognised-loss facts support the full loss add-back under IL25 a kap.5 §. Listed shares, other seller or issuer classes, special transactions and separate taxable-share loss baskets are not classified by this layer."]
   else

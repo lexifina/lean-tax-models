@@ -1,5 +1,7 @@
 import TdGlobal.EventYear
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.ProduceEntry
 open Lean TaxKernel TaxKernel.Global
@@ -26,28 +28,28 @@ private def products (code : String) : Option (List String × Bool) :=
   else none
 
 def note (year : Nat) (row : Json) (event : String) : Option String := do
-  let code ← hsNormalize (strField row "hs")
+  let code ← hsNormalize (TaxKernel.K.«hs».str row)
   guard (["04072100", "08045000", "08072000", "0803", "0805", "0808", "1001"].any (fun heading => code.startsWith heading))
-  let imported := (row.getObjVal? "imported").toOption
-  let procedure := strField row "customsProcedure"
-  guard (procedure == "cemacIntroduction" || (imported == some (.bool true) && (row.getObjVal? "customsValue").isOk))
-  guard ((row.getObjVal? "export").toOption.all (· == .bool false) && imported.all (· == .bool true))
-  guard (!(row.getObjVal? "destinationCountry").isOk || (strField row "destinationCountry").toUpper == "TD")
+  let imported := (row.getObjVal? TaxKernel.K.«imported».name).toOption
+  let procedure := TaxKernel.K.«customsProcedure».str row
+  guard (procedure == "cemacIntroduction" || (imported == some (.bool true) && (row.getObjVal? TaxKernel.K.«customsValue».name).isOk))
+  guard ((row.getObjVal? TaxKernel.K.«export».name).toOption.all (· == .bool false) && imported.all (· == .bool true))
+  guard (!(row.getObjVal? TaxKernel.K.«destinationCountry».name).isOk || (TaxKernel.K.«destinationCountry».str row).toUpper == "TD")
   guard (EventYear.ofRow year row == some 2026)
-  let origin := (strField row "origin").toUpper
+  let origin := (TaxKernel.K.«origin».str row).toUpper
   let regional := ["CM", "CF", "CG", "GA", "GQ"].contains origin
   guard (regional || (origin == "" && procedure == "cemacIntroduction"))
-  let msg := fun (reason : String) => s!"5123 {event}, HS {code}: {reason} (incomplete)."
+  let msg := fun (reason : String) => s!"5123 {event}, HS {code}: {reason} (grade C)."
   if !regional then return msg "LF 2026 art. 65: CEMAC dispatch is not proof of the product’s customs origin; duty not determined"
   if !["", "cemacIntroduction", "releaseForConsumption"].contains procedure then return msg "LF 2026 art. 65: ordinary introduction of regional produce not established for this procedure"
   let some (names, distinct) := products code | return msg "LF 2026 art. 65: this finer classification is not established as one of the named products; no duty determined"
-  let item := strField row "sub"
-  let good := strField row "good"
-  if !["", "food", "other"].contains good || ((row.getObjVal? "good").isOk && (row.getObjVal? "good").toOption.bind (·.getStr?.toOption) == none) || (if (row.getObjVal? "sub").isOk then !names.contains item else !distinct) || code.startsWith "080310" then
+  let item := TaxKernel.K.«sub».str row
+  let good := TaxKernel.K.«good».str row
+  if !["", "food", "other"].contains good || ((row.getObjVal? TaxKernel.K.«good».name).isOk && (row.getObjVal? TaxKernel.K.«good».name).toOption.bind (·.getStr?.toOption) == none) || (if (row.getObjVal? TaxKernel.K.«sub».name).isOk then !names.contains item else !distinct) || code.startsWith "080310" then
     return msg "LF 2026 art. 65: tariff heading and product description do not establish the particular local produce named in the table"
-  if (row.getObjVal? "processed").toOption.any (· != .bool false) || ((row.getObjVal? "productionCountry").isOk && (strField row "productionCountry").toUpper != origin) then
+  if (row.getObjVal? TaxKernel.K.«processed».name).toOption.any (· != .bool false) || ((row.getObjVal? TaxKernel.K.«productionCountry».name).isOk && (TaxKernel.K.«productionCountry».str row).toUpper != origin) then
     return msg "LF 2026 art. 65: processing or production origin inconsistent with the declared regional produce"
-  if (row.getObjVal? "customsExempt").toOption.any (· != .bool false) || (row.getObjVal? "customsPreference").isOk || (row.getObjVal? "customsTreatment").isOk then
+  if (row.getObjVal? TaxKernel.K.«customsExempt».name).toOption.any (· != .bool false) || (row.getObjVal? TaxKernel.K.«customsPreference».name).isOk || (row.getObjVal? TaxKernel.K.«customsTreatment».name).isOk then
     return msg "LF 2026 art. 65: separate customs treatment asserted or unresolved; no final charge determined"
   return msg "LF 2026 art. 65 lists a national 5% duty on specified CEMAC produce. UEAC Convention arts. 14(a), 22: regional authorization and applicable base not established; no amount booked, not a zero-rate determination"
 

@@ -1,12 +1,12 @@
 import PtGlobal.Pit
 
 /-!
-# PT 2025: Wealth family not reached (incomplete)
+# PT 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (Código do Imposto do Selo verba 1.2 (10 %; family exempt)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (Adicional ao IMI (CIMI art. 135-A)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (Código do Imposto do Selo verba 1.2 (10 %; family exempt)): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (Adicional ao IMI (CIMI art. 135-A)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 
-* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, Portugal, Individual - Other taxes, accessed 2025-08-01 (archived copy): net wealth tax: none (PwC WWTS Individual - Other taxes, 2025-08-01 (archived copy))
+* **4200 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, Portugal, Individual - Other taxes, accessed 2025-08-01 (an archived copy; `law/pwc_indother_wb2025.txt`): net wealth tax: none (PwC WWTS Individual - Other taxes, 2025-08-01 (an archived copy))
 -/
 
 namespace PtGlobal.Wealth

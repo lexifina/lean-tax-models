@@ -1,4 +1,6 @@
 import BfGlobal.Transfers
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Certified beneficiary child deduction on both dated keys.
@@ -7,7 +9,7 @@ CGI 2026 art. 479: "une déduction de 100 % plafonnée à cent mille
 (100.000) francs CFA par enfant à partir du troisième". Ordinary single inheritances use documented eligible-child count,
 Burkinabe beneficiary nationality and required certificates. Gifts retain
 the prior narrow supported acquisition scope. CGI 2024 and the 2025 amendment screen
-give the same rule; URLs, hashes and limitations
+give the same rule; URLs, hashes and limitations: owners/BF/INHERITANCE_SCOPE_REVIEW.md.
 This handwritten wrapper preserves the generated principal and the existing gift path.
 -/
 
@@ -28,11 +30,11 @@ def ordinaryInheritanceChildScope (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
   g.entity == .household && g.transfers.length == 1 &&
   g.transfers.all (fun t => t.kind == .inheritance) &&
-  boolField g.raw "recipientBurkinabeNationality" &&
-  boolField g.raw "childLifeOrDeathCertificatesProvided"
+  TaxKernel.K.«recipientBurkinabeNationality».bool g.raw &&
+  TaxKernel.K.«childLifeOrDeathCertificatesProvided».bool g.raw
 
 def ordinaryInheritanceChildCredit (g : CanonGlobal) (c : Charge) : Charge :=
-  let ceiling := pos (intField g.raw "beneficiaryLivingOrRepresentedChildren" - 2) * 100000
+  let ceiling := pos (TaxKernel.K.«beneficiaryLivingOrRepresentedChildren».int g.raw - 2) * 100000
   let reduction := if ordinaryInheritanceChildScope g then appliedCredit false ceiling c.due else 0
   if reduction == 0 then c else
     { c with

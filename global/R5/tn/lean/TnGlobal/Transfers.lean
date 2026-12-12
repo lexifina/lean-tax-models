@@ -1,11 +1,12 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Tunisia 2025: registration duties on property sales (4400) and on gifts and successions (4300)
 
 Code des droits d'enregistrement et de timbre, DGELF edition 2025 (jibaya.tn, uploaded 29/04/2025,
-+):
+`law/tn_cdet_2025.pdf` + `.txt`):
 * art. 20, "Biens immeubles", 1): sales and all acts transferring for consideration the ownership, usufruct or bare
   ownership of immovable property: **5 %**; 4) building land for individual dwellings 1 / 2 / 3 / 5 % by area (up to
   120, 300, 600 m², above; not computed: area); 3) exchanges 2,5 %. Due from the buyer (art. 4 of the Code: the
@@ -18,13 +19,16 @@ Code des droits d'enregistrement et de timbre, DGELF edition 2025 (jibaya.tn, up
 * art. 51-I: on successions, an abatement of 5 000 dinars per living child, dependent ascendant and surviving spouse, at
   most 30 000 dinars per estate (applied as 5 000 per direct-line or spouse heir; the estate cap not applied).
 Relations: spouse, child, grandchild, parent -> 2,5 %; sibling 5 %; nieceNephew and otherRelative 25 % (relatives
-beyond the fourth degree would be 35 %); unrelated and charity 35 %. (statute text read).
+beyond the fourth degree would be 35 %); unrelated and charity 35 %. **Grade A** (statute text read).
 -/
 
 namespace TnGlobal
 open TaxKernel TaxKernel.Global R5Common
 
 def mutation : TransferDuty := { name := "droit d'enregistrement (mutation d'immeubles)", sched := Schedule.flat 500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem mutation_valid : TaxKernel.Global.TransferDuty.wf mutation = true := by decide
 
 def relClass : Relation → Nat
   | .spouse | .child | .grandchild | .parent => 0
@@ -37,10 +41,16 @@ def successions : InheritanceTax :=
     classes := [{ allowance := 5000, sched := Schedule.flat 250 }, { allowance := 0, sched := Schedule.flat 500 },
                 { allowance := 0, sched := Schedule.flat 2500 }, { allowance := 0, sched := Schedule.flat 3500 }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem successions_valid : TaxKernel.Global.InheritanceTax.wf successions = true := by decide
+
 def donations : InheritanceTax :=
   { name := "droits de donation", classOf := relClass, exemptRelations := [.spouse, .child, .grandchild, .parent],
     classes := [{ allowance := 0, sched := Schedule.flat 250 }, { allowance := 0, sched := Schedule.flat 500 },
                 { allowance := 0, sched := Schedule.flat 2500 }, { allowance := 0, sched := Schedule.flat 3500 }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem donations_valid : TaxKernel.Global.InheritanceTax.wf donations = true := by decide
 
 /-- CDET art. 22: minimum principal registration duty of TND 40.
 Official DGELF edition updated 1 January 2025 (read 26 November 2026):
@@ -67,6 +77,9 @@ dinars». The purchase is taken as one of property entered in the land register;
 not inputs. -/
 def inscriptionFonciere : TransferDuty := { name := "droit d'inscription foncière", sched := Schedule.flat 100 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem inscriptionFonciere_valid : TaxKernel.Global.TransferDuty.wf inscriptionFonciere = true := by decide
+
 def inscriptionCharges (ps : List Purchase) : List Charge :=
   (inscriptionFonciere.charges ps "Loi n° 80-88 du 31 décembre 1980 art. 26 (1 % de la valeur du droit réel inscrit au livre foncier, minimum 5 dinars)").map
     fun c => if c.due > 0 && c.due < 5 then { c with due := 5 } else c
@@ -85,6 +98,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
   ++ (if !g.transfers.isEmpty then
     ["gift and succession duty: the 30 000-dinar estate cap of the art. 51 abatement, relatives beyond the fourth degree (35 %), the 30-dinar fixed duty on direct-line gifts and exempt beneficiaries not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mutation.amount { kind := .home, price := 300000 } == 15000
 #guard successions.tax { kind := .inheritance, value := 105000, relation := .child } == 2500
 #guard successions.tax { kind := .inheritance, value := 100000, relation := .sibling } == 5000

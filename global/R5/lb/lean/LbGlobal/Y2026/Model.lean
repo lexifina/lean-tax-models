@@ -8,8 +8,8 @@ import LbGlobal.Y2026.Social
 2026 verification sources:
 * **Primary official Arabic 2026 Budget Law (Law No. 40 of 10/02/2026)** fetched from Ministry of Finance
   (`https://www.finance.gov.lb/en-us/Finance/BI/ABDP/Annual%20Budget%20Documents%20and%20Process/Budget%20Law%202026%20Approved%20by%20Parliament.pdf`,
-  ModDate 2026-02-13, sha256 `3b476a22...`), corroborated by MoF / Institut des
-  Finances Basil Fuleihan **Citizen Budget 2026** (sha256 `f82dbf57...`):
+  held `owners/LB/law/mof_budget2026_law40.pdf`, ModDate 2026-02-13, sha256 `3b476a22...`), corroborated by MoF / Institut des
+  Finances Basil Fuleihan **Citizen Budget 2026** (`y2026/research/src/lb/vf4/cb2026.pdf`, sha256 `f82dbf57...`):
   - Art. 45 (pp. 67-76) explicitly re-enacts DL 146/1959 arts. 9(5) (2.4 bn / 960 m / 480 m), 16 (96 m / 6 bn charity),
     41 (Schedule 2: 3-45 %), and 43 (0.5 % flat duty above 2.4 bn) for events from 16/11/2022 onwards.
   - Art. 53 (p. 80) re-enacts the 70 % first-registration exemption on registration & annual circulation (mechanical) fees for
@@ -69,6 +69,7 @@ def plan : YearPlan :=
 
 def model : GlobalModel := LbGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LbGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 #guard model.absent.length == 1
@@ -80,14 +81,17 @@ open TaxKernel TaxKernel.Global
 
 /-- LB with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end LbGlobal

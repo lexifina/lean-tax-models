@@ -1,11 +1,12 @@
 import BbGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# Barbados 2025: Value Added Tax (5111); excise incomplete
+# Barbados 2025: Value Added Tax (5111); excise grade C
 
-Sources (bra.gov.bb legislation page, fetched 2026-11-21): VAT Act Cap. 87 (L.R.O. 1997, amendments noted to
+Sources (bra.gov.bb legislation page, fetched 2026-11-21; `bb/law/`): VAT Act Cap. 87 (L.R.O. 1997, amendments noted to
 2008), Amendment Acts 2010-14, 2011-10, 2015-2, 2015-33, 2017-18, 2017-29, 2018-12, 2018-50, 2019-9, 2019-28, 2023-6
-(several scanned; OCR). No current consolidation.
+(several scanned; OCR). No current consolidation: grade B.
 * **s. 7 (2)** as substituted by Act 2011-10: "equal to 17.5 per cent of the value of the supply" (Cap. 87 had 15
   percent). Act 2023-6 inserts s. 7 (14)-(17): domestic electricity 7.5 % up to 250 kWh "deemed to have come into effect
   on the 1st day of August, 2022" and ceasing on 30 September 20[23]; above 250 kWh "17.5 per cent" (confirms the
@@ -29,6 +30,9 @@ def vat : Vat :=
       | .financial | .insurance | .rent | .transport | .health | .education => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "VAT Act Cap. 87 s. 7 (2) (17.5 %, Act 2011-10); First Sched. items 5A, 8, 11, 20, 23 (zero); Second Sched. items 1, 2 (4), 3, 7, 10 (exempt)"
 
 def vatF : Family := vatFamily "Value Added Tax" vat vatStatute .vat .central
@@ -47,6 +51,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.consumption.any fun s => s.good == .communication) "mobile voice, data and text are taxed at 22 % (Act 2015-33); communication charged at 17.5 % (lower bound)"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel) "excise tax (Excise Tax Act 2015-32) not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1175 } == 175
 #guard vat.embedded { good := .water, amount := 1175 } == 0
 #guard vat.embedded { good := .rent, amount := 1175 } == 0

@@ -2,11 +2,11 @@ import TnGlobal.Wealth
 
 /-! # Tunisia 2026: wealth tax (4200)
 
-Loi 2025-17 (LF 2026, 12.12.2025) art. 88 replaces art. 23 of décret-loi 2022-79: from
+Loi 2025-17 (LF 2026, 12.12.2025) art. 88 replaces art. 23 of décret-loi 2022-79 (research tn.json entry 5, A): from
 1 January each year a "ضريبة على الثروة" on the real and movable property of natural persons (with their minor
 children's), net of the debts secured on it: "%0,5 بالنسبة إلى المكاسب التي تتراوح قيمتها بين 3مليون دينار و 5مليون
 دينار. %1 بالنسبة إلى المكاسب التي تفوق قيمتها 5مليون دينار". Excluded: the main home and its furniture, business
-assets, cars of 12 CV or less, bank and postal deposits. readings (BUILD_PROGRESS): the rate is set by the
+assets, cars of 12 CV or less, bank and postal deposits. Builder 3 readings (BUILD_PROGRESS): the rate is set by the
 value of the whole net property and applies to the whole of it, as the 2025 model read art. 23 (0.5 % from 3 million;
 1 % above 5 million); counted assets: homes other than the first, other real estate, land, shares, bonds and `other`;
 not counted: deposits, business assets, pension funds and vehicle assets (an asset carries no fiscal horsepower: cars
@@ -42,10 +42,12 @@ def wealthUnsupported26 (g : CanonGlobal) : List String :=
     ["wealth tax 2026: minor children's property not added; main home = the person's first home asset; vehicle assets not counted (cars above 12 CV are taxable, horsepower not on assets); furniture of the main home excluded; professional shareholdings >= 50 % (DGI NC 13/2026 s. 3.2.b) not distinguished"]
 
 /- Guards: thresholds both sides; shares now counted (2025: real estate only). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tax26 2999999 == 0 ∧ tax26 3000000 == 15000 ∧ tax26 5000000 == 25000 ∧ tax26 5000001 == 50000
 #guard TnGlobal.ifiTax 6000000 == 30000 ∧ tax26 6000000 == 60000
 #guard base26 [{ kind := .home, value := 900000 }, { kind := .realEstate, value := 2500000, debt := 400000 },
   { kind := .listedShares, value := 1000000 }, { kind := .deposits, value := 5000000 }] == 3100000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard TnGlobal.ifiBase [{ kind := .home, value := 900000 }, { kind := .realEstate, value := 2500000, debt := 400000 },
   { kind := .listedShares, value := 1000000 }, { kind := .deposits, value := 5000000 }] == 2100000
 

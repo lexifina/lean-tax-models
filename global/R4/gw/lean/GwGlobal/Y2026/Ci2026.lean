@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Guinea-Bissau 2026: contribuição industrial (1200), added 1 Dec 2026 (rate cross-check, rc)
@@ -26,6 +27,9 @@ open TaxKernel TaxKernel.Global
 
 def ciR : CorpRegime := { name := "Contribuição Industrial", sched := Schedule.flat 2500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ciR_valid : TaxKernel.Global.CorpRegime.wf ciR = true := by decide
+
 /-- CCI art. 49.º n.º 3: the tax is not below 1 % of the annual turnover. -/
 def ciMin : R4.MinTax := { bp := 100 }
 
@@ -35,6 +39,7 @@ def derramaBp : Int := 200
 def derramaBase (co : Company) : Int := pos (R4.taxableStep ciR 1 co)
 def derramaOf (co : Company) : Int := divR .down (derramaBp * derramaBase co) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax ciR ciMin { profit := 1000000, turnover := 10000000, lossesForward := 0 } 1 == 250000
 #guard R4.corpTax ciR ciMin { profit := 100000, turnover := 100000000, lossesForward := 0 } 1 == 1000000
 #guard R4.corpTax ciR ciMin { profit := 0, turnover := 100000000, lossesForward := 0 } 1 == 1000000

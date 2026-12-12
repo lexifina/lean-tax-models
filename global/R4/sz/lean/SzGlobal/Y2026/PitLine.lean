@@ -1,19 +1,21 @@
 import SzTax.Legacy
 import TaxKernel.Global
 import SzGlobal.Y2026.Pit.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Eswatini 2026: the PIT line (pit)
+/-! # Eswatini 2026: the PIT line (builder B16, research sz pit, reviewer R13, B)
 
 The 1.x model (`SzTax`) is the year of assessment 2025/26 (1 July 2025 - 30 June 2026), the model's key 2025; key 2026 is
-the year 2026/27. Its amounts are year-less constants, so the copy (namespace `SzTax26`, by
-) is a 2026-only module patched; `copyLine` sends 2026 lines to it
+the year 2026/27. Its amounts are year-less constants, so the copy (`Y2026/Pit/Basic.lean`, namespace `SzTax26`, by
+y2026/tools/pit_copy.py) is a 2026-only module patched by build/bB16/sz_patch26.py; `copyLine` sends 2026 lines to it
 and every other year to the 1.x line (`origLine`).
 
-2026/27 changes (pit): ENPF (Statutory Contributions) Regulations 2025 (Legal Notice No. 5 of 2025) reg. 2
+2026/27 changes (research sz pit): ENPF (Statutory Contributions) Regulations 2025 (Legal Notice No. 5 of 2025) reg. 2
 (1) (b)-(c), as reproduced by the Fund: the employee's 5 % on wages up to E4,300 a month in calendar 2026 and E4,600 in
 2027, so July-December 2026 at E4,300 and January-June 2027 at E4,600 (2025/26: E4,000 then E4,300). Rates (20-33 %),
 the rebate (E8,200; E10,900 over 60) and the 10 % on dividends and interest: unchanged (PwC Eswatini, last reviewed
-17.11.2026). -/
+17.11.2026, B). -/
 
 namespace SzGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
@@ -30,7 +32,7 @@ not reduce the total tax payable below an amount equal — (a) to 10 per cent (1
 income". An adult with `resident = false` pays at least 10 % of taxable income (the rebate cannot take the tax lower);
 an adult with a pension (3 % on that part) is left as computed and flagged. -/
 def nrFloorExtra (c : Canon) : Int :=
-  let js := arrField c.raw "adults"
+  let js := TaxKernel.K.«adults».arr c.raw
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let w5 := (c.bool? "w5Contrib").getD true
@@ -38,7 +40,7 @@ def nrFloorExtra (c : Canon) : Int :=
   let fund (a : Adult) : Int :=
     if w5 then (if annualCap then SzTax26.enpf.amount a.wages else SzTax26.enpfMonthly a.wages) else 0
   let nr (i : Nat) : Bool := match js[i]? with
-    | some j => (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
+    | some j => (match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false)
     | none => false
   sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     if !(nr i) || a.pension != 0 then 0 else
@@ -63,10 +65,11 @@ def copyLine (args : List String) (j : Json) : Json :=
 passed on unchanged (PATTERN.md, at2026 form). -/
 def at2026 (j : Json) : Json :=
   match j with
-  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | .obj _ => j.setObjVal! TaxKernel.K.«year».name (toJson (2026 : Int))
   | _ => j
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard at2026 Json.null == Json.null
-#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD TaxKernel.K.«year».name == toJson (2026 : Int)
 
 def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 

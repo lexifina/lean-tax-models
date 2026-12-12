@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import TdGlobal.EventYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.DrinkDuty
 open Lean TaxKernel TaxKernel.Global
@@ -10,42 +12,42 @@ private def whole (row : Json) (key : String) : Option Nat :=
 private def heading (row : Json) : String :=
   let code := match whole row "hs" with
     | some value => toString value
-    | none => strField row "hs"
+    | none => TaxKernel.K.«hs».str row
   ((hsNormalize code).getD "").take 4 |>.toString
 
 private def tobaccoPacks (row : Json) : Option Nat := do
   let measured := do
-    if strField row "good" != "cigarettes" then none else
+    if TaxKernel.K.«good».str row != "cigarettes" then none else
       let thousandths ← whole row "quantity"
       let size ← whole row "sticksPerPack"
       let unit := size * 1000
       if unit > 0 && thousandths % unit == 0 then some (thousandths / unit) else none
-  match row.getObjVal? "containerCount" with
+  match row.getObjVal? TaxKernel.K.«containerCount».name with
   | .error _ => measured
   | .ok _ =>
     let count ← whole row "containerCount"
-    if strField row "good" == "cigarettes" && (row.getObjVal? "quantity").isOk && (row.getObjVal? "sticksPerPack").isOk && measured != some count then none else some count
+    if TaxKernel.K.«good».str row == "cigarettes" && (row.getObjVal? TaxKernel.K.«quantity».name).isOk && (row.getObjVal? TaxKernel.K.«sticksPerPack».name).isOk && measured != some count then none else some count
 
 private def packs (row : Json) : Option Nat := do
   let measured := do
     let volume ← whole row "quantity"
     let size ← whole row "containerMl"
     if size > 0 && volume % size == 0 then some (volume / size) else none
-  match row.getObjVal? "containerCount" with
+  match row.getObjVal? TaxKernel.K.«containerCount».name with
   | .error _ => measured
   | .ok _ =>
     let count ← whole row "containerCount"
-    if (row.getObjVal? "quantity").isOk && (row.getObjVal? "containerMl").isOk && measured != some count then none else some count
+    if (row.getObjVal? TaxKernel.K.«quantity».name).isOk && (row.getObjVal? TaxKernel.K.«containerMl».name).isOk && measured != some count then none else some count
 
 private def assess (year : Nat) (row : Json) (index : Nat) : List Charge × List String := Id.run do
   let hs := heading row
   if hs != "2202" && hs != "2402" then return ([], [])
   let tobacco := hs == "2402"
   let event := s!"line {index + 1} (HS {hs})"
-  let note := fun (msg : String) => s!"5121 {event}: {msg} (incomplete)"
+  let note := fun (msg : String) => s!"5121 {event}: {msg} (grade C)"
   let some annual := EventYear.ofRow year row | return ([], [note "entry date outside verified schedule"])
-  let subtype := strField row "sub"
-  let good := strField row "good"
+  let subtype := TaxKernel.K.«sub».str row
+  let good := TaxKernel.K.«good».str row
   if tobacco then
     if !["", "other", "cigarettes", "tobaccoOther"].contains good ||
         !["", "cigars", "cigarillos", "cigarettes"].contains subtype then
@@ -57,8 +59,8 @@ private def assess (year : Nat) (row : Json) (index : Nat) : List Charge × List
       return ([], [note "goods class conflicts with the beverage heading"])
     if !(["sparklingWater", "sweetenedDrinks"].contains subtype || (annual == 2026 && subtype == "mineralWater")) then
       return ([], [note "product not identified within this year's verified HS description"])
-  let procedure := strField row "customsProcedure"
-  let importOK := match row.getObjVal? "imported" with
+  let procedure := TaxKernel.K.«customsProcedure».str row
+  let importOK := match row.getObjVal? TaxKernel.K.«imported».name with
     | .error _ | .ok (.bool true) => true
     | _ => false
   if !["externalReleaseForConsumption", "cemacIntroduction"].contains procedure || !importOK then
@@ -73,7 +75,7 @@ private def assess (year : Nat) (row : Json) (index : Nat) : List Charge × List
     | some amount => if amount % 1000 != 0 then ([], [note "assessable base rounding not verified for this entry"]) else
         ([charge .excise s!"Droit d’accises — {hs} (principal)" amount id (fun value => divR .down (value * rate) 100) (event := event) (bearer := .consumer) (statute := cite)], [])
     | none => ([], [note (if procedure == "cemacIntroduction" then "ex-factory value excluding approach costs missing" else "customs value and actual customs duty required separately")])
-  let container := strField row "containerType"
+  let container := TaxKernel.K.«containerType».str row
   if tobacco then
     if container != "pack" then return (charges, notes ++ [note "number of immediate tobacco packs not established; outer cartons and loose sticks are not packs"])
     match tobaccoPacks row with
@@ -88,7 +90,7 @@ private def assess (year : Nat) (row : Json) (index : Nat) : List Charge × List
 
 private def results (g : CanonGlobal) : List (List Charge × List String) :=
   let year := ((lineDate? g).bind dateYear?).getD g.year
-  (arrField g.raw "consumption").toList.zipIdx.map fun (row, index) => assess year row index
+  (TaxKernel.K.«consumption».arr g.raw).toList.zipIdx.map fun (row, index) => assess year row index
 
 def family : Family :=
   { name := "5121 Droits d’accises — 2202 et 2402", covers := [.excise],

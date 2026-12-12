@@ -1,4 +1,5 @@
 import LaGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Laos 2025: value added tax (5111); excise tax not modelled
@@ -6,7 +7,7 @@ import LaGlobal.Pit
 Source: Law on Value Added Tax (revised) No. 60/NA of 28 June 2024, promulgated by presidential decree, in force
 1 January 2025 (art. 61; it replaces Law No. 48/NA of 20 June 2018). Lao text from the Lao Trade Portal
 (`laotradeportal.gov.la/upload/files/legal_lo_la_20250312015522.pdf`, scanned), Tesseract OCR (lao, tessdata_fast)
-
+(`la/law/la_vat2024.pdf`, `la/law/la_vat2024_ocr.txt`, sha256 in `SHA256SUMS`).
 * **art. 17 (1)**: "ອັດຕາ ສິບສ່ວນຮ້ອຍ (10%)" on imports and taxable supplies in the Lao PDR; **17 (2)** 0 % on exports.
 * **art. 33**: every registered enterprise with a taxpayer number and business licence enters the VAT system;
   micro-enterprises by separate regulation (not read): no threshold applied.
@@ -26,6 +27,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .food | .education | .financial | .health => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Law on VAT No. 60/NA (2024) art. 17 (10 %), art. 12 (2)"
 
@@ -67,6 +71,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if true then ["no registration threshold applied (art. 33; micro-enterprises by separate regulation, not read)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["excise tax (Law on Excise Tax) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .electricity, amount := 1100 } == 100
 #guard vat.embedded { good := .education, amount := 1100 } == 0

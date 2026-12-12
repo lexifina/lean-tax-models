@@ -1,20 +1,22 @@
 import TdTax.Basic
 import TdGlobal.EventYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.IndividualRetail
 open Lean TaxKernel TaxKernel.Global
 
 private def assess (year : Nat) (g : CanonGlobal) : List Charge × List String := Id.run do
   if g.entity != .household then return ([], [])
-  let business := (arrField g.raw "incomes").toList.filter (fun row => strField row "kind" == "business")
-  if !business.any (fun row => strField row "basis" == "annualDeclaredTurnoverExclTax" && strField row "activity" == "retail") then return ([], [])
+  let business := (TaxKernel.K.«incomes».arr g.raw).toList.filter (fun row => TaxKernel.K.«kind».str row == "business")
+  if !business.any (fun row => TaxKernel.K.«basis».str row == "annualDeclaredTurnoverExclTax" && TaxKernel.K.«activity».str row == "retail") then return ([], [])
   let note := fun (why : String) => ([], ["CGI arts. 31–33 : IGL non liquidé : " ++ why])
   let [row] := business | return note "ventilation du chiffre d’affaires annuel par exploitant non établie."
-  let [adult] := (arrField g.household.raw "adults").toList | return note "exploitant individuel non identifié de manière univoque."
+  let [adult] := (TaxKernel.K.«adults».arr g.household.raw).toList | return note "exploitant individuel non identifié de manière univoque."
   let field := fun key => (row.getObjVal? key).toOption
   if !TdTax.ordinaryResident adult || !TdTax.ordinaryResident g.household.raw ||
       !(field "person").all (fun val => val.getNat?.toOption == some 0) ||
-      strField row "sourceCountry" != "TD" || !(field "foreign").all (· == .bool false) ||
+      TaxKernel.K.«sourceCountry».str row != "TD" || !(field "foreign").all (· == .bool false) ||
       !(field "export").all (· == .bool false) then return note "champ du commerce intérieur d’une personne physique résidente non établi."
   if EventYear.ofRow year row != some year || !(field "year").all (fun val => val.getNat?.toOption == some year) ||
       !(field "filingStatus").all (· == .str "onTime") || !(field "specialStatus").all (· == .bool false) ||

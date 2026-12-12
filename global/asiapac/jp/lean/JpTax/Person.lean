@@ -182,7 +182,7 @@ def person (p : PersonIn) : PersonOut :=
     sepLocal := pos p.sepInterest * 5 / 100 + pos p.sepDividends * 5 / 100 + pos p.sepGains * 5 / 100,
     loc := let lo := localTax li
       let persons : Int := 1 + (if dHaigusha > 0 then 1 else 0) + ((p.dependants.filter (·.fuyo)).length : Int)
-      -- 地方税法附則第5条の8 (令和6年度分 only): 10,000 yen for the taxpayer "に当該控除対象配偶者
+      -- 地方税法附則第5条の8 (令和6年度分 only; `law/chihozeiho_2024-04-01.xml`): 10,000 yen for the taxpayer "に当該控除対象配偶者
       -- 等一人につき一万円を加算した金額", at most the 所得割, 合計所得金額 ≤ 18,050,000. The 令和6年度 住民税 is the tax on 2023
       -- income, so the statute applies it to `year = 2023` (round 6), split between 道府県民税 and 市町村民税 in proportion
       -- (第2項: the prefectural part rounded up). `--oecd` books it to 2024 income instead (round 4), never to 2023.
@@ -190,7 +190,7 @@ def person (p : PersonIn) : PersonOut :=
       let prefCut : Int := if lo.pref + lo.muni > 0 then (stat23 * lo.pref + lo.pref + lo.muni - 1) / (lo.pref + lo.muni) else 0
       let tl : Int := if p.oecdKyuyo ∧ p.year = 2024 ∧ g ≤ 18050000 then min (10000 * persons) lo.oecdShotokuwari else 0
       -- 令和5年度 (2022 income): 均等割 1,000 + 500 and 3,000 + 500 (東日本大震災 復興 地方税臨時特例法 第2条: "平成二十六年度から
-      -- 平成三十五年度までの各年度分 … 五百円を加算"); no 森林環境税 before 令和6年度
+      -- 平成三十五年度までの各年度分 … 五百円を加算", `law/fukko_chiho_2023-04-01.xml`); no 森林環境税 before 令和6年度
       let kintoOn := lo.kintoPref > 0
       { lo with oecdShotokuwari := lo.oecdShotokuwari - tl,
                 pref := lo.pref - prefCut, muni := lo.muni - (stat23 - prefCut),

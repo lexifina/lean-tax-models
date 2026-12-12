@@ -2,7 +2,7 @@ name = "AmGlobal"
 version = "0.1.0"
 defaultTargets = ["AmGlobal", "amglobal"]
 
-# kernel-2.0 project (global/DESIGN.md §6); AmTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); AmTax = the 1.x model, vendored from world/B05-former-ussr/am/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

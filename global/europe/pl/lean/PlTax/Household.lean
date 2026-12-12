@@ -77,6 +77,7 @@ def zusEmploymentMonths (p : PersonIn) : Nat :=
   if !p.zusAuto then 0
   else ((List.range 12).filter fun i => decide (p.wages * 100 ≥ 12 * minWageM p.year (i + 1))).length
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard zusEmploymentMonths { wages := 55992, zusAuto := true } = 12 ∧ zusEmploymentMonths { wages := 55991, zusAuto := true } = 0
 #guard zusEmploymentMonths { wages := 42000, zusAuto := true, year := 2023 } = 6
 #guard zusEmploymentMonths { wages := 158606 } = 0

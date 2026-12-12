@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Senegal 2025: parameters, each with its dated source (whole francs CFA)
 
 Source: Code général des impôts (Loi n° 2012-31 du 31 décembre 2012), "CGI annoté, mis à jour janvier 2025",
 published by the Direction générale des Impôts et des Domaines (DGID), https://www.dgid.sn/storage/docs/CGI-2025.pdf
-(fetched 2026-11-20, copy and text, `CGI-2025.txt`). The edition lists every amending text up
+(fetched 2026-11-20, copy and text in `../src/CGI-2025.pdf`, `CGI-2025.txt`). The edition lists every amending text up
 to "Loi n°2025-02 du 06 janvier 2025 portant loi de finances pour l'année 2025" and states "Ce code ne contient que du
 droit positif". Each article below is quoted from that edition; the article's own amendment note (e.g. "(Loi n° 2022-19
 du 27 mai 2022)") dates the wording.
@@ -61,6 +62,9 @@ taxable income "n'excède pas la somme de 630.000 francs" (the zero band). -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (630000, 2000), (1500000, 3000), (4000000, 3500), (8000000, 3700), (13500000, 4000),
     (50000000, 4300)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- Art. 173 1.: "arrondi au millier de franc inférieur". -/
 def incomeRounding : Int := 1000

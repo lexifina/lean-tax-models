@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Interest economically connected with rental property, Germany 2025 and 2026
@@ -34,28 +36,28 @@ def wholeInt (j : Json) (key : String) : Option Int :=
   | _ => none
 
 def errorLine (j : Json) (message : String) : String :=
-  (Json.mkObj [("id", j.getObjValD "id"), ("error", toJson message)]).compress
+  (Json.mkObj [("id", j.getObjValD TaxKernel.K.«id».name), ("error", toJson message)]).compress
 
 def line (run : String → String) (text : String) : String :=
   match Json.parse text with
   | .error _ => run text
   | .ok j =>
-    let h := j.getObjValD "household"
-    let year := natField j "year" (natField h "year" 2025)
-    if strField j "entity" "household" != "household" || !(year == 2025 || year == 2026) ||
-        strField h "investmentLoanInterestSource" "" != "rentalProperty" then run text else
+    let h := j.getObjValD TaxKernel.K.«household».name
+    let year := TaxKernel.K.«year».nat j (TaxKernel.K.«year».nat h 2025)
+    if TaxKernel.K.«entity».str j "household" != "household" || !(year == 2025 || year == 2026) ||
+        TaxKernel.K.«investmentLoanInterestSource».str h "" != "rentalProperty" then run text else
     match wholeInt h "rentalIncome", wholeInt h "investmentLoanInterest" with
     | some beforeInterest, some interest =>
       if interest < 0 then errorLine j "Rental-property interest expense must be nonnegative" else
       -- EStG §9(1) S.2, S.3 Nr.1: deduct at the income source with the economic connection.
       let net := beforeInterest - interest
-      let prepared := j.setObjVal! "household"
-        ((h.setObjVal! "rentalIncome" (toJson net)).setObjVal! "investmentLoanInterest" (toJson (0 : Int)))
+      let prepared := j.setObjVal! TaxKernel.K.«household».name
+        ((h.setObjVal! TaxKernel.K.«rentalIncome».name (toJson net)).setObjVal! TaxKernel.K.«investmentLoanInterest».name (toJson (0 : Int)))
       let out := run prepared.compress
       match Json.parse out with
       | .error _ => out
       | .ok result =>
-        (result.setObjVal! "deRentalIncomeComputation" (Json.mkObj [
+        (result.setObjVal! TaxKernel.K.«deRentalIncomeComputation».name (Json.mkObj [
           ("beforeInterest", toJson beforeInterest), ("interest", toJson interest),
           ("net", toJson net), ("statute", toJson "EStG §9(1) S.2, S.3 Nr.1; §21(1) Nr.1")])).compress
     | _, _ => errorLine j "Rental-property classification requires whole-euro rentalIncome before this expense and investmentLoanInterest"

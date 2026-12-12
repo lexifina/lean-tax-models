@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import RwTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace RwGlobal.Rental
 open TaxKernel TaxKernel.Global Lean
@@ -26,7 +28,7 @@ def receipt? (g : CanonGlobal) (asset : Asset) (index : Nat) : Option Receipt :=
   if !(present record "rent" || (jsonBool? record "let" == some true) || (lesseeOnRecord? record).isSome ||
        (fieldNat? record interestKey).getD 0 > 0) then return none
   if !asset.kind.isRealEstate && asset.kind != .other then return none
-  let situs := (strField record "situs").toUpper
+  let situs := (TaxKernel.K.«situs».str record).toUpper
   if situs != "RW" && assignedSitus.contains situs then return none
   let person := if present record "person" then fieldNat? record "person" else some asset.person
   let owner := person.filter (· < g.household.adults.length)
@@ -55,7 +57,7 @@ def otherRent (g : CanonGlobal) : Bool :=
   -- Law 048/2023 arts. 39, 42–43, OG Special 14/09/2023, both year keys:
   -- « bukode bw’umutungo utimukanwa uri mu Rwanda »; art. 43 uses « inyungu mbumbe ».
   -- Official copy: https://www.rra.gov.rw/fileadmin/user_upload/LAW_about_sources_of_revenues_for_decentralized_entities.pdf
-  -- Held, SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
+  -- Held owners/RW/Law048_2023_RRA.pdf, SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
   -- A matching positive gross aggregate summarizes the same complete property receipts.
   let items := receipts g
   let matched := g.household.rentalIncome > 0 && !items.isEmpty && items.all (·.complete) &&

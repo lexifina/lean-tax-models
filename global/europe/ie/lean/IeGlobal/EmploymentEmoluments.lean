@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace IeGlobal.EmploymentEmoluments
 open TaxKernel TaxKernel.Global Lean
@@ -24,7 +26,7 @@ from that employer; terminationPaymentOtherEmployer declares a different payer. 
 def prsaEmoluments (a : Json) : Int :=
   match (a.getObjValAs? Int "employerPrsaSameEmployerEmoluments").toOption with
   | some amount => if amount >= 0 then amount else 0
-  | none => pos (intField a "wages") + pos (intField a "employerHousingValue") +
-      (if boolField a "terminationPaymentOtherEmployer" then 0 else terminationTaxable a)
+  | none => pos (TaxKernel.K.«wages».int a) + pos (TaxKernel.K.«employerHousingValue».int a) +
+      (if TaxKernel.K.«terminationPaymentOtherEmployer».bool a then 0 else terminationTaxable a)
 
 end IeGlobal.EmploymentEmoluments

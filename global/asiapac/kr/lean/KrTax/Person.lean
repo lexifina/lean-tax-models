@@ -57,8 +57,8 @@ structure PersonIn where
   hiredBefore65 : Bool := false
   /-- 국민건강보험법 시행령 §41①3: 과세대상 부동산임대 사업소득 (소득세법 §19①12, 비과세 1주택 ≤ 12억 제외) -/
   nhiRent : Int := 0
-  /-- 국민건강보험법 시행령 제41조 제3항 제1호·제2호 (2025: 대통령령 제35054호, sha256 `fecf52ad088f7e0d`;
-      2026: 대통령령 제35931호/제36675호, sha256 `3c5e775cf9ba0206`):
+  /-- 국민건강보험법 시행령 제41조 제3항 제1호·제2호 (2025: 대통령령 제35054호, held `owners/KR/sources/nhis_decree2025_26.response.gz`, sha256 `fecf52ad088f7e0d`;
+      2026: 대통령령 제35931호/제36675호, held `owners/KR/sources/nhis_decree_2026_body.html.gz`, sha256 `3c5e775cf9ba0206`):
       "1. 매년 1월부터 10월까지의 소득월액 산정 시: 소득월액보험료가 부과되는 연도의 전전년도 자료. 다만, 제1항제5호의 연금소득 자료는 ... 전년도 자료로 한다.
        2. 매년 11월 및 12월의 소득월액 산정 시: ... 전년도 자료".
       Optional `(T-2, T-1)` assessed income snapshots `(wages, biz+rent, pension, interest, dividends)`.
@@ -141,7 +141,7 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let ei0 := pos p.wages - ed
   let pinc0 := pos p.pension - pensionDeduction p.pension
   let fi0 := if comp then fin + gu else 0
-  -- 소득세법 제45조 제1항·제2항·제5항 (2025 & 2026, sha256 f18fb67c74d3e4c4; §45①·⑤ 전문개정 2009.12.31., §45② 개정 2017.12.19.):
+  -- 소득세법 제45조 제1항·제2항·제5항 (2025 & 2026, held `law/lawgo/소득세법_20260701.txt`, sha256 f18fb67c74d3e4c4; §45①·⑤ 전문개정 2009.12.31., §45② 개정 2017.12.19.):
   -- 비치·기록한 장부에 의하여 계산한 일반(비부동산임대업) 사업소득 결손금은 근로소득금액·연금소득금액·(기타소득금액)·이자·배당소득금액(제62조 원천징수세율 적용분 제외)에서 순서대로 공제
   let bizLoss := pos (-p.biz)
   let lossEi := min bizLoss ei0

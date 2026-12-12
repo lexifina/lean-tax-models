@@ -1,4 +1,5 @@
 import SkTax.Social
+import TaxKernel.WellFormed
 
 /-!
 # Daň z príjmov fyzickej osoby (ZDP 595/2003, 2025), in cents
@@ -19,6 +20,10 @@ open TaxKernel
 
 /-- § 15 písm. a) bod 1 (and bod 3): 19 % up to 176,8 × ŽM = 48 441,43 €, 25 % above (kernel `Schedule`, cents × bp). -/
 def sched : Schedule := Schedule.ofList [(0, rate19), (4844143, rate25)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_threshold : (4844143 : Int) = th1768 := by decide
 
@@ -56,10 +61,12 @@ def nczWithPensionY (y : Nat) (zd pension : Int) : Int :=
 def nczSpouseY (y : Nat) (zd own : Int) : Int :=
   if zd ≤ zmTimesY y 1768 then (if own ≤ 0 then zmTimesY y 192 else pos (zmTimesY y 192 - own))
   else pos (pos (zmTimesY y 634 - rh zd 4) - own)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem schedY_2025 : schedY 2025 = sched := by decide
 theorem taxSchedY_2025 (b : Int) : taxSchedY 2025 b = taxSched b := by
   simp [taxSchedY, taxSched, schedY_2025]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem nczTaxpayerY_2025 (zd : Int) : nczTaxpayerY 2025 zd = nczTaxpayer zd := by
   unfold nczTaxpayerY nczTaxpayer ncz928 ncz21 ncz442; simp only [zmTimesY_2025] <;> rfl
 theorem nczSpouseY_2025 (zd own : Int) : nczSpouseY 2025 zd own = nczSpouse zd own := by

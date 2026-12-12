@@ -1,4 +1,5 @@
 import SmGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # San Marino 2026: employer social security contributions (OECD 2200)
@@ -31,25 +32,43 @@ def cPension : Contribution :=
   { name := "Contributo Fondo Pensioni Obbligatorio ISS (quota datore di lavoro)"
     sched := Schedule.flat 1760, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cPension_valid : TaxKernel.Contribution.wf cPension = true := by decide
+
 def cSickness : Contribution :=
   { name := "Contributo Fondo Malattie ISS (quota datore di lavoro)"
     sched := Schedule.flat 360, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cSickness_valid : TaxKernel.Contribution.wf cSickness = true := by decide
 
 def cUnemp : Contribution :=
   { name := "Contributo Cassa Ammortizzatori Sociali ISS (quota datore di lavoro)"
     sched := Schedule.flat 190, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cUnemp_valid : TaxKernel.Contribution.wf cUnemp = true := by decide
+
 def cFamily : Contribution :=
   { name := "Contributo Cassa Compensazione Assegni Familiari ISS (quota datore di lavoro)"
     sched := Schedule.flat 180, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cFamily_valid : TaxKernel.Contribution.wf cFamily = true := by decide
 
 def cSocServ : Contribution :=
   { name := "Contributo Fondo Servizi Sociali (quota datore di lavoro)"
     sched := Schedule.flat 100, ceiling := -1 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cSocServ_valid : TaxKernel.Contribution.wf cSocServ = true := by decide
+
 def cFondiss : Contribution :=
   { name := "Contributo FONDISS (quota datore di lavoro)"
     sched := Schedule.flat 250, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cFondiss_valid : TaxKernel.Contribution.wf cFondiss = true := by decide
 
 def baseContribs : List (Contribution × String) :=
   [(cPension, "Legge 29 novembre 2022 n. 157 art. 21 c. 1 b) & c. 4 (\"a carico del datore: 17,60%\" dal 1.1.2026); ISS Circolare Prot. n. 1376/UC/2026"),
@@ -93,6 +112,7 @@ def families : List Family :=
      covers := [.sscEmployer]
      run := fun args g prev => householdCharges g ++ companyCharges g }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [cPension, cSickness, cUnemp, cFamily, cSocServ, cFondiss].map (·.amount 40000) == [7040, 1440, 760, 720, 400, 1000]
 #guard [cPension, cSickness, cUnemp, cFamily, cSocServ, cFondiss].map (·.amount 200000) == [35200, 7200, 3800, 3600, 2000, 5000]
 #guard contributionsTotal [cPension, cSickness, cUnemp, cFamily, cSocServ, cFondiss] 40000 == 11360

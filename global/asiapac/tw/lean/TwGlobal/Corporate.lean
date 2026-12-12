@@ -1,18 +1,19 @@
 import TwGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Taiwan 2025: profit-seeking enterprise income tax, withholding on non-residents (1200)
 
 Source: 所得稅法 from law.moj.gov.tw (current text, last amended 2026-09-11; art. 5 last amended 2018-02-07, history
-page checked).
+page checked): `tw/law/moj/ita_current.txt`.
 * **art. 5 (5)**: taxable income ≤ 120,000 exempt; above, 20 % of the whole, "但其應納稅額不得超過營利事業課稅所得額超過
   十二萬元部分之半數" (item 3: 2018-2019 only).
 * **art. 66-9**: 5 % on undistributed earnings (not modelled).
 * Withholding: **art. 88** + 各類所得扣繳率標準 (dividends 21 %, interest 20 %, royalties 20 %, services 20 % to
   non-residents)
 
-**Session 12 (registry sample), withholding.** 各類所得扣繳率標準 (law.moj.gov.tw pcode G0340028, current text,
-修正日期 民國110 = 2021, so in force throughout 2025) art. 3: non-resident individuals and enterprises
+**Session 12 (registry sample), withholding grade A.** 各類所得扣繳率標準 (law.moj.gov.tw pcode G0340028, current text,
+修正日期 民國110 = 2021, so in force throughout 2025; `tw/law/moj12/wht.html`) art. 3: non-resident individuals and enterprises
 without a fixed place of business: 1 dividends 21 %; 4 (五) other interest 20 % (15 % on bills, securitisation, bonds:
 not distinguished); 6 royalties 20 %; 8 professional fees 20 %; 10 other income of a foreign enterprise 20 %.
 -/
@@ -27,7 +28,13 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 2000, statute := "各類所得扣繳率標準 3 (6) (20 %)" },
       { kind := .services, rateBp := 2000, statute := "各類所得扣繳率標準 3 (8), (10) (20 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def cit : CorpRegime := { name := "營利事業所得稅", sched := Schedule.flat 2000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 /-- art. 5 (5) 1-2: nothing up to 120,000; above, 20 % of the whole but at most half of the excess over 120,000. -/
 def twTax (x : Int) : Int := if x ≤ 120000 then 0 else min (divR .down (2000 * x) BP) ((x - 120000) / 2)
 def citTw (co : Company) : Charge :=
@@ -48,6 +55,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["art. 66-9 5 % surtax on undistributed earnings and the alternative minimum tax (所得基本稅額條例) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard twTax 120000 == 0
 #guard twTax 150000 == 15000
 #guard twTax 1000000 == 200000

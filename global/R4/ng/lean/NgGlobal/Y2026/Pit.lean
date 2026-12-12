@@ -1,9 +1,12 @@
 import NgTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Nigeria 2026: personal income tax under the Nigeria Tax Act 2025 (in force 1 January 2026)
 
 Nigeria Tax Act 2025 (2025 No. 7, Official Gazette No. 117 Vol. 112, 26 June 2025; print copy
-read):
+`R4/fetch/p15/ng_nta2025_gazette_print.pdf`, read by builder 3):
 * s. 195 (g) repeals the Personal Income Tax Act Cap. P8: no consolidated relief allowance and no 1 % minimum tax for
   individuals (PITA s. 33, s. 37 and Sixth Schedule); the NTA has no counterpart (its only other "minimum tax" is the
   gas production credit proviso, s. 159 (3)).
@@ -18,10 +21,10 @@ read):
   Official enacted-law publication: "the lowest-earning workers will now earn at least N70,000 a month"
   (President, 4 August 2024, https://statehouse.gov.ng/president-tinubus-broadcast-on-the-nationwide-protest/,
   SHA256 fa2a4c8f616dfc9e0870a321ed8c43e86cda48a0cd8d1fd6a2cecef0d98da237).
-  NSIWC 30 September 2024 implementation circular, full evidence
+  NSIWC 30 September 2024 implementation circular, full evidence in owners/NG/MINIMUM_WAGE.md.
   This non-indexed 2024 amount remains the parameter for 2026 under the read extant-wage provision; later wage amendments unread.
 The employee pension (8 %, PRA 2014 s. 4, unchanged) stays deductible (s. 30 (2) (a) (iii)). Annual rent paid: optional
-input `ngRentPaid` (household, split as rental income). -/
+input `ngRentPaid` (household, split as rental income). Builder 3. -/
 
 namespace NgGlobal.Y2026.Pit
 open TaxKernel
@@ -29,6 +32,9 @@ open TaxKernel
 /-- Fourth Schedule (NTA 2025 s. 58). -/
 def sched26 : Schedule :=
   Schedule.ofList [(0, 0), (800000, 1500), (3000000, 1800), (12000000, 2100), (25000000, 2300), (50000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched26_valid : TaxKernel.Schedule.wf sched26 = true := by decide
 def rentReliefPct : Int := 2000
 def rentReliefMax : Int := 500000
 
@@ -42,25 +48,25 @@ def jBoolFalse (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok (.bool false) => true | _ => false
 
 def interestPayer (raw : Lean.Json) : String :=
-  match raw.getObjVal? "incomePayers" with
-  | .ok o => match o.getObjVal? "interest" with | .ok f => jStr f "payer" | _ => ""
+  match raw.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok o => match o.getObjVal? TaxKernel.K.«interest».name with | .ok f => jStr f "payer" | _ => ""
   | _ => ""
 
 def adultNonResident (raw j : Lean.Json) : Bool :=
-  jBoolFalse j "resident" || boolField j "ngNonResident" || jBoolFalse raw "resident" || boolField raw "ngNonResident"
+  jBoolFalse j "resident" || TaxKernel.K.«ngNonResident».bool j || jBoolFalse raw "resident" || TaxKernel.K.«ngNonResident».bool raw
 
--- NTA 2025 NASS s. 162(1)(n) / LIRS s. 163(1)(n): Federal/State bond interest exempt (including typedFacts assetKind="governmentSecurity").
+-- NTA 2025 NASS s. 162(1)(n) / LIRS s. 163(1)(n): Federal/State bond interest exempt (including ENG44 typedFacts assetKind="governmentSecurity").
 def govBondInterestExempt (raw : Lean.Json) : Bool :=
-  interestPayer raw == "government" || boolField raw "ngGovBondInterest" || jStr raw "assetKind" == "governmentSecurity"
+  interestPayer raw == "government" || TaxKernel.K.«ngGovBondInterest».bool raw || jStr raw "assetKind" == "governmentSecurity"
 
--- NTA 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s): foreign-source interest brought into Nigeria through approved channels (including documentationHeld on foreign interest).
+-- NTA 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s): foreign-source interest brought into Nigeria through approved channels (including ENG44 documentationHeld on foreign interest).
 def foreignApprovedInterestExempt (raw : Lean.Json) : Bool :=
-  boolField raw "ngForeignApprovedChannelInterest" || boolField raw "ngApprovedChannelRemittance" ||
-    (boolField raw "foreign" && boolField raw "documentationHeld")
+  TaxKernel.K.«ngForeignApprovedChannelInterest».bool raw || TaxKernel.K.«ngApprovedChannelRemittance».bool raw ||
+    (TaxKernel.K.«foreign».bool raw && TaxKernel.K.«documentationHeld».bool raw)
 
--- NTAA 2025 s. 51(5): 10 % deduction at source is final on individual short-term securities and corporate bonds (including typedFacts assetKind).
+-- NTAA 2025 s. 51(5): 10 % deduction at source is final on individual short-term securities and corporate bonds (including ENG44 typedFacts assetKind).
 def qualifyingSecurityInterestFinal (raw : Lean.Json) : Bool :=
-  boolField raw "ngShortTermOrCorpBondInterest" ||
+  TaxKernel.K.«ngShortTermOrCorpBondInterest».bool raw ||
     (let sk := jStr raw "interestSecurityKind"; let ak := jStr raw "assetKind"
      sk == "shortTermSecurity" || sk == "corporateBond" || ak == "shortTermSecurity" || ak == "corporateBond")
 
@@ -91,9 +97,9 @@ def out26 (c : Canon) : Out :=
   -- NTA2025 LIRS163(1)(u)/NASS162(1)(u): "wages and salaries of military officers".
   -- Each flag states that adult's officer class and wage/salary income, from 1 January2026.
   -- National rule; both official source URLs/hashes/conditions: owners/NG/MILITARY_OFFICER.md.
-  let adultJs := (arrField c.raw "adults").toList
-  let officers := adultJs.map (fun j => boolField j "ngMilitaryOfficer")
-  let members := adultJs.map (fun j => boolField j "ngPraArmedForcesMember")
+  let adultJs := (TaxKernel.K.«adults».arr c.raw).toList
+  let officers := adultJs.map (fun j => TaxKernel.K.«ngMilitaryOfficer».bool j)
+  let members := adultJs.map (fun j => TaxKernel.K.«ngPraArmedForcesMember».bool j)
   let nonRes := adultJs.map (fun j => adultNonResident c.raw j)
   let intAmt := pos c.interest
   -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) exemptions; NTAA 2025 s. 51(2),(5) finality conditions.
@@ -135,22 +141,26 @@ def k26 : Country :=
 
 /- The 2026 line goes through `out26` (h1-like: 18,000,000 of wages, 8 % pension; 2025 2,923,520). -/
 def h1 : Canon := { id := "h1", adults := [NgTax.adultW 18000000] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgTax.country.computeWith [] h1).incomeTax = 2923520
 /- 2026: total income 16,560,000: 330,000 + 1,620,000 + 4,560,000 x 21 % = 2,907,600. -/
 #guard (k26.computeWith [] h1).incomeTax = 2907600
 
 def evidence : String :=
   "Nigeria Tax Act 2025 (2025 No. 7, Gazette No. 117 Vol. 112) s. 30 (eligible deductions; rent relief 20 % max N500,000; no CRA), s. 58 and Fourth Schedule (0 % to N800,000, 15/18/21/23 %, 25 % above N50,000,000), s. 162 (1) (t); PITA repealed (s. 195 (g)), no minimum tax for individuals"
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched26_progressive : sched26.progressive = true := by decide
 
 /- Fourth Schedule: cumulative tax at N50,000,000 = 330,000 + 1,620,000 + 2,730,000 + 5,750,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched26.ticks 50000000 = (330000 + 1620000 + 2730000 + 5750000) * BP
 #guard sched26.tax Rule.unitDown 800000 = 0
 #guard sched26.tax Rule.unitDown 3000000 = 330000
 
 /- Year boundary. 840,000 of wages, no minimum-wage input: 2025 (CRA, 7 %/11 %) 34,006; 2026: total income 772,800
 is inside the 0 % band. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgTax.person none (NgTax.adultW 840000) 0).1 = 34006
 #guard (person none 0 (NgTax.adultW 840000) 0).1 = 0
 /- 100,000 of wages: 2025 the 1 % minimum tax (920); 2026 no minimum tax. -/
@@ -158,15 +168,18 @@ is inside the 0 % band. -/
 #guard (person none 0 (NgTax.adultW 100000) 0).1 = 0
 /- 5,000,000 of wages: 2025 627,200; 2026 330,000 + 1,600,000 x 18 % = 618,000; with N3,000,000 rent paid the relief
 is capped at N500,000: 330,000 + 1,100,000 x 18 % = 528,000; N2,000,000 rent: relief 400,000, 546,000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgTax.person none (NgTax.adultW 5000000) 0).1 = 627200
 #guard (person none 0 (NgTax.adultW 5000000) 0).1 = 618000
 #guard (person none 3000000 (NgTax.adultW 5000000) 0).1 = 528000
 #guard (person none 2000000 (NgTax.adultW 5000000) 0).1 = 546000
 /- Direct parameter helper: N70,000 a month; country year supplies the statutory amount. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person (some 70000) 0 (NgTax.adultW 840000) 0).1 = 0
 /- Top band: 60,000,000 of self-employment income: 10,430,000 + 10,000,000 x 25 %. -/
 #guard (person none 0 { age := 40, wages := 0, selfEmployment := 60000000, pension := 0 } 0).1 = 12930000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out26 { id := "statutory-minimum-2026", adults := [NgTax.adultW 840000] }).incomeTax = 0
 #guard (out26 { id := "ordinary-above-minimum-2026", adults := [NgTax.adultW 1000000] }).incomeTax = 18000
 -- NTA 2025 s. 30(1) & s. 30(2)(a)(iv): wages N5,000,000 -> total N4,600,000; homeLoanInterest N600,000 -> chargeable N4,000,000 -> 330,000 + 1,000,000 * 18% = N510,000 (vs N618,000 without loan interest).

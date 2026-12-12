@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Costa Rica 2022–2026: parameters with their dated sources
@@ -7,13 +8,13 @@ Global law holds no Costa Rican text (corpus "metadata-only"). Source: the offic
 (Procuraduría General de la República, https://sinalevi.go.cr, reached from http://www.pgrweb.go.cr/scij/):
 * Ley 7092 del Impuesto sobre la Renta (IdFichaNorma 10969, version 83 of 83, `ley7092_v83.txt`): structure of art. 1,
   15, 29, 29 bis, 31 ter, 32-35; prints the 2026 amounts (Decreto 45333-H & Ley N.° 10667 del 17 de marzo de 2025 (Ley para reducir el impuesto sobre la renta a las personas trabajadoras independientes de menores ingresos)).
-* **2022**: Decreto Ejecutivo 43375-H (IdFichaNorma 96018, version 134054,
+* **2022**: Decreto Ejecutivo 43375-H (IdFichaNorma 96018, version 134054, `cr/law/dec43375_2022_sinalevi.txt`,
   SHA-256 `70c6202ab1f5cf91646fd470a2b9d9aad1a18589bdaae51e4cb1c3d11dbfe6da`), arts. 1, 2, 4, 5, 7 ("Rige a partir del
   primero de enero de dos mil veintidós").
-* **2023**: Decreto Ejecutivo 43852-H (IdFichaNorma 98528, version 139015,
+* **2023**: Decreto Ejecutivo 43852-H (IdFichaNorma 98528, version 139015, `cr/law/dec43852_2023_sinalevi.txt`,
   SHA-256 `08915479772c54e404ab742e51fd06277bcc298f065c5ccdb414322741c6f4c9`), arts. 1, 2, 4, 5, 7 ("Rige a partir del
   primero de enero de dos mil veintitrés").
-* **2024**: Decreto Ejecutivo 44276-H (IdFichaNorma 100955, version 144104,
+* **2024**: Decreto Ejecutivo 44276-H (IdFichaNorma 100955, version 144104, `cr/law/dec44276_2024_sinalevi.txt`,
   SHA-256 `49bdcdb6e07f7e28d57de675ab5648871825c63e6245fdbb01ecc171168035e8`), arts. 1, 2, 4, 5, 7 ("Rige a partir del
   primero de enero de dos mil veinticuatro").
 * **2025**: Decreto Ejecutivo 44772-H (IdFichaNorma 103391, version 148976, `dec44772.txt`), arts. 1, 2, 4, 5, 7
@@ -35,6 +36,9 @@ def salaryExemptMonth : Int := 922000
 def salaryScale : Schedule :=
   Schedule.ofList [(0, 0), (922000, 1000), (1352000, 1500), (2373000, 2000), (4745000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem salaryScale_valid : TaxKernel.Schedule.wf salaryScale = true := by decide
+
 /-- Decreto 44772-H art. 2 (Ley 7092 art. 34): monthly credits "Por cada hijo, la suma de mil setecientos veinte
 colones (¢ 1 720,00)"; "Por el cónyuge, la suma de dos mil seiscientos colones (¢ 2.600,00)". -/
 def creditChildMonth : Int := 1720
@@ -45,6 +49,9 @@ def creditSpouseMonth : Int := 2600
 def profitExemptYear : Int := 4094000
 def profitScale : Schedule :=
   Schedule.ofList [(0, 0), (4094000, 1000), (6115000, 1500), (10200000, 2000), (20442000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem profitScale_valid : TaxKernel.Schedule.wf profitScale = true := by decide
 /-- Ley 7092 art. 15 c) (added Ley 8114 art. 21 b)): reduce the self-employment exempt band by the Title II exempt
 amount already used on salary/pension; if exceeded, the first band is taxed at 10 % (subinciso ii). -/
 def profitScaleFor (title2ExemptUsed : Int) : Schedule :=
@@ -186,6 +193,7 @@ def paramsFor (year : Int) : YearParams :=
   | 2026 => params2026
   | _ => params2025
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard params2022.salaryScale.progressive == true
 #guard params2023.salaryScale.progressive == true
 #guard params2024.salaryScale.progressive == true

@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Viet Nam: personal income tax of resident employees, 2025, and compulsory social insurance
 
 Access tier B. The statute text is the National Assembly Office's consolidated Law on Personal Income Tax
 (Văn bản hợp nhất số 103/VBHN-VPQH, 27/08/2025, Official Gazette (Công báo) No. 1283 + 1284 of 11-9-2025;
-). It consolidates Law 04/2007/QH12 as amended by Laws 26/2012/QH13 and 71/2014/QH13 (and
+`vn/law/van-ban-hop-nhat-so-103-vbhn-vpqh-46034.pdf`, sha256 in SHA256SUMS; vbpl.vn answers 403 to scripts and the PIT
+law is not in Global law). It consolidates Law 04/2007/QH12 as amended by Laws 26/2012/QH13 and 71/2014/QH13 (and
 2024 land laws). Provisions used:
 * art. 22 (2) "Biểu thuế lũy tiến từng phần": annual taxable income to 60 million 5 %; 60-120 10 %; 120-216 15 %;
   216-384 20 %; 384-624 25 %; 624-960 30 %; above 960 35 % (monthly: 5 / 10 / 18 / 32 / 52 / 80 million).
@@ -49,7 +51,11 @@ open TaxKernel
 def sched : Schedule := Schedule.ofList [(0, 500), (60000000, 1000), (120000000, 1500), (216000000, 2000),
   (384000000, 2500), (624000000, 3000), (960000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /- The monthly column is the annual column / 12. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [60000000, 120000000, 216000000, 384000000, 624000000, 960000000].all fun t => t % 12 = 0
 
 def selfDeduction : Int := 132000000
@@ -88,16 +94,19 @@ def uiWith (p : Params) (wages : Int) : Int :=
 
 def insWith (p : Params) (wages : Int) : Int := siWith p wages + hiWith p wages + uiWith p wages
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard insWith { siCapMonthly := some 46800000 } 240000000 = 25200000
 #guard hiWith { siCapMonthly := some 46800000 } 1500000000 = 8424000
 #guard uiWith {} 1500000000 = 11904000
 #guard insWith { siCapMonthly := some 46800000 } 1200000000 = 65256000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siWith {} 120000000 = 9600000
 #guard siWith { siCapMonthly := some 46800000 } 1200000000 = 12 * 3744000
 
 /-- W5 pattern A: Nghị định 73/2024/NĐ-CP Điều 3 (2): mức lương cơ sở from 1 July 2024. -/
 def luongCoSo : Int := 2340000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siWith { siCapMonthly := some (20 * luongCoSo) } 1200000000 = 12 * 3744000
 
 /-- Consolidated PIT Law103/2025 art21(1): deduct contributions borne on the insured cash wage.
@@ -189,12 +198,14 @@ def out (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))
 
 def country : Country := { code := "VN", name := "Viet Nam", currency := "VND", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 -- Pensioner with wages in 2025: SI=0, UI=0, HI=506,250 (Jan-Jun 2025 only)
 private def pensioner25 : Canon :=
   { id := "t25", year := 2025, adults := [{ age := 40, wages := 67500000, pension := 202500000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard statutoryOldAgePensionAllYear pensioner25 0 == true
 #guard (out pensioner25).employeeSocial == 506250
 

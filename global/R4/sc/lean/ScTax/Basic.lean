@@ -1,10 +1,11 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Seychelles: income tax on employment emoluments (Income and Non-Monetary Benefits Tax Act, Cap 273), 2025
 
 Access tier A for the emoluments tax (statute and its amending instruments, all served by the Seychelles Revenue
-Commission, src.gov.sc/legislation, fetched 2026-11-20; scanned instruments OCR'd and
+Commission, src.gov.sc/legislation, fetched 2026-11-20; sha256 in `sc/law/SHA256SUMS`; scanned instruments OCR'd and
 the rate table checked on the page image):
 * Income and Non-Monetary Benefits Tax (Amendment) Act, 2017 (Act 27 of 2017, Supplement to Official Gazette 29th
   December 2017), s. 2 (f) replacing the First Schedule [Section 4 (1)], para 1: "The income tax payable by an employed
@@ -20,7 +21,7 @@ Computed in cents per month and per source; the annual tax is 12 months of one s
 `"citizen": false` selects para 2. Not modelled: bonuses (paras 6-8), non-monetary benefits (employer tax), business
 tax on self-employment.
 W5 pattern A (2026-11-20): Seychelles Pension Fund Act 2005 (consolidated version 01/01/2023, pensionfund.sc;
-) s. 17 (1) "Every worker who is a citizen of Seychelles shall be a member of the Fund"; s. 18 (2) "Every
+`sc/law/w5/`) s. 17 (1) "Every worker who is a citizen of Seychelles shall be a member of the Fund"; s. 18 (2) "Every
 worker shall pay into the Fund for each month ... such sum as may be prescribed". The prescribing regulations were not
 reached; the rate is the Fund's notice "Changes to the rates of contribution towards SPF" (08/12/2022, official
 secondary): "For employees, the increase in contribution rate will be from 4% to 5%" effective 1 January 2023. No
@@ -34,10 +35,17 @@ open TaxKernel
 
 /-- First Schedule para 1, monthly, in cents. -/
 def citizenSched : Schedule := Schedule.ofList [(0, 0), (855550, 1500), (1000000, 2000), (8333300, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citizenSched_valid : TaxKernel.Schedule.wf citizenSched = true := by decide
 /-- para 2 (non-citizens). -/
 def nonCitizenSched : Schedule := Schedule.ofList [(0, 1500), (1000000, 2000), (8333300, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nonCitizenSched_valid : TaxKernel.Schedule.wf nonCitizenSched = true := by decide
+
 /- The printed amounts SR216.68, SR14,883.28 and SR1,500, SR16,166.60 (cents; 216.675 printed rounded to 216.68). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (citizenSched.ticks 1000000) BP = 21668
 #guard divR .halfUp (citizenSched.ticks 8333300) BP = 1488328
 #guard divR .halfUp (nonCitizenSched.ticks 1000000) BP = 150000 ∧ divR .halfUp (nonCitizenSched.ticks 8333300) BP = 1616660
@@ -49,6 +57,7 @@ def monthlyCents (citizen : Bool) (m : Int) : Int :=
 /-- SPF employee contribution, 5 % of emoluments (Fund notice of 08/12/2022, from 1 January 2023). -/
 def spfEmployee (wages : Int) : Int := divR .halfUp (500 * pos wages) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard spfEmployee 120000 = 6000
 
 def annual (citizen : Bool) (wages : Int) : Int :=
@@ -56,6 +65,7 @@ def annual (citizen : Bool) (wages : Int) : Int :=
 
 /- "each source of employment in a month": SR20 000 a month from one employer costs SR2 216.68; the same SR20 000 from
    two employers (10 000 each) costs 2 x 216.68 = SR433.36 (FINDINGS F1). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyCents true 2000000 = 221668 ∧ 2 * monthlyCents true 1000000 = 43336
 
 def out (c : Canon) : Out :=
@@ -73,6 +83,10 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "SC", name := "Seychelles (emoluments tax, 2025)", currency := "SCR", year := "2025", compute := out }
 
 def sched : Schedule := citizenSched
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 
 end ScTax

@@ -1,4 +1,7 @@
 import CnhkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Hong Kong 2025/26: profits tax on corporations and the royalty charge on non-residents (1200)
@@ -17,6 +20,9 @@ def cit : CorpRegime :=
   { name := "Profits tax (corporations)",
     sched := Schedule.ofList [(0, 825), (2000000, 1650)] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "IRO (Cap. 112) s. 14 (1), (3) (b); Sch. 8B s. 2 (a): 8.25 % on assessable profits up to $2,000,000, 16.5 % above"
 
 def wht : Wht :=
@@ -25,12 +31,21 @@ def wht : Wht :=
       { kind := .interest, rateBp := 0, statute := "IRO s. 14 (1) (profits tax only on persons carrying on business in Hong Kong), s. 15 (1) (f), (g), (i) (interest deemed a receipt only for persons carrying on business in Hong Kong): none on a non-resident lender" },
       { kind := .services, rateBp := 0, statute := "IRO s. 14 (1): profits tax only on profits arising in or derived from Hong Kong from a business carried on in Hong Kong; s. 20B (1) (b) covers only entertainers and sportsmen performing in Hong Kong" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 
 /-- IRO (Cap. 112, HKLII version of 25 Jul 2025) s. 15 (1) (b), s. 20B (charged in the payer's name, deducted from the
 payment), s. 21A (1) (assessable profits 30 % of the sum; 100 % from an associate), Sch. 8A s. 2 (persons other than
 corporations: 7.5 % to $2,000,000, 15 % above), Sch. 8B s. 2 (a) (corporations: 8.25 % / 16.5 %). -/
 def sch8A : Schedule := Schedule.ofList [(0, 750), (2000000, 1500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sch8A_valid : TaxKernel.Schedule.wf sch8A = true := by decide
 def sch8B : Schedule := Schedule.ofList [(0, 825), (2000000, 1650)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sch8B_valid : TaxKernel.Schedule.wf sch8B = true := by decide
 def royaltyProfit (p : Payment) : Int := if p.stakeBp > 5000 then pos p.amount else pos p.amount * 3 / 10
 /-- IRO s. 20B (3): retain sufficient tax when paying a non-resident. IRD two-tier FAQ Q15-16
 (https://www.ird.gov.hk/eng/faq/2tr.htm, fetched 26 November 2026) distinguishes this retention
@@ -49,7 +64,7 @@ is paid". Then s. 21A (1) (b) (ii) applies "30%" (receipts on or after 1 April 2
 The held 2025 and 2026 s. 21A texts are identical. The input records that statutory finding;
 it is an exception, and does not confirm the general royalty rule or a private ownership claim. -/
 def royaltyNoHKOwnershipFinding (g : CanonGlobal) (i : Nat) : Bool :=
-  let ps := arrField (Salaries.jget g.raw "company") "paymentsAbroad"
+  let ps := TaxKernel.K.«paymentsAbroad».arr (Salaries.jget g.raw "company")
   let p := (ps[i]?).getD Lean.Json.null
   Salaries.jflag p "commissionerSatisfiedNoHKOwnership" == some true
 
@@ -68,7 +83,7 @@ def royaltyCharges (g : CanonGlobal) : List Charge :=
 
 /-- IRO (Cap. 112) s. 100 (2) and Sch. 43, the year of assessment 2025/26 (added by the Inland Revenue (Amendment) Ordinance
 2026, No. 2 of 2026 s. 6, gazetted 22.5.2026; HKLII version 2026-05-22): profits tax reduced by the lesser of 100 % of the tax
-and $3,000. Sch. 43 lists no later year: the key labelled 2025 (YA 2025/26) only (2025 fix). -/
+and $3,000. Sch. 43 lists no later year: the key labelled 2025 (YA 2025/26) only (2025 fix, builder 6). -/
 def sch43Cut (t : Int) : Int := min (pos t) 3000
 def sch43 (g : CanonGlobal) (ch : Charge) : Charge :=
   if g.year != 2025 then ch else
@@ -293,6 +308,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
             else [s!"IRO s. 15 (1) (h) employer ROR contribution refund: actual previously allowed full principal receipt {amount} not already included in profit added; same contribution block/full prior allowance and actual receipt/inclusion reconciliation supplied; accrued unpaid, partial refunds/history and investment excess already in profit not computed"]
       | none => ["IRO s. 15 (1) (h) employer ROR refund record unpriced: exact current year, actual recognised HK MPF-transition wind-up, matched nonnegative book profit, actual refund within the identified original contribution block and prior allowance within that block; partial refunds require full prior allowance, partial prior allowance requires full original refund with zero book inclusion or actual identification of all booked principal as previously allowed; receipt/inclusion/zero prior adjustment reconciliation required; otherwise distinct complete originalContributionBlocks with actual reconciled histories required; unidentified mixed inclusion, partial-refund allocation within a partly allowed detailed block and investment excess in profit not computed; ordinary profits tax retained"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 3000000 } == 330000
 -- Sch. 43 (2025/26): $330,000 -> reduced by $3,000; $1,000 -> nil; nothing below zero
 #guard sch43Cut (cit.citTax { profit := 3000000 }) == 3000

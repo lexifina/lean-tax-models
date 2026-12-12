@@ -23,6 +23,7 @@ namespace TaxKernel
 
 /-! ## Increments of a function on the integers -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- If every one-unit increment of `f` lies in `[lo, hi]`, then over `n` units the change lies in `[lo·n, hi·n]`. -/
 theorem incr_bounds (f : Int → Int) (lo hi : Int) (h : ∀ x, lo ≤ f (x + 1) - f x ∧ f (x + 1) - f x ≤ hi)
     (x : Int) : ∀ n : Nat, lo * n ≤ f (x + n) - f x ∧ f (x + n) - f x ≤ hi * n := by
@@ -36,6 +37,7 @@ theorem incr_bounds (f : Int → Int) (lo hi : Int) (h : ∀ x, lo ≤ f (x + 1)
     have c1 : lo * ((n + 1 : Nat) : Int) = lo * n + lo := by rw [Int.natCast_add, Int.mul_add]; simp
     have c2 : hi * ((n + 1 : Nat) : Int) = hi * n + hi := by rw [Int.natCast_add, Int.mul_add]; simp
     rw [c1, c2]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem incr_bounds' (f : Int → Int) (lo hi : Int) (h : ∀ x, lo ≤ f (x + 1) - f x ∧ f (x + 1) - f x ≤ hi)
     {x y : Int} (hxy : x ≤ y) : lo * (y - x) ≤ f y - f x ∧ f y - f x ≤ hi * (y - x) := by
@@ -46,6 +48,7 @@ theorem incr_bounds' (f : Int → Int) (lo hi : Int) (h : ∀ x, lo ≤ f (x + 1
   rw [e2] at this
   exact this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Non-negative increments ⇒ monotone. -/
 theorem mono_of_incr (f : Int → Int) (h : ∀ x, 0 ≤ f (x + 1) - f x) : Monotone' f := by
   intro x y hxy
@@ -60,6 +63,7 @@ theorem mono_of_incr (f : Int → Int) (h : ∀ x, 0 ≤ f (x + 1) - f x) : Mono
   rwa [show x + ((y - x).toNat : Int) = y by omega] at this
 
 /-! ## One band -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem piece_succ (r lo hi x : Int) :
     r * pos (min (x + 1) hi - lo) - r * pos (min x hi - lo) = if lo ≤ x ∧ x < hi then r else 0 := by
@@ -70,6 +74,7 @@ theorem piece_succ (r lo hi x : Int) :
   · next h =>
     have e : pos (min (x + 1) hi - lo) = pos (min x hi - lo) := by unfold pos; omega
     rw [e]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem last_succ (r lo x : Int) : r * pos (x + 1 - lo) - r * pos (x - lo) = if lo ≤ x then r else 0 := by
   split
@@ -80,6 +85,7 @@ theorem last_succ (r lo x : Int) : r * pos (x + 1 - lo) - r * pos (x - lo) = if 
     have e : pos (x + 1 - lo) = pos (x - lo) := by unfold pos; omega
     rw [e]; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The marginal rate is the band's rate**, for every list of bands. -/
 theorem bandsTicks_succ : ∀ (l : List Band) (x : Int), bandsTicks l (x + 1) - bandsTicks l x = bandsRate l x
   | [], x => by simp [bandsTicks, bandsRate]
@@ -89,6 +95,7 @@ theorem bandsTicks_succ : ∀ (l : List Band) (x : Int), bandsTicks l (x + 1) - 
     have h1 := piece_succ b.rate b.lo c.lo x
     have h2 := bandsTicks_succ (c :: rest) x
     omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem bandsRate_nonneg : ∀ (l : List Band) (x : Int), (∀ b ∈ l, 0 ≤ b.rate) → 0 ≤ bandsRate l x
   | [], _, _ => by simp [bandsRate]
@@ -100,6 +107,7 @@ theorem bandsRate_nonneg : ∀ (l : List Band) (x : Int), (∀ b ∈ l, 0 ≤ b.
     have ih := bandsRate_nonneg (c :: rest) x (fun d hd => h d (List.mem_cons_of_mem _ hd))
     split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Below the first threshold of sorted bands the marginal rate is 0. -/
 theorem bandsRate_below : ∀ (c : Band) (rest : List Band) (x : Int),
     bandsSorted (c :: rest) = true → x < c.lo → bandsRate (c :: rest) x = 0
@@ -110,6 +118,7 @@ theorem bandsRate_below : ∀ (c : Band) (rest : List Band) (x : Int),
     have := bandsRate_below d rest x hs.2 (by omega)
     rw [this]; split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For sorted bands the marginal rate is 0 or one band's rate. -/
 theorem bandsRate_cases : ∀ (l : List Band) (x : Int), bandsSorted l = true →
     bandsRate l x = 0 ∨ ∃ b ∈ l, bandsRate l x = b.rate
@@ -130,6 +139,7 @@ theorem bandsRate_cases : ∀ (l : List Band) (x : Int), bandsSorted l = true �
       · exact Or.inl (by omega)
       · exact Or.inr ⟨d, List.mem_cons_of_mem _ hd, by omega⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- At or above the first threshold of sorted bands with non-decreasing rates, the marginal rate is at least the
 first band's. -/
 theorem bandsRate_ge_head : ∀ (c : Band) (rest : List Band) (x : Int),
@@ -148,6 +158,7 @@ theorem bandsRate_ge_head : ∀ (c : Band) (rest : List Band) (x : Int),
       have := bandsRate_ge_head d rest x hs.2 hm.2 hx'
       omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Progressive bands: the marginal rate never falls. -/
 theorem bandsRate_mono : ∀ (l : List Band) (x y : Int), bandsSorted l = true → ratesMono l = true →
     (∀ b ∈ l, 0 ≤ b.rate) → x ≤ y → bandsRate l x ≤ bandsRate l y
@@ -180,6 +191,7 @@ theorem bandsRate_mono : ∀ (l : List Band) (x y : Int), bandsSorted l = true �
       · have := bandsRate_mono (c :: rest) x y hs'.2 hm'.2 hn' hxy
         split <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Monotone tax for non-negative rates (direct, band by band). -/
 theorem bandsTicks_mono : ∀ (l : List Band), (∀ b ∈ l, 0 ≤ b.rate) → ∀ x y : Int, x ≤ y →
     bandsTicks l x ≤ bandsTicks l y
@@ -194,6 +206,7 @@ theorem bandsTicks_mono : ∀ (l : List Band), (∀ b ∈ l, 0 ≤ b.rate) → �
     have h2 := bandsTicks_mono (c :: rest) (fun d hd => h d (List.mem_cons_of_mem _ hd)) x y hxy
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With thresholds ≥ 0, no tax on income ≤ 0. -/
 theorem bandsTicks_of_nonpos : ∀ (l : List Band), (∀ b ∈ l, 0 ≤ b.lo) → ∀ x : Int, x ≤ 0 → bandsTicks l x = 0
   | [], _, _, _ => by simp [bandsTicks]
@@ -208,14 +221,17 @@ theorem bandsTicks_of_nonpos : ∀ (l : List Band), (∀ b ∈ l, 0 ≤ b.lo) �
 /-! ## The schedule-level statements -/
 
 namespace Schedule
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_succ (s : Schedule) (x : Int) : s.ticks (x + 1) - s.ticks x = s.rate x := bandsTicks_succ s.bands x
 
 theorem ticks_mono (s : Schedule) (h : s.RatesNonneg) {x y : Int} (hxy : x ≤ y) : s.ticks x ≤ s.ticks y :=
   bandsTicks_mono s.bands h x y hxy
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_of_nonpos (s : Schedule) (h : s.LosNonneg) {x : Int} (hx : x ≤ 0) : s.ticks x = 0 :=
   bandsTicks_of_nonpos s.bands h x hx
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_zero (s : Schedule) (h : s.LosNonneg) : s.ticks 0 = 0 := s.ticks_of_nonpos h (Int.le_refl 0)
 
@@ -224,6 +240,7 @@ theorem ticks_nonneg (s : Schedule) (hr : s.RatesNonneg) (hl : s.LosNonneg) (x :
   · rw [s.ticks_of_nonpos hl hx]; exact Int.le_refl 0
   · have := s.ticks_mono hr (show (0 : Int) ≤ x by omega); rw [s.ticks_zero hl] at this; exact this
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Sorted bands with rates in `[0, R]`: the marginal rate is in `[0, R]`. -/
 theorem rate_bounds (s : Schedule) (hs : s.Sorted) (hn : s.RatesNonneg) {R : Int} (hR : s.RatesLe R) (h0 : 0 ≤ R)
     (x : Int) : 0 ≤ s.rate x ∧ s.rate x ≤ R := by
@@ -233,18 +250,21 @@ theorem rate_bounds (s : Schedule) (hs : s.Sorted) (hn : s.RatesNonneg) {R : Int
   · omega
   · rw [e]; exact hR b hb
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No jump**: tax rises by at most `R` per unit and never falls. -/
 theorem ticks_lipschitz (s : Schedule) (hs : s.Sorted) (hn : s.RatesNonneg) {R : Int} (hR : s.RatesLe R)
     (h0 : 0 ≤ R) {x y : Int} (hxy : x ≤ y) : 0 ≤ s.ticks y - s.ticks x ∧ s.ticks y - s.ticks x ≤ R * (y - x) := by
   have := incr_bounds' s.ticks 0 R (fun z => by rw [s.ticks_succ]; exact s.rate_bounds hs hn hR h0 z) hxy
   simp at this; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Tax ≤ `R` × income. -/
 theorem ticks_le_mul (s : Schedule) (hs : s.Sorted) (hn : s.RatesNonneg) (hl : s.LosNonneg) {R : Int}
     (hR : s.RatesLe R) (h0 : 0 ≤ R) {x : Int} (hx : 0 ≤ x) : s.ticks x ≤ R * x := by
   have := s.ticks_lipschitz hs hn hR h0 hx
   rw [s.ticks_zero hl] at this; simp at this; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Over an interval where the marginal rate is constant `r`, `k` more units cost `r * k`. -/
 theorem ticks_const_rate (s : Schedule) (a r : Int) (k : Nat) (h : ∀ i : Int, a ≤ i → i < a + k → s.rate i = r) :
     s.ticks (a + k) - s.ticks a = r * k := by
@@ -260,26 +280,31 @@ theorem ticks_const_rate (s : Schedule) (a r : Int) (k : Nat) (h : ∀ i : Int, 
     rw [c]; omega
 
 /-! ### From `s.progressive = true` -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem progressive_parts {s : Schedule} (h : s.progressive = true) :
     s.Sorted ∧ ratesMono s.bands = true ∧ s.RatesNonneg ∧ s.LosNonneg := by
   unfold progressive at h
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
   exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_mono_of_progressive (s : Schedule) (h : s.progressive = true) : Monotone' s.ticks :=
   fun _ _ hxy => s.ticks_mono (progressive_parts h).2.2.1 hxy
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rate_mono (s : Schedule) (h : s.progressive = true) {x y : Int} (hxy : x ≤ y) : s.rate x ≤ s.rate y := by
   have ⟨hs, hm, hn, _⟩ := progressive_parts h
   exact bandsRate_mono s.bands x y hs hm hn hxy
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Progressive ⇒ convex** (the condition of the splitting theorem). -/
 theorem ticks_convex (s : Schedule) (h : s.progressive = true) : Convex s.ticks := by
   intro x
   have e : x + 2 = (x + 1) + 1 := by omega
   rw [e, s.ticks_succ, s.ticks_succ]
   exact s.rate_mono h (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxRate_ge_aux : ∀ (l : List Band) (m : Int), m ≤ l.foldl (fun m b => max m b.rate) m
   | [], _ => by simp
@@ -287,6 +312,7 @@ theorem maxRate_ge_aux : ∀ (l : List Band) (m : Int), m ≤ l.foldl (fun m b =
     simp only [List.foldl_cons]
     have := maxRate_ge_aux rest (max m b.rate)
     omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxRate_ge_mem : ∀ (l : List Band) (m : Int) (b : Band), b ∈ l →
     b.rate ≤ l.foldl (fun m b => max m b.rate) m
@@ -296,24 +322,29 @@ theorem maxRate_ge_mem : ∀ (l : List Band) (m : Int) (b : Band), b ∈ l →
     rcases List.mem_cons.mp h with rfl | h
     · have := maxRate_ge_aux rest (max m b.rate); omega
     · exact maxRate_ge_mem rest _ b h
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem maxRate_nonneg (s : Schedule) : 0 ≤ s.maxRate := maxRate_ge_aux s.bands 0
 theorem ratesLe_maxRate (s : Schedule) : s.RatesLe s.maxRate := fun b hb => maxRate_ge_mem s.bands 0 b hb
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rate_le_max (s : Schedule) (h : s.progressive = true) (x : Int) : s.rate x ≤ s.maxRate := by
   have ⟨hs, _, hn, _⟩ := progressive_parts h
   exact (s.rate_bounds hs hn s.ratesLe_maxRate s.maxRate_nonneg x).2
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_lipschitz_of_progressive (s : Schedule) (h : s.progressive = true) {x y : Int} (hxy : x ≤ y) :
     0 ≤ s.ticks y - s.ticks x ∧ s.ticks y - s.ticks x ≤ s.maxRate * (y - x) := by
   have ⟨hs, _, hn, _⟩ := progressive_parts h
   exact s.ticks_lipschitz hs hn s.ratesLe_maxRate s.maxRate_nonneg hxy
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ticks_le_maxRate_mul (s : Schedule) (h : s.progressive = true) {x : Int} (hx : 0 ≤ x) :
     s.ticks x ≤ s.maxRate * x := by
   have ⟨hs, _, hn, hl⟩ := progressive_parts h
   exact s.ticks_le_mul hs hn hl s.ratesLe_maxRate s.maxRate_nonneg hx
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The rounded tax is monotone too (any monotone rounding rule). -/
 theorem tax_mono (s : Schedule) (r : Rule) (hs : 0 < r.step) (hm : r.mode.isMonotoneMode) (hn : s.RatesNonneg)
     {x y : Int} (hxy : x ≤ y) : s.tax r x ≤ s.tax r y :=

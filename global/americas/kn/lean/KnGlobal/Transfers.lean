@@ -1,9 +1,9 @@
 import KnGlobal.Pit
 
 /-!
-# KN 2025: Transfers family — no dated statute text reached (incomplete)
+# KN 2025: Transfers family — no dated statute text reached (grade C)
 
-* Transfer, stamp and recurrent property taxes (Stamp Act; Property Tax Act): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (Stamp Act; Property Tax Act): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 -/
 
 namespace KnGlobal.Transfers
@@ -17,7 +17,7 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (true) "Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"
+  when (true) "Transfer, stamp and recurrent property taxes: statute not reached in a dated form (grade C): not computed"
 
 
 end KnGlobal.Transfers

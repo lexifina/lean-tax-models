@@ -1,15 +1,15 @@
 import SaGlobal.Consumption
 
-/-! # Saudi Arabia 2026: excise (5121) from the amended Implementing Regulations; VAT kept (sixth session)
+/-! # Saudi Arabia 2026: excise (5121) from the amended Implementing Regulations; VAT kept (sixth session, B)
 
 Implementing Regulations of the Excise Tax Law, art. 3 as amended by ZATCA Board resolution 25-06-06 (28 December 2025,
-from 1 January 2026; ZATCA PDF):
+from 1 January 2026; ZATCA PDF `R5/sa/law/zatca/Regulations-of-Excise-Tax_2026.pdf`, research sa.json entry 9):
 (1) tobacco 100 %; (2) energy drinks 100 %; (3) sweetened drinks by litre and total sugar (art. 2 tiers): sugar-free
 with artificial sweeteners only and under 5 g per 100 ml 0 SAR; 5 to 7.99 g 0.79 SAR; 8 g or more 1.09 SAR
 ("الشريحة الثالثة: 0.79 ريال سعودي لكل لتر ... الشريحة الرابعة: 1.09 ريال سعودي لكل لتر"). The 2026 text names no
-separate soft-drinks (carbonated) rate: the model's `softDrinks` lines take the sweetened-drinks tiers (
+separate soft-drinks (carbonated) rate: the model's `softDrinks` lines take the sweetened-drinks tiers (builder 3
 reading, BUILD_PROGRESS). A sweetened line without `"sugarMg100ml"` is in no tier (0 SAR; listed in unsupported).
-VAT (VAT Law art. 2) was not read for 2026: the 2026 family books excise only. -/
+VAT (VAT Law art. 2) was not read for 2026: the 2026 family books excise only. Builder 3. -/
 
 namespace SaGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common
@@ -27,9 +27,9 @@ def excise26 : List ExciseRule :=
    { good := .tobaccoOther, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500,
      statute := "Excise Tax Law (M/86) art. 2; Implementing Regulations art. 3 (1) (tobacco 100 %, unchanged in the 2026 text)" }]
 
-/-- VAT (sixth session): VAT Law (M/113) art. 2 (15 %) identical in the BOE text captured 16.11.2025
-(archive), so the 2025 VAT charges are kept with the 2026 evidence. -/
-def vatSt26 : String := "; 2026: text identical in the BOE capture of 16.11.2025"
+/-- VAT (sixth session, research D2, B): VAT Law (M/113) art. 2 (15 %) identical in the BOE text captured 16.11.2025
+(an archived copy; laws.boe.gov.sa unreachable from the build server), so the 2025 VAT charges are kept with the 2026 evidence. -/
+def vatSt26 : String := "; 2026: text identical in the BOE capture of 16.11.2025 (reviewer D2, B)"
 
 def consumption26 : Family :=
   { SaGlobal.consumption with
@@ -48,17 +48,20 @@ def unsupported26 (g : CanonGlobal) : List String :=
 
 /- Guards. 10 litres at 8 g per 100 ml: 1.09 x 10 = 10.9, down to 10 SAR. 10 litres at 6 g: 7.9 -> 7. 10 litres at
 4.99 g: 0. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise26.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 50, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 8000 } == 10
 #guard (excise26.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 50, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 6000 } == 7
 #guard (excise26.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 50, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 4990 } == 0
 /- Year boundary: the 2025 rule takes 50 % of the price before excise and VAT (230 SAR line: 230 = 133.33 x 1.5 x 1.15,
 duty 66); the 2026 rule charges by litre only (10 SAR on 10 litres at 8 g). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SaGlobal.excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 230, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 8000 } > 0
 #guard (excise26.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 230, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 8000 } == 10
 /- Energy drinks unchanged: 230 = 100 + 100 + 15 % VAT. -/
 #guard (excise26.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 230 } { sub := "energyDrinks" } == 100
 
 /- VAT kept in 2026 (sixth session): 11,500 of food incl. 15 % VAT carries 1,500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (consumption26.run [] { id := "t", household := { id := "t" }, consumption := [{ good := .food, amount := 11500 }] } []).map (·.due) == [1500]
 
 end SaGlobal.Y2026

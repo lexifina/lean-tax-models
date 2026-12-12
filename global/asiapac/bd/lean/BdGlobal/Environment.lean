@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global2.Vehicle
 import BdTax.Basic
+import TaxKernel.Keys
 
 /-!
 # Bangladesh: annual assessed environmental motor-car surcharge
@@ -9,7 +10,7 @@ FO2025 s136(5), Schedule2 Part3 (Gazette2June2025 pp5960–5961), and
 FA2026 s160(5), Schedule2 Part3 (Gazette30June2026 pp20430–20431).
 FA2026 covers AY2026–27 through2030–31, including both income-year keys.
 Official URLs, held hashes, original text and condition mapping:
-
+global/owners/BD/ENVIRONMENTAL_SURCHARGE_READING.md.
 Uses declared own-name vehicle assets per individual. Registration collections,
 prior payments/arrears and changes during the period are not calculated here.
 -/
@@ -23,7 +24,7 @@ def title : String := "Environmental motor-car surcharge (annual assessment)"
 ট্যাংক লরি, পিকআপ ভ্যান, হিউম্যান হলার, অটোরিকশা ও মোটর সাইকেল ব্যতীত".
 Unknown vehicle classes are not treated as passenger cars. -/
 def included? (j : Json) : Option Bool :=
-  let kind := match j.getObjVal? "vehicleKind" with
+  let kind := match j.getObjVal? TaxKernel.K.«vehicleKind».name with
     | .error _ => some "car"
     | .ok (.str s) => some s
     | _ => none
@@ -37,7 +38,7 @@ def included? (j : Json) : Option Bool :=
     then some true else none
 
 def owner? (j : Json) : Option Nat :=
-  match j.getObjVal? "person" with
+  match j.getObjVal? TaxKernel.K.«person».name with
   | .error _ => some 0
   | .ok p => BdTax.surchargeCarCount? p
 
@@ -48,9 +49,9 @@ def vehicles (g : CanonGlobal) : List Json :=
 /-- Exact decimal engine capacity. Missing, nonpositive and nonnumeric values
 do not stand for a car in the smallest band. -/
 def capacity? (j : Json) : Option JsonNumber :=
-  let value := match j.getObjVal? "engineCcm" with
+  let value := match j.getObjVal? TaxKernel.K.«engineCcm».name with
     | .ok v => v
-    | .error _ => j.getObjValD "engineCc"
+    | .error _ => j.getObjValD TaxKernel.K.«engineCc».name
   match value with
   | .num n => if n.mantissa > 0 then some n else none
   | _ => none
@@ -72,14 +73,14 @@ def tariff (cc : JsonNumber) : Int :=
 
 /-- The tariff is annual. No months/12 rule or registration cash balance is inferred. -/
 def stablePeriod (g : CanonGlobal) (j : Json) : Bool :=
-  let full := match j.getObjVal? "months" with
+  let full := match j.getObjVal? TaxKernel.K.«months».name with
     | .error _ => true
     | .ok v => BdTax.surchargeCarCount? v == some 12
-  let noNew := match j.getObjVal? "registeredThisYear" with
+  let noNew := match j.getObjVal? TaxKernel.K.«registeredThisYear».name with
     | .error _ => true
     | .ok (.bool b) => !b
     | _ => false
-  let prior := match j.getObjVal? "firstRegYear" with
+  let prior := match j.getObjVal? TaxKernel.K.«firstRegYear».name with
     | .error _ => true
     | .ok v => match BdTax.surchargeCarCount? v with
       | some y => y == 0 || y < g.year

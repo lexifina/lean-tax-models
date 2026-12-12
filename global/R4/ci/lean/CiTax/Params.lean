@@ -55,7 +55,7 @@ Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999, Journal off
 au salaire minimum interprofessionnel garanti applicable aux travailleurs salariés."
 Government pages dated 1 May 2025 and 20 July 2026 publish 75 000 FCFA monthly for each year:
 "maintenant est à 75000 FCFA par mois" (2025) and "relèvement du SMIG à 75 000 FCFA" (2026).
-Official source URLs, version dates and SHA-256 hashes-/
+Official source URLs, version dates and SHA-256 hashes: owners/CI/REFEREE_NOTES.md. -/
 def pensionEmployeeRate : Int := 630
 def pensionCeilingMonthly : Int := 3375000
 def smigMonthly : Int := 75000

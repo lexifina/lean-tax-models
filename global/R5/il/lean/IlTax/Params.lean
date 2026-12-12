@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Israel 2025: parameters with their sources
@@ -27,8 +28,14 @@ personal-exertion income "עד 84,120 10%; 84,121 עד 120,720 14%; 120,721 עד
 def exertionScale : Schedule :=
   Schedule.ofList [(0, 1000), (84120, 1400), (120720, 2000), (193800, 3100), (269280, 3500), (560280, 4700)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem exertionScale_valid : TaxKernel.Schedule.wf exertionScale = true := by decide
+
 /-- ITO s. 121(א): other income (not personal exertion, under 60): 31 % to 269,280, 35 % to 560,280, 47 % above. -/
 def otherScale : Schedule := Schedule.ofList [(0, 3100), (269280, 3500), (560280, 4700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem otherScale_valid : TaxKernel.Schedule.wf otherScale = true := by decide
 
 /-- ITO s. 121ב(א): "מס נוסף ... בשיעור של 3%" above 640,000 "(נקוב לשנת 2017 ...; בשנים 2024–2027, 721,560 ש״ח)";
 (א1) (amendment תשפ״ה־2): a further 2 % on taxable income from capital sources above the same amount. -/

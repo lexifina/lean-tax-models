@@ -31,24 +31,30 @@ def ceilDiv (a b : Int) : Int := -((-a) / b)
 
 /-- `rate` (basis points) applied to `x` units, in ticks. -/
 def ticksOf (rate x : Int) : Int := rate * x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 theorem pos_of_nonneg {x : Int} (h : 0 ≤ x) : pos x = x := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pos_of_nonpos {x : Int} (h : x ≤ 0) : pos x = 0 := by unfold pos; omega
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
 theorem le_pos (x : Int) : x ≤ pos x := by unfold pos; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pos_sub_le {a b : Int} (h : a ≤ b) : pos b - pos a ≤ b - a := by unfold pos; omega
 theorem overlap_nonneg (a b lo hi : Int) : 0 ≤ overlap a b lo hi := pos_nonneg _
 theorem above_nonneg (a b lo : Int) : 0 ≤ above a b lo := pos_nonneg _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ceilDiv_mono {a a' b : Int} (hb : 0 < b) (h : a ≤ a') : ceilDiv a b ≤ ceilDiv a' b := by
   unfold ceilDiv
   have : (-a') / b ≤ (-a) / b := Int.ediv_le_ediv hb (by omega)
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Multiplying by a non-negative rate preserves order (the step every monotonicity proof needs). -/
 theorem mul_le_mul_rate {r a b : Int} (hr : 0 ≤ r) (h : a ≤ b) : r * a ≤ r * b :=
   Int.mul_le_mul_of_nonneg_left h hr
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem mul_nonneg' {r a : Int} (hr : 0 ≤ r) (ha : 0 ≤ a) : 0 ≤ r * a := Int.mul_nonneg hr ha
 

@@ -2,10 +2,10 @@ import R4Common
 import TaxKernel.Global2
 
 /-! # MR 2025–2026: contribution foncière sur les propriétés bâties (local, OECD 4100), the commune's rate a declared input
-(kernel 2.8.0 `LocalTax`)
+(gap pass; kernel 2.8.0 `LocalTax`)
 
 CGI (version officielle mars 2023),
-Titre 8 'Impôts locaux', chapitre 1:
+Titre 8 'Impôts locaux', chapitre 1 (world/B06-mena/mr/law/cgi2023fr.txt):
 * art. 159 (1): "Les propriétés bâties sont soumises à une contribution annuelle"; art. 161: due for the whole year by the
   owner;
 * art. 162: "imposables à raison de leur valeur locative au 1er janvier de l'année d'imposition après déduction d'un
@@ -15,9 +15,9 @@ Titre 8 'Impôts locaux', chapitre 1:
 * art. 165: "calculée par application à la base d'imposition d'un taux voté par le Conseil Municipal qui doit être compris
   entre 3 % et 10 %".
 The rate is the commune's: read from `localRates.contributionFonciere` (kernel 2.8.0), checked against 3 %-10 %; no
-Nouakchott deliberation was reached, so the model declares no default rate (no rate given: incomplete, never guessed).
+Nouakchott deliberation was reached, so the model declares no default rate (no rate given: grade C, never guessed).
 Not modelled: art. 160 exemptions (state, worship, schools, straw huts…), art. 163 (1) fallback of 14 % of cost or price
-when no rent is known (an asset without `annualValue` is incomplete), art. 137 (2) withholding of 8 % of rent by corporate
+when no rent is known (an asset without `annualValue` is grade C), art. 137 (2) withholding of 8 % of rent by corporate
 tenants (a collection mechanism of the same tax).
 -/
 
@@ -67,11 +67,13 @@ def mrT (s : String) : CanonGlobal :=
   | .error _ => default
 
 -- a let flat with a rental value of 1 200 000 MRU at a commune rate of 5 %: 1 200 000 × 80 % × 5 % = 48 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (mrFonciere.charges (mrT "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"localRates\":{\"contributionFonciere\":5},\"assets\":[{\"kind\":\"realEstate\",\"value\":10000000,\"annualValue\":1200000}]}")).map (fun c => (c.base, c.relieved, c.due)) == [(1200000, 960000, 48000)]
 -- 10 % (the ceiling) is accepted; 12 % is outside the range: no charge, a grade-C line
 #guard (mrFonciere.charges (mrT "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"localRates\":{\"contributionFonciere\":10},\"assets\":[{\"kind\":\"home\",\"value\":1,\"annualValue\":600000}]}")).map (·.due) == [48000]
 #guard (mrFonciere.charges (mrT "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"localRates\":{\"contributionFonciere\":12},\"assets\":[{\"kind\":\"home\",\"value\":1,\"annualValue\":600000}]}")).isEmpty
--- no rate given: no charge, incomplete (the commune's rate is never guessed)
+-- no rate given: no charge, grade C (the commune's rate is never guessed)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (mrFonciere.charges (mrT "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":1,\"annualValue\":600000}]}")).isEmpty
 #guard (mrFonciere.unknown (mrT "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":1,\"annualValue\":600000}]}")).length == 1
 -- land without buildings is outside the contribution on built property

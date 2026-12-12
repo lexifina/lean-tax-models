@@ -1,5 +1,5 @@
 import json,pathlib,re
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;W=C/'MF7/work/spec'
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;W=C/'MF7/work/spec'
 def save(cc,rel,tag,ops,provision,reason,extra):
  (W/f'{cc.lower()}.{tag}.json').write_text(json.dumps(dict(country=cc,rel=rel,tag=tag,patches=ops,source='AJ3 concrete defects',provision=provision,reason=reason,extra=extra),indent=1))
 p=G/'europe/uk/lean/UkGlobal/Cover.lean'

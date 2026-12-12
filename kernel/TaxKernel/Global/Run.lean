@@ -15,7 +15,7 @@ import TaxKernel.Global.LineGuard
   every charge under `"taxes"`, totals by OECD heading, what is not levied (cited) and what is not modelled. The other
   options are passed to the PIT model unchanged (`--global` removed).
 * **2.10.0** (`Years`): each line is answered by the model of its tax year and event date; a plain model has 2025 only,
-  so a line of another year lists its taxes as incomplete "not modelled" instead of getting 2025 rules. 2025 lines are
+  so a line of another year lists its taxes as grade C "not modelled" instead of getting 2025 rules. 2025 lines are
   byte-identical to 2.9.0 (`globalLine_2025`). `--date YYYY-MM-DD` (or `--date=…`) answers every line as of that date
   (removed before the PIT model sees the options); `--years` prints the tax years the exe answers. A multi-year model
   (`TaxKernel.Global2.Years`, `datedMain`) runs through `yearsRun` with its own years.
@@ -29,22 +29,14 @@ def kernelVersionGlobal : String := "TaxKernel 2.0.0 (2026-11-21)"
 /-- The kernel release that dispatches lines by year (printed by `--years` only: `--version` is unchanged). -/
 def kernelVersionYears : String := "TaxKernel 2.10.0 (2026-11-22)"
 
-partial def globalLoop (m : GlobalModel) (args : List String) (h o : IO.FS.Stream) : IO Unit := do
-  let line ← h.getLine
-  if line.isEmpty then return
-  let t := line.trimAscii.toString
-  if !t.isEmpty then
-    o.putStrLn (guardLine none (globalLine m args) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
-  globalLoop m args h o
+/-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
+def globalLoop (m : GlobalModel) (args : List String) (h o : IO.FS.Stream) : IO Unit := do
+  lineLoop (← CrossBorder.switchIO) none (globalLine m args) h o loopFuel
 
-partial def yearsLoop (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
+/-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
+def yearsLoop (base : GlobalModel) (ms : YearModels) (args : List String) (lawDate : Option String)
     (h o : IO.FS.Stream) : IO Unit := do
-  let line ← h.getLine
-  if line.isEmpty then return
-  let t := line.trimAscii.toString
-  if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (yearsLine base ms args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
-  yearsLoop base ms args lawDate h o
+  lineLoop (← CrossBorder.switchIO) lawDate (yearsLine base ms args lawDate) h o loopFuel
 
 /-- `--date D` / `--date=D`: the date, and the options without it. -/
 def dateArg : List String → Option String × List String
@@ -85,11 +77,13 @@ def globalRun (m : GlobalModel) (args : List String) : IO UInt32 := yearsRun m (
 def globalMain (legacy : List String → IO UInt32) (m : GlobalModel) (args : List String) : IO UInt32 :=
   if args.contains "--global" then globalRun m args else legacy args
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Without `--global` the exe is exactly the 1.x exe. -/
 theorem globalMain_legacy (legacy : List String → IO UInt32) (m : GlobalModel) (args : List String)
     (h : args.contains "--global" = false) : globalMain legacy m args = legacy args := by
   unfold globalMain; rw [h]; rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Without `--date` the options reach the PIT model as before. -/
 theorem dateArg_none (args : List String) (h : ∀ a ∈ args, a ≠ "--date" ∧ ¬ a.startsWith "--date=") :
     dateArg args = (none, args) := by

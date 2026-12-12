@@ -1,7 +1,9 @@
 import UsGlobal.MinnesotaStdDeduction
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Minnesota dependent exemption, tax year 2026 (Minn. Stat. § 290.0121)
+# Minnesota dependent exemption, tax year 2026 (Minn. Stat. § 290.0121) 
 
 The 2026 parameter engine (`StateParams26.pMN`) gives Minnesota no exemptions; `MinnesotaStdDeduction` adds the standard
 deduction. This module subtracts the dependent exemption as a further delta on the same taxable income.
@@ -32,16 +34,17 @@ def allowed (filing : String) (agi n : Int) : Int :=
   let pct := min 100 (2 * ((over + step - 1) / step))
   pos (full - divR .down (full * pct) 100)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allowed "mfj" 120000 2 == 10600
 #guard allowed "single" 244501 1 == 5194
 #guard allowed "single" 400000 1 == 0
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "MN" then [] else
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "MN" then [] else
   if StateParams26.pMN.stdRule != "none" then [] else
-  if !boolField h "resident" true || boolField h "nonresident" false || boolField h "partYear" false then [] else
-  let nDep : Int := if (h.getObjVal? "dependents").toOption.isSome then pos (intField h "dependents") else g.household.children.length
+  if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
+  let nDep : Int := if (h.getObjVal? TaxKernel.K.«dependents».name).toOption.isSome then pos (TaxKernel.K.«dependents».int h) else g.household.children.length
   if nDep == 0 then [] else
   match StateEngine26.engineCompute StateParams26.pMN g with
   | none => []
@@ -66,7 +69,7 @@ def charges (g : CanonGlobal) : List Charge :=
       (statute := s!"Minn. Stat. § 290.0121 (tax year 2026, DOR inflation-adjusted $5,300): {nDep} dependent(s), allowed {ex} after the subd. 2 disallowance; taxable {taxable1} -> {taxable2}")]
 
 def family : Family :=
-  { name := "1347 Minnesota dependent exemption (us1)",
+  { name := "1347 Minnesota dependent exemption",
     covers := [],
     run := fun _ g _ => charges g }
 

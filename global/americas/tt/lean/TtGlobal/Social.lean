@@ -3,12 +3,12 @@ import TtGlobal.Pit
 /-!
 # Trinidad and Tobago 2025: employer National Insurance (2200)
 
-Source: National Insurance Act Chap. 32:01 (laws.gov.tt consolidation of 2025-01-08, copy
-), Second Schedule Table A9 "Earnings Class and Contributions from
+Source: National Insurance Act Chap. 32:01 (laws.gov.tt consolidation of 2025-01-08, the 1.x builder's copy
+`world/B13-caribbean/tt/law/nis_32-01_118843.pdf`), Second Schedule Table A9 "Earnings Class and Contributions from
 5th September 2016 (Based on a contribution rate of 13.2%)": columns "EMPLOYEE'S WEEKLY", "EMPLOYER'S WEEKLY", "TOTAL
 WEEKLY"; in every class the employer's contribution is twice the employee's (I: 11.90 / 23.80 / 35.70 ... XVI:
 138.10 / 276.20 / 414.30). The employer's charge is 2 x the 1.x model's employee NIS (`TtTax.person`, same weeks,
-classes and insurable ages).
+classes and insurable ages). Grade A.
 -/
 
 namespace TtGlobal.Social
@@ -53,6 +53,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "company: Table A9 applied to the average wage per employee (age 40 assumed)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerNis { age := 40, wages := 14040 } == 1237
 #guard employerNis { age := 40, wages := 1000000 } == 14362
 #guard employerNis { age := 65, wages := 10400 } == 93

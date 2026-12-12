@@ -1,15 +1,17 @@
 import MnGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mongolia 2025 & 2026: employer social contributions (2200), director/board fees (SIGL 7.3.1, PIT 7.1.4),
 secondary/foreign wages (SIGL 7.5.1, PIT 7.1.1) and work/hired-service contracts (SIGL 7.4.10, PIT 7.1.6)
 
-. Official primary sources:
+Grade A. Official primary sources:
 * Social Insurance General Law (Нийгмийн даатгалын ерөнхий хууль, 2023-07-07, effective 2024-01-01 under
   art. 47.1; official URL https://legalinfo.mn/mn/detail?lawId=16760148379551):
-  - Pre-2027 text in force for 2025 and 2026 verified from archived official page (copy of 2025-08-09,
+  - Pre-2027 text in force for 2025 and 2026 verified from archived official page (an archived copy 2025-08-09,
     SHA-256 `0a70cc84d9bea6ee24416a56f66b554f1f3db0da9e6bb7341aea474a49a3c032`) and `mongolia-law.git` commit
-    `fde23fa3066192315c2731e3d7d18e811278688c` (`7.md`, `18.md`, `19.md`,
+    `fde23fa3066192315c2731e3d7d18e811278688c` (`law/2023/16760148379551/zuil-6.md`, `7.md`, `18.md`, `19.md`,
     `21.md`, `47.md`, showing all 2026-07-02 amendments to arts. 7.11-7.13, 18.1, 19.4-19.6 take effect
     2027-01-01 or 2028-01-01 only):
   - **art. 7.2.1** (employment contract): compulsory 6.1.1-6.1.4; employer SI 10.5 % (lowest injury class 0.5 %)
@@ -105,14 +107,14 @@ structure RawInc where
   deriving Repr, Inhabited
 
 def rawIncomesOf (g : CanonGlobal) : List RawInc :=
-  let rawList := (arrField g.raw "incomes").toList
+  let rawList := (TaxKernel.K.«incomes».arr g.raw).toList
   if !rawList.isEmpty then
     rawList.map fun j =>
-      { kindStr := strField j "kind",
-        amount := intField j "amount",
-        person := (pos (intField j "person")).toNat,
-        foreign := boolField j "foreign",
-        withheld := pos (intField j "withheld") }
+      { kindStr := TaxKernel.K.«kind».str j,
+        amount := TaxKernel.K.«amount».int j,
+        person := (pos (TaxKernel.K.«person».int j)).toNat,
+        foreign := TaxKernel.K.«foreign».bool j,
+        withheld := pos (TaxKernel.K.«withheld».int j) }
   else
     g.incomes.map fun i =>
       { kindStr := i.kind.name, amount := i.amount, person := i.person, foreign := i.foreign, withheld := pos i.withheld }
@@ -141,7 +143,7 @@ def workSvcCharges (year : Nat) (g : CanonGlobal) : List Charge :=
     let w := a.wages
     let priorOwnHi :=
       if year == 2026 && g.household.year == 2026 && (domW > 0 || domDir > 0 || domSvc > 0) then
-        MnTax.ownAccountHealth g.household a ((arrField g.household.raw "adults").getD p Lean.Json.null)
+        MnTax.ownAccountHealth g.household a ((TaxKernel.K.«adults».arr g.household.raw).getD p Lean.Json.null)
       else 0
     let ev := s!"adult {p + 1}"
     let tiWage := pos (w - MnTax.employeeSocial w year) -- PIT 14.1; SIGL 18.1/19.4, monthly minimum in this rule year.
@@ -283,32 +285,39 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if ri.any (fun i => i.kindStr == "wages" && i.foreign && i.amount > 0) then
     ["foreign employment wages (incomes kind=wages, foreign=true): taxed worldwide under PIT arts. 6.1, 7.1.1, 21.1, 23.1 with ordinary FTC (arts. 24.1-24.3); SIGL art. 7.3.3 foreign-employment SI rates (set by National Council) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 1000000 }] } } []).map (·.due) == [125000]
 #guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, company := { payroll := 100000000 } } []).map (·.due) == [12500000]
 #guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, company := { payroll := 0 } } []).length == 0
 -- Below cap (50m, wages=0): identical in 2025 & 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (workSvcCharges 2025 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000 }] }).map (·.due) == [4649996, 999996, 4750000, 1000000, 4435000]
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000 }] }).map (·.due) == [4649996, 999996, 4750000, 1000000, 4435000]
 -- Mid-cap (90m = 7.5m/mo, wages=0): 2025 Q1 capped at 6.6m/mo (empSi=8,118,900), 2026 uncapped (empSi=8,370,000)
 #guard workSvcEmpSi 2025 0 90000000 == 8118900
 #guard workSvcEmpSi 2026 0 90000000 == 8370000
 -- Above cap (120m = 10m/mo, wages=0): 2025 empSi=8,470,440 (91.08m), 2026 empSi=8,838,720 (95.04m); HI & employer SI uncapped
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard workSvcEmpSi 2025 0 120000000 == 8470440
 #guard workSvcEmpSi 2026 0 120000000 == 8838720
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 120000000 }] }).map (·.due) == [8838720, 2400000, 11400000, 2400000, 10876128]
 -- Stacked on wages above cap (wages=96m, services=60m): empSi=0 (cap used by wages), HI+employer SI+stacked 15 % PIT remain ON
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard workSvcEmpSi 2026 96000000 60000000 == 0
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 96000000 }] }, incomes := [{ kind := .services, amount := 60000000 }] }).map (·.due) == [1200000, 5700000, 1200000, 7072560]
 -- Domestic director fee via raw incomes JSON (12m, wages=0): empSi=1,116,000, empHi=240,000, erSi=1,200,000 (10 %), erHi=240,000, ti=10,644,000, credit=216,000 -> pit=848,400
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, raw := (Lean.Json.parse "{\"incomes\":[{\"kind\":\"director\",\"amount\":12000000}]}").toOption.getD Lean.Json.null }).map (·.due) == [1116000, 240000, 1200000, 240000, 848400]
 -- Foreign director fee (50m, wages=0, withheld=3m): pit=5,000,000, ftc=-3,000,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, raw := (Lean.Json.parse "{\"incomes\":[{\"kind\":\"director\",\"amount\":50000000,\"foreign\":true,\"withheld\":3000000}]}").toOption.getD Lean.Json.null }).map (·.due) == [5000000, -3000000]
 -- Foreign service income (50m, wages=0, withheld=2m): pit=5,000,000, ftc=-2,000,000
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000, foreign := true, withheld := 2000000 }] }).map (·.due) == [5000000, -2000000]
 -- Foreign wages via incomes array (50m, withheld=2m): pit=5,000,000, ftc=-2,000,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", adults := [{ wages := 0 }] }, incomes := [{ kind := .wages, amount := 50000000, foreign := true, withheld := 2000000 }] }).map (·.due) == [5000000, -2000000]
 
 -- 2026 domestic services with wages=0: Art. 6.1.1 HI supersedes flat Art. 6.1.12 HI (-190,080 offset)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", year := 2026, adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000 }] }).map (·.due) == [4649996, 999996, 4750000, 1000000, 4435000, -190080]
 
 end MnGlobal.Social

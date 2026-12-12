@@ -1,7 +1,7 @@
 import BeGlobal.Y2026.Pit.Params
 import TaxKernel.Global2.Dated
 
--- Copied from the vendored 1.x `BETax/Years.lean` (namespace BETax26); only the
+-- Copied from the vendored 1.x `BETax/Years.lean` by y2026/tools/pit_copy.py (namespace BETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Belgium: income years 2022, 2023 and 2024 (exercices d'imposition 2023, 2024, 2025) next to 2025
@@ -15,7 +15,7 @@ unchanged, so every 2025 result is the same as before. Sources of the earlier ye
   1,9379; § 3 al. 1, 2°: 1,7085), 748975ad-ce7a-4873-a552-1e6a2a199eda (revenus 2023: 2,1238; 1,8724),
   15618a3b-1ef1-4baa-a454-bdc34e1c5586 (revenus 2024: 2,2099; 1,9484): `indexation_ai2023.txt`, `indexation_ai2024.txt`,
   `fisconet_indexation_ai2025.txt`. Each table row is "montant de base | montant indexé".
-* **Art. 289ter/1 CIR 92** (fiscal work bonus), dated versions:
+* **Art. 289ter/1 CIR 92** (fiscal work bonus), dated versions in `germanic/be/law/cir92/fisconet_art289ter_1.txt`:
   AI 2023: "33,14 % de la réduction ... ne peut excéder ... 540 euros (montant de base)" (L 21.12.2022 art. 31, applicable
   from AI 2023; it replaced L 05.07.2022's 530 and L 12.12.2021's 515); AI 2024: 33,14 %, 550 euros (L 31.07.2023
   art. 32, 2°); AI 2025: 710 euros (Lprog 22.12.2023 art. 19, 2°), and for reductions granted from 01.04.2024 "33,14 %
@@ -24,21 +24,21 @@ unchanged, so every 2025 result is the same as before. Sources of the earlier ye
   1.029,82 -> 1.030; 710 × 1,9484 = 1.383,36 -> 1.380 (= IDX AI 2025). The IDX tables of AI 2023 and AI 2024 still
   print 515 -> 880 and 540 -> 1.010: they predate the later laws (weak point of those two tables, noted in the log).
 * **Social work bonus** (loi 20.12.1999 art. 2): ONSS administrative instructions 2022/1-2024/4, "Bonus à l'emploi",
-  (https://www.socialsecurity.be/employer/instructions/dmfa/fr/<quarter>/instructions/
+  `onss/workbonus_<quarter>.txt` (https://www.socialsecurity.be/employer/instructions/dmfa/fr/<quarter>/instructions/
   deductions/workers_reductions/workbonus.html), employees (100 %): the tables "applicables à partir du" 1.1.2022,
   1.3.2022, 1.4.2022, 1.5.2022, 1.8.2022, 1.11.2022, 1.12.2022, 1.7.2023, 1.11.2023, "pour avril 2024" and 1.5.2024.
 * **CSSS** (loi 30.03.1994 art. 108): the scale in `Params.lean` applies to all four years: L 28.03.2022 art. 5 ("L'article
   3 est applicable aux cotisations spéciales dues sur les revenus recueillis à partir du 1er janvier 2022", copy
   `L_2022-03-28.u.txt`) and L 20.11.2022 art. 54 (threshold 40 997,26, "En vigueur : 01-01-2022"); no later change of
   art. 108 before L 15.07.2026 (Justel modification list).
-* **Famiris** barèmes (ordonnance 25.04.2019), from https://famiris.brussels/wp-content/uploads/...:
+* **Famiris** barèmes (ordonnance 25.04.2019), `famiris/<date>.txt` from https://famiris.brussels/wp-content/uploads/...:
   in force from 1.1.2022, 1.3.2022, 1.5.2022, 1.8.2022, 1.11.2022, 1.12.2022, 1.1.2023, 1.7.2023, 1.11.2023, 1.5.2024
   (parsed by `famiris/parse_famiris.py`; the parser reproduces the 2025 barèmes already in `Params.lean` exactly).
 * **Municipal tax**, City of Brussels: 6 % for AI 2024 and AI 2025 (SPF Finances `taux-taxe-communale-2024.xlsx`,
   `-2025.xlsx`, row "Bruxelles"). AI 2023: the list was not reachable (fin.belgium.be no longer serves it); 6 % is
   carried back from AI 2024 and the output says so (weak).
 * Unchanged in all four years: ONSS 13,07 %, art. 51 rate 30 %, art. 87-88 30 %, the LSF autonomy factor 24,957 % and
-  the Brussels centimes 32,591 %, art. 131-134 structure (dated versions).
+  the Brussels centimes 32,591 %, art. 131-134 structure (dated versions in `law/cir92/`).
 -/
 
 namespace BETax26
@@ -93,6 +93,7 @@ def wb2311 : WbOld := { thr := 205401, max := 26742, coef1 := 2579, mid := 26230
 156,30; − 0,2699 × (S − 2.090,78) up to 2.669,96. -/
 def wb2404 : WorkBonus := { thrA := 266996, maxA := 11591, coefA := 2443, endA := 314445,
                             thrB := 209078, maxB := 15630, coefB := 2699 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- "à partir du 1er mai 2024" (instructions 2024/2-2024/4): the table `wbJan` (the same table applies in January
 2025). -/
 theorem wb2405_eq_wbJan : wbJan = { thrA := 272336, maxA := 11822, coefA := 2442, endA := 320740,
@@ -269,11 +270,11 @@ def YearP.atJune (P : YearP) : YearP :=
            famMonths := List.replicate 12 (P.famMonths.getD 5 famJan) }
 
 /-- The record for income year `y`: 2022-2025; other years are computed with the nearest one (the output says so). -/
--- Y2026: income year 2026 (AI 2027): SPF Finances art. 130 16.720 / 29.510 / 51.070 and quotité 11.550 (A);
--- other amounts derived from the AI 2027 coefficients (B); child supplements frozen (loi du 15.7.2026); social work bonus dated from published2026 ONSS tables;
--- family allowances, commune rate and dividend exemption kept at 2025 (flagged in `unsupported`)
+-- Y2026 (builder 2): income year 2026 (AI 2027): SPF Finances art. 130 16.720 / 29.510 / 51.070 and quotité 11.550 (A);
+-- other amounts derived from the AI 2027 coefficients (B); child supplements frozen (loi du 15.7.2026, B); social work bonus dated from published2026 ONSS tables;
+-- family allowances, commune rate and dividend exemption kept at 2025 (C, flagged in `unsupported`)
 -- Y2026 (ownbe): federal ordinary nonmanual employee, twelve equal months/full service.
--- Inputs and condition ledger
+-- Inputs and condition ledger: owners/BE/ONSS_2026_SOURCE_PARAMETERS.json.
 -- Standing September table is open-ended; a later publication requires another version.
 def wb26Dated : TaxKernel.Global.Dated WorkBonus := TaxKernel.Global.versionsCited [
   -- 2026-01-01; ONSS 2026/1; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/workers_reductions/workbonus.html; SHA256 b7f18fa494011253e6edee17c2e0dd564c19f42c6150e191b3285683df88f5c5
@@ -305,6 +306,7 @@ def wb26Dated : TaxKernel.Global.Dated WorkBonus := TaxKernel.Global.versionsCit
 
 def wb26MonthDates : List String := ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"]
 def wb26Months : List WbSpec := wb26MonthDates.filterMap fun d => (wb26Dated.at d).map WbSpec.ab
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wb26Dated.wellFormed
 #guard wb26MonthDates.all fun d => (wb26Dated.at d).isSome
 #guard wb26Months.length == 12
@@ -313,6 +315,21 @@ def wb26Months : List WbSpec := wb26MonthDates.filterMap fun d => (wb26Dated.at 
 /- Income2026/AI2027, CIR92art132(1)/(2),133 and87/88; L15July2026arts5/13,27/30/34. SPF3August2026 publication042cb526, SHA68e22103701c037932ade0dd9b72b0d82cc704585a3dcfe3d46166b28f1c8b23.
    «pour 1 enfant: 935 | 2.130», «pour 2 enfants: 2.250 | 5.130»; «Montant du supplément additionnel: 565 | 1.290»; quotient «dans les autres cas: 5.860 | 11.780», both spouses 66 «6.365 | 12.790».
    Original French words, bothyear figures and full conditions: owners/BE/HOUSEHOLD_2026_SOURCE_PARAMETERS.json. Existing dependent-child/household qualification retained; no shared-custody/disability/resource inference. -/
+/-- Famiris barème from 1 September 2026 (A5, 11 Dec 2026): famiris.brussels "Montants des allocations familiales
+bruxelloises (montants indexés selon l'indice en vigueur depuis le 01/09/2026)", `law/famiris_montants_20261211.txt`:
+base "0 – 11 ans 181,10 € 194,04 €", "12 – 17 ans 194,04 € 206,98 €" (born before / from 01/12/2019), so the art. 35
+deduction is 12,94 €; ceilings "< 41.399,40 €", "≥ 60.095,91 €"; supplément social (monoparentale / non) "0 – 11 ans
+51,74 € 103,49 € 168,17 €", "12 – 24 ans 64,68 € 116,42 € 181,10 €", "0 – 11 ans 51,74 € 90,55 € 142,30 €", "12 – 24 ans
+64,68 € 103,49 € 155,23 €"; between the ceilings "0,00 € 32,34 € 93,14 €". The 2025 barème `famFeb` was indexed by 2 %
+on 1 March 2026 and again on 1 September 2026; the March 2026 table was not saved, so March-August keep `famFeb`
+(about 2 % low; flagged in the A5 the change log). The transitional old-regime amounts (`old`, `oldMono`, `ageFirst`,
+`ageOther`) are not on that page and keep the February 2025 values. -/
+def famSep26 : FamBareme :=
+  { famFeb with
+    base011 := 19404, base1217 := 20698, deduct := 1294, plafond1 := 4139940, plafond2 := 6009591,
+    soc1 := (5174, 6468), soc2mono := (10349, 11642), soc2 := (9055, 10349), soc3mono := (16817, 18110),
+    soc3 := (14230, 15523), mid2 := 3234, mid3 := 9314 }
+
 def p2026 : YearP :=
   { p2025 with
     year := 2026,
@@ -326,16 +343,19 @@ def p2026 : YearP :=
     spExtraMinProf := 420000,
     forfaitCap := 607000,
     quotientCap := 1178000,
-    wbMonths := wb26Months }
+    wbMonths := wb26Months,
+    -- A5 law fix: Famiris barème indexed from 1 September 2026 (famSep26); Jan-Aug keep famFeb (see famSep26)
+    famMonths := List.replicate 8 famFeb ++ List.replicate 4 famSep26 }
 
 def yearP (y : Nat) : YearP :=
   if y ≤ 2022 then p2022 else if y = 2023 then p2023 else if y = 2024 then p2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if y = 2026 then p2026 else p2025
 
 def supportedYear (y : Nat) : Bool :=
-  -- Y2026
+  -- Y2026 (builder 2)
   (2022 ≤ y && y ≤ 2025) || y == 2026
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem months_twelve :
     p2022.wbMonths.length = 12 ∧ p2023.wbMonths.length = 12 ∧ p2024.wbMonths.length = 12 ∧

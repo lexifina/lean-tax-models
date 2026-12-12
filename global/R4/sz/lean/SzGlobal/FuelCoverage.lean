@@ -11,7 +11,7 @@ private def yearModel (model : GlobalModel) (warnBasket : Bool) : GlobalModel :=
       (if entity.company.sales.any (fun sale => roadFuel sale.good && sale.net > 0) ||
           (warnBasket && entity.consumption.any (fun line =>
             roadFuel line.good && (line.amount > 0 || line.quantity > 0))) then
-        ["Fuel tax and petroleum levies not modelled; applicability, commencement and dated rates not verified (incomplete)"]
+        ["Fuel tax and petroleum levies not modelled; applicability, commencement and dated rates not verified (grade C)"]
        else []) }
 
 def dated (model : DatedModel) : DatedModel :=

@@ -2,17 +2,17 @@ import PtGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# PT 2025: Other family not reached (incomplete)
+# PT 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes recorded by the registry (Contribuição extraordinária sobre o setor energético; derrama estadual (recorded under CIT)): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: minor here: CESE is an energy-sector levy; derrama estadual is under CIT (P2)
+* **6000 triage (pass 7)**: minor here: CESE is an energy-sector levy; derrama estadual is under CIT (P2)
 
 
-## 5200 Imposto único de circulação (categoria B) (kernel 2.4.0)
+## 5200 Imposto único de circulação (categoria B) (pass 11, kernel 2.4.0, grade A)
 Source: Código do IUC, info.portaldasfinancas.gov.pt (art. 2, 5, 10 and the table images of art. 10, redação da Lei n.º 82/2023).
 * art. 2.º n.º 1 b): category B = passenger cars first registered in Portugal or in the EU/EEA after the code entered into force (1 July 2007)
 * art. 10.º n.º 1: cilindrada component up to 1 250 cm3 31,77 EUR, to 1 750 63,74, to 2 500 127,35, above 435,84; CO2 component NEDC up to 120 g/km (WLTP 140) 65,15, to 180 (205) 97,63, to 250 (260) 212,04, above 363,25
@@ -45,11 +45,11 @@ def p11ptB (f t : Nat) (ps : List (VehicleAttr × QtyTable)) (bp : Int) (st : St
 def p11ptVeh : List VehicleTax :=
   [{ name := p11ptIuc, kinds := ["car"], fuels := [.electric], regFrom := 2007,    statute := "Código do IUC art. 5.º n.º 1 e): exclusively electric vehicles are exempt" },  p11ptB 2020 0 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2W), (.co2GKm, p11ptAddW)] 115 "Código do IUC art. 10.º n.º 1, 2 (WLTP columns), n.º 3 (coefficient 1,15)",  p11ptB 2017 2019 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N), (.co2GKm, p11ptAddN)] 115 "Código do IUC art. 10.º n.º 1, 2 (NEDC columns), n.º 3 (coefficient 1,15)",  p11ptB 2010 2016 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 115 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,15)",  p11ptB 2009 2009 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 110 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,10)",  p11ptB 2008 2008 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 105 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,05)",  p11ptB 2007 2007 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 100 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,00)"]
 
-/-! 2025 fix (research entry 8): IUC category A (light passenger cars first registered 1981 to
+/-! 2025 fix (builder 5, research c2025/pt.json entry 8): IUC category A (light passenger cars first registered 1981 to
 30.6.2007), Código do IUC art. 9.º (portugal-law anexo-ii/artigo-009.md, version 1.1.2025): EUR a year by fuel (gasolina /
 outros combustíveis) x cilindrada x registration band (after 1995 / 1990-1995 / 1981-1989), in cents (multiplierBp 100,
 rounded down to whole euros as category B). Cars of 2007 stay in category B (as that family reads them); hybrids and
-electric cars of category A (voltage rows) are incomplete. -/
+electric cars of category A (voltage rows) are grade C. -/
 def catA (lbl : String) (fs : List VehicleFuel) (f t : Nat) (lo hi c : Int) : VehicleTax :=
   { name := "Imposto único de circulação (categoria A)", kinds := ["car"], fuels := fs, regFrom := f, regTo := t, «when» := [(.engineCcm, lo, hi)],
     fixed := c, multiplierBp := 100, statute := "Código do IUC art. 9.º (categoria A): " ++ lbl }
@@ -91,7 +91,7 @@ def amtA (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Imposto único de circulação (categoria B) (11)", covers := [.useOfGoods],
+  [{ name := "5200 Imposto único de circulação (categoria B) (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p11ptVeh g (firstOnly := true) },
    { name := "5200 Imposto único de circulação (categoria A)", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges catA25 g (firstOnly := true) }]
@@ -99,17 +99,18 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["PT 5200 Imposto único de circulação (categoria B) Portal das Finanças, codigos tributarios, read 2026-11-21 (`iuc5_portal.txt`, `iuc10_portal.txt`; the art. 10 n.º 1 and 2 tables are images: `iuc10_oe2024_01.png`, `iuc10_oe2024_02.png`, read by OCR); OE 2025 (Lei 45-A/2024) changes no IUC rate"]
+def notes : List String := ["PT 5200 Imposto único de circulação (categoria B) pass 11: Portal das Finanças, codigos tributarios, read 2026-11-21 (`pt/law/iuc2_portal.txt`, `iuc5_portal.txt`, `iuc10_portal.txt`; the art. 10 n.º 1 and 2 tables are images: `iuc10_oe2024_01.png`, `iuc10_oe2024_02.png`, read by OCR); OE 2025 (Lei 45-A/2024, `pt/law/Lei_45_A_2024.txt`) changes no IUC rate (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
-  ++ (if !(vehicleTaxUnknown "Imposto único de circulação (categoria B)" p11ptVeh g).isEmpty then ["5200 Imposto único de circulação (categoria B): a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if (g.vehicles.any fun v => !((p11ptVeh ++ catA25).any (·.selects g.year v))) then ["5200 Imposto único de circulação: a vehicle no rule reaches: cars first registered before 1981, category A hybrid and electric cars, motorcycles, goods vehicles and other categories (incomplete)"] else [])
+  (if true then ["6000 Other taxes recorded by the registry: not modelled (grade C: the registry's row (background, not a read text); not modelled)"] else [])
+  ++ (if !(vehicleTaxUnknown "Imposto único de circulação (categoria B)" p11ptVeh g).isEmpty then ["5200 Imposto único de circulação (categoria B): a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if (g.vehicles.any fun v => !((p11ptVeh ++ catA25).any (·.selects g.year v))) then ["5200 Imposto único de circulação: a vehicle no rule reaches: cars first registered before 1981, category A hybrid and electric cars, motorcycles, goods vehicles and other categories (grade C)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 IUC: CO2 of a car first registered from 2020 is read in the WLTP column, earlier ones in the NEDC column (Lei 119/2019 note); a car of 2007 is taken as registered after 1 July 2007; amounts rounded down to whole euros"] else [])
-  ++ (if g.vehicles.any (fun v => v.fuel == .diesel) then ["5200 adicional de IUC (Lei 82-B/2014 art. 216, kept by Lei 45-A/2024 art. 113) on diesel cars not modelled (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 ISV (Código do ISV) on a car registered in the year not modelled (incomplete)"] else [])
+  ++ (if g.vehicles.any (fun v => v.fuel == .diesel) then ["5200 adicional de IUC (Lei 82-B/2014 art. 216, kept by Lei 45-A/2024 art. 113) on diesel cars not modelled (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 ISV (Código do ISV) on a car registered in the year not modelled (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p11ptVeh { kind := "car", fuel := .petrol, engineCcm := 1499, co2GKm := 130, firstRegYear := 2021 } == 148
 #guard p11amt p11ptVeh { kind := "car", fuel := .diesel, engineCcm := 1998, co2GKm := 150, firstRegYear := 2021 } == 258
 #guard p11amt p11ptVeh { kind := "car", fuel := .petrol, engineCcm := 2998, co2GKm := 210, firstRegYear := 2018 } == 781
@@ -118,8 +119,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p11amt p11ptVeh { kind := "car", fuel := .electric, engineCcm := 0, co2GKm := 0, firstRegYear := 2022 } == 0
 #guard p11amt p11ptVeh { kind := "car", fuel := .petrol, engineCcm := 1499, co2GKm := 130, firstRegYear := 2005 } == -1
 
--- 2025 fix guards: category A, petrol 1 600 cm3 of 2000: 62,40 -> 62; diesel 1 900 cm3 of 1993: 22,45 -> 22;
+-- 2025 fix guards (builder 5): category A, petrol 1 600 cm3 of 2000: 62,40 -> 62; diesel 1 900 cm3 of 1993: 22,45 -> 22;
 -- petrol 4 000 cm3 of 1985: 120,90 -> 120; diesel 3 500 cm3 of 2003: 158,31 -> 158; a car of 1975 or electric: no rule
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amtA catA25 2025 { kind := "car", fuel := .petrol, engineCcm := 1600, firstRegYear := 2000 } == 62
 #guard amtA catA25 2025 { kind := "car", fuel := .diesel, engineCcm := 1900, firstRegYear := 1993 } == 22
 #guard amtA catA25 2025 { kind := "car", fuel := .petrol, engineCcm := 4000, firstRegYear := 1985 } == 120

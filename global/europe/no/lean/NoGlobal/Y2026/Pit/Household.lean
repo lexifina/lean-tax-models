@@ -2,8 +2,10 @@ import NoGlobal.Y2026.Pit.Years
 import NoGlobal.InboundPosting
 import NoGlobal.RepresentativeExpenses
 import NoGlobal.LabourMarketAllowance
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `NOTax/Household.lean` (namespace NOTax26); only the
+-- Copied from the vendored 1.x `NOTax/Household.lean` by y2026/tools/pit_copy.py (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NOTax26.Household: the canonical household (contract) mapped onto Norwegian returns
@@ -37,7 +39,7 @@ private def wagesOutsideInsurance (year : Nat) (adult : Adult) (raw : Json) : In
     declared else 0
 
 private def qualifyingSeafarerBoundary (year : Nat) (raw : Json) : Bool :=
-  let boundary := (raw.getObjVal? "noSeafarerCollectiveBoundary").toOption.getD Json.null
+  let boundary := (raw.getObjVal? TaxKernel.K.«noSeafarerCollectiveBoundary».name).toOption.getD Json.null
   let event := (boundary.getObjValAs? String "event").toOption.getD ""
   let adjacentYear := (boundary.getObjValAs? Nat "adjacentYear").toOption.getD 0
   let fullAdjacentYear := (boundary.getObjValAs? Bool "fullYearOnBoardEmployment").toOption.getD false
@@ -57,7 +59,7 @@ private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : I
   let daysAfterParental := if daysAfterSickness + parentalDays ≤ 365 then daysAfterSickness + parentalDays else daysAfterSickness
   let unforeseenDays := (raw.getObjValAs? Nat "noQualifyingSeafarerUnforeseenDays").toOption.getD 0
   let daysAfterUnforeseen := if daysAfterParental + unforeseenDays ≤ 365 then daysAfterParental + unforeseenDays else daysAfterParental
-  let shoreWork := (raw.getObjVal? "noSeafarerMedicalShoreWork").toOption.getD Json.null
+  let shoreWork := (raw.getObjVal? TaxKernel.K.«noSeafarerMedicalShoreWork».name).toOption.getD Json.null
   let medicallyCertified := (shoreWork.getObjValAs? Bool "medicallyCertifiedInLieuOfSickLeave").toOption.getD false
   let limitedPeriod := (shoreWork.getObjValAs? Bool "limitedPeriod").toOption.getD false
   let shoreDays := if medicallyCertified && limitedPeriod then
@@ -76,7 +78,7 @@ private def fishingAllowance (year : Nat) (netIncome : Int) : Int :=
   min cap (netIncome * 30 / 100)
 
 private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (withPension : Bool) (raw : Json) : Int :=
-  let fishing := (raw.getObjVal? "noStandaloneFishing").toOption.getD Json.null
+  let fishing := (raw.getObjVal? TaxKernel.K.«noStandaloneFishing».name).toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
   let actualDays := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption
   let days := actualDays.getD 0
@@ -84,21 +86,21 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (withPe
   let daysAfterSickness := if days + sicknessDays ≤ 365 then days + sicknessDays else days
   let travelDays := (fishing.getObjValAs? Nat "qualifyingCrewChangeTravelDays").toOption.getD 0
   let daysAfterTravel := if daysAfterSickness + travelDays ≤ 365 then daysAfterSickness + travelDays else daysAfterSickness
-  let shoreWork := (fishing.getObjVal? "temporaryCrewWorkAshore").toOption.getD Json.null
+  let shoreWork := (fishing.getObjVal? TaxKernel.K.«temporaryCrewWorkAshore».name).toOption.getD Json.null
   let operationalPeriod := (shoreWork.getObjValAs? Bool "verifiedShortOperationalPeriod").toOption.getD false
   let shoreDays := (shoreWork.getObjValAs? Nat "qualifyingDays").toOption.getD 0
   let totalShoreDays := (shoreWork.getObjValAs? Nat "totalCrewDaysAshore").toOption.getD 0
   let mayCountShoreWork := operationalPeriod && shoreDays ≤ totalShoreDays && totalShoreDays < days
   let daysAfterShoreWork := if mayCountShoreWork && daysAfterTravel + shoreDays ≤ 365 then
     daysAfterTravel + shoreDays else daysAfterTravel
-  let interruptions := (fishing.getObjVal? "operationalInterruptions").toOption.getD Json.null
+  let interruptions := (fishing.getObjVal? TaxKernel.K.«operationalInterruptions».name).toOption.getD Json.null
   let weatherDays := (interruptions.getObjValAs? Nat "qualifyingWeatherPortDays").toOption.getD 0
   let repairDays := (interruptions.getObjValAs? Nat "qualifyingEmergencyRepairDays").toOption.getD 0
   let incidentalDays := (fishing.getObjValAs? Nat "shortIncidentalFreightOrTowingDays").toOption.getD 0
   let addFishingDays (count extra : Nat) := if count + extra ≤ 365 then count + extra else count
   let daysAfterInterruptions := addFishingDays (addFishingDays daysAfterShoreWork weatherDays) repairDays
   let participationDays := addFishingDays daysAfterInterruptions incidentalDays
-  let agreement := (fishing.getObjVal? "employmentAgreement").toOption.getD Json.null
+  let agreement := (fishing.getObjVal? TaxKernel.K.«employmentAgreement».name).toOption.getD Json.null
   let agreementApplies := (agreement.getObjValAs? Bool "verified").toOption.getD false
   let averageDays := (agreement.getObjValAs? Nat "requiredAverageDays").toOption.getD 0
   let meetsDays := 130 ≤ participationDays || (0 < days && agreementApplies && 130 ≤ averageDays && averageDays ≤ 366)
@@ -109,26 +111,26 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (withPe
     fishingAllowance year netWages else 0
 
 private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : Int) (withPension : Bool) (raw : Json) : Int :=
-  let fishing := (raw.getObjVal? "noStandaloneFishingBusiness").toOption.getD Json.null
+  let fishing := (raw.getObjVal? TaxKernel.K.«noStandaloneFishingBusiness».name).toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
   let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
-  let plan := (fishing.getObjVal? "vesselOperatingPlan").toOption.getD Json.null
+  let plan := (fishing.getObjVal? TaxKernel.K.«vesselOperatingPlan».name).toOption.getD Json.null
   let responsible := (plan.getObjValAs? Bool "responsibleOwnerOrOperator").toOption.getD false
   let verified := (plan.getObjValAs? Bool "verified").toOption.getD false
   let annualDays := (plan.getObjValAs? Nat "annualFishingDays").toOption.getD 0
   let coveredPlan := responsible && verified && 130 ≤ annualDays && annualDays ≤ 366
-  let boundary := (fishing.getObjVal? "soleFishingBoundary").toOption.getD Json.null
+  let boundary := (fishing.getObjVal? TaxKernel.K.«soleFishingBoundary».name).toOption.getD Json.null
   let verifiedSoleFishing := (boundary.getObjValAs? Bool "verifiedSoleFishing").toOption.getD false
   let event := (boundary.getObjValAs? String "event").toOption.getD ""
   let later := (boundary.getObjValAs? Bool "reasonableExpectationOfLaterQualification").toOption.getD false
   let earlier := (boundary.getObjValAs? Bool "qualifiedInEarlierYears").toOption.getD false
   let coveredBoundary := verifiedSoleFishing && ((event == "start" && later) || (event == "end" && earlier))
-  let transport := (fishing.getObjVal? "crewEquipmentTransport").toOption.getD Json.null
+  let transport := (fishing.getObjVal? TaxKernel.K.«crewEquipmentTransport».name).toOption.getD Json.null
   let verifiedOwnerOrSkipper := (transport.getObjValAs? Bool "verifiedBoatOwnerOrSkipper").toOption.getD false
   let transportDays := (transport.getObjValAs? Nat "qualifyingDays").toOption.getD 0
   let countableDays := if verifiedOwnerOrSkipper && 0 < days && days + transportDays ≤ 365 then
     days + transportDays else days
-  let agreement := (fishing.getObjVal? "assignmentAgreement").toOption.getD Json.null
+  let agreement := (fishing.getObjVal? TaxKernel.K.«assignmentAgreement».name).toOption.getD Json.null
   let verifiedAgreement := (agreement.getObjValAs? Bool "verified").toOption.getD false
   let averageDays := (agreement.getObjValAs? Nat "requiredAverageDays").toOption.getD 0
   let coveredAgreement := verifiedAgreement && 130 ≤ averageDays && averageDays ≤ 366
@@ -140,7 +142,7 @@ private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : In
     fishingAllowance year netIncome else 0
 
 private def combinedFishingDeduction (year : Nat) (taxableWages businessIncome : Int) (raw : Json) : Int :=
-  let fishing := (raw.getObjVal? "noCombinedFishingIncome").toOption.getD Json.null
+  let fishing := (raw.getObjVal? TaxKernel.K.«noCombinedFishingIncome».name).toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
   let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
   let netWages := (fishing.getObjValAs? Int "netQualifyingWages").toOption.getD 0
@@ -151,11 +153,11 @@ private def combinedFishingDeduction (year : Nat) (taxableWages businessIncome :
 
 private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncome : Int) (raw : Json) : Int :=
   let cap := if year == 2025 then 8250 else if year == 2026 then 8700 else 0
-  let dues := (raw.getObjVal? "noTradeUnionDues").toOption.getD Json.null
+  let dues := (raw.getObjVal? TaxKernel.K.«noTradeUnionDues».name).toOption.getD Json.null
   let paidForFullYear := (dues.getObjValAs? Bool "paidForFullYear").toOption.getD false
   let paid := (dues.getObjValAs? Int "documentedEligibleDuesPaid").toOption.getD 0
   let verifiedCrewShare := (dues.getObjValAs? Bool "verifiedActiveCrewShareFisher").toOption.getD false
-  let paidPeriod := (dues.getObjVal? "verifiedEligiblePaidYearFraction").toOption.getD Json.null
+  let paidPeriod := (dues.getObjVal? TaxKernel.K.«verifiedEligiblePaidYearFraction».name).toOption.getD Json.null
   let numerator := (paidPeriod.getObjValAs? Int "numerator").toOption.getD 0
   let denominator := (paidPeriod.getObjValAs? Int "denominator").toOption.getD 0
   let scaledCap := cap * numerator
@@ -170,7 +172,7 @@ private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncom
 
 private def fishingBusinessDuesDeduction (year : Nat) (businessIncome : Int) (raw : Json) : Int :=
   let fixedCap := if year == 2025 then 8250 else if year == 2026 then 8700 else 0
-  let dues := (raw.getObjVal? "noFishingBusinessDues").toOption.getD Json.null
+  let dues := (raw.getObjVal? TaxKernel.K.«noFishingBusinessDues».name).toOption.getD Json.null
   let active := (dues.getObjValAs? Bool "verifiedActiveStandaloneBusinessFisher").toOption.getD false
   let proof := (dues.getObjValAs? Bool "proofSubmittedByFilingDeadline").toOption.getD false
   let soleClaim := (dues.getObjValAs? Bool "verifiedSoleAssociationDuesClaim").toOption.getD false
@@ -195,7 +197,7 @@ def persons (c : Canon) : List PersonIn :=
   let fcap := foreldreCap (c.childrenUnder foreldreAge)
   let fAllowed := min (pos ((c.int? "childcareCosts").getD 0)) fcap
   let (f1, f2) := sp fAllowed "childcareShare1"
-  let rawAdults := arrField c.raw "adults"
+  let rawAdults := TaxKernel.K.«adults».arr c.raw
   let mk (a : Adult) (idx : Nat) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
     let raw := rawAdults[idx]?.getD Json.null
     let (nonTaxable, wageRate) := NoGlobal.InboundPosting.wageAssessment c.year a raw
@@ -305,8 +307,8 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
 
 def out (oecd : Bool) (c : Canon) : Out :=
   let ps := persons c
-  let hasPartYearDues := ((arrField c.raw "adults").toList.zip ps).any fun (raw, person) =>
-    let dues := (raw.getObjVal? "noTradeUnionDues").toOption.getD Json.null
+  let hasPartYearDues := ((TaxKernel.K.«adults».arr c.raw).toList.zip ps).any fun (raw, person) =>
+    let dues := (raw.getObjVal? TaxKernel.K.«noTradeUnionDues».name).toOption.getD Json.null
     let fullYear := (dues.getObjValAs? Bool "paidForFullYear").toOption.getD false
     0 < PersonIn.unionDuesDeduction person && !fullYear
   let yq := ypFor c.year
@@ -322,7 +324,7 @@ def out (oecd : Bool) (c : Canon) : Out :=
   let central := sumInts (ls.map (·.central))
   let local_ := sumInts (ls.map (·.local_))
   let social := sumInts (ls.map (·.social))
-  -- Y2026: patched Params.lean carries the current 2026 NAV amounts.
+  -- Y2026 (builder 2): patched Params.lean carries the current 2026 NAV amounts.
   let bt := if yq.isSome && c.year != 2026 then barnetrygdY c else barnetrygd c
   let ut := if yq.isSome && c.year != 2026 then utvidetY c else utvidet c
   let detailYear := if c.year = 2026 then yq else none
@@ -345,7 +347,7 @@ def out (oecd : Bool) (c : Canon) : Out :=
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
         else "statute")] ++ det
       ++ (if 0 < allowance then [Out.d "labourMarketAllowance" allowance] else []))
-    -- Y2026
+    -- Y2026 (builder 2)
     (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 requires noQualifyingChapter17ABenefit on the adult and uses supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; 2026 Oslo municipal and county components use the § 3-8 maximum-rate default; lower council-set rates are not a model input"] else [])
       ++ (if yq.isSome && c.year != 2026 then ["2022-2024: småbarnstillegg not modelled; "
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])

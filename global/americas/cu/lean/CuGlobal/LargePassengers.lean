@@ -1,4 +1,6 @@
 import CuGlobal.Motorcycles
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Ley113arts154-160,183-186; DL21/2020Annex2/SpecialSecond; Ley174(2025)art89.
@@ -13,16 +15,16 @@ def selected (v : Vehicle) (j : Json) : Bool :=
   Motorcycles.largePassengerBody v && !Motorcycles.specialUse j && !(Motorcycles.motorCargo v j)
 
 def issue (g : CanonGlobal) (v : Vehicle) (j : Json) : Option String :=
-  if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "vehicle situated outside the domestic scope"
   else if (Motorcycles.ownerGroup g j).isNone then some "statutory owner class not established for the entity"
-  else if intField j "months" 12 != 12 || !Motorcycles.fullYear g v then
+  else if TaxKernel.K.«months».int j 12 != 12 || !Motorcycles.fullYear g v then
     some "partial possession, transfer or new registration; annual liability allocation not modelled"
   else if (Motorcycles.paymentFactor g j).isNone then some "payment date invalid or outside the rule year"
   else if Motorcycles.ownerGroup g j == some 0 then none
-  else if !(["", "publicRoad"].contains (strField j "cuVehicleRoadClass")) then
+  else if !(["", "publicRoad"].contains (TaxKernel.K.«cuVehicleRoadClass».str j)) then
     some "non-public-road classification and equipment exemption not modelled"
-  else if strField j "cuVehicleUse" != "passengersOnly" then
+  else if TaxKernel.K.«cuVehicleUse».str j != "passengersOnly" then
     some "passenger-use classification not established; cargo/mixed use not modelled in this class"
   else none
 

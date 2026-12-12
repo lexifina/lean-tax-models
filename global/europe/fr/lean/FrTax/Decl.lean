@@ -12,12 +12,21 @@ namespace FrTax
 
 structure Decl where
   year : Nat
-  boxes : Std.HashMap String Int
+  /-- The filled-in boxes, the last one written first (a box written twice keeps its last value, as a map
+  would). An association list rather than a `Std.HashMap`: `String.hash` is opaque to the kernel, so with a hash
+  map no whole return could be evaluated by `decide +kernel`. -/
+  boxes : List (String × Int)
 
 namespace Decl
 
+/-- A return from its boxes in writing order; a box written twice keeps its last value. -/
+def ofPairs (year : Nat) (l : List (String × Int)) : Decl := { year, boxes := l.reverse }
+
 /-- The value in a box; 0 when empty. -/
-def get (d : Decl) (b : String) : Int := d.boxes.getD b 0
+def get (d : Decl) (b : String) : Int :=
+  match d.boxes.find? (·.1 == b) with
+  | some kv => kv.2
+  | none => 0
 
 /-- Is the box ticked (or non-zero)? -/
 def has (d : Decl) (b : String) : Bool := d.get b ≠ 0

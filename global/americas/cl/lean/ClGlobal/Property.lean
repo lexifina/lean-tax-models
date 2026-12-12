@@ -4,17 +4,17 @@ import TaxKernel.Global2
 /-!
 # CL 2025: Property family (P5 entries) — permiso de circulación (5200); property and transfer taxes C
 
-* Transfer, stamp and recurrent property taxes (DL 3.475 (timbres y estampillas); Ley 17.235 (impuesto territorial)): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (DL 3.475 (timbres y estampillas); Ley 17.235 (impuesto territorial)): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 
-**Revision of 2026-11-21, permiso de circulación (kernel 2.4.0 VehicleTax):** DL 3.063 texto refundido (D. 2.385/1996) art. 12 a), LeyChile `get_norma_json` idNorma 18967, idVersion 2025-07-01: "escala progresiva y acumulativa sobre su precio corriente en plaza": to 60 UTM 1 %, to 120 UTM 2 %, to 250 UTM 3 %, to 400 UTM 4 %, above 400 UTM 4,5 %; "no podrá ser, en caso alguno, inferior a media unidad tributaria mensual"; the precio corriente en plaza is the SII's January list.
+**Pass 10 (2026-11-21), permiso de circulación (kernel 2.4.0 VehicleTax):** DL 3.063 texto refundido (D. 2.385/1996) art. 12 a), LeyChile `get_norma_json` idNorma 18967, idVersion 2025-07-01 (`cl/law/rentas_municipales_18967_2025-07-01.*`): "escala progresiva y acumulativa sobre su precio corriente en plaza": to 60 UTM 1 %, to 120 UTM 2 %, to 250 UTM 3 %, to 400 UTM 4 %, above 400 UTM 4,5 %; "no podrá ser, en caso alguno, inferior a media unidad tributaria mensual"; the precio corriente en plaza is the SII's January list. Grade A.
 
-**FT review:** the bands and the half-UTM minimum use the UTM of January 2025 (67.429): art. 12 last paragraph ("mes anteprecedente al de vencimiento") with art. 15 N° 1 (due 31 March); the December 2025 UTM was used before.
-
-
-**(kernel 2.6.0): first permits by the month.** DL 3.063 art. 18: a vehicle's first permit pays the tax for the months left in the year, its invoice month included; art. 12 last paragraph: at the UTM of the month before the one preceding the payment; art. 17: new vehicles at their invoice price. One rule per month of first registration in 2025 (`firstRegMonth`), UTM Nov 2024 to Oct 2025 from the SII tables (`sii_utm2025.htm`); the payment is taken as made in that month. The March renewal now selects vehicles first registered up to 2024; a 2025 vehicle without a month, or a vehicle without `firstRegYear`, is incomplete (never guessed).
+**FT review (sixth pass):** the bands and the half-UTM minimum use the UTM of January 2025 (67.429): art. 12 last paragraph ("mes anteprecedente al de vencimiento") with art. 15 N° 1 (due 31 March); the December 2025 UTM was used before.
 
 
-**Customs (kernel 2.8.0 `TariffRule`)**: Ley 18.687 art. 1 inc. 1 "Fíjanse en un 6 % los derechos de aduana que deben pagarse por las mercaderías procedentes del extranjero al ser importadas al país" (as amended by Ley 19.589 art. 1 e); LeyChile version in force from 1 Nov 2013, no later version): one general rate, so the tariff is `otherBp := 600` with no lines. DL 825 art. 16 a): the IVA base is the customs value plus the duties (`dutyInVatBase`). Origins with a Chilean trade agreement are flagged (schedule not read).
+**Pass 14 (kernel 2.6.0): first permits by the month.** DL 3.063 art. 18: a vehicle's first permit pays the tax for the months left in the year, its invoice month included; art. 12 last paragraph: at the UTM of the month before the one preceding the payment; art. 17: new vehicles at their invoice price. One rule per month of first registration in 2025 (`firstRegMonth`), UTM Nov 2024 to Oct 2025 from the SII tables (`cl/law/sii_utm2024.htm`, `sii_utm2025.htm`); the payment is taken as made in that month. The March renewal now selects vehicles first registered up to 2024; a 2025 vehicle without a month, or a vehicle without `firstRegYear`, is grade C (never guessed).
+
+
+**Customs (gap pass, kernel 2.8.0 `TariffRule`)**: Ley 18.687 art. 1 inc. 1 "Fíjanse en un 6 % los derechos de aduana que deben pagarse por las mercaderías procedentes del extranjero al ser importadas al país" (as amended by Ley 19.589 art. 1 e); LeyChile version in force from 1 Nov 2013, no later version): one general rate, so the tariff is `otherBp := 600` with no lines. DL 825 art. 16 a): the IVA base is the customs value plus the duties (`dutyInVatBase`). Origins with a Chilean trade agreement are flagged (schedule not read).
 -/
 
 namespace ClGlobal.Property
@@ -50,7 +50,7 @@ def permisoTs : List VehicleTax := permiso :: permisoFirst
 
 def permisoF : Family := vehicleTaxFamily "permiso de circulación" permisoTs
 
-/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`;-11-21) -/
+/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
   { name := "derechos de aduana", country := "CL", vatBp := 1900,
@@ -62,15 +62,15 @@ def tariff : TariffRule :=
 
 def customsF : Family := customsFamily [tariff] "5123 customs import duties (Ley 18.687 art. 1)"
 
-/-- Imported lines whose duty this model cannot settle (incomplete lines; the MFN or preferential duty is still shown). -/
+/-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
     let hs := (hsNormalize c.hsRaw).getD ""
     if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
     let o := if c.origin == "" then "not given" else c.origin
     let pre := s!"5120 derechos de aduana: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if ["US", "CA", "MX", "GB", "CH", "LI", "NO", "IS", "KR", "CN", "JP", "AU", "NZ", "SG", "BN", "MY", "VN", "TH", "ID", "IN", "HK", "TR", "PA", "CR", "SV", "GT", "HN", "NI", "CO", "PE", "EC", "BO", "VE", "AR", "BR", "PY", "UY", "CU", "AE", "PH", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"].contains c.origin then [pre ++ "Chile has a trade agreement with this origin whose tariff schedule is not read here; the 6 % MFN duty is booked and may overstate (incomplete)"] else []) ++
-    (if hs.startsWith "84" || hs.startsWith "85" then [pre ++ "a capital good under Ley 18.634 is duty-free (Ley 18.687 art. 1 inc. 3); household goods are taken as not capital goods (incomplete)"] else [])
+    (if ["US", "CA", "MX", "GB", "CH", "LI", "NO", "IS", "KR", "CN", "JP", "AU", "NZ", "SG", "BN", "MY", "VN", "TH", "ID", "IN", "HK", "TR", "PA", "CR", "SV", "GT", "HN", "NI", "CO", "PE", "EC", "BO", "VE", "AR", "BR", "PY", "UY", "CU", "AE", "PH", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"].contains c.origin then [pre ++ "Chile has a trade agreement with this origin whose tariff schedule is not read here; the 6 % MFN duty is booked and may overstate (grade C)"] else []) ++
+    (if hs.startsWith "84" || hs.startsWith "85" then [pre ++ "a capital good under Ley 18.634 is duty-free (Ley 18.687 art. 1 inc. 3); household goods are taken as not capital goods (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g
 
@@ -83,37 +83,44 @@ def custLine (lines : String) : CanonGlobal :=
 def families : List Family := [permisoF, customsF]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G): Constitución art. 65 inc. 4 num. 1: \"Imponer, suprimir, reducir o condonar tributos de cualquier clase o naturaleza\". no law read in this build levies a recurrent tax on net wealth (laws read include: DL 3.063 (Ley de Rentas Municipales), texto refundido D. 2.385/1996 art. 12 a) (LeyChile idNorma 18967, version 2025-07-01): automobiles, station wagons, vans, pickups, motorcycles: progressive and cumulative scale on the precio corriente en plaza (SII list): to 60 UTM 1 %, to 120 UTM 2 %, to 250 UTM 3 %, to 400 UTM 4 %, above 4.5 %)." }]
+  [{ oecd := .wealth, why := "Not levied (convention R5-3k-G, pass 12): Constitución art. 65 inc. 4 num. 1: \"Imponer, suprimir, reducir o condonar tributos de cualquier clase o naturaleza\" (`cl/law/const_art-065.md`). no law read in this build levies a recurrent tax on net wealth (laws read include: DL 3.063 (Ley de Rentas Municipales), texto refundido D. 2.385/1996 art. 12 a) (LeyChile idNorma 18967, version 2025-07-01): automobiles, station wagons, vans, pickups, motorcycles: progressive and cumulative scale on the precio corriente en plaza (SII list): to 60 UTM 1 %, to 120 UTM 2 %, to 250 UTM 3 %, to 400 UTM 4 %, above 4.5 %)." }]
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := ((if true then ["Transfer, stamp and recurrent property taxes: statute not reached in a dated form (incomplete): not computed"] else []) ++ (if !g.vehicles.isEmpty then ["permiso de circulación: the vehicle's value taken as the SII precio corriente en plaza; UTM of January 2025 (art. 12 last paragraph: the month before the one preceding the 31 March due date of art. 15 N° 1); a first permit of 2025 (art. 18) is priced by the month of first registration (firstRegMonth: the invoice month), at the UTM of two months earlier, and the payment month is taken as that month; the March renewal reads firstRegYear (up to 2024); taxis, buses, trucks and trailers (art. 12 b), fixed UTM amounts) not computed"] else []) ++ vehicleTaxUnknown "permiso de circulación" permisoTs g ++ vehicleTaxUnmatched "permiso de circulación" permisoTs g) ++ customsUnknown g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := ((if true then ["Transfer, stamp and recurrent property taxes: statute not reached in a dated form (grade C): not computed"] else []) ++ (if !g.vehicles.isEmpty then ["permiso de circulación: the vehicle's value taken as the SII precio corriente en plaza; UTM of January 2025 (art. 12 last paragraph: the month before the one preceding the 31 March due date of art. 15 N° 1); a first permit of 2025 (art. 18) is priced by the month of first registration (firstRegMonth: the invoice month), at the UTM of two months earlier, and the payment month is taken as that month; the March renewal reads firstRegYear (up to 2024); taxis, buses, trucks and trailers (art. 12 b), fixed UTM amounts) not computed"] else []) ++ vehicleTaxUnknown "permiso de circulación" permisoTs g ++ vehicleTaxUnmatched "permiso de circulación" permisoTs g) ++ customsUnknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard utmP == 67429
 -- 10.000.000: 1 % of 4.045.740 + 2 % of 4.045.740 + 3 % of 1.908.520 = 178.627,8
 #guard permiso.amount 2025 { value := 10000000 } == 178627
 -- 1.000.000: 10.000, below the half UTM (33.714,5)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard permiso.amount 2025 { value := 1000000 } == 33714
 -- 40.000.000: 40.457,4 + 80.914,8 + 3 % of 8.765.770 + 4 % of 10.114.350 + 4.5 % of 13.028.400 = 1.375.197,3
 #guard permiso.amount 2025 { value := 40000000 } == 1375197
 -- first permit June 2025, invoice 10.000.000: UTM April 68.306; 40.983,6 + 81.967,2 + 3 % of 1.803.280 = 177.049,2; x 7/12 = 103.278,7
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (permisoFirst.getD 5 permiso).amount 2025 { value := 10000000, firstRegYear := 2025, firstRegMonth := 6, newReg := true } == 103278
 -- first permit January 2025, 1.000.000: 10.000 below half the November 2024 UTM (33.314), x 12/12
 #guard (permisoFirst.getD 0 permiso).amount 2025 { value := 1000000, firstRegYear := 2025, firstRegMonth := 1, newReg := true } == 33314
 -- first permit December 2025, 10.000.000: UTM October 69.265; 41.559 + 83.118 + 50.646 = 175.323; x 1/12 = 14.610,25
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (permisoFirst.getD 11 permiso).amount 2025 { value := 10000000, firstRegYear := 2025, firstRegMonth := 12, newReg := true } == 14610
 #guard (permisoFirst.getD 5 permiso).computes 2025 { value := 10000000, firstRegYear := 2025, firstRegMonth := 6, newReg := true } == true
 #guard (permisoFirst.getD 6 permiso).computes 2025 { value := 10000000, firstRegYear := 2025, firstRegMonth := 6, newReg := true } == false
 -- a 2025 vehicle pays no March renewal; a 2024 one does
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard permiso.computes 2025 { value := 10000000, firstRegYear := 2025, firstRegMonth := 6, newReg := true } == false
 #guard permiso.computes 2025 { value := 10000000, firstRegYear := 2024 } == true
 -- rice from Russia (no agreement): 11 900 / 1,19 = 10 000; / 1,06 = 9 433; 6 % = 565
 #guard (tariff.charges (custLine "{\"good\":\"food\",\"amount\":11900,\"hs\":\"1006.30\",\"origin\":\"RU\"}")).map (·.due) == [565]
 -- a domestic line pays nothing
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff.charges (custLine "{\"good\":\"food\",\"amount\":11900,\"hs\":\"1006.30\",\"origin\":\"domestic\"}")).map (·.due) == []
 -- rice from China: 565 booked, one grade-C line (agreement schedule not read)
 #guard (customsUnknown (custLine "{\"good\":\"food\",\"amount\":11900,\"hs\":\"1006.30\",\"origin\":\"CN\"}")).length == 1
--- imported with no hs: incomplete
+-- imported with no hs: grade C
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (customsUnknown (custLine "{\"good\":\"food\",\"amount\":11900,\"imported\":true}")).length == 1
 
 end ClGlobal.Property

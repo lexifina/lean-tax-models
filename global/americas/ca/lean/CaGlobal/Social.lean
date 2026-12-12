@@ -1,4 +1,6 @@
 import CaGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Canada 2025 (Ontario): employer CPP and EI (2200), Ontario Employer Health Tax (3000)
@@ -21,11 +23,11 @@ open TaxKernel TaxKernel.Global AmerCommon CaGlobal
 
 /-- Employer CPP and EI per adult, from the 1.x model's own per-person lines (cents → dollars, down). -/
 def employerOf (p : Lean.Json) : Int × Int :=
-  (divR .down (intField p "cppBaseCents" + intField p "cppEnhancedCents") 100, divR .down (14 * intField p "eiCents") 1000)
+  (divR .down (TaxKernel.K.«cppBaseCents».int p + TaxKernel.K.«cppEnhancedCents».int p) 100, divR .down (14 * TaxKernel.K.«eiCents».int p) 1000)
 
 def personsOf (j : Lean.Json) : List Lean.Json :=
-  match j.getObjVal? "detail" with
-  | .ok d => (arrField d "persons").toList
+  match j.getObjVal? TaxKernel.K.«detail».name with
+  | .ok d => (TaxKernel.K.«persons».arr d).toList
   | _ => []
 
 /-- Company headline calculation for 2025: equally paid, ordinarily insured employees.
@@ -85,27 +87,28 @@ def ehtGroup (payroll group : Int) (alloc : Option Int) : Int :=
       | some a => max 0 a
       | none => 0)
   divR .down (195 * pos (payroll - ex)) BP
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ehtGroup 1663200 1663200 none == 32432 ∧ ehtGroup 3000000 3000000 none == 58500 ∧ ehtGroup 1663200 1663200 (some 1000000) == 12932 ∧ ehtGroup 1663200 1663200 (some 500000) == 22682
 
 /-- The employment is in Ontario: the stated work or employer province, else the household's province other than
 Alberta (the model's Ontario default). -/
 def ehtOntarioWork (g : CanonGlobal) (i : Nat) : Bool :=
   let h := g.household.raw
-  let a := (arrField h "adults").getD i Lean.Json.null
-  let work := strField a "workProvince"
-  let employer := strField a "employerProvince"
-  let shared := strField h "employerProvince"
+  let a := (TaxKernel.K.«adults».arr h).getD i Lean.Json.null
+  let work := TaxKernel.K.«workProvince».str a
+  let employer := TaxKernel.K.«employerProvince».str a
+  let shared := TaxKernel.K.«employerProvince».str h
   if work != "" then work == "ON"
   else if employer != "" then employer == "ON"
   else if shared != "" then shared == "ON"
-  else strField h "provinceDec31" != "AB"
+  else TaxKernel.K.«provinceDec31».str h != "AB"
 
 /-- A household line: the tax depends on the employer's total Ontario remuneration for the year (EHT Act s. 2 (2),
 s. 2.1), which a wage alone does not state. With `household.employerOntarioPayroll` (that total) the employer's tax
 on it (`eht`: 1.95 %, less the $1,000,000 exemption where the total is at most $5,000,000; s. 2.1 (2): "the exemption
 amount of the employer for the year is nil" above it) is attributed to each Ontario wage in proportion. -/
 def ehtHousehold (g : CanonGlobal) : List Charge :=
-  let payroll := intField g.household.raw "employerOntarioPayroll"
+  let payroll := TaxKernel.K.«employerOntarioPayroll».int g.household.raw
   if payroll ≤ 0 then [] else
   g.household.adults.zipIdx.filterMap fun (a, i) =>
     let w := min (pos a.wages) payroll
@@ -117,8 +120,8 @@ def ehtHousehold (g : CanonGlobal) : List Charge :=
 def ehtF : Family :=
   { name := "3000 Ontario Employer Health Tax", covers := [.payroll],
     run := fun _ g _ => if g.entity != .company then ehtHousehold g else
-      let co := g.raw.getObjValD "company"
-      let grp := intField co "payrollGroupWages"
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
+      let grp := TaxKernel.K.«payrollGroupWages».int co
       if grp > 0 then
         let alloc : Option Int := (co.getObjValAs? Int "ehtExemptionAllocated").toOption
         [charge .payroll "Employer Health Tax (Ontario)" g.company.payroll id (fun p => ehtGroup p grp alloc) (event := "payroll") (level := .state)
@@ -127,9 +130,9 @@ def ehtF : Family :=
       [charge .payroll "Employer Health Tax (Ontario)" g.company.payroll id eht (event := "payroll") (level := .state)
         (statute := "EHT Act s. 2 (2) (c) 1.95 %; exemption $1,000,000 (2020-2028)")] }
 
-/-- 2025 fix (I entry 18): WSIB premiums (Workplace Safety and Insurance Act,
-1997 s. 81: the Board sets the premium rates). wsib.ca 2025 premium rates (secondary): the average premium
-rate "$1.25 per $100 of insurable payroll", on each insurable earnings up to the maximum insurable earnings
+/-- 2025 fix (builder 5, research reviewer I c2025/ca.json entry 18): WSIB premiums (Workplace Safety and Insurance Act,
+1997 s. 81: the Board sets the premium rates). wsib.ca 2025 premium rates (secondary, grade B): the average premium
+rate "$1.25 per $100 of insurable payroll", on each worker's insurable earnings up to the maximum insurable earnings
 "$117,000"; for a household's wages the employer's class (A to P, 0.18 to 3.52 per $100) is not an input, so the
 average rate is available only when --ca-wsib-average-reference is selected, without experience adjustment. The default leaves the actual assessment unpriced. Rounded down to whole dollars. -/
 def wsib (rateBp cap w : Int) : Int := divR .down (rateBp * min (pos w) cap) BP
@@ -143,14 +146,14 @@ The explicit work/employer province wins; absent that fact, an Alberta residence
 alone cannot establish Ontario employment for the optional Ontario average. -/
 def wsibOntarioWork (g : CanonGlobal) (i : Nat) : Bool :=
   let h := g.household.raw
-  let a := (arrField h "adults").getD i Lean.Json.null
-  let work := strField a "workProvince"
-  let employer := strField a "employerProvince"
-  let shared := strField h "employerProvince"
+  let a := (TaxKernel.K.«adults».arr h).getD i Lean.Json.null
+  let work := TaxKernel.K.«workProvince».str a
+  let employer := TaxKernel.K.«employerProvince».str a
+  let shared := TaxKernel.K.«employerProvince».str h
   if work != "" then work == "ON"
   else if employer != "" then employer == "ON"
   else if shared != "" then shared == "ON"
-  else strField h "provinceDec31" != "AB"
+  else TaxKernel.K.«provinceDec31».str h != "AB"
 
 /-- Ontario WSIB policy 14-02-08, Appendix I, published 2024-12-05; applies to
 2025/2026: "stock options when a taxable benefit" and "before any deductions".
@@ -160,25 +163,25 @@ Held owncab/wsib_14_02_08.html, SHA256
 ITA s.7(1.1) defers the declared CCPC benefit until disposal; s.110(1)(d)
 deductibility does not reduce gross insurable earnings. -/
 def wsibTaxableOption (a : Lean.Json) (key : String) : Int :=
-  if boolField a "stockOptionCcpc" && !boolField a "stockOptionSharesSold" then 0
+  if TaxKernel.K.«stockOptionCcpc».bool a && !TaxKernel.K.«stockOptionSharesSold».bool a then 0
   else pos (intField a key)
 
 def wsibEarnings (g : CanonGlobal) (i : Nat) : Int :=
-  let a := (arrField g.household.raw "adults").getD i Lean.Json.null
+  let a := (TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null
   -- The employeeShareBenefit concept adds its amount to stockOptionBenefit once.
   -- WSIB policy 14-02-08 Appendix I (2024-12-05), Ontario, both 2025/2026:
   -- "company car where the employer makes an automobile available for the employee’s personal use".
   -- The s.6(2) assessed benefit enters once; companyCarListPrice is converted by its concept.
   -- The household JSON is read raw here: the alias is not yet applied, so the declared
   -- employeeShareBenefit (ITA s.7(1) benefit, WSIB 14-02-08 App. I "stock options when a taxable benefit") is added too.
-  pos (intField a "wages") + wsibTaxableOption a "stockOptionBenefit"
+  pos (TaxKernel.K.«wages».int a) + wsibTaxableOption a "stockOptionBenefit"
     + wsibTaxableOption a "employeeShareBenefit"
-    + pos (intField a "companyCarStandbyBenefit")
+    + pos (TaxKernel.K.«companyCarStandbyBenefit».int a)
 
 def wsibHasEarnings (g : CanonGlobal) (i : Nat) : Bool :=
-  let a := (arrField g.household.raw "adults").getD i Lean.Json.null
+  let a := (TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null
   wsibEarnings g i > 0 || wsibTaxableOption a "employeeShareBenefit" > 0
-    || intField a "companyCarListPrice" > 0
+    || TaxKernel.K.«companyCarListPrice».int a > 0
 
 def wsibFor (rateBp cap : Int) (st : String) : Family :=
   { name := "2200 WSIB premiums", covers := [.sscEmployer],
@@ -201,9 +204,9 @@ def wsibNote (y : String) (args : List String) (g : CanonGlobal) : List String :
   when (g.entity != .company && (g.household.adults.zipIdx).any (fun (_, i) => wsibHasEarnings g i))
     (if args.contains "--ca-wsib-average-reference" then
       if (g.household.adults.zipIdx).any (fun (_, i) => wsibHasEarnings g i && wsibOntarioWork g i) then
-        s!"2200 WSIB premiums {y}: explicitly selected Ontario average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability"
+        s!"2200 WSIB premiums {y}: explicitly selected Ontario average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability (grade B)"
       else s!"2200 WSIB premiums {y}: Ontario employment not indicated; no Ontario average premium charged"
-     else s!"2200 WSIB premiums {y}: actual assessment unpriced; WSIA81,82-83,87-88 require employer coverage and annual rate/method facts. The average-premium reference requires --ca-wsib-average-reference (incomplete)")
+     else s!"2200 WSIB premiums {y}: actual assessment unpriced; WSIA81,82-83,87-88 require employer coverage and annual rate/method facts. The average-premium reference requires --ca-wsib-average-reference (grade C)")
 
 def families : List Family := [sscF, ehtF, wsibF]
 
@@ -215,20 +218,23 @@ def notes : List String := []
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.payroll > 0 && (g.year != 2025 || g.company.employees == 0)) "company: employer CPP/EI on its payroll need per-employee earnings: not computed (household lines carry them)"
   ++ when (g.year == 2025 && g.entity == .company && g.company.payroll > 0 && g.company.employees > 0) "company CPP/EI: equal annual earnings per employee; all full-year ordinarily insured adults aged 18-64 in Ontario. Unequal pay, pension elections, partial years, exempt employment and reduced EI premium plans are not represented; WSIB is not computed for companies."
-  ++ when (g.entity != .company && g.household.adults.any (·.wages > 0) && intField g.household.raw "employerOntarioPayroll" ≤ 0) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged (state household.employerOntarioPayroll)"
+  ++ when (g.entity != .company && g.household.adults.any (·.wages > 0) && TaxKernel.K.«employerOntarioPayroll».int g.household.raw ≤ 0) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged (state household.employerOntarioPayroll)"
   ++ wsibNote "2025" args g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eht 900000 == 0
 #guard eht 3000000 == 39000
 #guard eht 6000000 == 117000
 #guard employerOf (Lean.Json.mkObj [("cppBaseCents", Lean.toJson (335610 : Int)), ("cppEnhancedCents", Lean.toJson (102600 : Int)), ("eiCents", Lean.toJson (107748 : Int))]) == (4382, 1508)
 
--- 2025 fix guards: WSIB 1.25 % to $117,000: 60,000 -> 750; 117,000 -> 1,462; 150,000 -> 1,462
+-- 2025 fix guards (builder 5): WSIB 1.25 % to $117,000: 60,000 -> 750; 117,000 -> 1,462; 150,000 -> 1,462
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wsib 125 117000 60000 == 750
 #guard wsib 125 117000 117000 == 1462
 #guard wsib 125 117000 150000 == 1462
 #guard wsib 125 117000 0 == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard companyEmployer2025 120000 2 == (6723, 2755)
 #guard companyEmployer2025 200000 2 == (8860, 3016)
 #guard companyEmployer2025 3500 1 == (0, 80)

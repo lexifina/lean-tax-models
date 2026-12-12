@@ -1,4 +1,6 @@
 import AdGlobal.FamilyReceipts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Andorra la Vella parish ordinances, annual2025/2026, arts47/48:
 "major de17 anys i menor de66 anys" at accrual; "28,69 euros" (2025),
@@ -12,7 +14,7 @@ open Lean TaxKernel TaxKernel.Global
 def current (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 def people (g : CanonGlobal) : List Json :=
-  (arrField g.household.raw "adults").toList ++ (arrField g.household.raw "children").toList
+  (TaxKernel.K.«adults».arr g.household.raw).toList ++ (TaxKernel.K.«children».arr g.household.raw).toList
 
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with
@@ -20,7 +22,7 @@ def has (j : Json) (k : String) : Bool :=
   | _ => false
 
 def status (j : Json) : String :=
-  match j.getObjVal? "adFocStatus" with
+  match j.getObjVal? TaxKernel.K.«adFocStatus».name with
   | .error _ => "ordinary"
   | .ok (.str s) => s
   | _ => "unresolved"
@@ -28,16 +30,16 @@ def excluded (j : Json) : Bool :=
   ["censusCeasedBeforeYear", "disabilityExempt", "coprince"].contains (status j)
 
 def parish (g : CanonGlobal) (j : Json) : String :=
-  if has j "region" then strField j "region"
-  else if boolField j "adLivesSeparately" then ""
-  else strField g.household.raw "region"
+  if TaxKernel.K.«region».hasEntry j then TaxKernel.K.«region».str j
+  else if TaxKernel.K.«adLivesSeparately».bool j then ""
+  else TaxKernel.K.«region».str g.household.raw
 
 def alv (g : CanonGlobal) (j : Json) : Bool :=
   ["Andorra la Vella", "andorra-la-vella"].contains (parish g j)
 
 def fullYear (g : CanonGlobal) (j : Json) : Bool :=
   [j, g.household.raw].all fun p =>
-    !has p "months" || (AdTax.relativeWhole p "months" true && intField p "months" == 12)
+    !TaxKernel.K.«months».hasEntry p || (AdTax.relativeWhole p "months" true && TaxKernel.K.«months».int p == 12)
 
 def reason (g : CanonGlobal) (j : Json) : String :=
   if !alv g j then "missing or unhandled census parish; its resident levy not computed"
@@ -48,7 +50,7 @@ def reason (g : CanonGlobal) (j : Json) : String :=
   else ""
 
 def liable (g : CanonGlobal) (j : Json) : Bool :=
-  !excluded j && (reason g j).isEmpty && intField j "age" >= 18 && intField j "age" <= 65
+  !excluded j && (reason g j).isEmpty && TaxKernel.K.«age».int j >= 18 && TaxKernel.K.«age».int j <= 65
 
 def charges (g : CanonGlobal) : List Charge :=
   if !current g || g.entity == .company then [] else

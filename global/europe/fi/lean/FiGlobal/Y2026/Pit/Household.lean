@@ -1,6 +1,7 @@
 import FiGlobal.Y2026.Pit.Years
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `FiTax/Household.lean` (namespace FiTax26); only the
+-- Copied from the vendored 1.x `FiTax/Household.lean` by y2026/tools/pit_copy.py (namespace FiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Finland 2025: the household (individual assessment; what still links spouses) and the contract output
@@ -30,7 +31,7 @@ def centsField (j : Json) (k : String) (dflt : Int) : Int :=
   | _ => dflt
 
 def rawAdults (c : Canon) : List Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -67,7 +68,7 @@ Official https://www.finlex.fi/fi/lainsaadanto/1992/1535, version2026-10-09,
 fetched2026-11-27, SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257.
 The classified part is excluded from TVL capital income in2025/2026.
 Payment-based source tax is separately modelled by FiGlobal.FinalInterest.
-Original Yle provenance-/
+Original Yle provenance: jobs/ownfi/X4e_conditions.md. -/
 def finalSourceInterestOf (c : Canon) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
   min (pos (topCents c "interest" c.interest)) (pos (topCents c "fiFinalSourceInterest" 0))
@@ -264,7 +265,7 @@ def childBenefitMonth (ages : List Nat) (single : Bool) : Int :=
 
 def childBenefit (c : Canon) : Int :=
   let single := !c.married && !(c.bool? "cohabiting").getD false -- Lapsilisälaki 796/1992 7 § 3 mom.
-  -- Y2026: lapsilisa 2026 unchanged (research): the 2025 amounts
+  -- Y2026 (builder 2): lapsilisa 2026 unchanged (research): the 2025 amounts
   match (if c.year = 2026 then none else ypFor c.year) with
   | some q =>
     -- the year's single-parent supplement and the months with the under-3 increase (round 8)
@@ -327,7 +328,7 @@ def out (c : Canon) : Out :=
       Out.dBool "spouses" (spouses c),
       ("persons", Json.arr (rs.map personJson).toArray)] ++
       (if finalSourceInterestOf c > 0 then [("yleExcludedFinalSourceInterestCents", toJson (finalSourceInterestOf c))] else []) ++ oecdLines c)
-    -- Y2026
+    -- Y2026 (builder 2)
     (unsupported := (if c.year = 2026 then ["2026: TyEL 53-62 at the single 7,30 % (B), the elaketulovahennys reduction (22 500 / 19,6 %), lisavero rate 5,85 %, capital income tax and Yle at 2025 values (not re-read); union fees not deductible from 2026 (not an input)"] else [])
       ++ (if (ypFor c.year).isSome && c.year != 2026 then ["tax years 2022-2024: the deficit credit's first-home increase (131 §, until 2024) "
         ++ "follow the 2025 rules; capital income tax (124 § 2 mom, 785/2012) and eläketulon lisävero (124 § 4 mom, "

@@ -1,5 +1,7 @@
 import BdGlobal.HouseholdConcepts
 import BdTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Bangladesh, national individual income tax: ITA2023 Sixth Schedule Part1(36).
@@ -45,26 +47,26 @@ all capital income must be represented, all recipient totals within the limit.
 Actual role facts are required; absent role fields do not establish eligibility.
 Sources/conditions: owners/BD/SOURCE_LISTED_RECIPIENTS_20261128.md. -/
 def recipientExcludedAmount (c : Canon) : Int :=
-  let rs := (arrField c.raw "bdListedShareGains").toList
+  let rs := (TaxKernel.K.«bdListedShareGains».arr c.raw).toList
   let valid := fun r =>
-    let person := intField r "person" (-1)
+    let person := TaxKernel.K.«person».int r (-1)
     person >= 0 && person < Int.ofNat c.adults.length &&
-    intField r "annualNetGain" (-1) >= 0 &&
-    boolField r "resident" false && boolField r "listedCompanyShares" false &&
-    !boolField r "sponsor" true && !boolField r "director" true &&
-    !boolField r "placement" true
-  let total := isum (rs.map fun r => intField r "annualNetGain" (-1))
+    TaxKernel.K.«annualNetGain».int r (-1) >= 0 &&
+    TaxKernel.K.«resident».bool r false && TaxKernel.K.«listedCompanyShares».bool r false &&
+    !TaxKernel.K.«sponsor».bool r true && !TaxKernel.K.«director».bool r true &&
+    !TaxKernel.K.«placement».bool r true
+  let total := isum (rs.map fun r => TaxKernel.K.«annualNetGain».int r (-1))
   let withinLimit := (List.range c.adults.length).all fun i =>
-    isum ((rs.filter fun r => intField r "person" (-1) == Int.ofNat i).map
-      fun r => intField r "annualNetGain" (-1)) <= 5000000
+    isum ((rs.filter fun r => TaxKernel.K.«person».int r (-1) == Int.ofNat i).map
+      fun r => TaxKernel.K.«annualNetGain».int r (-1)) <= 5000000
   if [2025,2026].contains c.year && !rs.isEmpty &&
       c.adults.length > 0 && c.adults.length <= 2 &&
       rs.all valid && total > 0 && total == c.capitalGains && withinLimit then total else 0
 
 def excludedAmount (c : Canon) : Int :=
   let recipients := recipientExcludedAmount c
-  if BdGlobal.HouseholdConcepts.has c.raw "bdListedShareGains" then recipients else
-  let declared := intField c.raw "bdListedGainAnnualAmount" (-1)
+  if TaxKernel.K.«bdListedShareGains».has c.raw then recipients else
+  let declared := TaxKernel.K.«bdListedGainAnnualAmount».int c.raw (-1)
   -- SixthScheduleI(36) tests the gain recipient, not household adult count.
   -- The verified annual amount remains that recipient's entire capital-income field.
   if [2025, 2026].contains c.year &&
@@ -76,20 +78,20 @@ def adjustCanon (c : Canon) : Canon :=
   if excluded == 0 then c else
   { c with
     capitalGains := c.capitalGains - excluded
-    raw := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains - excluded)) }
+    raw := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson (c.capitalGains - excluded)) }
 def adjustGlobal (g : CanonGlobal) : CanonGlobal :=
   if excludedAmount g.household == 0 then g else
   let c := adjustCanon g.household
   { g with
     household := c
-    raw := if BdGlobal.HouseholdConcepts.has g.raw "household" then
-      g.raw.setObjVal! "household" c.raw else c.raw }
+    raw := if TaxKernel.K.«household».has g.raw then
+      g.raw.setObjVal! TaxKernel.K.«household».name c.raw else c.raw }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous => f.run args (adjustGlobal g) previous }
 def diagnostics (g : CanonGlobal) : List String :=
   let c := g.household
   if sumInts (BdTax.classifiedListedGains c) > 0 then [] else
-  if BdGlobal.HouseholdConcepts.has c.raw "bdListedShareGains" then
+  if TaxKernel.K.«bdListedShareGains».has c.raw then
     if recipientExcludedAmount c > 0 then [] else
     ["BD SixthScheduleI(36): recipient records require all capital income to reconcile to identified residents' annual net listed-company share gains, explicit sponsor/director/placement exclusions and each recipient within50lakh. Mixed, incomplete, inconsistent or above-limit records require separate treatment."]
   else if ![2025, 2026].contains c.year || c.capitalGains == 0 ||

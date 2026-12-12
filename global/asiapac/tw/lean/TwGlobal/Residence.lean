@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TW: a non-resident adult (`household.adults[0].resident = false`), 2025 and 2026 keys (G-gfr2-TW)
@@ -25,22 +27,22 @@ labour and health insurance are unchanged.
 namespace TwGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 && !(boolField (adult0 hh) "resident" true)
+  (TaxKernel.K.«adults».arr hh).size == 1 && !(TaxKernel.K.«resident».bool (adult0 hh) true)
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
@@ -50,22 +52,22 @@ def lowPayLine (y : Nat) : Int := if y ≥ 2026 then 29500 * 18 else 28590 * 18
 def inScope (y : Nat) (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
-    intField a "wages" > lowPayLine y &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
+    TaxKernel.K.«wages».int a > lowPayLine y &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j))
 
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
-  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   ((if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends) + sumK "dividend",
    (if foreignRec (payerFacts g "interest") then 0 else pos h.interest) + sumK "interest",
    pos h.rentalIncome + sumK "rent")
 
 def nrCharges (g : CanonGlobal) : List Charge :=
-  let w := pos (intField (adult0 g.household.raw) "wages")
+  let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
   let (d, i, r) := amounts g
   [flatCharge .pit "所得稅 (非居住者) 薪資 扣繳 18 %" (w * 18 / 100) (base := w) (statute := "所得稅法 第七十三條; 各類所得扣繳率標準 第三條第一項第二款"),
    flatCharge .pit "所得稅 (非居住者) 股利 扣繳 21 %" (d * 21 / 100) (base := d) (statute := "所得稅法 第七十三條; 各類所得扣繳率標準 第三條第一項第一款"),

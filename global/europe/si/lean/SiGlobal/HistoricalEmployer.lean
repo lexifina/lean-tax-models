@@ -84,7 +84,7 @@ def family (y : Nat) : Family :=
 
 def profileNotes (g : CanonGlobal) : List String :=
   if outsideProfile g then
-    ["2200 employer contributions: historical final ordinary base profile absent or minimum shortfall/foreign insurance/relief/contract/entity/older-worker condition outside scope (incomplete)"]
+    ["2200 employer contributions: historical final ordinary base profile absent or minimum shortfall/foreign insurance/relief/contract/entity/older-worker condition outside scope (grade C)"]
   else ["Historical employer contributions: final common ordinary statutory base declared; indexed minimum, specific reliefs/refunds and other payroll quantities not modelled"]
 
 def plan (y : Nat) : YearPlan :=

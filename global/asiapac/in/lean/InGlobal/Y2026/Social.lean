@@ -34,11 +34,13 @@ def eps26 : Family :=
           id epsDue26 (event := s!"adult {k + 1}") (level := .social)
           (bearer := .employer) (statute := "Read officialGazette274111 S.O.3580(E): monthly8-and-one-third percent from29June2026; read276299 S.O.5109(E): monthlyChapterIII ceiling25000 from17September2026; read276595 G.S.R.847(E) membershipadditionfrom17September. Representativeuniformmonthlywages nowcapped separatelybyperiod, notminofannualwagesandannualcap. Existing2025rate833/10000 before29June, June/September calendar-dayallocation, eligibleexisting-member assumption andfinalwhole-unitrounding carried forward, 2026 unverified. Fullprincipal527(E) member/monthlywage/rounding text unread. Monthweights88/30 oldrateoldcap,78/30 exactrateoldcap,194/30 exactratenewcap; companypayrollnotcomputed.")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard epsCap26 == 244666
 -- Uniformmonthlywages240000:17692 using the qualifiedperiodassumptions (2025key14994).
 #guard (eps26.run [] { id := "t", household := { id := "t", adults := [{ wages := 240000 }] } } []).map (·.due) == [17692]
 #guard (InGlobal.Social.fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 240000 }] } } []).map (·.due) == [14994]
 -- Uniformmonthlywages600000:20387 using the qualifiedperiodassumptions (2025key14994).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (eps26.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [20387]
 #guard (InGlobal.Social.fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [14994]
 

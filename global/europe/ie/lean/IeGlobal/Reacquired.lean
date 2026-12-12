@@ -1,4 +1,6 @@
 import IeGlobal.OwnerLoans
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Loss on shares reacquired within four weeks
@@ -20,17 +22,17 @@ namespace IeGlobal.Reacquired
 open TaxKernel TaxKernel.Global Lean
 
 def rewrite (g : CanonGlobal) : CanonGlobal :=
-  let raws := (arrField g.raw "disposals").toList
+  let raws := (TaxKernel.K.«disposals».arr g.raw).toList
   let fenced (k : Nat) (gain : Int) : Int :=
     let r := raws.getD k Json.null
-    if boolField r "reacquiredWithinFourWeeks" && gain < 0 then
-      (0 - gain) * (min 10000 (max 0 (intField r "reacquiredShareBp" 10000))) / 10000
+    if TaxKernel.K.«reacquiredWithinFourWeeks».bool r && gain < 0 then
+      (0 - gain) * (min 10000 (max 0 (TaxKernel.K.«reacquiredShareBp».int r 10000))) / 10000
     else 0
   let ds := g.disposals.zipIdx.map fun (x, k) => { x with cost := x.cost - fenced k x.gain }
   if ds.zip g.disposals |>.all (fun (a, b) => a.cost == b.cost) then g else
   let raws2 := (raws.zip (ds.zip g.disposals)).map fun (r, a, b) =>
-    if a.cost == b.cost then r else r.setObjVal! "cost" (toJson (intField r "cost" - (b.cost - a.cost)))
-  { g with disposals := ds, raw := g.raw.setObjVal! "disposals" (Json.arr raws2.toArray) }
+    if a.cost == b.cost then r else r.setObjVal! TaxKernel.K.«cost».name (toJson (TaxKernel.K.«cost».int r - (b.cost - a.cost)))
+  { g with disposals := ds, raw := g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr raws2.toArray) }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with route := fun g => m.route (rewrite g),

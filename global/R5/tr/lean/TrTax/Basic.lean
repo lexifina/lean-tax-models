@@ -1,4 +1,5 @@
 import TrTax.Params
+import TaxKernel.Keys
 
 /-!
 # Türkiye 2025: wage tax, minimum-wage exemption, contributions, stamp duty, annual declaration
@@ -128,7 +129,7 @@ def homeRentalShares (c : Canon) (owner : Option Nat) : List Int :=
   | some index => c.adults.zipIdx.map fun (_, adultIndex) => if adultIndex == index then c.rentalIncome else 0
   | none => if c.adults.length == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
 
-/-- 2 Dec 2026: withholding on professional fees. GVK art. 94 (text): the payers listed there withhold from
+/-- 2 Dec 2026: withholding on professional fees. GVK art. 94 (held text): the payers listed there withhold from
 «Yaptıkları serbest meslek işleri dolayısıyla bu işleri icra edenlere yapılan ödemelerden», «istihkak sahiplerinin
 gelir vergilerine mahsuben»; rates of the decree 2009/14592 art. 1 (2) (Resmî Gazete 3.2.2009, read 2 Dec 2026):
 «a) 18 inci madde kapsamına giren serbest meslek işleri dolayısıyla yapılan ödemelerden % 17, b) Diğerlerinden % 20».
@@ -136,7 +137,7 @@ gelir vergilerine mahsuben»; rates of the decree 2009/14592 art. 1 (2) (Resmî 
 `adults[].trProfessionalFeesArt18` the part of them for art. 18 works. The withholding is a payment on account of the
 year's tax, so it is given in the detail (professionalFeeWithholding, TL) and no tax head changes. -/
 def professionalWithholding (c : Canon) : Int :=
-  let records := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let records := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   sumInts (records.toList.map fun r =>
     let fees := pos ((r.getObjValAs? Int "trProfessionalFeesWithheld").toOption.getD 0)
     let art18 := min fees (pos ((r.getObjValAs? Int "trProfessionalFeesArt18").toOption.getD 0))

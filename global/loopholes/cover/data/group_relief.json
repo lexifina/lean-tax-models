@@ -1,5 +1,5 @@
 {
- "about": "group and consortium relief (a loss of the year surrendered to another company), applied by the composer only to the claims a scenario states (`groupRelief: [{from, to, amount, consortium}]`; switch eng3g). rules.<CC> = [{mechanism: 'surrender', minStakeBp (one company holds the other, or a third holds both; direct holdings only), maxShareOfLossBp, consortium, statute, read, url, from, until}]. Not expressed: consolidation regimes (one return for the group: DE, FR, NL, US, ES, IT ...), indirect holdings through intermediate companies, periods that overlap in part, losses brought forward, the order of several claims on one loss. mechanism 'consolidation' (one result for the group) and 'contribution' (a deductible payment to the other company) are computed as a surrender of the year's loss: the same tax for the two companies.",
+ "about": "ENG3: group and consortium relief (a loss of the year surrendered to another company), applied by the composer only to the claims a scenario states (`groupRelief: [{from, to, amount, consortium}]`; switch eng3g). rules.<CC> = [{mechanism: 'surrender', minStakeBp (one company holds the other, or a third holds both; direct holdings only), maxShareOfLossBp, consortium, statute, read, url, from, until}]. Not expressed: consolidation regimes (one return for the group: DE, FR, NL, US, ES, IT ...), indirect holdings through intermediate companies, periods that overlap in part, losses brought forward, the order of several claims on one loss. mechanism 'consolidation' (one result for the group) and 'contribution' (a deductible payment to the other company) are computed as a surrender of the year's loss: the same tax for the two companies.",
  "rules": {
   "UK": [
    {
@@ -7,10 +7,10 @@
     "minStakeBp": 7500,
     "consortium": true,
     "statute": "CTA 2010 Part 5: s. 152 (two companies are members of the same group if one is the 75 % subsidiary of the other or both are 75 % subsidiaries of a third); s. 138 (the relief on a claim is limited to the unused part of the surrenderable amounts or, if less, the unrelieved part of the claimant's available total profits); s. 143 (consortium claim, claimant a member: the ownership proportion of the surrenderable amount); s. 144 (claimant owned by the consortium: the ownership proportion of its profits)",
-    "read": "ss. 152, 138, 143 read on legislation.gov.uk on 2026-11-26. s. 144 NOT re-read; ss. 99-105 (which losses may be surrendered), s. 139-140 and the 2017 rules for carried-forward losses (Part 5A) not read: the composer surrenders the loss of the year only",
+    "read": "ENG3: ss. 152, 138, 143 read on legislation.gov.uk on 2026-11-26. s. 144 NOT re-read (typed as the engineer knows it); ss. 99-105 (which losses may be surrendered), s. 139-140 and the 2017 rules for carried-forward losses (Part 5A) not read: the composer surrenders the loss of the year only",
     "url": "https://www.legislation.gov.uk/ukpga/2010/4/section/152 ; https://www.legislation.gov.uk/ukpga/2010/4/section/138 ; https://www.legislation.gov.uk/ukpga/2010/4/section/143",
     "consortiumVia90Bp": 9000,
-    "eng7Note": "(switch eng7g): CTA 2010 s. 153 (3) (a trading company that is a 90 % subsidiary of a holding company owned by a consortium is also owned by the consortium), s. 143 (2) (the relief is limited to the ownership proportion of the surrenderable amount), (5) (references to the surrendering company read as the holding company): read on legislation.gov.uk on 2026-11-26. The holding company's own surrender is a direct consortium claim. Not modelled: s. 143 (3) lowest of four proportions (the share of capital is used), link companies, overlapping periods"
+    "eng7Note": "ENG7 (switch eng7g): CTA 2010 s. 153 (3) (a trading company that is a 90 % subsidiary of a holding company owned by a consortium is also owned by the consortium), s. 143 (2) (the relief is limited to the ownership proportion of the surrenderable amount), (5) (references to the surrendering company read as the holding company): read on legislation.gov.uk on 2026-11-26. The holding company's own surrender is a direct consortium claim. Not modelled: s. 143 (3) lowest of four proportions (the share of capital is used), link companies, overlapping periods"
    }
   ],
   "NL": [
@@ -18,7 +18,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 9500,
     "statute": "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: de moedermaatschappij bezit de gehele juridische en economische eigendom van ten minste 95 % van de aandelen in het nominaal gestorte kapitaal, met ten minste 95 % van de statutaire stemrechten, de winst en het vermogen)",
-    "read": "read in the official texton 2026-11-26. On request (lid 1): applied to the claims a scenario states. The other conditions of lid 3 not read"
+    "read": "ENG3: read in the held official text on the build server on 2026-11-26 (europe/nl/law/vpb_g2025.txt). On request (lid 1): applied to the claims a scenario states. The other conditions of lid 3 not read"
    }
   ],
   "ES": [
@@ -26,7 +26,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 7500,
     "statute": "Ley 27/2014 art. 58.2 (grupo fiscal: participación, directa o indirecta, de al menos el 75 por ciento del capital social y la mayoría de los derechos de voto; 70 por ciento si se trata de entidades cotizadas)",
-    "read": "read in the official texton 2026-11-26. The 70 % threshold for listed companies is not applied; arts. 55-75 beyond the definition not read"
+    "read": "ENG3: read in the held official text on the build server on 2026-11-26 (europe/es/law/lis.txt). The 70 % threshold for listed companies is not applied; arts. 55-75 beyond the definition not read"
    }
   ],
   "IT": [
@@ -34,7 +34,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 5001,
     "statute": "TUIR art. 117 c. 1 (opzione per la tassazione di gruppo fra la controllante e le controllate con il rapporto di controllo di cui all'art. 2359 c. 1 n. 1 del codice civile, con i requisiti dell'art. 120)",
-    "read": "read in the official texton 2026-11-26 (art. 117). Art. 120 (more than 50 % of capital and of profits) NOT re-read: the threshold is"
+    "read": "ENG3: read in the held official text on the build server on 2026-11-26 (europe/it/law/tuir917_akn20250701.txt, art. 117). Art. 120 (more than 50 % of capital and of profits) NOT re-read: the threshold is typed as the engineer knows it"
    }
   ],
   "SE": [
@@ -42,7 +42,7 @@
     "mechanism": "contribution",
     "minStakeBp": 9001,
     "statute": "Inkomstskattelagen (1999:1229) 35 kap. (koncernbidrag: moderföretag som äger mer än 90 procent av andelarna i ett svenskt aktiebolag)",
-    "read": "read in the official texton 2026-11-26 ('mer än 90 procent av andelarna'). The holding for the whole year and the other conditions of 35 kap. 3 § not read"
+    "read": "ENG3: read in the held official text on the build server on 2026-11-26 (europe/se/law/isl_riksdagen.txt: 'mer än 90 procent av andelarna'). The holding for the whole year and the other conditions of 35 kap. 3 § not read"
    }
   ],
   "MY": [
@@ -51,7 +51,7 @@
     "minStakeBp": 7000,
     "maxShareOfLossBp": 7000,
     "statute": "Income Tax Act 1967 s. 44A (1): a company may surrender not more than 70 % of its adjusted loss of the basis period to one or more related companies; s. 44A (3): related when 70 % of the ordinary shares are held, directly or through a third company",
-    "read": "LHDN Public Ruling 2/2025 'Group relief for companies', paragraphs 4.5 and 7, read 2026-11-26 (/sources/my_pr2_2025.txt). Not applied: paid-up capital above RM 2.5 million, 12-month common period, the three-year limit for a new company (para. 5), residual-profit tests of s. 44A (4)",
+    "read": "ENG4: LHDN Public Ruling 2/2025 'Group relief for companies', paragraphs 4.5 and 7, read 2026-11-26 (ENG4/sources/my_pr2_2025.txt). Not applied: paid-up capital above RM 2.5 million, 12-month common period, the three-year limit for a new company (para. 5), residual-profit tests of s. 44A (4)",
     "url": "https://www.hasil.gov.my/wp-content/uploads/pr-2-2025-group-relief-for-companies.pdf"
    }
   ],
@@ -60,7 +60,7 @@
     "mechanism": "surrender",
     "minStakeBp": 7500,
     "statute": "Federal Decree-Law 47 of 2022 art. 38 (1): a tax loss may be offset against the taxable income of another taxable person where both are resident juridical persons and one has a direct or indirect ownership interest of at least 75 % in the other, or a third person in both",
-    "read": "text, art. 38 (1) (a)-(c), read 2026-11-26. Not applied: neither exempt nor a qualifying free zone person, same financial year and accounting standards; the 75 %-of-income limit of art. 37 (2) on the claimant"
+    "read": "ENG4: held text R5/ae/law/fdl47-2022_ct_en.txt, art. 38 (1) (a)-(c), read 2026-11-26. Not applied: neither exempt nor a qualifying free zone person, same financial year and accounting standards; the 75 %-of-income limit of art. 37 (2) on the claimant"
    }
   ],
   "KR": [
@@ -68,7 +68,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 9000,
     "statute": "법인세법 제2조 제10호의2 (연결지배: a domestic company holds 90 % or more of the issued shares of another), 제2장의3 (연결납세방식: one tax base for the consolidated group)",
-    "read": "text, art. 2 items 6-10의2, read 2026-11-26. The election and its approval, and the limits on losses of before the consolidation, not read"
+    "read": "ENG4: held text asiapac/kr/law/lawgo/법인세법_20260701.html, art. 2 items 6-10의2, read 2026-11-26. The election and its approval, and the limits on losses of before the consolidation, not read"
    }
   ],
   "HU": [
@@ -76,7 +76,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 7500,
     "statute": "1996. évi LXXXI. törvény (Tao.) 2/A. §: csoportos társasági adóalany: members between which one holds, or another person holds in each, at least 75 % of the voting rights",
-    "read": "text, 2/A. § (2) a)-b), read 2026-11-26. The limit on the use of members' losses in the group's base is not read"
+    "read": "ENG4: held text europe/hu/law/tao.html, 2/A. § (2) a)-b), read 2026-11-26. The limit on the use of members' losses in the group's base is not read"
    }
   ],
   "DK": [
@@ -84,7 +84,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 5001,
     "statute": "Selskabsskatteloven § 31, stk. 1: koncernforbundne selskaber skal sambeskattes (national sambeskatning); the group is defined in § 31 C",
-    "read": "text, § 31 stk. 1, read 2026-11-26. § 31 C (bestemmende indflydelse) NOT read: the threshold of more than half of the votes is typed, and compulsory joint taxation is applied only on a scenario's claim"
+    "read": "ENG4: held text europe/dk/law/sel_lbk2025_279.xml, § 31 stk. 1, read 2026-11-26. § 31 C (bestemmende indflydelse) NOT read: the threshold of more than half of the votes is typed, and compulsory joint taxation is applied only on a scenario's claim"
    }
   ],
   "AT": [
@@ -92,7 +92,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 5001,
     "statute": "KStG 1988 § 9 Abs. 1 (finanziell verbundene Körperschaften können eine Unternehmensgruppe bilden: das Ergebnis des Gruppenmitglieds wird dem beteiligten Gruppenmitglied bzw. Gruppenträger zugerechnet); Abs. 4 (mehr als 50 % des Grund-, Stamm- oder Genossenschaftskapitals und der Stimmrechte)",
-    "read": "text, § 9 Abs. 1 and Abs. 4 first indents, read 2026-11-26. Not applied: the group application and the three-year minimum (Abs. 8, 10), indirect holdings, foreign members (Abs. 6 Z 6)"
+    "read": "ENG4: held text europe/at/law/kstg_2025-07-01.txt, § 9 Abs. 1 and Abs. 4 first indents, read 2026-11-26. Not applied: the group application and the three-year minimum (Abs. 8, 10), indirect holdings, foreign members (Abs. 6 Z 6)"
    }
   ],
   "US": [
@@ -100,7 +100,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 8000,
     "statute": "IRC s. 1504 (a) (1)-(2): an affiliated group is a chain of includible corporations in which the common parent owns directly stock with at least 80 percent of the total voting power and at least 80 percent of the total value of at least one other, and each other is so owned by members",
-    "read": "govinfo.gov (US Code, most recent), s. 1504 (a) (1)-(2), read 2026-11-26. s. 1501 (the privilege of a consolidated return) and the loss limits of the consolidated return regulations (SRLY) not read; state taxes are not consolidated by this row",
+    "read": "ENG4: govinfo.gov (US Code, most recent), s. 1504 (a) (1)-(2), read 2026-11-26. s. 1501 (the privilege of a consolidated return) and the loss limits of the consolidated return regulations (SRLY) not read; state taxes are not consolidated by this row",
     "url": "https://www.govinfo.gov/link/uscode/26/1504"
    }
   ],
@@ -109,7 +109,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 5001,
     "statute": "KStG § 14 Abs. 1 Satz 1 Nr. 1 (finanzielle Eingliederung: dem Organträger steht die Mehrheit der Stimmrechte aus den Anteilen an der Organgesellschaft zu), Nr. 3 (Gewinnabführungsvertrag auf mindestens fünf Jahre)",
-    "read": "gesetze-im-internet.de/kstg_1977/__14.html read 2026-11-26 (through the fetch tool, which quoted the sentences in part). The scenario's claim stands for the profit transfer agreement; Gewerbesteuer (GewStG § 2 Abs. 2) not read",
+    "read": "ENG4: gesetze-im-internet.de/kstg_1977/__14.html read 2026-11-26 (through the fetch tool, which quoted the sentences in part). The scenario's claim stands for the profit transfer agreement; Gewerbesteuer (GewStG § 2 Abs. 2) not read",
     "url": "https://www.gesetze-im-internet.de/kstg_1977/__14.html"
    }
   ],
@@ -118,7 +118,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 7500,
     "statute": "Ustawa o CIT art. 1a ust. 2 pkt 1 lit. b: spółka dominująca posiada bezpośredni 75 % udział w kapitale zakładowym spółek zależnych",
-    "read": "text, art. 1a ust. 2 pkt 1 lit. a-b, read 2026-11-26. Not applied: average share capital of PLN 250,000, the registered agreement, no tax arrears"
+    "read": "ENG4: held text europe/pl/law/cit_tj2025.txt, art. 1a ust. 2 pkt 1 lit. a-b, read 2026-11-26. Not applied: average share capital of PLN 250,000, the registered agreement, no tax arrears"
    }
   ],
   "BE": [
@@ -126,7 +126,7 @@
     "mechanism": "contribution",
     "minStakeBp": 9000,
     "statute": "CIR 92 art. 205/5 (loi du 25 décembre 2017): transfert intra-groupe entre le contribuable et une société dont il détient au moins 90 p.c. du capital, qui détient au moins 90 p.c. du sien, ou dont une même société détient au moins 90 p.c. des deux",
-    "read": "text, the article inserting art. 205/5, read 2026-11-26. Not applied: the uninterrupted five-year holding, the agreement, the compensation payment (art. 194septies)"
+    "read": "ENG4: held text europe/be/law/loi20171225_reforme_isoc_n2017014414.txt, the article inserting art. 205/5, read 2026-11-26. Not applied: the uninterrupted five-year holding, the agreement, the compensation payment (art. 194septies)"
    }
   ],
   "RO": [
@@ -134,7 +134,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 7500,
     "statute": "Codul fiscal, grupul fiscal în domeniul impozitului pe profit: persoane juridice române la care una deține, direct sau indirect, cel puțin 75 % din valoarea/numărul titlurilor de participare sau al drepturilor de vot",
-    "read": "text, read 2026-11-26 (the definition; the article number was not in the passage read). Not applied: the one-year holding before the group, the five-year period of the system"
+    "read": "ENG4: held text europe/ro/law/cf_wb20251125.txt, read 2026-11-26 (the definition; the article number was not in the passage read). Not applied: the one-year holding before the group, the five-year period of the system"
    }
   ],
   "IE": [
@@ -143,7 +143,7 @@
     "minStakeBp": 7500,
     "unverified": true,
     "statute": "TCA 1997 s. 411 (group relief: 75 per cent subsidiaries), s. 420",
-    "read": "s. 411 itself NOT read. Read on 2026-11-26 in Revenue's Notes for Guidance on Part 8 (text): 'the 75% shareholding requirement in section 411'. The profit and asset entitlement tests and consortium relief are not tabled"
+    "read": "ENG4: s. 411 itself NOT read. Read on 2026-11-26 in Revenue's Notes for Guidance on Part 8 (held text europe/ie/law/tca_nfg_part08.txt): 'the 75% shareholding requirement in section 411'. The profit and asset entitlement tests and consortium relief are not tabled"
    }
   ],
   "BA": [
@@ -170,8 +170,8 @@
     "scope": "Static rule-presence descriptor only for FBiH. It does not assert that a particular company/group elected or qualified, and it does not calculate consolidated tax. Do not apply to RS or Brcko District.",
     "date_scope": "review window for model years 2025 and 2026; not a statutory commencement or expiry date",
     "addedBy": "eng22",
-    "source": "/REQUESTS.md line 3432 (owner BA)",
-    "read": "tabled from the owner's quotation of arts. 41 to 43 (Federation of BiH only; Republika Srpska and Brcko District are not covered by this row). from/until are the owner's review window, not statutory dates. Applied only to claims a scenario states. Switch eng22r."
+    "source": "ENG18/REQUESTS.md line 3432 (owner BA)",
+    "read": "ENG22: tabled from the owner's quotation of arts. 41 to 43 (Federation of BiH only; Republika Srpska and Brcko District are not covered by this row). from/until are the owner's review window, not statutory dates. Applied only to claims a scenario states. Switch eng22r."
    }
   ],
   "LU": [
@@ -187,8 +187,8 @@
     "scope": "ordinary qualifying fiscal group only;10000means no separatepercentagecap on currentgroupnetloss; does not remove priorloss/otherconditions",
     "statute": "LIR art. 164bis(2): «dont 95 pour cent au moins du capital est détenu directement ou indirectement»; «peuvent, sur demande, être intégrées fiscalement dans la société mère intégrante conformément aux conditions du présent article». 164bis(9): «s’obtient en regroupant ou en compensant les totaux des revenus nets ... de tous les membres du groupe intégré».",
     "addedBy": "eng23",
-    "source": "/REQUESTS.md lines 2526 to 2579 (owner LU; the quotations are the owner's, lines above the object)",
-    "read": "tabled from the owner's quotations of art. 164bis(2) and (9): ordinary fiscal integration, 95 per cent at least, on application. The exceptional 75 per cent route of 164bis(6) is not covered. from/until are the owner's review window. Applied only to claims a scenario states. Switch eng23r."
+    "source": "ENG18/REQUESTS.md lines 2526 to 2579 (owner LU; the quotations are the owner's, lines above the object)",
+    "read": "ENG23: tabled from the owner's quotations of art. 164bis(2) and (9): ordinary fiscal integration, 95 per cent at least, on application. The exceptional 75 per cent route of 164bis(6) is not covered. from/until are the owner's review window. Applied only to claims a scenario states. Switch eng23r."
    }
   ],
   "PK": [
@@ -203,7 +203,7 @@
     "url": "https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf",
     "scope": "no listed company in the group (75 %; the 55 % case of a listed company is not tabled); the conditions of s. 59B(2) (five years' continued ownership, no trading company, Board approval, prescribed rules) are taken as met when the scenario states the claim",
     "statute": "Section 59B(1): “where one of the company in the group is a public company listed on a registered stock exchange in Pakistan, the holding company shall directly hold fifty-five per cent or more of the share capital of the subsidiary company. Where none of the companies in the group is a listed company, the holding company shall hold directly seventy-five per cent or more of the share capital of the subsidiary company.” Section 59B(1A): “(A/100) x B”, where “A is the percentage share capital held by the holding company of its subsidiary company” and “B is the assessed loss of the subsidiary company.”",
-    "read": "tabled from the PK owner's record (object at line 4960); cap of s. 59B(1A) by composer switch eng24g.",
+    "read": "ENG24: tabled from the PK owner's record (cover/ENG18/REQUESTS.md, object at line 4960); cap of s. 59B(1A) by composer switch eng24g.",
     "addedBy": "eng24"
    }
   ],
@@ -218,7 +218,7 @@
     "url": "https://www.finlex.fi/fi/lainsaadanto/1986/825",
     "scope": "Ordinary Finnish-resident osakeyhtio/osuuskunta donor and recipient taxed under EVL, excluding deposit banks, credit, insurance and pension institutions; a stated qualifying contribution claim represents an actually performed non-capital payment with matched expense/income book entries, the whole-year statutory group relationship and matching year ends or the statutory accounting-board exception. The engine transfer measures only the current-year loss-offset component: 10000 means no additional percentage haircut of that component, subject to the donor pre-contribution business-result cap and recipient inclusion. The engine from/to names describe loss offset, not the direction of the underlying paid contribution. Direct qualifying parent/subsidiary or common-parent relations only in the preview; statutory combined indirect holdings, new foreign-residence periods, foreign PE/EU/treaty cases, prior losses and payments beyond current losses are not certified by this row. No consortium relief is inferred outside the enumerated statutory group relationship. Dates bound the project evidence window, not commencement or repeal.",
     "statute": "KonsAvL (825/1986), national Finland, continuing wording for 2025 and 2026. «2 § [L (15.3.2019/310)] Osakeyhtiö tai osuuskunta voi antaa toiselle osakeyhtiölle tai osuuskunnalle konserniavustuksen, jos sekä konserniavustuksen antajan että saajan verotuksessa sovelletaan elinkeinotulon verottamisesta annettua lakia (360/1968). Konserniavustuksella tarkoitetaan muuna kuin pääomansijoituksena suoritettua avustusta, jota ei elinkeinotulon verottamisesta annetun lain mukaan saa vähentää tulosta. Mitä 1 momentissa säädetään osakeyhtiöstä ja osuuskunnasta, sovelletaan myös sellaiseen tuloverolain (1535/1992) 9 §:n 1 momentin 1 kohdassa tarkoitettuun yleisesti verovelvolliseen ulkomaiseen yhteisöön, joka rinnastuu mainitun lain 3 §:n 4 kohdassa tarkoitettuun osakeyhtiöön tai osuuskuntaan. [L (30.12.2020/1190)]» «3 § Jos kotimainen osakeyhtiö tai osuuskunta (emoyhteisö) omistaa vähintään yhdeksän kymmenesosaa toisen kotimaisen osakeyhtiön tai osuuskunnan (tytäryhteisö) osakepääomasta tai osuuksista, emoyhteisö saa vähentää tytäryhteisölleen suorittamansa konserniavustuksen veronalaisesta elinkeinotulosta. Suoritetun konserniavustuksen määrä luetaan tytäryhteisön veronalaiseksi elinkeinotuloksi. [L (30.12.1992/1540)] Tytäryhteisönä pidetään myös sellaista osakeyhtiötä tai osuuskuntaa, jonka osakepääomasta tai osuuksista emoyhteisö yhden tai useamman tytäryhteisönsä kanssa omistaa vähintään yhdeksän kymmenesosaa. Mitä 1 momentissa on säädetty, sovelletaan vastaavasti myös konserniavustukseen, jonka tytäryhteisö on suorittanut emoyhteisölleen tai emoyhteisön toiselle tytäryhteisölle.» «4 § Konserniavustus luetaan antajansa verotuksessa kuluksi ja saajan verotuksessa tuotoksi sinä verovuonna, jona se on suoritettu.» «5 § Verovelvollisella on oikeus vähentää antamansa konserniavustus kuluna vain, mikäli vastaavat meno- ja tulokirjaukset on tehty antajan ja saajan kirjanpidossa.» «6 § [L (30.12.1992/1540)] Konserniavustus ei saa ylittää elinkeinotoiminnan tulosta ennen konserniavustuksen vähentämistä.» «7 § Edellytyksenä avustuksen käsittelemiselle konserniavustuksena on lisäksi: 1) että 3 §:ssä tarkoitettu konsernisuhde antajan ja saajan kesken on kestänyt koko verovuoden; 2) että sekä antajan että saajan tilikaudet päättyvät samanaikaisesti, mikäli kirjanpitolautakunta ei ole myöntänyt osakeyhtiölain (734/78) 11 luvun 10 §:ssä tarkoitettua poikkeusta; ja 3) ettei antaja eikä saaja ole elinkeinotulon verottamisesta annetussa laissa tarkoitettu talletuspankki eikä luotto-, vakuutus- tai eläkelaitos. [L (30.12.1992/1540)] Sovellettaessa 1 momentin 1 kohtaa 2 §:n 2 momentissa tarkoitetussa tilanteessa konsernisuhteen katsotaan olleen olemassa vain sen ajan, jona ulkomainen yhteisö oli Suomessa yleisesti verovelvollinen. [L (30.12.2020/1190)]»",
-    "read": "tabled from the owner's record (### FI-GROUP-0240, line 119)",
+    "read": "ENG25: tabled from the owner's record (cover/ENG24/REQUESTS.md ### FI-GROUP-0240, line 119)",
     "addedBy": "eng25"
    }
   ],
@@ -229,7 +229,7 @@
     "maxShareOfLossBp": 10000,
     "consortium": false,
     "statute": "Lög um tekjuskatt nr. 90/2003, 55. gr.: «Ríkisskattstjóri getur heimilað að tvö eða fleiri hlutafélög ... séu skattlögð saman.» «Skilyrði samsköttunar eru að eigi minna en 90% hlutafjár í dótturfélögum sé í eigu móðurfélagsins sem óskar samsköttunar eða annarra dótturfélaga sem einnig taka þátt í samsköttuninni.» «Samsköttun skal að lágmarki standa í fimm ár ...»",
-    "read": "read in the official texton 2026-11-27 (art nr 55, version 2025-09-01). On application; the five-year minimum and the other sentences of the article are not applied.",
+    "read": "ENG31: read in the held official text on the build server on 2026-11-27 (europe/is/law/156b_2003_90.xml, art nr 55, version 2025-09-01). On application; the five-year minimum and the other sentences of the article are not applied.",
     "url": "https://www.althingi.is/lagas/nuna/2003090.html",
     "from": "2025-01-01",
     "until": "2026-12-31",
@@ -245,7 +245,7 @@
     "maxShareOfLossBp": 10000,
     "consortium": false,
     "statute": "Income Tax Act s. 23N (inserted by Income Tax (Amendment and Validation) Act, 2024-15): «Group relief is available where a surrendering company and a claimant company are members of the same group.» «two companies are regarded as being members of the same group where (a) one company is a 75 per cent subsidiary of the other company; or (b) both companies are 75 per cent subsidiaries of a third company.» s. 23M: «\"75 per cent subsidiary\" means a body corporate of which (a) 75 per cent or more of the ordinary share capital ... is beneficially owned, whether directly or indirectly, by another body corporate; and (b) 75 per cent or more of the voting rights are attached to its share capital»",
-    "read": "read in the official texton 2026-11-27 (lines 268-304; Act commenced 24 May 2024). The first income year of the relief, any cap on the loss surrendered and ss. 23O-23X were not read: the row runs from 2025 only and takes the whole loss.",
+    "read": "ENG31: read in the held official text on the build server on 2026-11-27 (americas/bb/law/ita_2024-15.txt lines 268-304; Act commenced 24 May 2024). The first income year of the relief, any cap on the loss surrendered and ss. 23O-23X were not read: the row runs from 2025 only and takes the whole loss.",
     "url": "https://bra.gov.bb/attachment?file=Attachments%2fIncome+Tax+(Amendment+and+Validation)+Act%2c+2024-15.pdf&name=x",
     "from": "2025-01-01",
     "until": "2026-12-31",
@@ -261,7 +261,7 @@
     "maxShareOfLossBp": 10000,
     "consortium": false,
     "statute": "Llei 95/2010, de l'impost sobre societats, art. 25.2: «Formen part d'un grup fiscal totes aquelles societats que participin en altres societats, tant si és de forma directa o indirecta, en un grau igual o superior al 75 per cent del seu capital o dels drets de vot. ... L'esmentada participació s'ha de mantenir de forma ininterrompuda durant tot el període»",
-    "read": "read in the official texton 2026-11-27 (art. 25; the text as enacted in 2010: later amendments of the article not read). Direct holdings only in the engine.",
+    "read": "ENG31: read in the held official text on the build server on 2026-11-27 (europe/ad/law/llei95_2010.txt, art. 25; the text as enacted in 2010: later amendments of the article not read). Direct holdings only in the engine.",
     "url": "https://www.consellgeneral.ad/fitxers/documents/lleis-2010/llei-95-2010.pdf/at_download/file",
     "from": "2025-01-01",
     "until": "2026-12-31",
@@ -277,7 +277,7 @@
     "maxShareOfLossBp": 10000,
     "consortium": false,
     "statute": "Ley del Impuesto sobre la Renta arts. 59-60 (Del régimen opcional para grupos de sociedades): «El grupo de sociedades que reúnan los requisitos ... podrá solicitar autorización para aplicar el régimen opcional consistente en calcular y enterar su impuesto sobre la renta conforme a lo dispuesto en el artículo 64» art. 60 II: «Que sea propietaria de más del 80% de las acciones con derecho a voto de otra u otras sociedades integradas»",
-    "read": "read in the official texton 2026-11-27 (última reforma DOF 01-04-2024, arts. 59, 60). CAVEAT: the regime defers tax through the integrated result factor of art. 64 (not read in detail) and the deferred tax falls due later; the engine computes a surrender of the year's loss, which is the first-year effect only.",
+    "read": "ENG31: read in the held official text on the build server on 2026-11-27 (americas/mx/law/LISR.txt, última reforma DOF 01-04-2024, arts. 59, 60). CAVEAT: the regime defers tax through the integrated result factor of art. 64 (not read in detail) and the deferred tax falls due later; the engine computes a surrender of the year's loss, which is the first-year effect only.",
     "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf",
     "from": "2025-01-01",
     "until": "2026-12-31",
@@ -291,7 +291,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 7500,
     "statute": "CIRC art. 69.º n.º 2 (RETGS): \"Existe um grupo de sociedades quando uma sociedade, dita dominante, detém, direta ou indiretamente, pelo menos, 75 % do capital de outra ou outras sociedades ditas dominadas, desde que tal participação lhe confira mais de 50 % dos direitos de voto\"",
-    "read": "read on 2026-11-27 line 35 (fetched that day from the tax authority's consolidated code). The conditions of n.º 3 and 4 (seat in Portugal, holding for more than one year, normal rate) and art. 70-71 (how the group's profit is computed, losses before entry) not tabled; indirect holdings (n.º 5) not expressed (direct holdings only).",
+    "read": "ENG34: read on 2026-11-27 in europe/pt/law/irc69.txt line 35 (fetched that day from the tax authority's consolidated code). The conditions of n.º 3 and 4 (seat in Portugal, holding for more than one year, normal rate) and art. 70-71 (how the group's profit is computed, losses before entry) not tabled; indirect holdings (n.º 5) not expressed (direct holdings only).",
     "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc69.aspx",
     "dateRead": "2026-11-27",
     "addedBy": "eng34"
@@ -302,7 +302,7 @@
     "mechanism": "consolidation",
     "minStakeBp": 9000,
     "statute": "Business Mergers and Acquisitions Act art. 45 para. 1: \"the shares or contributed capital of the subsidiary company held by the company reaches ninety percent or more of the total number of issued shares or subscribed capital, the company may be elected as the tax payer since the fiscal year having survived twelve months of a given taxable year during the term of such holding to declare a combined final business income tax\"",
-    "read": "read on 2026-11-27 lines 352-356 (Ministry of Justice English text, fetched that day). The twelve-month holding, the election (all qualified domestic subsidiaries, para. 2) and the Ministry of Finance rules on the combined computation (para. 4) not tabled.",
+    "read": "ENG34: read on 2026-11-27 in asiapac/tw/law/bmaa_moj_en_20261127.txt lines 352-356 (Ministry of Justice English text, fetched that day). The twelve-month holding, the election (all qualified domestic subsidiaries, para. 2) and the Ministry of Finance rules on the combined computation (para. 4) not tabled.",
     "url": "https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=J0080041",
     "dateRead": "2026-11-27",
     "addedBy": "eng34"

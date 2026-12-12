@@ -1,4 +1,6 @@
 import RuGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ordinary company loss carryforward limit, both2025/2026. Code283(2.1):
 «не ... более чем на50процентов». Code284(1):8%federal/17%regional;
@@ -20,18 +22,18 @@ def optionalEmpty (j : Json) (k : String) : Bool :=
   !has j k || (j.getObjValAs? (Array Json) k).toOption == some #[]
 
 def loss (g : CanonGlobal) : Option Int :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   if g.entity != .company || !(g.year == 2025 || g.year == 2026) ||
       !g.incomes.isEmpty || !g.disposals.isEmpty ||
       !optionalEmpty g.raw "incomes" || !optionalEmpty g.raw "disposals" then none else
   if !(optionalFalse co "itAccreditation" && optionalFalse co "turnoverRegime") ||
-      (has co "flags" && (co.getObjValAs? (Array Json) "flags").toOption != some #[]) ||
-      (has co "kind" && (co.getObjValAs? String "kind").toOption != some "") ||
-      (has co "vatRegime" && ![some "", some "standard"].contains
+      (TaxKernel.K.«flags».has co && (co.getObjValAs? (Array Json) "flags").toOption != some #[]) ||
+      (TaxKernel.K.«kind».has co && (co.getObjValAs? String "kind").toOption != some "") ||
+      (TaxKernel.K.«vatRegime».has co && ![some "", some "standard"].contains
         (co.getObjValAs? String "vatRegime").toOption) ||
       !["dividendsReceived", "foreignDividendsReceived", "shareGain", "liquidationGain",
         "foreignSourceProfit", "groupLossClaimed", "ringFencedLoss"].all (optionalZero co) then none else
-  if !has co "lossesForward" then some 0 else
+  if !TaxKernel.K.«lossesForward».has co then some 0 else
   (co.getObjValAs? Int "lossesForward").toOption.bind fun x => if x >= 0 then some x else none
 
 def ordinary (ch : Charge) : Bool :=

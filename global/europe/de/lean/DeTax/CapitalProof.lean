@@ -1,9 +1,10 @@
 import Lean.Data.Json
+import TaxKernel.Keys
 
 namespace GermanCapitalProof
 
 def amount (person : Lean.Json) : Option Int :=
-  match person.getObjVal? "voluntaryGkvVerifiedCapitalNet" with
+  match person.getObjVal? TaxKernel.K.«voluntaryGkvVerifiedCapitalNet».name with
   | .ok value => some (value.getInt?.toOption.getD (-1))
   | .error _ => none
 

@@ -1,4 +1,6 @@
 import LkGlobal.Y2026.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Sri Lanka 2026: trust capital gains tax — First Schedule para 3 (2) (a) (30 %) vs para 3 (3) (10 %) schedule
@@ -8,7 +10,7 @@ Tax year: YA 2026/27 (key `2026`, national / central government).
 ## Official statutory sources (held official IRD PDFs)
 1. **Inland Revenue (Amendment) Act, No. 11 of 2026** (certified 3 June 2026; Gazette Supplement Part II of 5 June 2026):
    - URL: `https://www.ird.gov.lk/en/publications/acts_income%20tax_2017/ir_act_no_11-2026_e.pdf`
-   - Held copy
+   - Held copy: `exchange/law/LK/lk_ira_amendment11_2026_adj16.pdf`
    - SHA-256: `25c44cdd1e93e39e62ad254d1c32624b6a4f99d4d119bd98bb81930db6d5270e`
    - s. 1 (2): `"The provisions of this Act, other than the provisions of sections referred to in subsection (3) of this
      section, shall come into operation on the date on which the Bill becomes an Act of Parliament."`
@@ -28,7 +30,7 @@ Tax year: YA 2026/27 (key `2026`, national / central government).
 2. **Inland Revenue Act, No. 24 of 2017** (IRD consolidated text incorporating amendments up to 31 March 2025, dated
    30 June 2025):
    - URL: `https://www.ird.gov.lk/en/publications/acts_income%20tax_2017/ira_cons_act_-_2025_changes.pdf`
-   - Held copy
+   - Held copy: `global/asiapac/lk/law/lk_ira_cons2025_ird_wb20260308.pdf`
    - SHA-256: `1f0c6f5844a53e4f87d5e69837c51d204a3a37b0659facc92cab7ab7bf67f46c`
    - s. 36 (1): `"A person's gain from the realisation of an asset or liability shall be the amount by which the sum of
      the consideration received for the asset or liability exceeds the cost of the asset or liability at the time of
@@ -129,10 +131,10 @@ def trustTaxpayerTags : List String :=
 
 /-- Extract optional `trustCgt` object from top-level raw JSON or `household` raw JSON. -/
 def trustObj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "trustCgt" with
+  match g.raw.getObjVal? TaxKernel.K.«trustCgt».name with
   | .ok j@(.obj _) => j
   | _ =>
-    match g.household.raw.getObjVal? "trustCgt" with
+    match g.household.raw.getObjVal? TaxKernel.K.«trustCgt».name with
     | .ok j@(.obj _) => j
     | _ => Lean.Json.null
 
@@ -157,17 +159,17 @@ def readBoolAny (g : CanonGlobal) (k : String) : Bool :=
 
 def readResident (g : CanonGlobal) : Bool :=
   let obj := trustObj g
-  match obj.getObjVal? "resident" with
+  match obj.getObjVal? TaxKernel.K.«resident».name with
   | .ok (.bool b) => b
   | _ =>
-    match g.raw.getObjVal? "resident" with
+    match g.raw.getObjVal? TaxKernel.K.«resident».name with
     | .ok (.bool b) => b
-    | _ => boolField g.household.raw "resident" true
+    | _ => TaxKernel.K.«resident».bool g.household.raw true
 
 /-- True iff the input line explicitly requests a Sri Lankan trust / Schedule 1 para 3, 5, 6, 7 CGT computation. -/
 def isTrustLine (g : CanonGlobal) : Bool :=
-  let tp1 := strField g.raw "taxpayer"
-  let tp2 := strField g.household.raw "taxpayer"
+  let tp1 := TaxKernel.K.«taxpayer».str g.raw
+  let tp2 := TaxKernel.K.«taxpayer».str g.household.raw
   let sel := readStr g ["schedule", "trustType", "trustSchedule", "para3Sub"]
   hasTrustObj g
     || trustTaxpayerTags.contains tp1
@@ -182,8 +184,8 @@ def resolveSchedule (g : CanonGlobal) : TrustSchedule :=
   let ben := readStr g ["beneficiaryType"]
   let sel := firstNonEmpty [
     readStr g ["schedule", "trustType", "trustSchedule", "para3Sub"],
-    strField g.raw "taxpayer",
-    strField g.household.raw "taxpayer"
+    TaxKernel.K.«taxpayer».str g.raw,
+    TaxKernel.K.«taxpayer».str g.household.raw
   ]
   if readBoolAny g "bareTrust" || ["bare", "bareAgent", "absolutelyEntitled", "bareTrust"].contains sel then
     if ben == "company" || ben == "corporate" then .bareCompany else .bareIndividual
@@ -263,41 +265,41 @@ def statuteCite (sched : TrustSchedule) (date : String) : String :=
 
 /-- Default realisation date for a trust line (`trustCgt.date`, else `g.raw.date` / `eventDate g`). -/
 def lineDate (g : CanonGlobal) : String :=
-  let td := strField (trustObj g) "date"
+  let td := TaxKernel.K.«date».str (trustObj g)
   if td != "" then td else eventDate g
 
 /-- Sum `adults[].capitalGains` directly from raw JSON (supports inputs that place `capitalGains` on adult records). -/
 def adultsCapitalGains (g : CanonGlobal) : Int :=
-  let arr := arrField g.household.raw "adults"
-  isum (arr.toList.map fun a => pos (intField a "capitalGains" 0))
+  let arr := TaxKernel.K.«adults».arr g.household.raw
+  isum (arr.toList.map fun a => pos (TaxKernel.K.«capitalGains».int a 0))
 
 /-- Explicit gain on `trustCgt` object (`gain`, `capitalGains`, or `investmentAssetGain`). -/
 def explicitTrustGain (g : CanonGlobal) : Int :=
   let obj := trustObj g
-  let g1 := intField obj "gain" (-1)
+  let g1 := TaxKernel.K.«gain».int obj (-1)
   if g1 >= 0 then g1 else
-  let g2 := intField obj "capitalGains" (-1)
+  let g2 := TaxKernel.K.«capitalGains».int obj (-1)
   if g2 >= 0 then g2 else
-  let g3 := intField obj "investmentAssetGain" (-1)
+  let g3 := TaxKernel.K.«investmentAssetGain».int obj (-1)
   if g3 >= 0 then g3 else 0
 
 /-- Whether a disposal is an investment asset under IRA 2017 s. 195 (includes crypto-assets as financial assets). -/
 def isInvestmentAssetDisposal (d : Disposal) (item : Lean.Json) : Bool :=
   [.realEstate, .land, .home, .unlistedShares, .listedShares, .bonds].contains d.kind
-    || strField item "kind" == "crypto"
+    || TaxKernel.K.«kind».str item == "crypto"
 
 /-- Third Schedule (h): quoted shares on a SEC-licensed Sri Lankan stock exchange are exempt for all persons. -/
 def isListedExempt (d : Disposal) (item : Lean.Json) : Bool :=
-  d.kind == .listedShares || d.listed || boolField item "cseListed" false
+  d.kind == .listedShares || d.listed || TaxKernel.K.«cseListed».bool item false
 
 /-- Third Schedule (g): principal place of residence owned >= 36 months and lived in >= 24 months (resident individual). -/
 def isPrincipalResExempt (sched : TrustSchedule) (resident : Bool) (d : Disposal) (item : Lean.Json) : Bool :=
   if !eligibleForIndividualExemptions sched || !resident then false
   else
-    let isHome := d.kind == .home || d.mainHome || boolField item "principalResidence" false
-    let ownedM := if d.heldMonths > 0 then d.heldMonths else (intField item "ownedMonths" 0).toNat
+    let isHome := d.kind == .home || d.mainHome || TaxKernel.K.«principalResidence».bool item false
+    let ownedM := if d.heldMonths > 0 then d.heldMonths else (TaxKernel.K.«ownedMonths».nat item 0)
     let livedM :=
-      let lm := intField item "livedMonths" (-1)
+      let lm := TaxKernel.K.«livedMonths».int item (-1)
       if lm >= 0 then lm.toNat else ownedM
     isHome && ownedM >= 36 && livedM >= 24
 
@@ -308,15 +310,15 @@ def isDeMinimisExempt (sched : TrustSchedule) (resident : Bool) (gain annualTota
 /-- Compute disposal-level trust CGT charges when `g.disposals` is non-empty. -/
 def disposalCharges (g : CanonGlobal) (sched : TrustSchedule) : List Charge :=
   let res := readResident g
-  let rawItems := arrField g.raw "disposals"
+  let rawItems := TaxKernel.K.«disposals».arr g.raw
   let indexed := g.disposals.zipIdx.filter fun (d, k) =>
     isInvestmentAssetDisposal d (rawItems.getD k Lean.Json.null)
   let annualTotal :=
-    let expl := intField (trustObj g) "annualTotalGains" (-1)
+    let expl := TaxKernel.K.«annualTotalGains».int (trustObj g) (-1)
     if expl >= 0 then expl else isum (indexed.map fun (d, _) => pos d.gain)
   indexed.map fun (d, k) =>
     let item := rawItems.getD k Lean.Json.null
-    let itemDate := strField item "date"
+    let itemDate := TaxKernel.K.«date».str item
     let dt := if itemDate != "" then itemDate else lineDate g
     let baseGain := pos d.gain
     if isListedExempt d item then
@@ -351,14 +353,14 @@ def aggregateGainCharges (g : CanonGlobal) (sched : TrustSchedule) (prev : List 
     else if hhGain > 0 then (hhGain, true)
     else (0, false)
   if gain ≤ 0 then [] else
-  let listed := boolField obj "listedShares" false || boolField obj "cseListed" false
-  let pr := boolField obj "principalResidence" false
-  let ownedM := (intField obj "ownedMonths" 0).toNat
+  let listed := TaxKernel.K.«listedShares».bool obj false || TaxKernel.K.«cseListed».bool obj false
+  let pr := TaxKernel.K.«principalResidence».bool obj false
+  let ownedM := (TaxKernel.K.«ownedMonths».nat obj 0)
   let livedM :=
-    let lm := intField obj "livedMonths" (-1)
+    let lm := TaxKernel.K.«livedMonths».int obj (-1)
     if lm >= 0 then lm.toNat else ownedM
   let annualTotal :=
-    let atot := intField obj "annualTotalGains" (-1)
+    let atot := TaxKernel.K.«annualTotalGains».int obj (-1)
     if atot >= 0 then atot else gain
   let (relieved, r, name, cite) :=
     if listed then
@@ -389,8 +391,8 @@ def aggregateGainCharges (g : CanonGlobal) (sched : TrustSchedule) (prev : List 
 def ordinaryIncomeCharges (g : CanonGlobal) (sched : TrustSchedule) : List Charge :=
   let obj := trustObj g
   let ord :=
-    let o1 := intField obj "ordinaryIncome" 0
-    if o1 > 0 then o1 else max (intField g.raw "trustOrdinaryIncome" 0) (intField g.household.raw "trustOrdinaryIncome" 0)
+    let o1 := TaxKernel.K.«ordinaryIncome».int obj 0
+    if o1 > 0 then o1 else max (TaxKernel.K.«trustOrdinaryIncome».int g.raw 0) (TaxKernel.K.«trustOrdinaryIncome».int g.household.raw 0)
   if ord ≤ 0 then [] else
   match sched with
   | .para3_2 =>
@@ -442,19 +444,23 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Unit tests (`#guard`) verifying statutory figures for YA 2026/27 -/
 
 -- Rate cutover on 2026-06-03 (Act No. 11 of 2026 s. 1 (2), s. 36)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBp .para3_2 "2026-06-02" == 1000
 #guard rateBp .para3_2 "2026-06-03" == 3000
 #guard rateBp .para3_2 "2026-07-01" == 3000
 -- Unamended para 3 (3) stays at 10 % both before and from 2026-06-03
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBp .para3_3 "2026-06-02" == 1000
 #guard rateBp .para3_3 "2026-06-03" == 1000
 #guard rateBp .para3_3 "2026-07-01" == 1000
 -- Incapacitated-individual trust (s. 57 (1) (a)) & bare trust (individual): 10 % -> 15 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBp .incapacitated "2026-06-02" == 1000
 #guard rateBp .incapacitated "2026-06-03" == 1500
 #guard rateBp .bareIndividual "2026-06-03" == 1500
 #guard rateBp .bareCompany "2026-06-03" == 3000
 -- Unit trust / mutual fund (para 5 (2) (a)), charitable (para 6 (2) (a)), NGO (para 7 (2) (a))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateBp .unitTrust "2026-06-02" == 1000 && rateBp .unitTrust "2026-06-03" == 3000
 #guard rateBp .charitable "2026-06-03" == 1000
 #guard rateBp .ngo "2026-06-02" == 1000 && rateBp .ngo "2026-06-03" == 3000
@@ -465,6 +471,7 @@ private def mkTrustDisposal (tp : String) (dt : String := "2026-07-01") : CanonG
   { id := "t", year := 2026, raw := raw, household := { id := "t", year := 2026 },
     disposals := [{ kind := .land, proceeds := 15000000, cost := 5000000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkTrustDisposal "trust") []).map (·.due) == [3000000]
 #guard (family.run [] (mkTrustDisposal "trust" "2026-06-02") []).map (·.due) == [1000000]
 #guard (family.run [] (mkTrustDisposal "trustPara3_3") []).map (·.due) == [1000000]
@@ -476,6 +483,7 @@ private def mkBareNonTrust : CanonGlobal :=
   { id := "ind", year := 2026, household := { id := "ind", year := 2026 },
     disposals := [{ kind := .land, proceeds := 15000000, cost := 5000000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] mkBareNonTrust []).isEmpty
 
 -- Adults[].capitalGains = 10,000,000 with trustType para3_2 vs para3_3
@@ -487,6 +495,7 @@ private def mkAdultGainTrust (sel : String) : CanonGlobal :=
   let raw := Lean.Json.mkObj [("trustType", sel)]
   { id := "LK_trcgt", year := 2026, raw := raw, household := { id := "LK_trcgt", year := 2026, raw := hhRaw } }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkAdultGainTrust "para3_2") []).map (·.due) == [3000000]
 #guard (family.run [] (mkAdultGainTrust "para3_3") []).map (·.due) == [1000000]
 #guard (family.run [] (mkAdultGainTrust "incapacitated") []).map (·.due) == [1500000]
@@ -497,6 +506,7 @@ private def mkListedSharesTrust : CanonGlobal :=
     household := { id := "ls", year := 2026 },
     disposals := [{ kind := .listedShares, proceeds := 15000000, cost := 5000000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] mkListedSharesTrust []).map (·.due) == [0]
 
 -- Third Schedule (f) de minimis: applies to incapacitated trust (<= 50k), NOT to entity trust para 3 (2) (a)
@@ -505,6 +515,7 @@ private def mkDeMinimis (tp : String) : CanonGlobal :=
     household := { id := "dm", year := 2026 },
     disposals := [{ kind := .unlistedShares, proceeds := 150000, cost := 100000 }] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (family.run [] (mkDeMinimis "incapacitatedTrust") []).map (·.due) == [0]
 #guard (family.run [] (mkDeMinimis "trust") []).map (·.due) == [15000]
 

@@ -1,6 +1,6 @@
 import PlGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `PlTax/Withholding.lean` (namespace PlTax26); only the
+-- Copied from the vendored 1.x `PlTax/Withholding.lean` by y2026/tools/pit_copy.py (namespace PlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Advances withheld by the employer, PIT art. 32, against the annual tax

@@ -1,9 +1,9 @@
 import IsGlobal.Pit
 
 /-!
-# IS 2025 and 2026: Fjármagnstekjuskattur af söluhagnaði einstaklinga (1100)
+# IS 2025 and 2026: Fjármagnstekjuskattur af söluhagnaði einstaklinga (1100) (grade A)
 
-Sources: Lög um tekjuskatt nr. 90/2003, Lagasafn 156b (2025-09-01) and 158a (2026-10-01):
+Sources: Lög um tekjuskatt nr. 90/2003, Lagasafn 156b (2025-09-01, `is/law/tsl_wb.html`) and 158a (2026-10-01, `baltic/is/refs/law/158a-2003090.txt`):
 * 15. gr. 1.-2. mgr.: "Hagnaður af sölu fasteigna, sem ekki er heimilt að fyrna skv. 33. gr., þar með talin ófyrnanleg mannvirki, lönd, lóðir ... telst að fullu til skattskyldra tekna á söluári og skiptir ekki máli hve lengi skattaðili hefur átt hina seldu eign." (3. mgr. option to count 50 % of sale price instead of gain for individuals outside business, and 4. mgr. farm rollover: not modelled).
 * 16. gr. 2. mgr.: "Hagnaður manns af sölu lausafjár, sem ekki er notað í atvinnurekstri eða sjálfstæðri starfsemi, telst þó ekki til tekna".
 * 17. gr. 1. mgr.: "Hagnaður af sölu íbúðarhúsnæðis telst að fullu til skattskyldra tekna á söluári hafi maður átt hið selda húsnæði skemur en tvö ár, en hafi hann átt hið selda í tvö ár eða lengur telst söluhagnaðurinn ekki til skattskyldra tekna. Ákvæði þessarar greinar gilda aðeins um sölu íbúðarhúsnæðis sem er í eigu manna ... [þó ekki þegar um er að ræða íbúðarhúsnæði til eigin nota]." (rollover deferral under 2. mgr. and 600/1200 m3 limit on non-own-use housing not modelled).
@@ -47,7 +47,7 @@ def families : List Family :=
 def absent : List Absent := []
 
 def notes : List String :=
-  ["IS 1100 Fjármagnstekjuskattur af söluhagnaði: Lög nr. 90/2003 15.-18. gr., 66. gr. 3. mgr. (Lagasafn 156b/158a)"]
+  ["IS 1100 Fjármagnstekjuskattur af söluhagnaði: Lög nr. 90/2003 15.-18. gr., 66. gr. 3. mgr. (Lagasafn 156b/158a) (grade A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -58,6 +58,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["1100 15. gr. 3. mgr. optional 50 %-of-proceeds cap on non-residential real estate/land gains not modelled"]
    else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 200000, cost := 100000 }]) == 22000
 #guard p6cgReTax (p6cgReBase [{ kind := .home, proceeds := 50000000, cost := 30000000, heldMonths := 36 }]) == 0
 #guard p6cgReTax (p6cgReBase [{ kind := .home, proceeds := 50000000, cost := 30000000, heldMonths := 12 }]) == 4400000

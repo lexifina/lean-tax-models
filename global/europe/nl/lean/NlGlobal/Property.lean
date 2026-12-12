@@ -1,15 +1,16 @@
 import NlGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # NL 2025: transfer duties on purchases (4400); recurrent property tax not modelled
 
-Source: Wet op belastingen van rechtsverkeer (BWBR0002740), wetten.overheid.nl geldend 2025.
+Source: Wet op belastingen van rechtsverkeer (BWBR0002740), wetten.overheid.nl geldend 2025 (`nl/law/wbrv_g2025.html`); sha256 in `law/SHA256SUMS`.
 * art. 14: "1 De belasting bedraagt 10,4 percent. 2 In afwijking van het eerste lid bedraagt de belasting 2 percent voor de verkrijging" of a dwelling the acquirer will occupy as main residence
 * art. 15 lid 1 onderdeel p (startersvrijstelling): exempt for a first home, buyer under 35, value "niet uitkomt boven € 525.000"
 
 
-## 4100 Onroerendezaakbelastingen (eigenaren, woningen) (local-tax framework pass, framework (local rate input))
+## 4100 Onroerendezaakbelastingen (eigenaren, woningen) (local-tax framework pass, grade B, framework (local rate input))
 Source: EC Taxes in Europe Database (TEDB), tax 3828, situation 01/01/2025 (rest-api/tax/rate and legalBase, harvested 2026-11-21).
 * legal base: 'Legal base is set by the central government. The municipalities value the real estate and set the rate of the tax.'
 * rate: 'A percentage of the value of the real estate, the so called WOZ-waarde.'
@@ -27,10 +28,16 @@ def d0 : TransferDuty :=
     firstHomeSched := Schedule.flat 0,
     additionalBp := 840 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem d0_valid : TaxKernel.Global.TransferDuty.wf d0 = true := by decide
+
 def d1 : TransferDuty :=
   { name := "Overdrachtsbelasting (overig)",
     sched := Schedule.flat 1040,
     kinds := [.realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem d1_valid : TaxKernel.Global.TransferDuty.wf d1 = true := by decide
 /-- A case entity from its JSON (local-tax framework pass guards). -/
 def lfwG (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -66,6 +73,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.purchases.any (·.additionalHome) then ["a home not occupied by the buyer: 10,4 % (2 % + 8,4 points)"] else [])
   ++ lfw4100P0.unknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d0.amount { kind := .home, price := 200000 } == 4000
 #guard d0.amount { kind := .home, price := 2000000 } == 40000
 #guard d0.amount { kind := .home, price := 525000, firstHome := true } == 0

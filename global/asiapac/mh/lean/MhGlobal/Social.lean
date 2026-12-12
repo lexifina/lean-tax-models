@@ -3,7 +3,7 @@ import MhGlobal.RetirementWages
 /-!
 # Marshall Islands 2025: employer social security contributions (2200)
 
-Social Security Act of 1990 (49 MIRC Ch. 1):
+Social Security Act of 1990 (49 MIRC Ch. 1, `world/B14-pacific/mh/law/1990-0075_6.txt`):
 * **§ 130 (d)**: every employer contributes out of his own funds "from March 6, 2017, and thereafter 8%" of the worker's
   covered earnings (P.L. 2016-26, 2017-29, 2017-30); § 129 (1) (d): workers 8 % (in the PIT line).
 * **§ 103 (k)**: "ten thousand dollars (US$10,000)". MISSA, Taxable Earnings (https://www.rmissa.net/taxable-earnings/):
@@ -29,6 +29,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1600]
 
 end MhGlobal.Social

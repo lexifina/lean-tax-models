@@ -1,8 +1,8 @@
 name = "CmGlobal"
 version = "0.1.0"
-defaultTargets = ["CmGlobal", "cmglobal"]
+defaultTargets = ["CmGlobal", "cmglobal", "CmTax"]  # CmTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); CmTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); CmTax = the 1.x model, vendored from world/B08-central-africa-fr/cm/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

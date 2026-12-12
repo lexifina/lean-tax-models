@@ -34,7 +34,7 @@ structure Opts where
   allowInIncome : Bool := true
   deriving Repr, Inhabited
 
-partial def parseOpts : List String → Opts → Opts
+def parseOpts : List String → Opts → Opts
   | "--oecd" :: r, o => parseOpts r { o with oecd := true, bandsum := true }
   | "--bandsum" :: r, o => parseOpts r { o with bandsum := true }
   | "--canton-only" :: r, o => parseOpts r { o with cantonOnly := true }

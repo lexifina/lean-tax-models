@@ -1,5 +1,7 @@
 import UsGlobal.IncomeComponents
 import UsGlobal.Shared.StatutoryOps
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: shared-interface readers (`UsGlobal.SharedWiring`)
@@ -21,7 +23,7 @@ import UsGlobal.Shared.StatutoryOps
 namespace UsGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global SharedFacts StatutoryOps
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hhJson (g : CanonGlobal) : Json := g.household.raw
 
 def roundNearest1000 (num : Int) : Int := (pos num + 500) / 1000
@@ -52,7 +54,7 @@ def redemptionItemShape : Shape :=
 
 def redemptionProjection (g : CanonGlobal) : Except String (Option Int) := do
   let co := coJson g
-  let js := co.getObjValD "redemptionDistributions"
+  let js := co.getObjValD TaxKernel.K.«redemptionDistributions».name
   if js == .null || js == .arr #[] then return none
   if g.entity != .company then
     throw "redemptionDistributions requires a company/entity line"
@@ -62,27 +64,27 @@ def redemptionProjection (g : CanonGlobal) : Except String (Option Int) := do
     "company.redemptionDistributions"
   if !v.issues.isEmpty then
     throw (String.intercalate "; " (v.issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
-  let ek := strField g.raw "entityKind"
+  let ek := TaxKernel.K.«entityKind».str g.raw
   let isRic := ek == "fund" || g.company.flags.contains "ric"
   let isOrdCorp := ek == "company"
   if !isRic && !isOrdCorp then
     throw "redemptionDistributions requires entityKind fund (RIC) or company (ordinary C corporation)"
-  let items := (arrField co "redemptionDistributions").toList
-  if items.any (fun r => ((strField r "distributionDate").splitOn "-").head! != toString g.year) then
+  let items := (TaxKernel.K.«redemptionDistributions».arr co).toList
+  if items.any (fun r => ((TaxKernel.K.«distributionDate».str r).splitOn "-").head! != toString g.year) then
     throw "distributionDate lies outside the line's tax year"
-  if items.any (fun r => intField r "sharesRedeemedValue" != intField r "propertyFairMarketValue") then
+  if items.any (fun r => TaxKernel.K.«sharesRedeemedValue».int r != TaxKernel.K.«propertyFairMarketValue».int r) then
     throw "boot or unequal redemption consideration requires shareholder § 302/§ 301 boot decomposition"
-  let gainOf (r : Json) : Int := pos (intField r "propertyFairMarketValue" - intField r "propertyAdjustedBasis")
+  let gainOf (r : Json) : Int := pos (TaxKernel.K.«propertyFairMarketValue».int r - TaxKernel.K.«propertyAdjustedBasis».int r)
   let demandBookGain := items.foldl (fun acc r =>
-    if boolField r "uponShareholderDemand" && boolField r "gainIncludedInBookProfit" then acc + gainOf r else acc) 0
+    if TaxKernel.K.«uponShareholderDemand».bool r && TaxKernel.K.«gainIncludedInBookProfit».bool r then acc + gainOf r else acc) 0
   let nonDemandUnbooked := items.foldl (fun acc r =>
-    if !boolField r "uponShareholderDemand" && !boolField r "gainIncludedInBookProfit" then acc + gainOf r else acc) 0
+    if !TaxKernel.K.«uponShareholderDemand».bool r && !TaxKernel.K.«gainIncludedInBookProfit».bool r then acc + gainOf r else acc) 0
   let allUnbooked := items.foldl (fun acc r =>
-    if !boolField r "gainIncludedInBookProfit" then acc + gainOf r else acc) 0
+    if !TaxKernel.K.«gainIncludedInBookProfit».bool r then acc + gainOf r else acc) 0
   if isRic then
     let ricProfit := g.company.profit - demandBookGain + nonDemandUnbooked
-    let dpd := pos g.company.dividendsPaid + pos (intField co "liquidatingDistributions")
-    let distOk := (if fieldPresent co "distributionTestMet" then boolField co "distributionTestMet" else true)
+    let dpd := pos g.company.dividendsPaid + pos (TaxKernel.K.«liquidatingDistributions».int co)
+    let distOk := (if fieldPresent co "distributionTestMet" then TaxKernel.K.«distributionTestMet».bool co else true)
       && 10 * dpd ≥ 9 * pos ricProfit
     if distOk then
       return some (nonDemandUnbooked - demandBookGain)
@@ -128,7 +130,7 @@ structure PteEntityResult where
 
 def pteEntityEval (g : CanonGlobal) : Except String (Option PteEntityResult) := do
   let co := coJson g
-  let js := co.getObjValD "passThroughTaxElection"
+  let js := co.getObjValD TaxKernel.K.«passThroughTaxElection».name
   if js == .null then return none
   if g.entity != .company then
     throw "passThroughTaxElection requires a company/entity line"
@@ -142,22 +144,22 @@ def pteEntityEval (g : CanonGlobal) : Except String (Option PteEntityResult) := 
   -- Cal. R&TC § 19900 (b) (2025) / § 19910 (2026); FTB PTE guidance (updated 04/23/2026): a qualified entity
   -- "does not include: Publicly traded partnerships", also where § 7704 (c) keeps it a partnership.
   if UsGlobal.CorpX.cb g "publiclyTraded" then return none
-  if intField js "taxYear" != Int.ofNat g.year then
+  if TaxKernel.K.«taxYear».int js != Int.ofNat g.year then
     throw "passThroughTaxElection.taxYear must match the line's year"
-  let jDate := strField js "june15PaymentDate"
+  let jDate := TaxKernel.K.«june15PaymentDate».str js
   if ((jDate.splitOn "-").head! != toString g.year) then
     throw "june15PaymentDate must lie within the election tax year"
-  let owners := (arrField js "owners").toList
-  let totalOwnerQni := owners.foldl (fun acc o => acc + intField o "qualifiedNetIncome") 0
+  let owners := (TaxKernel.K.«owners».arr js).toList
+  let totalOwnerQni := owners.foldl (fun acc o => acc + TaxKernel.K.«qualifiedNetIncome».int o) 0
   if totalOwnerQni > pos g.company.profit then
     throw "sum of owners' qualifiedNetIncome exceeds entity profit"
   let consentingQni := owners.foldl (fun acc o =>
-    let okKind := strField o "ownerKind" != "corporation"
-    if boolField o "consent" && okKind then acc + intField o "qualifiedNetIncome" else acc) 0
-  let reqJune := requiredJune15Payment (intField js "priorYearElectiveTaxPaid")
-  let timelyPaid := if decide (jDate ≤ june15Deadline g.year) then intField js "june15PaymentAmount" else 0
-  let validBase := boolField js "filedOnTimelyOriginalReturn" && !boolField js "combinedReportingGroup"
-    && boolField js "allOwnersEligibleClass"
+    let okKind := TaxKernel.K.«ownerKind».str o != "corporation"
+    if TaxKernel.K.«consent».bool o && okKind then acc + TaxKernel.K.«qualifiedNetIncome».int o else acc) 0
+  let reqJune := requiredJune15Payment (TaxKernel.K.«priorYearElectiveTaxPaid».int js)
+  let timelyPaid := if decide (jDate ≤ june15Deadline g.year) then TaxKernel.K.«june15PaymentAmount».int js else 0
+  let validBase := TaxKernel.K.«filedOnTimelyOriginalReturn».bool js && !TaxKernel.K.«combinedReportingGroup».bool js
+    && TaxKernel.K.«allOwnersEligibleClass».bool js
   let valid := validBase && (if g.year ≤ 2025 then timelyPaid ≥ reqJune else true)
   let tax := if valid && consentingQni > 0 then roundNearest1000 (93 * consentingQni) else 0
   let st := if g.year ≤ 2025 then
@@ -204,7 +206,7 @@ def reduceAdultPassThrough (a : Json) (ded : Int) : Json :=
   -- Notice 2020-75 s. 3.02 (2): the entity that pays the tax «is allowed a deduction for the Specified Income Tax
   -- Payment in computing its taxable income»: an S corporation's payment lowers the shareholder's S corporation
   -- share only (3 Dec 2026); other entity kinds keep the order below.
-  let fields := if strField (a.getObjValD "passThroughTaxAllocation") "entityKind" == "sCorp" then ["sCorpShare"]
+  let fields := if TaxKernel.K.«entityKind».str (a.getObjValD TaxKernel.K.«passThroughTaxAllocation».name) == "sCorp" then ["sCorpShare"]
     else ["partnershipShare", "sCorpShare", "guaranteedPayments", "selfEmployment"]
   (fields.foldl (fun (cur, left) k =>
     if left ≤ 0 then (cur, 0) else
@@ -215,35 +217,35 @@ def reduceAdultPassThrough (a : Json) (ded : Int) : Json :=
 
 def ownerPteEval (g : CanonGlobal) : Except String (Option (List OwnerPteAdjust)) := do
   if g.entity == .company then return none
-  let adults := (arrField (hhJson g) "adults").toList
+  let adults := (TaxKernel.K.«adults».arr (hhJson g)).toList
   if !(adults.any (fun a => fieldPresent a "passThroughTaxAllocation")) then return none
   let mut out : List OwnerPteAdjust := []
   for (a, idx) in adults.zipIdx do
-    let js := a.getObjValD "passThroughTaxAllocation"
+    let js := a.getObjValD TaxKernel.K.«passThroughTaxAllocation».name
     if js != .null then
       if fieldPresent a "ptetCredit" then
         throw s!"adult[{idx}]: conflicting legacy ptetCredit with passThroughTaxAllocation"
       let v := validateRecord pteAllocShape js (Int.ofNat g.year) s!"household.adults[{idx}].passThroughTaxAllocation"
       if !v.issues.isEmpty then
         throw (String.intercalate "; " (v.issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
-      if intField js "taxYear" != Int.ofNat g.year then
+      if TaxKernel.K.«taxYear».int js != Int.ofNat g.year then
         throw s!"adult[{idx}]: passThroughTaxAllocation.taxYear must match the line's year"
-      let jDate := strField js "june15PaymentDate"
+      let jDate := TaxKernel.K.«june15PaymentDate».str js
       if ((jDate.splitOn "-").head! != toString g.year) then
         throw s!"adult[{idx}]: june15PaymentDate must lie within the tax year"
-      let ptInc := pos (intField a "partnershipShare") + pos (intField a "sCorpShare")
-        + pos (intField a "guaranteedPayments") + pos (intField a "selfEmployment")
-      let qni := intField js "qualifiedNetIncomeShare"
+      let ptInc := pos (TaxKernel.K.«partnershipShare».int a) + pos (TaxKernel.K.«sCorpShare».int a)
+        + pos (TaxKernel.K.«guaranteedPayments».int a) + pos (TaxKernel.K.«selfEmployment».int a)
+      let qni := TaxKernel.K.«qualifiedNetIncomeShare».int js
       if qni > ptInc then
         throw s!"adult[{idx}]: qualifiedNetIncomeShare exceeds the owner's pass-through income"
-      let paidShare := intField js "entityTaxPaidInYearShare"
-      let reqJune := requiredJune15Payment (intField js "priorYearElectiveTaxPaid")
-      let timelyPaid := if decide (jDate ≤ june15Deadline g.year) then intField js "june15PaymentAmount" else 0
-      let validBase := boolField js "filedOnTimelyOriginalReturn" && !boolField js "combinedReportingGroup"
-        && boolField js "allOwnersEligibleClass" && boolField js "consent"
+      let paidShare := TaxKernel.K.«entityTaxPaidInYearShare».int js
+      let reqJune := requiredJune15Payment (TaxKernel.K.«priorYearElectiveTaxPaid».int js)
+      let timelyPaid := if decide (jDate ≤ june15Deadline g.year) then TaxKernel.K.«june15PaymentAmount».int js else 0
+      let validBase := TaxKernel.K.«filedOnTimelyOriginalReturn».bool js && !TaxKernel.K.«combinedReportingGroup».bool js
+        && TaxKernel.K.«allOwnersEligibleClass».bool js && TaxKernel.K.«consent».bool js
       let valid := validBase && (if g.year ≤ 2025 then timelyPaid ≥ reqJune else true)
       let baseCr := if valid && qni > 0 then roundNearest1000 (93 * qni) else 0
-      let totQni := intField js "entityConsentingQniTotal"
+      let totQni := TaxKernel.K.«entityConsentingQniTotal».int js
       let cr :=
         if !valid || baseCr == 0 then 0
         else if g.year ≥ 2026 && timelyPaid < reqJune && totQni > 0 then
@@ -257,24 +259,24 @@ def ownerPteEval (g : CanonGlobal) : Except String (Option (List OwnerPteAdjust)
 
 def applyFedOwnerDeductions (g : CanonGlobal) (adjs : List OwnerPteAdjust) : CanonGlobal :=
   let h := hhJson g
-  let adults := (arrField h "adults").toList
+  let adults := (TaxKernel.K.«adults».arr h).toList
   let adults' := adults.zipIdx.map fun (a, i) =>
     match adjs.find? (·.adultIdx == i) with
     | some adj => reduceAdultPassThrough a adj.fedDeduction
     | none => a
-  let h' := h.setObjVal! "adults" (Json.arr adults'.toArray)
+  let h' := h.setObjVal! TaxKernel.K.«adults».name (Json.arr adults'.toArray)
   match parseCanon h' with
-  | .ok c => { g with household := c, raw := if fieldPresent g.raw "household" then g.raw.setObjVal! "household" h' else h' }
+  | .ok c => { g with household := c, raw := if fieldPresent g.raw "household" then g.raw.setObjVal! TaxKernel.K.«household».name h' else h' }
   | .error _ => g
 
 /-! ## Wrapping the dated model -/
 
 def withCompanyProfitDelta (g : CanonGlobal) (delta : Int) : CanonGlobal :=
   if delta == 0 then g else
-  let co := (coJson g).setObjVal! "profit" (toJson (g.company.profit + delta))
+  let co := (coJson g).setObjVal! TaxKernel.K.«profit».name (toJson (g.company.profit + delta))
   { g with
     company := { g.company with profit := g.company.profit + delta },
-    raw := g.raw.setObjVal! "company" co }
+    raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def isStatePitCharge (c : Charge) : Bool :=
   c.oecd == .pit && (c.level == .state || c.tax.startsWith "California personal income tax")
@@ -337,13 +339,13 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
       unsupported := fun args g =>
         let base := m.unsupported args g
         let e1 := match redemptionProjection g with
-          | .error msg => ["1200 redemption distribution facts not modelled (incomplete): " ++ msg]
+          | .error msg => ["1200 redemption distribution facts not modelled (grade C): " ++ msg]
           | .ok _ => []
         let e2 := match pteEntityEval g with
-          | .error msg => ["1200 pass-through tax election facts not modelled (incomplete): " ++ msg]
+          | .error msg => ["1200 pass-through tax election facts not modelled (grade C): " ++ msg]
           | .ok _ => []
         let e3 := match ownerPteEval g with
-          | .error msg => ["1100 pass-through tax allocation facts not modelled (incomplete): " ++ msg]
+          | .error msg => ["1100 pass-through tax allocation facts not modelled (grade C): " ++ msg]
           | .ok _ => []
         base ++ e1 ++ e2 ++ e3 }
   m1

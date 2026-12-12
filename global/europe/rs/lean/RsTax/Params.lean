@@ -23,7 +23,7 @@ def monthlyNonTaxable : Int := 28423
 /-- ЗПДГ чл. 21а ст. 1 т. 2 & ст. 2: voluntary pension fund contributions withheld by the employer from wages are
 exempt from salary tax up to the CPI-indexed monthly cap (applied from 1 Feb each year per чл. 12а ст. 3):
 * Jan 2025: 8.101 RSD/mo (Notice 05 br. 43-537/2024 of 25.01.2024, eff. 01.02.2024, `purs_neoporezivi_2024_wb.html`, SHA-256 `dfba896f...`)
-* Feb–Dec 2025: 8.449 RSD/mo (Notice 05 br. 43-499/2025 of 23.01.2025, eff. 01.02.2025, ``). -/
+* Feb–Dec 2025: 8.449 RSD/mo (Notice 05 br. 43-499/2025 of 23.01.2025, eff. 01.02.2025, `purs_neoporezivi_2025_wb20250210.html`). -/
 def pensionExemptJan : Int := 8101
 def pensionExemptFebDec : Int := 8449
 
@@ -42,7 +42,7 @@ def healthEmployee : Int := 515
 def unemploymentEmployee : Int := 75
 
 /-- Закон о доприносима за обавезно социјално осигурање чл. 36-37, 41-42; објављено у "Сл. гласнику РС", бр. 99/2024
-(PIO Фонд https://www.pio.rs/sr/osnovice-za-uplatu-doprinosa, copy of 2025-02-04):
+(PIO Фонд https://www.pio.rs/sr/osnovice-za-uplatu-doprinosa, an archived copy 2025-02-04):
 "Најнижа месечна основица доприноса, која је у примени од 01.01.2025. до 31.12.2025. године, износи 45.950 динара."
 "Највиша месечна основица доприноса, која је у примени од 01.01.2025. до 31.12.2025. године, износи 656.425 динара." -/
 def minMonthlyBase : Int := 45950

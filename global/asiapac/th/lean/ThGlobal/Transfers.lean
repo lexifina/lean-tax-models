@@ -1,12 +1,15 @@
 import ThGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Thailand 2025: inheritance tax and tax on gifts (4300)
 (B.) Inheritance Tax Act B.E. 2558: 10 % of the inheritance above 100 m baht, 5 % for ascendants and descendants; spouses
 exempt. Revenue Code s. 42 (27), (28), s. 48 (6), (7) (as amended by Revenue Code Amendment Act No. 40 B.E. 2558; rd.go.th
-s. 38-64, read 22.11.2026): gifts from ascendants, descendants **or the spouse** are
+s. 38-64, read 22.11.2026, `y2026/research/src/th/rd_5937_h6.txt`): gifts from ascendants, descendants **or the spouse** are
 exempt up to 20 m baht in the tax year (s. 42 (27)), gifts from others up to 10 m (s. 42 (28)); the excess is taxed at 5 %
-separately (s. 48 (6), (7)). 2025 fix (FIXES_2025 th 13; FINDINGS TH 2025-FIX-1): the model exempted gifts from
+separately (s. 48 (6), (7)). 2025 fix (builder 6, FIXES_2025 th 13; FINDINGS TH 2025-FIX-1): the model exempted gifts from
 a spouse in full and cited the repealed s. 42 (10), 48 (1/1).
 -/
 
@@ -17,10 +20,16 @@ def inh : InheritanceTax :=
   { name := "Inheritance tax", exemptRelations := [.spouse, .charity],
     classOf := fun r => if r == .child || r == .grandchild || r == .parent then 0 else 1,
     classes := [{ allowance := 100000000, sched := Schedule.flat 500 }, { allowance := 100000000, sched := Schedule.flat 1000 }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem inh_valid : TaxKernel.Global.InheritanceTax.wf inh = true := by decide
 def gift : InheritanceTax :=
   { name := "Income tax on gifts (5 %)", exemptRelations := [.charity],
     classOf := fun r => if r == .child || r == .grandchild || r == .parent || r == .spouse then 0 else 1,
     classes := [{ allowance := 20000000, sched := Schedule.flat 500 }, { allowance := 10000000, sched := Schedule.flat 500 }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem gift_valid : TaxKernel.Global.InheritanceTax.wf gift = true := by decide
 /- RevenueCode42(27),(28): "ยี่สิบล้านบาทตลอดปีภาษีนั้น" / "สิบล้านบาทตลอดปีภาษีนั้น".
 Both2025/2026: one annual allowance per recipient and statutory receipt class.
 Sections48(6),(7): existing5% separate election. RD5937 updated17November2026;
@@ -42,7 +51,7 @@ def annualGiftCharges (ts : List Transfer) : List Charge :=
 Gazette5August2015;180-day commencement1February2016. Both2025/2026 receipt years.
 Exact Gregorian death date; owners/TH/TH19_SOURCE_REVIEW.md records conditions and sources. -/
 def deathBeforeCommencement (j : Lean.Json) : Bool :=
-  match (strField j "thDecedentDeathDate").splitOn "-" with
+  match (TaxKernel.K.«thDecedentDeathDate».str j).splitOn "-" with
   | [ys, ms, ds] =>
       if !(ys.length == 4 && ms.length == 2 && ds.length == 2 &&
         (ys.toList ++ ms.toList ++ ds.toList).all Char.isDigit) then false else
@@ -58,7 +67,7 @@ def deathBeforeCommencement (j : Lean.Json) : Bool :=
 
 def inheritanceCharges (g : CanonGlobal) : List Charge :=
   ((g.transfers.zipIdx.filter fun (t, _) => t.kind == .inheritance).zipIdx).map fun ((t, rawIndex), i) =>
-    let raw := ((arrField g.raw "transfers")[rawIndex]?).getD Lean.Json.null
+    let raw := ((TaxKernel.K.«transfers».arr g.raw)[rawIndex]?).getD Lean.Json.null
     let outside := deathBeforeCommencement raw
     charge .estate inh.name t.statutoryValue
       (fun v => if outside || inh.exemptRelations.contains t.relation then 0 else inh.taxableOf t (inh.priorWithin t + v))
@@ -76,16 +85,18 @@ def inhF : Family :=
 def families : List Family := [inhF]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "No net wealth tax" }]
+  [{ oecd := .wealth, why := "No net wealth tax; grade B" }]
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.transfers.any (fun t => t.kind == .gift) then ["gifts: household current-year receipts grouped per person and statutory class; qualifying maintenance or gift conditions and separate 5% election assumed; prior-record reconciliation, property-donor taxes and charitable-purpose conditions unresolved; company receipt treatment unresolved"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 120000000, relation := .child }] } []).map (·.due) == [1000000]
 
 -- a 30 m baht gift from the spouse: 5 % of the 10 m above the s. 42 (27) slice
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 30000000, relation := .spouse }] } []).map (·.due) == [500000]
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 30000000, relation := .parent }] } []).map (·.due) == [500000]
 

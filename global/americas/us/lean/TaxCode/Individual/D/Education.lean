@@ -62,25 +62,30 @@ def education2025 (f : Filing) (magi : Int) (aotcStudents : List Int) (llcExpens
 /-! ## Tests -/
 
 -- §25A(b)(1): $4,000 of expenses gives the maximum $2,500; $2,000 gives $2,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aotcPerStudent 4000 = 2500 ∧ aotcPerStudent 2000 = 2000 ∧ aotcPerStudent 10000 = 2500 ∧ aotcPerStudent 3000 = 2250
 -- Form 8863 instructions (2025), "Example. You paid $8,000 tuition ... claimed a lifetime learning credit of $1,600
 -- ($8,000 qualified education expense paid x 20% (0.20)). ... You must refigure your 2025 lifetime learning credit
 -- using $6,600 ... The refigured credit is $1,320 and your tax liability increased by $280."
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard llcTentative 8000 = 1600 ∧ llcTentative 6600 = 1320 ∧ llcTentative 8000 - llcTentative 6600 = 280
 -- Form 8863 instructions (2025): no credit if MAGI is "$90,000 or more ($180,000 or more if you file a joint
 -- return)"; full credit at or below $80,000 / $160,000.
 #guard eduPhaseStatute false 90000 2500 = 0 ∧ eduPhaseStatute true 180000 2500 = 0 ∧
   eduPhaseStatute false 80000 2500 = 2500 ∧ eduPhaseStatute true 160000 2500 = 2500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eduPhaseStatute false 85000 2500 = 1250 ∧ eduPhaseForm false 85000 2500 = 1250
 -- 40% refundable: full AOTC $2,500 → $1,000 refundable, $1,500 nonrefundable.
 #guard education2025 .single 50000 [4000] 0 = ⟨1000, 1500, 0⟩
 #guard education2025 .mfs 50000 [4000] 0 = ⟨0, 0, 0⟩
 
 /-! ## Properties -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem aotcPerStudent_bounds (q : Int) : 0 ≤ aotcPerStudent q ∧ aotcPerStudent q ≤ 2500 := by
   unfold aotcPerStudent pctRound roundDollar pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The phase-out keeps the credit between 0 and the tentative credit. -/
 theorem eduPhase_bounds (j : Bool) (magi C : Int) (hC : 0 ≤ C) :
     0 ≤ eduPhaseStatute j magi C ∧ eduPhaseStatute j magi C ≤ C := by
@@ -102,6 +107,7 @@ theorem eduPhase_bounds (j : Bool) (magi C : Int) (hC : 0 ≤ C) :
       omega
     omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No cliff.** For any credit up to the range ($10,000 single, $20,000 joint: four or eight full AOTCs), one more
 dollar of MAGI never costs more than one dollar of credit, and never raises it. -/
 theorem eduPhase_step (j : Bool) (magi C : Int) (hC : 0 ≤ C) (hCr : C ≤ eduRange j) :
@@ -127,6 +133,7 @@ theorem eduPhase_step (j : Bool) (magi C : Int) (hC : 0 ≤ C) (hCr : C ≤ eduR
         Int.ediv_le_ediv (by omega) (by omega)
       omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Form 8863's three-decimal rounding moves a single student's full $2,500 AOTC by at most $2 from the statute's
 exact ratio (single and joint), e.g. $2,498 instead of $2,496 at MAGI $80,015. -/
 theorem form_vs_statute_aotc (j : Bool) (magi : Int) :
@@ -134,10 +141,12 @@ theorem form_vs_statute_aotc (j : Bool) (magi : Int) :
     eduPhaseStatute j magi 2500 - eduPhaseForm j magi 2500 ≤ 2 := by
   unfold eduPhaseForm eduPhaseStatute eduLower eduRange roundDollar
   cases j <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem form_vs_statute_example : eduPhaseStatute false 80015 2500 = 2496 ∧ eduPhaseForm false 80015 2500 = 2498 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §25A(i)'s §1(g) exception is a status cliff: the same student, same expenses, loses the $1,000 refundable part
 (it becomes nonrefundable, worth nothing without tax). -/
 theorem kiddie_cliff :

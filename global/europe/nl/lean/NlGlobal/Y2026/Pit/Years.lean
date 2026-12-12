@@ -1,6 +1,6 @@
 import NlGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `NLTax/Years.lean` (namespace NLTax26); only the
+-- Copied from the vendored 1.x `NLTax/Years.lean` by y2026/tools/pit_copy.py (namespace NLTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Belastingjaren 2022-2024 (round 3, improve-continental)
@@ -45,7 +45,7 @@ change to 2024-01-01 the page records), 2024-07-01; Wet op het kindgebonden budg
 * Box 3 2022 (round 9): Wet IB 2022 art. 2.13 "31%", art. 5.5 "EUR 50.650", art. 5.3 lid 3 f "EUR 3.200", art. 5.2 lid 1
   "-0,01% ... rendementsklasse I, vermeerderd met 5,53% ... rendementsklasse II" with the table (EUR 0-50.650: 67% / 33%;
   50.650-962.350: 21% / 79%; above: 0% / 100%); and the Wet rechtsherstel box 3 (BWBR0047699, consolidation of
-  2025-07-19) art. 3: rendement 0,00% banktegoeden, 5,53% overige bezittingen, minus
+  2025-07-19, `../law/hist/rh_BWBR0047699.txt`) art. 3: rendement 0,00% banktegoeden, 5,53% overige bezittingen, minus
   2,28% schulden, times grondslag / rendementsgrondslag; art. 1 lid 4: applied only "voor zover dit ... tot een lager
   voordeel uit sparen en beleggen leidt". Partners (round 10): the table is applied to each partner's allocated part of the joint
   grondslag (art. 5.2 lid 2), and the lower of the two methods is kept per partner (`box3Shares`).
@@ -54,7 +54,7 @@ change to 2024-01-01 the page records), 2024-07-01; Wet op het kindgebonden budg
 * Zvw (round 9), Regeling zorgverzekering (BWBR0018715) art. 5.1 lid 2 (the percentage of Zvw art. 45 lid 2, paid by the
   insured on income without werkgeversheffing) and art. 5.2-5.3 (maximum bijdrage-inkomen): versions of 2022-02-01
   ("5,50", "EUR 59.706"), 2023-01-01 ("5,43", "EUR 66.956"), 2024-01-01 ("5,32", "EUR 71.628"); pages saved
-  (gzipped) (the 2022-01-01 address answers with an error page; the 2022-02-01
+  (gzipped) in `../law/hist/regeling_zvw_*.html.gz` (the 2022-01-01 address answers with an error page; the 2022-02-01
   version prints the 2022 amounts).
 Earlier note (rounds 3-5; box 2, box 3 2023-2024 and the Zvw now superseded): box 2  and box 3, the Zvw bijdrage (self-employed / pensions), zelfstandigenaftrek and MKB-vrijstelling, the
 OECD's pension convention (`--oecd`).
@@ -133,7 +133,7 @@ def y2025 : YP :=
     kgbWealthPartners := kgbWealthPartners }
 
 -- Y2026
-/-- Tax year 2026 (y2026 S3): Wet IB 2001 geldig op 2026-01-01 art. 2.10 ("€ 38.883 | € 78.426 | € 3.149 |
+/-- Tax year 2026 (builder 2, y2026 S3): Wet IB 2001 geldig op 2026-01-01 art. 2.10 ("€ 38.883 | € 78.426 | € 3.149 |
 37,56%", "€ 18.001 | 49,50%", 8,10 %), 2.10a (41.123), lid 2 11,94 %, 2.12 (68.843 / 24,5 % / 16.866 / 31 %), 2.13 36 %,
 5.2 lid 2 as it reads from 2026-02-21 (1,37 % / 6 % / 2,70 %; the 2026 bank and debt percentages are set after the
 year, art. 10.6ter), 5.3 lid 3 3.800, 5.5 59.357, 8.10 (3.115, 6,398 %, 29.736), 8.11 (8,324 % / 996; 31,009 % >
@@ -187,7 +187,7 @@ def y2026 : YP :=
     -- Belastingdienst2026 provisional page: "Banktegoeden: 1,28%";
     -- "De percentages voor banktegoeden en schulden zijn nog voorlopig."
     -- https://www.belastingdienst.nl/wps/wcm/connect/nl/box-3/content/berekening-box-3-inkomen-2026
-    -- Held2026-11-26
+    -- Held2026-11-26 exchange/law/NL/nl_box3_2026.html
     -- SHA2568fc90261a0d06b564f59bd012b0d970ba764c7b0f837f83789282e2aa6e5a98f
     -- Labelled annual projection; definitive2026 rates remain unpublished.
     -- The2025 final137bp parameter is unchanged (Stcrt2026,3708 I,V(a)).
@@ -374,6 +374,7 @@ def ypFor (yr : Nat) : YP :=
 def yearSupported (yr : Nat) : Bool := 2022 ≤ yr && yr ≤ 2026
 
 -- the tables' kolom III are the rounded cumulative band sums (as in 2025)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard y2024.t210.c2 = 3809800 * 932 / 10000 / 100 * 100
 #guard y2023.t210.c2 = 3714900 * 928 / 10000 / 100 * 100
 #guard y2022.t210.c2 = 3547200 * 942 / 10000 / 100 * 100

@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SdGlobal
 open TaxKernel TaxKernel.Global Lean
@@ -12,10 +14,10 @@ def suppliedNonnegative (line : Json) (key : String) : Bool :=
   | _ => false
 
 def capitalLoss (global : CanonGlobal) : Option Int :=
-  let household := global.raw.getObjValD "household"
-  let amount := intField household "eligibleCapitalLossCarryforward"
+  let household := global.raw.getObjValD TaxKernel.K.«household».name
+  let amount := TaxKernel.K.«eligibleCapitalLossCarryforward».int household
   if amount == 0 then some 0 else
-    match household.getObjVal? "capitalLossYear" with
+    match household.getObjVal? TaxKernel.K.«capitalLossYear».name with
     | .error _ => some amount
     | .ok rawYear =>
       match rawYear.getNat? with
@@ -25,25 +27,25 @@ def capitalLoss (global : CanonGlobal) : Option Int :=
       | .error _ => none
 
 def capitalScope (global : CanonGlobal) : Bool :=
-  let rawSales := arrField global.raw "disposals"
-  let household := global.raw.getObjValD "household"
+  let rawSales := TaxKernel.K.«disposals».arr global.raw
+  let household := global.raw.getObjValD TaxKernel.K.«household».name
   global.entity == .household && global.household.adults.length == 1 &&
     global.household.adults.all (fun adult => adult.selfEmployment == 0) &&
     !global.disposals.isEmpty && rawSales.size == global.disposals.length &&
     global.household.capitalGains == 0 && global.transfers.isEmpty &&
-    (match household.getObjVal? "eligibleCapitalLossCarryforward" with
+    (match household.getObjVal? TaxKernel.K.«eligibleCapitalLossCarryforward».name with
      | .error _ => true
      | .ok _ => suppliedNonnegative household "eligibleCapitalLossCarryforward") &&
     global.disposals.all (fun sale => sale.kind == .vehicle) &&
     (global.disposals.all (fun sale => sale.gain >= 0) || global.disposals.all (fun sale => sale.gain <= 0)) &&
     rawSales.all (fun line =>
-      (match line.getObjVal? "person" with
+      (match line.getObjVal? TaxKernel.K.«person».name with
        | .error _ => true
        | .ok (.num index) => index.mantissa == 0
        | .ok _ => false) &&
-      suppliedNonnegative line "proceeds" && intField line "proceeds" > 0 && suppliedNonnegative line "cost" &&
-      (line.getObjVal? "costs").isOk == suppliedNonnegative line "costs" &&
-      (match line.getObjVal? "sourceCountry" with
+      suppliedNonnegative line "proceeds" && TaxKernel.K.«proceeds».int line > 0 && suppliedNonnegative line "cost" &&
+      (line.getObjVal? TaxKernel.K.«costs».name).isOk == suppliedNonnegative line "costs" &&
+      (match line.getObjVal? TaxKernel.K.«sourceCountry».name with
        | .error _ => true
        | .ok (.str country) => country.toUpper == "SD"
        | .ok _ => false) &&
@@ -73,12 +75,12 @@ def capitalDisposalUnsupported (global : CanonGlobal) : List String :=
   else []
 
 def capitalUnsupported (global : CanonGlobal) : List String :=
-  let transfers := arrField global.raw "transfers"
+  let transfers := TaxKernel.K.«transfers».arr global.raw
   capitalDisposalUnsupported global ++
-    (if global.entity == .household && transfers.any (fun line => strField line "kind" == "gift") then
+    (if global.entity == .household && transfers.any (fun line => TaxKernel.K.«kind».str line == "gift") then
       ["1100 capital gains: any donor gain on a gift is outside this assessment (Capital Gains Tax Act 1986 arts. 6 and 12)"]
     else []) ++
-    (if global.entity == .household && transfers.any (fun line => strField line "kind" == "inheritance") then
+    (if global.entity == .household && transfers.any (fun line => TaxKernel.K.«kind».str line == "inheritance") then
       ["1100 capital gains: any gain accrued or received before death is outside this assessment (Capital Gains Tax Act 1986 art. 13)"]
     else [])
 

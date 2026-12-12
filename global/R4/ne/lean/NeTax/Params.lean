@@ -1,13 +1,14 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Niger 2025: parameters, each with its dated source (whole francs CFA)
 
-Sources (copies in `../src/`):
+Sources (copies in `../src/`; impots.gouv.ne does not answer from our hosts, so both are archived official copies):
 * Code général des impôts (Loi n° 2012-37 du 20 juin 2012), DGI edition "CGI 2013 MAJ LF 2022"
-  (`impots.gouv.ne/media/telech/CGI 2013 MAJ LF  2022.pdf`, copy of 2023-07-27): arts. 52-68 (ITS), 69-99 (IRCM).
+  (`impots.gouv.ne/media/telech/CGI 2013 MAJ LF  2022.pdf`, an archived copy 20230727151430): arts. 52-68 (ITS), 69-99 (IRCM).
 * Ordonnance n° 2024-59 portant loi de finances 2025 (`impots.gouv.ne/media/loi/ORDONNANCE N 2024-59 LOI DE FINANCES
-  2025..pdf`, copy of 2025-07-09): art. 11 replaces CGI art. 52 (what is taxable) and art. 12 replaces arts. 73-75
+  2025..pdf`, an archived copy 20250709034954): art. 11 replaces CGI art. 52 (what is taxable) and art. 12 replaces arts. 73-75
   (IRVM) "A compter du 1er janvier 2025"; no other ITS article is amended.
 * The lois de finances 2023 and 2024 were NOT reached: arts. 60-66 are taken in their LF 2022 wording (access B).
 -/
@@ -21,6 +22,9 @@ mensuelles": 0 à 25 000: 1 %; 25 001 à 50 000: 2 %; 50 001 à 100 000: 6 %; 10
 def monthly : Schedule :=
   Schedule.ofList [(0, 100), (25000, 200), (50000, 600), (100000, 1300), (150000, 2500), (300000, 3000),
     (400000, 3200), (700000, 3400), (1000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 /-- Art. 61: "calculé sur la base d'un revenu net mensuel arrondi au millier de francs inférieur". -/
 def rounding : Int := 1000

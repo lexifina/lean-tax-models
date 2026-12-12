@@ -1,13 +1,16 @@
 import LtGlobal.Consumption
 import TaxKernel.Global2
 import TaxKernel.Global2.Basket
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# LT 2026: PVM (5111) and excise (5121) (y2026 S3)
+# LT 2026: PVM (5111) and excise (5121) (builder 2, y2026 S3)
 
-* PVM įstatymas 19 str. as from 1. 1. 2026 (TEDB VAT LT 1501, situation 26.6.2026 vs 4.6.2025; secondary): hotels and
+* PVM įstatymas 19 str. as from 1. 1. 2026 (TEDB VAT LT 1501, situation 26.6.2026 vs 4.6.2025; secondary, B): hotels and
   domestic passenger transport 9 % -> 12 %; books 9 % -> 5 %; 21 % and 5 % (medicines, newspapers) unchanged. No good of
-  the model stays at 9 %, so the reduced rate of this model is 12 %. Threshold 45 000 EUR not shown changed.
+  the model stays at 9 %, so the reduced rate of this model is 12 %. Threshold 45 000 EUR not shown changed (B).
 * Akcizų įstatymas, TEDB LT situation 1.7.2026 (secondary, B; the date inside 2026 not read: the 1.7.2026 value is used for the whole year, as the 2025 model used 1.7.2025): cigarettes 100,5 EUR / 1 000 + 25 %,
   minimum 162,4 EUR; beer 12,74 EUR per hl and % vol; still wine 296 EUR / hl; ethyl alcohol 3 130 EUR / hl pure alcohol;
   unleaded petrol 562 EUR / 1 000 l (466 + CO2 96); gas oil propellant 553,6 EUR (500 + CO2 53,6); heating gas oil 113,6
@@ -26,7 +29,10 @@ def vat : Vat :=
       | .books | .medicines | .newspapers => .superReduced
       | _ => .standard }
 
-def vatStatute : String := "PVM įstatymas (IX-751) 19 str. as from 1. 1. 2026: 21 %, 12 % (hotels, passenger transport), 5 % (books, medicines, newspapers); 71 str. 2 d. (45 000 eurų) (TEDB VAT LT 2026)"
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
+def vatStatute : String := "PVM įstatymas (IX-751) 19 str. as from 1. 1. 2026: 21 %, 12 % (hotels, passenger transport), 5 % (books, medicines, newspapers); 71 str. 2 d. (45 000 eurų) (TEDB VAT LT 2026, B)"
 
 /-- Declared charging and on-demand ride-sharing are outside regular-route passenger transport. -/
 def transportStandard (gd : Good) (sub : String) : Good :=
@@ -36,10 +42,10 @@ def vatBasket (g : CanonGlobal) : List Spend :=
   (consumptionX g).map fun (sp, x) => { sp with good := transportStandard sp.good x.sub }
 
 def vatSupplies (g : CanonGlobal) (field : String) (xs : List Supply) : List Supply :=
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
   let js := (arrField co field).toList
   xs.zipIdx.map fun (sp, i) =>
-    { sp with good := transportStandard sp.good (strField (js.getD i Lean.Json.null) "sub") }
+    { sp with good := transportStandard sp.good (TaxKernel.K.«sub».str (js.getD i Lean.Json.null)) }
 
 def vatCompany (g : CanonGlobal) : Company :=
   { g.company with sales := vatSupplies g "sales" g.company.sales,
@@ -59,6 +65,9 @@ def excise : Excise :=
       | .diesel => { r with perUnitNum := 692, perUnitDen := 1250, statute := "Akcizų įstatymas: gas oil used as propellant 553.6 EUR per 1 000 l (500 + CO2 53.6); " ++ tedb }
       | _ => { r with statute := r.statute ++ "; 2026: unchanged, " ++ tedb } }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Pridėtinės vertės mokestis", covers := [.vat, .excise],
@@ -68,6 +77,7 @@ def families : List Family :=
        ++ LtGlobal.Consumption.exciseCharges excise g.consumption }]
 
 -- every changed value, and the 2025 definitions on the same cases (year boundary)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .hotels, amount := 11200 } == 1200
 #guard LtGlobal.Consumption.vat.embedded { good := .hotels, amount := 10900 } == 900
 #guard vat.embedded { good := .books, amount := 10500 } == 500

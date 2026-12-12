@@ -1,5 +1,6 @@
 import UsGlobal.Corporate
 import Compare.Extra
+import TaxKernel.Keys
 
 /-!
 # United States: company lines with an entity kind or optional company inputs (both years)
@@ -34,7 +35,7 @@ namespace UsGlobal.CorpX
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def coJ (g : CanonGlobal) : Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | _ => Json.null
 
@@ -428,7 +429,7 @@ def fedCharges (g : CanonGlobal) : List Charge :=
   let ix := intl g.year g
   let adj := adjustments g
   -- 26 U.S.C. § 164(a)(3): deduct modeled California franchise tax paid or accrued when Corporate.inCalifornia holds
-  let caDed := match (coJ g).getObjVal? "federalDividendStateTax" with
+  let caDed := match (coJ g).getObjVal? TaxKernel.K.«federalDividendStateTax».name with
     | .ok _ => if Corporate.inCalifornia c then ci g "federalDividendStateTax" else 0
     | _ => if Corporate.inCalifornia c then
         let dpdCa := if (isReit g || isRic g) && fedDistOk g then
@@ -549,10 +550,10 @@ Inputs (under `company.caInsurancePremiumsTax` or top-level `caInsurancePremiums
 Not modelled: retaliatory tax (Art. XIII § 28(f)(3)), attorney-in-fact non-principal income (§ 12204(a)(5)),
 principal-office/CDFI credits. Guarded to tax years 2025-2026; absent input leaves `caF` unchanged. -/
 def caInsurancePremiumsObj (g : CanonGlobal) : Option Json :=
-  match (coJ g).getObjVal? "caInsurancePremiumsTax" with
+  match (coJ g).getObjVal? TaxKernel.K.«caInsurancePremiumsTax».name with
   | .ok (.obj m) => some (.obj m)
   | _ =>
-    match g.raw.getObjVal? "caInsurancePremiumsTax" with
+    match g.raw.getObjVal? TaxKernel.K.«caInsurancePremiumsTax».name with
     | .ok (.obj m) => some (.obj m)
     | _ => none
 
@@ -608,11 +609,11 @@ def stateF : Family :=
       if g.entity == .company then [] else
       let paid := Compare.Extra.gi g.household.raw "stateIncomeTaxPaid"
       if paid == 0 then [] else
-      let cr := ((match g.household.raw.getObjVal? "adults" with
+      let cr := ((match g.household.raw.getObjVal? TaxKernel.K.«adults».name with
         | .ok (.arr a) => a.toList
         | _ => []).map fun j => Compare.Extra.gi j "ptetCredit").foldl (· + ·) 0
       [charge .pit "State income tax (as given, less elective-tax credits)" paid id (fun b => pos (b - cr))
-        (level := .state) (statute := "state income tax as stated on the line; credit for the elective tax-through entity (Cal. R&TC § 17052.10)")] }
+        (level := .state) (statute := "state income tax as stated on the line; credit for the elective tax of a pass-through entity (Cal. R&TC § 17052.10)")] }
 
 /-- 26 U.S.C. § 59A (BEAT) and § 55 (CAMT), model level: both are minimum taxes measured against the regular tax, read
 here from the federal income tax charge already booked for the line (`prev`, "Federal corporate income tax"; credits
@@ -678,6 +679,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ++ when (isDisc g)
       "IC-DISC: California franchise tax computed as an ordinary corporation"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard llcFee 600000 == 2500
 #guard (intl 2025 { id := "x", household := { id := "x" }, raw := Json.mkObj [("company", Json.mkObj [("cfcTestedIncome", Json.num 1000000), ("cfcQbai", Json.num 2000000)])] }).inclusion == 800000
 #guard (intl 2026 { id := "x", household := { id := "x" }, raw := Json.mkObj [("company", Json.mkObj [("cfcTestedIncome", Json.num 1000000), ("cfcQbai", Json.num 2000000)])] }).deduction == 400000

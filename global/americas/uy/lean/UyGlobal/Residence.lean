@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # UY: a non-resident adult (`resident: false` or `taxResident: false`), 2025 and 2026 keys (G-gfr2c-UY)
 
 The model taxed a non-resident's Uruguayan wages under the IRPF (Título 7: progressive scale, deductions, for
 residents); `resident: false` changed nothing. A non-resident is liable to the IRNR instead (Texto Ordenado DGI 2024,
-Título 8, read 2026-11-30):
+Título 8, held `americas/uy/law/todgi_t8_2024.txt`, read 2026-11-30):
 * art. 1: the IRNR "gravará las rentas de fuente uruguaya, obtenidas por personas físicas y otras entidades, no
   residentes en la República"; art. 6 B): rendimientos del trabajo;
 * art. 13 A): for rendimientos del trabajo the taxable amount is "el total de los ingresos de fuente uruguaya";
@@ -23,24 +25,24 @@ self-employment or pension. The IRPF Category II lines (`incomeTax`, `localIncom
 namespace UyGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && intField a "wages" > 0
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && TaxKernel.K.«wages».int a > 0
 
 def family : TaxKernel.Global.Family :=
   { name := "non-resident individual: IRNR on wages (Texto Ordenado Título 8 arts. 1, 6, 13, 18)", covers := [],
     run := fun _ g prev =>
       if !inScope g then [] else
-      let w := pos (intField (adult0 g.household.raw) "wages")
+      let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
       let irpf2 := isum ((prev.filter (fun c => c.oecd == .pit && (c.tax == "incomeTax" || c.tax == "localIncomeTax"))).map (·.due))
       [flatCharge .pit "IRPF Categoría II (residentes), no aplicable a un no residente" (-irpf2)
          (statute := "Texto Ordenado Título 7 (IRPF, residentes); Título 8 art. 1"),

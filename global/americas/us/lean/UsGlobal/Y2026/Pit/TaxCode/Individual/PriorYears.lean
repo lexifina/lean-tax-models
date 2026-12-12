@@ -1,10 +1,10 @@
 import UsGlobal.Y2026.Pit.TaxCode.Individual.Form1040
 
 /-!
-# Tax years 2022, 2023 and 2024 (test set copy only; round 3 of the 38-model tests)
+# Tax years 2022, 2023 and 2024 (harness copy only; round 3 of the 38-model tests)
 
 The Form 1040 model in this folder is the 2025 return (as amended by Pub. L. 119-21). This module adds the **tax
-year as a parameter** for the earlier years, for the returns the comparison test set builds most often: **wages
+year as a parameter** for the earlier years, for the returns the comparison harness builds most often: **wages
 only** (single, head of household, married filing jointly; dependants), the standard deduction, the regular tax (Tax
 Table under $100,000, the §1(j) schedule above), the child tax credit and credit for other dependents (§24 as in
 force for 2018-2025 before Pub. L. 119-21: $2,000 per child, refundable part indexed), the earned income credit

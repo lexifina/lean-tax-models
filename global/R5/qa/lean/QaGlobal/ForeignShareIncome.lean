@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Qatar,national ordinary income tax,2025/2026. ITL24/2018art4(6)(c),
@@ -47,14 +49,14 @@ def nonnegativeWhole (j : Json) (key : String) (missing : Option Int := some 0) 
   | _ => none
 
 def noAdditionalIncomeRecords (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
   | _ => false
 
 def gain (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let amount := (nonnegativeWhole co "qaForeignShareFinalFiscalGain" none).getD (-1)
   let ordinary := (nonnegativeWhole co "qaForeignShareOrdinaryTaxableProfit" none).getD (-1)
   if ![2025, 2026].contains g.year || g.entity != .company ||
@@ -68,7 +70,7 @@ def gain (g : CanonGlobal) : Int :=
       g.company.profit != ordinary + amount then 0 else
   match g.disposals with
   | [d] =>
-    let raw := ((arrField g.raw "disposals")[0]?).getD Json.null
+    let raw := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
     if [.listedShares, .unlistedShares].contains d.kind && d.person == 0 &&
         ["proceeds", "cost", "costs", "person", "indexBp"].all
           (fun k => (nonnegativeWhole raw k).isSome) &&
@@ -78,8 +80,8 @@ def gain (g : CanonGlobal) : Int :=
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let n := g.company.profit - gain g
-  let co := (g.raw.getObjValD "company").setObjVal! "profit" (toJson n)
-  { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! "company" co }
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«profit».name (toJson n)
+  { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
@@ -108,7 +110,7 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if ![2025, 2026].contains g.year ||
-      !facts.any (fun k => boolField (g.raw.getObjValD "company") k false) then [] else
+      !facts.any (fun k => boolField (g.raw.getObjValD TaxKernel.K.«company».name) k false) then [] else
   if qualified m args g then
     ["Foreign-share capital income: verified Qatari enterprise, actual foreign direct-share capital sale, foreign tax actually paid and applicable substance; complete final fiscal gain already in profit and no exempt-source expenses deducted. ITL4(6)(c)/ER2(5) excludes that income from the existing ordinary charge. Profit/receipts/other charges preserved; minimum-tax, restructuring and special regimes outside this profile."]
   else

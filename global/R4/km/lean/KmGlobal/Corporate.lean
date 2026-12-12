@@ -1,13 +1,14 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Comoros 2025: corporate income tax (1200) and withholding (generated from `R4/specs/km.json`)
 
-Sources: Code général des impôts 2022, LF 2024 OCR pages 1-60.
+Sources: Code général des impôts 2022 (`world/B08-central-africa-fr/km/law/cgi2022.txt`), LF 2024 OCR pages 1-60.
 
 art. 33: "Le taux de l'impôt sur les sociétés est fixé à 35 %"; art. 35: "un minimum forfaitaire égal à 1,5 % du chiffre d'affaires" (art. 36: 3 % of the turnover realised in the Comoros for a second category, not applied).
 
-art. 128: "Il est institué une taxe sur les rémunérations extérieures au taux global de 10 % sur les revenus servis aux personnes morales ou physiques domiciliées hors des Comores, par des entreprises ou établissements situés aux Comores, l'État ou les collectivités territoriales décentralisées au titre : des droits d'auteurs ; de la vente ou de la location de licence d'exploitation de brevets, marques de fabrique, procédés et formules secrets ; ... des rémunérations pour études, consultations, assistance technique, ou comptable ; ... et plus généralement, des rémunérations payées au titre d'un service quelconque à l'exception des rémunérations d'emprunts contractés à l'étranger"; art. 130: base = gross amount. (kernel 2.3.0 incomplete withholding): dividend 10 %: CGI 2022 art. 109 1) (impôt sur le revenu au titre des valeurs mobilières retenu à la source au taux de 10 %; two-column print read across the columns, flag) (kernel 2.3.0 incomplete withholding): interest 10 %: CGI 2022 art. 61 c), 72 1° (revenus des créances are revenus de valeurs mobilières), art. 109 1) (IRVM retenu à la source au taux de 10 %; two-column print read across the columns, flag)
+art. 128: "Il est institué une taxe sur les rémunérations extérieures au taux global de 10 % sur les revenus servis aux personnes morales ou physiques domiciliées hors des Comores, par des entreprises ou établissements situés aux Comores, l'État ou les collectivités territoriales décentralisées au titre : des droits d'auteurs ; de la vente ou de la location de licence d'exploitation de brevets, marques de fabrique, procédés et formules secrets ; ... des rémunérations pour études, consultations, assistance technique, ou comptable ; ... et plus généralement, des rémunérations payées au titre d'un service quelconque à l'exception des rémunérations d'emprunts contractés à l'étranger"; art. 130: base = gross amount. Twelfth pass (kernel 2.3.0 grade-C withholding): dividend 10 %: CGI 2022 art. 109 1) (impôt sur le revenu au titre des valeurs mobilières retenu à la source au taux de 10 %; two-column print read across the columns, flag) Thirteenth pass (kernel 2.3.0 grade-C withholding): interest 10 %: CGI 2022 art. 61 c), 72 1° (revenus des créances are revenus de valeurs mobilières), art. 109 1) (IRVM retenu à la source au taux de 10 %; two-column print read across the columns, flag)
 -/
 
 namespace KmGlobal
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 3500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 150, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 3500349
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 15000000
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 300000
@@ -27,6 +32,10 @@ def whtR : Wht :=
               { kind := .royalty, rateBp := 1000, statute := "CGI art. 128 (TRE 10 %: copyrights, patents, trademarks)" },
               { kind := .dividend, rateBp := 1000, statute := "CGI 2022 art. 109 1) (impôt sur le revenu au titre des valeurs mobilières retenu à la source au taux de 10 %; two-column print read across the columns, flag)" },
               { kind := .interest, rateBp := 1000, statute := "CGI 2022 art. 61 c), 72 1° (revenus des créances are revenus de valeurs mobilières), art. 109 1) (IRVM retenu à la source au taux de 10 %; two-column print read across the columns, flag)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 100000

@@ -1,8 +1,11 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Gabon: IRPP with the family quotient and the taxe complémentaire sur les traitements et salaires (TCS),
-Code général des impôts 2025 (dgi.ga, "Code général des impôts 2025"), tax year 2025
+Code général des impôts 2025 (dgi.ga, `ga/law/cgi2025.pdf`, "Code général des impôts 2025"), tax year 2025
 
 * art. 75: "Chaque chef de famille est imposable à l'IRPP, tant en raison de ses bénéfices et revenus personnels que de
   ceux de sa femme et de ses enfants" (joint return of a married couple).
@@ -21,7 +24,7 @@ Code général des impôts 2025 (dgi.ga, "Code général des impôts 2025"), tax
 * arts. 346-351 TCS: "La part de revenu inférieure ou égale à 150.000 FCFA par mois est exonérée" (art. 347); base =
   the art. 92 net (art. 348); "fixé à 5 %" (art. 349); "déductible du montant brut du revenu" (art. 351).
 * art. 109: revenus des capitaux mobiliers: "prélèvement libératoire dont le taux est fixé à 20 %".
-CNAMGS (health insurance): cnamgs.ga "Paiement des cotisations" (official page, copy of 2025-08-15, same
+CNAMGS (health insurance): cnamgs.ga "Paiement des cotisations" (official page, Internet Archive copy 2025-08-15, same
 text on 2026-11-20): "Le plafond mensuel des salaires soumis à cotisation est de 2 500 000 FCFA ... Secteur privé:
 (Décret n°0022… art. 38) ... Cotisations salariales : 2%" (official secondary: the decree itself was not reached).
 The employee CNSS (pension) rate was not reached: optional input field `cnssEmployee` (annual household total,
@@ -42,7 +45,11 @@ def rows : List SubRow :=
 /-- The same tariff as bands. -/
 def sched : Schedule := Schedule.ofList
   [(0, 0), (1500000, 500), (1920000, 1000), (2700000, 1500), (3600000, 2000), (5160000, 2500), (7500000, 3000), (11000000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /- The printed subtractions are exactly the band tariff (checked at every threshold and between). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard subAgrees rows sched [0, 1500000, 1500001, 1700000, 1920000, 1920001, 2700000, 2700001, 3600000, 3600001,
   5160000, 5160001, 7500000, 7500001, 11000000, 11000001, 30000000]
 
@@ -88,7 +95,7 @@ def out (c : Canon) : Out :=
   let soc := (c.int? "cnssEmployee").getD 0
   let cnam := sumInts (c.adults.map fun a => cnamgs a.wages)
   let n := c.adults.length
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -106,8 +113,8 @@ def out (c : Canon) : Out :=
   here. Art. 175: when the income includes BIC, agricultural or BNC profits the IRPP is not below 1 % of the turnover
   (`businessRevenue` of the adult) nor below 500 000 F (ISL taxpayers, annexe arts. 13-g to 13-l, are outside: not
   read). -/
-  let raws := (arrField c.raw "adults").toList
-  let turn (i : Nat) : Int := pos (intField (raws.getD i Lean.Json.null) "businessRevenue")
+  let raws := (TaxKernel.K.«adults».arr c.raw).toList
+  let turn (i : Nat) : Int := pos (TaxKernel.K.«businessRevenue».int (raws.getD i Lean.Json.null))
   /- CGI, annexe (LF 2014) arts. 13-g to 13-l (DGI edition 2025): « Sont imposables à l'ISL, les personnes physiques
   exerçant une activité commerciale, industrielle ou agricole à titre indépendant dont le chiffre d'affaires annuel est
   inférieur à 30.000.000 FCFA »; « L'ISL est assis et liquidé comme un forfait global représentatif de tous les impôts
@@ -117,7 +124,7 @@ def out (c : Canon) : Out :=
   and place (the line states the class by its tariff); with it, and a `businessRevenue` under 30 000 000 when given,
   the adult's business profit is outside the IRPP and its art. 175 minimum and bears the tariff instead. -/
   let isl (i : Nat) : Int :=
-    let t := pos (intField (raws.getD i Lean.Json.null) "gaIslTariff")
+    let t := pos (TaxKernel.K.«gaIslTariff».int (raws.getD i Lean.Json.null))
     if t > 0 && turn i < 30000000 then t else 0
   let islTotal := sumInts ((List.range n).map isl)
   let seOf (i : Nat) : Int := if isl i > 0 then 0 else pos (((c.adults[i]?).map (·.selfEmployment)).getD 0)
@@ -151,12 +158,14 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["wages paid evenly over 12 months (TCS is monthly)", "children counted: under 18 (art. 172 also counts students up to 28)"])
 
 def country : Country := { code := "GA", name := "Gabon (IRPP quotient + TCS)", currency := "XAF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed cases. Single, wages 6 000 000: CNAMGS 2 % = 120 000; net 5 880 000; TCS 5 % x (490 000 - 150 000)
    x 12 = 204 000; after TCS 5 676 000; frais 1 135 200; taxable 4 540 800 -> 4 540 000; one part:
    20 % x 4 540 000 - 486 000 = 422 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g", adults := [{ wages := 6000000 }] }).incomeTax = 422000
 /- Married, same wage, no child: two parts of 2 270 000: 10 % x 2 270 000 - 171 000 = 56 000, x 2 = 112 000. -/
 #guard (out { id := "g", married := true, adults := [{ wages := 6000000 }, {}] }).incomeTax = 112000

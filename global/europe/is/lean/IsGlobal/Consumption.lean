@@ -1,10 +1,11 @@
 import IsGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# IS 2025: Virðisaukaskattur (5111); excises not modelled
+# IS 2025: Virðisaukaskattur (5111); excises not modelled in this pass
 
-Source: Lög nr. 50/1988 um virðisaukaskatt, althingi.is (official) as captured by copy of 2025-09-04.
+Source: Lög nr. 50/1988 um virðisaukaskatt, althingi.is (official) as captured by the Internet Archive on 2025-09-04 (`is/law/vsk_wb.html`); sha256 in `law/SHA256SUMS`.
 * 14. gr.: "Virðisaukaskattur skal vera [24%]"; 11% applies to listed supplies including passenger transport,
   accommodation, publications, food and "sala á áfengi" (sale of alcohol), and heating utilities.
 * 4. gr. 3. tölul.: "Þeir sem selja skattskylda vöru eða þjónustu fyrir [2.000.000 kr.]"
@@ -19,6 +20,9 @@ def vat : Vat :=
       | .food | .nonAlcoholic | .beer | .wine | .spirits | .transport | .hotels | .books | .newspapers | .electricity | .heatingOil => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Lög nr. 50/1988 um virðisaukaskatt 14. gr. (24 %, 11 %); 2. gr. 3. mgr. (undanþegið); 4. gr. 3. tölul. (2.000.000 kr.)"
 
@@ -68,7 +72,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IS 5111: althingi.is via copy of 2025-09-04"]
+def notes : List String := ["IS 5111: althingi.is via Internet Archive 2025-09-04"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -83,6 +87,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
         (s.quantity * s.abvBp * 18595) % 10000000 != 0)
       then ["Iceland alcohol excise 2025: the classified wine formula produces a fractional ISK amount; final currency settlement is not established, so the amount is uncomputed."] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12400 } == 2400
 #guard vat.embedded { good := .food, amount := 11100 } == 1100
 #guard vat.net { turnover := 2000000, sales := [{ good := .other, net := 2000000 }] } == 0

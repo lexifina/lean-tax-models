@@ -1,4 +1,6 @@
 import NiGlobal.F2Excise3
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NiGlobal.ExcisePeriod
 open Lean TaxKernel TaxKernel.Global
@@ -16,12 +18,12 @@ private def eventYear (year : Nat) (date : Option Json) : Except String Nat :=
   | _ => .error "unreadable date"
 
 private def entries (g : CanonGlobal) : List ((Spend × SpendX) × Except String Nat) :=
-  let rawLines := arrField g.raw "consumption"
-  let defaultDate := propVal g.raw "date"
+  let rawLines := TaxKernel.K.«consumption».arr g.raw
+  let defaultDate := TaxKernel.K.«date».propVal g.raw
   (consumptionX g).zipIdx.map fun (item, index) =>
     let spend := item.1
     if [.spirits, .wine, .beer].contains spend.good && !F2Excise3.empty spend then
-      let date := (propVal (rawLines[index]?.getD .null) "date").orElse (fun _ => defaultDate)
+      let date := (TaxKernel.K.«date».propVal (rawLines[index]?.getD .null)).orElse (fun _ => defaultDate)
       (item, eventYear g.year date)
     else (item, .ok g.year)
 

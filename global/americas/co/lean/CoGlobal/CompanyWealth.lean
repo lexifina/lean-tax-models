@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Domestic declaring company wealth, 2026
 
@@ -24,22 +26,22 @@ is applied to corporate income tax (Decree240 art18).
 namespace CoGlobal.CompanyWealth
 open TaxKernel TaxKernel.Global Lean
 
-def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def co (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def selected (g : CanonGlobal) : Bool :=
   g.year == 2026 && g.entity == .company &&
-    boolField (co g) "coCompanyWealth2026ScopeConfirmed"
+    TaxKernel.K.«coCompanyWealth2026ScopeConfirmed».bool (co g)
 
 def rate (g : CanonGlobal) : Option Int :=
-  match strField (co g) "coCompanyWealthSector2026" with
+  match TaxKernel.K.«coCompanyWealthSector2026».str (co g) with
   | "ordinary" => some 50
   | "financial" => some 160
   | "extraction" =>
-    if ["0510", "0520", "0610"].contains (strField (co g) "coCompanyWealthExtractionCode2026")
+    if ["0510", "0520", "0610"].contains (TaxKernel.K.«coCompanyWealthExtractionCode2026».str (co g))
     then some 160 else none
   | _ => none
 
-def net (g : CanonGlobal) : Int := intField (co g) "coCompanyWealthNet2026"
-def finalBase (g : CanonGlobal) : Int := intField (co g) "coCompanyWealthBase2026"
+def net (g : CanonGlobal) : Int := TaxKernel.K.«coCompanyWealthNet2026».int (co g)
+def finalBase (g : CanonGlobal) : Int := TaxKernel.K.«coCompanyWealthBase2026».int (co g)
 def validBase (g : CanonGlobal) : Bool :=
   net g >= 0 && finalBase g >= 0 && finalBase g <= net g
 

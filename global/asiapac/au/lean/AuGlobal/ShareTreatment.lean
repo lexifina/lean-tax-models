@@ -1,4 +1,6 @@
 import AuGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Australia, federal company share gains: ITAA1997 ss768-505,768-510,768-515,
@@ -44,37 +46,37 @@ def lossFacts : List String :=
   ["auShareLossOrdinaryCorporateSellerVerified", "auShareLossOrdinaryRealisedCGTVerified",
    "auShareLossNoCapitalGainOffsetsVerified", "auShareLossIncludedInProfit",
    "auShareLossNotPreviouslyAddedBack"]
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def active (g : CanonGlobal) : Bool := g.entity == .company && [2025, 2026].contains g.year
 def verified (co : Json) (facts : List String) : Bool := facts.all (fun k => boolField co k false)
 def marketPercent (co : Json) : Int :=
-  let total := intField co "auShareGainTotalAssetMarketValue" 0
-  let asset := intField co "auShareGainActiveAssetMarketValue" (-1)
+  let total := TaxKernel.K.«auShareGainTotalAssetMarketValue».int co 0
+  let asset := TaxKernel.K.«auShareGainActiveAssetMarketValue».int co (-1)
   if total <= 0 || asset < 0 || asset > total then 0 else
   let rounded := (200 * asset + total) / (2 * total)
   if rounded < 10 then 0 else if rounded >= 90 then 100 else rounded
 def gainReduction (g : CanonGlobal) : Int :=
   let co := companyJ g
-  let gain := intField co "shareGain" 0
+  let gain := TaxKernel.K.«shareGain».int co 0
   let pct := marketPercent co
   if !active g || !verified co gainFacts || gain <= 0 ||
-      intField co "auShareGainMinimumDirectVotingBp" (-1) < 1000 ||
-      intField co "auShareGainMinimumDirectVotingBp" (-1) > 10000 ||
+      TaxKernel.K.«auShareGainMinimumDirectVotingBp».int co (-1) < 1000 ||
+      TaxKernel.K.«auShareGainMinimumDirectVotingBp».int co (-1) > 10000 ||
       (gain * pct) % 100 != 0 then 0 else gain * pct / 100
 def lossAddBack (g : CanonGlobal) : Int :=
   if active g && verified (companyJ g) lossFacts then
-    pos (-intField (companyJ g) "shareGain" 0) else 0
+    pos (-TaxKernel.K.«shareGain».int (companyJ g) 0) else 0
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let reduction := gainReduction g
   let add := lossAddBack g
   if reduction == 0 && add == 0 then g else
-  let co0 := (companyJ g).setObjVal! "profit" (toJson (g.company.profit - reduction))
-  let co := co0.setObjVal! "addBacks" (toJson (g.company.addBacks + add))
+  let co0 := (companyJ g).setObjVal! TaxKernel.K.«profit».name (toJson (g.company.profit - reduction))
+  let co := co0.setObjVal! TaxKernel.K.«addBacks».name (toJson (g.company.addBacks + add))
   let company := { g.company with
     profit := g.company.profit - reduction
     addBacks := g.company.addBacks + add }
   { g with company := company,
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
@@ -85,7 +87,7 @@ def wrapFamily (f : Family) : Family :=
         else c }
 def diagnostics (g : CanonGlobal) : List String :=
   let co := companyJ g
-  if !active g || intField co "shareGain" 0 == 0 ||
+  if !active g || TaxKernel.K.«shareGain».int co 0 == 0 ||
       !((gainFacts ++ lossFacts).any (fun k => boolField co k false)) then [] else
   ["AU declared share treatment: only complete ordinary corporate/gain-loss/accounting classifications are used. Gain requires verified voting history and market election/assets, with exact whole-unit reduction. Book/default gain methods, special asset methods, capital-loss allocation/carryforward and incomplete facts require separate treatment."]
 def wrap (m : GlobalModel) : GlobalModel :=

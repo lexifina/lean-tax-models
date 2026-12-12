@@ -1,7 +1,7 @@
 import PtGlobal.Y2026.Pit.Years
 import PtGlobal.NonresidentIncome
 
--- Copied from the vendored 1.x `PTTax/Household.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Household.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # One household, 2025: from the contract household to the IRS, social contributions and abono de família
@@ -134,7 +134,7 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf p.rentRateBp (pos p.rent))
   let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension
   -- OWN4 2026-11-29 (LR4 REVIEW d1cb6461a7c4, 423b17dcd5c5). CIRS art. 70.º n.º 5 a) (held
-  --): «Rendimentos brutos», a soma de todos os rendimentos do ano ...
+  -- exchange/law/PT/pt_cirs_art70.html): «Rendimentos brutos», a soma de todos os rendimentos do ano ...
   -- declarados na declaração a que se refere o artigo 57.º»; interest and dividends at the art. 71 taxa liberatória
   -- that are not englobed are not declared and leave rb (n.º 4 b) counts them apart, sumLib). Same change as the 2025 key.
   let rb := workGross + otherServiceReceipts + (if e.capital || y.year == 2022 then p.interest + p.dividends else 0)

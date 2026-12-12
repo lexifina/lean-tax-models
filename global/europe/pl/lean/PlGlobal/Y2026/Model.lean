@@ -4,12 +4,14 @@ import PlGlobal.Y2026.Consumption
 import PlGlobal.Y2026.Corporate
 import PlGlobal.Y2026.Social
 import PlGlobal.Y2026.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Poland: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 Every 2025 family has a 2026 status (`plan.families`; checked by the `#guard` below), each with the 2026 text read
-(api.sejm.gov.pl ELI; ledger rows):
+(`y2026/pl_s1/law/`, api.sejm.gov.pl ELI; ledger rows in `y2026/ledger/CHANGES.jsonl`):
 
 | 2025 family | 2026 | evidence |
 |---|---|---|
@@ -23,7 +25,7 @@ Every 2025 family has a 2026 status (`plan.families`; checked by the `#guard` be
 | 4100 podatek od nieruchomości | changed: `Y2026.Property` (maxima 1,25 / 0,77 zł) | M.P. 2025 poz. 726 |
 | 4300 spadki i darowizny | unchanged | t.j. Dz.U. 2026 poz. 478 |
 | 5121 akcyza samochodów, 5200 transport | unchanged | akcyza t.j. Dz.U. 2026 poz. 412; upol t.j. Dz.U. 2025 poz. 707 |
-| new: podatek od nadzwyczajnych zysków (fuel) | not modelled (incomplete) | Dz.U. 2026 poz. 1287 |
+| new: podatek od nadzwyczajnych zysków (fuel) | not modelled (grade C) | Dz.U. 2026 poz. 1287 |
 -/
 
 namespace PlGlobal.Y2026
@@ -34,14 +36,14 @@ def pitEvidence : String :=
 
 def newTaxes (g : CanonGlobal) : List String :=
   if g.entity == .company then
-    ["6000 Podatek od nadzwyczajnych zysków ze zbycia paliw ciekłych (ustawa z 18.9.2026, Dz.U. 2026 poz. 1287: tax year 1.3.2026-31.3.2027, 60 % of the excess margin on fuel sales, in force 1.11.2026): 2026 not modelled (incomplete)"]
+    ["6000 Podatek od nadzwyczajnych zysków ze zbycia paliw ciekłych (ustawa z 18.9.2026, Dz.U. 2026 poz. 1287: tax year 1.3.2026-31.3.2027, 60 % of the excess margin on fuel sales, in force 1.11.2026): 2026 not modelled (grade C)"]
   else []
 
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 VAT, 5121 akcyza" => .replace Consumption.families
   | "1200 Podatek dochodowy od osób prawnych" => .replace Corporate.families
-  | "1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi) (8)" =>
+  | "1200 Zryczałtowany podatek (odsetki, należności licencyjne, usługi) (pass 8)" =>
     .same "CIT art. 21 ust. 1 pkt 1, 2a (20 %) as in t.j. Dz.U. 2026 poz. 554; PIT art. 29 ust. 1, art. 30a ust. 1 as in t.j. Dz.U. 2026 poz. 592: unchanged"
   | "1100 zyski kapitałowe i zbycie nieruchomości" =>
     .same "PIT art. 10 ust. 1 pkt 8, art. 30b ust. 1, art. 30e ust. 1 (19 %) as in t.j. Dz.U. 2026 poz. 592: unchanged"
@@ -50,9 +52,9 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Podatek od nieruchomości (local rate input, framework pass)" => .replace Property.families
   | "4300 Podatek od spadków i darowizn" =>
     .same "art. 4a, 9 ust. 1, 14, 15 as in t.j. Dz.U. 2026 poz. 478: unchanged (Dz.U. 2025 poz. 1854 and 2026 poz. 775 change procedure and exempt flood-aid gifts)"
-  | "5121 Akcyza od samochodów osobowych (11)" =>
+  | "5121 Akcyza od samochodów osobowych (pass 11)" =>
     .same "ustawa o podatku akcyzowym art. 100, 104, 105, 109a, 163a as in t.j. Dz.U. 2026 poz. 412: unchanged"
-  | "5200 Podatek od środków transportowych (11)" =>
+  | "5200 Podatek od środków transportowych (pass 11)" =>
     .same "ustawa o podatkach i opłatach lokalnych art. 8 (t.j. Dz.U. 2025 poz. 707; its only later amendment, Dz.U. 2026 poz. 1354, applies from 2027): unchanged"
   | "6000 danina solidarnościowa (art. 30h)" => .same "ustawa o PIT art. 30h: unchanged for 2026 (4 % above 1 000 000 zł)"
   | _ => .unknown
@@ -61,8 +63,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "no tax on an individual's net wealth: none of the 2025-2026 acts amending the Polish tax acts (Dz.U. ELI scan) introduces one; the TEDB list of 1.7.2025 has none" }],
-    notes := ["PL 2026: kernel 2.10.0 dated model; family statuses in PlGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "no tax on an individual's net wealth: none of the 2025-2026 acts amending the Polish tax acts (Dz.U. ELI scan, y2026/pl_s1/eli/scan.json) introduces one; the TEDB list of 1.7.2025 has none (grade B)" }],
+    notes := ["PL 2026: kernel 2.10.0 dated model; family statuses in PlGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g =>
       PlGlobal.base.unsupported args g ++ Consumption.unsupported args g ++ PlGlobal.Corporate.unsupported args g
@@ -76,8 +78,8 @@ def ikzePayout26 : Family :=
   { name := "1100 zryczałtowany podatek od wypłaty z IKZE (art. 30 ust. 1 pkt 14)", covers := [],
     run := fun args g prev =>
       if g.entity == .company then [] else
-      let vH := intField g.household.raw "plIkzePayout"
-      let base := pos (if vH != 0 then vH else intField g.raw "plIkzePayout")
+      let vH := TaxKernel.K.«plIkzePayout».int g.household.raw
+      let base := pos (if vH != 0 then vH else TaxKernel.K.«plIkzePayout».int g.raw)
       if base == 0 then [] else
       [flatCharge .pit "Zryczałtowany podatek od wypłaty z IKZE (10 %, art. 30 ust. 1 pkt 14)"
          (divR .halfUp (10 * base) 100)
@@ -88,6 +90,7 @@ def model : GlobalModel :=
   PlGlobal.Cover.wrapModel 2026 { m0 with families := m0.families ++ [ikzePayout26] }
 
 -- every 2025 family has a 2026 status (none falls back to "not read")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard PlGlobal.model0.families.all (fun f => !plan.isUnknown f)
 #guard model.year == "2026"
 
@@ -101,6 +104,7 @@ def f25 (j : Lean.Json) (k : String) : Int := intField (PlGlobal.pitLine [] j) k
 
 -- employee, 300 000 zł: emerytalne + rentowe on the ceiling (2026: 282 600 x 11,26 % = 31 820,76; 2025: 260 190 x
 -- 11,26 % = 29 297,39), chorobowe 7350, health 9 % of the rest: 2026 62 645, 2025 60 349
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard f26 (hhLine "[{\"age\":40,\"wages\":300000}]") "employeeSocial" == 62645
 #guard f25 (hhLine "[{\"age\":40,\"wages\":300000}]") "employeeSocial" == 60349
 -- below both ceilings nothing changes: 100 000 zł
@@ -108,6 +112,7 @@ def f25 (j : Lean.Json) (k : String) : Int := intField (PlGlobal.pitLine [] j) k
 #guard f26 (hhLine "[{\"age\":40,\"wages\":100000}]") "incomeTax" == f25 (hhLine "[{\"age\":40,\"wages\":100000}]") "incomeTax"
 -- Health Act art. 81 ust. 2d and Dz.U. 2024 poz. 1915 art. 4 ust. 2 lit. a ("od dnia 1 lutego 2025 r. do dnia 31 stycznia 2026 r."):
 -- self-employed (skala, no ZUS), low income: 2026 January 314,96 + 11 x 432,54 = 5072,90; 2025 January 381,78 + 11 x 314,96 = 3846,34.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard f26 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 5073
 #guard f25 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 3846
 -- ryczałt, revenue 100 000 zł (band 2): 12 x 9 % x 9228,64 = 12 x 830,58 = 9966,96 (2025: 12 x 769,43 = 9233,16)
@@ -115,9 +120,10 @@ def f25 (j : Lean.Json) (k : String) : Int := intField (PlGlobal.pitLine [] j) k
 #guard f25 (hhLine "[{\"age\":40,\"selfEmployment\":100000,\"plRegime\":\"ryczalt\",\"plZus\":\"none\"}]") "employeeSocial" == 9233
 -- standard ZUS of the self-employed on 60 % of 9420 zł = 5652 zł a month: (19,52 + 8 + 1,67 + 2,45) % = 1787,16 zł a
 -- month, 21 445,92 a year, + Fundusz Pracy 2,45 % = 138,47 zł a month (1661,64); health 9 % of the income after social
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (f26 (hhLine "[{\"age\":40,\"selfEmployment\":200000,\"plZus\":\"standard\"}]") "employeeSocial")
   - (f25 (hhLine "[{\"age\":40,\"selfEmployment\":200000,\"plZus\":\"standard\"}]") "employeeSocial") > 0
-#guard (hhLine "[{\"age\":40}]" |> fun j => (pitLine26 [] j).getObjValD "detail" |>.getObjValD "taxYear")
+#guard (hhLine "[{\"age\":40}]" |> fun j => (pitLine26 [] j).getObjValD TaxKernel.K.«detail».name |>.getObjValD TaxKernel.K.«taxYear».name)
   == Lean.Json.str "2026 (calendar year); PIT t.j. Dz.U. 2026 poz. 592"
 
 end PlGlobal.Y2026
@@ -127,14 +133,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Poland with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end PlGlobal

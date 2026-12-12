@@ -1,6 +1,7 @@
 import SkGlobal.Y2026.Pit.Params
+import TaxKernel.Keys
 
--- Copied from the vendored 1.x `SkTax/Social.lean` (namespace SkTax26); only the
+-- Copied from the vendored 1.x `SkTax/Social.lean` by y2026/tools/pit_copy.py (namespace SkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Contributions (ZSP 461/2003, ZZP 580/2004), 2025, in cents
@@ -50,10 +51,10 @@ ZSP§19(3)(b): "starobný dôchodok, predčasný starobný dôchodok"; §128(4)2
 "Poistné na invalidné poistenie neplatí poistenec ... po priznaní starobného dôchodku alebo
 predčasného starobného dôchodku". Full official versions/hashes: ownsk/old-age-employee-law.json. -/
 def statutoryOldAgeAtYearStart (r : Lean.Json) : Bool :=
-  match r.getObjVal? "skStatutoryPensionAtYearStart" with
+  match r.getObjVal? TaxKernel.K.«skStatutoryPensionAtYearStart».name with
   | .ok (.str s) => s == "oldAge" || s == "earlyOldAge"
   | _ =>
-    match r.getObjVal? "pension" with
+    match r.getObjVal? TaxKernel.K.«pension».name with
     | .ok (.num n) => 0 < n.mantissa
     | _ => false
 
@@ -67,6 +68,7 @@ def eeSocialYearInsuredY (y : Nat) (w : Int) (oldAgeAtStart : Bool) : Int :=
       pctD b sickEE + pctD b oldEE
     11 * month (w / 12) + month (w - 11 * (w / 12))
   else eeSocialYearY y w
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem eeSocialYearY_2025 (w : Int) : eeSocialYearY 2025 w = eeSocialYear w := by
   simp [eeSocialYearY, eeSocialYear, eeSocialMonthY, eeSocialMonth, socMaxMonthlyFor_2025]
@@ -79,7 +81,7 @@ poistné a príspevky, ktoré je povinný platiť zamestnanec". -/
 def zd5Of (w : Int) : Int := pos w - eeSocialYear w - eeHealthYear w
 
 /-- § 5 ods. 8 base for tax year `y` (health 4 % unchanged: ZZP § 12 ods. 1 písm. a), versions 2022-2024). -/
--- Y2026: employee health 5 % in 2026 (ZZP § 12 ods. 1 písm. a), version 1. 1. 2026)
+-- Y2026 (builder 2): employee health 5 % in 2026 (ZZP § 12 ods. 1 písm. a), version 1. 1. 2026)
 def eeHealthYearY (y : Nat) (w : Int) : Int := if y = 2026 then pctD (pos w) healthEE2026 else eeHealthYear w
 def zd5OfY (y : Nat) (w : Int) : Int := pos w - eeSocialYearY y w - eeHealthYearY y w
 
@@ -115,7 +117,7 @@ def seSocialYear (receipts profit eeVz : Int) : Int :=
     -- §138(2)(b): "ak nemá vymeriavací základ podľa písmena a)";
     -- §293gma(2): "vzniká 1. júla 2026"; no lower receipts limit for this active profile.
     -- Official 1January2026 text: https://static.slov-lex.sk/static/SK/ZZ/2003/461/20260101.html
-    -- Held; raw SHA256
+    -- Held owners/SK/law/pension_soc461_20260101.html.gz; raw SHA256
     -- 832f78ea2a48a62cc92cc06faec53d0d1c82c7485644e92bdfbd154e40036f8d.
     else if receipts > 0 then
       6 * seSocialMonth (min seMicroBase2026 (pos (seSocialMax2026 - eeVz))) else 0
@@ -148,7 +150,7 @@ def otherHealthYear (base8 : Int) : Int := pctD (pos base8) healthSE
 
 /-! Owner health assessment input. Generated into both PIT Social modules by ownsk/apply_health.py.
 National Slovakia, ordinary insured adult, supported years2022-2026. Official URLs, dated versions and SHA256:
-and historical_health_sources.json. The minimum starts in2023.
+owners/SK/law/health_sources.json and historical_health_sources.json. The minimum starts in2023.
 -/
 
 /-- ZZP 580/2004: 2024/2025 §38ezg(4)(a),(b) "15 % z vymeriavacieho základu";

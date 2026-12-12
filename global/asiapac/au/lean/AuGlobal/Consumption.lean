@@ -1,11 +1,12 @@
 import AuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Australia 2025: goods and services tax (5111); excise and excise-equivalent customs duty (5121)
 
 Source: A New Tax System (Goods and Services Tax) Act 1999, compilation C2025C00126 (C94), in force 15 February 2025
-- 31 October 2025 (legislation.gov.au epub text).
+- 31 October 2025 (legislation.gov.au epub text; `au/law/fedleg/gst_C94_vol{1,2}.html`, sha256 in `SHA256SUMS`).
 * **s. 9-70**: "The amount of GST on a taxable supply is 10% of the value of the taxable supply."
 * GST-free: **s. 38-2** "A supply of food is GST-free" (s. 38-3: not food consumed on the premises, hot food,
   Schedule 1 items); **s. 38-7** medical services; **s. 38-85** education courses.
@@ -18,9 +19,9 @@ Source: A New Tax System (Goods and Services Tax) Act 1999, compilation C2025C00
   exempt-through threshold is therefore 74,999. The turnover shortcut assumes steady current
   and projected GST turnover; elections, non-profit bodies and special registration rules need facts.
 
-**Excise and excise-equivalent customs duty (session 8)**: Excise Tariff Act 1921 Schedule items 1-3, 5 and 10,
+**Excise and excise-equivalent customs duty (session 8, grade B)**: Excise Tariff Act 1921 Schedule items 1-3, 5 and 10,
 rates as indexed under ss. 6A-6AA (CPI, February and August; tobacco by AWOTE in March and September), read from the
-ATO's published rate tables. Imported goods bear
+ATO's published rate tables (Internet Archive captures of ato.gov.au, which answers 403 to scripts). Imported goods bear
 customs duty at the same rates (Customs Tariff Act 1995; the ATO tables state the equivalence for tobacco). Periods in 2025:
 * **item 10.5 / 10.10 / 10.15** gasoline, diesel, heating oil, $ per litre: 0.506 (5 Aug 2024 - 2 Feb 2025), 0.508
   (3 Feb - 3 Aug 2025), 0.516 (from 4 Aug 2025). Fuel tax credits (business use) are not a household matter.
@@ -37,14 +38,14 @@ Each period is evaluated with its own rules (a dated line in its period; an unda
 year, as `ExciseRule` does). Beer: the line's strength is reduced by 115 bp before the per-litre-of-alcohol rate is
 applied (the band limit 3 % becomes 185 bp on the reduced strength).
 
-**NSW motor vehicle registration duty (5200, session 8)**: Duties Act 1997 (NSW), Chapter 9 (text as at 30 April
-2025): **s. 261** duty on an application to register a vehicle not previously
+**NSW motor vehicle registration duty (5200, session 8, grade A)**: Duties Act 1997 (NSW), Chapter 9 (text as at 30 April
+2025, `au/law/nsw_duties_wb20250430.txt`): **s. 261** duty on an application to register a vehicle not previously
 registered or registered to a new owner; **s. 263** payable by the applicant for registration; **s. 265 (1)** $3 per $100,
 or part, of the dutiable value; **(2)** passenger vehicles (up to 9 occupants) with a dutiable value of not less than
 $45,000: $1,350 plus $5 per $100, or part, of the value above $45,000; **s. 266** dutiable value = the consideration or the
 market value, whichever is greater (the vehicle's `"value"`). Booked once, on a vehicle `"registeredThisYear"`. Cars only
 (other vehicle kinds and the s. 267 exemptions not modelled); the annual motor vehicle tax (Motor Vehicles Taxation Act
-1988, by tare weight) is not modelled (Act not read: legislation.nsw.gov.au scripts).
+1988, by tare weight) is not modelled (Act not read: legislation.nsw.gov.au refuses scripts).
 -/
 
 namespace AuGlobal.Consumption
@@ -56,6 +57,9 @@ def vat : Vat :=
       | .food | .health | .education => .zero
       | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "GST Act 1999 s. 9-70 (10%), ss. 38-2, 38-7, 38-85 (GST-free), ss. 40-5, 40-35 (input taxed), s. 23-15"
 
@@ -125,6 +129,7 @@ def hotFoodNote (g : CanonGlobal) : String :=
   else ""
 
 -- tab vatclass: hot food taxable, cold food GST-free
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hotFoodLine { good := .food, amount := 110 } { sub := "hotFood" } == true
 #guard hotFoodLine { good := .food, amount := 110 } {} == false
 
@@ -151,6 +156,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vehicleTaxUnknown "NSW registration duty" auNswVehDuty g
   ++ (if g.vehicles.isEmpty then [] else ["NSW motor vehicle registration duty on cars registered this year only (other kinds and s. 267 exemptions not modelled); the annual motor vehicle weight tax (Motor Vehicles Taxation Act 1988) and registration fees not modelled"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 1100 } == 0
 #guard vat.proRataBp [{ good := .food, net := 500 }, { good := .financial, net := 500 }] == 5000

@@ -1,6 +1,6 @@
 import MxGlobal.Y2026.Pit.Wage
 
--- Copied from the vendored 1.x `MxTax/Annual.lean` (namespace MxTax26); only the
+-- Copied from the vendored 1.x `MxTax/Annual.lean` by y2026/tools/pit_copy.py (namespace MxTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # One person's annual ISR (LISR Título IV): art. 152 on the accumulated income less art. 151 deductions, the
@@ -39,6 +39,8 @@ structure PersonIn where
   divCredit : String := "best"
   deriving Repr, Inhabited
 
+/-- One person's 2026 result. Units (L065, reviewer D2): every amount is MXN for the whole tax year; `subsidyMonths`
+and `resicoMonths` are numbers of months (0..12). -/
 structure PersonOut where
   exemptWages : Int := 0
   taxableWages : Int := 0

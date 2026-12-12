@@ -5,7 +5,7 @@ import R5Common
 /-!
 # Kuwait 2025: employer social insurance contributions (2200)
 
-PIFSS consolidated book 1 (laws, edition 2021, pages read as images, the text layer
+PIFSS consolidated book 1 (laws, edition 2021, `law/pifss_book1_2021.pdf`; pages read as images, the text layer
 garbles digits):
 * Social Insurance Law 61/1976 art. 11(ب) (as amended by DL 127/1992): employers pay "(10%) من مرتبات المؤمن عليهم";
   art. 1(م) note: maximum salary KD 1,500 a month (Ministerial Decision 7/2010, from 2011-04-01); p. 23, 18.
@@ -47,6 +47,7 @@ def socialUnsupportedPre3q (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer: 11.5 % components identified in the PIFSS official 2021 book; later amendment history unread for 2025 and 2026; government employers (no unemployment share) and the minimum salary not applied; non-Kuwaitis are outside PIFSS"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kwCap == 33000
 #guard divR .down (1150 * 33000) BP == 3795
 

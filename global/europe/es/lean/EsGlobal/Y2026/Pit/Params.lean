@@ -1,11 +1,11 @@
 import EsGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `ESTax/Params.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Params.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Parameters for ejercicio 2025, each with its provision
 
-Sources (texts; official consolidated texts on boe.es):
+Sources (texts saved under `law/`; official consolidated texts on boe.es):
 * LIRPF = Ley 35/2006 (BOE-A-2006-20764), as in force on 31-12-2025, https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764
 * Madrid = Decreto Legislativo 1/2010 (texto refundido tributos cedidos), as in force on 31-12-2025,
   https://www.boe.es/datosabiertos/api/legislacion-consolidada/id/BOCM-m-2010-90068
@@ -212,7 +212,7 @@ structure YP where
   solidaridad : Bool
   /-- LIRPF DA 61.ª (Ley 5/2025, from 2025) -/
   da61 : Bool
-  -- Y2026
+  -- Y2026 (builder 2)
   /-- Selects the LIRPF DA 61.ª parameters amended for 2026. -/
   da61_2026 : Bool
   /-- Madrid art. 4 amount and art. 18.1 limits; art. 14 limit -/
@@ -296,7 +296,7 @@ def yp2022 : YP :=
     ssMinimumMonthlyByGroup := [162930, 135120, 117540, 116670, 116670, 116670, 116670, 116670, 116670, 116670, 116670], -- Orden PCM/244/2022 art. 3 (`boe_pcm244_2022.html` sha256 2a12b10a664abe7f): “Bases mínimas – Euros/mes” 1: “1.629,30”, 2: “1.351,20”, 3: “1.175,40”, 4–7: “1.166,70”; 8–11 “38,89” euros/día × 30.
     ssMinimumHourlyByGroup := [982, 814, 708, 703, 703, 703, 703, 703, 703, 703, 703] } -- Orden PCM/244/2022 art. 36.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “9,82; 8,14; 7,08; 7,03” euros/hour, groups 4–11 “7,03”.
 
--- Y2026
+-- Y2026 (builder 2)
 /-- 2026 (Orden PJC/297/2026, BOE-A-2026-7296): maximum base EUR 5,101.20 monthly; MEI 0.90% total, 0.75% employer and 0.15% employee; employee CC 4.70%, unemployment 1.55%, FP 0.10%; solidarity rates in Work.lean. LIRPF arts. 63 and 66 unchanged from 2025. Madrid DLeg 1/2010 arts. 1, 2, 2 bis, 4, 14 and 18.1 were checked against the official BOE consolidation dated 10 July 2026. Their operative text is identical to the 29 December 2025 version (2025 source SHA-256 76f59fe6549daf4445783bf9dc1b5c2e2aa0a83ea26dddb3d2026a5394313765; 2026 source SHA-256 eee34f70d708d633c04eb85885a82e961d9b41f4c08e82d73c6788f648f83fbd). The existing 2025 parameter values therefore remain in force for these Madrid provisions in 2026. LIRPF art. 20 operative text was checked against the held official 2025 and current 2026 versions and is identical; the 2025 parameters remain applicable, with art. 19.2 b)-e) expense inputs absent. LIRPF art. 7 letters ñ, u and x have 2026 amendments whose income categories are not separately represented. The new art. 68.6 rent deduction is not calculated because tenant rent and household housing-right inputs are absent. DA 61.ª is updated by RDL 5/2026 art. 28. -/
 -- RD 126/2026 art. 3: "sin que en ningún caso pueda considerarse una cuantía anual inferior a 17 094 euros."
 -- Orden PJC/297/2026 art. 39.1: "Desde el 1 de enero de 2026, las bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial serán las siguientes"; groups 1–11: "11,98; 9,94; 8,65; 8,58" euros/hour; groups 4–11: "8,58".
@@ -312,8 +312,9 @@ def yp2026 : YP :=
 2022-2025 only). -/
 def ypFor (y : Nat) : YP :=
   if y = 2022 then yp2022 else if y = 2023 then yp2023 else if y = 2024 then yp2024
-  -- Y2026
+  -- Y2026 (builder 2)
   else if y = 2026 then yp2026 else yp2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ypFor_2025 : ypFor 2025 = yp2025 := rfl
 
@@ -323,10 +324,12 @@ the rounded band sum: at 34.360,50 € it prints 3.725,91 where 8,5 % × 12.960,
 within one cent of the band sum, and the model uses the printed column (the statute's table). -/
 def cuotasWithinCent (t : List Row) : Bool :=
   t.all fun r => (r.cuota - tc ((toSched t).ticks r.lo)).natAbs ≤ 1
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem madrid2022_not_rounded_sum : cuotasConsistent escalaMadrid2022 = false := by decide
 theorem madrid2022_cuotas : cuotasWithinCent escalaMadrid2022 = true := by decide
 /-- The ahorro tables of 2022 and 2023-24 agree with their band sums, as the 2025 tables do. -/
 theorem ahorro2023_cuotas : cuotasConsistent escalaAhorro2023 = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ahorro2022_cuotas : cuotasConsistent escalaAhorro2022 = true := by decide
 
 end ESTax26

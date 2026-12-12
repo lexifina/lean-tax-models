@@ -1,4 +1,6 @@
 import BeGlobal.CxeConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Belgium, ordinary corporate share losses, calendar income years 2025 and 2026.
@@ -18,7 +20,7 @@ and has not previously been added back. Every classification is explicit.
 namespace BeGlobal.ShareLoss
 open TaxKernel TaxKernel.Global Lean
 
-def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def knownFalse (co : Json) (key : String) : Bool :=
   match co.getObjVal? key with
   | .ok (.bool false) => true
@@ -33,14 +35,14 @@ def eligible (g : CanonGlobal) : Bool :=
   ["beShareLossTotalAssetDistribution", "beShareLossTradingPortfolio35ter"].all
     (knownFalse co)
 def addBack (g : CanonGlobal) : Int :=
-  if eligible g then pos (-intField (companyJ g) "shareGain" 0) else 0
+  if eligible g then pos (-TaxKernel.K.«shareGain».int (companyJ g) 0) else 0
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let x := addBack g
   if x == 0 then g else
-  let co := (companyJ g).setObjVal! "addBacks"
-    (toJson (intField (companyJ g) "addBacks" 0 + x))
+  let co := (companyJ g).setObjVal! TaxKernel.K.«addBacks».name
+    (toJson (TaxKernel.K.«addBacks».int (companyJ g) 0 + x))
   { g with company := { g.company with addBacks := g.company.addBacks + x },
-           raw := g.raw.setObjVal! "company" co }
+           raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
@@ -50,7 +52,7 @@ def wrapFamily (f : Family) : Family :=
         else c }
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .company || ![2025, 2026].contains g.year ||
-      intField (companyJ g) "shareGain" 0 >= 0 then [] else
+      TaxKernel.K.«shareGain».int (companyJ g) 0 >= 0 then [] else
   if eligible g then
     ["BE ordinary corporate share loss: CIR92 art198§1,7° full add-back on explicitly classified realised loss. Total asset-distribution paid-up-capital losses, specified art35ter commercial portfolios and internal portfolio transfers require separate treatment; existing prior-loss and other deduction rules are retained."]
   else

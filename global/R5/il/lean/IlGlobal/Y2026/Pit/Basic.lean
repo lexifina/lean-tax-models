@@ -1,6 +1,8 @@
 import IlGlobal.Y2026.Pit.Params
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `IlTax/Basic.lean` (namespace IlTax26); only the
+-- Copied from the vendored 1.x `IlTax/Basic.lean` by y2026/tools/pit_copy.py (namespace IlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Israel 2025: income tax with credit points, surtax, national and health insurance (employee)
@@ -87,12 +89,12 @@ def person (female single : Bool) (kids : List Nat) (wage se pension interest di
   { exertion, capital, taxBefore := t0, quarters := q, credit := min cr grossTax, capitalTax := netCapTax, surtax := sur,
     tax := pos (grossTax - cr), ni, health := he }
 
-/-- G-res, in force throughout 2026 (ITO, text): s. 34 "בחישוב המס של יחיד שהיה תושב ישראל בשנת
+/-- G-res, in force throughout 2026 (ITO, held text law/il_ito.txt): s. 34 "בחישוב המס של יחיד שהיה תושב ישראל בשנת
 המס יובאו בחשבון שתי נקודות זיכוי"; s. 36 "בחישוב המס של יחיד תושב ישראל תובא בחשבון 1/4 נקודת זיכוי כזיכוי נסיעה".
 An adult with `resident` (or `taxResident`) false is not a resident individual: neither credit applies. -/
 def residentAdult (c : Canon) (k : Nat) : Bool :=
-  let a := (arrField c.raw "adults").getD k Lean.Json.null
-  boolField a "resident" true && boolField a "taxResident" true
+  let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
+  TaxKernel.K.«resident».bool a true && TaxKernel.K.«taxResident».bool a true
 
 /-- Parse an optional sex string (`"F"`/`"female"` -> `some true`, `"M"`/`"male"` -> `some false`;
 empty or unrecognized -> `none`). Used for ITO s. 36א (woman's 1/2 credit point), s. 66(ג)(3)-(4),
@@ -107,8 +109,8 @@ def parseSex (s : String) : Option Bool :=
 legacy top-level `adult1Sex` / `adult2Sex` keys when `k < 2`. Returns `some true` for female,
 `some false` for male, or `none` if unspecified. -/
 def adultSex? (c : Canon) (k : Nat) : Option Bool :=
-  let a := (arrField c.raw "adults").getD k Lean.Json.null
-  let fromAdult := match a.getObjVal? "sex" with
+  let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
+  let fromAdult := match a.getObjVal? TaxKernel.K.«sex».name with
     | .ok (.str s) => parseSex s
     | _ => none
   match fromAdult with
@@ -170,6 +172,7 @@ def out (c : Canon) : Out :=
     (unsupported := unsup)
 
 /- NI ceiling: on 1,000,000 a year (83,333 a month) the employee pays on 50,695 a month only. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (employeeContrib 1000000).1 = (employeeContrib (12 * niCeilingMonth)).1
 /- Two children: (169 + 214) x 12 = 4,596 a year. -/
 -- Y2026: 12 x (173 + 219)

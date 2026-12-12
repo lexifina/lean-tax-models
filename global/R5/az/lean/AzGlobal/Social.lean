@@ -4,8 +4,8 @@ import R5Common
 /-!
 # Azerbaijan 2025: employer social contributions (2200)
 
-Texts as in force in 2025 (e-qanun.az,:,
-):
+Texts as in force in 2025 (e-qanun.az, saved by the 1.x builder: `law/ssi250_14_20250813.txt`, `law/unemp_9.txt`,
+`law/med_15-10.txt`):
 * Law 250-IQ on social insurance, art. 14.4 (for 7 years from 1 January 2019, insured persons working for employers
   outside the oil-gas sector and outside the state sector): monthly income up to 200 manat, employer "22 faiz"; above,
   "44 manat + 200 manatdan çox olan hissənin 15 faizi". Art. 14.3.1 (oil-gas or state employers: input
@@ -19,7 +19,7 @@ namespace AzGlobal
 open TaxKernel TaxKernel.Global R5Common
 
 /-- The employer is the State or in the oil-gas sector (Law 250-IQ art. 14.3: 22 % employer, no concession of art.
-14.4; Law 725-IQ art. 15-10.1.2). fable1, 2 Dec 2026 (LEAD-AZ-1): besides the key `oilGasOrState`, `sector` =
+14.4; Law 725-IQ art. 15-10.1.2). (LEAD-AZ-1): besides the key `oilGasOrState`, `sector` =
 "public" on the line or the household, the key the 1.x income-tax line already reads for Tax Code art. 101.1 table 1. -/
 def oilGasOrState (g : CanonGlobal) : Bool :=
   (match g.raw.getObjValAs? Bool "oilGasOrState" with | .ok b => b | .error _ => false)
@@ -47,6 +47,7 @@ def social : Family :=
            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
            (statute := "Law 725-IQ art. 15-10.1.2 (2 % to 8000 manat a month, 0,5 % above)")] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssiEmployer false 2400 == 528
 #guard ssiEmployer false 12000 == 1968
 #guard ssiEmployer true 12000 == 2640

@@ -1,6 +1,6 @@
 import JpGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `JpTax/Benefit.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Benefit.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # 児童手当 (児童手当法, as amended by 令和6年法律第47号 from October 2024)
@@ -41,6 +41,7 @@ def teateRank (a b c : Nat) : Int :=
   let cLow : Int := max 0 (min (c : Int) (2 - (a : Int) - (b : Int)))
   10000 * bLow + 30000 * ((b : Int) - bLow) + 15000 * cLow + 30000 * ((c : Int) - cLow)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The statute's table is the birth-order rule**, for every family. -/
 theorem teateTable_eq_rank (a b c : Nat) : teateTable a b c = teateRank a b c := by
   unfold teateTable teateRank
@@ -82,8 +83,8 @@ def teateYear (ages : List Int) : Int := 12 * teateMonthly ages
 /-! ## 児童扶養手当 (児童扶養手当法, 昭和36年法律第238号, as amended by 令和6年法律第47号 from 2024-11-01)
 
 Added in tests round 1 (`improve-emerging/IMPROVE.md`; the OECD counts it). Texts: e-Gov 法令API v2,
-(法, revision 20241101) /
-(施行令, 昭和36年政令第405号, revisions 20241101 (令和6年政令第259号) and 20250401
+`law/fuyoteate_2025-04-01.xml` (法, revision 20241101) and `law/fuyoteate_rei_2025-01-01.xml` /
+`law/fuyoteate_rei_2025-04-01.xml` (施行令, 昭和36年政令第405号, revisions 20241101 (令和6年政令第259号) and 20250401
 (令和7年政令第82号)).
 
 * 法第5条第1項: "その額は、一月につき、四万千百円とする", read by 施行令第2条の2 as "四万五千五百円" for the months from
@@ -144,14 +145,14 @@ def fuyoFY2026 : FuyoParams :=
   { base := 48050, add := 11350, kBase := 264029, kAdd := 40719, add2 := 11350, kAdd2 := 40719,
     full0 := 690000, stop0 := 2080000 }
 
-/-- January–March 2024 (施行令 version 20230401): "四万四千百四十円", 第一加算額
+/-- January–March 2024 (施行令 version 20230401, `law/fuyoteate_rei_2024-01-01.xml`): "四万四千百四十円", 第一加算額
 "一万四百二十円", 第二加算額 "六千二百五十円"; coefficients "〇・〇二三五八〇四", "〇・〇〇三六三六四", "〇・〇〇二一七四八"; limits
 "四十九万円" (+ 380,000 a dependant) and "一、九二〇、〇〇〇円" (+ 380,000). -/
 def fuyoFY2023 : FuyoParams :=
   { base := 44140, add := 10420, kBase := 235804, kAdd := 36364, add2 := 6250, kAdd2 := 21748, full0 := 490000,
     stop0 := 1920000 }
 
-/-- January–March 2022 (施行令 version in force 2022-01-01): "四万三千百六十円", "一万百九十円",
+/-- January–March 2022 (施行令 version in force 2022-01-01, `law/fuyoteate_rei_2022-01-01.xml`): "四万三千百六十円", "一万百九十円",
 "六千百十円"; "〇・〇二三〇五五九", "〇・〇〇三五五二四", "〇・〇〇二一二五九"; limits 49万 / 192万. -/
 def fuyoFY2021 : FuyoParams :=
   { base := 43160, add := 10190, kBase := 230559, kAdd := 35524, add2 := 6110, kAdd2 := 21259, full0 := 490000,
@@ -163,7 +164,7 @@ def fuyoFY2022 : FuyoParams :=
   { base := 43070, add := 10170, kBase := 230070, kAdd := 35455, add2 := 6100, kAdd2 := 21259, full0 := 490000,
     stop0 := 1920000 }
 
-/-- April–October 2024 (施行令 version 20240401): "四万五千五百円", "一万七百五十円",
+/-- April–October 2024 (施行令 version 20240401, `law/fuyoteate_rei_2024-04-01.xml`): "四万五千五百円", "一万七百五十円",
 "六千四百五十円"; "〇・〇二四三〇〇七", "〇・〇〇三七四八三", "〇・〇〇二二四四八"; the same limits. November–December 2024: the
 version 20241101 (`fuyoFY2024`). -/
 def fuyoFY2024old : FuyoParams :=
@@ -197,6 +198,7 @@ def fuyoShotoku (sogo kyuyoNenkin kyuyoNenkinRaw : Int) : Int :=
 def fuyoYear (n : Nat) (s : Int) (deps : List Int) : Int :=
   3 * fuyoMonthly fuyoFY2024 n s deps + 9 * fuyoMonthly fuyoFY2025 n s deps
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The OECD's SP67 single parent (wage 3,821,036 yen, 給与所得 2,616,000 by 別表第五, two children under 16): 所得
 2,436,000 yen, 986,000 above the 1,450,000 limit; 27,780 yen a month to March (20,840 + 6,940) and 28,500 from April
 (21,380 + 7,120): 339,840 yen for 2025. -/
@@ -218,9 +220,9 @@ def fuyoYearY (y : Int) (n : Nat) (s : Int) (deps : List Int) : Int :=
 
 /-! ## 児童手当 for 2024 (tests round 3)
 
-January–September 2024: 児童手当法 as in force 2024-09-01 (revision 20240612) 第6条第1項
+January–September 2024: 児童手当法 as in force 2024-09-01 (revision 20240612, `law/jidoteate_2024-09-01.xml`) 第6条第1項
 第1号: 15,000 yen a month for a child under 3, 10,000 for a child from 3 to the end of primary school (15,000 for the third
-and later 支給要件児童), 10,000 in lower secondary school; 第5条第1項 with 施行令 第1条:
+and later 支給要件児童), 10,000 in lower secondary school; 第5条第1項 with 施行令 (`law/jidoteate_rei_2024-09-01.xml`) 第1条:
 not paid when the 所得 is "六百二十二万円 … に当該扶養親族等 … 又は児童一人につき三十八万円を加算した額" or more; then
 法附則第2条 (特例給付) "五千円" per child up to the end of lower secondary school while the 所得 is under 施行令第7条
 "八百五十八万円" + 380,000 a person; 所得 = 総所得金額 less "八万円" (施行令第3条). October–December 2024: the reformed law
@@ -243,11 +245,12 @@ def teateOldMonthly (ages : List Int) (shotoku deps : Int) (upper : Bool := true
 def teateYearY (y : Int) (ages : List Int) (shotoku deps : Int) : Int :=
   if y = 2024 then 9 * teateOldMonthly ages shotoku deps + 3 * teateMonthly ages
   -- 2022 (round 6): the 特例給付 had no upper income limit until May 2022 (法附則第2条 as of 2022-05-01,
-  --: "第五条第一項の規定により児童手当が支給されない者に限る"); the 2022-12-31 version adds
+  -- `law/jidoteate_2022-05-01.xml`: "第五条第一項の規定により児童手当が支給されない者に限る"); the 2022-12-31 version adds
   -- "政令で定める額未満であるものに限る" (施行令第7条 "八百五十八万円"), taken from June 2022
   else if y = 2022 then 5 * teateOldMonthly ages shotoku deps false + 7 * teateOldMonthly ages shotoku deps
   else if y = 2023 then 12 * teateOldMonthly ages shotoku deps
   else teateYear ages
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem teate2024_example : teateYearY 2024 [6, 11] 4000000 3 = 9 * 20000 + 3 * 20000 := by decide
 

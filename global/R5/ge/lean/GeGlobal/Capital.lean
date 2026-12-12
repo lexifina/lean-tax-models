@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import R5Common
 import GeTax
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Georgia 2025–2026: individuals' capital income, gains and other global incomes (1100)
 
 Held official Georgian Tax Code (`georgia-law.git`, verified identical for 2025-07-01 `adffe0193d6a` and 2026
-`04466700`, extracts):
+`04466700`, extracts in `owners/GE/sources/`):
 * art. 81(1): "ფიზიკური პირის დასაბეგრი შემოსავალი იბეგრება 20 პროცენტით, თუ ამ კოდექსით სხვა რამ არ არის
   გათვალისწინებული." (20 % general rate: Georgian-source royalty, services, other income, and non-exempt asset gains).
 * art. 81(2): residential letting without deductions 5 %.
@@ -45,16 +47,16 @@ def heldOverMonthsDate (a b : String) (limitMonths : Nat) : Bool :=
 /-- Whether disposal `idx` has been held strictly longer than `limitMonths`, using explicit `heldMonths` if provided
 and otherwise deriving the holding period from `acquisitionDate` to `date`/`saleDate` (defaulting to `{year}-07-01`). -/
 def disposalHeldOver (g : CanonGlobal) (d : Disposal) (idx : Nat) (limitMonths : Nat) : Bool :=
-  let dispJ := (arrField g.raw "disposals").toList.getD idx Lean.Json.null
-  let hasExplicit := match dispJ.getObjVal? "heldMonths" with | .ok _ => true | _ => false
+  let dispJ := (TaxKernel.K.«disposals».arr g.raw).toList.getD idx Lean.Json.null
+  let hasExplicit := match dispJ.getObjVal? TaxKernel.K.«heldMonths».name with | .ok _ => true | _ => false
   if hasExplicit || d.heldMonths > 0 then d.heldMonths > limitMonths else
-  let acq0 := strField dispJ "acquisitionDate"
-  let acq := if acq0 != "" then acq0 else strField dispJ "acquired"
+  let acq0 := TaxKernel.K.«acquisitionDate».str dispJ
+  let acq := if acq0 != "" then acq0 else TaxKernel.K.«acquired».str dispJ
   if acq == "" then false else
-  let d1 := strField dispJ "date"
-  let d2 := if d1 != "" then d1 else strField dispJ "saleDate"
-  let d3 := if d2 != "" then d2 else strField g.raw "date"
-  let d4 := if d3 != "" then d3 else strField g.raw "eventDate"
+  let d1 := TaxKernel.K.«date».str dispJ
+  let d2 := if d1 != "" then d1 else TaxKernel.K.«saleDate».str dispJ
+  let d3 := if d2 != "" then d2 else TaxKernel.K.«date».str g.raw
+  let d4 := if d3 != "" then d3 else TaxKernel.K.«eventDate».str g.raw
   let sold := if d4 != "" then d4 else s!"{if g.year ≥ 2000 then g.year else 2025}-07-01"
   heldOverMonthsDate acq sold limitMonths
 
@@ -108,12 +110,12 @@ def extraIncomeCharges (args : List String) (g : CanonGlobal) : List Charge :=
     else
       match inc.kind with
       | .dividend =>
-        let incJ := (arrField g.raw "incomes").toList.getD idx Lean.Json.null
-        if boolField incJ "licensedFinancialInstitution" false then
+        let incJ := (TaxKernel.K.«incomes».arr g.raw).toList.getD idx Lean.Json.null
+        if TaxKernel.K.«licensedFinancialInstitution».bool incJ false then
           [charge .pit "Income tax on bank/financial-institution dividends (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (dividend)")
             (statute := "Tax Code of Georgia art. 130(8): dividends from bank/credit union/MFI/loan provider 2023+ profits exempt; 2025 and 2026")]
-        else if boolField incJ "fizEnterprise" false then
+        else if TaxKernel.K.«fizEnterprise».bool incJ false then
           [charge .pit "Income tax on FIZ enterprise dividends (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (dividend)")
             (statute := "Tax Code of Georgia art. 130(7): dividends from Free Industrial Zone enterprise exempt; 2025 and 2026")]
@@ -126,25 +128,25 @@ def extraIncomeCharges (args : List String) (g : CanonGlobal) : List Charge :=
           (event := s!"income {idx + 1} (rent)")
           (statute := "Tax Code of Georgia art. 81(2): residential letting without deductions 5 %; 2025 and 2026")]
       | .interest =>
-        let incJ := (arrField g.raw "incomes").toList.getD idx Lean.Json.null
-        let py := strField incJ "payer"
+        let incJ := (TaxKernel.K.«incomes».arr g.raw).toList.getD idx Lean.Json.null
+        let py := TaxKernel.K.«payer».str incJ
         if py == "government" then
           [charge .pit "Income tax on government/NBG/IFI debt interest (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (interest)")
             (statute := "Tax Code of Georgia art. 82(1)(ტ): interest on State/NBG/Deposit Insurance Agency/IFI debt securities exempt; 2025 and 2026")]
-        else if py == "bank" || boolField incJ "licensedFinancialInstitution" false then
+        else if py == "bank" || TaxKernel.K.«licensedFinancialInstitution».bool incJ false then
           [charge .pit "Income tax on bank/financial-institution interest (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (interest)")
             (statute := "Tax Code of Georgia art. 131(5): interest from licensed financial institution exempt; 2025 and 2026")]
-        else if boolField incJ "listedDebt" false then
+        else if TaxKernel.K.«listedDebt».bool incJ false then
           [charge .pit "Income tax on qualifying listed debt interest (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (interest)")
             (statute := "Tax Code of Georgia art. 131(8), 82(1)(უ²): qualifying listed debt interest exempt; 2025 and 2026")]
-        else if boolField incJ "fizEnterprise" false then
+        else if TaxKernel.K.«fizEnterprise».bool incJ false then
           [charge .pit "Income tax on FIZ enterprise interest (exempt)" amt (fun _ => 0) (fun _ => 0)
             (event := s!"income {idx + 1} (interest)")
             (statute := "Tax Code of Georgia art. 131(9): interest from Free Industrial Zone enterprise exempt; 2025 and 2026")]
-        else if (py == "company" || py == "individual" || py == "fund" || py == "other") && boolField incJ "payerResident" false then
+        else if (py == "company" || py == "individual" || py == "fund" || py == "other") && TaxKernel.K.«payerResident».bool incJ false then
           [charge .pit "Income tax on interest paid by a resident (5 %)" amt id (fun b => divR .halfUp (500 * b) BP)
             (event := s!"income {idx + 1} (interest)")
             (statute := "Tax Code of Georgia art. 131(1), (3), (5), (8), (9): 5 % at source, final; 2025 and 2026")]
@@ -184,40 +186,40 @@ def extraIncomeCharges (args : List String) (g : CanonGlobal) : List Charge :=
 The exclusions in art. 131(5), (8), (9) are explicit payer facts; an explicit `interestSource`
 is left to the 1.x PIT calculation. -/
 def companyInterest (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let py := strField p "payer"
+  let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  let py := TaxKernel.K.«payer».str p
   if g.entity == .company || g.household.interest ≤ 0 ||
-      !(py == "company" || py == "individual" || py == "fund" || py == "other") || !boolField p "payerResident" false ||
-      strField g.household.raw "interestSource" != "" ||
-      boolField p "licensedFinancialInstitution" false || boolField p "listedDebt" false ||
-      boolField p "fizEnterprise" false then [] else
+      !(py == "company" || py == "individual" || py == "fund" || py == "other") || !TaxKernel.K.«payerResident».bool p false ||
+      TaxKernel.K.«interestSource».str g.household.raw != "" ||
+      TaxKernel.K.«licensedFinancialInstitution».bool p false || TaxKernel.K.«listedDebt».bool p false ||
+      TaxKernel.K.«fizEnterprise».bool p false then [] else
     [flatCharge .pit "Income tax on interest paid by a resident" (divR .halfUp (500 * pos g.household.interest) BP)
       (base := pos g.household.interest) (statute := "Tax Code of Georgia art. 131(1), (3), (5), (8), (9): 5% at source, final; 2025 and 2026")]
 
 /-- True when the household/primary adult is explicitly a foreign citizen (`nationality` ≠ `"GE"` or `national: false`). -/
 def isForeignCitizen (g : CanonGlobal) : Bool :=
   let hJ := g.household.raw
-  let a0 := (arrField hJ "adults").toList.getD 0 Lean.Json.null
-  let nH := strField hJ "nationality"
-  let nA := strField a0 "nationality"
+  let a0 := (TaxKernel.K.«adults».arr hJ).toList.getD 0 Lean.Json.null
+  let nH := TaxKernel.K.«nationality».str hJ
+  let nA := TaxKernel.K.«nationality».str a0
   (nH != "" && nH != "GE") || (nA != "" && nA != "GE") ||
-    !boolField hJ "national" true || !boolField a0 "national" true
+    !TaxKernel.K.«national».bool hJ true || !TaxKernel.K.«national».bool a0 true
 
 /-- Tax Code arts. 80(7)-(8), 81(1), 81(3¹)-(3³), 82(1)(ღ),(ძ¹) (verified identical in 2025 and 2026):
 natural-person gambling winnings and slot-machine/systemic-electronic operator GGR (`gambling[]`, absent -> []). -/
 def gamblingPitCharges (g : CanonGlobal) : List Charge :=
   let foreignCit := isForeignCitizen g
-  (arrField g.raw "gambling").toList.zipIdx.flatMap fun (j, idx) =>
-    let kind := strField j "kind"
-    let role := strField j "role"
-    let stakes := pos (intField j "stakes")
-    let win := pos (intField j "winnings")
+  (TaxKernel.K.«gambling».arr g.raw).toList.zipIdx.flatMap fun (j, idx) =>
+    let kind := TaxKernel.K.«kind».str j
+    let role := TaxKernel.K.«role».str j
+    let stakes := pos (TaxKernel.K.«stakes».int j)
+    let win := pos (TaxKernel.K.«winnings».int j)
     let ev := s!"gambling {idx + 1} ({kind})"
     if role == "operator" then
       if kind == "gamingMachine" || kind == "online" then
         let ggr := pos (stakes - win)
         if ggr == 0 then [] else
-        if kind == "online" && boolField j "foreign" false then
+        if kind == "online" && TaxKernel.K.«foreign».bool j false then
           [charge .pit "Income tax on online gambling operator GGR (foreign-citizen players, 5 %)" ggr id (fun b => divR .halfUp (500 * b) BP)
             (event := ev)
             (statute := "Tax Code of Georgia art. 81(3³): systemic-electronic gambling operator GGR from foreign citizens 5 %; 2025 and 2026")]
@@ -256,9 +258,9 @@ def capital : Family :=
     run := fun args g _ =>
       if g.entity == .company then [] else
       (g.disposals.zipIdx.flatMap fun (d, i) =>
-        let dispJ := (arrField g.raw "disposals").toList.getD i Lean.Json.null
+        let dispJ := (TaxKernel.K.«disposals».arr g.raw).toList.getD i Lean.Json.null
         disposalCharge d i (disposalHeldOver g d i 24) (disposalHeldOver g d i 6)
-          (boolField dispJ "foreign" false) (boolField dispJ "incomeTaxExempt" false))
+          (TaxKernel.K.«foreign».bool dispJ false) (TaxKernel.K.«incomeTaxExempt».bool dispJ false))
       ++ extraIncomeCharges args g
       ++ companyInterest g
       ++ gamblingPitCharges g }
@@ -267,14 +269,15 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   (if g.disposals.isEmpty then [] else
     ["capital gains: art. 82(1)(უ³) NBG-recognized organized-market share exemption and 2-year post-economic-activity-use test (art. 82(1)(ვ.გ) note) not modelled"])
-  ++ (let gs := (arrField g.raw "gambling").toList
+  ++ (let gs := (TaxKernel.K.«gambling».arr g.raw).toList
       if gs.any fun j =>
-        let k := strField j "kind"; let r := strField j "role"
+        let k := TaxKernel.K.«kind».str j; let r := TaxKernel.K.«role».str j
         if r == "operator" then !(k == "gamingMachine" || k == "online")
         else !(k == "lottery" || k == "online" || k == "gamingMachine" || k == "bingo" || k == "promotion" || k == "raffle")
       then ["gambling: physical casino/betting/other winnings or non-slot/non-online operator gambling not computed (rate depends on systemic-electronic vs physical tournament rules, arts. 80-82)"]
       else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (disposalCharge { kind := .home, proceeds := 200000, cost := 100000, heldMonths := 12 } 0).map (·.due) == [5000]
 #guard (disposalCharge { kind := .home, proceeds := 200000, cost := 100000, heldMonths := 25 } 0).map (·.due) == [0]
 #guard (disposalCharge { kind := .vehicle, proceeds := 50000, cost := 30000, heldMonths := 6 } 0).map (·.due) == [1000]

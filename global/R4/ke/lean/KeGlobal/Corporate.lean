@@ -1,9 +1,11 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Kenya 2025: corporation tax (1200) and non-resident withholding
 
-Source: Income Tax Act Cap. 470, Kenya Law consolidation at 2025-07-01.
+Source: Income Tax Act Cap. 470, Kenya Law consolidation at 2025-07-01 (`world/B10-anglophone-africa/ke/law/ita_2025-07-01.txt`).
 
 * **Corporation rate** Third Schedule Head B para 2 (a): resident company "for the year of income 2021 and each
   subsequent year … 6.00" shillings in each twenty (30 %); (b) non-resident with a PE, "for the year of income 2024 and
@@ -20,6 +22,9 @@ open TaxKernel TaxKernel.Global
 
 def ct : CorpRegime := { name := "Corporation tax", sched := Schedule.flat 3000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ct_valid : TaxKernel.Global.CorpRegime.wf ct = true := by decide
+
 def nonResident : Wht :=
   { name := "Withholding tax (non-residents)",
     rules := [{ kind := .dividend, rateBp := 1500, statute := "ITA Third Schedule Head B para 3 (d) (15 %)" },
@@ -27,8 +32,11 @@ def nonResident : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "ITA Third Schedule Head B para 3 (b) (20 %)" },
               { kind := .services, rateBp := 2000, statute := "ITA Third Schedule Head B para 3 (a) (20 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nonResident_valid : TaxKernel.Global.Wht.wf nonResident = true := by decide
+
 /- G-gft2-KE (30 Nov 2026). Income Tax Act Cap. 470 (KRA official consolidation 2026, held
-) s. 12C (1): "a tax to be known as turnover tax shall be payable
+`exchange/law/KE/ke_income_tax_act_2026_kra_official.pdf`) s. 12C (1): "a tax to be known as turnover tax shall be payable
 by any resident person whose turnover from business is more than one million shillings but does not exceed or is not
 expected to exceed twenty-five million shillings during any year of income"; (2): such a person "may, by notice in
 writing addressed to the Commissioner, elect not to be subject to the provisions of this section"; (3) (c) (the former
@@ -41,7 +49,7 @@ final withholding tax) and the monthly tax periods (the year's turnover is taken
 def totApplies (g : CanonGlobal) : Bool :=
   decide (1000000 < g.company.turnover) && decide (g.company.turnover ≤ 25000000)
     && !g.company.flags.contains "turnoverTaxOptOut"
-    && !(g.raw.getObjValD "resident" == Lean.Json.bool false)
+    && !(g.raw.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
 def totCharge (g : CanonGlobal) : Charge :=
   charge .cit "Turnover tax" g.company.turnover id (fun x => divR .down (150 * pos x) BP)
@@ -61,8 +69,10 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ++ ["significant economic presence tax (s. 12E) and the domestic minimum top-up tax: not modelled"]
   ++ (if totApplies g then ["turnover tax (s. 12C) applied in place of corporation tax: the s. 12C (3) exclusions (rental income, management, professional or training fees, income under a final withholding tax) are not distinguished; state company.flags turnoverTaxOptOut for the s. 12C (2) election"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (150 * pos 3000000) BP == 45000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax ct {} { profit := 1000000 } == 300000
 #guard nonResident.amount { kind := .dividend, amount := 1000000 } == 150000
 

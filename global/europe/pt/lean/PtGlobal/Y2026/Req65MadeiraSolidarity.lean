@@ -1,5 +1,7 @@
 import TaxKernel.Global.Master
 import PtGlobal.Y2026.Pit.Country
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Portugal (Região Autónoma da Madeira) 2026 — Regional Additional IRS Solidarity Surcharge (`Req65MadeiraSolidarity`)
@@ -34,7 +36,7 @@ Tax year in force: **2026** (wired into `PtGlobal.Y2026.model` only).
    SHA-256 `857432f705e9924f6f97bb68f94c7ab9e133d6ed8672492cebc2e1023b40a738`):
    - **Artigo 18.º** amends only Artigo 2.º of DLR n.º 3/2001/M (general IRS rate table for 2026); Artigo 2.º-A
      is untouched and remains in force in 2026 with the EUR 153 300 threshold and 2,5 % rate.
-3. **CIRS art. 68.º-A** (copy, `HEAD:codigos/codigo-do-irs/artigo-068-a.md`):
+3. **CIRS art. 68.º-A** (held copy `global/gitlaw/git/portugal-law.git`, `HEAD:codigos/codigo-do-irs/artigo-068-a.md`):
    national taxa adicional de solidariedade, already computed by `PtGlobal.Y2026.Pit`.
 
 ## Input Keys Read
@@ -92,7 +94,7 @@ private def detailInt (detail : List (String × Json)) (k : String) (d : Int := 
   | none => d
 
 private def adultsJson (g : CanonGlobal) : List Json :=
-  match g.household.raw.getObjValD "adults" with
+  match g.household.raw.getObjValD TaxKernel.K.«adults».name with
   | .arr xs => xs.toList
   | _ => []
 
@@ -102,13 +104,13 @@ private def allNonresident (g : CanonGlobal) : Bool :=
 
 private def prepCanon26 (g : CanonGlobal) (reg : String) : Canon :=
   let raw0 := match g.household.raw with
-    | .obj _ => g.household.raw.setObjVal! "year" (toJson (2026 : Int))
+    | .obj _ => g.household.raw.setObjVal! TaxKernel.K.«year».name (toJson (2026 : Int))
     | other => other
   let raw1 := match raw0 with
     | .obj _ =>
       match g.household.str? "region" with
       | some _ => raw0
-      | none => raw0.setObjVal! "region" (Json.str reg)
+      | none => raw0.setObjVal! TaxKernel.K.«region».name (Json.str reg)
     | other => other
   { g.household with year := 2026, raw := raw1 }
 
@@ -142,7 +144,7 @@ def family : Family :=
       let reg :=
         match g.household.str? "region" with
         | some r => r
-        | none => strField g.raw "region" ""
+        | none => TaxKernel.K.«region».str g.raw ""
       if !isMadeiraRegion reg || allNonresident g then [] else
       let out := PTTax26.country.computeWith args (prepCanon26 g reg)
       let unit := detailStr out.detail "unit" "single"
@@ -165,6 +167,7 @@ def family : Family :=
 
 /-! ## Unit Tests -/
 -- Region matching
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isMadeiraRegion "PT-30" == true
 #guard isMadeiraRegion "Madeira" == true
 #guard isMadeiraRegion "Região Autónoma da Madeira" == true
@@ -174,21 +177,25 @@ def family : Family :=
 #guard isMadeiraRegion "" == false
 
 -- Single at threshold €153,300 -> €0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCents "single" 15330000 15330000 == (0, 0)
 -- Single example PT_mad2a: RC €178,000 -> excess €24,700 -> €617.50 (61750 cents -> €618)
 #guard computeCents "single" 17800000 17800000 == (2470000, 61750)
 #guard divR .halfUp (computeCents "single" 17800000 17800000).2 100 == 618
 -- Single RC €200,000 -> excess €46,700 -> €1,167.50 (116750 cents -> €1,168)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCents "single" 20000000 20000000 == (4670000, 116750)
 #guard divR .halfUp (computeCents "single" 20000000 20000000).2 100 == 1168
 -- Joint RC €306,600 (RC/2 = €153,300) -> €0
 #guard computeCents "joint" 30660000 30660000 == (0, 0)
 -- Joint RC €222,500 (RC/2 = €111,250 <= €153,300) -> €0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCents "joint" 22250000 22250000 == (0, 0)
 -- Joint RC €356,000 (RC/2 = €178,000) -> 2 * €24,700 = €49,400 -> €1,235.00
 #guard computeCents "joint" 35600000 35600000 == (4940000, 123500)
 #guard divR .halfUp (computeCents "joint" 35600000 35600000).2 100 == 1235
 -- Separate / unmarried: d0 = €178,000, d1 = €100,000 -> only d0 exceeds -> €617.50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeCents "separate" 27800000 17800000 == (2470000, 61750)
 #guard computeCents "unmarried" 27800000 17800000 == (2470000, 61750)
 

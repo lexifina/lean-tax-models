@@ -1,9 +1,9 @@
 import LiGlobal.Pit
 
 /-!
-# LI 2025: Social family not reached (incomplete)
+# LI 2025: Social family not reached (grade C)
 
-* 2200 Employer social contributions and payroll taxes (AHVG/IVG/FAK (LI, Arbeitgeber)): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's payroll tables).
+* 2200 Employer social contributions and payroll taxes (AHVG/IVG/FAK (LI, Arbeitgeber)): tried not read in the P4 pass (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's payroll tables).
 -/
 
 namespace LiGlobal.Social
@@ -79,7 +79,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then ["2200 Employer social contributions and payroll taxes: not modelled (incomplete: not read (no dated employer rates with quotes in the 1.x model or fetched texts))"] else [])
+  (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then ["2200 Employer social contributions and payroll taxes: not modelled (grade C: not read in the P4 pass (no dated employer rates with quotes in the 1.x model or fetched texts))"] else [])
 
 
 end LiGlobal.Social

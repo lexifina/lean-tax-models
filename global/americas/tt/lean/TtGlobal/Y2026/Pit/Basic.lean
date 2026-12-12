@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `TtTax/Basic.lean` (namespace TtTax26); only the
+-- Copied from the vendored 1.x `TtTax/Basic.lean` by y2026/tools/pit_copy.py (namespace TtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Trinidad and Tobago: income tax, health surcharge and National Insurance of a resident employee, year of income 2025
 
-Sources (Global law corpus `trinidad-and-tobago/national/acts`, read from laws.gov.tt consolidations):
+Sources (Global law corpus `trinidad-and-tobago/national/acts`, read from laws.gov.tt consolidations; files in `tt/law/`):
 * Income Tax Act Chap. 75:01, consolidation of 2025-06-03 (laws.gov.tt; notes to Act No. 15 of 2024, in force
   14 October 2024; the year of income is the calendar year, s. 79 instalments "31st March, 30th June, 30th September and
   31st December ... in each year of income").
@@ -45,6 +46,9 @@ open TaxKernel
 /-- Third Schedule Part I para. 1 (whole dollars of chargeable income). -/
 def sched : Schedule := Schedule.ofList [(0, 2500), (1000000, 3000)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- Tax in cents on chargeable income `x` (whole dollars) with the para. 2 relief for resident individuals. -/
 def taxCents (x : Int) : Int :=
   let t := sched.ticks x / 100                      -- cents (ticks = dollars x bp; 1 cent = 100 ticks)
@@ -62,7 +66,7 @@ def taxCentsPlain (x : Int) : Int := sched.ticks x / 100
 /-- National Insurance Act Second Schedule Table A9: (lower bound of weekly earnings in cents, employee's weekly
     contribution in cents), classes I-XVI. -/
 def nisA9 : List (Int × Int) :=
-  -- Y2026: NIB schedule from 5 January 2026 (16.2 %), employee's weekly contribution, classes I-XVI
+  -- Y2026 (builder 2): NIB schedule from 5 January 2026 (16.2 %), employee's weekly contribution, classes I-XVI
   [(20000, 1460), (34000, 2130), (45000, 2860), (61000, 3700), (76000, 4560), (93000, 5540), (112000, 6530),
    (130000, 7530), (149000, 8640), (171000, 9770), (191000, 10940), (214000, 12200), (238000, 13530),
    (263000, 14990), (292000, 16360), (313800, 16950)]
@@ -109,15 +113,17 @@ def out (c : Canon) : Out :=
     (employeeSocial := cents (sumInts (ps.map (·.nis))))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "nis" (cents (sumInts (ps.map (·.nis)))),
       Out.dStr "note" "individual taxation; ITA s. 18 allowance 90,000; 70 % of NIS deductible (s. 31(1)(c)); Third Schedule 25/30 % with para. 2 relief; NIS Table A9 weekly classes (52 weeks); health surcharge s. 3(4)"])
-    -- Y2026
-    (unsupported := unsup ++ ["year of income 2026: NIS at the 16.2 % schedule from 5.1.2026 (Class Z contribution not modelled); income tax allowance, bands and health surcharge kept at 2025 (not re-read for 2026, incomplete)",
+    -- Y2026 (builder 2)
+    (unsupported := unsup ++ ["year of income 2026: NIS at the 16.2 % schedule from 5.1.2026 (Class Z contribution not modelled); income tax allowance, bands and health surcharge kept at 2025 (not re-read for 2026, grade C)",
       "wages assumed paid evenly over 52 weeks (NIS classes and health surcharge are weekly)"])
 
 def country : Country := { code := "TT", name := "Trinidad and Tobago (Income Tax Act Chap. 75:01)", currency := "TTD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Third Schedule para. 1: $250,000 at $1,000,000; para. 2 relief points (cents). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxCents 1000000 = 25000000
 #guard taxCents 5000 = 0
 #guard taxCents 5500 = 24750            -- (b): 49.5 % of 500
@@ -131,8 +137,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxCents 8500 = 103500
 #guard taxCents 8501 = 212525           -- above para. 2: +1,090 for one dollar
 /- NIS Table A9: class I at $200 a week, class XVI from $3,138 a week. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nisWeek 19999 = 0
--- Y2026: the 2026 class I and XVI amounts
+-- Y2026 (builder 2): the 2026 class I and XVI amounts
 #guard nisWeek 20000 = 1460
 #guard nisWeek 313800 = 16950
 #guard nisA9.length = 16

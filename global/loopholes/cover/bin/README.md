@@ -83,7 +83,7 @@ When payer and recipient are in different countries:
 
 1. An opaque payer's line gets a `paymentsAbroad` record (kind, amount, `toCompany`, `stakeBp`). The withholding the
    source model books for it is used, capped by the treaty (`data/wht.json`) or by the EU directives (dividends:
-   stake of 10 % or more; interest and royalties: 25 % or more). If the model books none (incomplete) or the payer has
+   stake of 10 % or more; interest and royalties: 25 % or more). If the model books none (grade C) or the payer has
    no line, the rate is the `wht.json` domestic rate capped by the treaty. `"treaties": false` or `--no-treaties`
    drops the caps.
 2. The recipient's residence line includes the income. For individuals: an `incomes` record with `foreign: true,
@@ -222,7 +222,7 @@ from it, so a key registered later passes without a composer change.
 * **Foreign dividends of a company**: dividends from a company resident elsewhere that stay on the recipient's line
   (relief credit, remittance or none; an exemption by `relief.json` leaves them out) are also counted in
   `company.foreignDividendsReceived`, as are entity `incomes` dividends marked `foreign` or `payerResident: false`.
-* Compat and evidence: (earlier scenarios), `cover/CP/evidence.jsonl` (each concept key: the
+* Compat and evidence: `cover/CP/compat.txt` (earlier scenarios), `cover/CP/evidence.jsonl` (each concept key: the
   composed change equals the single line's). `COVER_PASS_OFF=scenario,source,flows,split,payer` (or `all`) switches
   these groups off (composer 2.1 behaviour), for comparisons only.
 

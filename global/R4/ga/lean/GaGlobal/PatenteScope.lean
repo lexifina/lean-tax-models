@@ -1,4 +1,6 @@
 import GaGlobal.Other
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Gabon 2025: scope of the one modelled patente tariff
 
@@ -15,13 +17,13 @@ open TaxKernel TaxKernel.Global
 
 /-- CGI 2025 art. 254: a company whose only patentable activity is mining. -/
 def patenteSoleMining25 (g : CanonGlobal) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  g.year == 2025 && g.entity == .company && boolField cj "gaPatenteSoleMiningOperator"
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  g.year == 2025 && g.entity == .company && TaxKernel.K.«gaPatenteSoleMiningOperator».bool cj
 
 def patenteArchitectScope25 (g : CanonGlobal) : Bool :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
   g.year == 2025 && g.entity == .company && !patenteSoleMining25 g &&
-    boolField cj "gaArchitectOfficeScopeConfirmed" &&
+    TaxKernel.K.«gaArchitectOfficeScopeConfirmed».bool cj &&
     g.company.employees > 2 &&
     (g.company.region == "Libreville" || g.company.region == "Port-Gentil")
 
@@ -30,8 +32,8 @@ def scopedPatente : Family :=
       if patenteArchitectScope25 g then patente.run args g prev else [] }
 
 def patenteScopeNotes (g : CanonGlobal) : List String :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
-  if patenteSoleMining25 g && boolField cj "gaArchitectOfficeScopeConfirmed" then
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Lean.Json.null
+  if patenteSoleMining25 g && TaxKernel.K.«gaArchitectOfficeScopeConfirmed».bool cj then
     ["2025 patente: conflicting sole-mining and architect-office facts; not computed"]
   else if patenteSoleMining25 g then []
   else if g.year == 2025 && g.entity == .company && !patenteArchitectScope25 g then

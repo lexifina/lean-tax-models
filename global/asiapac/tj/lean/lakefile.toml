@@ -1,8 +1,8 @@
 name = "TjGlobal"
 version = "0.1.0"
-defaultTargets = ["TjGlobal", "tjglobal"]
+defaultTargets = ["TjGlobal", "tjglobal", "TjTax"]  # TjTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); TjTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); TjTax = the 1.x model, vendored from world/B05-former-ussr/tj/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

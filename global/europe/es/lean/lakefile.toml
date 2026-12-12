@@ -1,6 +1,6 @@
 name = "EsGlobal"
 version = "0.1.0"
-defaultTargets = ["EsGlobal", "esglobal"]
+defaultTargets = ["EsGlobal", "esglobal", "ESTax"]  # ESTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); ESTax = the 1.x model, vendored from continental/es/lean
 [[require]]

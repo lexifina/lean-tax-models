@@ -1,10 +1,11 @@
 import R4Common
+import TaxKernel.Keys
 
 /-!
 Burkina Faso: CME forfait and declarative regimes, fixed-place activity in zone A (Ouagadougou and Bobo-Dioulasso).
 CGI 2026 edition October 2026, arts. 532-536, pp. 215-216:
 https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
-Held
+Held: global/owners/BF/bf-cgi2026.pdf
 SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
 CGI 2023, same fixed table (law 035-2020 art. 35) and eligibility (law 029-2022 art. 60):
 https://dgi.bf/wp-content/uploads/2023/08/Code-general-des-impots-a-jour-avec-la-LF-2023.pdf
@@ -67,7 +68,7 @@ def cmeForfait : Family :=
   { name := "6000 Contribution des micro-entreprises (forfait, zone A)", covers := [.other],
     run := fun _ g _ =>
       if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
-      let hj := (g.raw.getObjVal? "household").toOption.getD g.household.raw
+      let hj := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.household.raw
       let people := ((hj.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
       (people.take g.household.adults.length).zipIdx.filterMap fun (a, i) => cmePerson i a }
 
@@ -107,7 +108,7 @@ def cmeDeclarative : Family :=
   { name := "6000 Contribution des micro-entreprises (déclaratif, zone A)", covers := [.other],
     run := fun _ g _ =>
       if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
-      let hj := (g.raw.getObjVal? "household").toOption.getD g.household.raw
+      let hj := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD g.household.raw
       let people := ((hj.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
       (people.take g.household.adults.length).zipIdx.filterMap fun (a, i) => cmeDeclarativePerson i a }
 

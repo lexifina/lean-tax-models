@@ -1,4 +1,6 @@
 import SiGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Pay to a spouse from the family business above the value of the work
@@ -19,16 +21,16 @@ namespace SiGlobal.FamilyPay
 open TaxKernel TaxKernel.Global Lean SiGlobal.HouseholdConcepts
 
 def rewrite (g : CanonGlobal) : CanonGlobal :=
-  let n := (arr (hhJ g) "adults").length
+  let n := ((TaxKernel.K.«adults».arr (hhJ g)).toList).length
   if n != 2 then g else
   (List.range n).foldl (fun (g : CanonGlobal) (i : Nat) =>
     let h := hhJ g
-    let a := (arr h "adults").getD i Json.null
-    if !(flag a "wagePaidByFamilyBusiness") || !(has a "genuineWorkValue") then g else
-    let excess := max (num a "wages" - max (num a "genuineWorkValue") 0) 0
+    let a := ((TaxKernel.K.«adults».arr h).toList).getD i Json.null
+    if !(TaxKernel.K.«wagePaidByFamilyBusiness».bool a) || !(TaxKernel.K.«genuineWorkValue».has a) then g else
+    let excess := max (TaxKernel.K.«wages».int a - max (TaxKernel.K.«genuineWorkValue».int a) 0) 0
     if excess == 0 then g else
     let j : Nat := if i == 0 then 1 else 0
-    withHh g (mapIdx (mapIdx h "adults" i (fun x => addI x "wages" (0 - excess))) "adults" j (fun x => addI x "wages" excess))) g
+    withHh g (mapIdx (mapIdx h "adults" i (fun x => TaxKernel.K.«wages».addInt x (0 - excess))) "adults" j (fun x => TaxKernel.K.«wages».addInt x excess))) g
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with route := fun g => m.route (rewrite g),

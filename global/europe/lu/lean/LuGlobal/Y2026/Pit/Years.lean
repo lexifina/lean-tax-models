@@ -1,6 +1,6 @@
 import LuGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `LuTax/Years.lean` (namespace LuTax26); only the
+-- Copied from the vendored 1.x `LuTax/Years.lean` by y2026/tools/pit_copy.py (namespace LuTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Luxembourg: tax years 2022, 2023, 2024 (improvement round 6, 2026-11-19)
@@ -9,11 +9,11 @@ Statute: L.I.R. "texte coordonné en vigueur au 1er janvier" 2022 (actualisation
 2024 (07/03/2025), published by the ACD (https://impotsdirects.public.lu/dam-assets/fr/legislation/LIR/LIR2022.pdf,
 LIR2023.pdf, LIR2024.pdf; copies and text in `improve-central/refs/lu/`). Each article is cited with the
 amending laws printed under it in that text. Energy tax credits: loi du 29 juin 2022 (Mémorial A 2022 n° 317,
-), art. 154sexies-154octies as consolidated in LIR2023/LIR2024. Social parameters: the
+`refs/lu/loi_2022-06-29_a317.txt`), art. 154sexies-154octies as consolidated in LIR2023/LIR2024. Social parameters: the
 CCSS table "Nombre indice, salaire social minimum non-qualifié, minimum et maximum cotisable" (as for 2025,
-). Allocations familiales: CSS art. 272 al. 3 (L. 17.12.21, 26, 2°:
+`germanic/lu/refs/ccss_parametres_sociaux.txt`). Allocations familiales: CSS art. 272 al. 3 (L. 17.12.21, 26, 2°:
 indexed like civil servants' pay) and the derogation of L. 19.6.22, 4 ("échelle mobile des allocations familiales",
-EMAF, 1.4.2022-1.4.2023).
+EMAF, 1.4.2022-1.4.2023) (`germanic/lu/law/css_20250101.txt`).
 
 2025 is NOT computed from this file: `yearP? 2025 = none` and the 2025 functions of `Basic.lean` are used unchanged.
 -/
@@ -165,7 +165,7 @@ def yp2024 : YearP :=
 /-! ## Index months (round 7, 2026-11-19): every adaptation month cited, none remembered
 
 * Loi du 25 mars 2015 fixant le régime des traitements ... des fonctionnaires de l'État, art. 3 (Mémorial A, legilux
-  `eli/etat/leg/loi/2015/03/25/n3/jo`, copy): (2) "L'adaptation est
+  `eli/etat/leg/loi/2015/03/25/n3/jo`, copy `improve-central/refs/lu/loi2015_n3.txt`): (2) "L'adaptation est
   déclenchée un mois après que cet indice [the semestrial average] a accusé une différence de deux pour-cent et demi par
   rapport à la cote ayant déclenché l'adaptation précédente. Cette cote est dénommée cote d'échéance. Le point de
   départ pour le calcul de la cote d'échéance est le niveau moyen de 437,83 points atteint au 1er septembre 1984."
@@ -178,7 +178,7 @@ def yp2024 : YearP :=
   première adaptation ... serait déclenchée au cours des mois de mai à décembre 2022".
 * STATEC, "Six month moving average of the National Consumer Price index, base 100 in 1.1.1948", LUSTAT SDMX dataflow
   `LU1,DSD_PRIX_CONSO@DF_E5101,1.0`, https://lustat.statec.lu/rest/data/LU1,DSD_PRIX_CONSO@DF_E5101,1.0/all?startPeriod=2021-06&endPeriod=2023-12
-  (fetched 2026-11-19, sha256 ac804e4f...).
+  (fetched 2026-11-19, `improve-central/refs/lu/r7/DF_E5101.csv`, sha256 ac804e4f...).
 * Check against the CCSS application dates (01.10.2021, 01.04.2022, 01.02.2023, 01.09.2023): the chain's crossings
   give exactly those months (`crossings_match_ccss`), so the chain needs no reset in this period.
 -/
@@ -204,9 +204,11 @@ def firstCross (c : Nat) : Option Nat := (semAvg.find? (fun p => c ≤ p.2)).map
 
 /-- The month after `yyyymm` (the adaptation "un mois après"). -/
 def nextMonth (m : Nat) : Nat := if m % 100 = 12 then (m / 100 + 1) * 100 + 1 else m + 1
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem cotes : cote 29 = 89598 ∧ cote 30 = 91838 ∧ cote 31 = 94134 ∧ cote 32 = 96487 ∧ cote 33 = 98899 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The four salary tranches of the period fall on the CCSS application dates 01.10.2021, 01.04.2022, 01.02.2023 and
 01.09.2023 (the July 2022 one is moved to 01.04.2023 by art. 3 (7)). -/
 theorem crossings_match_ccss :
@@ -214,10 +216,12 @@ theorem crossings_match_ccss :
     (firstCross (cote 32)).map nextMonth = some 202302 ∧ (firstCross (cote 33)).map nextMonth = some 202309 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The first adaptation after April 2022 (cote 941,34) is triggered in July 2022: the CIE start month and the first
 EMAF adaptation (898,93). -/
 theorem firstAdapt2022 : (firstCross (cote 31)).map nextMonth = some 202207 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The next one (cote 964,87): February 2023, the second EMAF adaptation (921,40). -/
 theorem secondAdapt2023 : (firstCross (cote 32)).map nextMonth = some 202302 := by decide
 
@@ -227,18 +231,26 @@ end Index
 def yearP? (y : Nat) : Option YearP :=
   if y = 2022 then some yp2022 else if y = 2023 then some yp2023 else if y = 2024 then some yp2024 else none
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The CIE months and the allocation index months of 2022-2023 are those the index chain gives. -/
 theorem cie_af_months_cited : yp2022.cieMonths = [7, 8, 9, 10, 11, 12] ∧
     yp2022.afIdx.drop 6 = rep 6 89893 ∧ yp2022.afIdx.take 6 = rep 3 85562 ++ rep 3 87701 ∧
     yp2023.afIdx.take 1 = [89893] ∧ (yp2023.afIdx.drop 1).take 7 = rep 7 92140 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem yp_lengths : yp2022.ssmC.length = 12 ∧ yp2022.maxCotC.length = 12 ∧ yp2022.afIdx.length = 12 ∧
     yp2023.ssmC.length = 12 ∧ yp2023.maxCotC.length = 12 ∧ yp2023.afIdx.length = 12 ∧
     yp2024.ssmC.length = 12 ∧ yp2024.maxCotC.length = 12 ∧ yp2024.afIdx.length = 12 := by decide
 
-/-- The CIM is continuous at its upper end in every year: 1 500 - 70 000 x 750/70 000 = 750 and
-2 505 - 45 000 x 0,039 = 750. -/
-theorem cim_ends : 1500 * 70000 - (105000 - 35000) * 750 = 750 * 70000 ∧
-    2505 * 1000 - (105000 - 60000) * 39 = 750 * 1000 := by decide
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The CIM (art. 154ter (2)) reaches its floor exactly at its upper end in each year the model holds (every `p`
+that `yearP?` returns, 2022-2024): full × den − (end − start) × num = floor × den, so `cimCY` has no jump at `cimEnd`
+(2022: 1 500 − 70 000 × 750/70 000 = 750; 2023-2024: 2 505 − 45 000 × 0,039 = 750). Stated on the model's own
+parameters, not on retyped numbers. -/
+theorem cim_ends (y : Nat) (p : YearP) (h : yearP? y = some p) :
+    p.cimFull * p.cimDen - (p.cimEnd - p.cimStart) * p.cimNum = p.cimFloor * p.cimDen := by
+  unfold yearP? at h
+  repeat' split at h
+  all_goals first | (cases h; decide) | cases h
 
 end LuTax26

@@ -1,11 +1,13 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: Corporate property tax and art. 592(5)(1) exemption for autonomous educational organisations
 
 Sources (Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII, in force 1 January 2026):
-* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, copy
-
+* Russian official text: `https://old.adilet.zan.kz/rus/docs/K2500000214`, held copy
+  `global/y2026/workB/fetch/kz/tc2025.html.txt`
   (SHA-256 `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`).
 * Kazakh official text: `https://old.adilet.zan.kz/kaz/docs/K2500000214`
   (fetched 2026-12-04, SHA-256 `1b08caebfacf9774707635b268f5d4322c8d1ef1a8b9b55b31a34608c17454bf`).
@@ -68,7 +70,7 @@ namespace KzGlobal.Y2026.Req36Prop592
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -79,13 +81,13 @@ def has (j : Lean.Json) (k : String) : Bool :=
 
 /-- Tax base (KZT): average annual book value of taxable real estate, art. 591(1),(3). -/
 def propBase (g : CanonGlobal) : Int :=
-  if g.entity != .company then 0 else pos (intField (cj g) "propertyTaxBase")
+  if g.entity != .company then 0 else pos (TaxKernel.K.«propertyTaxBase».int (cj g))
 
 /-- Resolved property-tax category on `company`. -/
 def propCat (g : CanonGlobal) : String :=
-  let c := strField (cj g) "propertyTaxCategory"
+  let c := TaxKernel.K.«propertyTaxCategory».str (cj g)
   if c != "" then c
-  else if boolField (cj g) "autonomousEducationalOrg" || g.company.flags.contains "autonomousEducation" then
+  else if TaxKernel.K.«autonomousEducationalOrg».bool (cj g) || g.company.flags.contains "autonomousEducation" then
     "autonomousEducation"
   else ""
 
@@ -93,18 +95,18 @@ def propCat (g : CanonGlobal) : String :=
     If neither `socialSphereIncomeShareBp` nor `socialSphereIncome` is supplied, assumed met. -/
 def art15ShareMet (g : CanonGlobal) : Bool :=
   let j := cj g
-  if has j "socialSphereIncomeShareBp" then
-    intField j "socialSphereIncomeShareBp" >= 9000
-  else if has j "socialSphereIncome" then
-    let qual := pos (intField j "socialSphereIncome")
-    let agg := if has j "aggregateAnnualIncome" then pos (intField j "aggregateAnnualIncome") else if has j "revenue" then pos (intField j "revenue") else pos (intField j "turnover")
+  if TaxKernel.K.«socialSphereIncomeShareBp».hasEntry j then
+    TaxKernel.K.«socialSphereIncomeShareBp».int j >= 9000
+  else if TaxKernel.K.«socialSphereIncome».hasEntry j then
+    let qual := pos (TaxKernel.K.«socialSphereIncome».int j)
+    let agg := if TaxKernel.K.«aggregateAnnualIncome».hasEntry j then pos (TaxKernel.K.«aggregateAnnualIncome».int j) else if TaxKernel.K.«revenue».hasEntry j then pos (TaxKernel.K.«revenue».int j) else pos (TaxKernel.K.«turnover».int j)
     100 * qual >= 90 * agg
   else
     true
 
 /-- ст. 15 п. 4: no income from production and sale of excisable goods. -/
 def art15NoExcise (g : CanonGlobal) : Bool :=
-  !boolField (cj g) "hasExcisableGoodsIncome"
+  !TaxKernel.K.«hasExcisableGoodsIncome».bool (cj g)
 
 /-- Combined art. 15 qualification (art. 15(1) 90 % share and art. 15(4) no excisable-goods income). -/
 def art15Qualified (g : CanonGlobal) : Bool :=
@@ -121,7 +123,7 @@ def knownCategories : List String :=
 /-- Applicable rate in basis points (150 = 1.5 %, 50 = 0.5 %, 10 = 0.1 %, 0 = 0 %) under arts. 588(3) and 592. -/
 def propRateBp (g : CanonGlobal) : Int :=
   let c := propCat g
-  let leased := boolField (cj g) "propertyLeasedOut"
+  let leased := TaxKernel.K.«propertyLeasedOut».bool (cj g)
   if ["stateInstitution", "publicSecondarySchool", "complexProjectSubsoilUser"].contains c then
     0
   else if ["correctionalEnterprise", "religiousAssociation"].contains c then
@@ -143,7 +145,7 @@ def propRateBp (g : CanonGlobal) : Int :=
 
 def propStatute (g : CanonGlobal) (r : Int) : String :=
   let c := propCat g
-  let leased := boolField (cj g) "propertyLeasedOut"
+  let leased := TaxKernel.K.«propertyLeasedOut».bool (cj g)
   let baseRef := "Налоговый кодекс 2025 ст. 590, 591 п. 1, 3 (среднегодовая балансовая стоимость)"
   if ["stateInstitution", "publicSecondarySchool", "complexProjectSubsoilUser"].contains c then
     s!"{baseRef}, ст. 588 п. 3 ({r} bp, non-taxpayer category {c})"
@@ -195,11 +197,13 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Hand-checked statute guards -/
 
 -- 1 bn KZT book value: general 1.5 % = 15,000,000; simplified 0.5 % = 5,000,000; socialSphere 0.1 % = 1,000,000; autonomousEducation 0 % = 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (150 * 1000000000) BP == 15000000
 #guard divR .halfUp (50 * 1000000000) BP == 5000000
 #guard divR .halfUp (10 * 1000000000) BP == 1000000
 #guard divR .halfUp (0 * 1000000000) BP == 0
 -- art. 15(1) 90 % boundary: 90,000,000 / 100,000,000 passes; 89,999,999 / 100,000,000 fails
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 100 * 90000000 >= 90 * 100000000
 #guard !(100 * 89999999 >= 90 * 100000000)
 

@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # PH: a non-resident alien adult (`resident: false` or `taxResident: false`), 2025 and 2026 keys (G-gfr2c-PH)
@@ -27,27 +29,27 @@ record paid from the Philippines (foreign-source income of a non-resident alien 
 namespace PhGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it),
 and not stated a Philippine citizen. -/
 def nonResAlien (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true)) &&
-    strField (adult0 hh) "nationality" != "PH"
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true)) &&
+    TaxKernel.K.«nationality».str (adult0 hh) != "PH"
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def divs (g : CanonGlobal) : Int :=
   pos g.household.dividends +
-    isum (((incomeRecs g).toList.filter (fun j => kindOf j == "dividend")).map (fun j => pos (intField j "amount")))
+    isum (((incomeRecs g).toList.filter (fun j => kindOf j == "dividend")).map (fun j => pos (TaxKernel.K.«amount».int j)))
 
 def inScope (g : CanonGlobal) : Bool :=
   g.entity == .household && nonResAlien g.household.raw && !(incomeRecs g).any foreignRec && divs g > 0

@@ -1,8 +1,9 @@
 import PtGlobal.Y2026.Pit.Country
 import PtGlobal.Y2026.Pit.Withholding
--- Y2026 copy: the root import PTTax replaced by the copied modules
+import TaxKernel.Keys
+-- Y2026 copy: the root import PTTax replaced by the copied modules (builder 2)
 
--- Copied from the vendored 1.x `PTTax/Legacy.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 namespace PTTax26R
 /-! `pttax`: the kernel's runner, except that money is written in euros with cents (the IRS computes in cents,
@@ -26,7 +27,7 @@ def runLinePT (args : List String) (line : String) : String :=
   | .ok j =>
     match parseCanon j with
     | .error e =>
-      let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
+      let id := match j.getObjVal? TaxKernel.K.«id».name with | .ok (.str s) => s | _ => ""
       errorLine id e
     | .ok c => Json.compress (outJson (PTTax26.country.computeWith args c))
 

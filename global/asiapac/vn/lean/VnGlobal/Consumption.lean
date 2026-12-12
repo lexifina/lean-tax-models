@@ -1,11 +1,14 @@
 import VnGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Vietnam 2025: value added tax (5111); special consumption tax and environmental protection tax (5121, session 9)
 
 Source: Law on VAT No. 48/2024/QH15 (in force 1 July 2025), official consolidated text No. 12/VBHN-VPQH of 06/02/2026
-. The
+(datafiles.chinhphu.vn, via the laptop route; `vn/law/vat/vbhn12_2026_law48.pdf`, sha256 in `SHA256SUMS`). The
 consolidation marks each later amendment with its effective date; provisions changed by Law 149/2025/QH15 from
 2026-01-01 are not used.
 * **Điều 9 khoản 2**: 5 % on a) clean water, d) unprocessed crop and livestock products, h) medicines and medical devices,
@@ -33,16 +36,25 @@ def vat : Vat :=
       | .education | .health | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Luật Thuế GTGT 48/2024/QH15 Điều 5, Điều 9 khoản 2-3; Nghị quyết 204/2025/QH15 (8 % from 1 July 2025)"
 
 def vatH1Base : Vat := { vat with name := "Thuế giá trị gia tăng (đến 30/6/2025)" }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatH1Base_valid : TaxKernel.Global.Vat.wf vatH1Base = true := by decide
 def vatH1 : Vat :=
   { vatH1Base with classOf := fun gd => if gd == .petrol then .standard else vat.classOf gd }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatH1_valid : TaxKernel.Global.Vat.wf vatH1 = true := by decide
 
 def vatStatuteH1 : String := "Luật Thuế GTGT 13/2008/QH12 (as amended); Nghị quyết 174/2024/QH15 mục 8; Nghị định 180/2024/NĐ-CP Điều 1(1)(b), 1(2)(a), 2(1): petrol subject to special consumption tax retains 10% through 30 June 2025"
 
 /-- Kernel 2.1 `DatedVat`: Law 13/2008 with Resolution 174/2024 to 30 June 2025, Law 48/2024 with Resolution 204/2025 from
-1 July 2025. Hand-edited: do not regenerate. -/
+1 July 2025. Hand-edited: do not regenerate from `tools/specs/VN_cons.py`. -/
 def vnVat : DatedVat :=
   { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := "2025-07-01", vat := vat, statute := vatStatute }] }
 
@@ -80,7 +92,7 @@ def vnRate (gd : Good) (sub : String) : Option Int :=
 
 def vnScopedStatute : String := "Law48/2024arts5/9/11/12/18;Decree174/2025art1: explicitJuly-December2025products and accountingmethod; https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf ; https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45374/57334-1-2025895-896174-2025-nd-cp.pdf"
 def vnBasketActive (g : CanonGlobal) : Bool := (consumptionX g).any fun (_,x) => x.sub.startsWith "vn"
-def vnRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def vnRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def vnBusinessActive (g : CanonGlobal) : Bool := (vnRegime g).startsWith "vn"
 
 /-- The amended Law 13/2008 art. 8(2)(q) taxes Housing-Law social housing at 5%
@@ -88,7 +100,7 @@ from 1 July 2013; art. 8(3) leaves ordinary real-estate rent at 10%.
 Law 48/2024 art. 18(3) replaces that amended law on 1 July 2025.
 Official consolidation: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2016/4/19582/14022-1-01vbhn-vpqh14103pdf -/
 def vnH1SingleRentReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -102,7 +114,7 @@ def vnH1SingleRentReady (g : CanonGlobal) : Bool :=
 Decree 180/2024 art. 1(1)(a) excludes metal products from the temporary 8% reduction.
 The metal-product class must be declared for a single domestic H1 2025 basket line. -/
 def vnH1SingleMetalReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -118,7 +130,7 @@ def vnNonlifeOrdinaryActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .insurance && x.sub == "vnNonlifeOrdinary"
 
 def vnH1SingleNonlifeReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -134,7 +146,7 @@ def vnTextbookActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .books && x.sub == "vnTextbook"
 
 def vnH1SingleTextbookReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -150,7 +162,7 @@ def vnBottledWaterActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .water && x.sub == "vnBottledWaterEligible"
 
 def vnH1SingleBottledReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -167,7 +179,7 @@ def vnFarmerOwnProductionActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .food && x.sub == "vnFarmerUnprocessed"
 
 def vnH1SingleFarmerReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -183,7 +195,7 @@ def vnNewspaperActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (s, x) => s.good == .newspapers && x.sub == "vnNewspaper"
 
 def vnH1SingleNewspaperReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -196,7 +208,7 @@ def vnH1SingleNewspaperReady (g : CanonGlobal) : Bool :=
 /-- Amended Law 13/2008 art. 8(2)(a): declared clean water for production
 or domestic use is in the 5% VAT class in the first half of 2025. -/
 def vnH1SingleCleanWaterReady (g : CanonGlobal) : Bool :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   let dateReady := d.startsWith "2025-" &&
     (match dayOfYear? 2025 d with
       | some day => day < startDay 2025 "2025-07-01"
@@ -208,7 +220,7 @@ def vnH1SingleCleanWaterReady (g : CanonGlobal) : Bool :=
 
 def vnBasketReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (vnH1SingleRentReady g || vnH1SingleMetalReady g || vnH1SingleNonlifeReady g || vnH1SingleTextbookReady g || vnH1SingleBottledReady g || vnH1SingleFarmerReady g || vnH1SingleNewspaperReady g || vnH1SingleCleanWaterReady g ||
-    (vnDate (strField g.raw "date") &&
+    (vnDate (TaxKernel.K.«date».str g.raw) &&
       (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
         && (x.date == "" || vnDate x.date) && (vnRate s.good x.sub).isSome)))
 
@@ -238,11 +250,11 @@ def vnBasket (g : CanonGlobal) : List Charge :=
       else vnScopedStatute)]
 
 def vnRates (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) => vnRate s.good (strField ((raw[i]?).getD Lean.Json.null) "sub")
 
 def vnDirectBp (co : Lean.Json) : Option Int :=
-  match strField co "vatDirectActivity" with
+  match TaxKernel.K.«vatDirectActivity».str co with
   | "distribution" => some 100
   | "servicesWithoutMaterials" => some 500
   | "productionTransportWithGoods" => some 300
@@ -250,31 +262,31 @@ def vnDirectBp (co : Lean.Json) : Option Int :=
   | _ => none
 
 def vnBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let annual := intField co "vatAnnualSales" (-1)
-  let revenue := intField co "vatDirectRevenueBeforeReduction" (-1)
-  g.year == 2025 && vnDate (strField g.raw "date")
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let annual := TaxKernel.K.«vatAnnualSales».int co (-1)
+  let revenue := TaxKernel.K.«vatDirectRevenueBeforeReduction».int co (-1)
+  g.year == 2025 && vnDate (TaxKernel.K.«date».str g.raw)
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (if vnRegime g == "vnDirectEnterprise2025" then
       annual >= 0 && annual < 1000000000 && revenue >= 0 && revenue <= annual
       && revenue == isum (g.company.sales.map (·.net))
       && (co.getObjValAs? Bool "vatCreditMethodElected").isOk
-      && !boolField co "vatCreditMethodElected" true
+      && !TaxKernel.K.«vatCreditMethodElected».bool co true
       && (co.getObjValAs? Bool "vatDirectReductionEligible").isOk
-      && boolField co "vatDirectInvoiceCompliant" false && (vnDirectBp co).isSome
+      && TaxKernel.K.«vatDirectInvoiceCompliant».bool co false && (vnDirectBp co).isSome
       && g.company.sales.all (fun s => s.good == .other)
-      && (arrField co "sales").toList.all (fun j => strField j "sub" == "vnDirectTaxableActivity")
+      && (TaxKernel.K.«sales».arr co).toList.all (fun j => TaxKernel.K.«sub».str j == "vnDirectTaxableActivity")
       && g.company.inputs.all (fun s => s.net >= 0 && !s.exported)
     else vnRegime g == "vnCreditMethod2025" && g.company.inputs.isEmpty
-      && intField co "inputVat" 0 == 0 && (vnRates g).all (·.isSome))
+      && TaxKernel.K.«inputVat».int co 0 == 0 && (vnRates g).all (·.isSome))
 
 def vnBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !vnBusinessActive g || g.company.sales.isEmpty || !vnBusinessReady g then [] else
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let due := if vnRegime g == "vnDirectEnterprise2025" then
       let bp := (vnDirectBp co).getD 0
-      let reduced := if boolField co "vatDirectReductionEligible" false then bp*80/100 else bp
-      divR .down (intField co "vatDirectRevenueBeforeReduction" 0 * reduced) BP
+      let reduced := if TaxKernel.K.«vatDirectReductionEligible».bool co false then bp*80/100 else bp
+      divR .down (TaxKernel.K.«vatDirectRevenueBeforeReduction».int co 0 * reduced) BP
     else isum ((g.company.sales.zip (vnRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
     (event := "supplies") (bearer := .consumer) (statute := vnScopedStatute)]
@@ -285,9 +297,9 @@ def vnQualifiedFamily : Family :=
     (legacy.filter fun ch => !(ch.event == "basket" && vnBasketActive g)
       && !(ch.event == "supplies" && vnBusinessActive g)) ++ vnBasket g ++ vnBusiness g }
 
-/-! ## R3 session 9: SCT and EPT (5121)
+/-! ## R3 session 9: SCT and EPT (5121), grade A
 **Thuế tiêu thụ đặc biệt**: Luật 27/2008/QH12 as amended by Laws 70/2014, 71/2014, 106/2016, 03/2022 (official consolidation
-**08/VBHN-VPQH**, Công báo 931+932 of 21-12-2022, congbao.chinhphu.vn); in force to
+**08/VBHN-VPQH**, Công báo 931+932 of 21-12-2022, congbao.chinhphu.vn; `vn/law/sct/vn_vbhn08_2022_sct.pdf`); in force to
 31 Dec 2025 (Law 66/2025/QH15 from 1 Jan 2026, consolidation 111/VBHN-VPQH of 2026). **Điều 6**: the base is the selling
 price before SCT, environmental protection tax and VAT; **Điều 7** (Biểu thuế, rates in force from 2018/2019): I.1
 cigarettes 75 %, I.2 a) spirits from 20° 65 %, b) below 20° 35 %, I.3 beer 65 %, I.8 a) petrol 10 %, b) E5 8 %, c) E10 7 %.
@@ -361,13 +373,14 @@ def notes : List String := ["VN 5111: Resolution 174/2024/QH15 and Decree 180/20
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if vnBasketActive g && !g.consumption.isEmpty && !vnBasketReady g then
-    ["5111 incomplete: explicit 2025 domestic product/date classification required; first-half rent or metal product needs one classified item; unknown, imported or mixed first-half items unpriced"] else []) ++
+    ["5111 grade C: explicit 2025 domestic product/date classification required; first-half rent or metal product needs one classified item; unknown, imported or mixed first-half items unpriced"] else []) ++
   (if vnBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !vnBusinessReady g then
-    ["5111 incomplete: validJuly-December2025 creditmethod/product or direct-enterprise annualsales/activity/invoice facts required; unknowns,creditmethod inputs,exports and out-of-period dates unpriced"] else []) ++
+    ["5111 grade C: validJuly-December2025 creditmethod/product or direct-enterprise annualsales/activity/invoice facts required; unknowns,creditmethod inputs,exports and out-of-period dates unpriced"] else []) ++
   (if !g.consumption.isEmpty && !vnBasketActive g then ["first half of 2025: ordinary product classes beyond petrol retain the later-period approximation; product-level exclusions require a supplied classification"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["special consumption tax read on the retail price net of VAT and EPT (Điều 6: the producer's or importer's selling price); other tobacco, vehicles and other SCT goods/services require separate declared statutory vnSctEvents"] else [])
   ++ (if !vnBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken at the reduced 8 % (processed food); unprocessed produce is 5 % (Điều 9 khoản 2 d)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10800 } == 800
 #guard vat.embedded { good := .rent, amount := 110000 } == 10000
 #guard vatH1.embedded { good := .rent, amount := 110000 } == 10000
@@ -375,6 +388,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .water, amount := 10500 } == 500
 #guard vat.embedded { good := .health, amount := 10500 } == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vnVat.vatOn 2025 "2025-03-01").map (·.reduced2) == some 800
 #guard (vnVat.vatOn 2025 "2025-06-30").map (·.rateOf .petrol) == some 1000
 #guard (vnVat.vatOn 2025 "2025-07-01").map (·.rateOf .petrol) == some 800
@@ -384,3 +398,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((eptRules.find? (fun e => e.good == .diesel)).map (fun e => e.dutyOn { good := .diesel, amount := 1000000, quantity := 50000 } {})) == some 50000
 
 end VnGlobal.Consumption
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (VnGlobal.Consumption.vnDate "2025-07-31") && !(VnGlobal.Consumption.vnDate "2025-07-32")
+#guard (VnGlobal.Consumption.vnDate "2025-08-31") && !(VnGlobal.Consumption.vnDate "2025-08-32")
+#guard (VnGlobal.Consumption.vnDate "2025-09-30") && !(VnGlobal.Consumption.vnDate "2025-09-31")
+#guard (VnGlobal.Consumption.vnDate "2025-10-31") && !(VnGlobal.Consumption.vnDate "2025-10-32")
+#guard (VnGlobal.Consumption.vnDate "2025-11-30") && !(VnGlobal.Consumption.vnDate "2025-11-31")
+#guard (VnGlobal.Consumption.vnDate "2025-12-31") && !(VnGlobal.Consumption.vnDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(VnGlobal.Consumption.vnDate "2025-13-01") && !(VnGlobal.Consumption.vnDate "2025-07-00")
+-- B1 helper tests: end

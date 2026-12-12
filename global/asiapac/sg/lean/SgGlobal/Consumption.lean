@@ -1,12 +1,13 @@
 import SgGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Singapore 2025: goods and services tax (5111); excise duties (5121)
 
 Source: Goods and Services Tax Act 1993 (2020 Revised Edition), Singapore Statutes Online historical version "in force
-from 1/7/2025 to 8/12/2025" (
-text by pdftotext).
+from 1/7/2025 to 8/12/2025" (PDF fetched from sso.agc.gov.sg through the laptop route; `sg/law/gsta_valid20250701.pdf`,
+text by pdftotext, sha256 in `SHA256SUMS`).
 * **s. 16**: "Tax is charged at the rate of — … (cb) 9% from and including 1 January 2024".
 * **First Schedule para. 1(1)(a)(ii)**: liable to register when taxable supplies in a calendar year "exceeded
   $1 million". The turnover proxy does not establish when registration takes effect.
@@ -16,9 +17,9 @@ text by pdftotext).
 * **Fourth Schedule Part 1** exempt supplies: para. 1 financial services (accounts, loans, (l) life insurance); para. 2
   interests in or licences to occupy residential land and buildings (residential letting).
 
-**Excise duties (session 8)**: Customs Act 1960 and the Customs (Duties) Order (rates not read in the Order: the
+**Excise duties (session 8, grade B)**: Customs Act 1960 and the Customs (Duties) Order (rates not read in the Order: the
 SSO schedule is not in its HTML and was not fetched), rates from Singapore Customs' List of Dutiable Goods in its
-versions of 15 January 2025 and 4 July 2025 (archive; the rates of both are identical, so applied to all 2025;
+versions of 15 January 2025 and 4 July 2025 (Internet Archive; the rates of both are identical, so applied to all 2025;
 the 2026 list shows a later cigarette rate of 58.9 c a gram, not dated):
 * **HS 2710 12 24-26** motor spirit RON 90 to below 97: $6.60 per decalitre (66 c a litre); **2710 12 21-23** RON 97 and
   above (line `"sub": "ron97"`): $7.90 per dal; **2710 19 71** automotive diesel: $2.00 per dal.
@@ -33,7 +34,7 @@ the 2026 list shows a later cigarette rate of 58.9 c a gram, not dated):
 * **HS 2402 20 90** cigarettes: 49.1 c for every gram or part thereof of each stick (a stick of up to 1 g: 49.1 c);
   **2402 10 00** cigars and other tobacco by weight $491.00 per kg (needs the line's `"massG"`).
 
-**Road tax on cars (5200, session 8)**: Road Traffic Act 1961 and the Road Traffic (Motor Vehicles, Registration
+**Road tax on cars (5200, session 8, grade B)**: Road Traffic Act 1961 and the Road Traffic (Motor Vehicles, Registration
 and Licensing) Rules (not read); formulas from the LTA's published Vehicle Tax Structure (fetched 2026-11-21; the page carries
 no date: its formulas are applied to 2025, flagged):
 * petrol, CNG and diesel cars, 6-monthly: EC ≤ 600 cc $200; [$200 + $0.125 (EC − 600)] to 1 000 cc; [$250 + $0.375 (EC −
@@ -54,6 +55,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "GST Act 1993 s. 16 (cb) (9 %), First Schedule para. 1(1)(a)(ii) ($1 million retrospective threshold), para. 8(1) (registration on request; effective date established by caller), Fourth Schedule Part 1 paras. 1-2"
 
@@ -78,6 +82,7 @@ def sgTobaccoMore : List ExciseRule :=
     { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
       perKgNum := 378, statute := sgSt hs "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" })
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sgTobaccoMore.length == 17
 
 def sgExcise : List ExciseRule :=
@@ -146,6 +151,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vehicleTaxUnmatched "Road tax" sgVehicleTaxes g
   ++ (if g.vehicles.isEmpty then [] else ["road tax per the LTA's published formulas (Rules not read); diesel special tax, the petrol-electric higher-of rule, the surcharge for cars over 10 years and cents not modelled; motorcycles and goods vehicles not modelled"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 10900 } == 900
 #guard vat.embedded { good := .rent, amount := 10900 } == 0
 #guard vat.net { turnover := 1000000, sales := [{ good := .other, net := 1000000 }] } == 0

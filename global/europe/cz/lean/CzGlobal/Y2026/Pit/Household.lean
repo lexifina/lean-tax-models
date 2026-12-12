@@ -1,6 +1,6 @@
 import CzGlobal.Y2026.Pit.Social
 
--- Copied from the vendored 1.x `CzTax/Household.lean` (namespace CzTax26); only the
+-- Copied from the vendored 1.x `CzTax/Household.lean` by y2026/tools/pit_copy.py (namespace CzTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The canonical household, Czech law
@@ -78,7 +78,7 @@ structure Household where
   deductionsBy : Nat := 0               -- czDeductionsBy
   childClaimants : List Nat := []       -- czChildClaimants (per child; see householdPersons for the default)
   pridavekMonths : Int := 6             -- czPridavekMonths (2026: paid to 30 June 2026 at the latest, zákon č. 152/2025 Sb. čl. XIV)
-  superdavkaMonths : Int := 0           -- czSuperdavkaMonths: zákon č. 151/2025 Sb. §§ 38–41 (2026: child bonus + work bonus months, 0..12)
+  superdavkaMonths : Option Int := none -- czSuperdavkaMonths: zákon č. 151/2025 Sb. §§ 38–41 months (0..12); none = every month the law allows (2026: July–December after a transitional přídavek, § 91 odst. 1; else 12)
   shortGains : Int := 0                 -- czShortGains: § 10 gains on securities held ≤ 3 years (not exempt)
   coopPct : Int := 0                    -- czCoopPct: share (≤ 50 %) of adult 0's § 7 income given to the spouse (§ 13)
   dpsStateBonus : Bool := false         -- czDpsStateBonus: zákon č. 427/2011 Sb. §§ 12–14 (2026: 20 % of 500–1 699 Kč/mo, max 340 Kč/mo)
@@ -479,7 +479,9 @@ def compute (h : Household) : Result :=
     let ok := !kids.isEmpty && decide (netM * 100 ≤ zmFamilyAt h z * pridavekCoefPct)
     let raisedM := ps.any (fun q => decide (q.workWageMonthly ≥ z.single) || q.workOther)
     if ok then (kids.map (fun c => pY.pridavek raisedM c.age)).foldl (· + ·) 0 else 0
-  let awards := (List.range 12).map fun index => (index + 1, monthAmt (index + 1))
+  -- 2026: a přídavek only as the transitional payment of an earlier award, January–June (152/2025 čl. XIV bod 1)
+  let pridM : Nat := if y = 2026 then (max 0 (min (pridavekLastMonth2026 : Int) h.pridavekMonths)).toNat else 12
+  let awards := (List.range pridM).map fun index => (index + 1, monthAmt (index + 1))
   let meansTestMonths := awards.filterMap fun (month, award) => if award > 0 then some month else none
   -- Zákon č. 427/2011 Sb. §§ 13–14 (2026): monthly DPS state bonus 20 % for 500–1 699 Kč/mo, 340 Kč/mo for ≥ 1 700 Kč/mo; none if old-age pensioner
   let dpsBonus :=
@@ -487,43 +489,55 @@ def compute (h : Household) : Result :=
       let m := pos h.pensionContributions / 12
       if m < 500 then 0 else if m < 1700 then 12 * (m * 20 / 100) else 12 * 340
     else 0
-  -- Zákon č. 151/2025 Sb. §§ 7, 18, 38–41 (effective 2026-01-01): dávka státní sociální pomoci (bonus na dítě + pracovní bonus)
-  let superMonths := max 0 (min 12 h.superdavkaMonths)
+  -- Zákon č. 151/2025 Sb. §§ 7, 18, 38–41 (in force 2025-10-01): dávka státní sociální pomoci (bonus na dítě + pracovní bonus)
   let hasChildUnder4 := h.children.any (fun c => c.age < 4)
   let hasChildUnder7 := h.children.any (fun c => c.age < 7)
+  -- § 14 odst. 1: in 2026 an employee (or DPP) is active only from the pay of 30 hours a month at the minimum wage
   let isWorkActive (a : Adult) : Bool :=
-    a.wages > 0 || a.selfEmployment > 0 || a.selfReceipts > 0 || a.dppMonthly > 0 || a.sroSalary > 0
+    (if y = 2026 then decide (a.wages ≥ 12 * sdpActiveMonthlyPay2026) else decide (a.wages > 0)) || a.selfEmployment > 0 ||
+      a.selfReceipts > 0 || (if y = 2026 then decide (a.dppMonthly ≥ sdpActiveMonthlyPay2026) else decide (a.dppMonthly > 0)) ||
+      a.sroSalary > 0
   let nonActiveNonAgeVuln := (h.adults.filter (fun a => !isWorkActive a && !(a.age > 68 || a.pension > 0))).length
   -- § 7 odst. 1 písm. e) and odst. 2: at most one parent caring for child < 4 (or single parent caring for child < 7) is vulnerable
   let careVulnSlots := if hasChildUnder4 || (h.adults.length == 1 && hasChildUnder7) then 1 else 0
   let allWorkOrVuln := nonActiveNonAgeVuln ≤ careVulnSlots
   let allVuln := h.adults.all (fun a => a.age > 68 || a.pension > 0) ||
     (h.adults.length == 1 && (hasChildUnder4 || hasChildUnder7))
-  let superMonthly : Int :=
-    if superMonths > 0 && !kids.isEmpty && zm > 0 && allWorkOrVuln && netM ≤ 4 * zm then
-      let cd : Int := 10000 * zm
+  -- one month's dávka with the household životní minimum `zmM` (2026: that month's, `zmSdp2026`)
+  let superAt (zmM : Int) : Int :=
+    if !kids.isEmpty && zmM > 0 && allWorkOrVuln && netM ≤ 4 * zmM then
+      let cd : Int := 10000 * zmM
       let childPerNum : Int :=
-        if netM * 100 ≤ 143 * zm then (if allVuln then 1000 else 500) * cd
-        else if netM < 3 * zm then 1000 * cd
-        else 1000 * 10000 * (4 * zm - netM)
+        if netM * 100 ≤ 143 * zmM then (if allVuln then 1000 else 500) * cd
+        else if netM < 3 * zmM then 1000 * cd
+        else 1000 * 10000 * (4 * zmM - netM)
       let childNum := childPerNum * kids.length
       -- § 40–41: pracovní bonus when work income > 0 and another component > 0
       let workM := netM
       let workNum : Int :=
         if childNum > 0 && workM > 0 then
-          if netM * 100 ≤ 160 * zm then 4000 * workM * zm
+          if netM * 100 ≤ 160 * zmM then 4000 * workM * zmM
           else
-            let eNum := 100 * netM - 160 * zm
-            pos (40 * pos (100 * workM - eNum) - 30 * eNum) * zm
+            let eNum := 100 * netM - 160 * zmM
+            pos (40 * pos (100 * workM - eNum) - 30 * eNum) * zmM
         else 0
       (childNum + workNum + cd - 1) / cd
     else 0
-  let ben := (awards.map Prod.snd).foldl (· + ·) 0 * h.pridavekMonths / 12 + superMonthly * superMonths + dpsBonus
+  -- 2026: § 91 odst. 1: after a transitional přídavek the dávka starts in July at the earliest; it runs to December
+  let superRoom : Int := if y = 2026 then (if pridM > 0 then 13 - (sdpFirstMonthAfterPridavek2026 : Int) else 12) else 12
+  let superMonths := max 0 (min superRoom (h.superdavkaMonths.getD (if y = 2026 then superRoom else 0)))
+  let ben :=
+    if y = 2026 then
+      (awards.map Prod.snd).foldl (· + ·) 0
+        + ((List.range superMonths.toNat).map (fun i => superAt (zmFamilyAt h (zmSdp2026 (13 - superMonths.toNat + i))))).foldl (· + ·) 0
+        + dpsBonus
+    else (awards.map Prod.snd).foldl (· + ·) 0 * h.pridavekMonths / 12 + superAt zm * superMonths + dpsBonus
   let notes :=
     (if h.adults.any (fun a => a.regime = .pausal) && ps.any (fun p => p.regime = .pausal && p.pausalBand = 0)
       then ["czRegime pausal requested but not eligible (§ 2a): taxed in the standard regime"] else [])
-    ++ (if y ≠ 2025 then [if y = 2026 then "tax year 2026: ZDP, ZPSZ and ZSSP of 2026 (Params.yearP); the minimum wage, DPP limit, OSVČ minimum bases, rozhodná částka and maximum base of 2026 (Params monitor block); the paušální režim uses the annual 2026 bases; the životní minimum amounts are the 2025 values" else s!"tax year {y}: ZDP, ZPSZ, ZSSP and the životní minimum of {y} (Params.yearP, zmP); OSVČ minimum bases, the paušální režim and the DPP limit are the 2025 values"] else [])
-    ++ ["ZSSP 117/1995 přídavek na dítě applied for czPridavekMonths months (default 12, the OECD convention); from 2025-10-01 the zákon č. 152/2025 Sb. reform moved it toward the dávka státní sociální pomoci"]
+    ++ (if y ≠ 2025 then [if y = 2026 then "tax year 2026: ZDP, ZPSZ and ZSSP of 2026 (Params.yearP); the minimum wage, DPP limit, OSVČ minimum bases, rozhodná částka and maximum base of 2026 (Params monitor block); the paušální režim uses the annual 2026 bases; the transitional přídavek keeps the 2025 životní minimum and amounts (152/2025 čl. XIV bod 1: 've stejné výši')" else s!"tax year {y}: ZDP, ZPSZ, ZSSP and the životní minimum of {y} (Params.yearP, zmP); OSVČ minimum bases, the paušální režim and the DPP limit are the 2025 values"] else [])
+    ++ [if y = 2026 then "přídavek na dítě (ZSSP 117/1995, no new awards from 2025-10-01, zákon č. 152/2025 Sb.) only as the transitional payment of an earlier award, January–June 2026 (čl. XIV bod 1 písm. a): czPridavekMonths, default and at most 6); then the dávka státní sociální pomoci bonus na dítě and pracovní bonus (zákon č. 151/2025 Sb. §§ 38–41; § 91 odst. 1: from July 2026 for a přídavek recipient; czSuperdavkaMonths, default every month allowed) with the životní minimum of NV 361/2025 Sb. (January–September) and of 110/2006 Sb. §§ 2–3 as amended by 152/2025 čl. XLVIII (October–December); its housing and living components are not modelled"
+        else "ZSSP 117/1995 přídavek na dítě applied for czPridavekMonths months (default 12, the OECD convention); from 2025-10-01 the zákon č. 152/2025 Sb. reform moved it toward the dávka státní sociální pomoci"]
   { persons := ps, incomeTax := pit + wht, employeeSocial := soc, benefits := ben, withheld := wht,
     pridavekEligible := !meansTestMonths.isEmpty, meansTestMonths := meansTestMonths,
     familyNetMonthly := netM, zmFamily := zm, notes := notes }

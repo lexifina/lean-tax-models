@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Peru 2025: Impuesto a la Renta of a domiciled individual (rentas del trabajo + rentas del capital)
@@ -26,6 +27,9 @@ def uit : Int := 5350
 / Más de 35 UIT hasta 45 UIT 20% / Más de 45 UIT 30%" on the sum of the renta neta del trabajo and foreign income. -/
 def art53Units : List (Int × Int) := [(0, 800), (5, 1400), (20, 1700), (35, 2000), (45, 3000)]
 def art53 : Schedule := Schedule.ofUnits art53Units .halfUp 1 uit
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art53_valid : TaxKernel.Schedule.wf art53 = true := by decide
 
 /-- LIR art. 46 first paragraph: "un monto fijo equivalente a siete (7) Unidades Impositivas Tributarias". -/
 def fixedDeductionUIT : Int := 7
@@ -105,6 +109,7 @@ def country : Country :=
     compute := out }
 
 /- Statute-visible checks (LIR art. 53 bands at UIT 5 350). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art53.ticks (5 * uit) == 5 * uit * 800
 #guard art53.tax { mode := .halfUp, step := 1 } (20 * uit) == 2140 + 11235
 #guard (person 100000 0 0 0 0 0).netWork == 100000 - 37450

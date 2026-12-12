@@ -1,10 +1,13 @@
 import GdGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Grenada 2025: employer National Insurance (2200)
 
 Source: National Insurance (Collection of Contributions) Regulations (Cap. 205) Schedule as amended by S.R.O. 43 of 2023
-(in force 1 January 2024; reading): Part I (the employer's rows) 7 % from 1 January 2025; Part II
+(in force 1 January 2024; the 1.x builder's reading): Part I (the employer's rows) 7 % from 1 January 2025; Part II
 (employee) 6 %; Part III maximum insurable earnings "January 1, 2024 | $1,200 per week or $5,200 per month". The Part I
 principal Cap. 205 copy labels Part I "Employers" and lists 1 % to $5,000 a month for employees under 16 and
 employees who have attained 60. Official Cap. 205 and S.R.O. 43/2023 copies, URLs and hashes in GdTax/Basic.lean.
@@ -21,14 +24,20 @@ namespace GdGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon GdGlobal
 
 def ni : Contribution := Contribution.flatCapped "National Insurance (employer)" 700 (5200 * 12)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ni_valid : TaxKernel.Contribution.wf ni = true := by decide
 def niOuterAge : Contribution := Contribution.flatCapped "National Insurance (employer)" 100 (5000 * 12)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem niOuterAge_valid : TaxKernel.Contribution.wf niOuterAge = true := by decide
 def mainStatute : String := "NI (Collection of Contributions) Regs Cap. 205 Sched. Part I (S.R.O. 43/2023): 7 % from 1 Jan 2025 to $5,200 a month (Part III)"
 def outerAgeStatute : String := "NI (Collection of Contributions) Regs Cap. 205 Sched. Part I: under 16 or age 60 and above, 1 % to $5,000 a month (2014 row, unchanged by S.R.O. 43/2023)"
 def standardF : Family := employerFamily "2200 National Insurance employer" [ni] mainStatute
 def sscRun (args : List String) (g : CanonGlobal) (prior : List Charge) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, i) =>
-    a.wages > 0 && boolField ((arrField g.household.raw "adults").getD i Lean.Json.null) "resident" true).map fun (a, i) =>
+    a.wages > 0 && boolField ((TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null) "resident" true).map fun (a, i) =>
     let c := if a.age < 16 then niOuterAge else if a.age < 60 then ni else niOuterAge
     let s := if a.age < 16 then outerAgeStatute else if a.age < 60 then mainStatute else outerAgeStatute
     charge .sscEmployer c.name a.wages id (fun b => c.amount b)
@@ -38,8 +47,8 @@ def sscRun (args : List String) (g : CanonGlobal) (prior : List Charge) : List C
 def selfNIRun (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.filterMap fun (a, i) =>
-    let rawAdult := (arrField g.household.raw "adults").getD i Lean.Json.null
-    if a.selfEmployment > 0 && a.age > 16 && a.age < 60 && boolField rawAdult "resident" true then
+    let rawAdult := (TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null
+    if a.selfEmployment > 0 && a.age > 16 && a.age < 60 && TaxKernel.K.«resident».bool rawAdult true then
       let wagePaid := (GdTax.person a).ni + ni.amount a.wages
       some (charge .sscSelf "National Insurance (self-employed)" (pos a.selfEmployment)
         (fun b => min (pos b) (5200 * 12))
@@ -61,7 +70,7 @@ def age16SelfEmploymentUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .household &&
     g.household.adults.zipIdx.any (fun (a, i) =>
       a.selfEmployment > 0 && a.age == 16 &&
-      boolField ((arrField g.household.raw "adults").getD i Lean.Json.null) "resident" true))
+      boolField ((TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null) "resident" true))
     "Self-employed National Insurance age 16 boundary not computed: S.R.O. 21/2023 regulation 6 requires a person over the age of sixteen; the integer age input does not establish the date within that year"
 
 def nonresidentPITUnsupported (g : CanonGlobal) : List String :=
@@ -79,6 +88,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ nonresidentPITUnsupported g
   ++ nonresidentNIUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ni.amount 50000 == 3500
 #guard ni.amount 100000 == 4368
 #guard niOuterAge.amount 60000 == 600

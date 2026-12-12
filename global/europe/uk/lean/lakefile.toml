@@ -1,6 +1,6 @@
 name = "UkGlobal"
 version = "0.1.0"
-defaultTargets = ["UkGlobal", "ukglobal"]
+defaultTargets = ["UkGlobal", "ukglobal", "UkTax"]  # UkTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); UkTax = the 1.x model (cmp/uk/lean, not built on the kernel),
 # vendored; its Main.lean is UkTax/Legacy.lean with `main` renamed `legacyMain`.

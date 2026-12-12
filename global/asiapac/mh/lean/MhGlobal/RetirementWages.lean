@@ -2,6 +2,8 @@ import MhGlobal.Pit
 import MhGlobal.HealthFund
 import TaxKernel.Global2.Employer
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MhGlobal.RetirementWages
 open Lean TaxKernel TaxKernel.Global
@@ -36,15 +38,15 @@ def employer (g : CanonGlobal) (worker : Adult) (index : Nat) : Option Charge :=
 
 def employeeLine (model : GlobalModel) (args : List String) (household : Canon) : Json := Id.run do
   let corrected := if household.str? "mhSSCap" == some "none" then
-    { household with raw := household.raw.setObjVal! "mhSSCap" (.str "quarter") } else household
+    { household with raw := household.raw.setObjVal! TaxKernel.K.«mhSSCap».name (.str "quarter") } else household
   let previous := model.pit args corrected
-  let records := arrField household.raw "adults"
+  let records := TaxKernel.K.«adults».arr household.raw
   if !records.any (fun record => (record.getObjVal? key).isOk || HealthFund.casualPresent record) then return previous
   let result := sumInts (household.adults.zipIdx.map fun (worker, index) =>
     share ((coveredPay (model.year.toNat?.getD 0) (records[index]?.getD Json.null) worker.wages).toOption.getD 0))
-  if !(previous.getObjVal? "employeeSocial").isOk || result == intField previous "employeeSocial" then return previous
-  let detail := (previous.getObjValD "detail").setObjVal! "socialSecurityEmployee" (toJson result)
-  return (previous.setObjVal! "employeeSocial" (toJson result)).setObjVal! "detail" detail
+  if !(previous.getObjVal? TaxKernel.K.«employeeSocial».name).isOk || result == TaxKernel.K.«employeeSocial».int previous then return previous
+  let detail := (previous.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«socialSecurityEmployee».name (toJson result)
+  return (previous.setObjVal! TaxKernel.K.«employeeSocial».name (toJson result)).setObjVal! TaxKernel.K.«detail».name detail
 
 def notes (g : CanonGlobal) : List String := if g.entity != .household then [] else
   g.household.adults.zipIdx.filterMap fun (worker, index) => Id.run do

@@ -1,6 +1,6 @@
 import SeGlobal.Y2026.Pit.Reductions
 
--- Copied from the vendored 1.x `SETax/Fees.lean` (namespace SETax26); only the
+-- Copied from the vendored 1.x `SETax/Fees.lean` by y2026/tools/pit_copy.py (namespace SETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Fees on the income-tax return: allmän pensionsavgift, public service-avgift, begravningsavgift; egenavgifter
@@ -10,7 +10,7 @@ import SeGlobal.Y2026.Pit.Reductions
 * Lag (2025:986) om public service, 5 kap. 3-5 §§, for fees from 2026-01-01:
   3 § payable by those who "vid beskattningsårets ingång har fyllt 18 år"; 4 § underlag = beskattningsbar
   förvärvsinkomst, "högst 1,42 gånger det inkomstbasbelopp" (Lag 2025:1448); 5 § "1 procent".
-  -- Y2026 source/version/conditions
+  -- Y2026 source/version/conditions: owners/SE/sources/MEDIA_FEE_YEAR_SCOPE.md.
 * Begravningslagen (1990:1144) 9 kap. 1-3 §§: payable by everyone folkbokförd, "beräknas på grundval av den
   avgiftsskyldiges till kommunal inkomstskatt beskattningsbara förvärvsinkomst"; rate set by the huvudman
   (Stockholm: the municipality, 0,07 % in 2025).

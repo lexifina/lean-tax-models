@@ -1,23 +1,26 @@
 import UsGlobal.Pit
 import UsGlobal.LaAdValorem
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United States 2025 (Los Angeles): property tax (4100) and documentary transfer taxes incl. Measure ULA (4400)
 
-Sources:
+Sources (`us/law/`):
 * County of Los Angeles, Board of Supervisors, FY 2025-26 Tax Rate Resolution (auditor.lacounty.gov, OCR
   `la_fy25-26_tax_rate_resolution.ocr.txt`): "COUNTYWIDE ... Countywide General Tax Levy 1.000000" (percent of full
   value): the 1 % maximum of Cal. Const. art. XIII A § 1 (a) on the base-year value. The voter-approved debt-service
   rates are listed per district (LAUSD, LACCD, MWD, City of LA bonds) and were not summed for a tax-rate area: not
-  modelled (listed). for the 1 %.
-* Cal. Rev. & Tax. Code § 11911 (a) (leginfo, copy of 2025-04-04): the county tax "at the rate of fifty-five
+  modelled (listed). Grade A for the 1 %.
+* Cal. Rev. & Tax. Code § 11911 (a) (leginfo, an archived copy 2025-04-04): the county tax "at the rate of fifty-five
   cents ($0.55) for each five hundred dollars ($500) or fractional part thereof" when the consideration "exceeds one
-  hundred dollars ($100)" (LA County's ordinance imposes it).
-* City of Los Angeles, Office of Finance, "Real Property Transfer Tax and Measure ULA FAQ" (copy of 2025-07-23):
+  hundred dollars ($100)" (LA County's ordinance imposes it). Grade A.
+* City of Los Angeles, Office of Finance, "Real Property Transfer Tax and Measure ULA FAQ" (an archived copy 2025-07-23):
   "The Base Tax rate of $2.25 per $500 or part thereof"; ULA "4% for properties conveyed over $5,150,000, but under
   $10,300,000 and 2) 5.5% for properties conveyed at $10,300,000 or more"; "Effective for transactions closing after
   June 30, 2025, the new thresholds for ULA will be $5,300,000 and $10,600,000". The ULA rate applies to the whole
-  consideration. Official secondary for LAMC Art. 1.9. Undated purchases use the thresholds in force at the
+  consideration. Official secondary for LAMC Art. 1.9: grade B. Undated purchases use the thresholds in force at the
   end of 2025 (flagged).
 -/
 
@@ -27,6 +30,9 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 /-- Prop 13 general levy: 1 % of the (base-year) assessed value.
     Kept for backward-compatibility checks. -/
 def prop13 : PropertyTax := { name := "Property tax, general levy 1 % (Los Angeles County)", sched := Schedule.flat 100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem prop13_valid : TaxKernel.Global.PropertyTax.wf prop13 = true := by decide
 /-- LA County ad valorem property tax (4100).
     * Assets tagged `usLaAnnualAdValorem=true`: per-TRA composite rate from the LA County
       Secured Tax Roll (Cal. Const. art. XIII A § 1 (a) 1 % general levy plus § 1 (b)
@@ -39,7 +45,7 @@ not owe a Los Angeles County or City tax on it (Cal. R&TC § 104, § 404: proper
 situated; § 11911: the deed tax is the county's where the realty is located). Before, a Mississippi or Minnesota
 household's home got the Los Angeles 1 % levy and its purchase the LA County and City transfer taxes. -/
 def otherState (g : CanonGlobal) : Bool :=
-  let s := strField g.household.raw "usState"
+  let s := TaxKernel.K.«usState».str g.household.raw
   s != "" && s != "CA"
 
 def propF : Family :=
@@ -47,16 +53,16 @@ def propF : Family :=
     run := fun _ g _ =>
       let annual := UsGlobal.LaAdValorem.laCharges g
       -- Prop 13 1 % fallback for CA-LA real estate not on the annual secured roll
-      let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+      let js := match g.raw.getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
       -- Matches UsGlobal.LaAdValorem.useLaTra: in 2026, assets specifying a TRA use per-TRA rates
       -- unless `usLaAnnualAdValorem` is explicitly false; 2025 fallback behavior is unchanged.
       let fallbackAssets := (g.assets.zip js).filterMap fun (a, j) =>
         let usesTra :=
-          if boolField j "usLaAnnualAdValorem" then true
+          if TaxKernel.K.«usLaAnnualAdValorem».bool j then true
           else if g.year == 2026 then
-            match j.getObjVal? "usLaAnnualAdValorem" with
+            match j.getObjVal? TaxKernel.K.«usLaAnnualAdValorem».name with
             | .ok (.bool _) => false
-            | _ => strField j "usLaTaxRateArea" "" != "" || strField j "tra" "" != ""
+            | _ => TaxKernel.K.«usLaTaxRateArea».str j "" != "" || TaxKernel.K.«tra».str j "" != ""
           else false
         if a.kind.isRealEstate && ((a.region == "" && !otherState g) || a.region == "CA-LA")
            && !usesTra
@@ -74,7 +80,7 @@ def countyDtt (p : Int) : Int := if p > 100 then per500 55 p else 0
 "exceeds $100.00, a tax at the rate of $2.25 for each $500.00 or fractional part thereof".
 Official November2022 voter pamphlet p44,InitiativeOrdinanceSection2:
 https://ens.lacity.org/clk/elections/clkelections3679171379_05042023.pdf
-SHA256
+held exchange/law/US/la_ula_clerk_2022_vip.pdf SHA256
 2cda2c1b32d02be6db3d824428982eda165853edf18231aaf94cf40c42f8df2a.
 Nonindexed base threshold/rate; supplied ordinary taxable sale has no remaining liens.
 WholeUSD component floors follow the existing adapter display convention. -/
@@ -130,7 +136,7 @@ def notes : List String := []
 
 def nycRegion (region : String) : Bool :=
   match region.splitOn ":" with
-  | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): as States.nycRegion
+  | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- ENG9 (2026-11-26): as States.nycRegion
   | ["NYC", cls] => ["1", "2", "3", "4"].contains cls      -- usbaws2 (2026-11-30): as States.nycRegion
   | _ => false
 
@@ -141,6 +147,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when (other
   ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && g.year != 2025 && g.year != 2026) "NYC recurrent property tax rates for fiscal years other than 2025-26 and 2026-27 are not modelled"
   ++ when (g.purchases.any fun p => p.kind.isRealEstate && ((p.region == "" && !otherState g) || p.region == "CA-LA")) "transfer taxes: undated purchases use the ULA thresholds from 1 July 2025 ($5,150,000 / $10,300,000 before); ULA exemptions (affordable-housing and nonprofit buyers) not modelled" ++ waUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prop13.amount { kind := .home, value := 900000, assessed := 600000 } == 6000
 #guard countyDtt 1000000 == 1100
 #guard countyDtt 1000250 == 1100

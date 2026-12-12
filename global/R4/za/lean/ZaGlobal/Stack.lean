@@ -1,7 +1,7 @@
 import ZaTax.Legacy
 import TaxKernel.Global2
 
-/-! # ZA 2025: capital gains tax stacked on the income tax (kernel 2.5.0 `Stack`, request R4-13-1)
+/-! # ZA 2025: capital gains tax stacked on the income tax (fourteenth pass; kernel 2.5.0 `Stack`, request R4-13-1)
 
 Income Tax Act 58 of 1962 s. 26A includes the taxable capital gain in taxable income; Eighth Schedule para 5 (1): annual
 exclusion R40 000 for a natural person; para 10 (a): inclusion rate 40 % for a natural person; para 45 (1): R2 000 000
@@ -37,17 +37,20 @@ def stackDue (g : CanonGlobal) : List Int :=
 -- = 181 877 − 152 867 = 29 010 (the primary rebate cancels)
 def zs1 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":500000,\"cost\":260000}]}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stackDue zs1 == [29010]
 -- the hand form: the 1.x tax with 80 000 more self-employment income less without
 #guard stackedTax (fun c => jsonIncomeTax (stackBase.pit [] c)) zs1.household { rentalIncome := 80000 } == 29010
 -- a gain below the exclusion: a computed 0
 def zs2 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":50000,\"cost\":20000}]}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stackDue zs2 == [0]
 -- primary residence: gain 2 500 000, R2 000 000 disregarded: (500 000 − 40 000) × 40 % = 184 000 included;
 -- tax(784 000) − tax(600 000) = (179 147 + 39 % × 111 000) − 152 867 = 222 437 − 152 867 = 69 570
 def zs3 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":4000000,\"cost\":1500000,\"mainHome\":true}]}"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stackDue zs3 == [69570]
 -- the 1.x line is untouched
 #guard (stackProbe.computeGlobal [] zs1).pit == (stackBase.computeGlobal [] zs1).pit

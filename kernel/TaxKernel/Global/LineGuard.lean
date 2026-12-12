@@ -1,5 +1,7 @@
 import TaxKernel.Global.Years
 import TaxKernel.Global.CrossBorder
+import TaxKernel.Keys
+import Std.Data.HashSet
 
 /-!
 # TaxKernel.Global.LineGuard (2.13.2, 2026-11-22): a line whose year or date cannot be read computes nothing
@@ -63,16 +65,16 @@ def lawDateCheck : Option String → Option String
 /-- The `"year"` of the object `j` (`field` names it): `.ok none` absent or read as it is, `.ok (some y)` a 4-digit
 string, `.error` malformed. -/
 def yearCheck (field : String) (j : Json) : Except String (Option Nat) :=
-  match j.getObjVal? "year" with
+  match j.getObjVal? TaxKernel.K.«year».name with
   | .error _ => .ok none
   | .ok v =>
     match yearValue v with
     | .ok y => .ok y
-    | .error _ => .error (malformedMsg field v.compress "a whole number, or a string of 4 digits")
+    | .error _ => .error (malformedMsg field v.compress TaxKernel.K.«a whole number, or a string of 4 digits».name)
 
 /-- The line's `"date"`: a message when it is present and malformed. -/
 def dateCheck (j : Json) : Option String :=
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ => none
   | .ok v =>
     match v with
@@ -81,7 +83,7 @@ def dateCheck (j : Json) : Option String :=
 
 /-- The line's household object (`null` when it gives none). -/
 def householdOf (j : Json) : Json :=
-  match j.getObjVal? "household" with
+  match j.getObjVal? TaxKernel.K.«household».name with
   | .ok h => h
   | .error _ => Json.null
 
@@ -105,10 +107,10 @@ def jsonGuard (lawDate : Option String) (j : Json) : Except String (Option Json)
           | none, none => .ok none
           | _, _ =>
             let j1 := match ty with
-              | some y => j.setObjVal! "year" (toJson y)
+              | some y => j.setObjVal! TaxKernel.K.«year».name (toJson y)
               | none => j
             .ok (some (match hy with
-              | some y => j1.setObjVal! "household" ((householdOf j).setObjVal! "year" (toJson y))
+              | some y => j1.setObjVal! TaxKernel.K.«household».name ((householdOf j).setObjVal! TaxKernel.K.«year».name (toJson y))
               | none => j1))
 
 /-- 2.22.0, the off switch of input VAT attribution: every company input of the line read as `"mixed"` (the rule before
@@ -117,19 +119,19 @@ def mixInputs (t : String) : String :=
   match Json.parse t with
   | .error _ => t
   | .ok j =>
-    match j.getObjVal? "company" with
+    match j.getObjVal? TaxKernel.K.«company».name with
     | .ok c =>
-      match c.getObjVal? "inputs" with
+      match c.getObjVal? TaxKernel.K.«inputs».name with
       | .ok (.arr xs) =>
         let ys := xs.map fun x => match x with
-          | .obj _ => x.setObjVal! "use" (Json.str "mixed")
+          | .obj _ => x.setObjVal! TaxKernel.K.«use».name (Json.str "mixed")
           | _ => x
-        (j.setObjVal! "company" (c.setObjVal! "inputs" (Json.arr ys))).compress
+        (j.setObjVal! TaxKernel.K.«company».name (c.setObjVal! TaxKernel.K.«inputs».name (Json.arr ys))).compress
       | _ => t
     | _ => t
 
 /-- 2.22.0: the switch is off when `VAT_INPUT_USE` is `0` or `off`, or the file
-exists. -/
+`$HOME/cmp20/global/household/TOOLING/VAT_INPUT_USE_OFF` exists. -/
 def inputUseOff : IO Bool := do
   match ← IO.getEnv "VAT_INPUT_USE" with
   | some v => if v == "0" || v == "off" then return true
@@ -147,7 +149,7 @@ def inputUseLine (t : String) : IO String := do
 
 /-- The id of a line as the 2.0 error lines give it. -/
 def lineId (j : Json) : String :=
-  match j.getObjVal? "id" with
+  match j.getObjVal? TaxKernel.K.«id».name with
   | .ok (.str s) => s
   | _ => ""
 
@@ -169,13 +171,133 @@ def guardLine (lawDate : Option String) (f : String → String) (t : String) : S
   | .ok t' => CrossBorder.apply f t'  -- 2.21.0: the shared cross-border rules
   | .error e => e
 
+/-- `guardLine` with the cross-border off switch given (`CrossBorder.applyOn`): what the kernel's loops print. -/
+def guardLineOn (on : Bool) (lawDate : Option String) (f : String → String) (t : String) : String :=
+  match lineGuard lawDate t with
+  | .ok t' => CrossBorder.applyOn on f t'
+  | .error e => e
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+
+theorem guardLineOn_true (l : Option String) (f : String → String) (t : String) :
+    guardLineOn true l f t = guardLine l f t := rfl
+
+/-! ### Unknown inputs (2.24.0, 2026-12-11, a reviewer: L016, L059)
+
+Until 2.23 a key of the input line that no model reads was ignored without a word, so a misspelt or misplaced input
+(`"selfemployment"`, `"dividend"` for `"dividends"`) silently read as absent (0, false, no entries). From 2.24.0 every
+object line a `--global` loop prints carries `"unknownInputs"`: the keys of the input line, at any depth, that no
+declaration in `TaxKernel.Keys` knows (sorted, each once; `[]` when there are none). The answer itself is unchanged:
+the field only reports. A key that some other country's model reads is declared, so it is not listed here even if
+this country ignores it. -/
+
+/-- The declared key names (`TaxKernel.declaredKeyNames`, one per line) as a set. -/
+def declaredKeySet : Std.HashSet String :=
+  Std.HashSet.ofList (TaxKernel.declaredKeyNames.splitOn "\n")
+
+/-- Every object key of `j` down to depth `n` (keys of objects inside arrays included). -/
+def jsonKeys : Nat → Json → List String
+  | 0, _ => []
+  | n + 1, .obj kvs => kvs.foldl (fun acc k v => acc ++ (k :: jsonKeys n v)) []
+  | n + 1, .arr a => a.toList.flatMap (jsonKeys n)
+  | _ + 1, _ => []
+
+/-- The keys of the input line that no declaration knows, sorted, each once (`[]` for a line that is not JSON). -/
+def unknownInputs (input : String) : List String :=
+  match Json.parse input with
+  | .ok j => ((jsonKeys 64 j).filter (fun k => !declaredKeySet.contains k)).eraseDups.mergeSort (· ≤ ·)
+  | .error _ => []
+
+/-- The printed line with `"unknownInputs"` added when it is a JSON object; any other line is printed as it is. -/
+def withUnknownInputs (input out : String) : String :=
+  match Json.parse out with
+  | .ok j@(.obj _) => (j.setObjVal! "unknownInputs" (Json.arr ((unknownInputs input).map Json.str).toArray)).compress
+  | _ => out
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A declared key is never listed. -/
+theorem unknownInputs_not_declared (input k : String) (h : k ∈ unknownInputs input) :
+    declaredKeySet.contains k = false := by
+  unfold unknownInputs at h
+  split at h
+  · have h1 := List.mem_eraseDups.mp (List.mem_mergeSort.mp h)
+    simpa using (List.mem_filter.mp h1).2
+  · simp at h
+
+/-! ### Declared aliases (2.25.0, 2026-12-11, a reviewer: L051)
+
+Two spellings of one concept on one record (`hsaContribution` / `hsaContributions`, `GBq` / `gbq`, ...) are declared
+once as `(alias, canonical)` in `TaxKernel.keyAliases`. Before any model sees a line, every object of the line that has
+an alias key and not its canonical key gets the canonical key with the alias's value (the alias key is dropped); a line
+without alias keys is passed on as the same string (`aliasLine_none`). Models read the canonical key only, so a value
+is never read twice under two spellings, and an input written with either spelling gives the same answer. -/
+
+/-- Some object of `j` (down to depth `n`) has a declared alias key. -/
+def hasAliasKey : Nat → Json → Bool
+  | 0, _ => false
+  | n + 1, .obj kvs => kvs.foldl (fun acc k v => acc || (TaxKernel.keyAliases.any (·.1 == k)) || hasAliasKey n v) false
+  | n + 1, .arr a => a.toList.any (hasAliasKey n)
+  | _ + 1, _ => false
+
+/-- One object with its aliases read as their canonical keys (a canonical key already present wins). -/
+def canonObj (o : Json) : Json :=
+  TaxKernel.keyAliases.foldl (fun o (a, c) =>
+    match o.getObjVal? a, o.getObjVal? c with
+    | .ok v, .error _ => match o with
+      | .obj kvs => Json.mkObj (kvs.foldl (fun acc k w => if k == a then acc else (k, w) :: acc) [(c, v)])
+      | _ => o
+    | _, _ => o) o
+
+/-- Every object of `j` (down to depth `n`) with its aliases read as their canonical keys. -/
+def canonAliases : Nat → Json → Json
+  | 0, j => j
+  | n + 1, .obj kvs => canonObj (Json.mkObj (kvs.foldl (fun acc k v => (k, canonAliases n v) :: acc) []))
+  | n + 1, .arr a => Json.arr (a.map (canonAliases n))
+  | _ + 1, j => j
+
+/-- The line the models see: the same string unless it has an alias key, then the line with aliases read as their
+canonical keys. -/
+def aliasLine (t : String) : String :=
+  match Json.parse t with
+  | .ok j => if hasAliasKey 64 j then (canonAliases 64 j).compress else t
+  | .error _ => t
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A line with no alias key reaches the models unchanged. -/
+theorem aliasLine_none (t : String) (j : Json) (hp : Json.parse t = .ok j) (h : hasAliasKey 64 j = false) :
+    aliasLine t = t := by
+  simp [aliasLine, hp, h]
+
+/-- 2.25.0: what a `--global` loop prints for the input line `t`, given the line function `answer` (the guarded line
+function after `inputUseLine`): the answer on the line with aliases read as canonical keys (`aliasLine`), with
+`"unknownInputs"` of the line as given (`withUnknownInputs`). A country's own loop should print `loopOutput t answer`. -/
+def loopOutput (t : String) (answer : String → IO String) : IO String := do
+  return withUnknownInputs t (← answer (aliasLine t))
+
+/-- At most this many lines are read by one `--global` loop (the fuel that makes `lineLoop` total; 10^18 lines, far
+beyond any input). -/
+def loopFuel : Nat := 1000000000000000000
+
+/-- **The `--global` loop** (2.23, trust audit 2026-12-11; was five `partial def`s): read `h` line by line until the
+end of the input (an empty read) or `fuel` lines, and print `guardLineOn on lawDate f` of each line that is not
+blank, after `aliasLine` (2.25.0) and `inputUseLine`, with `"unknownInputs"` added (`loopOutput`, 2.24.0). Structural recursion on `fuel`, so the kernel knows what the loop is. -/
+def lineLoop (on : Bool) (lawDate : Option String) (f : String → String) (h o : IO.FS.Stream) : Nat → IO Unit
+  | 0 => pure ()
+  | fuel + 1 => do
+    let line ← h.getLine
+    if line.isEmpty then return
+    let t := line.trimAscii.toString
+    if !t.isEmpty then
+      o.putStrLn (← loopOutput t (fun t => do return guardLineOn on lawDate f (← inputUseLine t)))  -- 2.13.2: LineGuard; 2.22.0: input use switch; 2.24.0: unknownInputs; 2.25.0: aliases
+    lineLoop on lawDate f h o fuel
+
 /-! ### A readable line is answered as in 2.13.1 -/
 
 /-- A line whose year, household year and date are absent. -/
 def NoYearNoDate (t : String) : Prop :=
-  ∀ j, Json.parse t = .ok j → (j.getObjVal? "year").toOption = none ∧
-    ((householdOf j).getObjVal? "year").toOption = none ∧ (j.getObjVal? "date").toOption = none
+  ∀ j, Json.parse t = .ok j → (j.getObjVal? TaxKernel.K.«year».name).toOption = none ∧
+    ((householdOf j).getObjVal? TaxKernel.K.«year».name).toOption = none ∧ (j.getObjVal? TaxKernel.K.«date».name).toOption = none
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every field read as it is: `jsonGuard` passes the line on unchanged. -/
 theorem jsonGuard_asIs (l : Option String) (j : Json) (hl : lawDateCheck l = none)
     (hy : yearCheck "\"year\"" j = .ok none) (hh : yearCheck "\"household.year\"" (householdOf j) = .ok none)
@@ -183,24 +305,26 @@ theorem jsonGuard_asIs (l : Option String) (j : Json) (hl : lawDateCheck l = non
   unfold jsonGuard
   simp only [hl, hy, hh, hd]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No year, no household year, no date, no `--date`: the line is passed on unchanged.** -/
-theorem jsonGuard_absent (j : Json) (hy : (j.getObjVal? "year").toOption = none)
-    (hh : ((householdOf j).getObjVal? "year").toOption = none) (hd : (j.getObjVal? "date").toOption = none) :
+theorem jsonGuard_absent (j : Json) (hy : (j.getObjVal? TaxKernel.K.«year».name).toOption = none)
+    (hh : ((householdOf j).getObjVal? TaxKernel.K.«year».name).toOption = none) (hd : (j.getObjVal? TaxKernel.K.«date».name).toOption = none) :
     jsonGuard none j = .ok none := by
   apply jsonGuard_asIs none j rfl
   · unfold yearCheck
-    cases h : j.getObjVal? "year" with
+    cases h : j.getObjVal? TaxKernel.K.«year».name with
     | error e => rfl
     | ok v => rw [h] at hy; simp [Except.toOption] at hy
   · unfold yearCheck
-    cases h : (householdOf j).getObjVal? "year" with
+    cases h : (householdOf j).getObjVal? TaxKernel.K.«year».name with
     | error e => rfl
     | ok v => rw [h] at hh; simp [Except.toOption] at hh
   · unfold dateCheck
-    cases h : j.getObjVal? "date" with
+    cases h : j.getObjVal? TaxKernel.K.«date».name with
     | error e => rfl
     | ok v => rw [h] at hd; simp [Except.toOption] at hd
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A line read as it is reaches the line function as the same string. -/
 theorem lineGuard_asIs (l : Option String) (t : String)
     (h : ∀ j, Json.parse t = .ok j → jsonGuard l j = .ok none) : lineGuard l t = .ok t := by
@@ -209,16 +333,26 @@ theorem lineGuard_asIs (l : Option String) (t : String)
   | error e => rfl
   | ok j => simp only [h j hp]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **2.13.2 = 2.13.1 on every line read as it is**: the loop prints `f t`, the 2.13.1 line, byte for byte. -/
 theorem guardLine_asIs (l : Option String) (f : String → String) (t : String)
     (h : ∀ j, Json.parse t = .ok j → jsonGuard l j = .ok none) : guardLine l f t = CrossBorder.apply f t := by
   unfold guardLine; rw [lineGuard_asIs l t h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **The off switch**: with the cross-border rules off, a line read as it is gets the line function's answer. -/
+theorem guardLineOn_off_asIs (l : Option String) (f : String → String) (t : String)
+    (h : ∀ j, Json.parse t = .ok j → jsonGuard l j = .ok none) : guardLineOn false l f t = f t := by
+  unfold guardLineOn; rw [lineGuard_asIs l t h]
+  exact CrossBorder.applyWithOn_off f (f t) t
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An absent year and date (no `--date`) is answered exactly as in 2.13.1**, by every line function. -/
 theorem guardLine_absent (f : String → String) (t : String) (h : NoYearNoDate t) :
     guardLine none f t = CrossBorder.apply f t :=
   guardLine_asIs none f t fun j hp => (h j hp).elim fun a bc => bc.elim fun b c => jsonGuard_absent j a b c
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2025 byte-identity**: a 2025 line with no year and no date is the 2.9.0 (= 2.13.1) line of the 2025 model. -/
 theorem guardLine_yearsLine_2025 (base m : GlobalModel) (ms : YearModels) (args : List String) (t : String)
     (h : ms 2025 = some m) (h25 : Line2025 t) (ha : NoYearNoDate t) :
@@ -226,6 +360,7 @@ theorem guardLine_yearsLine_2025 (base m : GlobalModel) (ms : YearModels) (args 
       CrossBorder.applyWith (yearsLine base ms args none) (globalLineV29 m args t) t := by
   rw [guardLine_absent _ t ha]; unfold CrossBorder.apply; rw [yearsLine_2025 base m ms args t h h25]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- ... and so for every 2.0-2.9 model (`globalMain`). -/
 theorem guardLine_globalLine_2025 (m : GlobalModel) (args : List String) (t : String) (h25 : Line2025 t)
     (ha : NoYearNoDate t) : guardLine none (globalLine m args) t =
@@ -236,25 +371,30 @@ theorem guardLine_globalLine_2025 (m : GlobalModel) (args : List String) (t : St
 
 /-- The 2.0 error object (`errorLine id e` is its compressed text). -/
 def errorObj (id e : String) : Json := Json.mkObj [("id", Json.str id), ("error", Json.str e)]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem errorLine_obj (id e : String) : errorLine id e = (errorObj id e).compress := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The error line has no charges (`taxes`), no `pit`, no `total`. -/
 theorem errorObj_nothing (id e : String) :
-    ((errorObj id e).getObjVal? "taxes").toOption = none ∧ ((errorObj id e).getObjVal? "pit").toOption = none ∧
-    ((errorObj id e).getObjVal? "total").toOption = none := by
+    ((errorObj id e).getObjVal? TaxKernel.K.«taxes».name).toOption = none ∧ ((errorObj id e).getObjVal? TaxKernel.K.«pit».name).toOption = none ∧
+    ((errorObj id e).getObjVal? TaxKernel.K.«total».name).toOption = none := by
   refine ⟨?_, ?_, ?_⟩ <;> rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A malformed line's answer is its error line ... -/
 theorem guardLine_error (l : Option String) (f : String → String) (t e : String) (h : lineGuard l t = .error e) :
     guardLine l f t = e := by
   unfold guardLine; rw [h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- ... the same whatever the line function: no model of any year is run. -/
 theorem guardLine_model_free (l : Option String) (f f' : String → String) (t e : String)
     (h : lineGuard l t = .error e) : guardLine l f t = guardLine l f' t := by
   rw [guardLine_error l f t e h, guardLine_error l f' t e h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A guard error is a 2.0 error line. -/
 theorem lineGuard_errorLine (l : Option String) (t e : String) (h : lineGuard l t = .error e) :
     ∃ id msg, e = errorLine id msg := by
@@ -267,13 +407,15 @@ theorem lineGuard_errorLine (l : Option String) (t e : String) (h : lineGuard l 
     | ok o => cases o <;> simp [hg] at h
     | error m => simp only [hg, Except.error.injEq] at h; exact ⟨_, _, h.symm⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A malformed `--date` makes every line malformed. -/
 theorem jsonGuard_badLawDate (d : String) (j : Json) (h : validDate d = false) :
     ∃ e, jsonGuard (some d) j = .error e :=
   ⟨malformedMsg "--date" (Json.str d).compress "YYYY-MM-DD", by simp [jsonGuard, lawDateCheck, h]⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A present `"year"` that is neither a whole number nor 4 digits makes the line malformed. -/
-theorem jsonGuard_badYear (l : Option String) (j v : Json) (hv : j.getObjVal? "year" = .ok v)
+theorem jsonGuard_badYear (l : Option String) (j v : Json) (hv : j.getObjVal? TaxKernel.K.«year».name = .ok v)
     (hb : yearValue v = .error ()) : ∃ e, jsonGuard l j = .error e := by
   unfold jsonGuard
   cases hl : lawDateCheck l with
@@ -281,8 +423,9 @@ theorem jsonGuard_badYear (l : Option String) (j v : Json) (hv : j.getObjVal? "y
   | none =>
     exact ⟨malformedMsg "\"year\"" v.compress "a whole number, or a string of 4 digits", by simp [yearCheck, hv, hb]⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- So does such a household `"year"`. -/
-theorem jsonGuard_badHouseholdYear (l : Option String) (j v : Json) (hv : (householdOf j).getObjVal? "year" = .ok v)
+theorem jsonGuard_badHouseholdYear (l : Option String) (j v : Json) (hv : (householdOf j).getObjVal? TaxKernel.K.«year».name = .ok v)
     (hb : yearValue v = .error ()) : ∃ e, jsonGuard l j = .error e := by
   unfold jsonGuard
   cases hl : lawDateCheck l with
@@ -293,6 +436,7 @@ theorem jsonGuard_badHouseholdYear (l : Option String) (j v : Json) (hv : (house
     | ok ty => exact ⟨malformedMsg "\"household.year\"" v.compress "a whole number, or a string of 4 digits",
         by simp [yearCheck, hv, hb]⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- And a present `"date"` that is not a `YYYY-MM-DD` day. -/
 theorem jsonGuard_badDate (l : Option String) (j : Json) (m : String) (hd : dateCheck j = some m) :
     ∃ e, jsonGuard l j = .error e := by
@@ -307,17 +451,19 @@ theorem jsonGuard_badDate (l : Option String) (j : Json) (m : String) (hd : date
       | error e => exact ⟨e, rfl⟩
       | ok hy => exact ⟨m, by simp [hd]⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A malformed year or date yields no charges**: the answer is an error line with no `taxes` and no `pit`,
 whatever the model (`guardLine_model_free`). -/
 theorem guardLine_malformed (l : Option String) (f : String → String) (t : String) (j : Json)
     (hp : Json.parse t = .ok j) (hm : ∃ e, jsonGuard l j = .error e) :
-    ∃ id msg, guardLine l f t = errorLine id msg ∧ ((errorObj id msg).getObjVal? "taxes").toOption = none ∧
-      ((errorObj id msg).getObjVal? "pit").toOption = none := by
+    ∃ id msg, guardLine l f t = errorLine id msg ∧ ((errorObj id msg).getObjVal? TaxKernel.K.«taxes».name).toOption = none ∧
+      ((errorObj id msg).getObjVal? TaxKernel.K.«pit».name).toOption = none := by
   obtain ⟨e, he⟩ := hm
   have hl : lineGuard l t = .error (errorLine (lineId j) e) := by
     unfold lineGuard; rw [hp]; simp only [he]
   exact ⟨lineId j, e, guardLine_error l f t _ hl, (errorObj_nothing _ _).1, (errorObj_nothing _ _).2.1⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A `"year"` that is `null`, `true`/`false`, an array or an object is malformed (strings and numbers: `yearValue`;
 the `#guard`s "2.13.2" in examples/Global2.lean). -/
 theorem yearValue_other (v : Json) (h : ∀ s, v ≠ .str s) (h' : ∀ n, v ≠ .num n) : yearValue v = .error () := by

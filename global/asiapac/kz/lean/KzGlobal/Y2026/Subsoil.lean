@@ -1,13 +1,15 @@
 import KzGlobal.Y2026.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: oil MET, excess profit tax, ст. 337 п. 2 подп. 13), PE net-income tax, bulk-wine excise, environmental fee
 
-Model fixes by opusA (30 Nov 2026) for the tax-code search's KZ rows. Tax year
+Model fixes by (30 Nov 2026) for the tax-code search's KZ rows of `modelfix/REQUESTS.tsv`. Tax year
 2026 only: wired into `KzGlobal.Y2026.plan` (`Y2026/Model.lean`); the 2025 model is unchanged.
 
 Source: Налоговый кодекс Республики Казахстан of 18 July 2025 No. 214-VIII, in force 1 January 2026
-(adilet.zan.kz/rus/docs/K2500000214, Russian text; copy,
+(adilet.zan.kz/rus/docs/K2500000214, Russian text; held copy `global/y2026/workB/fetch/kz/tc2025.html.txt`,
 read 30 Nov 2026). МРП 2026 = 4 325 тенге (Budget Law 2026 art. 7).
 
 ## Rules
@@ -135,7 +137,7 @@ def emptyObj : Lean.Json := Lean.Json.mkObj []
 
 /-- The line's company object (empty when absent). -/
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => emptyObj
 
@@ -149,7 +151,7 @@ def flagged (g : CanonGlobal) (k : String) : Bool := boolField (cj g) k || g.com
 
 /-! ## ст. 337 п. 2 подп. 13) and the PE net-income tax: the 2026 corporate family -/
 
-def refiInterest (g : CanonGlobal) : Int := pos (intField (cj g) "nbkMortgageRefinancingDepositInterest")
+def refiInterest (g : CanonGlobal) : Int := pos (TaxKernel.K.«nbkMortgageRefinancingDepositInterest».int (cj g))
 
 /-- The company with the ст. 337 п. 2 подп. 13) reduction (taken before losses, ст. 345 п. 2). -/
 def company26 (g : CanonGlobal) : Company :=
@@ -163,7 +165,7 @@ def refiStatute : String :=
 
 def isPe (g : CanonGlobal) : Bool := flagged g "nonResidentPe"
 
-def peRateBp (g : CanonGlobal) : Int := intField (cj g) "peNetIncomeTaxRateBp" 1500
+def peRateBp (g : CanonGlobal) : Int := TaxKernel.K.«peNetIncomeTaxRateBp».int (cj g) 1500
 
 def peName : String := "КПН на чистый доход постоянного учреждения нерезидента"
 
@@ -205,27 +207,27 @@ def hasMet (j : Lean.Json) : Bool := metKeys.any fun k => intField j k != 0
 
 def metContracts (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .company then [] else
-  let xs := (arrField (cj g) "metOilContracts").toList
+  let xs := (TaxKernel.K.«metOilContracts».arr (cj g)).toList
   if xs.isEmpty then (if hasMet (cj g) then [cj g] else []) else xs
 
 def metName : String := "Налог на добычу полезных ископаемых (нефть)"
 
 /-- ст. 776 п. 2: commodity hydrocarbons at the world price. -/
 def metCommodityValue (j : Lean.Json) : Int :=
-  pos (intField j "metOilCommodityValue")
-    + pos (intField j "metOilCommodityTonnes") * pos (intField j "metOilWorldPricePerTonne")
+  pos (TaxKernel.K.«metOilCommodityValue».int j)
+    + pos (TaxKernel.K.«metOilCommodityTonnes».int j) * pos (TaxKernel.K.«metOilWorldPricePerTonne».int j)
 
 /-- ст. 776 п. 1: refinery sales at the purchase price, tolled and own-use oil at cost + 20 %, oil in kind at the
 transfer price (the volumes of ст. 774 п. 2 подп. 1)-4), which take the 0,5 coefficient). -/
 def metDomesticValue (j : Lean.Json) : Int :=
-  pos (intField j "metOilRefineryValue") + pos (intField j "metOilInKindValue")
-    + divR .halfUp (12 * pos (intField j "metOilOwnUseCost")) 10
+  pos (TaxKernel.K.«metOilRefineryValue».int j) + pos (TaxKernel.K.«metOilInKindValue».int j)
+    + divR .halfUp (12 * pos (TaxKernel.K.«metOilOwnUseCost».int j)) 10
 
-def metRate (j : Lean.Json) : Int := intField j "metOilRateBp" (metRateBp (intField j "metOilAnnualTonnes"))
+def metRate (j : Lean.Json) : Int := TaxKernel.K.«metOilRateBp».int j (metRateBp (TaxKernel.K.«metOilAnnualTonnes».int j))
 
 def metStatute (j : Lean.Json) : String :=
-  s!"Налоговый кодекс 2025 ст. 774-777, ст. 778 п. 1 подп. 1) (2026 scale by annual production: {intField j "metOilAnnualTonnes"} t -> {metRate j} bp"
-    ++ (if has j "metOilRateBp" then ", rate input (ст. 778 п. 2)" else "") ++ ")"
+  s!"Налоговый кодекс 2025 ст. 774-777, ст. 778 п. 1 подп. 1) (2026 scale by annual production: {TaxKernel.K.«metOilAnnualTonnes».int j} t -> {metRate j} bp"
+    ++ (if TaxKernel.K.«metOilRateBp».hasEntry j then ", rate input (ст. 778 п. 2)" else "") ++ ")"
 
 def metCharges (g : CanonGlobal) : List Charge :=
   (metContracts g).zipIdx.flatMap fun (j, i) =>
@@ -258,12 +260,12 @@ def eptTax (ni d : Int) : Int :=
   divR .halfUp (lv + 6000 * pos (n - 7000 * dd)) (BP * BP)
 
 def eptShortcut (g : CanonGlobal) : Bool :=
-  g.entity == .company && (arrField (cj g) "eptContracts").toList.isEmpty
-    && (flagged g "eptPayer" || has (cj g) "eptGrossIncome")
+  g.entity == .company && (TaxKernel.K.«eptContracts».arr (cj g)).toList.isEmpty
+    && (flagged g "eptPayer" || TaxKernel.K.«eptGrossIncome».hasEntry (cj g))
 
 def eptContracts (g : CanonGlobal) : List Lean.Json :=
   if g.entity != .company then [] else
-  let xs := (arrField (cj g) "eptContracts").toList
+  let xs := (TaxKernel.K.«eptContracts».arr (cj g)).toList
   if !xs.isEmpty then xs else if eptShortcut g then [cj g] else []
 
 /-- The due of the earlier charges of a tax. -/
@@ -282,13 +284,13 @@ structure EptFigures where
   deriving Repr
 
 def eptFigures (g : CanonGlobal) (prev : List Charge) (single : Bool) (j : Lean.Json) : EptFigures :=
-  let gross := if has j "eptGrossIncome" then intField j "eptGrossIncome"
-    else if g.company.turnover != 0 then g.company.turnover else intField j "revenue"
-  let d := if has j "eptDeductions" then intField j "eptDeductions" else pos (gross - g.company.profit)
-  let ti := pos (gross - d - pos (intField j "eptReductions337") - pos (intField j "eptLossCarryforward"))
-  let cit := if has j "eptContractCit" then intField j "eptContractCit"
+  let gross := if TaxKernel.K.«eptGrossIncome».hasEntry j then TaxKernel.K.«eptGrossIncome».int j
+    else if g.company.turnover != 0 then g.company.turnover else TaxKernel.K.«revenue».int j
+  let d := if TaxKernel.K.«eptDeductions».hasEntry j then TaxKernel.K.«eptDeductions».int j else pos (gross - g.company.profit)
+  let ti := pos (gross - d - pos (TaxKernel.K.«eptReductions337».int j) - pos (TaxKernel.K.«eptLossCarryforward».int j))
+  let cit := if TaxKernel.K.«eptContractCit».hasEntry j then TaxKernel.K.«eptContractCit».int j
     else if single then dueOf prev KzGlobal.Corporate.cit.name else divR .halfUp (2000 * ti) BP
-  let pe := if has j "eptPeNetIncomeTax" then intField j "eptPeNetIncomeTax"
+  let pe := if TaxKernel.K.«eptPeNetIncomeTax».hasEntry j then TaxKernel.K.«eptPeNetIncomeTax».int j
     else if single && isPe g then dueOf prev peName else 0
   let ni := pos (ti - cit - pe)
   { gross, deductions := d, taxable := ti, cit, peTax := pe, net := ni,
@@ -311,14 +313,14 @@ def ept : Family :=
 def bulkWineGoods : List String := ["wineBulk", "wineMaterial"]
 
 def bulkWineCharges (g : CanonGlobal) : List Charge :=
-  let cons := (arrField g.raw "consumption").toList.map fun j => (j, Bearer.consumer)
-  let sales := (arrField (cj g) "sales").toList.map fun j => (j, Bearer.entity)
+  let cons := (TaxKernel.K.«consumption».arr g.raw).toList.map fun j => (j, Bearer.consumer)
+  let sales := (TaxKernel.K.«sales».arr (cj g)).toList.map fun j => (j, Bearer.entity)
   (cons ++ sales).filterMap fun (j, b) =>
-    if bulkWineGoods.contains (strField j "good") then
-      let prod := boolField j "forAlcoholProduction"
+    if bulkWineGoods.contains (TaxKernel.K.«good».str j) then
+      let prod := TaxKernel.K.«forAlcoholProduction».bool j
       let rate : Int := if prod then 1 else 187
-      some (charge .excise "Акциз (вино наливом (виноматериал))" (intField j "quantity") id
-        (fun q => divR .halfUp (rate * q) 1000) (event := strField j "good") (bearer := b)
+      some (charge .excise "Акциз (вино наливом (виноматериал))" (TaxKernel.K.«quantity».int j) id
+        (fun q => divR .halfUp (rate * q) 1000) (event := TaxKernel.K.«good».str j) (bearer := b)
         (statute := if prod then "Налоговый кодекс 2025 ст. 537 п. 6 подп. 1) стр. 11 (вино наливом для производства этилового спирта и алкогольной продукции, 1 теңге/литр)"
           else "Налоговый кодекс 2025 ст. 537 п. 6 подп. 1) стр. 10 (вино наливом (виноматериал), 187 теңге/литр)"))
     else none
@@ -352,15 +354,15 @@ def envCoef (g : CanonGlobal) (water : Bool) : Int :=
   else if flagged g "envTop50" && !flagged g "envLifeSupport" then 200
   else 100
 
-def envKg (j : Lean.Json) : Int := if has j "kg" then pos (intField j "kg") else 1000 * pos (intField j "tonnes")
+def envKg (j : Lean.Json) : Int := if TaxKernel.K.«kg».hasEntry j then pos (TaxKernel.K.«kg».int j) else 1000 * pos (TaxKernel.K.«tonnes».int j)
 
 def envItems (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "envEmissions").toList
+  if g.entity != .company then [] else (TaxKernel.K.«envEmissions».arr (cj g)).toList
 
 /-- The rate (hundredths of МРП) and the kilograms it is set for. -/
 def envRate (j : Lean.Json) : Option (Int × Int) :=
-  let p := strField j "pollutant"
-  if strField j "medium" == "water" then (List.lookup p waterRates).map (fun r => (r, 1000))
+  let p := TaxKernel.K.«pollutant».str j
+  if TaxKernel.K.«medium».str j == "water" then (List.lookup p waterRates).map (fun r => (r, 1000))
   else if p == "benzapyrene" then some (benzapyrenePerKg, 1)
   else (List.lookup p airRates).map (fun r => (r, 1000))
 
@@ -368,11 +370,11 @@ def envName : String := "Плата за негативное воздейств
 
 def envCharges (g : CanonGlobal) : List Charge :=
   (envItems g).filterMap fun j =>
-    let water := strField j "medium" == "water"
+    let water := TaxKernel.K.«medium».str j == "water"
     (envRate j).map fun (r, per) =>
       let c := envCoef g water
       charge .useOfGoods envName (envKg j) id (fun q => divR .halfUp (c * r * mrp26 * q) (100 * 100 * per))
-        (event := s!"{strField j "medium"} {strField j "pollutant"}")
+        (event := s!"{TaxKernel.K.«medium».str j} {TaxKernel.K.«pollutant».str j}")
         (statute := s!"Налоговый кодекс 2025 ст. 638, ст. 639 п. {if water then "7 (9)" else "2 (4)"} ({r} сотых МРП за {if per == 1 then "кг" else "тонну"}, МРП 4 325), ст. 640 п. 2-3 (коэффициент {c} сотых)")
 
 def envFee : Family :=
@@ -381,15 +383,15 @@ def envFee : Family :=
 
 /-! ## НДС при электронной торговле иностранной компании физическим лицам, ст. 826-827 -/
 
-def rawCons (g : CanonGlobal) : List Lean.Json := (arrField g.raw "consumption").toList
+def rawCons (g : CanonGlobal) : List Lean.Json := (TaxKernel.K.«consumption».arr g.raw).toList
 
-def isEcom (j : Lean.Json) : Bool := boolField j "foreignEcom"
+def isEcom (j : Lean.Json) : Bool := TaxKernel.K.«foreignEcom».bool j
 
 def hasEcom (g : CanonGlobal) : Bool := (rawCons g).any isEcom
 
 /-- ст. 826 п. 4: not computed on the combined customs payment part, or (as written) on art. 509 taxable import. -/
 def ecomExcluded (j : Lean.Json) : Bool :=
-  boolField j "customsCombinedPaymentPaid" || (boolField j "eaeuImportVatPaid" && boolField j "eaeuImportVatArt509")
+  TaxKernel.K.«customsCombinedPaymentPaid».bool j || (TaxKernel.K.«eaeuImportVatPaid».bool j && TaxKernel.K.«eaeuImportVatArt509».bool j)
 
 def ecomName : String := "НДС при электронной торговле товарами, оказании услуг в электронной форме физическим лицам (иностранная компания)"
 
@@ -412,7 +414,7 @@ def consumption26 : Family :=
       else
         let keep := (g.consumption.zip (rawCons g)).filter fun (_, j) => !isEcom j
         let g' := { g with consumption := keep.map (·.1),
-                           raw := g.raw.setObjVal! "consumption" (Lean.Json.arr (keep.map (·.2)).toArray) }
+                           raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Lean.Json.arr (keep.map (·.2)).toArray) }
         ((KzGlobal.Y2026.Consumption.consumption.run args g' prev).filter fun c => c.oecd != .excise)
         ++ ecomCharges g
         ++ KzGlobal.Y2026.Consumption.excise26.charges g.consumption }
@@ -421,12 +423,12 @@ def consFamilies : List Family := [consumption26]
 
 /-! ## Налог на имущество юридических лиц, ст. 590-592 -/
 
-def propCat (g : CanonGlobal) : String := strField (cj g) "propertyTaxCategory"
+def propCat (g : CanonGlobal) : String := TaxKernel.K.«propertyTaxCategory».str (cj g)
 
 /-- ст. 592: the rate (bp) for the category. -/
 def propRateBp (g : CanonGlobal) : Int :=
   let c := propCat g
-  let leased := boolField (cj g) "propertyLeasedOut"
+  let leased := TaxKernel.K.«propertyLeasedOut».bool (cj g)
   if ["autonomousEducation", "sez", "investmentAgreement", "odaOperator", "sezManager"].contains c then 0
   else if ["npo", "socialSphere", "disabledOrg", "expo"].contains c then 10
   else if ["library", "reservoir", "irrigation", "drinkingWater", "runway", "techPark"].contains c then
@@ -434,7 +436,7 @@ def propRateBp (g : CanonGlobal) : Int :=
   else if ["entrepreneur", "simplified", "socialEntrepreneur"].contains c then 50
   else 150
 
-def propBase (g : CanonGlobal) : Int := if g.entity != .company then 0 else pos (intField (cj g) "propertyTaxBase")
+def propBase (g : CanonGlobal) : Int := if g.entity != .company then 0 else pos (TaxKernel.K.«propertyTaxBase».int (cj g))
 
 def propName : String := "Налог на имущество юридических лиц"
 
@@ -477,16 +479,16 @@ def bonitetRates : List Int :=
 def bonitetRate (b : Int) : Int := if b > 100 then 579000 else bonitetRates.getD (Int.toNat (max 0 b)) 0
 
 def landItems (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "landPlots").toList
+  if g.entity != .company then [] else (TaxKernel.K.«landPlots».arr (cj g)).toList
 
 /-- The ст. 577 rate in ten-thousandths of a tenge per m² (column 4 when `housing`). -/
 def settlementRate (j : Lean.Json) (housing : Bool) : Option Int :=
-  let s := strField j "settlement"
+  let s := TaxKernel.K.«settlement».str j
   match List.lookup s settlementRates with
   | some (c3, c4) => some (100 * (if housing then c4 else c3))
   | none =>
     if s == "otherRegionCity" || s == "otherDistrictCity" then
-      (List.lookup (strField j "regionalCentre") settlementRates).map fun (c3, _) =>
+      (List.lookup (TaxKernel.K.«regionalCentre».str j) settlementRates).map fun (c3, _) =>
         if housing then 100 * (if s == "otherRegionCity" then 39 else 19)
         else c3 * (if s == "otherRegionCity" then 85 else 75)
     else none
@@ -495,22 +497,22 @@ def perHectareKinds : List String := ["aerodrome", "industrialOutside"]
 def housingKinds : List String := ["housing", "condoDwelling"]
 def settlementKinds : List String := ["settlement", "industrialInSettlement", "airport", "condoNonResidential"]
 
-def landAdj (j : Lean.Json) : Int := max 5000 (min 15000 (intField j "rateAdjustBp" 10000))
+def landAdj (j : Lean.Json) : Int := max 5000 (min 15000 (TaxKernel.K.«rateAdjustBp».int j 10000))
 
 def landCoefTenths (j : Lean.Json) : Int :=
-  match strField j "landTaxCoefficient" with
+  match TaxKernel.K.«landTaxCoefficient».str j with
   | "zero" => 0
   | "tenth" => 1
   | _ => 10
 
 /-- The tax of one plot (tenge), or none when its kind or settlement is not read. -/
 def landTax (j : Lean.Json) : Option Int :=
-  let k := strField j "kind"
-  let a := pos (intField j "areaM2")
+  let k := TaxKernel.K.«kind».str j
+  let a := pos (TaxKernel.K.«areaM2».int j)
   let adj := landAdj j
   let c := landCoefTenths j
   if perHectareKinds.contains k then
-    some (divR .halfUp (bonitetRate (intField j "bonitet") * a * adj * c) (100 * 10000 * 10000 * 10))
+    some (divR .halfUp (bonitetRate (TaxKernel.K.«bonitet».int j) * a * adj * c) (100 * 10000 * 10000 * 10))
   else if housingKinds.contains k || settlementKinds.contains k then
     (settlementRate j (housingKinds.contains k)).map fun r => divR .halfUp (r * a * adj * c) (10000 * 10000 * 10)
   else none
@@ -527,8 +529,8 @@ def landStatute (k : String) : String :=
 def landCharges (g : CanonGlobal) : List Charge :=
   (landItems g).zipIdx.filterMap fun (j, i) =>
     (landTax j).map fun t =>
-      flatCharge .propertyRecurrent "Земельный налог (юридические лица)" t (event := s!"land plot {i + 1} ({strField j "kind"})")
-        (level := .local) (base := pos (intField j "areaM2")) (statute := landStatute (strField j "kind"))
+      flatCharge .propertyRecurrent "Земельный налог (юридические лица)" t (event := s!"land plot {i + 1} ({TaxKernel.K.«kind».str j})")
+        (level := .local) (base := pos (TaxKernel.K.«areaM2».int j)) (statute := landStatute (TaxKernel.K.«kind».str j))
 
 def landTaxFamily : Family :=
   { name := "4100 земельный налог юридических лиц (2026)", covers := [],
@@ -542,34 +544,36 @@ def extra : List Family := [met, ept, bulkWine, envFee, propertyTax, landTaxFami
 def unsupported (g : CanonGlobal) : List String :=
   (if (metContracts g).isEmpty then [] else
     ["5120 НДПИ: crude oil only (ст. 778 п. 1 подп. 1), 2026 scale); raw gas and associated gas (ст. 774 п. 2 подп. 5)-8)), solid minerals (ст. 780-781) and the advance-payment schedule are not modelled; the values of ст. 776 are the inputs' KZT figures"])
-  ++ (if (metContracts g).any (fun j => intField j "metOilAnnualTonnes" == 0 && !has j "metOilRateBp") then
+  ++ (if (metContracts g).any (fun j => TaxKernel.K.«metOilAnnualTonnes».int j == 0 && !TaxKernel.K.«metOilRateBp».hasEntry j) then
     ["5120 НДПИ: metOilAnnualTonnes not given: the first row of ст. 778 п. 1 подп. 1) (5 %) applied"] else [])
-  ++ (if eptShortcut g && !has (cj g) "eptDeductions" then
+  ++ (if eptShortcut g && !TaxKernel.K.«eptDeductions».hasEntry (cj g) then
     ["1200 налог на сверхприбыль: EPT deductions (ст. 804) taken as gross income minus profit; capital expenditure (ст. 804 п. 1 подп. 2)) and the contract's own accounts are not represented"] else [])
   ++ (if (eptContracts g).isEmpty then [] else
     ["1200 налог на сверхприбыль: the contract is taken as subject to EPT (ст. 799 п. 2 exclusions: PSA contracts of ст. 755 п. 1, solid minerals, groundwater, underground structures are the input's)"])
   ++ (if isPe g && g.entity == .company then
     ["1200 ПУ нерезидента: the PE's aggregate annual income (ст. 688 п. 2) is the profit input; ст. 690 withholding on head-office income and treaty attribution are not modelled"] else [])
-  ++ (if (rawCons g).any (fun j => isEcom j && boolField j "eaeuImportVatPaid" && !boolField j "eaeuImportVatArt509") then
+  ++ (if (rawCons g).any (fun j => isEcom j && TaxKernel.K.«eaeuImportVatPaid».bool j && !TaxKernel.K.«eaeuImportVatArt509».bool j) then
     ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 2) as written covers only taxable import under ст. 509 (offset method) not refundable under Chapter 51; EAEU import VAT paid under Chapter 52 (ст. 518) does not meet it, so ст. 827 VAT is charged; the import VAT paid by the importer is not in the basket"] else [])
-  ++ (if (rawCons g).any (fun j => isEcom j && boolField j "customsCombinedPaymentPaid") then
+  ++ (if (rawCons g).any (fun j => isEcom j && TaxKernel.K.«customsCombinedPaymentPaid».bool j) then
     ["5111 НДС, электронная торговля: ст. 826 п. 4 подп. 1): no ст. 827 VAT on the part covered by the combined customs payment; that payment is not modelled"] else [])
-  ++ (if propBase g != 0 && propCat g != "" && propRateBp g == 150 && !boolField (cj g) "propertyLeasedOut" then
+  ++ (if propBase g != 0 && propCat g != "" && propRateBp g == 150 && !TaxKernel.K.«propertyLeasedOut».bool (cj g) then
     [s!"4100 налог на имущество: category {propCat g} not read: ст. 592 п. 1 rate 1,5 % applied"] else [])
   ++ ((landItems g).filter (fun j => (landTax j).isNone)).map (fun j =>
-      s!"4100 земельный налог: plot kind {strField j "kind"} / settlement {strField j "settlement"} not read (agricultural land, ст. 576, and other categories are not modelled)")
+      s!"4100 земельный налог: plot kind {TaxKernel.K.«kind».str j} / settlement {TaxKernel.K.«settlement».str j} not read (agricultural land, ст. 576, and other categories are not modelled)")
   ++ ((envItems g).filter (fun j => (envRate j).isNone)).map (fun j =>
-      s!"5200 плата за эмиссии: pollutant {strField j "pollutant"} ({strField j "medium"}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
+      s!"5200 плата за эмиссии: pollutant {TaxKernel.K.«pollutant».str j} ({TaxKernel.K.«medium».str j}) not modelled (flares ст. 639 п. 5, mobile sources п. 6, waste п. 10-12, sulphur п. 13 and other pollutants)")
 
 /-! ## Checks (hand figures from the statute) -/
 
 -- ст. 778 п. 1 подп. 1) row bounds
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard metRateBp 250000 == 500
 #guard metRateBp 250001 == 700
 #guard metRateBp 7000000 == 1300
 #guard metRateBp 10000000 == 1500
 #guard metRateBp 10000001 == 1800
 -- 12 Mt, 500 bn KZT commodity value: 18 % = 90 bn; domestic 100 bn at 18 % x 0,5 = 9 bn; own use cost 10 bn -> 12 bn x 9 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (1800 * 500000000000) BP == 90000000000
 #guard metDomesticValue (Lean.Json.mkObj [("metOilOwnUseCost", Lean.toJson (10000000000 : Int))]) == 12000000000
 -- EPT: net income 40 bn on deductions 50 bn (80 %): 0,25 + 1 + 1,5 + 2 + 2,5 + 3 bn = 10,25 bn
@@ -578,19 +582,23 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard eptTax 15000000000 50000000000 == 250000000
 #guard eptTax 35000000000 50000000000 == 7250000000
 -- environmental fee: 1 tonne SOx 20 МРП = 86 500; x2 for a top-50 emitter; 1 tonne of oil products discharged 536 МРП
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (100 * 2000 * mrp26 * 1000) (100 * 100 * 1000) == 86500
 #guard divR .halfUp (100 * 53600 * mrp26 * 1000) (100 * 100 * 1000) == 2318200
 
 -- ст. 827: 116 000 holds 16 000; medicines bought from a foreign platform 105 000 hold 14 482 (5 000 domestically)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (116000 * 1600) (BP + 1600) == 16000
 #guard divR .down (105000 * 1600) (BP + 1600) == 14482
 
 -- property tax: 1 bn average book value: 1,5 % 15 m; simplified 0,5 % 5 m; NPO 0,1 % 1 m; autonomous education 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (150 * 1000000000) BP == 15000000
 #guard divR .halfUp (10 * 1000000000) BP == 1000000
 
 -- land tax: 1 000 m² in Almaty 28 950; 10 ha of aerodrome at 50 points 25 823; 1 000 m² in a town of regional
 -- significance of the Kostanay region 5 330 (85 % of 6,27); bonitet 47 prints 2 340,22
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "settlement"), ("settlement", Lean.toJson "Almaty"), ("areaM2", Lean.toJson (1000 : Int))]) == some 28950
 #guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "aerodrome"), ("bonitet", Lean.toJson (50 : Int)), ("areaM2", Lean.toJson (100000 : Int))]) == some 25823
 #guard landTax (Lean.Json.mkObj [("kind", Lean.toJson "settlement"), ("settlement", Lean.toJson "otherRegionCity"), ("regionalCentre", Lean.toJson "Kostanay"), ("areaM2", Lean.toJson (1000 : Int))]) == some 5330

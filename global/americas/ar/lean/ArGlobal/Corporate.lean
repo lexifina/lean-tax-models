@@ -1,18 +1,21 @@
 import ArGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Argentina 2025: impuesto a las ganancias de sociedades (1200)
 
 Sources: Ley de Impuesto a las Ganancias (t.o. 2019) **art. 73** as replaced by Ley 27.630 (InfoLEG texto actualizado,
-read): a progressive scale of 25 %, 30 % and 35 % whose amounts "se ajustarán anualmente ... considerando la
+read in pass 1): a progressive scale of 25 %, 30 % and 35 % whose amounts "se ajustarán anualmente ... considerando la
 variación anual del Índice de Precios al Consumidor"; and ARCA's table "Impuesto a las Ganancias Personas Jurídicas -
-Escala 2025" (linked from the ARCA page "Escala" for "ejercicios fiscales
+Escala 2025" (`documentos/Ganancias-Escala-PJ-2025.pdf` linked from the ARCA page "Escala" for "ejercicios fiscales
 iniciados a partir del 1° de enero de 2025", fetched 2026-11-21): "0,00 - 101.679.575,26: 0,00 + 25 %;
 101.679.575,26 - 1.016.795.752,62: 25.419.893,82 + 30 %; 1.016.795.752,62 en adelante: 299.954.747,02 + 35 %".
-The kernel marginal schedule reproduces both fixed amounts (to the peso). (official table for the indexed
+The kernel marginal schedule reproduces both fixed amounts (to the peso). Grade B (official table for the indexed
 amounts). Not modelled: the 7 % on dividends (art. 97), withholding on payments abroad (arts. 102-104, not read).
 
-**Revision of 2026-11-21, withholding on payments abroad:** Ley de Impuesto a las Ganancias (T.O. 2019): art. 97 (Ley 27.630): dividends paid to beneficiarios del exterior: 7 %, withheld, final; art. 102: the payer of any other net gain to a beneficiary abroad withholds 35 % (art. 103) of the net gain art. 104 presumes: interest c) 2. 100 % (43 % when the borrower is a Ley 21.526 entity or the lender a bank in a cooperative jurisdiction), royalties and technical assistance a) 80 % / 60 % for contracts registered under Ley 22.426, otherwise i) 90 %.
+**Pass 7 (2026-11-21), withholding on payments abroad:** Ley de Impuesto a las Ganancias (T.O. 2019): art. 97 (Ley 27.630): dividends paid to beneficiarios del exterior: 7 %, withheld, final; art. 102: the payer of any other net gain to a beneficiary abroad withholds 35 % (art. 103) of the net gain art. 104 presumes: interest c) 2. 100 % (43 % when the borrower is a Ley 21.526 entity or the lender a bank in a cooperative jurisdiction), royalties and technical assistance a) 80 % / 60 % for contracts registered under Ley 22.426, otherwise i) 90 %. Grade A.
 -/
 
 namespace ArGlobal.Corporate
@@ -21,10 +24,16 @@ open TaxKernel TaxKernel.Global AmerCommon ArGlobal
 def regime : CorpRegime :=
   { name := "Impuesto a las ganancias (sociedades)", sched := Schedule.ofList [(0, 2500), (101679575, 3000), (1016795752, 3500)] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "LIG art. 73 (Ley 27.630); ARCA Escala 2025 (ejercicios iniciados desde el 1 Jan 2025): 25 % to $101,679,575.26, 30 % to $1,016,795,752.62, 35 % above"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 700, statute := "LIG art. 97 (Ley 27.630) último párr.: beneficiarios del exterior 7 %, pago único y definitivo" }, { kind := .interest, rateBp := 3500, statute := "LIG arts. 102, 103, 104 c) 2.: 35 % of a presumed net gain of 100 %" }, { kind := .royalty, rateBp := 3150, statute := "LIG arts. 102, 103, 104 i): 35 % of a presumed 90 %" }, { kind := .services, rateBp := 3150, statute := "LIG arts. 102, 103, 104 i): 35 % of a presumed 90 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def citF : Family := corpFamily "1200 Impuesto a las ganancias (sociedades)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
 
@@ -39,9 +48,9 @@ to the company's own profit, the tax is computed on the total, and the company b
 over its own tax is booked here. Without a flagged record nothing changes: association alone moves nothing. -/
 def associatedSplit (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let other := isum ((arrField co "associatedCompanies").toList.map fun r =>
-    if boolField r "artificialSplit" then max (intField r "profit" 0) 0 else 0)
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let other := isum ((TaxKernel.K.«associatedCompanies».arr co).toList.map fun r =>
+    if TaxKernel.K.«artificialSplit».bool r then max (TaxKernel.K.«profit».int r 0) 0 else 0)
   let own := max g.company.profit 0
   if other ≤ 0 || own ≤ 0 then [] else
   let t (p : Int) : Int := regime.citTax { g.company with profit := p }
@@ -61,6 +70,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LIG art. 104 reduced presumptions not modelled: interest 43 % (financial-entity borrower or bank lender), royalties 80 % and technical assistance 60 % (contracts registered under Ley 22.426)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (regime.citTax { profit := 101679575 } - 25419893).natAbs ≤ 1
 #guard (regime.citTax { profit := 1016795752 } - 299954747).natAbs ≤ 1
 #guard (regime.citTax { profit := 2000000000 } - 644076233).natAbs ≤ 1

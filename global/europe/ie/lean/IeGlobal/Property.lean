@@ -1,22 +1,25 @@
 import IeGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# IE 2025: Property family not reached (incomplete)
+# IE 2025: Property family not reached (grade C)
 
-* 4400 Real-estate transfer and stamp duties (Stamp Duties Consolidation Act 1999 Sch. 1 (1 % / 2 % / 6 %)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (Finance (Local Property Tax) Act 2012): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
+* 4400 Real-estate transfer and stamp duties (Stamp Duties Consolidation Act 1999 Sch. 1 (1 % / 2 % / 6 %)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4100 Recurrent property tax (Finance (Local Property Tax) Act 2012): tried not read in the P5 pass; would unlock: the act and the reference municipality's 2025 rate (registry choice)
 
 
-## 4400 Stamp duty on conveyances (residential property)
-Source: Revenue, Notes for Guidance, Stamp Duties Consolidation Act 1999 (2025 edition), Schedules & Appendices, head of charge "CONVEYANCE or TRANSFER on sale" (the revised Act is not on revisedacts.lawreform.ie).
+## 4400 Stamp duty on conveyances (residential property) (pass 6)
+Source: Revenue, Notes for Guidance, Stamp Duties Consolidation Act 1999 (2025 edition), Schedules & Appendices, head of charge "CONVEYANCE or TRANSFER on sale" (`ie/law/sdca_nfg2025_schedules.txt`; the revised Act is not on revisedacts.lawreform.ie).
 * residential property: 1 % where the consideration does not exceed EUR 1 million, 2 % on the excess up to EUR 1,5 million, 6 % on the excess above EUR 1,5 million
 * 3 or more units in an apartment block: 1 % to EUR 1 million, 2 % on the balance; relevant residential units of s. 31E (10 or more houses in 12 months): 15 %
 * non-residential property: 7,5 %
-* Revenue's official guide; the Act's Schedule 1 text itself is not on disk
+* grade B: Revenue's official guide; the Act's Schedule 1 text itself is not on disk
 
 
-## 4400 Stamp duty on conveyances (non-residential property)
-Source: Revenue, Notes for Guidance, Stamp Duties Consolidation Act 1999 (2025 edition), Schedules & Appendices, head of charge "CONVEYANCE or TRANSFER on sale" (the revised Act is not on revisedacts.lawreform.ie).
+## 4400 Stamp duty on conveyances (non-residential property) (pass 6)
+Source: Revenue, Notes for Guidance, Stamp Duties Consolidation Act 1999 (2025 edition), Schedules & Appendices, head of charge "CONVEYANCE or TRANSFER on sale" (`ie/law/sdca_nfg2025_schedules.txt`; the revised Act is not on revisedacts.lawreform.ie).
 * land is taken as non-residential property (7,5 %)
 -/
 
@@ -26,15 +29,21 @@ open TaxKernel TaxKernel.Global
 /-- SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale: residential property 1 % to EUR 1 000 000, 2 % to EUR 1 500 000, 6 % above -/
 def p6ieSdRes : TransferDuty := { name := "Stamp duty on conveyances (residential property)", sched := Schedule.ofList [(0, 100), (1000000, 200), (1500000, 600)], kinds := [.home, .realEstate] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p6ieSdRes_valid : TaxKernel.Global.TransferDuty.wf p6ieSdRes = true := by decide
+
 /-- SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale: non-residential property 7,5 % -/
 def p6ieSdNonRes : TransferDuty := { name := "Stamp duty on conveyances (non-residential property)", sched := Schedule.flat 750, kinds := [.land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p6ieSdNonRes_valid : TaxKernel.Global.TransferDuty.wf p6ieSdNonRes = true := by decide
 
 /-- SDCA 1999 s. 1(1) & Sch. 1, head "CONVEYANCE or TRANSFER on sale of any stocks or marketable securities":
 "stock" includes "any share ... in the capital stock or funded debt of any ... company, or society in the State"
 (both listed and unlisted shares: https://www.irishstatutebook.ie/eli/1999/act/31/section/1/enacted/en/html).
 Rate: "1 per cent of the consideration ... rounded up to the nearest" euro
 (https://www.irishstatutebook.ie/eli/1999/act/31/schedule/1/enacted/en/html; Revenue Notes for Guidance SDCA 1999
-2025 Schedules & Appendices p. 5, sha256 bb044bb3...; unchanged for 2026,
+2025 Schedules & Appendices p. 5, `ie/law/sdca_nfg2025_schedules.pdf` sha256 bb044bb3...; unchanged for 2026,
 FA 2025 s. 80(c) https://www.irishstatutebook.ie/eli/2025/act/18/section/80/enacted/en/html).
 Applies to both 2025 and 2026 (`Y2026/Model.lean` carries this family forward with `.same`).
 Note: the <= EUR 1,000 exemption for paper stock transfer forms (executed on or after 24 Dec 2008) is not
@@ -42,6 +51,9 @@ modelled because the canonical `Purchase` input has no instrument-form field. -/
 def ot9ShareDuty : TransferDuty :=
   { name := "Stamp duty on stocks or marketable securities", sched := Schedule.flat 100,
     kinds := [.listedShares, .unlistedShares], round := Rule.unitUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ot9ShareDuty_valid : TaxKernel.Global.TransferDuty.wf ot9ShareDuty = true := by decide
 
 
 /-! ## Local property tax, 2025 (standard national basic rates)
@@ -74,7 +86,7 @@ def lptCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home).map fun (a, i) =>
     charge .propertyRecurrent "Local property tax" a.statutoryValue id
-      (fun v => lptAmount v (intField g.raw "lptAdjustmentBp") (boolField g.raw "lptExempt") (boolField g.raw "lptSocialHousing"))
+      (fun v => lptAmount v (TaxKernel.K.«lptAdjustmentBp».int g.raw) (TaxKernel.K.«lptExempt».bool g.raw) (TaxKernel.K.«lptSocialHousing».bool g.raw))
       (event := s!"asset {i + 1}") (level := .local)
       (statute := "Finance (Local Property Tax) Act 2012 ss. 5, 17, 20; Finance (Local Property Tax) (Amendment) Act 2021 ss. 9, 24, 26; 2025, valuation 1 November 2021")
 
@@ -85,7 +97,7 @@ series and B the consideration of the sale concerned, rounded down to the euro. 
 `ieLinkedGroup` form one such series; the duty of each instrument alone is booked by the residential family, the
 difference to the para. (2) duty here. -/
 def ieLinkedKey (g : CanonGlobal) (i : Nat) : String :=
-  strField (((arrField g.raw "purchases")[i]?).getD Lean.Json.null) "ieLinkedGroup"
+  strField (((TaxKernel.K.«purchases».arr g.raw)[i]?).getD Lean.Json.null) "ieLinkedGroup"
 
 def ieLinkedCharges (g : CanonGlobal) : List Charge :=
   let st := "SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale, para. (2): larger transaction or series of transactions (A x B / C)"
@@ -126,11 +138,11 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IE 4400 Stamp duty on conveyances (residential property): Notes for Guidance 2025 (rates for instruments executed from 2 October 2024, Finance Act 2024 s. 90)", "IE 4400 Stamp duty on conveyances (non-residential property): Notes for Guidance 2025 (rates for instruments executed from 2 October 2024, Finance Act 2024 s. 90)"]
+def notes : List String := ["IE 4400 Stamp duty on conveyances (residential property): Notes for Guidance 2025 (rates for instruments executed from 2 October 2024, Finance Act 2024 s. 90) (grade B)", "IE 4400 Stamp duty on conveyances (non-residential property): Notes for Guidance 2025 (rates for instruments executed from 2 October 2024, Finance Act 2024 s. 90) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.assets.any (·.kind.isRealEstate) && g.year != 2025 then ["4100 local property tax: 2026 rates and valuation period not modelled (incomplete)"] else [])
+  (if g.assets.any (·.kind.isRealEstate) && g.year != 2025 then ["4100 local property tax: 2026 rates and valuation period not modelled (grade C)"] else [])
   ++ (if g.year == 2025 && g.assets.any (·.kind.isRealEstate) then ["4100 LPT: home identifies a residential property; other real estate's residential status, ownership allocation, other exemptions and deferral not modelled; lptAdjustmentBp=0 uses national basic rates, no authority-specific rate inferred"] else [])
   ++ (if g.year == 2025 && g.assets.any (fun a => a.kind == .home && a.assessed < 0) then ["4100 LPT: asset.assessed must be the 1 November 2021 valuation; missing valuation uses value as a flagged fallback"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .realEstate) then ["4400 stamp duty: other real estate is taken as residential property (1 / 2 / 6 %); commercial property bears 7,5 %"] else [])
@@ -138,6 +150,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.purchases.any (fun p => p.kind == .home || p.kind == .realEstate) then ["4400 stamp duty: the apartment-block rates, the s. 31E 15 % rate, consanguinity relief and the aggregation of linked transactions are not applied"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .listedShares || p.kind == .unlistedShares) then ["4400 stamp duty (stocks or marketable securities, SDCA 1999 s. 1(1), Sch. 1): 1 % rounded up applies to both listed and unlisted Irish-company shares; the <= EUR 1,000 paper stock-transfer-form exemption, foreign-loan-security exemption and Part 7 reliefs (e.g. group/reconstruction relief) are not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6ieSdRes.amount { kind := .home, price := 200000 } == 2000
 #guard ot9ShareDuty.amount { kind := .listedShares, price := 77542 } == 776
 #guard ot9ShareDuty.amount { kind := .unlistedShares, price := 77542 } == 776
@@ -149,6 +162,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6ieSdNonRes.amount { kind := .vehicle, price := 100000 } == 0
 
 -- Revenue 2022-2025 table and statutory fixed charges / coefficient formula.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lptAmount 200000 0 false false == 90
 #guard lptAmount 200001 0 false false == 225
 #guard lptAmount 350000 0 false false == 315

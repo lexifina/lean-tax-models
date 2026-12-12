@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kentucky: EV power excise, sports/fixed-odds wagering excise, fiduciary income tax,
@@ -105,12 +107,17 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
 def yearOk (g : CanonGlobal) : Bool := g.year == 2026
 
 /-- The object under `k`: household first, then the line's top level, then the company record. -/
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 /-! ## Electric vehicle power excise tax (`kyEvPower`, KRS 138.477) -/
 
@@ -122,13 +129,13 @@ def evPowerTax (kwh : Int) (capKw : Option Int) (onState : Bool) : Int :=
     divR .halfUp (pos kwh * rate) 1000
 
 def evPowerCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyEvPower" with
+  match input g TaxKernel.K.«kyEvPower» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let kwh := if has o "evChargingKwh" then pos (intField o "evChargingKwh") else pos (intField o "kwh")
-    let capKw := if has o "chargingCapacityKw" then some (intField o "chargingCapacityKw") else none
-    let onState := boolField o "onStateProperty" false
+    let kwh := if TaxKernel.K.«evChargingKwh».has o then pos (TaxKernel.K.«evChargingKwh».int o) else pos (TaxKernel.K.«kwh».int o)
+    let capKw := if TaxKernel.K.«chargingCapacityKw».has o then some (TaxKernel.K.«chargingCapacityKw».int o) else none
+    let onState := TaxKernel.K.«onStateProperty».bool o false
     let t := evPowerTax kwh capKw onState
     if t ≤ 0 then [] else
     [charge .excise "Kentucky electric vehicle power excise tax" kwh id (fun _ => t) (level := .state)
@@ -139,14 +146,14 @@ def evPowerCharges (g : CanonGlobal) : List Charge :=
 /-! ## Sports wagering and fixed-odds horse racing wagering excise (`kySportsWagering`, KRS 138.552, KRS 230.805) -/
 
 def wageringCharges (g : CanonGlobal) : List Charge :=
-  match input g "kySportsWagering" with
+  match input g TaxKernel.K.«kySportsWagering» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let track := pos (intField o "trackAgr")
-    let online := pos (intField o "onlineAgr")
-    let trackFo := pos (intField o "trackFixedOddsAgr")
-    let onlineFo := pos (intField o "onlineFixedOddsAgr")
+    let track := pos (TaxKernel.K.«trackAgr».int o)
+    let online := pos (TaxKernel.K.«onlineAgr».int o)
+    let trackFo := pos (TaxKernel.K.«trackFixedOddsAgr».int o)
+    let onlineFo := pos (TaxKernel.K.«onlineFixedOddsAgr».int o)
     (if track > 0 then
       [charge .excise "Kentucky sports wagering excise tax (track)" track id
         (fun x => divR .halfUp (x * 975) BP) (level := .state)
@@ -171,11 +178,11 @@ def wageringCharges (g : CanonGlobal) : List Charge :=
 /-! ## Fiduciary income tax (`kyFiduciary`, KRS 141.030, KRS 141.020(2)(d)) -/
 
 def fiduciaryCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyFiduciary" with
+  match input g TaxKernel.K.«kyFiduciary» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let ti := pos (intField o "taxableIncome")
+    let ti := pos (TaxKernel.K.«taxableIncome».int o)
     if ti ≤ 0 then [] else
     [charge .pit "Kentucky fiduciary income tax" ti id
       (fun x => divR .halfUp (x * 350) BP) (level := .state)
@@ -187,29 +194,29 @@ def employerWithholdingTax (wages : Int) : Int :=
   divR .halfUp (pos (wages - 3360) * 350) BP
 
 def employerWithholdingCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyEmployerWithholding" with
+  match input g TaxKernel.K.«kyEmployerWithholding» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let periods := max 1 (intField o "payPeriods")
+    let periods := max 1 (TaxKernel.K.«payPeriods».int o)
     let annualWages :=
-      if has o "periodWages" && periods > 1 then pos (intField o "periodWages") * periods
-      else pos (intField o "wages")
+      if TaxKernel.K.«periodWages».has o && periods > 1 then pos (TaxKernel.K.«periodWages».int o) * periods
+      else pos (TaxKernel.K.«wages».int o)
     if annualWages ≤ 0 then [] else
     let annTax := employerWithholdingTax annualWages
-    let t := if has o "periodWages" && periods > 1 then divR .halfUp annTax periods else annTax
+    let t := if TaxKernel.K.«periodWages».has o && periods > 1 then divR .halfUp annTax periods else annTax
     [charge .pit "Kentucky employer payroll withholding" annualWages (fun x => pos (x - 3360)) (fun _ => t) (level := .state)
       (statute := "KRS 141.310, KRS 141.020(2)(d), KRS 141.081 (2026): 3.5% on wages less $3,360 standard deduction")]
 
 /-! ## Pass-through entity nonresident withholding (`kyPteWithholding`, KRS 141.206(4)) -/
 
 def pteWithholdingCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyPteWithholding" with
+  match input g TaxKernel.K.«kyPteWithholding» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let indiv := pos (intField o "nonresidentIndivShare")
-    let corp := pos (intField o "nonresidentCorpShare")
+    let indiv := pos (TaxKernel.K.«nonresidentIndivShare».int o)
+    let corp := pos (TaxKernel.K.«nonresidentCorpShare».int o)
     (if indiv > 0 then
       [charge .pit "Kentucky pass-through entity nonresident withholding (individual)" indiv id
         (fun x => divR .halfUp (x * 350) BP) (level := .state)
@@ -224,11 +231,11 @@ def pteWithholdingCharges (g : CanonGlobal) : List Charge :=
 /-! ## Elective pass-through entity tax (`kyPtet`, KRS 141.209, KRS 141.020(2)(d)) -/
 
 def ptetCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyPtet" with
+  match input g TaxKernel.K.«kyPtet» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let inc := pos (intField o "kyNetIncome")
+    let inc := pos (TaxKernel.K.«kyNetIncome».int o)
     if inc ≤ 0 then [] else
     [charge .cit "Kentucky elective pass-through entity tax (PTET)" inc id
       (fun x => divR .halfUp (x * 350) BP) (level := .state)
@@ -248,21 +255,21 @@ def agLandAssessed (qualifies : Bool) (useVal fairCash dwelling : Int) : Int :=
   (if qualifies then pos useVal else pos fairCash) + pos dwelling
 
 def agLandCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyAgLand" with
+  match input g TaxKernel.K.«kyAgLand» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let ag := boolField o "agriculturalLand" true
-    let hort := boolField o "horticulturalLand" false
-    let acres := pos (intField o "acres")
-    let aqua := boolField o "aquaculture" false
-    let agProg := boolField o "agProgramAgreement" false
+    let ag := TaxKernel.K.«agriculturalLand».bool o true
+    let hort := TaxKernel.K.«horticulturalLand».bool o false
+    let acres := pos (TaxKernel.K.«acres».int o)
+    let aqua := TaxKernel.K.«aquaculture».bool o false
+    let agProg := TaxKernel.K.«agProgramAgreement».bool o false
     let useVal :=
-      if has o "agUseValue" then pos (intField o "agUseValue")
-      else pos (intField o "useValuePerAcre") * acres
-    let fairCash := pos (intField o "fairCashValue")
-    let dwelling := pos (intField o "dwellingValue")
-    let locBp := pos (intField o "localRateBp")
+      if TaxKernel.K.«agUseValue».has o then pos (TaxKernel.K.«agUseValue».int o)
+      else pos (TaxKernel.K.«useValuePerAcre».int o) * acres
+    let fairCash := pos (TaxKernel.K.«fairCashValue».int o)
+    let dwelling := pos (TaxKernel.K.«dwellingValue».int o)
+    let locBp := pos (TaxKernel.K.«localRateBp».int o)
     let qual := agLandQualifies ag hort acres aqua agProg
     let assessed := agLandAssessed qual useVal fairCash dwelling
     if assessed ≤ 0 then [] else
@@ -283,16 +290,16 @@ def unminedMineralsExempt (ownedBySurface extractsOrLeases surfaceAg : Bool) : B
   ownedBySurface && !extractsOrLeases && surfaceAg
 
 def unminedMineralsCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyUnminedMinerals" with
+  match input g TaxKernel.K.«kyUnminedMinerals» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let val := pos (intField o "unminedCoalValue") + pos (intField o "mineralValue")
+    let val := pos (TaxKernel.K.«unminedCoalValue».int o) + pos (TaxKernel.K.«mineralValue».int o)
     let exempt := unminedMineralsExempt
-      (boolField o "ownedBySurfaceOwner" false)
-      (boolField o "surfaceOwnerExtractsOrLeases" false)
-      (boolField o "surfaceUsedForAg" false)
-    let locBp := pos (intField o "localRateBp")
+      (TaxKernel.K.«ownedBySurfaceOwner».bool o false)
+      (TaxKernel.K.«surfaceOwnerExtractsOrLeases».bool o false)
+      (TaxKernel.K.«surfaceUsedForAg».bool o false)
+    let locBp := pos (TaxKernel.K.«localRateBp».int o)
     if val ≤ 0 then [] else
     let assessed := if exempt then 0 else val
     let stTax := stateRealTax2026 assessed
@@ -309,21 +316,21 @@ def unminedMineralsCharges (g : CanonGlobal) : List Charge :=
 /-! ## Classified state tangible personal property (`kyTangiblePersonalProperty`, KRS 132.020(1)(b)-(g), KRS 132.200, KRS 132.099) -/
 
 def tangiblePersonalPropertyCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyTangiblePersonalProperty" with
+  match input g TaxKernel.K.«kyTangiblePersonalProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let gen := pos (intField o "businessPersonalProperty") + pos (intField o "generalValue")
-    let hist := pos (intField o "historicMotorVehicleValue")
-    let mfg := pos (intField o "manufacturingMachineryValue") + pos (intField o "broadcastEquipmentValue") +
-      pos (intField o "pollutionControlValue")
-    let intraRr := pos (intField o "intrastateRailroadValue")
-    let inv := pos (intField o "inventoryValue")
-    let outWh := boolField o "outOfStateWarehouse" false
-    let low := pos (intField o "nonCommercialAircraftValue") + pos (intField o "nonCommercialWatercraftValue") +
-      pos (intField o "tobaccoValue") + pos (intField o "unmanufacturedAgValue") + pos (intField o "kedfaLeaseholdValue")
-    let rr4r := pos (intField o "railroad4RValue")
-    let locBp := pos (intField o "localRateBp")
+    let gen := pos (TaxKernel.K.«businessPersonalProperty».int o) + pos (TaxKernel.K.«generalValue».int o)
+    let hist := pos (TaxKernel.K.«historicMotorVehicleValue».int o)
+    let mfg := pos (TaxKernel.K.«manufacturingMachineryValue».int o) + pos (TaxKernel.K.«broadcastEquipmentValue».int o) +
+      pos (TaxKernel.K.«pollutionControlValue».int o)
+    let intraRr := pos (TaxKernel.K.«intrastateRailroadValue».int o)
+    let inv := pos (TaxKernel.K.«inventoryValue».int o)
+    let outWh := TaxKernel.K.«outOfStateWarehouse».bool o false
+    let low := pos (TaxKernel.K.«nonCommercialAircraftValue».int o) + pos (TaxKernel.K.«nonCommercialWatercraftValue».int o) +
+      pos (TaxKernel.K.«tobaccoValue».int o) + pos (TaxKernel.K.«unmanufacturedAgValue».int o) + pos (TaxKernel.K.«kedfaLeaseholdValue».int o)
+    let rr4r := pos (TaxKernel.K.«railroad4RValue».int o)
+    let locBp := pos (TaxKernel.K.«localRateBp».int o)
     let locBase := gen + (if outWh then 0 else inv)
     (if gen > 0 then
       [charge .propertyRecurrent "Kentucky state tangible personal property tax (general)" gen id
@@ -413,42 +420,42 @@ def corpTaxableAndDue
   (kyTaxable, netTax)
 
 def corpIncomeCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyCorpTax" with
+  match input g TaxKernel.K.«kyCorpTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let methodStr := strField o "filingMethod" ""
-    let isConsol := methodStr == "consolidated" || boolField o "consolidatedElection" false
-    let isComb := !isConsol && (methodStr == "combined" || boolField o "combinedReporting" false)
-    let ownPct := if has o "commonOwnershipPct" then intField o "commonOwnershipPct" else 100
+    let methodStr := strField o TaxKernel.K.«filingMethod».name ""
+    let isConsol := methodStr == "consolidated" || TaxKernel.K.«consolidatedElection».bool o false
+    let isComb := !isConsol && (methodStr == "combined" || TaxKernel.K.«combinedReporting».bool o false)
+    let ownPct := if TaxKernel.K.«commonOwnershipPct».has o then TaxKernel.K.«commonOwnershipPct».int o else 100
     let combValid := isComb && ownPct > 50       -- KRS 141.202(2)(a): >50% voting stock
     let consolValid := isConsol && ownPct ≥ 80   -- KRS 141.201(2)(a): IRC sec. 1504(a) >=80%
     let rawIncome :=
-      if has o "combinedFederalTaxableIncome" then intField o "combinedFederalTaxableIncome"
-      else if has o "consolidatedFederalTaxableIncome" then intField o "consolidatedFederalTaxableIncome"
-      else intField o "federalTaxableIncome"
-    let intercoElim := if combValid || consolValid then pos (intField o "intercompanyElimination") else 0
-    let intercoRecElim := if combValid || consolValid then pos (intField o "intercompanyReceiptsElimination") else 0
-    let hasRec := has o "kyReceipts" || has o "everywhereReceipts" || has o "kyTangibleSales" ||
-      has o "kyMarketServiceSales" || has o "kyMarketIntangibleSales"
+      if TaxKernel.K.«combinedFederalTaxableIncome».has o then TaxKernel.K.«combinedFederalTaxableIncome».int o
+      else if TaxKernel.K.«consolidatedFederalTaxableIncome».has o then TaxKernel.K.«consolidatedFederalTaxableIncome».int o
+      else TaxKernel.K.«federalTaxableIncome».int o
+    let intercoElim := if combValid || consolValid then pos (TaxKernel.K.«intercompanyElimination».int o) else 0
+    let intercoRecElim := if combValid || consolValid then pos (TaxKernel.K.«intercompanyReceiptsElimination».int o) else 0
+    let hasRec := TaxKernel.K.«kyReceipts».has o || TaxKernel.K.«everywhereReceipts».has o || TaxKernel.K.«kyTangibleSales».has o ||
+      TaxKernel.K.«kyMarketServiceSales».has o || TaxKernel.K.«kyMarketIntangibleSales».has o
     let kyRec :=
-      if has o "kyReceipts" then pos (intField o "kyReceipts")
-      else pos (intField o "kyTangibleSales") + pos (intField o "kyMarketServiceSales") +
-        pos (intField o "kyMarketIntangibleSales")
-    let everyRec := pos (pos (intField o "everywhereReceipts") - intercoRecElim)
+      if TaxKernel.K.«kyReceipts».has o then pos (TaxKernel.K.«kyReceipts».int o)
+      else pos (TaxKernel.K.«kyTangibleSales».int o) + pos (TaxKernel.K.«kyMarketServiceSales».int o) +
+        pos (TaxKernel.K.«kyMarketIntangibleSales».int o)
+    let everyRec := pos (pos (TaxKernel.K.«everywhereReceipts».int o) - intercoRecElim)
     let (kyTaxable, netTax) := corpTaxableAndDue
-      rawIncome intercoElim (intField o "federalSec179Claimed")
-      (boolField o "propertyPlacedInServicePriorTo2020" false)
-      (intField o "federalBonusDepreciation") (intField o "kyRegularDepreciationAdjustment")
-      (intField o "postConformityFederalDeductions") (intField o "postConformityFederalInclusions")
-      (intField o "sec174aAddBack") (intField o "sec174Amortization")
-      (intField o "sec163jDecouplingAddBack") (intField o "stateIncomeTaxAddBack")
-      (intField o "nonapportionableIncome") (intField o "kyAllocatedNonapportionableIncome")
-      kyRec everyRec hasRec (boolField o "isProvider" false) combValid
-      (intField o "kyProperty") (intField o "everywhereProperty")
-      (intField o "kyPayroll") (intField o "everywherePayroll")
-      (intField o "pre2018NolCarryforward") (intField o "nolCarryforward")
-      (intField o "sharedPriorNolFromMember") (intField o "kyOwnCredits")
+      rawIncome intercoElim (TaxKernel.K.«federalSec179Claimed».int o)
+      (TaxKernel.K.«propertyPlacedInServicePriorTo2020».bool o false)
+      (TaxKernel.K.«federalBonusDepreciation».int o) (TaxKernel.K.«kyRegularDepreciationAdjustment».int o)
+      (TaxKernel.K.«postConformityFederalDeductions».int o) (TaxKernel.K.«postConformityFederalInclusions».int o)
+      (TaxKernel.K.«sec174aAddBack».int o) (TaxKernel.K.«sec174Amortization».int o)
+      (TaxKernel.K.«sec163jDecouplingAddBack».int o) (TaxKernel.K.«stateIncomeTaxAddBack».int o)
+      (TaxKernel.K.«nonapportionableIncome».int o) (TaxKernel.K.«kyAllocatedNonapportionableIncome».int o)
+      kyRec everyRec hasRec (TaxKernel.K.«isProvider».bool o false) combValid
+      (TaxKernel.K.«kyProperty».int o) (TaxKernel.K.«everywhereProperty».int o)
+      (TaxKernel.K.«kyPayroll».int o) (TaxKernel.K.«everywherePayroll».int o)
+      (TaxKernel.K.«pre2018NolCarryforward».int o) (TaxKernel.K.«nolCarryforward».int o)
+      (TaxKernel.K.«sharedPriorNolFromMember».int o) (TaxKernel.K.«kyOwnCredits».int o)
     if netTax ≤ 0 then [] else
     [charge .cit "Kentucky corporate income tax" kyTaxable id (fun _ => netTax) (level := .state)
       (statute := "KRS 141.040(1), 141.010(21), 141.0101(16), 141.011, 141.039, 141.120(8)-(11), 141.121(3), 141.201, 141.202 (2026): 5% flat CIT with single-sales-factor/market sourcing (3-factor for providers), Dec 31, 2025 IRC conformity, sec. 168(k)/179 decoupling ($100k no phase-out), unitary combined/consolidated rules, and KNOL caps")]
@@ -466,17 +473,17 @@ def capRateBp (rateBp : Int) (cap : Option Int) : Int :=
   | none => pos rateBp
 
 def localOccupationalCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyLocalOccupational" with
+  match input g TaxKernel.K.«kyLocalOccupational» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    if boolField o "isPrecinctWorker" false || boolField o "isQualifiedInvestmentFund" false then [] else
-    let jType := strField o "jurisdictionType" "city"
+    if TaxKernel.K.«isPrecinctWorker».bool o false || TaxKernel.K.«isQualifiedInvestmentFund».bool o false then [] else
+    let jType := strField o TaxKernel.K.«jurisdictionType».name "city"
     let cap := localOccupationalCapBp jType
-    let wages := pos (intField o "wages")
-    let np := pos (intField o "netProfits")
-    let wBp := capRateBp (intField o "wageRateBp") cap
-    let npBp := capRateBp (intField o "netProfitsRateBp") cap
+    let wages := pos (TaxKernel.K.«wages».int o)
+    let np := pos (TaxKernel.K.«netProfits».int o)
+    let wBp := capRateBp (TaxKernel.K.«wageRateBp».int o) cap
+    let npBp := capRateBp (TaxKernel.K.«netProfitsRateBp».int o) cap
     (if wages > 0 && wBp > 0 then
       [charge .pit "Kentucky local occupational license tax (wages)" wages id
         (fun x => divR .halfUp (x * wBp) BP) (level := .local)
@@ -491,23 +498,23 @@ def localOccupationalCharges (g : CanonGlobal) : List Charge :=
 /-! ## Local & state real property tax (`kyLocalRealProperty`, KRS 132.020, 132.810, 160.470) -/
 
 def localRealPropertyCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyLocalRealProperty" with
+  match input g TaxKernel.K.«kyLocalRealProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let assessed := pos (intField o "assessedValue")
-    let homestead := if boolField o "homesteadQualifies" false then 52500 else 0  -- KRS 132.810; KY DOR 2026-2027 homestead exemption = $52,500
+    let assessed := pos (TaxKernel.K.«assessedValue».int o)
+    let homestead := if TaxKernel.K.«homesteadQualifies».bool o false then 52500 else 0  -- KRS 132.810; KY DOR 2026-2027 homestead exemption = $52,500
     let taxable := pos (assessed - homestead)
     if taxable ≤ 0 then [] else
-    let inclState := boolField o "includeState" true
-    let countyBp := pos (intField o "countyRateBp")
-    let cityBp := pos (intField o "cityRateBp")
-    let rawSchoolBp := pos (intField o "schoolRateBp")
+    let inclState := TaxKernel.K.«includeState».bool o true
+    let countyBp := pos (TaxKernel.K.«countyRateBp».int o)
+    let cityBp := pos (TaxKernel.K.«cityRateBp».int o)
+    let rawSchoolBp := pos (TaxKernel.K.«schoolRateBp».int o)
     let schoolBp :=
-      if has o "schoolCompensatingRateBp" && !boolField o "voterApprovedOverride" false then
-        min rawSchoolBp (divR .halfUp (pos (intField o "schoolCompensatingRateBp") * 104) 100)  -- KRS 160.470: 4% revenue limit above compensating rate
+      if TaxKernel.K.«schoolCompensatingRateBp».has o && !TaxKernel.K.«voterApprovedOverride».bool o false then
+        min rawSchoolBp (divR .halfUp (pos (TaxKernel.K.«schoolCompensatingRateBp».int o) * 104) 100)  -- KRS 160.470: 4% revenue limit above compensating rate
       else rawSchoolBp
-    let specBp := pos (intField o "specialDistrictRateBp")
+    let specBp := pos (TaxKernel.K.«specialDistrictRateBp».int o)
     let localBp := countyBp + cityBp + schoolBp + specBp
     (if inclState then
       [charge .propertyRecurrent "Kentucky state real property tax" taxable id
@@ -529,16 +536,16 @@ def transientRoomRateBp (genBp convBp firstClassBp : Int) (isUrban isFirstClass 
   effGen + effConv + effFirst
 
 def localTransientRoomCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyLocalTransientRoom" with
+  match input g TaxKernel.K.«kyLocalTransientRoom» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let stayDays := if has o "stayDays" then intField o "stayDays" else 1
-    if boolField o "thirtyDaysOrMore" false || stayDays ≥ 30 then [] else  -- KRS 91A.390(1)(d): >= 30 continuous days exempt
-    let rent := pos (intField o "lodgingRent")
+    let stayDays := if TaxKernel.K.«stayDays».has o then TaxKernel.K.«stayDays».int o else 1
+    if TaxKernel.K.«thirtyDaysOrMore».bool o false || stayDays ≥ 30 then [] else  -- KRS 91A.390(1)(d): >= 30 continuous days exempt
+    let rent := pos (TaxKernel.K.«lodgingRent».int o)
     let totalBp := transientRoomRateBp
-      (intField o "generalRateBp") (intField o "specialConventionRateBp") (intField o "firstClassCityAddlRateBp")
-      (boolField o "isUrbanCounty" false) (boolField o "isFirstClassCityCounty" false)
+      (TaxKernel.K.«generalRateBp».int o) (TaxKernel.K.«specialConventionRateBp».int o) (TaxKernel.K.«firstClassCityAddlRateBp».int o)
+      (TaxKernel.K.«isUrbanCounty».bool o false) (TaxKernel.K.«isFirstClassCityCounty».bool o false)
     if rent ≤ 0 || totalBp ≤ 0 then [] else
     [charge .excise "Kentucky local transient room tax" rent id
       (fun x => divR .halfUp (x * totalBp) BP) (level := .local)
@@ -547,27 +554,27 @@ def localTransientRoomCharges (g : CanonGlobal) : List Charge :=
 /-! ## Local insurance premium tax (`kyLocalInsurancePremium`, KRS 91A.080) -/
 
 def localInsurancePremiumCharges (g : CanonGlobal) : List Charge :=
-  match input g "kyLocalInsurancePremium" with
+  match input g TaxKernel.K.«kyLocalInsurancePremium» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let exemptAll :=
-      boolField o "isStateEmployeeGroupHealth" false || boolField o "isWorkersComp" false ||
-      boolField o "isIndividualHealth" false || boolField o "isKyAccess" false ||
-      boolField o "isHdhp" false || boolField o "isMultistateSurplusLines" false ||
-      boolField o "isLocalGovSelfInsurance" false || boolField o "isMuniBondNonprofit" false
+      TaxKernel.K.«isStateEmployeeGroupHealth».bool o false || TaxKernel.K.«isWorkersComp».bool o false ||
+      TaxKernel.K.«isIndividualHealth».bool o false || TaxKernel.K.«isKyAccess».bool o false ||
+      TaxKernel.K.«isHdhp».bool o false || TaxKernel.K.«isMultistateSurplusLines».bool o false ||
+      TaxKernel.K.«isLocalGovSelfInsurance».bool o false || TaxKernel.K.«isMuniBondNonprofit».bool o false
     if exemptAll then [] else
-    let isLife := boolField o "isLifePolicy" false
+    let isLife := TaxKernel.K.«isLifePolicy».bool o false
     let base :=
-      if isLife then pos (intField o "firstYearPremiums")  -- KRS 91A.080(2): life policies taxed on first-year premiums only
-      else pos (pos (intField o "collectedPremiums") - pos (intField o "returnedPremiums"))  -- KRS 91A.080(3)
+      if isLife then pos (TaxKernel.K.«firstYearPremiums».int o)  -- KRS 91A.080(2): life policies taxed on first-year premiums only
+      else pos (pos (TaxKernel.K.«collectedPremiums».int o) - pos (TaxKernel.K.«returnedPremiums».int o))  -- KRS 91A.080(3)
     if base ≤ 0 then [] else
-    let cityBp := pos (intField o "cityRateBp")
-    let countyBp := pos (intField o "countyRateBp")
+    let cityBp := pos (TaxKernel.K.«cityRateBp».int o)
+    let countyBp := pos (TaxKernel.K.«countyRateBp».int o)
     let cityTax := divR .halfUp (base * cityBp) BP
-    let rawCountyTax := if boolField o "isPublicServiceCompany" false then 0 else divR .halfUp (base * countyBp) BP  -- KRS 91A.080(11)
+    let rawCountyTax := if TaxKernel.K.«isPublicServiceCompany».bool o false then 0 else divR .halfUp (base * countyBp) BP  -- KRS 91A.080(11)
     let countyTax :=
-      if boolField o "countyPost1990" true then pos (rawCountyTax - cityTax) else rawCountyTax  -- KRS 91A.080(12): city credit against post-1990 county tax
+      if TaxKernel.K.«countyPost1990».bool o true then pos (rawCountyTax - cityTax) else rawCountyTax  -- KRS 91A.080(12): city credit against post-1990 county tax
     (if cityTax > 0 then
       [charge .excise "Kentucky local insurance premium tax (city)" base id (fun _ => cityTax) (level := .local)
         (statute := s!"KRS 91A.080(1)-(4) (2026): city insurance premium tax at {cityBp} bp (life={isLife})")]
@@ -580,19 +587,19 @@ def localInsurancePremiumCharges (g : CanonGlobal) : List Charge :=
 /-! ## Sales and use tax exemptions (`kySalesExemptions`, KRS 139.200, 139.310, 139.470, 139.480) -/
 
 def salesExemptionsCharges (g : CanonGlobal) : List Charge :=
-  match input g "kySalesExemptions" with
+  match input g TaxKernel.K.«kySalesExemptions» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let exemptTotal :=
-      pos (intField o "farmInputsAndMachinery") +
-      pos (intField o "currencyAndBullion") +        -- KRS 139.480(36): currency or bullion (excluding jewelry)
-      pos (intField o "residentialUtilities") +      -- KRS 139.470(7)
-      pos (intField o "otherExemptSales")
+      pos (TaxKernel.K.«farmInputsAndMachinery».int o) +
+      pos (TaxKernel.K.«currencyAndBullion».int o) +        -- KRS 139.480(36): currency or bullion (excluding jewelry)
+      pos (TaxKernel.K.«residentialUtilities».int o) +      -- KRS 139.470(7)
+      pos (TaxKernel.K.«otherExemptSales».int o)
     let taxableSales :=
-      if has o "grossSales" then pos (pos (intField o "grossSales") - exemptTotal)
-      else pos (intField o "taxableSales") + pos (intField o "jewelrySales")
-    let taxableBase := taxableSales + pos (intField o "useTaxPurchases")  -- KRS 139.310
+      if TaxKernel.K.«grossSales».has o then pos (pos (TaxKernel.K.«grossSales».int o) - exemptTotal)
+      else pos (TaxKernel.K.«taxableSales».int o) + pos (TaxKernel.K.«jewelrySales».int o)
+    let taxableBase := taxableSales + pos (TaxKernel.K.«useTaxPurchases».int o)  -- KRS 139.310
     if taxableBase ≤ 0 then [] else
     [charge .salesTax "Kentucky sales and use tax" taxableBase id
       (fun x => divR .halfUp (x * 600) BP) (level := .state)
@@ -611,6 +618,7 @@ def family : Family :=
 def families : List Family := [family]
 
 -- hand figures from 2026 statutes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evPowerTax 1000 none false == 32
 #guard evPowerTax 1000 none true == 64
 #guard evPowerTax 1000 (some 15) false == 0
@@ -623,6 +631,7 @@ def families : List Family := [family]
 #guard divR .halfUp (100000 * 975) BP == 9750
 #guard divR .halfUp (100000 * 1425) BP == 14250
 -- 2026 property tax hand figures (KRS 132.010, 132.020, 132.450, 132.820; KY DOR 2026 Rate Table)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard agLandQualifies true false 100 false false == true
 #guard agLandQualifies true false 8 false false == false
 #guard agLandQualifies false true 5 false false == true
@@ -640,6 +649,7 @@ def families : List Family := [family]
 #guard divR .halfUp (1000000 * 2301) 1000000 == 2301
 
 -- 2026 corporate income, local, and sales tax hand figures (uso86)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard corpTaxableAndDue 1000000 0 0 false 0 0 0 0 0 0 0 0 0 50000 350000 1000000 true false false 0 0 0 0 0 0 0 0 == (400000, 20000)
 #guard corpTaxableAndDue 1000000 0 0 false 0 0 0 0 0 0 0 0 0 0 400000 1000000 true true false 200000 1000000 200000 1000000 0 0 0 0 == (300000, 15000)
 #guard corpTaxableAndDue 2000000 200000 0 false 0 0 0 0 0 0 0 0 0 0 300000 1000000 true false true 0 0 0 0 0 0 0 0 == (540000, 27000)

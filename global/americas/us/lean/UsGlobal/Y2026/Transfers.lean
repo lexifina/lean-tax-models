@@ -1,5 +1,7 @@
 import UsGlobal.Transfers
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States 2026: 4400 documentary transfer taxes
@@ -10,7 +12,7 @@ import TaxKernel.Global2
 * **City of Los Angeles real property transfer tax and Measure ULA** (LAMC Art. 1.9): base $2.25 per $500 and ULA rates
   4 % / 5.5 % unchanged; the ULA thresholds are indexed every 1 July: $5,300,000 / $10,600,000 for FY 2025-26 and
   $5,400,000 / $10,900,000 for transactions closing after 30 June 2026 (LA Office of Finance, Measure ULA FAQ, read
-  2026-11-22). By the event date.
+  2026-11-22; research reviewer H, A). By the event date (builder 4).
 -/
 
 namespace UsGlobal.Y2026.Transfers
@@ -58,10 +60,10 @@ def entityControlF : Family :=
   { name := "4400 documentary transfer tax on a legal-entity change in control (LA County)", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      ((match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => [])).zipIdx.filterMap fun (j, i) =>
-        let k := strField j "kind"
-        if !(k == "listedShares" || k == "unlistedShares") || !boolField j "caChangeInControl" then none else
-        let v := pos (intField j "caEntityRealtyValue")
+      ((match g.raw.getObjValD TaxKernel.K.«purchases».name with | .arr a => a.toList | _ => [])).zipIdx.filterMap fun (j, i) =>
+        let k := TaxKernel.K.«kind».str j
+        if !(k == "listedShares" || k == "unlistedShares") || !TaxKernel.K.«caChangeInControl».bool j then none else
+        let v := pos (TaxKernel.K.«caEntityRealtyValue».int j)
         if v == 0 then none else
         some (charge .transactions "Documentary transfer tax (LA County, legal-entity change in control)" v id countyDtt
           (event := s!"purchase {i + 1}") (level := .local)
@@ -76,6 +78,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ UsGlobal.Transfers.waUnsupported g
 
 -- unchanged county rate: $0.55 per $500 or part: $1,000,000 -> 1,100; city base $2.25 per $500: 4,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard countyDtt 1000000 == 1100
 #guard cityBase 1000000 == 4500
 -- ULA thresholds: 5,350,000 is above the FY 2025-26 threshold only; 10,700,000 is 5.5 % before 1.7.2026, 4 % after
@@ -87,6 +90,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ula26 5400000 10900000 10700000 == 428000
 #guard ula26 5400000 10900000 10900000 == 599500
 -- year boundary: the 2025 definition is the FY 2025-26 version
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [5350000, 6000000, 10700000].map ula == [5350000, 6000000, 10700000].map (ula26 5300000 10600000)
 
 end UsGlobal.Y2026.Transfers

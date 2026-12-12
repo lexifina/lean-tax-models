@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Delaware state realty transfer tax on an established ordinary deed, plus statutory
@@ -19,24 +21,24 @@ def has (j : Json) (k : String) : Bool :=
 wills, TOD deeds, trusts, nominees, parent-subsidiary, government, proportional entity,
 nonprofits, affordable housing). -/
 def deRttExemptionReason? (j : Json) : Option String :=
-  let fam := strField j "familyTransfer"
+  let fam := TaxKernel.K.«familyTransfer@text».str j
   if fam != "" && fam != "none" && fam != "false" then some s!"family transfer ({fam})"
-  else if boolField j "willTransfer" then some "transfer by will"
-  else if boolField j "transferOnDeathDeed" then some "transfer on death deed"
-  else if boolField j "trusteeTransfer" then some "trustee transfer without consideration"
-  else if boolField j "nomineeTransfer" then some "nominee transfer"
-  else if boolField j "parentSubsidiaryNoConsideration" then some "parent-subsidiary transfer without consideration"
-  else if boolField j "governmentTransfer" then some "government entity transfer"
-  else if boolField j "proportionalEntityTransfer" then some "proportional entity transfer"
-  else if boolField j "nonprofitNoConsideration" then some "nonprofit transfer without consideration"
-  else if boolField j "affordableHousingTransfer" then some "affordable housing transfer"
+  else if TaxKernel.K.«willTransfer».bool j then some "transfer by will"
+  else if TaxKernel.K.«transferOnDeathDeed».bool j then some "transfer on death deed"
+  else if TaxKernel.K.«trusteeTransfer».bool j then some "trustee transfer without consideration"
+  else if TaxKernel.K.«nomineeTransfer».bool j then some "nominee transfer"
+  else if TaxKernel.K.«parentSubsidiaryNoConsideration».bool j then some "parent-subsidiary transfer without consideration"
+  else if TaxKernel.K.«governmentTransfer».bool j then some "government entity transfer"
+  else if TaxKernel.K.«proportionalEntityTransfer».bool j then some "proportional entity transfer"
+  else if TaxKernel.K.«nonprofitNoConsideration».bool j then some "nonprofit transfer without consideration"
+  else if TaxKernel.K.«affordableHousingTransfer».bool j then some "affordable housing transfer"
   else
-    let ex := strField j "deRttExemption"
+    let ex := TaxKernel.K.«deRttExemption».str j
     if ex != "" && ex != "none" && ex != "false" then some ex else none
 
 /-- The local-enactment fact is supplied as a numeric percentage. -/
 def fullLocalLevy (j : Json) : Option Bool :=
-  match j.getObjVal? "usDeLocalRealtyTaxPercent" with
+  match j.getObjVal? TaxKernel.K.«usDeLocalRealtyTaxPercent».name with
   | .ok (.num n) => some (n.toFloat == 1.5)
   | _ => none
 
@@ -44,9 +46,9 @@ def fullLocalLevy (j : Json) : Option Bool :=
 The highest local appraisal controls unless lower fair market value is proved. -/
 def legalValue (p : Purchase) (j : Json) : Int :=
   let consideration := pos p.price
-  let localAppraisal := pos (intField j "usDeHighestLocalAssessedValue")
-  if boolField j "usDeLowerFairMarketValueProved" then
-    max consideration (pos (intField j "usDeFairMarketValue"))
+  let localAppraisal := pos (TaxKernel.K.«usDeHighestLocalAssessedValue».int j)
+  if TaxKernel.K.«usDeLowerFairMarketValueProved».bool j then
+    max consideration (pos (TaxKernel.K.«usDeFairMarketValue».int j))
   else max consideration localAppraisal
 
 /-- 30 Del. C. § 5402(a)-(b): state rate 3%, or 2.5% where the full local 1.5% is enacted;
@@ -60,34 +62,34 @@ def firstBuyerCredit (value gross : Int) : Int :=
 
 def chargeFor (year : Int) (j : Json) (i : Nat) : List Charge :=
   let p := parsePurchase j
-  let isRe := p.kind.isRealEstate || strField j "purchaseKind" == "real_estate"
-  let isDe := p.region == "DE" || strField j "usState" == "DE"
+  let isRe := p.kind.isRealEstate || TaxKernel.K.«purchaseKind».str j == "real_estate"
+  let isDe := p.region == "DE" || TaxKernel.K.«usState».str j == "DE"
   if isRe && isDe then
     match deRttExemptionReason? j with
     | some reason =>
-      if boolField j "usDeNoOtherExemptionsOrCredits" then [] else
+      if TaxKernel.K.«usDeNoOtherExemptionsOrCredits».bool j then [] else
       [charge .transactions "Delaware state realty transfer tax" (pos p.price) (fun _ => 0) (fun _ => 0)
         (event := s!"purchase {i + 1}") (level := .state)
         (statute := s!"30 Del. C. § 5401(1)a.-aa.: exempt realty transfer ({reason})")]
     | none =>
-      if !p.kind.isRealEstate || p.region != "DE" || !boolField j "usDeRttEligibilityEstablished"
-          || !boolField j "usDeNoOtherExemptionsOrCredits"
-          || !has j "usDeHighestLocalAssessedValue"
-          || (boolField j "usDeLowerFairMarketValueProved" && !has j "usDeFairMarketValue")
-          || (p.firstHome && !boolField j "usDeFirstTimeBuyerEligibilityEstablished") then []
+      if !p.kind.isRealEstate || p.region != "DE" || !TaxKernel.K.«usDeRttEligibilityEstablished».bool j
+          || !TaxKernel.K.«usDeNoOtherExemptionsOrCredits».bool j
+          || !TaxKernel.K.«usDeHighestLocalAssessedValue».has j
+          || (TaxKernel.K.«usDeLowerFairMarketValueProved».bool j && !TaxKernel.K.«usDeFairMarketValue».has j)
+          || (p.firstHome && !TaxKernel.K.«usDeFirstTimeBuyerEligibilityEstablished».bool j) then []
       else
         match fullLocalLevy j with
         | none => []
         | some localFull =>
           let v := legalValue p j
           let rateBp : Int := (if localFull then 250 else 300)
-            - (if boolField j "usDeContractBefore20170801" && boolField j "usDePriorContractEvidenceSupplied" then 100 else 0)
+            - (if TaxKernel.K.«usDeContractBefore20170801».bool j && TaxKernel.K.«usDePriorContractEvidenceSupplied».bool j then 100 else 0)
           let gross := stateAmount v rateBp
           let buyerCredit := if p.firstHome then firstBuyerCredit v gross else 0
           -- 30 Del. C. § 5403: licensed real estate broker 1-year residential trade-in nonrefundable credit
           let brokerCredit :=
-            if year == 2026 && boolField j "licensedRealEstateBroker" && boolField j "tradeInWithinOneYear" then
-              min (pos (gross - buyerCredit)) (pos (intField j "brokerTradeInPriorTax"))
+            if year == 2026 && TaxKernel.K.«licensedRealEstateBroker».bool j && TaxKernel.K.«tradeInWithinOneYear».bool j then
+              min (pos (gross - buyerCredit)) (pos (TaxKernel.K.«brokerTradeInPriorTax».int j))
             else 0
           let totalCredit := buyerCredit + brokerCredit
           [charge .transactions "Delaware state realty transfer tax" v id (fun _ => gross)
@@ -98,14 +100,15 @@ def chargeFor (year : Int) (j : Json) (i : Nat) : List Charge :=
 def family : Family :=
   { name := "4400 Delaware state realty transfer tax", covers := [.transactions],
     run := fun _ g _ =>
-      let ps := (arrField g.raw "purchases").toList
-      if ps.isEmpty && strField g.household.raw "purchaseKind" != "" then
+      let ps := (TaxKernel.K.«purchases».arr g.raw).toList
+      if ps.isEmpty && TaxKernel.K.«purchaseKind».str g.household.raw != "" then
         chargeFor g.year g.household.raw 0
       else
         ps.zipIdx.flatMap fun (j, i) => chargeFor g.year j i }
 
 def families : List Family := [family]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stateAmount 100000000 250 == 2500000
 #guard stateAmount 99 250 == 0
 #guard stateAmount 500000 150 == 7500

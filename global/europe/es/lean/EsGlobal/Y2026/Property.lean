@@ -1,7 +1,7 @@
 import EsGlobal.Property
 
 /-!
-# ES 2026: IBI (4100): Madrid default + Alicante-province municipalities (y2026 S3+)
+# ES 2026: IBI (4100): Madrid default + Alicante-province municipalities (builder 2, y2026 S3+)
 
 Sources:
 * Madrid default: Ordenanza 9/2025 (BOCM 26.12.2025) art. 3.2: tipo general urbana 0,414 % from 1.1.2026.
@@ -15,7 +15,7 @@ Sources:
   TRLRHL art. 65: "base imponible … constituida por el valor catastral".
   TRLRHL art. 71.1: "cuota íntegra … resultado de aplicar a la base liquidable el tipo de gravamen".
   TRLRHL art. 72.4 (recargo on empty dwellings), art. 73 (bonificaciones), arts. 66-70 (base liquidable
-  reduction): not modelled. Region field: INE municipality code (5 digits, province 03 = Alicante).
+  reduction): not modelled (grade B). Region field: INE municipality code (5 digits, province 03 = Alicante).
   Madrid minimum remains the fallback; assessed Torrevieja homes use art. 3 of their own ordinance.
 -/
 
@@ -94,18 +94,22 @@ def families : List Family :=
      run := fun args g prev => ibiCharges26 g.assets }]
 
 -- Torrevieja 03133: 0,400 % × 25 000 = 100 (SUMA source)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibiAmountAlicante26 25000 400 1 == 100
 -- Orihuela 03099: 0,695 % × 35 000 = 243.25 → 243 (rounded down)
 #guard ibiAmountAlicante26 35000 695 1 == 243
 -- Madrid default: 0,414 % × 200 000 = 828
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibiMadrid26 200000 == 828
 -- Madrid default: 0,414 % × 1 500 → 6 (rounds down) → exempt (≤ 6): returns 0
 #guard ibiMadrid26 1500 == 0
 -- Madrid default art. 3.2: exempt if ≤ 6
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibiMadrid26 1000 == 0
 -- 2025 compat check
 #guard ibiMadrid 200000 == 856
 -- Sant Vicent del Raspeig: 7287/10/100000 × 10 000 = 72.87 → 72
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibiAmountAlicante26 10000 7287 10 == 72
 -- Villena: 6632/10/100000 × 10 000 = 66.32 → 66
 #guard ibiAmountAlicante26 10000 6632 10 == 66

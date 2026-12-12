@@ -1,5 +1,6 @@
 import UsGlobal.Capital
 import UsGlobal.Y2026.PitLine
+import TaxKernel.Keys
 
 /-!
 # United States 2026: 1100 capital income and gains stacked on the 2026 PIT
@@ -56,10 +57,10 @@ def ftcCredit (args : List String) (g : CanonGlobal) : Int :=
   let paid := isum (its.map fun i => pos i.withheld)
   if paid == 0 then 0 else
   let cw := addToRaw g.household (addAll g)
-  let d := (Y2026.pitLine26 args cw.raw).getObjValD "detail"
+  let d := (Y2026.pitLine26 args cw.raw).getObjValD TaxKernel.K.«detail».name
   let reg := Compare.Extra.gi d "regularTax"
   let ti := Compare.Extra.gi d "taxableIncome"
-  let filing : String := match d.getObjValD "filing" with
+  let filing : String := match d.getObjValD TaxKernel.K.«filing».name with
     | Lean.Json.arr a => (match a[0]? with | some (Lean.Json.str x) => x | _ => "single")
     | _ => "single"
   let r := qdRateBp filing ti
@@ -83,6 +84,7 @@ def ftcF : Family :=
 
 def families : List Family := [capF, ftcF]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard qdRateBp "single" 1400000 == 2000
 #guard qdRateBp "single" 100000 == 1500
 #guard qdRateBp "mfj" 90000 == 0

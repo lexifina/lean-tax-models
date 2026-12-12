@@ -2,12 +2,12 @@ import TaxKernel.Global2
 
 /-! # NI: Impuesto sobre Bienes Inmuebles (IBI, Decreto 3-95), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research NI 8). Source (secondary): PwC Worldwide Tax Summaries,
+Kernel maintainer K2b, 2026-11-23 (research NI 8, reviewer R12; grade B). Source (secondary): PwC Worldwide Tax Summaries,
 Nicaragua, Corporate - Other taxes, reviewed 4.8.2026, no significant developments in the past year
-"The real estate municipal tax is an annual tax that is
+(y2026/research/src/ni/r10/pwc_corporate_other-taxes.txt): "The real estate municipal tax is an annual tax that is
 levied at a rate of 1% on 80% of cadastral value, as recorded by the government. If the cadastral value is not
 available, the cost or fiscal appraisal value may be used." Decreto 3-95 was not read; nicaragua-law has no 2025-26
-commit on it: the same rule in 2025 and 2026.
+commit on it (reviewer R12): the same rule in 2025 and 2026.
 
 Input (`"property"`, API.md §4e.17): `cadastralValue` (give the cost or fiscal appraisal there when the property has no
 cadastral value). The IBI exemptions are not read, listed. -/
@@ -40,6 +40,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 1 % of 80 % of 1 000 000; 0 is computed (nothing due); absent: listed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":1000000}") == [8000]
 #guard dues (hh 2026 "{\"cadastralValue\":1000000}") == [8000]
 #guard dues (hh 2025 "{\"cadastralValue\":0}") == [0]

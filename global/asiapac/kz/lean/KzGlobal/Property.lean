@@ -1,10 +1,11 @@
 import KzGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Kazakhstan 2025: property tax of individuals on dwellings (4100)
 
-Source: Tax Code of 25 December 2017 No. 120-VI (K1700000120), adilet text archived 2025-06-11 (archive), copied by the
-1.x KZ builder, ch. 65.
+Source: Tax Code of 25 December 2017 No. 120-VI (K1700000120), adilet text archived 2025-06-11 (an archived copy), copied by the
+1.x KZ builder (`world/B05-former-ussr/kz/law/tc_wb20250611.txt`, sha256 in `kz/law/SOURCES.tsv`), ch. 65.
 * **art. 528 (1)**: dwellings, buildings, dacha buildings, garages and other structures owned by individuals; (2) land.
 * **art. 529**: base = the value set each 1 January by the State Corporation (C = Cb × S × K...): the asset's
   statutory (assessed) value, else its market value.
@@ -20,6 +21,9 @@ open TaxKernel TaxKernel.Global
 
 def prop0 : PropertyTax :=
   { name := "Property tax of individuals (Tax Code art. 531 (1))", sched := (Schedule.ofList [(0, 5), (2000000, 8), (4000000, 10), (6000000, 15), (8000000, 20), (10000000, 25), (12000000, 30), (14000000, 35), (16000000, 40), (18000000, 45), (20000000, 50), (75000000, 60), (100000000, 65), (150000000, 70), (350000000, 75), (450000000, 200)]), ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.home, .realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
 
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
@@ -37,6 +41,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .land) then ["land of individuals is taxed per m² by settlement category (Tax Code art. 531 (2)-(4)): not modelled"] else [])
   ++ (if !g.assets.isEmpty then ["exemptions of art. 526 (2) (veterans, orphans, large families, separately living pensioners) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 2000000 }] } []).map (·.due) == [1000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 30000000 }] } []).map (·.due) == [96600]
 

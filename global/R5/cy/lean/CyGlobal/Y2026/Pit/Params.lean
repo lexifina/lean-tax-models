@@ -1,13 +1,14 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `CYTax/Params.lean` (namespace CYTax26); only the
+-- Copied from the vendored 1.x `CYTax/Params.lean` by y2026/tools/pit_copy.py (namespace CYTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Cyprus 2025: parameters, each with its source (money in euro CENTS, rates in basis points)
 
-Statute texts used:
+Statute texts used (saved under `southeast/cy/law/`):
 * ITL = Ο περί Φορολογίας του Εισοδήματος Νόμος 118(I)/2002, CyLaw consolidation as of 9 Nov 2025 (laws up to
-  47(I)/2025; archived copy of http://www.cylaw.org/nomoi/enop/non-ind/2002_1_118/full.html, file
+  47(I)/2025; an archived copy of http://www.cylaw.org/nomoi/enop/non-ind/2002_1_118/full.html, file
   `itl_118_2002_as_of_2025-11-09.txt`) and the current consolidation (`itl_118_2002.txt`, which holds the 2026 reform
   244(I)/2025, in force 1.1.2026, art. 25 of that law).
 * SDC = Ο περί Έκτακτης Εισφοράς για την Άμυνα της Δημοκρατίας Νόμος 117(I)/2002, as of 7 Nov 2025
@@ -28,10 +29,16 @@ open TaxKernel
 def scale2025 : Schedule :=
   Schedule.ofList [(0, 0), (1950000, 2000), (2800000, 2500), (3630000, 3000), (6000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem scale2025_valid : TaxKernel.Schedule.wf scale2025 = true := by decide
+
 /-- ITL Second Schedule para 1(γ), added by 244(I)/2025 art. 24, "Από το φορολογικό έτος 2026 και μετέπειτα":
 €22.000 / €32.000 / €42.000 / €72.000. Used only for the 2025→2026 timing findings. -/
 def scale2026 : Schedule :=
   Schedule.ofList [(0, 0), (2200000, 2000), (3200000, 2500), (4200000, 3000), (7200000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem scale2026_valid : TaxKernel.Schedule.wf scale2026 = true := by decide
 
 /-- SIL art. 5(1)(στ) prints 8,9 % for the employee from 1.1.2024; the proviso to art. 5(1) lets the rates indicated
 by the actuarial study apply instead ("θα επιβάλλονται τα υποδεικνυόμενα από την υπό αναφορά αναλογιστική μελέτη
@@ -162,12 +169,14 @@ def basicWeeklyDecreed (madeIn : Nat) : Option Int :=
 def ceilingMonthlyOf (basicWeekly : Int) : Int :=
   let weekly := divR .halfUp (6 * basicWeekly) 100      -- whole euros (8(2))
   100 * divR .halfUp (13 * weekly) 3                     -- whole euros (8(2)), in cents
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ceilingMonthly_decrees :
     ceilingMonthlyOf 18620 = 484000 ∧ ceilingMonthlyOf 20157 = 523900 ∧ ceilingMonthlyOf 21354 = 555100 := by decide
 def siCeilingFor (year : Nat) : Int :=
   match basicWeeklyDecreed (year - 1) with
   | some b => 12 * ceilingMonthlyOf b
   | none => if year = 2023 then 6006000 else siCeiling
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem siCeilingFor_values :
     siCeilingFor 2022 = 5808000 ∧ siCeilingFor 2023 = 6006000 ∧ siCeilingFor 2024 = 6286800 ∧
     siCeilingFor 2025 = siCeiling := by decide
@@ -183,6 +192,7 @@ def siEmployeeCeiling26 : Int := 12 * 574200
 def siEmployeeCeilingFor (year : Nat) : Int :=
   if year = 2026 then siEmployeeCeiling26 else siCeilingFor year
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siEmployeeCeilingFor 2025 == 6661200 && siEmployeeCeilingFor 2026 == 6890400
 
 /-- SIL art. 2 and K.D.P. 289/2010 regs. 8(1)–(2), 17(3): the ceiling for assessed actual self-employed
@@ -191,10 +201,11 @@ weeks to the Sunday before 4 January 2027. The annual model assumes a full contr
 def siSelfCeilingFor (year : Nat) : Int :=
   if year = 2026 then 52 * 132500 else siCeilingFor year
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siSelfCeilingFor 2025 == 6661200 && siSelfCeilingFor 2026 == 6890000
 
 /-- CBL Schedule para 4 Table A as replaced by Law 98(I)/2024 art. 4(α) (Ε.Ε. Παρ. Ι(Ι) Αρ. 5006, 26.7.2024;
-), whose art. 5 reads "Η ισχύς του παρόντος Νόμου λογίζεται ότι
+`improve-central/refs/cy/2024_1_098.txt`), whose art. 5 reads "Η ισχύς του παρόντος Νόμου λογίζεται ότι
 άρχισε την 1η Ιανουαρίου 2024": 588 / 526 / 470 / 0; 705 / 643 / 470 / 427; 1.293 / 1.231 / 940 / 854;
 2.073 / 1.887 / 1.559 / 1.404 euros per child. The same law moved the para 7 indexation start from 2018 to 2025, so
 2024 is paid at the printed amounts. -/
@@ -202,7 +213,7 @@ def cbTable2024 : List (List Int) :=
   [[58800, 52600, 47000, 0], [70500, 64300, 47000, 42700], [129300, 123100, 94000, 85400],
    [207300, 188700, 155900, 140400]]
 
-/-- 2022 and 2023: CBL Table A as set by Law 118(I)/2017 (from 1.1.2018): 475 / 425 /
+/-- 2022 and 2023: CBL Table A as set by Law 118(I)/2017 (from 1.1.2018, `refs/cy/2017_1_118.txt`): 475 / 425 /
 380 / 0; 570 / 520 / 380 / 345; 1.045 / 995 / 760 / 690; 1.675 / 1.525 / 1.260 / 1.135 euros, indexed "Από την 1
 Ιανουαρίου 2018 ... κάθε 1 Ιανουαρίου" by the average Automatic Cost-of-Living Adjustment (para 7, 2017 text). The
 indexed amounts are printed in no law; the paid amounts are EUROMOD CR Cyprus 2022-2025 Table 2.6 (source: Welfare

@@ -1,13 +1,15 @@
 import CuGlobal.Pit
 import CuGlobal.VehicleSales
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cuba 2025: impuestos sobre las Ventas y los Servicios (5112); Impuesto Especial a Productos y Servicios (5121)
 
-Sources: Ley 113 "Del Sistema Tributario" (2012) as modified to 2021 and the
+Sources: Ley 113 "Del Sistema Tributario" (2012) as modified to 2021 (`world/B13-caribbean/cu/law/l113.txt`) and the
 2025 budget law, **Ley 174** de 2024 (Gaceta Oficial GOC-2024-O127, 30/12/2024; `ley174_presupuesto2025.pdf`), which
-sets the year's rates.
+sets the year's rates (grade A).
 * Ley 113 art. 132, 135: the sales tax on goods for use and consumption, base "el importe total de las ventas";
   art. 146-150 the services tax, base "el total de los ingresos".
 * **Ley 174 art. 74**: "Se grava en el año 2025 con los impuestos sobre las Ventas y los Servicios a las personas
@@ -45,10 +47,10 @@ def rentalStatute (g : CanonGlobal) : String :=
 exempts specified state passenger services, "excepto la empresa de Servicios a Trabajadores".
 Actual provider/service/route facts classify the service; missing classes are not computed. -/
 def transportIssue (j : Lean.Json) : Option String :=
-  let provider := strField j "cuTransportProvider"
-  let service := strField j "cuTransportService"
-  let route := strField j "cuTransportRoute"
-  if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") || route == "international" then
+  let provider := TaxKernel.K.«cuTransportProvider».str j
+  let service := TaxKernel.K.«cuTransportService».str j
+  let route := TaxKernel.K.«cuTransportRoute».str j
+  if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") || route == "international" then
     some "foreign or international service outside the domestic scope"
   else if !(["selfEmployed", "nonAgriculturalCooperative", "mipyme", "stateService", "serviciosATrabajadores"].contains provider) then
     some "provider class absent or outside the supported transport classes"
@@ -61,23 +63,23 @@ def transportIssue (j : Lean.Json) : Option String :=
 
 def transportRate (j : Lean.Json) : Option Int :=
   if (transportIssue j).isSome then none
-  else if strField j "cuTransportProvider" == "stateService" && strField j "cuTransportService" == "passenger" then some 0
+  else if TaxKernel.K.«cuTransportProvider».str j == "stateService" && TaxKernel.K.«cuTransportService».str j == "passenger" then some 0
   else some 1000
 
 def spendJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  (arrField g.raw "consumption").toList.getD i Lean.Json.null
+  (TaxKernel.K.«consumption».arr g.raw).toList.getD i Lean.Json.null
 
 def supplyJson (g : CanonGlobal) (i : Nat) : Lean.Json :=
-  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
-  (arrField j "sales").toList.getD i Lean.Json.null
+  let j := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
+  (TaxKernel.K.«sales».arr j).toList.getD i Lean.Json.null
 
 /-- Ley113 arts146-150: domestic communications at the ordinary rate. The annual
 ETECSA exception is limited to telecommunications supplied by that company. -/
 def communicationIssue (j : Lean.Json) : Option String :=
-  let provider := strField j "cuCommunicationProvider"
-  let service := strField j "cuCommunicationService"
-  let role := strField j "cuCommunicationRole"
-  if boolField j "foreign" || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") then
+  let provider := TaxKernel.K.«cuCommunicationProvider».str j
+  let service := TaxKernel.K.«cuCommunicationService».str j
+  let role := TaxKernel.K.«cuCommunicationRole».str j
+  if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "foreign service outside the domestic scope"
   else if role != "" && role != "principal" then
     some "agent commission or unclassified supplier role outside the direct-service scope"
@@ -94,7 +96,7 @@ def communicationIssue (j : Lean.Json) : Option String :=
 Ordinary services: "diez por ciento (10 %)" in2025arts74,76-78/2026arts58,60-62. -/
 def communicationRate (j : Lean.Json) : Option Int :=
   if (communicationIssue j).isSome then none
-  else if strField j "cuCommunicationProvider" == "etecsa" then some 500
+  else if TaxKernel.K.«cuCommunicationProvider».str j == "etecsa" then some 500
   else some 1000
 
 def communicationStatute (g : CanonGlobal) : String :=
@@ -110,17 +112,17 @@ def classifiedSaleGood (good : Good) : Bool :=
 
 def classifiedSaleIssue (good : Good) (j : Lean.Json) : Option String :=
   if good == .medicines then
-    if ["", "communityPharmacy", "otherRetail"].contains (strField j "cuMedicineChannel") then none
+    if ["", "communityPharmacy", "otherRetail"].contains (TaxKernel.K.«cuMedicineChannel».str j) then none
     else some "medicine sales channel or special programme not modelled"
   else if good == .gas then
-    if ["", "liquefied", "nonLiquefied"].contains (strField j "cuGasForm") then none
+    if ["", "liquefied", "nonLiquefied"].contains (TaxKernel.K.«cuGasForm».str j) then none
     else some "gas product form not modelled"
   else if good == .education then
-    if ["", "service", "educationalMaterial", "scientificMaterial", "culturalMaterial"].contains (strField j "cuEducationSupply") then none
+    if ["", "service", "educationalMaterial", "scientificMaterial", "culturalMaterial"].contains (TaxKernel.K.«cuEducationSupply».str j) then none
     else some "educational supply class not modelled"
   else if good == .electricity then
-    let provider := strField j "cuElectricityProvider"
-    let service := strField j "cuElectricityService"
+    let provider := TaxKernel.K.«cuElectricityProvider».str j
+    let service := TaxKernel.K.«cuElectricityService».str j
     if !(["", "unionElectrica", "otherDomestic"].contains provider) then
       some "electricity provider class not modelled"
     else if !(["", "transmission", "otherElectricity"].contains service) then
@@ -137,10 +139,10 @@ def classifiedSaleIssue (good : Good) (j : Lean.Json) : Option String :=
 Otherwise the annual general rule is "diez por ciento (10 %)". -/
 def classifiedSaleRate (good : Good) (j : Lean.Json) : Option Int :=
   if (classifiedSaleIssue good j).isSome then none
-  else if (good == .medicines && strField j "cuMedicineChannel" == "communityPharmacy") ||
-      (good == .gas && strField j "cuGasForm" == "liquefied") ||
-      (good == .education && ["educationalMaterial", "scientificMaterial", "culturalMaterial"].contains (strField j "cuEducationSupply")) ||
-      (good == .electricity && strField j "cuElectricityProvider" == "unionElectrica" && strField j "cuElectricityService" == "transmission") then some 0
+  else if (good == .medicines && TaxKernel.K.«cuMedicineChannel».str j == "communityPharmacy") ||
+      (good == .gas && TaxKernel.K.«cuGasForm».str j == "liquefied") ||
+      (good == .education && ["educationalMaterial", "scientificMaterial", "culturalMaterial"].contains (TaxKernel.K.«cuEducationSupply».str j)) ||
+      (good == .electricity && TaxKernel.K.«cuElectricityProvider».str j == "unionElectrica" && TaxKernel.K.«cuElectricityService».str j == "transmission") then some 0
   else some 1000
 
 def classifiedSaleStatute (g : CanonGlobal) : String :=
@@ -156,25 +158,25 @@ agropecuarios normados con destino a dietas medicas cuyos precios se establecen
 por este Ministerio". Source/conditions: owners/CU/AGRICULTURAL_RETAIL_REVIEW.md.
 Provincial/municipal pricing acts are not inferred from a locality or generic food heading. -/
 def agriculturalFoodClass (j : Lean.Json) : Bool :=
-  ["agriculturalRetail", "rationedMedicalDiet"].contains (strField j "cuFoodSaleClass")
+  ["agriculturalRetail", "rationedMedicalDiet"].contains (TaxKernel.K.«cuFoodSaleClass».str j)
 
 def agriculturalFoodIssue (j : Lean.Json) : Option String :=
-  if strField j "cuSaleStage" != "retail" || !(strField j "cuWholesaleDestination").isEmpty then
+  if TaxKernel.K.«cuSaleStage».str j != "retail" || !(TaxKernel.K.«cuWholesaleDestination».str j).isEmpty then
     some "agricultural retail stage absent or inconsistent with wholesale facts"
-  else if strField j "cuFoodSaleClass" == "rationedMedicalDiet" then
-    if strField j "cuMedicalDietPriceAuthority" == "mfp" then none
+  else if TaxKernel.K.«cuFoodSaleClass».str j == "rationedMedicalDiet" then
+    if TaxKernel.K.«cuMedicalDietPriceAuthority».str j == "mfp" then none
     else some "rationed agricultural medical-diet supply has no established MFP price-setting fact"
   else
-    let outlet := strField j "cuAgriculturalOutlet"
+    let outlet := TaxKernel.K.«cuAgriculturalOutlet».str j
     if !(["agriculturalMarket", "producerPoint", "fair", "retailUnit"].contains outlet) then
       some "agricultural retail outlet outside the classified statutory channels"
-    else if outlet == "producerPoint" && !(["creditAndServicesCooperative", "agriculturalProductionCooperative", "otherProducer", "individualProducer", "nonAgriculturalCooperative", "mipyme"].contains (strField j "cuAgriculturalProducerClass")) then
+    else if outlet == "producerPoint" && !(["creditAndServicesCooperative", "agriculturalProductionCooperative", "otherProducer", "individualProducer", "nonAgriculturalCooperative", "mipyme"].contains (TaxKernel.K.«cuAgriculturalProducerClass».str j)) then
       some "agricultural producer sales point has no classified producer status"
-    else if outlet == "fair" && !boolField j "cuAgriculturalEventAuthorized" then
+    else if outlet == "fair" && !TaxKernel.K.«cuAgriculturalEventAuthorized».bool j then
       some "agricultural fair or event authorization not established"
-    else if outlet == "retailUnit" && !boolField j "cuAgriculturalRetailCertified" then
+    else if outlet == "retailUnit" && !TaxKernel.K.«cuAgriculturalRetailCertified».bool j then
       some "agricultural retail unit certification by the designated authority not established"
-    else if !(["market", "centralized"].contains (strField j "cuAgriculturalPriceRegime")) then
+    else if !(["market", "centralized"].contains (TaxKernel.K.«cuAgriculturalPriceRegime».str j)) then
       some "agricultural price regime absent or outside the classified national scope; local price acts not evaluated"
     else none
 
@@ -188,14 +190,14 @@ o regulada de la papa", "programa de Sistema de Alimentación Familiar", "merien
 The annual ordinary rate remains "diez por ciento (10 %)" without an exception class. -/
 def foodIssue (j : Lean.Json) : Option String :=
   if agriculturalFoodClass j then agriculturalFoodIssue j
-  else if ["", "ordinaryMarket", "rationedFamilyBasket", "potatoes", "familyFoodSystem", "schoolSnack"].contains (strField j "cuFoodSaleClass") then none
+  else if ["", "ordinaryMarket", "rationedFamilyBasket", "potatoes", "familyFoodSystem", "schoolSnack"].contains (TaxKernel.K.«cuFoodSaleClass».str j) then none
   else some "food product or programme class not modelled"
 
 def foodRate (j : Lean.Json) : Option Int :=
   if (foodIssue j).isSome then none
-  else if strField j "cuFoodSaleClass" == "rationedMedicalDiet" then some 0
-  else if strField j "cuFoodSaleClass" == "agriculturalRetail" && strField j "cuAgriculturalPriceRegime" == "centralized" then some 500
-  else if ["rationedFamilyBasket", "potatoes", "familyFoodSystem", "schoolSnack"].contains (strField j "cuFoodSaleClass") then some 0
+  else if TaxKernel.K.«cuFoodSaleClass».str j == "rationedMedicalDiet" then some 0
+  else if TaxKernel.K.«cuFoodSaleClass».str j == "agriculturalRetail" && TaxKernel.K.«cuAgriculturalPriceRegime».str j == "centralized" then some 500
+  else if ["rationedFamilyBasket", "potatoes", "familyFoodSystem", "schoolSnack"].contains (TaxKernel.K.«cuFoodSaleClass».str j) then some 0
   else some 1000
 
 def foodStatute (g : CanonGlobal) : String :=
@@ -223,33 +225,33 @@ def marketFoodProducts : List String :=
 def marketOtherProducts : List String :=
   ["detergent", "soap", "toiletPaper", "deodorant", "toothpaste"]
 
-def marketLine (j : Lean.Json) : Bool := strField j "cuRetailChannel" == "neighborhoodMarket"
+def marketLine (j : Lean.Json) : Bool := TaxKernel.K.«cuRetailChannel».str j == "neighborhoodMarket"
 
 def marketDate (g : CanonGlobal) (j : Lean.Json) : Option (Nat × Nat × Nat) :=
-  let date := strField j "date"
-  isoYmd? (if date.isEmpty then strField g.raw "eventDate" else date)
+  let date := TaxKernel.K.«date».str j
+  isoYmd? (if date.isEmpty then TaxKernel.K.«eventDate».str g.raw else date)
 
 def marketInForce (g : CanonGlobal) (j : Lean.Json) : Bool :=
   g.year == 2026 && (marketDate g j).any fun (y,m,d) => y == 2026 && (m > 8 || (m == 8 && d >= 4))
 
 def marketCertified (j : Lean.Json) : Option Bool :=
-  (j.getObjVal? "cuMarketCertified").toOption.bind fun v => v.getBool?.toOption
+  (j.getObjVal? TaxKernel.K.«cuMarketCertified».name).toOption.bind fun v => v.getBool?.toOption
 
 def marketProductListed (good : Good) (j : Lean.Json) : Bool :=
-  (good == .food && marketFoodProducts.contains (strField j "cuMarketProduct")) ||
-  (good == .other && marketOtherProducts.contains (strField j "cuMarketProduct"))
+  (good == .food && marketFoodProducts.contains (TaxKernel.K.«cuMarketProduct».str j)) ||
+  (good == .other && marketOtherProducts.contains (TaxKernel.K.«cuMarketProduct».str j))
 
 def marketIssue (g : CanonGlobal) (good : Good) (j : Lean.Json) : Option String :=
   if !marketLine j || g.year != 2026 || ordinaryLineRate good j == 0 then none
   else if (marketDate g j).isNone || (marketDate g j).any (fun (y,_,_) => y != g.year) then
     some "retail-market transaction date absent, invalid or outside the input year"
   else if !marketInForce g j then none
-  else if strField j "cuSaleStage" != "retail" then
+  else if TaxKernel.K.«cuSaleStage».str j != "retail" then
     some "wholesale or unknown retail-market transaction stage not modelled"
   else if (marketCertified j).isNone then
     some "actual retail-outlet certification status not supplied"
   else if marketCertified j == some false then none
-  else if strField j "cuMarketProduct" == "otherProduct" then none
+  else if TaxKernel.K.«cuMarketProduct».str j == "otherProduct" then none
   else if marketProductListed good j then none
   else some "retail-market product absent, inconsistent with goods class or outside the classified fiscal list"
 
@@ -267,10 +269,10 @@ por la comercialización mayorista ... Anexo Único ... se destinan al proyecto"
 FinalThird commences on publication, 4 August2026. Ordinary wholesale supplies
 of the supported classes remain "diez por ciento (10 %) ... total de sus ventas"
 under Ley174art76 (2025) / Ley181art60 (2026). Evidence: owners/CU/WHOLESALE_MARKET_REVIEW.md. -/
-def wholesaleDeclared (j : Lean.Json) : Bool := !(strField j "cuWholesaleDestination").isEmpty
+def wholesaleDeclared (j : Lean.Json) : Bool := !(TaxKernel.K.«cuWholesaleDestination».str j).isEmpty
 
 def wholesaleSupplier (g : CanonGlobal) : String :=
-  strField ((g.raw.getObjVal? "company").toOption.getD Lean.Json.null) "cuSupplierClass"
+  strField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null) "cuSupplierClass"
 
 /-- Res201/2026 Fourth: "ventas mayoristas de insumos y materias primas ...
 empresas de Industrias Locales y los talleres donde laboran personas en situacion de discapacidad".
@@ -278,7 +280,7 @@ Fifth: "diferenciar en su contabilidad". FinalSecond: publication, 7 October2026
 These are transaction/buyer facts for a specific exemption; ordinary supplies remain taxed.
 National Cuba; original text, URL/hash and condition mapping in owners/CU/WORKSHOP_SUPPLIES_REVIEW.md. -/
 def workshopDestination (j : Lean.Json) : Bool :=
-  ["localIndustryEnterprise", "workshop"].contains (strField j "cuWholesaleDestination")
+  ["localIndustryEnterprise", "workshop"].contains (TaxKernel.K.«cuWholesaleDestination».str j)
 
 def suppliedBool (j : Lean.Json) (key : String) : Option Bool :=
   (j.getObjVal? key).toOption.bind fun v => v.getBool?.toOption
@@ -289,13 +291,13 @@ def workshopInForce (g : CanonGlobal) (j : Lean.Json) : Bool :=
 def workshopIssue (g : CanonGlobal) (j : Lean.Json) : Option String :=
   if g.year != 2026 then none
   else if suppliedBool j "cuBuyerEmploysDisabledWorkers" == some false ||
-      strField j "cuWholesaleUse" == "finishedGoods" then none
+      TaxKernel.K.«cuWholesaleUse».str j == "finishedGoods" then none
   else if (marketDate g j).isNone || (marketDate g j).any (fun (y,_,_) => y != g.year) then
     some "workshop-supply date absent, invalid or outside the input year"
   else if !workshopInForce g j then none
   else if (suppliedBool j "cuBuyerEmploysDisabledWorkers").isNone then
     some "actual buyer employment of persons with disabilities not supplied"
-  else if !(["input", "rawMaterial"].contains (strField j "cuWholesaleUse")) then
+  else if !(["input", "rawMaterial"].contains (TaxKernel.K.«cuWholesaleUse».str j)) then
     some "workshop supply not identified as an input or raw material"
   else if suppliedBool j "cuSeparateAccounting" != some true then
     some "separate accounting for the specified supplies not established; effect on relief not computed"
@@ -304,7 +306,7 @@ def workshopIssue (g : CanonGlobal) (j : Lean.Json) : Option String :=
 def workshopExempt (g : CanonGlobal) (j : Lean.Json) : Bool :=
   workshopDestination j && workshopInForce g j &&
   suppliedBool j "cuBuyerEmploysDisabledWorkers" == some true &&
-  ["input", "rawMaterial"].contains (strField j "cuWholesaleUse") &&
+  ["input", "rawMaterial"].contains (TaxKernel.K.«cuWholesaleUse».str j) &&
   suppliedBool j "cuSeparateAccounting" == some true
 
 def workshopStatute (g : CanonGlobal) : String :=
@@ -316,24 +318,24 @@ def wholesaleIssue (g : CanonGlobal) (good : Good) (j : Lean.Json) : Option Stri
   if !wholesaleDeclared j then none
   else if !(["privateMipyme", "nonAgriculturalCooperative"].contains (wholesaleSupplier g)) then
     some "wholesale supplier class absent or outside the supported non-state classes"
-  else if strField j "cuSaleStage" != "wholesale" || marketLine j then
+  else if TaxKernel.K.«cuSaleStage».str j != "wholesale" || marketLine j then
     some "wholesale stage absent or inconsistent with retail-outlet facts"
   else if good != .food && good != .other then
     some "wholesale product group outside the supported food/other-goods scope"
-  else if good == .food && !(["", "ordinaryMarket"].contains (strField j "cuFoodSaleClass")) then
+  else if good == .food && !(["", "ordinaryMarket"].contains (TaxKernel.K.«cuFoodSaleClass».str j)) then
     some "retail food-programme classification does not establish wholesale treatment"
   else if workshopDestination j then workshopIssue g j
-  else if !(["neighborhoodMarket", "otherDomestic"].contains (strField j "cuWholesaleDestination")) then
+  else if !(["neighborhoodMarket", "otherDomestic"].contains (TaxKernel.K.«cuWholesaleDestination».str j)) then
     some "wholesale destination class not modelled"
-  else if strField j "cuWholesaleDestination" == "otherDomestic" || g.year != 2026 then none
+  else if TaxKernel.K.«cuWholesaleDestination».str j == "otherDomestic" || g.year != 2026 then none
   else if (marketDate g j).isNone || (marketDate g j).any (fun (y,_,_) => y != g.year) then
     some "wholesale transaction date absent, invalid or outside the input year"
   else if !marketInForce g j then none
-  else if strField j "cuMarketProduct" == "otherProduct" || marketProductListed good j then none
+  else if TaxKernel.K.«cuMarketProduct».str j == "otherProduct" || marketProductListed good j then none
   else some "wholesale product absent or inconsistent with the classified fiscal list"
 
 def wholesaleMarketExempt (g : CanonGlobal) (good : Good) (j : Lean.Json) : Bool :=
-  strField j "cuWholesaleDestination" == "neighborhoodMarket" &&
+  TaxKernel.K.«cuWholesaleDestination».str j == "neighborhoodMarket" &&
   (wholesaleIssue g good j).isNone && marketInForce g j && marketProductListed good j
 
 def supplyRate (g : CanonGlobal) (good : Good) (j : Lean.Json) : Int :=
@@ -370,9 +372,9 @@ def basketLines (g : CanonGlobal) : List (Spend × Nat) :=
 
 def supplyLines (g : CanonGlobal) : List (Supply × Nat) :=
   g.company.sales.zipIdx.filter fun (s,i) =>
-    (s.good != .food || s.net != 0 || intField (supplyJson g i) "quantity" != 0) &&
-      (!marketLine (supplyJson g i) || s.net != 0 || intField (supplyJson g i) "quantity" != 0) &&
-      (!wholesaleDeclared (supplyJson g i) || s.net != 0 || intField (supplyJson g i) "quantity" != 0) &&
+    (s.good != .food || s.net != 0 || TaxKernel.K.«quantity».int (supplyJson g i) != 0) &&
+      (!marketLine (supplyJson g i) || s.net != 0 || TaxKernel.K.«quantity».int (supplyJson g i) != 0) &&
+      (!wholesaleDeclared (supplyJson g i) || s.net != 0 || TaxKernel.K.«quantity».int (supplyJson g i) != 0) &&
       (s.exported || (if wholesaleDeclared (supplyJson g i) then (wholesaleIssue g s.good (supplyJson g i)).isNone
         else computableLine g s.good (supplyJson g i)))
 
@@ -383,7 +385,7 @@ def transportUnsupported (g : CanonGlobal) : List String :=
       | none => []
       | some why => [s!"5112 basket line {i + 1}: {why}; transport tax not computed"])
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s, i) =>
-    if s.good != .transport || s.exported || (s.net == 0 && intField (supplyJson g i) "quantity" == 0) then []
+    if s.good != .transport || s.exported || (s.net == 0 && TaxKernel.K.«quantity».int (supplyJson g i) == 0) then []
     else match transportIssue (supplyJson g i) with
       | none => []
       | some why => [s!"5112 supply line {i + 1}: {why}; transport tax not computed"])
@@ -395,7 +397,7 @@ def communicationUnsupported (g : CanonGlobal) : List String :=
       | none => []
       | some why => [s!"5112 basket line {i + 1}: {why}; communication tax not computed"])
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s, i) =>
-    if s.good != .communication || s.exported || (s.net == 0 && intField (supplyJson g i) "quantity" == 0) then []
+    if s.good != .communication || s.exported || (s.net == 0 && TaxKernel.K.«quantity».int (supplyJson g i) == 0) then []
     else match communicationIssue (supplyJson g i) with
       | none => []
       | some why => [s!"5112 supply line {i + 1}: {why}; communication tax not computed"])
@@ -407,7 +409,7 @@ def classifiedSaleUnsupported (g : CanonGlobal) : List String :=
       | none => []
       | some why => [s!"5112 basket line {i + 1} ({s.good.name}): {why}; sales/service tax not computed"])
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s, i) =>
-    if !classifiedSaleGood s.good || s.exported || (s.net == 0 && intField (supplyJson g i) "quantity" == 0) then []
+    if !classifiedSaleGood s.good || s.exported || (s.net == 0 && TaxKernel.K.«quantity».int (supplyJson g i) == 0) then []
     else match classifiedSaleIssue s.good (supplyJson g i) with
       | none => []
       | some why => [s!"5112 supply line {i + 1} ({s.good.name}): {why}; sales/service tax not computed"])
@@ -418,7 +420,7 @@ def foodLineNotice (g : CanonGlobal) (j : Lean.Json) (label : String) (amount qu
   match foodIssue j with
   | some why => [s!"5112 {label} (food): {why}; sales/service tax not computed"]
   | none =>
-      if (strField j "cuFoodSaleClass").isEmpty then
+      if (TaxKernel.K.«cuFoodSaleClass».str j).isEmpty then
         [s!"5112 {label} (food): " ++
           (if marketLine j && marketInForce g j && marketCertified j == some true then "retail-market computation" else "ordinary-market computation") ++
           "; rationed-family-basket eligibility not evaluated (" ++
@@ -431,31 +433,31 @@ def foodUnsupported (g : CanonGlobal) : List String :=
       foodLineNotice g (spendJson g i) s!"basket line {i + 1}" s.amount s.quantity)
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s,i) =>
     if s.good != .food || s.exported || wholesaleDeclared (supplyJson g i) then [] else
-      foodLineNotice g (supplyJson g i) s!"supply line {i + 1}" s.net (intField (supplyJson g i) "quantity"))
+      foodLineNotice g (supplyJson g i) s!"supply line {i + 1}" s.net (TaxKernel.K.«quantity».int (supplyJson g i)))
 
 /-- Ley113 arts146–149; Ley174 (2025) art77; Ley181 (2026) art61;
 Res271/2024 arts7,19: domestic home-repair service receipts are taxed at 10%.
 The service class and non-electronic payment are actual input facts. -/
 def ownServiceIssue (g : CanonGlobal) (i : Income) (j : Lean.Json) : Option String :=
-  if strField j "cuServiceKind" != "homeRepair" then
+  if TaxKernel.K.«cuServiceKind».str j != "homeRepair" then
     some "self-employed service type not classified as domestic home repair"
-  else if i.foreign || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") ||
-      strField j "currency" "CUP" != "CUP" then
+  else if i.foreign || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") ||
+      TaxKernel.K.«currency».str j "CUP" != "CUP" then
     some "foreign service or currency outside the supported domestic CUP scope"
   else if (CuGlobal.VehicleSales.wholeCount j "person" (some 0)).isNone || i.person >= g.household.adults.length then
     some "service provider index invalid"
   else if i.amount < 0 then some "negative service receipts"
-  else if strField j "cuServicePeriod" != "month" then some "monthly service receipt period not established" -- Res271/2024 art19
+  else if TaxKernel.K.«cuServicePeriod».str j != "month" then some "monthly service receipt period not established" -- Res271/2024 art19
   else if i.amount % 10 != 0 then some "fractional-CUP service tax: monthly aggregation and payment rounding not modelled" -- Ley113 art149; Res271 art19
   else if !CuGlobal.VehicleSales.validDate g j then some "service date invalid or outside the rule year"
-  else if strField j "cuTaxPaymentMethod" != "cash" then
+  else if TaxKernel.K.«cuTaxPaymentMethod».str j != "cash" then
     some "service-tax payment method absent or outside non-electronic cash scope"
   else none
 
 def ownServiceCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
   g.incomes.zipIdx.flatMap fun (i,n) =>
-    let j := ((arrField g.raw "incomes")[n]?).getD Lean.Json.null
+    let j := ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Lean.Json.null
     if i.kind != .selfEmployment || i.amount == 0 || (ownServiceIssue g i j).isSome then []
     else [charge .salesTax "Impuesto sobre los Servicios (reparación de viviendas)" i.amount id
       (fun b => divR .down (1000 * pos b) BP) (event := s!"income {n + 1}") (bearer := .entity)
@@ -466,7 +468,7 @@ def ownServiceCharges (g : CanonGlobal) : List Charge :=
 def ownServiceUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
   g.incomes.zipIdx.flatMap fun (i,n) =>
-    let j := ((arrField g.raw "incomes")[n]?).getD Lean.Json.null
+    let j := ((TaxKernel.K.«incomes».arr g.raw)[n]?).getD Lean.Json.null
     if i.kind != .selfEmployment || i.amount == 0 then [] else
     match ownServiceIssue g i j with
     | none => []
@@ -527,14 +529,14 @@ def marketUnsupported (g : CanonGlobal) : List String :=
       | none => []
       | some why => [s!"5112 basket line {i + 1}: {why}; sales tax not computed"])
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s,i) =>
-    if s.exported || (s.net == 0 && intField (supplyJson g i) "quantity" == 0) then [] else
+    if s.exported || (s.net == 0 && TaxKernel.K.«quantity».int (supplyJson g i) == 0) then [] else
     match marketIssue g s.good (supplyJson g i) with
       | none => []
       | some why => [s!"5112 supply line {i + 1}: {why}; sales tax not computed"])
 
 def wholesaleUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s,i) =>
-    if s.exported || (s.net == 0 && intField (supplyJson g i) "quantity" == 0) then [] else
+    if s.exported || (s.net == 0 && TaxKernel.K.«quantity».int (supplyJson g i) == 0) then [] else
     match wholesaleIssue g s.good (supplyJson g i) with
       | none => []
       | some why => [s!"5112 supply line {i + 1}: {why}; wholesale tax not computed"]
@@ -543,7 +545,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (g.consumption.zipIdx.flatMap fun (s,i) =>
     scopeNotices g s!"basket line {i + 1}" s.good s.amount s.quantity)
   ++ (if g.entity != .company then [] else g.company.sales.zipIdx.flatMap fun (s,i) =>
-    if s.exported then [] else scopeNotices g s!"supply line {i + 1}" s.good s.net (intField (supplyJson g i) "quantity"))
+    if s.exported then [] else scopeNotices g s!"supply line {i + 1}" s.good s.net (TaxKernel.K.«quantity».int (supplyJson g i)))
   ++ transportUnsupported g
   ++ communicationUnsupported g
   ++ classifiedSaleUnsupported g
@@ -552,6 +554,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ wholesaleUnsupported g
   ++ ownServiceUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rateOf .clothing == 1000
 #guard rateOf .books == 0
 #guard rateOf .communication == 1000

@@ -32,6 +32,7 @@ def cnssYear (x : Int) : Int := sumInts (months.map fun m => cnssMonth (monthOf 
 /-- Art. 58: the ITS base is the month's pay less the employee's compulsory contributions. -/
 def yearTaxNet (x : Int) : Int := sumInts (months.map fun m => monthTax (monthOf x m - cnssMonth (monthOf x m)))
 /- CNSS page: 23 % = 18 % + 5 %; at or above the plafond the employee pays 125 000 a month. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 1800 + cnssEmpBp = 2300 ∧ cnssMonth 2500000 = 125000 ∧ cnssMonth 9000000 = 125000 ∧ cnssMonth 1000000 = 50000
 
 def out (c : Canon) : Out :=
@@ -47,7 +48,7 @@ def out (c : Canon) : Out :=
     (if c.rentalIncome != 0 then ["rentalIncome: impôt sur les revenus fonciers not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: impôt sur les bénéfices 25 % of the net profit (CGI arts. 107 bis, 150); the taxe professionnelle unique of small businesses, the CGA allowance (art. 107 ter) and the minimum tax are not modelled"] else [])
-  /- CGI (Loi L/2021/032/AN) art. 107 bis: « Le taux de l'Impôt sur les Bénéfices
+  /- CGI (Loi L/2021/032/AN, held exchange/law/GN/Loi-2021-32.pdf) art. 107 bis: « Le taux de l'Impôt sur les Bénéfices
   Industriels et Commerciaux est de vingt-cinq pourcent (25%). Pour le calcul de l'impôt, toute fraction du bénéfice
   imposable inférieure à 1000 FG est négligée »; art. 150: the same 25 % for the Bénéfices Non Commerciaux. Each
   adult's `selfEmployment` is the net taxable profit under the real regime. -/

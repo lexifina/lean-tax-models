@@ -68,15 +68,18 @@ def exciseFamily (fname : String) (xs : List ExLine) : Family :=
   { name := fname, covers := [.excise], run := fun _ g _ => exciseCharges xs g.consumption }
 
 -- 100 % ad valorem on the price before excise, VAT 10 %: 220 paid = 100 price + 100 excise + 20 VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ({ good := .spirits, name := "x", advBp := 10000, vatBp := 1000 } : ExLine).duty { good := .spirits, amount := 220 } == 100
 -- specific 2 per litre on 10 litres, no ad valorem
 #guard ({ good := .petrol, name := "x", num := 2 } : ExLine).duty { good := .petrol, amount := 500, quantity := 10000 } == 20
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExLine.netBase_nonneg (e : ExLine) (s : Spend) (h : 0 ≤ e.advBp) : 0 ≤ e.netBase s := by
   unfold ExLine.netBase
   simp only [divR, BP]
   exact Int.ediv_nonneg (Int.mul_nonneg (pos_nonneg _) (by omega)) (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The ad valorem part of an excise is never negative. -/
 theorem ExLine.adValorem_nonneg (e : ExLine) (s : Spend) (h : 0 ≤ e.advBp) : 0 ≤ e.adValorem s := by
   have hb := ExLine.netBase_nonneg e s h
@@ -134,6 +137,7 @@ def payrollFamily (fname : String) (p : PayrollTax) (statute : String) (level : 
           charge .payroll p.name a.wages id (fun b => p.amount b) (event := s!"adult {i + 1}") (level := level)
             (bearer := .employer) (statute := statute) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard baseShare 9231 1300 == 1200
 
 /-! ## 4100 / 4400 / 4300 -/
@@ -191,6 +195,7 @@ def stackUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent then
     ["additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (routedAdd { id := "x", household := { id := "x" }, disposals := [{ kind := .listedShares, proceeds := 300, cost := 100, heldMonths := 30 }] }).capitalGains == 200
 
 theorem stackFamily_legacy (p : List String → Canon → Int) (s : String) (args : List String) (c : Canon) (l : List Charge) :

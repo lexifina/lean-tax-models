@@ -1,5 +1,7 @@
 import TaxKernel.Global2
 import XkGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # XK 2026: Simplified Quarterly Corporate Income Tax Regime for Small Taxpayers (Law No. 06/L-105 art. 38(2.1))
@@ -9,11 +11,11 @@ import XkGlobal.Corporate
    (`LIGJI NR. 06/L-105 PËR TATIMIN NË TË ARDHURAT E KORPORATAVE`, Official Gazette of the Republic of Kosovo
    No. 15 / 19 July 2019; official portal `https://gzk.rks-gov.net/ActDetail.aspx?ActID=20988`, verified unamended
    and in force for 2026).
-   - Held official copies:
+   - Held official copies in `global/owners/XK/`:
      - Albanian (`cit-06-l-105.pdf`), sha256 `f525727aa8f1ba62f9605d156827a45ae35cc9c9d7f2730dc420ae6d31e9fd51`
      - Serbian (`cit-06-l-105-sr.pdf`), sha256 `a7deb9f823d808e0a17ca14e5219cd1421427a9c11ad95695a8c13d72bc8793e`
      - English (`cit-06-l-105-en.pdf`), sha256 `dc3cd1743ddf59f2e2c10b21ded0ad90bf1d0a5c03ab25f59d28f00dadabd9ef`
-2. **MF Administrative Instruction No. 02/2016** (copy `cit-ai-02-2016.pdf`,
+2. **MF Administrative Instruction No. 02/2016** (held copy `cit-ai-02-2016.pdf`,
    sha256 `5e752f4e8561cad341a99155ea94682a60781921d02642e516f14927ab8e3989`): quarterly payment deadlines
    (15 Apr, 15 Jul, 15 Oct, 15 Jan), zero-income quarterly declaration requirement, and standard 10% rental deduction.
 
@@ -214,37 +216,37 @@ private def parseQuarterJson (j : Json) (defaultAct : ActivityKind)
     | .rental => { rentalGross := amt, rentalWhtWithheld := defaultWhtWithheld }
   | .obj _ =>
     let actStr :=
-      let a := strField j "activityType"
-      if a != "" then a else strField j "activity"
+      let a := TaxKernel.K.«activityType».str j
+      if a != "" then a else TaxKernel.K.«activity».str j
     let act := if actStr != "" then parseActivity actStr else defaultAct
     let hasSplit :=
-      hasKey j "trade" || hasKey j "commercial" || hasKey j "services" || hasKey j "service"
-      || hasKey j "rentalGross" || hasKey j "rentalNet"
+      TaxKernel.K.«trade».has j || TaxKernel.K.«commercial».has j || TaxKernel.K.«services».has j || TaxKernel.K.«service».has j
+      || TaxKernel.K.«rentalGross».has j || TaxKernel.K.«rentalNet».has j
     let t :=
-      if hasKey j "trade" then pos (intField j "trade" 0)
-      else pos (intField j "commercial" 0)
+      if TaxKernel.K.«trade».has j then pos (TaxKernel.K.«trade».int j 0)
+      else pos (TaxKernel.K.«commercial@amount».int j 0)
     let sv :=
-      if hasKey j "services" then pos (intField j "services" 0)
-      else pos (intField j "service" 0)
-    let rg := pos (intField j "rentalGross" 0)
+      if TaxKernel.K.«services».has j then pos (TaxKernel.K.«services».int j 0)
+      else pos (TaxKernel.K.«service@amount».int j 0)
+    let rg := pos (TaxKernel.K.«rentalGross».int j 0)
     let rnOpt :=
-      if hasKey j "rentalNet" then some (pos (intField j "rentalNet" 0)) else none
-    let rexp := pos (intField j "rentalExpenses" 0)
+      if TaxKernel.K.«rentalNet».has j then some (pos (TaxKernel.K.«rentalNet».int j 0)) else none
+    let rexp := pos (TaxKernel.K.«rentalExpenses».int j 0)
     let rwOpt :=
-      if hasKey j "rentalWht" then some (pos (intField j "rentalWht" 0))
-      else if hasKey j "rentalWhtCredit" then some (pos (intField j "rentalWhtCredit" 0))
+      if TaxKernel.K.«rentalWht».has j then some (pos (TaxKernel.K.«rentalWht».int j 0))
+      else if TaxKernel.K.«rentalWhtCredit».has j then some (pos (TaxKernel.K.«rentalWhtCredit».int j 0))
       else none
-    let rwFlag := boolField j "rentalWhtWithheld" defaultWhtWithheld
+    let rwFlag := TaxKernel.K.«rentalWhtWithheld».bool j defaultWhtWithheld
     if hasSplit then
       let rgEff := if rg > 0 then rg else match rnOpt with | some rn => rn | none => 0
       { trade := t, services := sv, rentalGross := rgEff, rentalNetOpt := rnOpt,
         rentalExpenses := rexp, rentalWhtOpt := rwOpt, rentalWhtWithheld := rwFlag }
     else
       let singleAmt :=
-        if hasKey j "revenue" then pos (intField j "revenue" 0)
-        else if hasKey j "grossIncome" then pos (intField j "grossIncome" 0)
-        else if hasKey j "turnover" then pos (intField j "turnover" 0)
-        else pos (intField j "amount" 0)
+        if TaxKernel.K.«revenue».has j then pos (TaxKernel.K.«revenue».int j 0)
+        else if TaxKernel.K.«grossIncome».has j then pos (TaxKernel.K.«grossIncome».int j 0)
+        else if TaxKernel.K.«turnover».has j then pos (TaxKernel.K.«turnover».int j 0)
+        else pos (TaxKernel.K.«amount».int j 0)
       match act with
       | .trade => { trade := singleAmt }
       | .services => { services := singleAmt }
@@ -254,7 +256,7 @@ private def parseQuarterJson (j : Json) (defaultAct : ActivityKind)
   | _ => {}
 
 def readInput (g : CanonGlobal) : SmallCitInput :=
-  let comp := if g.entity == .company then g.raw.getObjValD "company" else Json.null
+  let comp := if g.entity == .company then g.raw.getObjValD TaxKernel.K.«company».name else Json.null
   let p := if g.entity == .company then comp else g.raw
   let s := g.raw
   let actStr :=
@@ -544,22 +546,26 @@ private def mkTestCompany (compFields : List (String × Json)) (profit : Int := 
     raw := rawJson }
 
 -- 1. Brief example XK_cit38: revenue 25,000, profit 5,000, default trade (3%) -> 750 EUR (not 500 EUR)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 25000)] 5000 0) with
   | some out => out.chargeVal.base == 25000 && out.chargeVal.due == 750 && out.chargeVal.credit == 0
   | none => false
 
 -- 2. Services activity (art. 38(2.1.2)): revenue 25,000 * 9% = 2,250 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 25000), ("activityType", Json.str "services")]) with
   | some out => out.chargeVal.due == 2250
   | none => false
 
 -- 3. Threshold boundary: revenue 30,000 qualifies (3% = 900 EUR); revenue 30,001 excluded (ordinary 10% CIT)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 30000)]) with
   | some out => out.chargeVal.due == 900
   | none => false
 #guard applies (mkTestCompany [("revenue", Json.num 30001)]) == false
 
 -- 4. Authentic SQ/SR quarterly floor (art. 38(2.1.1)): revenue 1,000 (4 active quarters) -> 4 * 37.50 = 150 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 1000)]) with
   | some out => out.chargeVal.due == 150 && out.floorApplied == true
   | none => false
@@ -567,27 +573,32 @@ private def mkTestCompany (compFields : List (String × Json)) (profit : Int := 
 -- 5. EN words text fault ("thirty seven point five cents"): revenue 40 (4 active quarters)
 --    SQ/SR: 4 * 37.50 = 150.00 EUR (150,000 millieuros)
 --    EN words: 4 * 0.375 = 1.50 EUR (1,500 millieuros -> rounds half-up to 2 EUR; exact delta 148.50 EUR/yr)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 40), ("textLanguage", Json.str "sq")]) with
   | some out => out.totalDueMilli == 150000 && out.chargeVal.due == 150
   | none => false
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 40), ("textLanguage", Json.str "en")]) with
   | some out => out.totalDueMilli == 1500 && out.chargeVal.due == 2 && out.floorApplied == true
   | none => false
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [("revenue", Json.num 40), ("textLanguage", Json.str "en"), ("enFloorReading", Json.str "numerals")]) with
   | some out => out.totalDueMilli == 150000 && out.chargeVal.due == 150
   | none => false
 
 -- 6. EN strict threshold text fault (omits "up to"): revenue 25,000 excluded, 30,000 included
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard applies (mkTestCompany [("revenue", Json.num 25000), ("textLanguage", Json.str "en"), ("enStrictThreshold", Json.bool true)]) == false
 #guard applies (mkTestCompany [("revenue", Json.num 30000), ("textLanguage", Json.str "en"), ("enStrictThreshold", Json.bool true)]) == true
 
 -- 7. Zero-income quarters (art. 38(2.1.4)): quarters [1000, 0, 500, 20000] trade -> 37.50 + 0 + 37.50 + 600 = 675 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [
     ("quarters", Json.arr #[Json.num 1000, Json.num 0, Json.num 500, Json.num 20000])]) with
   | some out => out.totalDueMilli == 675000 && out.chargeVal.due == 675 && out.zeroQuarters == 1
   | none => false
 
 -- 8. All-zero quarters (art. 38(2.1.4)): [0, 0, 0, 0] -> 0 EUR (no 37.50 floor!)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [
     ("quarters", Json.arr #[Json.num 0, Json.num 0, Json.num 0, Json.num 0])]) with
   | some out => out.chargeVal.due == 0 && out.zeroQuarters == 4
@@ -595,24 +606,28 @@ private def mkTestCompany (compFields : List (String × Json)) (profit : Int := 
 
 -- 9. Rental income (art. 38(2.1.3) + art. 10(4) + art. 31(3)): 10,000 gross, 10% std deduction -> 9,000 net -> 900 gross tax;
 --    with 9% WHT withheld (900) -> 0 EUR due; without WHT -> 900 EUR due (and NO 37.50 floor on small rent!)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [
     ("revenue", Json.num 10000), ("activityType", Json.str "rental"),
     ("rentalStandardDeduction", Json.bool true), ("rentalWhtWithheld", Json.bool true)]) with
   | some out => out.chargeVal.base == 10000 && out.chargeVal.relieved == 9000
       && out.chargeVal.gross == 900 && out.chargeVal.credit == 900 && out.chargeVal.due == 0
   | none => false
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [
     ("revenue", Json.num 100), ("activityType", Json.str "rental")]) with
   | some out => out.chargeVal.due == 10 && out.floorApplied == false
   | none => false
 
 -- 10. Statutory exclusions: realIncomeElected, priorPeriodOver30kLockIn, ngoCommercial, profit-only without turnover
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard applies (mkTestCompany [("revenue", Json.num 25000), ("realIncomeElected", Json.bool true)]) == false
 #guard applies (mkTestCompany [("revenue", Json.num 25000), ("priorPeriodOver30kLockIn", Json.bool true)]) == false
 #guard applies (mkTestCompany [("revenue", Json.num 25000), ("ngoCommercial", Json.bool true)]) == false
 #guard applies (mkTestCompany [] 5000 0) == false
 
 -- 11. Charge well-formedness (due = gross - credit)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard match evalSmallCit (mkTestCompany [
     ("revenue", Json.num 10000), ("activityType", Json.str "rental"),
     ("rentalExpenses", Json.num 2000), ("rentalWhtWithheld", Json.bool true)]) with

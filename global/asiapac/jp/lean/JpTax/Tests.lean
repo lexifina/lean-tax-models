@@ -17,24 +17,30 @@ namespace JpTax
 
 /-! ## 給与所得 and 所得金額調整控除 ([NC] pp. 36–37) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.36: "７，６５４，３２１円×９０％－１，１００，０００円＝５，７８８，８８８．９円（切り捨て）" → 5,788,888 円. -/
 theorem nc_p36_kyuyo : kyuyoShotoku 7654321 = 5788888 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.37: "（８，７６５，４３２円－８，５００，０００円）×１０％＝ ２６，５４３．２円（切り上げ）" → 26,544 円. -/
 theorem nc_p37_adjust : adjust1 8765432 true = 26544 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.37: "１５万円" is the most 所得金額調整控除 can be ("最高１５万円"). -/
 theorem nc_p37_adjust_max : adjust1 10000000 true = 150000 ∧ adjust1 25000000 true = 150000 := by decide
 
 /-! ## 速算表 ([NC] p.38, p.55; [TA] No.2260) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.38: "２，６９６，０００円×１０％－９７，５００円＝１７２，１００円". -/
 theorem nc_p38_tax : tax89 2696000 = 172100 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [TA] No.2260 具体例: "7,000,000円×0.23 - 636,000円= 974,000円" and "974,000×0.021＝20,454円". -/
 theorem ta2260 : tax89 7000000 = 974000 ∧ fukko 974000 = 20454 := by decide
 
-/-- [NC] p.55 速算表, every row at its two ends (the table stops at 18,050,000 yen, the 年末調整 ceiling). -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- [NC] p.55 速算表, the rows at their two ends (the first row at its top end; 11 points; the table stops at 18,050,000 yen, the 年末調整 ceiling). -/
 theorem nc_p55_quick :
     tax89 1950000 = 1950000 * 5 / 100 ∧
     tax89 1951000 = 1951000 * 10 / 100 - 97500 ∧ tax89 3300000 = 3300000 * 10 / 100 - 97500 ∧
@@ -46,7 +52,8 @@ theorem nc_p55_quick :
 
 /-! ## 基礎控除, 特定親族特別控除, 扶養控除 ([NC] p.56) -/
 
-/-- [NC] p.56 「令和７年分の基礎控除額の表」, every row at both ends. -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- [NC] p.56 「令和７年分の基礎控除額の表」, its 9 rows at both ends (17 points; the open last row at its start). -/
 theorem nc_p56_kiso :
     kisoKojo 0 = 950000 ∧ kisoKojo 1320000 = 950000 ∧
     kisoKojo 1320001 = 880000 ∧ kisoKojo 3360000 = 880000 ∧
@@ -57,6 +64,7 @@ theorem nc_p56_kiso :
     kisoKojo 24000001 = 320000 ∧ kisoKojo 24500000 = 320000 ∧
     kisoKojo 24500001 = 160000 ∧ kisoKojo 25000000 = 160000 ∧ kisoKojo 25000001 = 0 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.56 「令和７年分の特定親族特別控除額の表」: nine rows by the relative's 合計所得金額, and the salaries printed beside
 them ("収入が給与だけの場合の収入金額": 123万円超150万円以下 ... 185万円超188万円以下). -/
 theorem nc_p56_tokutei_shinzoku :
@@ -72,6 +80,7 @@ theorem nc_p56_tokutei_shinzoku :
      ks 1700000 = 310000 ∧ ks 1750000 = 210000 ∧ ks 1800000 = 110000 ∧ ks 1850000 = 60000 ∧
      ks 1880000 = 30000 ∧ ks 1880001 = 0) := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.56 「令和７年分の扶養控除額等の表」: 一般の控除対象扶養親族 380,000; 特定扶養親族 630,000; 老人扶養親族 (同居老親等
 以外) 480,000; ひとり親控除 350,000. -/
 theorem nc_p56_fuyo :
@@ -82,7 +91,8 @@ theorem nc_p56_fuyo :
 
 /-! ## 配偶者控除・配偶者特別控除 ([NC] p.55, 「〔参考〕令和７年分の配偶者控除額及び配偶者特別控除額の一覧表」) -/
 
-/-- Every cell of the 一覧表: the spouse's 合計所得金額 (rows) against the claimant's (900万円以下, 900万円超950万円以下,
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The 一覧表 at 32 points, one in each row and column: the spouse's 合計所得金額 (rows) against the claimant's (900万円以下, 900万円超950万円以下,
 950万円超1,000万円以下). -/
 theorem nc_p55_spouse_table :
     let d := fun g s => haigushaKojo g s false + haigushaTokubetsu g s
@@ -98,6 +108,7 @@ theorem nc_p55_spouse_table :
     (d 9000000 1300001 = 30000 ∧ d 9500000 1330000 = 20000 ∧ d 10000000 1330000 = 10000) ∧
     (d 9000000 1330001 = 0 ∧ d 10000001 580000 = 0) := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The salaries printed beside the 一覧表 ("配偶者の収入が給与所得だけの場合の配偶者の給与等の収入金額"): 1,230,000 円以下;
 1,600,000 円以下; 1,650,000; 1,700,000; 1,750,000; 1,800,000; 1,850,000; 1,903,999; 1,971,999; 2,015,999 円以下 — each
 the last salary whose 給与所得 stays within the row, as 別表第五 gives it. -/
@@ -113,6 +124,7 @@ theorem nc_p55_spouse_salaries :
     kyuyoShotoku 1971999 ≤ 1300000 ∧ kyuyoShotoku 1972000 > 1300000 ∧
     kyuyoShotoku 2015999 ≤ 1330000 ∧ kyuyoShotoku 2016000 > 1330000 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [NC] p.55: the claimant columns "（１，０９５万円以下）", "１，１４５万円以下", "１，１９５万円以下" are the salaries giving
 9,000,000 / 9,500,000 / 10,000,000 yen of 合計所得金額 (and "所得金額調整控除の適用がある場合は、括弧内の各金額に１５万円を
 加えてください"). -/
@@ -123,6 +135,7 @@ theorem nc_p55_claimant_salaries :
 
 /-! ## 所得要件 ([NC] p.4 【所得要件】) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- "58 万円以下（123 万円以下）", "58 万円超 133 万円以下（123 万円超 201 万 5,999 円以下）", 勤労学生 "85 万円以下（150 万円以下）";
 before the reform 48万 (103万) and 75万 (130万). -/
 theorem nc_p4_income_tests :
@@ -131,6 +144,7 @@ theorem nc_p4_income_tests :
 
 /-! ## The worked example of the booklet ([NC] p.57 設例, computed on p.58) -/
 
+-- provenance: official-example (cited, unverified)
 /-- 設例: 給与 8,970,000 円 (no other income); 社会保険料 1,386,102 円; 生命保険料控除 120,000 円 and 地震保険料控除 50,000 円
 (the booklet's own amounts, not modelled here); 一般の控除対象配偶者 (給与所得 400,000 円); 一般の控除対象扶養親族 1 人,
 特定扶養親族 1 人, 老人扶養親族 (同居老親等, 一般の障害者) 1 人 — 扶養控除と障害者控除 together 1,860,000 円 as printed
@@ -148,12 +162,14 @@ theorem nc_p57_example :
 
 /-! ## 公的年金等 ([TA] No.1600) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [TA] No.1600 例1: 65 歳以上, 公的年金等に係る雑所得以外の合計所得金額 500 万円, 収入 350 万円: "3,500,000円×75％-275,000円
 ＝2,350,000円". -/
 theorem ta1600 : nenkinZatsu 3500000 5000000 true = 2350000 := by decide
 
 /-! ## Social insurance ([KK], [MH]) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [KK] 令和7年度 東京: 標準報酬月額 58,000 円 → 全額 5,747.8 / 折半額 2,873.9 (no 介護); 110,000 円 → 折半額 5,450.5
 (an exact half: withheld as 5,450 円 under note ①); with 介護 (11.50 %) 410,000 円 → 折半額 23,575; 厚生年金 (18.3 %)
 650,000 円 → 折半額 59,475. -/
@@ -162,6 +178,7 @@ theorem kk_r7_tokyo :
     rhd (110000 * 9910) 200000 = 5450 ∧ rhd (410000 * 11500) 200000 = 23575 ∧
     rhd (650000 * 18300) 200000 = 59475 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [KK] the grade boundaries: 報酬月額 395,000 円 → 410,000 (健保 27級, 厚年 24級); 635,000 → 650,000 (厚年 32級, the
 cabinet-order grade); 1,355,000 → 1,390,000 (健保 50級). -/
 theorem kk_grades :
@@ -170,6 +187,7 @@ theorem kk_grades :
     kenpoStd (12 * 1355000) = 1390000 ∧ kouseiStd (12 * 88000) = 88000 ∧ kenpoStd (12 * 88000) = 88000 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- [MH] 雇用保険 労働者負担: "6/1,000" (令和６年度, to March 2025) and "5.5/1,000" (令和７年度, from April 2025). -/
 theorem mh_koyo : koyoRate 3 = 600 ∧ koyoRate 4 = 550 ∧ rhd (300000 * 550) 100000 = 1650 := by decide
 

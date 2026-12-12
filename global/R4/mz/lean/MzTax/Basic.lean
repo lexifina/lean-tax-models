@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Mozambique: IRPS on regular employment income (final monthly withholding), 2025
@@ -28,15 +29,15 @@ https://drive.google.com/file/d/1KdV2JNplok3RGk9oxRmdGPlrp9Vd8nGC/view
 Computed in centavos and rounded to whole meticais at the end. Unit: individual (CIRPS art. 18 n.º 2); household
 dependants may be declared by either spouse but not on more than one return (CIRPS art. 18 n.º 6, Lei n.º 20/2013;
 Autoridade Tributária CIRPS Guide Q. 45 and Q. 55; at most 4 count).
-W5 pattern A (2026-11-20): INSS contribution, 3 % of remuneration (no ceiling), is reported and not
+W5 pattern A (2026-11-20): the worker's INSS contribution, 3 % of remuneration (no ceiling), is reported and not
 deducted. Rate: the INSS page "Taxa contributiva TCO" (inss.gov.mz, fetched 2026-11-20; official secondary): "A taxa
 contributiva descontada ao beneficiário (trabalhador) é de 3% valor, taxa que juntamente com os 4% comparticipados
 pela entidade empregador perfazem 7% do valor que é descontado e canalizado mensalmente ao INSS". The Regulamento da
 Segurança Social Obrigatória (Decreto 51/2017, republished by Decreto 56/2024 de 30 de Julho, BR I Série n.º 147,
-INSS copy) art. 14 (1): "As contribuições são calculadas pela aplicação da taxa sobre as remunerações
+INSS copy; `mz/law/w5/`) art. 14 (1): "As contribuições são calculadas pela aplicação da taxa sobre as remunerações
 consideradas como base de incidência"; art. 15: the rate is fixed and revised "por diploma conjunto dos Ministros"
 (that diploma was not reached). Not deducted from the IRPS base: the AT's "As 100 questões mais frequentes sobre o
-CIRPS" (2015), q. 25: "Aos rendimentos do trabalho dependente, não há dedução a fazer, nos termos do
+CIRPS" (2015, in `mz/law/`), q. 25: "Aos rendimentos do trabalho dependente, não há dedução a fazer, nos termos do
 artigo 29, ou seja, o rendimento bruto é igual ao colectável" (official secondary; art. 29 itself in the Lei 33/2007
 text not reached). `"w5Contrib": false` restores the pre-W5 model.
 -/
@@ -85,6 +86,7 @@ def contAt (i : Nat) (d : Nat) : Option Int :=
     | some va, some vb => some (va + divR .down (a.coef * (b.lo - a.lo)) BP - vb)
     | _, _ => none
   | _, _ => none
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (List.range 4).all fun i => (List.range 5).all fun d => contAt (i + 4) d = some 0 ∨ contAt (i + 4) d = none ∨ (i + 4 = 7 ∧ d = 3)
 #guard contAt 7 3 = some 100000
 /- So a worker with three dependants pays 1.000 MT a month LESS at 144.750,00 than at 144.749,99. -/
@@ -94,6 +96,7 @@ def contAt (i : Nat) (d : Nat) : Option Int :=
 def inssWorkerBp : Int := 300
 def inssWorker (w : Int) : Int := divR .down (pos w * inssWorkerBp) BP
 /- The INSS page: 3 % (worker) + 4 % (employer) = 7 %. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inssWorkerBp + 400 = 700 ∧ inssWorker 600000 = 18000
 
 /-- CIRPS (Lei 33/2007 as republished by Lei 19/2017, Boletim da República I Série n.º 202, 28.12.2017, pp. 2602-(136)
@@ -107,6 +110,7 @@ def scale54 (x : Int) : Int :=
   else if x ≤ 504000 then x * 20 / 100 - 10500
   else if x ≤ 1512000 then x * 25 / 100 - 35700
   else x * 32 / 100 - 141540
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard scale54 42000 = 4200 ∧ scale54 168000 = 23100 ∧ scale54 504000 = 90300 ∧ scale54 1512000 = 342300
 
 /-- art. 60 n.º 1 b): 600 MT with one dependant, 900 with two, 1 200 with three, 1 800 with four or more. -/
@@ -116,6 +120,7 @@ def depCredit (n : Nat) : Int := if n == 0 then 0 else if n == 1 then 600 else i
 excedente sujeito a imposto »; art. 60 n.º 1 a): 1 800 MT off the tax for each taxpayer. -/
 def annualTax (base : Int) (deps : Nat) : Int :=
   if base ≤ 225000 then 0 else pos (scale54 (base - 225000) - 1800 - depCredit deps)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualTax 1000000 0 = 156250 ∧ annualTax 1822500 0 = 367860 ∧ annualTax 225000 0 = 0
 
 /-- Dependant IRPS reduction for adult `a` at index `i` claiming `d` dependants.
@@ -165,6 +170,7 @@ def otherTaxAt (c : Canon) (depIdx : Nat) : Int :=
   annual + pos c.interest * 10 / 100 + pos c.dividends * (if (c.bool? "dividendsListed").getD false then 10 else 20) / 100
 
 def otherTax (c : Canon) : Int := otherTaxAt c (depClaimantIdx c)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard otherTax { id := "m", year := 2025, rentalIncome := 4374000 } = 764436
 #guard otherTax { id := "m", year := 2026, rentalIncome := 437400 } = 30180
 
@@ -185,6 +191,7 @@ def out (c : Canon) : Out :=
       ["CIRPS art. 65-A n.º 5: separate withholding on holiday and similar allowances and 13th/14th-month pay not modelled", if w5 then "INSS worker 3 % from the INSS page (official secondary; the joint ministerial diploma fixing it not reached), reported, not deducted (AT FAQ q. 25)" else "INSS employee contributions not reached"])
 
 -- Dependant allocation symmetry across adult orderings (CIRPS art. 18 n.º 6).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "qa", year := 2025, married := true, children := [{ age := 10 }], adults := [{ age := 45, wages := 400000 }, { age := 45, wages := 0 }] }).incomeTax == 22104
 #guard (out { id := "qa", year := 2025, married := true, children := [{ age := 10 }], adults := [{ age := 45, wages := 0 }, { age := 45, wages := 400000 }] }).incomeTax == 22104
 #guard (out { id := "qa", year := 2025, married := true, children := [{ age := 10 }, { age := 8 }], adults := [{ age := 45, wages := 400000 }, { age := 45, wages := 200000 }] }).incomeTax == (out { id := "qa", year := 2025, married := true, children := [{ age := 10 }, { age := 8 }], adults := [{ age := 45, wages := 200000 }, { age := 45, wages := 400000 }] }).incomeTax
@@ -193,8 +200,13 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "MZ", name := "Mozambique (IRPS on wages, 2025)", currency := "MZN", year := "2025", compute := out }
 
 def sched : Schedule := Schedule.ofList [(0, 0), (20250, 1000), (22250, 1500), (32750, 2000), (60750, 2500), (144750, 3200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 /- Column 0 of the table equals this marginal schedule (in meticais) at every row limit. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard table.all fun r => match r.vals.head? with
   | some (some v) => sched.ticks (r.lo / 100) = v / 100 * BP
   | _ => true

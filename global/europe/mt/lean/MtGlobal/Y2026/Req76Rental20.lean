@@ -1,17 +1,19 @@
 import MtTax.Model
 import TaxKernel.Global.Master
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Malta 2026: Immovable Property Rental Income — Flat 20% Further Deduction (S.L. 123.26 r. 3)
 
-Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
+Worker: 4 Neon (job mfx76). Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
 
 ## Official Statutory Sources (2026 Law)
 1. **Deduction of Expenses in respect of Immovable Property Rules (S.L. 123.26)**, L.N. 100 of 1993,
    in force 1 January 1994, unamended in 2026:
    - English official PDF: `https://legislation.mt/eli/sl/123.26/eng/pdf`
      (fetched 2026-12-04T14:45Z; text sha256 `4e351bfe1549f8fcdfd40eee94e0512c86a052c5108cee8b9ef9574ffb23fd10`;
-      copy `HEAD:sl/123.26/{title,1,2,3}.md`)
+      held copy `global/gitlaw/git/malta-law.git` `HEAD:sl/123.26/{title,1,2,3}.md`)
    - Rule 3 (English):
      > "The deductions allowable annually under article 14(1) of the Act, in respect of income chargeable to tax
      > under article 4(1)(f) of the Act, where such income is income arising from immovable property, shall be
@@ -33,7 +35,7 @@ Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
 
 2. **Income Tax Act (Cap. 123)**, consolidated through Act III of 2026 (income year 2026 / YA 2027):
    - Official PDF: `https://legislation.mt/eli/cap/123/eng/pdf`
-     (copy `HEAD:cap/123/{4,14,31D,56}.md`)
+     (held copy `global/gitlaw/git/malta-law.git` `HEAD:cap/123/{4,14,31D,56}.md`)
    - Art. 4(1)(e): "rents, royalties, premiums and any other profits arising from property;"
    - Art. 4(1)(f): "Repealed by Act XX of 1996;"
    - Art. 14(1): general deductions wholly and exclusively incurred in the production of the income, including
@@ -215,7 +217,7 @@ private def baseCanon2026 (g : CanonGlobal) : Canon :=
     else { c0 with
       interest := c0.interest + i,
       rentalIncome := c0.rentalIncome + r,
-      raw := ((c0.raw.setObjVal! "interest" (toJson (c0.interest + i))).setObjVal! "rentalIncome" (toJson (c0.rentalIncome + r))) }
+      raw := ((c0.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c0.interest + i))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c0.rentalIncome + r))) }
   { c1 with year := 2026 }
 
 private def statuteNote (reading : Rule3Reading) (rentFinal : Bool) : String :=
@@ -232,7 +234,7 @@ def run (args : List String) (g : CanonGlobal) (_prior : List Charge) : List Cha
   if g.companyOnly then [] else
   let cBase := baseCanon2026 g
   let hhJson := g.household.raw
-  let adultsArr := (arrField hhJson "adults").toList
+  let adultsArr := (TaxKernel.K.«adults».arr hhJson).toList
   let adultsWithRent := adultsArr.filter (fun aj => pos (intFieldAny aj ["rental_income", "rentalIncome"]) > 0)
   if !adultsWithRent.isEmpty then
     -- Path 1: Adult-level `rental_income` / `rentalIncome` (not read by 1.x `MtTax.Model`).
@@ -306,6 +308,7 @@ def family : Family :=
 -- 1. MT_rent3 core case: €15,000 gross rent, no (a)-(c) expenses
 --    Purposive: 20% further deduction = €3,000, net chargeable = €12,000
 --    Literal (repealed art. 4(1)(f)): 20% disallowed = €0, net chargeable = €15,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .purposive { gross := 15000 }).ded20 == 3000
 #guard (evalRentalItem .purposive { gross := 15000 }).net == 12000
 #guard (evalRentalItem .literal { gross := 15000 }).ded20 == 0
@@ -314,25 +317,30 @@ def family : Family :=
 -- 2. Interaction of r. 3(a) interest, (b) ground rent, (c) MTTSA licence fee, and (d) 20% further deduction:
 --    r. 3(d) base is gross - (b) - (c) ONLY (interest (a) is NOT deducted before computing 20%).
 --    gross=15,000, interest=2,000, groundRent=1,000, licenceFee=500 -> rem=13,500, ded20=2,700, totalDed=6,200, net=8,800
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .purposive { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).remAfterBC == 13500
 #guard (evalRentalItem .purposive { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).ded20 == 2700
 #guard (evalRentalItem .purposive { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).totalDed == 6200
 #guard (evalRentalItem .purposive { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).net == 8800
 --    Literal reading: (a)-(c) remain deductible under art. 14(1), ded20 = 0, net = 11,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .literal { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).ded20 == 0
 #guard (evalRentalItem .literal { gross := 15000, interest := 2000, groundRent := 1000, licenceFee := 500 }).net == 11500
 
 -- 3. Emphyteutical concession proviso (r. 3(d)): no 20% further deduction even under purposive reading
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .purposive { gross := 15000, emphyteutical := true }).ded20 == 0
 #guard (evalRentalItem .purposive { gross := 15000, emphyteutical := true }).net == 15000
 
 -- 4. Excess deductions floor net chargeable income at 0 (no passive rental loss under art. 14(1)(g))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .purposive { gross := 10000, interest := 12000 }).net == 0
 #guard (evalRentalItem .purposive { gross := 10000, groundRent := 12000 }).remAfterBC == 0
 #guard (evalRentalItem .purposive { gross := 10000, groundRent := 12000 }).ded20 == 0
 #guard (evalRentalItem .purposive { gross := 10000, groundRent := 12000 }).net == 0
 
 -- 5. Zero or negative gross rent -> zero evaluation
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalRentalItem .purposive { gross := 0 }).net == 0
 #guard (evalRentalItem .purposive { gross := -500 }).net == 0
 
@@ -342,6 +350,7 @@ def family : Family :=
 --    Literal net rent €15,000 -> TI €45,000 -> PIT = 25% * 45,000 - 3,400 = €7,850 (+€3,750; delta = €750)
 private def mtRent3Base : Canon :=
   { id := "MT_rent3", year := 2026, adults := [{ age := 45, wages := 30000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MtTax.outWith [] mtRent3Base).incomeTax == 4100
 #guard (MtTax.outWith [] { mtRent3Base with rentalIncome := 12000 }).incomeTax == 7100
 #guard (MtTax.outWith [] { mtRent3Base with rentalIncome := 15000 }).incomeTax == 7850

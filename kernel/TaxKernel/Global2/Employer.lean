@@ -1,4 +1,6 @@
 import TaxKernel.Global2.WhtState
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Employer (2.6.0, 2026-11-21): the employer of a household's wages (R4-14-1)
@@ -25,7 +27,7 @@ employee, and `tests` on the employer: `payrollAtLeast`, `payrollBelow`, `employ
 `inSectors`, `notInSectors`, `riskClasses`); the first whose tests hold applies. As `StateRule` (2.4.0), **what an absent
 fact means is declared per rule, with no default** (`ifUnknown : StateUnknown`): `.general` (passed over: the next rule
 is tried, and `notes` says so), `.presume` (applied as the statute presumes; the statute text ends with
-`employerPresumedNote`), `.gradeC` (no charge for that adult; `unknown` lists it as incomplete). No rule applying (facts
+`employerPresumedNote`), `.gradeC` (no charge for that adult; `unknown` lists it as grade C). No rule applying (facts
 given, thresholds not met) is no charge. One charge per adult with wages (> 0): base = the wages, relieved = the wages up
 to `wageCap`, due = rate × relieved (`round`), bearer `employer` (heading `oecd`, 3000 by default; 2200 for an
 employer social contribution), event `"adult <i> wages"`.
@@ -74,7 +76,7 @@ def EmployerFacts.ofJson (j : Json) (payroll employees sector risk : String) (tu
     riskClass := jsonText j risk, turnover := if turnover.isEmpty then -1 else intField j turnover (-1) }
 
 /-- The record of adult `i` (0-based) in the household's input line. -/
-def adultJson (g : CanonGlobal) (i : Nat) : Json := (arrField g.household.raw "adults").toList.getD i Json.null
+def adultJson (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Json.null
 
 /-- Adult `i`'s employer, from `"employerPayroll"`, `"employerEmployees"`, `"employerSector"`, `"employerRiskClass"`. -/
 def employerOf (g : CanonGlobal) (i : Nat) : EmployerFacts :=
@@ -83,9 +85,10 @@ def employerOf (g : CanonGlobal) (i : Nat) : EmployerFacts :=
 
 /-- A company entity as an employer: `"payroll"`, `"employees"`, `"sector"`, `"riskClass"` on its company record. -/
 def companyEmployer (g : CanonGlobal) : EmployerFacts :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Json.null
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
   EmployerFacts.ofJson cj "payroll" "employees" "sector" "riskClass" "turnover"
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- A record without the fields gives no fact. -/
 theorem employerOf_null : EmployerFacts.ofJson Json.null "employerPayroll" "employerEmployees" "employerSector"
     "employerRiskClass" = {} := by
@@ -130,6 +133,7 @@ def fact : EmployerTest → String
   | .riskClasses _ => "employerRiskClass"
   | .turnoverAtLeast _ | .turnoverBelow _ => "employerTurnover"
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With no fact given, no test is decided. -/
 theorem eval_none (t : EmployerTest) : t.eval {} = none := by
   cases t <;> simp [eval]
@@ -157,6 +161,7 @@ def check (r : EmployerRule) (f : EmployerFacts) : Option Bool :=
 
 def missing (r : EmployerRule) (f : EmployerFacts) : List String :=
   ((r.tests.filter fun t => (t.eval f).isNone).map (·.fact)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem check_plain (rate : Int) (u : StateUnknown) (cap : Int) (st : String) (f : EmployerFacts) :
     ({ rateBp := rate, ifUnknown := u, wageCap := cap, statute := st } : EmployerRule).check f = some true := by
@@ -187,6 +192,7 @@ def employerPick (f : EmployerFacts) : List EmployerRule → EmployerPick × Lis
 /-- The note a presumed rate's statute carries. -/
 def employerPresumedNote : String := " (employer facts not given: applied as the statute presumes)"
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No fact given never yields a rate silently**: the rule picked is unconditional (no tests) or presumed (its charge
 says so). -/
 theorem employerPick_noFacts (rs : List EmployerRule) (r : EmployerRule) (p : Bool)
@@ -223,7 +229,7 @@ structure EmployerLevy where
 
 namespace EmployerLevy
 
-/-- The charge on `wages` paid by an employer with facts `f` (`none`: no rule applies, or incomplete). -/
+/-- The charge on `wages` paid by an employer with facts `f` (`none`: no rule applies, or grade C). -/
 def chargeOf (l : EmployerLevy) (f : EmployerFacts) (wages : Int) (event : String) : Option Charge :=
   match (employerPick f l.rules).1 with
   | .rule r pres =>
@@ -244,11 +250,11 @@ def lines (l : EmployerLevy) (g : CanonGlobal) : List (EmployerFacts × Int × S
 def charges (l : EmployerLevy) (g : CanonGlobal) : List Charge :=
   (l.lines g).filterMap fun (f, w, e) => l.chargeOf f w e
 
-/-- For `unsupported`: wage lines whose rate depends on a fact not given (incomplete). -/
+/-- For `unsupported`: wage lines whose rate depends on a fact not given (grade C). -/
 def unknown (l : EmployerLevy) (g : CanonGlobal) : List String :=
   (l.lines g).filterMap fun (f, _, e) =>
     match (employerPick f l.rules).1 with
-    | .gradeC r => some s!"{l.oecd.code} {l.name}: {e}: the rate depends on {", ".intercalate (r.missing f)}, not given ({r.statute}) (incomplete)"
+    | .gradeC r => some s!"{l.oecd.code} {l.name}: {e}: the rate depends on {", ".intercalate (r.missing f)}, not given ({r.statute}) (grade C)"
     | _ => none
 
 /-- For `notes`: conditional rates passed over for a fact not given (`.general`), with what was booked instead. -/
@@ -264,6 +270,7 @@ def family (l : EmployerLevy) (name : String := "") : Family :=
   { name := s!"{l.oecd.code} {if name.isEmpty then l.name else name}", covers := [l.oecd],
     run := fun _ g _ => l.charges g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A household without wages (every adult's wages ≤ 0) gets no charge. -/
 theorem charges_noWages (l : EmployerLevy) (g : CanonGlobal) (hh : (g.entity == .company) = false)
     (hw : ∀ a ∈ g.household.adults, a.wages ≤ 0) : l.charges g = [] := by
@@ -273,6 +280,7 @@ theorem charges_noWages (l : EmployerLevy) (g : CanonGlobal) (hh : (g.entity == 
     have := hw p.1 (List.fst_mem_of_mem_zipIdx hp)
     simp; omega
   simp [charges, this]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem chargeOf_wf (l : EmployerLevy) (f : EmployerFacts) (w : Int) (e : String) (c : Charge)
     (h : l.chargeOf f w e = some c) : c.WF := by
@@ -281,6 +289,7 @@ theorem chargeOf_wf (l : EmployerLevy) (f : EmployerFacts) (w : Int) (e : String
   · simp at h; subst h; exact charge_wf ..
   · simp at h
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A levy charge is never negative (rates and wages are taken at least 0). -/
 theorem chargeOf_due_nonneg (l : EmployerLevy) (f : EmployerFacts) (w : Int) (e : String) (c : Charge)
     (h : l.chargeOf f w e = some c) (hr : ∀ t, 0 ≤ t → 0 ≤ l.round.ofTicks t) : 0 ≤ c.due := by

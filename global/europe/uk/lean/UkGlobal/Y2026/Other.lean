@@ -2,7 +2,7 @@ import UkGlobal.Other
 
 /-! # United Kingdom 2026-27: 5200 Vehicle excise duty (licences from 1 April 2026)
 
-VERA 1994 Sch. 1 as amended by FA 2026 s. 92 (legislation.gov.uk.json and RESEARCH_ERRATA 2026-11-22):
+VERA 1994 Sch. 1 as amended by FA 2026 s. 92 (legislation.gov.uk; research uk.json and RESEARCH_ERRATA 2026-11-22, A):
 * para. 1GC Table 1 (first licence, cars first registered from 1 April 2017): 0 g £10, to 50 £115, to 75 £135, to 90 £280,
   to 100 £365, to 110 £405, to 130 £455, to 150 £560, to 170 £1,410, to 190 £2,270, to 225 £3,420, to 255 £4,850, above £5,690;
 * para. 1GD standard rate £200 (was £195); para. 1GE expensive-car rate £640 (was £620); para. 1GE (1) (a) threshold
@@ -11,7 +11,7 @@ VERA 1994 Sch. 1 as amended by FA 2026 s. 92 (legislation.gov.uk.json and RESEAR
   £445 in the last two rows for cars first registered before 23 March 2006;
 * para. 1 general rate £230 (to 1,549 cc or electric) / £375.
 The 2025 rules' shape is kept (same attributes, same simplifications); the "less than six years" window of para. 1GE
-moves one calendar year (first registration from 2021 instead of 2020). -/
+moves one calendar year (first registration from 2021 instead of 2020). Builder 2. -/
 
 namespace UkGlobal.Y2026.Other
 open TaxKernel TaxKernel.Global UkGlobal.Other
@@ -72,16 +72,17 @@ def ved26 : List VehicleTax :=
 set_option linter.unusedVariables false in
 /-- The 2026-27 notes (the 2025 notes name 2025-26 amounts). -/
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Vehicle excise duty" ved26 g).isEmpty then ["5200 Vehicle excise duty: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Vehicle excise duty" ved26 g).isEmpty then ["5200 Vehicle excise duty 2026-27: a vehicle no rule reaches (cars first registered before 1985, vehicles other than cars) (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Vehicle excise duty" ved26 g).isEmpty then ["5200 Vehicle excise duty: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Vehicle excise duty" ved26 g).isEmpty then ["5200 Vehicle excise duty 2026-27: a vehicle no rule reaches (cars first registered before 1985, vehicles other than cars) (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .diesel && v.newReg) then ["5200 Vehicle excise duty: a new diesel car is taken as meeting Euro 6d (Table 2 for other diesels not applied)"] else [])
   ++ (if g.vehicles.any (fun v => v.firstRegYear == 2020 || v.firstRegYear == 2021 || v.firstRegYear == 2025 || v.firstRegYear == 2017) then ["5200 Vehicle excise duty 2026-27: registration-date boundaries (para. 1GE six years, 1 April 2017, 1 April 2025 zero-emission rules) taken by calendar year"] else [])
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Vehicle excise duty (9)", covers := [.useOfGoods],
+  [{ name := "5200 Vehicle excise duty (pass 9)", covers := [.useOfGoods],
      run := fun args g prev => vehicleTaxCharges ved26 g (firstOnly := true) }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p9ukVed.length == 10
 #guard first26.amount 0 == 10 && first26.amount 120 == 455 && first26.amount 300 == 5690
 #guard p9ukFirst.amount 120 == 440
@@ -92,6 +93,7 @@ def families : List Family :=
 /-- The first 2026 rule that reaches a vehicle, and its amount. -/
 def due26 (v : Vehicle) : Option Int := (ved26.find? (·.selects 2026 v)).map (·.amount 2026 v)
 -- a petrol car first registered in 2022, list price £30,000: £200 (2025-26: £195); list price £60,000: £640
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard due26 { kind := "car", co2GKm := 150, fuel := .petrol, firstRegYear := 2022, listPrice := 30000 } == some 200
 #guard due26 { kind := "car", co2GKm := 150, fuel := .petrol, firstRegYear := 2022, listPrice := 60000 } == some 640
 -- zero-emission car first registered in 2025: £45,000 -> £200, £60,000 -> £640; a 1990 car of 2 000 cc: £375
@@ -99,6 +101,16 @@ def due26 (v : Vehicle) : Option Int := (ved26.find? (·.selects 2026 v)).map (�
 #guard due26 { kind := "car", co2GKm := 0, fuel := .electric, firstRegYear := 2025, listPrice := 60000 } == some 640
 #guard due26 { kind := "car", fuel := .petrol, firstRegYear := 1990, engineCcm := 2000 } == some 375
 -- a new 2026 car of 120 g/km, first licence: £455
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard due26 { kind := "car", co2GKm := 120, fuel := .petrol, firstRegYear := 2026, newReg := true, listPrice := 30000 } == some 455
 
 end UkGlobal.Y2026.Other
+
+-- B1 statute tests: begin (VERA 1994 Sch. 1, law/vera1994_sch1_current_20261211.txt; expected rates are the printed tables, not the model output)
+-- provenance: statute (VERA 1994 Sch. 1 para. 1GC (2), Table 1 « vehicles other than higher rate diesel vehicles », as substituted by FA 2026 s. 92 (5): first vehicle licence; rows (exceeding, not exceeding, £): 0-0: 10; 0-50: 115; 50-75: 135; 75-90: 280; 90-100: 365; 100-110: 405; 110-130: 455; 130-150: 560; 150-170: 1410; 170-190: 2270; 190-225: 3420; 225-255: 4850; 255-—: 5690, quoted)
+#guard ([0, 1, 50, 51, 75, 76, 90, 91, 100, 101, 110, 111, 130, 131, 150, 151, 170, 171, 190, 191, 225, 226, 255, 256, 355].map fun (g : Int) => UkGlobal.Y2026.Other.first26.amount g) == [10, 115, 115, 135, 135, 280, 280, 365, 365, 405, 405, 455, 455, 560, 560, 1410, 1410, 2270, 2270, 3420, 3420, 4850, 4850, 5690, 5690]
+-- provenance: statute (VERA 1994 Sch. 1 para. 1B table as substituted by FA 2026 s. 92 (3): « Exceeding or, in the first row, equal to or exceeding » / « Not exceeding » / « Rate »; rows (exceeding, not exceeding, £): 0-100: 20; 100-110: 20; 110-120: 35; 120-130: 170; 130-140: 200; 140-150: 225; 150-165: 275; 165-175: 325; 175-185: 360; 185-200: 410; 200-225: 445; 225-255: 760; 255-—: 790, quoted)
+#guard ([0, 100, 101, 110, 111, 120, 121, 130, 131, 140, 141, 150, 151, 165, 166, 175, 176, 185, 186, 200, 201, 225, 226, 255, 256, 355].map fun (g : Int) => UkGlobal.Y2026.Other.t1B26.amount g) == [20, 20, 20, 20, 35, 35, 170, 170, 200, 200, 225, 225, 275, 275, 325, 325, 360, 360, 410, 410, 445, 445, 760, 760, 790, 790]
+-- provenance: statute (VERA 1994 Sch. 1 para. 1B: vehicles first registered before 23 March 2006 « as if, in column (3), in the last two rows, “445” were substituted for “760” and “790” »; rows (exceeding, not exceeding, £): 0-100: 20; 100-110: 20; 110-120: 35; 120-130: 170; 130-140: 200; 140-150: 225; 150-165: 275; 165-175: 325; 175-185: 360; 185-200: 410; 200-225: 445; 225-255: 445; 255-—: 445, quoted)
+#guard ([0, 100, 101, 110, 111, 120, 121, 130, 131, 140, 141, 150, 151, 165, 166, 175, 176, 185, 186, 200, 201, 225, 226, 255, 256, 355].map fun (g : Int) => UkGlobal.Y2026.Other.t1B06_26.amount g) == [20, 20, 20, 20, 35, 35, 170, 170, 200, 200, 225, 225, 275, 275, 325, 325, 360, 360, 410, 410, 445, 445, 445, 445, 445, 445]
+-- B1 statute tests: end

@@ -2,13 +2,15 @@ import R4Common
 import TaxKernel.Global2
 import R4Common.K21
 import R4Common.Dated
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
-# Zambia 2025: VAT (5111) and excises (5121) (generated from `R4/specs/zm.json`)
+# Zambia 2025: VAT (5111) and excises (5121) (generated from `R4/specs/zm.json` by `R4/tools/gen_country.py`)
 
-Zambia Revenue Authority, 'Tax information' page (live copy of 2026-11-21 and copy of 2025-05-16); Income Tax (Amendment) Acts 2023-2025. The consolidated Income Tax, VAT and Customs and Excise Acts are not held. amendment Acts from parliament.gov.zm (/acts-of-parliament → /node/<n> → sites/default/files/documents/acts/*.pdf): Customs and Excise (Amendment) Acts No. 25 of 2022, No. 25 of 2023, No. 24 of 2024 (in operation 1 Jan 2025) and No. 11 of 2025 (published 19 Aug 2025); Income Tax (Amendment) Acts No. 17 of 2018, No. 15 of 2019, No. 43 of 2021, No. 24 of 2022, No. 22 of 2023, No. 22 of 2024 (1 Jan 2025) and No. 10 of 2025 (published 19 Aug 2025). Texts(pdftotext -layout). The consolidated Acts (Cap. 322, Cap. 323) are not held: only rates whose figure and unit are printed in an amending Act are modelled.
+Zambia Revenue Authority, 'Tax information' page (`global/R4/fetch/zm8/`, live copy of 2026-11-21 and an archived copy of 2025-05-16, SHA256SUMS); Income Tax (Amendment) Acts 2023-2025 (`world/B09-southern-africa/zm/law/`). The consolidated Income Tax, VAT and Customs and Excise Acts are not held. Pass 9: amendment Acts from parliament.gov.zm (/acts-of-parliament → /node/<n> → sites/default/files/documents/acts/*.pdf): Customs and Excise (Amendment) Acts No. 25 of 2022, No. 25 of 2023, No. 24 of 2024 (in operation 1 Jan 2025) and No. 11 of 2025 (published 19 Aug 2025); Income Tax (Amendment) Acts No. 17 of 2018, No. 15 of 2019, No. 43 of 2021, No. 24 of 2022, No. 22 of 2023, No. 22 of 2024 (1 Jan 2025) and No. 10 of 2025 (published 19 Aug 2025). Texts and SHA256SUMS in `R4/fetch/zm9/` (pdftotext -layout). The consolidated Acts (Cap. 322, Cap. 323) are not held: only rates whose figure and unit are printed in an amending Act are modelled.
 
-ZRA, Tax information, Value Added Tax: "STANDARD RATED SUPPLIES: These are supplies that attract VAT at the prescribed standard rate 16%. ZERO RATED SUPPLIES: These are supplies that attract VAT at 0%. EXEMPT SUPPLIES: These are supplies that do not attract any VAT at all." the Act was not read.
+ZRA, Tax information, Value Added Tax: "STANDARD RATED SUPPLIES: These are supplies that attract VAT at the prescribed standard rate 16%. ZERO RATED SUPPLIES: These are supplies that attract VAT at 0%. EXEMPT SUPPLIES: These are supplies that do not attract any VAT at all." Grade B: the Act was not read.
 
 Customs and Excise (Amendment) Act No. 24 of 2024 (in operation 1 Jan 2025), App. II: "(e) heading 9, by the deletion of subheading (3) and the substitution therefor of the following: ... (a) Petroleum spirit (Motor spirit) 2710.12.10 Decalitre K2.34/ltr ... (e) Automotive gas-Oils diesel 2710.19.10 Decalitre K0.75"; "(d) heading 7 ... headings 24.01 and 24.02, by the deletion of the figure 'K400' and the substitution therefor of the figure 'K452'"; "(c) heading 3 ... 2202.10.20, 2202.91.00 and 2202.99.00 by the deletion of the figure 'K0.30' and the substitution therefor of the figure 'K1.00'". Customs and Excise (Amendment) Act No. 11 of 2025 (19 Aug 2025), App. I: "(c) heading 4 ... opposite subheading 2203.00.90, by the deletion of the figure '60%' and the substitution therefor of the figure '50%'; (d) heading 5 ... opposite headings 22.04 and 22.05, by the deletion of the figure '60%' and the substitution therefor of the figure '80%'; (e) heading 6 ... opposite subheadings 2207.10.00, 2207.20.10, 2207.20.90 and Ex.22.08, by the deletion of the figure '60%' and the substitution therefor of the figure '80%'; (f) heading 7 ... 'K452' ... 'K750'".
 -/
@@ -18,7 +20,7 @@ open TaxKernel TaxKernel.Global
 
 /-- Zambia 2025 VAT (16 % standard): Value Added Tax Act Cap. 331 & VAT (Exemption) Order (SI 68 of 2014 as amended)
 & VAT (Zero-Rating) Order (SI 69 of 2014 as amended), reproduced verbatim in ZRA VAT Liability Guide (held
-sha256 `6784997e07aad05d6205e613dba580ecdf44f1e236b624cb9af2e9fef785997a`):
+`owners/ZM/law/zra/VAT-Liability-Guide.pdf`, sha256 `6784997e07aad05d6205e613dba580ecdf44f1e236b624cb9af2e9fef785997a`):
 * `.medicines` (.zero): Zero-Rating Order Group 5 (a) (`"Medical supplies and drugs"`);
 * `.books` (.zero): Zero-Rating Order Group 6 (a)-(b) (`"books including electronic learning material; and school exercise books"`; newspapers standard-rated per Exemption Order Group 4);
 * `.health` (.exempt): Exemption Order Group 2 (a) (health and medical services by registered doctors, opticians, dentists, hospitals, clinics);
@@ -26,7 +28,7 @@ sha256 `6784997e07aad05d6205e613dba580ecdf44f1e236b624cb9af2e9fef785997a`):
 * `.rent` (.exempt): Exemption Order Group 6 (a) (lease of land/residential dwelling; commercial property standard-rated 16 %, not distinguished by `Good.rent`);
 * `.financial` (.exempt): Exemption Order Group 7 (b)-(c) (financial services fees/charges & credit);
 * `.insurance` (.exempt): Exemption Order Group 7 (a) & Insurance Premium Levy Act No. 21 of 2015 s. 4 (2) (`"Value added tax is not payable on an insurance premium."`);
-* `.water` (.exempt in 2025): mains water supply exempt in 2025 per ZRA 2026 Budget Highlights §2.1.2 (sha256 `d921802b...`: `"Currently, mains water supply services are VAT exempt"`; zero-rated in 2026);
+* `.water` (.exempt in 2025): mains water supply exempt in 2025 per ZRA 2026 Budget Highlights §2.1.2 (held `owners/ZM/law/zra/2026-Budget-Highlights.pdf`, sha256 `d921802b...`: `"Currently, mains water supply services are VAT exempt"`; zero-rated in 2026);
 * `.food` & `.transport` stay `.standard` because only unprocessed staples (Group 16) and >=14-seat buses/rail/air/ferry (Group 5) are exempt while processed/restaurant food and taxis/freight are 16 %. -/
 def vatX : Vat :=
   { name := "Value Added Tax", standard := 1600, reduced := 0, reduced2 := 0,
@@ -36,21 +38,24 @@ def vatX : Vat :=
       | .health | .education | .rent | .financial | .insurance | .water => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
+
 /-- Zambia VAT statutory & voluntary registration thresholds (2025 & 2026):
 * Value Added Tax Act Cap. 331 s. 8 (1) (a) as substituted by Value Added Tax (Amendment) Act No. 27 of 2023 s. 3
-  (sha256 `1e92fc88396fa1cb80fe2c9b3c03af840a5fdf9c4f0b1f6bd0aaadad43383cbd`):
+  (held `R4/fetch/zm9/zm_act_11550.pdf`, sha256 `1e92fc88396fa1cb80fe2c9b3c03af840a5fdf9c4f0b1f6bd0aaadad43383cbd`):
   `"taxable supply of goods or services, other than zero-rated supply, made in the Republic in furtherance of a business
   by a registered supplier eligible for registration under section 28"`.
-* Zambia Revenue Authority, *VAT Guide 2023* (sha256
+* Zambia Revenue Authority, *VAT Guide 2023* (held `owners/ZM/law/zra/VAT-Guide-2023.pdf`, sha256
   `15c90f92b578ae88c5d2dc4cd76839244cd60cb377640c5ec42e3a18337251f0`, pp. 15-16):
   - Statutory registration: `"A supplier must apply to register if the value of taxable supplies in the course of
     business exceeds or is likely to exceed the statutory registration threshold of K800,000.00 in an accounting year."`
   - Voluntary registration: `"A taxable supplier with annual turnover of less than the statutory registration threshold
     and has an annual turnover above K400,000 has an option to register under the voluntary registration upon meeting
     the prescribed conditions."`
-* Unchanged in 2025 (VAT (Amendment) Act No. 23 of 2024, sha256 `582c1a17...`)
-  and 2026 (VAT (Amendment) Act No. 19 of 2025, sha256 `f82dc47c...`; ZRA *2026
-  Budget Highlights* §2.0, sha256 `d921802b...`).
+* Unchanged in 2025 (VAT (Amendment) Act No. 23 of 2024, held `R4/fetch/zm9/zm_act_12087.pdf`, sha256 `582c1a17...`)
+  and 2026 (VAT (Amendment) Act No. 19 of 2025, held `R4/zm/law/zm_vat19_2025.pdf`, sha256 `f82dc47c...`; ZRA *2026
+  Budget Highlights* §2.0, held `owners/ZM/law/zra/2026-Budget-Highlights.pdf`, sha256 `d921802b...`).
 * Safety invariant: when `company.turnover` is omitted (`<= 0`), ordinary VAT stays ON; when `0 < turnover <= K800 000`,
   company supplies bear 0 VAT unless voluntarily VAT-registered (`voluntaryVat`/`vatRegistered` true/flag) with
   `turnover > K400 000`. Above K800 000, statutory registration applies and ordinary VAT is always ON. -/
@@ -58,7 +63,7 @@ def zmVatThreshold : Int := 800000
 def zmVoluntaryVatMin : Int := 400000
 
 private def coBoolOpt (g : CanonGlobal) (k : String) : Bool :=
-  match (g.raw.getObjValD "company").getObjVal? k with
+  match (g.raw.getObjValD TaxKernel.K.«company».name).getObjVal? k with
   | .ok (.bool b) => b
   | _ => false
 
@@ -87,6 +92,7 @@ def zmVatFamily (v : Vat) (statute : String) : Family :=
 def vat : Family := zmVatFamily vatX "Value Added Tax Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3) & 28 (standard rate 16 %; K800 000 statutory / >K400 000 voluntary registration threshold per ZRA VAT Guide 2023 pp. 15-16); VAT (Exemption) Order (SI 68 of 2014 as amended) Groups 2 (health), 3 (education), 6 (residential rent), 7 (financial & insurance, corroborated by IPL Act 2015 s. 4 (2)), mains water exempt in 2025; VAT (Zero-Rating) Order (SI 69 of 2014 as amended) Groups 5 (medicines), 6 (books); verbatim in ZRA VAT Liability Guide & 2026 Budget Highlights"
 
 -- the standard rate as printed: 16 % inside a tax-inclusive 11600; exempt/zero goods bear 0 VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11600 } == 1600
 #guard vatX.embedded { good := .insurance, amount := 10500 } == 0
 #guard vatX.embedded { good := .medicines, amount := 10000 } == 0
@@ -95,6 +101,7 @@ def vat : Family := zmVatFamily vatX "Value Added Tax Act Cap. 331 ss. 8 (1) (a)
 #guard vatX.embedded { good := .education, amount := 10000 } == 0
 #guard vatX.embedded { good := .water, amount := 10000 } == 0
 -- Company VAT registration threshold boundaries (2025): omitted turnover => ON; <=800k => 0; >800k => ON; voluntary >400k => ON; voluntary <=400k => 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vat.run [] { id := "v1", entity := .company, household := { id := "v1" }, company := { sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
 #guard (vat.run [] { id := "v2", entity := .company, household := { id := "v2" }, company := { turnover := 800000, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [0]
 #guard (vat.run [] { id := "v3", entity := .company, household := { id := "v3" }, company := { turnover := 800001, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
@@ -102,7 +109,7 @@ def vat : Family := zmVatFamily vatX "Value Added Tax Act Cap. 331 ss. 8 (1) (a)
 #guard (vat.run [] { id := "v5", entity := .company, household := { id := "v5" }, company := { turnover := 400000, flags := ["voluntaryVat"], sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [0]
 
 /-- Insurance Premium Levy (5 %, OECD 5126 `goodsOther`, 2025 & 2026):
-* Insurance Premium Levy Act No. 21 of 2015 (in operation 1 Jan 2016; sha256 `eb98d8a6c5109cc03e1faa25f57591f72981c33f2d8c506a24165318d06bd0b2`), s. 4 (1)-(2):
+* Insurance Premium Levy Act No. 21 of 2015 (in operation 1 Jan 2016; held `owners/ZM/law/acts/zm_node4889_The%20Insurance%20Premium%20Levy%20Act%20No.%2021%20of%202015.pdf`, sha256 `eb98d8a6c5109cc03e1faa25f57591f72981c33f2d8c506a24165318d06bd0b2`), s. 4 (1)-(2):
   `"4. (1) A three percent [amended to five percent] levy shall be charged, levied, collected and paid, on insurance premiums in respect of insurance policies for all classes of insurance business carried on by insurers, insurance agents or brokers [except reinsurance]. (2) Value added tax is not payable on an insurance premium."`
 * Amended by Act No. 15 of 2017 s. 2 (held `zm_node7331`, sha256 `c3ab6a7e...`: inserts `"except reinsurance"`), Act No. 47 of 2021 s. 2 (in operation 1 Jan 2022; held `zm_node9984`, sha256 `003f06fb...`: `"five percent levy"`), and Act No. 28 of 2024 (in operation 1 Jan 2025; held `zm_node12077`, sha256 `09fed055...`: electronic invoicing only). No 2025-2026 amendment on Parliament of Zambia Acts index.
 * Household `.insurance` consumption: 5 % embedded in tax-inclusive premium (`due = floor(amount * 500 / 10500)`, VAT 0 %).
@@ -131,6 +138,7 @@ def insuranceLevy : Family :=
     covers := [.goodsOther],
     run := fun _ g _ => insuranceLevyCharges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (insuranceLevy.run [] { id := "i1", household := { id := "i1" }, consumption := [{ good := .insurance, amount := 10500 }] } []).map (·.due) == [500]
 #guard (insuranceLevy.run [] { id := "i2", entity := .company, household := { id := "i2" }, company := { sales := [{ good := .insurance, net := 10000 }] } } []).map (·.due) == [500]
 #guard (insuranceLevy.run [] { id := "i3", household := { id := "i3" }, consumption := [{ good := .other, amount := 10000 }] } []).map (·.due) == []
@@ -153,10 +161,10 @@ def insuranceDocLevy : Family :=
   recordLevyFamily "5126 Insurance Premium Levy on insurance policy documents (5 %)" insuranceDocLevies
 
 /-- Tourism Levy (1.5 %, OECD 5126 `goodsOther`, 2025 & 2026):
-* Tourism and Hospitality Act No. 13 of 2015 s. 64 (3) (sha256 `09191405dfcdf274111c001b2bdd607328b817283e29cf5c97a4dcb0e76f782c`):
+* Tourism and Hospitality Act No. 13 of 2015 s. 64 (3) (held `owners/ZM/law/acts/zm_node4539_The%20Tourism%20and%20Hospitality%20Act%2C%202015.pdf`, sha256 `09191405dfcdf274111c001b2bdd607328b817283e29cf5c97a4dcb0e76f782c`):
   `"there shall be paid, for tourist related services, a tourism levy as may be prescribed by statutory instrument, by the Minister responsible for finance in consultation with the Minister."`
 * Tourism and Hospitality (Tourism Levy) Regulations, 2016 (SI 56 of 2016, listed current without amendment on ZambiaLII 2026-11-27); Act No. 63 of 2026 amends Board composition only.
-* Official ZRA Tourism Levy guide (published 2026-06-25; sha256 `7b98133edb29f1f49645aaceb6a729531209ed69583559fe0212db64bfac51b2`):
+* Official ZRA Tourism Levy guide (published 2026-06-25; held `owners/ZM/law/zra/Tourism-Levy.pdf`, sha256 `7b98133edb29f1f49645aaceb6a729531209ed69583559fe0212db64bfac51b2`):
   `"The Tourism Levy is charged at a rate of 1.5% of the total bill for accommodation services or events. ... The 1.5% Tourism Levy is exclusive of Service Charge and VAT, which shall be charged in addition thereto."`
 * Household `.hotels` consumption: VAT 16 % and Tourism Levy 1.5 % both apply on the net charge (`amount = base * 1.175`), so embedded levy = `floor(amount * 150 / 11750)`.
 * Company domestic `.hotels` sales: `floor(net * 150 / 10000)`. Events/conferences and 10 % service charge not separately distinguished. -/
@@ -185,6 +193,7 @@ def tourismLevy : Family :=
     covers := [.goodsOther],
     run := fun _ g _ => tourismLevyCharges g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tourismLevy.run [] { id := "h1", household := { id := "h1" }, consumption := [{ good := .hotels, amount := 11750 }] } []).map (·.due) == [150]
 #guard (tourismLevy.run [] { id := "h2", entity := .company, household := { id := "h2" }, company := { sales := [{ good := .hotels, net := 10000 }] } } []).map (·.due) == [150]
 #guard (tourismLevy.run [] { id := "h3", household := { id := "h3" }, consumption := [{ good := .other, amount := 10000 }] } []).map (·.due) == []
@@ -207,7 +216,7 @@ def accises : List R4.Exc :=
     { good := .nonAlcoholic, name := "Excise non-alcoholic beverages (20.09 / 2202.10.20/.91/.99)", perUnitNum := 2000, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule headings 1 (20.09 juices) & 3 (2)-(4) (2202.10.20/.91/.99 aerated/sweetened drinks; Customs and Excise (Amendment) Act No. 11 of 2025 App. I (a)-(b), from 19 Aug 2025): K2.00 per litre" } ]
 def exciseWin : List (String × String) := [("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", ""), ("", ""), ("", ""), ("", ""), ("", "2025-08-19"), ("2025-08-19", "")]
 
-/-- Sub-category Second Schedule excises (unchanged across 2025 & 2026; pp. 456-458):
+/-- Sub-category Second Schedule excises (unchanged across 2025 & 2026; held `zra/Customs-Tariff-Book-2026-Second-Schedule.txt` pp. 456-458):
 * Heading 2 (`2201.10.11`/`2201.10.20`, Act 24/2024): packed/aerated mineral waters K1.00/ltr (`sub = "mineralWater"` / `"bottledWater"`).
 * Heading 3 (1) (`2202.10.10`, Act 25/2023): non-aerated sweetened/flavoured waters K0.30/ltr (`sub = "sweetenedWater"` / `"stillWater"`).
 * Heading 4 (a) (`2203.00.10`, Act 24/2024): opaque beer K0.25/ltr (`sub = "opaque"`).
@@ -244,7 +253,7 @@ def zmSubExcises : List ExciseRule :=
 
 /-- 2025-specific Second Schedule sub-category excises:
 * Heading 12 (2)-(3) (`3923.21.91`, `3923.29.91`, Customs and Excise (Amendment) Act No. 25 of 2022 App. II (c),
-  sha256 `d42f439fee742e85caebc98d4937559da6e01adb35e138ad0fa53060fb5d0b64`, p. 547;
+  held `R4/fetch/zm9/zm_act_10829.pdf`, sha256 `d42f439fee742e85caebc98d4937559da6e01adb35e138ad0fa53060fb5d0b64`, p. 547;
   unchanged in 2025): plastic carrier bags for shopping `30 %` (raised to `100 %` from 1 Jan 2026 by Act No. 18 of 2025 App. II (b)). -/
 def zmSubExcises25 : List ExciseRule :=
   [ { good := .other, sub := "plasticBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 25 of 2022 App. II (c), unchanged in 2025): 30 %" },
@@ -305,53 +314,64 @@ def excT (s : String) : CanonGlobal :=
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 -- Second Schedule heading 4, 2203.00.90: 60 % (to 18 Aug 2025): dated 2025-01-01 (inside 1 Jan-2025-08-19): 3232
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 0 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":10000,\"quantity\":1000,\"abvBp\":500,\"date\":\"2025-01-01\"}]}")).map (·.due) == [3232]
 -- undated 365 000 paid for 365 units: 230/365 of the year -> 230000 for 230 units -> 74352
 #guard (exciseRuleCharges [accisesD.getD 0 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":365000,\"quantity\":365000,\"abvBp\":500}]}")).map (·.due) == [74352]
 #guard (exciseRuleCharges [accisesD.getD 0 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":10000,\"quantity\":1000,\"abvBp\":500,\"date\":\"2025-08-19\"}]}")).map (·.due) == []
 -- Second Schedule heading 4, 2203.00.90: 50 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (c)): dated 2025-08-19 (inside 2025-08-19-31 Dec): 2873
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 1 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":10000,\"quantity\":1000,\"abvBp\":500,\"date\":\"2025-08-19\"}]}")).map (·.due) == [2873]
 -- undated 365 000 paid for 365 units: 135/365 of the year -> 135000 for 135 units -> 38793
 #guard (exciseRuleCharges [accisesD.getD 1 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":365000,\"quantity\":365000,\"abvBp\":500}]}")).map (·.due) == [38793]
 #guard (exciseRuleCharges [accisesD.getD 1 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":10000,\"quantity\":1000,\"abvBp\":500,\"date\":\"2025-01-01\"}]}")).map (·.due) == []
 -- Second Schedule heading 5, 22.04: 60 % (to 18 Aug 2025): dated 2025-01-01 (inside 1 Jan-2025-08-19): 3232
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 2 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":10000,\"quantity\":1000,\"abvBp\":1200,\"date\":\"2025-01-01\"}]}")).map (·.due) == [3232]
 -- undated 365 000 paid for 365 units: 230/365 of the year -> 230000 for 230 units -> 74352
 #guard (exciseRuleCharges [accisesD.getD 2 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":365000,\"quantity\":365000,\"abvBp\":1200}]}")).map (·.due) == [74352]
 #guard (exciseRuleCharges [accisesD.getD 2 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":10000,\"quantity\":1000,\"abvBp\":1200,\"date\":\"2025-08-19\"}]}")).map (·.due) == []
 -- Second Schedule heading 5, 22.04: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (d)): dated 2025-08-19 (inside 2025-08-19-31 Dec): 3830
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 3 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":10000,\"quantity\":1000,\"abvBp\":1200,\"date\":\"2025-08-19\"}]}")).map (·.due) == [3830]
 -- undated 365 000 paid for 365 units: 135/365 of the year -> 135000 for 135 units -> 51724
 #guard (exciseRuleCharges [accisesD.getD 3 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":365000,\"quantity\":365000,\"abvBp\":1200}]}")).map (·.due) == [51724]
 #guard (exciseRuleCharges [accisesD.getD 3 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":10000,\"quantity\":1000,\"abvBp\":1200,\"date\":\"2025-01-01\"}]}")).map (·.due) == []
 -- Second Schedule heading 6, Ex.22.08: 60 % (to 18 Aug 2025): dated 2025-01-01 (inside 1 Jan-2025-08-19): 3232
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 4 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":10000,\"quantity\":1000,\"abvBp\":4000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [3232]
 -- undated 365 000 paid for 365 units: 230/365 of the year -> 230000 for 230 units -> 74352
 #guard (exciseRuleCharges [accisesD.getD 4 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":365000,\"quantity\":365000,\"abvBp\":4000}]}")).map (·.due) == [74352]
 #guard (exciseRuleCharges [accisesD.getD 4 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":10000,\"quantity\":1000,\"abvBp\":4000,\"date\":\"2025-08-19\"}]}")).map (·.due) == []
 -- Second Schedule heading 6, Ex.22.08: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (e)): dated 2025-08-19 (inside 2025-08-19-31 Dec): 3830
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 5 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":10000,\"quantity\":1000,\"abvBp\":4000,\"date\":\"2025-08-19\"}]}")).map (·.due) == [3830]
 -- undated 365 000 paid for 365 units: 135/365 of the year -> 135000 for 135 units -> 51724
 #guard (exciseRuleCharges [accisesD.getD 5 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":365000,\"quantity\":365000,\"abvBp\":4000}]}")).map (·.due) == [51724]
 #guard (exciseRuleCharges [accisesD.getD 5 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"amount\":10000,\"quantity\":1000,\"abvBp\":4000,\"date\":\"2025-01-01\"}]}")).map (·.due) == []
 -- Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre: dated 2025-01-01 (inside 1 Jan-31 Dec): 2
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 6 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":10000,\"quantity\":1000,\"abvBp\":0,\"date\":\"2025-01-01\"}]}")).map (·.due) == [2]
 -- Second Schedule heading 4, 2203.00.90: 60 % (to 18 Aug 2025): 10000 paid for 1 unit(s) at 5 % vol → 3232
 #guard (R4.exciseCharges [{ good := .beer, name := "Excise clear beer (2203.00.90)", advBp := 6000, vatBp := 1600, statute := "Second Schedule heading 4, 2203.00.90: 60 % (to 18 Aug 2025)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [3232]
 -- Second Schedule heading 4, 2203.00.90: 50 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (c)): 10000 paid for 1 unit(s) at 5 % vol → 2873
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .beer, name := "Excise clear beer (2203.00.90)", advBp := 5000, vatBp := 1600, statute := "Second Schedule heading 4, 2203.00.90: 50 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (c))" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [2873]
 -- Second Schedule heading 5, 22.04: 60 % (to 18 Aug 2025): 10000 paid for 1 unit(s) at 12 % vol → 3232
 #guard (R4.exciseCharges [{ good := .wine, name := "Excise wine (22.04)", advBp := 6000, vatBp := 1600, statute := "Second Schedule heading 5, 22.04: 60 % (to 18 Aug 2025)" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [3232]
 -- Second Schedule heading 5, 22.04: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (d)): 10000 paid for 1 unit(s) at 12 % vol → 3830
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .wine, name := "Excise wine (22.04)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 5, 22.04: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (d))" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [3830]
 -- Second Schedule heading 6, Ex.22.08: 60 % (to 18 Aug 2025): 10000 paid for 1 unit(s) at 40 % vol → 3232
 #guard (R4.exciseCharges [{ good := .spirits, name := "Excise spirits (Ex.22.08)", advBp := 6000, vatBp := 1600, statute := "Second Schedule heading 6, Ex.22.08: 60 % (to 18 Aug 2025)" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [3232]
 -- Second Schedule heading 6, Ex.22.08: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (e)): 10000 paid for 1 unit(s) at 40 % vol → 3830
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .spirits, name := "Excise spirits (Ex.22.08)", advBp := 8000, vatBp := 1600, statute := "Second Schedule heading 6, Ex.22.08: 80 % from 19 Aug 2025 (Customs and Excise (Amendment) Act No. 11 of 2025, App. I (e))" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [3830]
 -- Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre: 10000 paid for 1 unit(s) at 0 % vol → 2
 #guard (R4.exciseCharges [{ good := .petrol, name := "Excise petroleum spirit (2710.12.10)", perUnitNum := 2340, perUnitDen := 1000, vatBp := 1600, statute := "Second Schedule heading 9 (3) (a) (Act No. 24 of 2024): K2.34 per litre" }] [{ good := .petrol, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [2]
 
 -- Diesel K0.75/ltr (1000 litres = 750 ZMW), cigarettes K452/mille (H1) / K750/mille (H2), electricity 3 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [accisesD.getD 7 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"diesel\",\"amount\":30000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [750]
 #guard (exciseRuleCharges [accisesD.getD 8 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":2000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [452]
 #guard (exciseRuleCharges [accisesD.getD 9 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":2000,\"quantity\":1000000,\"date\":\"2025-08-19\"}]}")).map (·.due) == [750]
@@ -359,6 +379,7 @@ def excT (s : String) : CanonGlobal :=
 #guard (exciseRuleCharges [accisesD.getD 11 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"communication\",\"amount\":13630,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1750]
 #guard (exciseRuleCharges [accisesD.getD 12 default] (excT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"heatingOil\",\"amount\":20000,\"quantity\":1000000,\"date\":\"2025-01-01\"}]}")).map (·.due) == [1050]
 -- Non-alcoholic beverages (headings 1, 2, 3), opaque beer (heading 4(a)), cider (heading 5(3)), other tobacco (heading 7(3)-(4))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.run [] (excT "{\"id\":\"na1\",\"household\":{\"id\":\"na1\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-01-01\"}]}") []).map (·.due) == [100]
 #guard (excise.run [] (excT "{\"id\":\"na2\",\"household\":{\"id\":\"na2\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [200]
 #guard (excise.run [] (excT "{\"id\":\"na3\",\"household\":{\"id\":\"na3\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"sub\":\"mineralWater\",\"amount\":5000,\"quantity\":100000,\"date\":\"2025-08-19\"}]}") []).map (·.due) == [100]
@@ -394,6 +415,7 @@ def telecomFlowLevies : List FlowLevy :=
 def telecomFlows : Family :=
   flowFamily "5121 Airtime / electronic communications excise (flows)" telecomFlowLevies
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (telecomFlows.run [] (excT "{\"id\":\"f1\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40}]},\"flows\":{\"airtime\":10000}}") []).map (·.due) == [1750]
 #guard (telecomFlows.run [] (excT "{\"id\":\"f2\",\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40}]},\"flows\":{\"telecomBills\":20000}}") []).map (·.due) == [3500]
 #guard (telecomFlows.run [] (excT "{\"id\":\"f3\",\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}") []).map (·.due) == []
@@ -407,6 +429,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ++ flowNotes telecomFlowLevies g ++ recordLevyNotes insuranceDocLevies g
 
 -- Fix 69 guards (2025 Second Schedule headings 8, 11, 12, 13; headings 16-17 not yet in force in 2025)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.run [] (excT "{\"id\":\"cem25\",\"household\":{\"id\":\"cem25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cement\",\"amount\":5000,\"quantity\":10000}]}") []).map (·.due) == [400]
 #guard (excise.run [] (excT "{\"id\":\"cos25\",\"household\":{\"id\":\"cos25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cosmetics\",\"amount\":13920}]}") []).map (·.due) == [2000]
 #guard (excise.run [] (excT "{\"id\":\"bag25\",\"household\":{\"id\":\"bag25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"plasticBags\",\"amount\":15080}]}") []).map (·.due) == [3000]
@@ -414,6 +437,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard (excise.run [] (excT "{\"id\":\"arm25\",\"household\":{\"id\":\"arm25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"firearms\",\"amount\":15080}]}") []).map (·.due) == []
 
 -- Fix 70 guards (2025 Second Schedule headings 9 (1)-(3) coal/coke/kerosene/whiteSpirit/LPG & heading 15 reconstituted milk)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.run [] (excT "{\"id\":\"coal25\",\"household\":{\"id\":\"coal25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"coal\",\"amount\":12180}]}") []).map (·.due) == [500]
 #guard (excise.run [] (excT "{\"id\":\"coke25\",\"household\":{\"id\":\"coke25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"coke\",\"amount\":12180}]}") []).map (·.due) == [500]
 #guard (excise.run [] (excT "{\"id\":\"ws25\",\"household\":{\"id\":\"ws25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"heatingOil\",\"sub\":\"whiteSpirit\",\"amount\":13340}]}") []).map (·.due) == [1500]

@@ -1,6 +1,6 @@
 name = "PlGlobal"
 version = "0.1.0"
-defaultTargets = ["PlGlobal", "plglobal"]
+defaultTargets = ["PlGlobal", "plglobal", "PlTax"]  # PlTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); PlTax = the 1.x model, vendored from emerging/pl/lean
 [[require]]

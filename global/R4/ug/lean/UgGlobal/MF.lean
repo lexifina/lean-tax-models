@@ -2,6 +2,8 @@ import UgGlobal.Model
 import UgGlobal.Y2026.Model
 import UgGlobal.Periods
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # UG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -25,8 +27,8 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -46,9 +48,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -70,8 +72,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   interestCharges h.interest (UgTax.interestMeta g.raw) "household interest" -- ITA ss. 127, 139(a), 146(3); assessed by the PIT line.
-  ++ (let source := match g.raw.getObjVal? "incomePayers" with
-        | .ok o => match o.getObjVal? "dividend" with | .ok j => j | _ => Lean.Json.null
+  ++ (let source := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
+        | .ok o => match o.getObjVal? TaxKernel.K.«dividend».name with | .ok j => j | _ => Lean.Json.null
         | _ => Lean.Json.null
       if h.dividends == 0 then [] else dividendCharges h.dividends source "household dividends") -- Schedule 4 Part IX para. 2: explicit listed-company exception.
   ++ (if true then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 4, 6 (1), Schedule 4 Part I (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
@@ -82,7 +84,7 @@ dividend rule; see the module doc). `company.foreignDividendsReceived`: the part
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
   min (pos co.dividendsReceived) ((if true && decide (2500 ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
@@ -110,18 +112,18 @@ def family (m : GlobalModel) : Family :=
 s. 139(a)'s express exception. Income records retain person ownership in UgTax.out. -/
 def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
-  let payers := match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null
+  let payers := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with | .ok j => j | _ => Lean.Json.null
   -- ITA ss. 6(1), 7(1): "chargeable income of an individual" and "of a company" are assessed separately.
   -- Company records belong to accounting profit; only household records enter the individual route (2025/2026).
   let records := if g.entity == .company then [] else g.incomes
   let incomes := Lean.Json.arr ((records.zipIdx.map fun (x, i) =>
-    let source := (arrField g.raw "incomes").getD i (Lean.Json.mkObj [])
+    let source := (TaxKernel.K.«incomes».arr g.raw).getD i (Lean.Json.mkObj [])
     let source := match source with | .obj _ => source | _ => Lean.Json.mkObj []
-    let source := (source.setObjVal! "kind" (toJson x.kind.name)).setObjVal! "amount" (toJson x.amount)
-    let source := (source.setObjVal! "person" (toJson x.person)).setObjVal! "foreign" (toJson x.foreign)
-    source.setObjVal! "withheld" (toJson x.withheld)).toArray)
+    let source := (source.setObjVal! TaxKernel.K.«kind».name (toJson x.kind.name)).setObjVal! TaxKernel.K.«amount».name (toJson x.amount)
+    let source := (source.setObjVal! TaxKernel.K.«person».name (toJson x.person)).setObjVal! TaxKernel.K.«foreign».name (toJson x.foreign)
+    source.setObjVal! TaxKernel.K.«withheld».name (toJson x.withheld)).toArray)
   let raw := match c.raw with | .obj _ => c.raw | _ => Lean.Json.mkObj []
-  let raw := (raw.setObjVal! "incomePayers" payers).setObjVal! "incomes" incomes
+  let raw := (raw.setObjVal! TaxKernel.K.«incomePayers».name payers).setObjVal! TaxKernel.K.«incomes».name incomes
   { c with raw := raw }
 
 def withMF (m : GlobalModel) : GlobalModel :=
@@ -138,6 +140,7 @@ Typed canonical records remain assessable even when no auxiliary raw JSON is sup
 def canonicalInterest : CanonGlobal :=
   { id := "i", household := { id := "i", adults := [{ age := 40, wages := 0 }] },
     incomes := [{ kind := .interest, amount := 10000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax ((withMF UgGlobal.model).computeGlobal [] canonicalInterest).pit == 1824000
 
 

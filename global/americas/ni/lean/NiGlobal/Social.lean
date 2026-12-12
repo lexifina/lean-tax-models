@@ -1,12 +1,13 @@
 import NiGlobal.Pit
 import TaxKernel.Global2.Employer
+import TaxKernel.Keys
 
 /-!
 # Nicaragua 2025: employer INSS contributions, Régimen Integral (2200)
 
 Source: Decreto Presidencial N° 06-2019 (31 Jan 2019, La Gaceta N° 21 of 1 Feb 2019), reforming Decreto 975
 (Reglamento General de la Ley de Seguridad Social); copy on leybook.com (doc 22702, fetched 2026-11-21,
-). **Art. 11 (2)**, Régimen Integral, from 1 February 2019: IVM "A cargo del
+`ni/law/decreto_06_2019_leybook22702.pdf`). **Art. 11 (2)**, Régimen Integral, from 1 February 2019: IVM "A cargo del
 empleador: 13.50%, para los empleadores que tengan 50 trabajadores o más; 12.50%, para los empleadores que tengan menos
 de 50 trabajadores"; Riesgos Profesionales "A cargo del empleador: 1.50%"; Víctimas de Guerra "A cargo del empleador:
 1.50%"; Enfermedad y Maternidad "A cargo del Empleador 6.00%". Total 22.5 % (50 workers or more) or 21.5 %.
@@ -24,7 +25,7 @@ def rateBp (big : Bool) : Int := if big then 2250 else 2150
 def inss (big : Bool) : Contribution := { name := "INSS Régimen Integral (empleador)", sched := Schedule.flat (rateBp big) }
 def inssStatute : String := "Decreto 975 art. 11 (2) as reformed by Decreto 06-2019: IVM 13.5 % (50+ workers) / 12.5 %, RP 1.5 %, VG 1.5 %, EM 6 %; art. 16 no ceiling"
 private def employeeCount? (g : CanonGlobal) (index : Nat) : Option Nat := do
-  let .num number ← ((adultJson g index).getObjVal? "employerEmployees").toOption | none
+  let .num number ← ((adultJson g index).getObjVal? TaxKernel.K.«employerEmployees».name).toOption | none
   let scale := (10 : Int) ^ number.exponent
   guard (number.mantissa > 0 && number.mantissa % scale == 0)
   return (number.mantissa / scale).toNat
@@ -83,6 +84,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := trainingNotes g ++ sizeNotes g ++ when (g.entity == .company) "INSS employer by head count (no head count: below 50)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inss true).amount 1000000 == 225000
 #guard (inss false).amount 1000000 == 215000
 #guard inatec.amount 1000000 == 20000

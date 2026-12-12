@@ -1,4 +1,7 @@
 import MwGlobal.Customs
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 namespace MwGlobal
 open TaxKernel TaxKernel.Global
@@ -7,6 +10,9 @@ private def decemberChange (date : String) : Bool :=
   date == "2025-12-30" || date == "2025-12-31"
 
 private def decemberVat : Vat := { vatX with standard := 1750 }
+
+-- provenance: property (well-formedness of the parameter record)
+private theorem decemberVat_valid : TaxKernel.Global.Vat.wf decemberVat = true := by decide
 
 private def rateCitation : String :=
   "Value Added Tax Act s. 9, as amended by Act No. 37 of 2025 s. 2: 'deleting the word “16.5” and substituting therefor the word “17.5”'; effective 30 December 2025. Undated 2025 basket items retain the ordinary pre-change rate; exempt goods remain exempt."
@@ -101,7 +107,7 @@ private def exciseScopeNote (entity : CanonGlobal) (item : Spend) (facts : Spend
     | .petrol => some "27101219"
     | .diesel => some "27101299"
     | _ => none
-  let line := ((arrField entity.raw "consumption")[index]?).getD Lean.Json.null
+  let line := ((TaxKernel.K.«consumption».arr entity.raw)[index]?).getD Lean.Json.null
   let supplied := (["hs", "sub", "exciseGood"].map fun key =>
     match line.getObjVal? key with
     | .error _ | .ok .null => ""
@@ -120,12 +126,12 @@ private def nonRegionalCommonwealthOrigins : List String :=
    "JM", "KI", "MY", "MV", "MT", "NR", "NZ", "PK", "PG", "KN", "LC", "VC", "SG", "SB", "LK", "TO", "TT", "TV", "VU", "WS"]
 
 private def nonOrdinaryProcedure (line : Lean.Json) : Bool :=
-  (line.getObjVal? "mwCustomsProcedure").isOk && strField line "mwCustomsProcedure" != "4000.000"
+  (line.getObjVal? TaxKernel.K.«mwCustomsProcedure».name).isOk && TaxKernel.K.«mwCustomsProcedure».str line != "4000.000"
 
 private def vehicleProcedure (entity : CanonGlobal) (facts : SpendX) (entry : CustomsX) (index : Nat) : Bool :=
   !tariff.isDomestic entry && (facts.imported || entry.origin != "") &&
     (hsNormalize entry.hsRaw).any (·.startsWith "8703") &&
-    nonOrdinaryProcedure (((arrField entity.raw "consumption")[index]?).getD Lean.Json.null)
+    nonOrdinaryProcedure (((TaxKernel.K.«consumption».arr entity.raw)[index]?).getD Lean.Json.null)
 
 private def vehicleImportExcise (entity : CanonGlobal) (item : Spend) (facts : SpendX)
     (entry : CustomsX) (index : Nat) : Option Charge := do
@@ -143,11 +149,11 @@ private def vehicleImportExcise (entity : CanonGlobal) (item : Spend) (facts : S
     | "87032339" => some 100
     | _ => none
   guard (facts.sub == "" || (hsNormalize facts.sub).any (fun sub => code.startsWith sub))
-  let line := ((arrField entity.raw "consumption")[index]?).getD Lean.Json.null
-  guard (boolField line "imported" true && ["transport", "other"].contains (strField line "good" "other"))
-  let exciseClass := strField line "exciseGood"
+  let line := ((TaxKernel.K.«consumption».arr entity.raw)[index]?).getD Lean.Json.null
+  guard (TaxKernel.K.«imported».bool line true && ["transport", "other"].contains (TaxKernel.K.«good».str line "other"))
+  let exciseClass := TaxKernel.K.«exciseGood».str line
   guard (exciseClass == "" || hsNormalize exciseClass == some code)
-  guard (!(boolField line "exciseExempt") && !(boolField line "exciseTravellerPersonalUse"))
+  guard (!(TaxKernel.K.«exciseExempt».bool line) && !(TaxKernel.K.«exciseTravellerPersonalUse».bool line))
   guard (nonRegionalCommonwealthOrigins.contains entry.origin)
   let .due price duty _ := tariff.outcome entity item facts entry | none
   return charge .excise "Import excise on passenger motor vehicles" (price + duty) pos
@@ -172,15 +178,15 @@ private def nationalEntryDuty (entity : CanonGlobal) (item : Spend) (facts : Spe
   guard (entity.year == 2025 && !tariff.isDomestic entry && (facts.imported || entry.origin != ""))
   let code ← hsNormalize entry.hsRaw
   guard (["84807100", "84807900", "25231000", "25232100", "25232900", "25233000", "25239000"].contains code)
-  let line := ((arrField entity.raw "consumption")[index]?).getD Lean.Json.null
+  let line := ((TaxKernel.K.«consumption».arr entity.raw)[index]?).getD Lean.Json.null
   if !validDate facts.date || facts.date < "2025-01-01" || facts.date > "2025-03-31" then
     return .unknown s!"HS {code}: no dated national rate verified for this entry date"
   if nonOrdinaryProcedure line then
     return .unknown s!"HS {code}: the declared procedure is not identified as ordinary direct entry for home use (4000.000)"
   if ((line.getObjValAs? String "hs").isOk == false && (line.getObjValAs? Nat "hs").isOk == false) ||
-      ((line.getObjVal? "imported").isOk && (line.getObjValAs? Bool "imported").toOption != some true) ||
-      item.good != .other || ((line.getObjVal? "good").isOk && strField line "good" != "other") ||
-      ((line.getObjVal? "sub").isOk && !(line.getObjValAs? String "sub").isOk) ||
+      ((line.getObjVal? TaxKernel.K.«imported».name).isOk && (line.getObjValAs? Bool "imported").toOption != some true) ||
+      item.good != .other || ((line.getObjVal? TaxKernel.K.«good».name).isOk && TaxKernel.K.«good».str line != "other") ||
+      ((line.getObjVal? TaxKernel.K.«sub».name).isOk && !(line.getObjValAs? String "sub").isOk) ||
       (facts.sub != "" && !(hsNormalize facts.sub).any (fun sub => code.startsWith sub)) then
     return .unknown s!"HS {code}: inconsistent entry or product classification"
   if !nonRegionalCommonwealthOrigins.contains entry.origin then
@@ -208,7 +214,7 @@ private def calendarDuty (entity : CanonGlobal) (item : Spend) (facts : SpendX) 
 def calendarDutyNotes (entity : CanonGlobal) : List String :=
   (consumptionC entity).zipIdx.flatMap fun ((item, facts, entry), index) =>
     let ordinary := match calendarDutyOutcome entity item facts entry index with
-      | (name, .unknown why) => [s!"{tariff.oecd.code} {name}: line {index + 1} ({item.good.name}): {why} (incomplete)"]
+      | (name, .unknown why) => [s!"{tariff.oecd.code} {name}: line {index + 1} ({item.good.name}): {why} (grade C)"]
       | _ => []
     if !tariff.isDomestic entry && (facts.imported || entry.origin != "") && hsNormalize entry.hsRaw == some "25232900" then
       ordinary ++ [s!"5120 Import surcharge: line {index + 1} ({item.good.name}), HS 2523.29.00: separate from ordinary customs duty; the applicable Surcharge Tariff and procedure for this entry are not established (Tariffs Order para 6, Fifth Schedule). No surcharge assessed."]

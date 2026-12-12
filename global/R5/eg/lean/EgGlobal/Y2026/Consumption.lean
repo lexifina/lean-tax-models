@@ -2,7 +2,7 @@ import EgGlobal.Consumption
 
 /-! # Egypt 2026: VAT (5111) and table tax on cigarettes and soft drinks (5121)
 
-* VAT: Law 149/2026 restates Law 67/2016 art. 3 para 1 keeping the general rate 14 %: the
+* VAT: Law 149/2026 restates Law 67/2016 art. 3 para 1 keeping the general rate 14 % (research eg.json entry 6, A): the
   2025 VAT charge is kept.
 * Cigarettes, Table أولاً 1/ب/3 as replaced by Law 157/2025 art. 1: 50 % of the consumer price plus 500 / 750 / 800
   piastres a pack; note (3) raises both price limits 12 % a year for three years from 5 November 2025: 53.76 / 77.28
@@ -10,7 +10,7 @@ import EgGlobal.Consumption
   research entry 7, A, rounding rule not checked). A dated line takes the limits of its date; an undated line is split
   by days, 308 at the first limits and 57 at the raised ones.
 * Soft drinks, Table ثانياً item 1 (8 %): not amended (Law 149/2026 art. 4 repeals Table أولاً items 8 and 10 only).
--/
+Builder 3. -/
 
 namespace EgGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common
@@ -53,10 +53,12 @@ def consumptionFamilies26 : List Family := [consumption26]
 /- Guards. 100 sticks (5 packs) for EGP 350 (70 a pack = 7,000 piastres): before 5/11/2026 the pack is above 53.76 and
 at most 77.28: 750 pt; from 5/11/2026 a local pack at 70 is above 60.21 and below 86.55: 750 pt as well; a local pack at
 58 (5,800 pt) is above 53.76 (750 pt) before and below 60.21 (500 pt) after. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigPerPack26 0 7000 false = 750 ∧ cigPerPack26 308 7000 false = 750
 #guard cigPerPack26 0 5800 false = 750 ∧ cigPerPack26 308 5800 false = 500
 /- 100 sticks (quantity 100 000: thousandths of a stick, as the 2025 code reads it) for EGP 290 (58 a pack): 145 + 5 x 7.50 = 182 (dated 1 June, day 151) and 145 + 5 x 5.00 = 170 (dated
 10 November, day 313); the 2025 model at its third period gives 182 too. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigTax26 290 100000 false (some 151) = 182 ∧ cigTax26 290 100000 false (some 313) = 170
 #guard EgGlobal.cigTax 290 100000 false (some 313) = 182
 /- Pack above 86.55 (9,000 pt): 800 pt in both periods; imported at 58: 750 pt (no local band). -/

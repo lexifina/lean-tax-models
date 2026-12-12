@@ -1,10 +1,11 @@
 import EsGlobal.Social
 import EsGlobal.Y2026.Pit.Work
+import TaxKernel.WellFormed
 
 /-!
-# ES 2026: employer social contributions (2200) (y2026 S3)
+# ES 2026: employer social contributions (2200) (builder 2, y2026 S3)
 
-Source: RESEARCH_ERRATA 2026-11-22: Orden PJC/297/2026 (30.3.2026, BOE-A-2026-7296, applies from 1.1.2026):
+Source: RESEARCH_ERRATA 2026-11-22 (reviewer C): Orden PJC/297/2026 (30.3.2026, BOE-A-2026-7296, applies from 1.1.2026):
 tope máximo 5 101,20 €/month (2025: 4 909,50), i.e. 61 214 € a year (12 x, as the 2025 model); contingencias comunes
 23,60 %, desempleo 5,50 %, FP 0,60 % unchanged; readFOGASA0.20%, solidarity0.96/1.04/1.22%, groups1-7floors; MEI 0,90 % of which 0,75 % empresa (2025: 0,67 %).
 -/
@@ -14,9 +15,21 @@ open TaxKernel TaxKernel.Global EsGlobal.Social
 
 def cap26 : Int := 61214
 def c0_26 : Contribution := { c0 with ceiling := cap26 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_26_valid : TaxKernel.Contribution.wf c0_26 = true := by decide
 def c1_26 : Contribution := { c1 with ceiling := cap26 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_26_valid : TaxKernel.Contribution.wf c1_26 = true := by decide
 def c2_26 : Contribution := { c2 with ceiling := cap26 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_26_valid : TaxKernel.Contribution.wf c2_26 = true := by decide
 def c3_26 : Contribution := { c3 with sched := Schedule.flat 75, ceiling := cap26 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_26_valid : TaxKernel.Contribution.wf c3_26 = true := by decide
 
 def contribs26 : List (Contribution × Oecd × String) :=
   [(c0_26, .sscEmployer, "Orden PJC/297/2026: CC 23,60 % empresa; tope 5.101,20 €/mes"),
@@ -75,6 +88,7 @@ def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev => householdCharges26 g ++ companyCharges26 g }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c3_26.amount 30000 == 225
 #guard c3.amount 30000 == 201
 #guard c0_26.amount 70000 == 14446

@@ -1,7 +1,9 @@
 import VnGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Viet Nam 2026: employer social, health and unemployment insurance (2200). sixth session.
-Research D2 (entry 10): BHXH + BHYT (employer 17.5 % + 3 %) on wages capped at 20 x lương cơ
+/-! # Viet Nam 2026: employer social, health and unemployment insurance (2200). Builder 3, sixth session.
+Research D2 (`y2026/research/vn.json` entry 10, B): BHXH + BHYT (employer 17.5 % + 3 %) on wages capped at 20 x lương cơ
 sở: 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)), i.e. 46.8 m then 50.6 m a month;
 BHTN (employer 1 %) uses a declared applicable monthly ceiling, defaulting to 20 x the region I minimum wage, 5,310,000 from 1.1.2026 (106.2 m a month; the 2025 model
 took the BHXH cap for BHTN). Annual wages are spread evenly: six months under each BHXH cap. -/
@@ -32,11 +34,11 @@ def confirmedDisabledCohortOutsideProfile26 (g : CanonGlobal) : Bool :=
   let count := (g.raw.getObjValAs? Nat "vnUiDisabledNewHireCount").toOption.getD 0
   g.year == 2026 && g.entity == .company && g.company.payroll > 0 && n > 0 &&
     count > 0 &&
-    boolField g.raw "vnUiDisabledStatutoryStatusConfirmed" &&
-    boolField g.raw "vnUiDisabledRegistered" &&
-    boolField g.raw "vnUiDisabledCertificatesSubmitted" &&
+    TaxKernel.K.«vnUiDisabledStatutoryStatusConfirmed».bool g.raw &&
+    TaxKernel.K.«vnUiDisabledRegistered».bool g.raw &&
+    TaxKernel.K.«vnUiDisabledCertificatesSubmitted».bool g.raw &&
     (count > n || g.company.payroll % (n : Int) != 0 ||
-      strField g.raw "vnUiDisabledHireDate" != "2026-01-01")
+      TaxKernel.K.«vnUiDisabledHireDate».str g.raw != "2026-01-01")
 
 /-- The regional profile declares ordinary Vietnamese employees under employer-set
 salaries, insured for all twelve months, with assessable pay spread evenly. A company
@@ -74,10 +76,10 @@ def disabledUiBase26 (g : CanonGlobal) (w : Int) (n : Nat) : Int :=
   let count := (g.raw.getObjValAs? Nat "vnUiDisabledNewHireCount").toOption.getD 0
   if g.year != 2026 || g.entity != .company || n == 0 || count == 0 || count > n ||
       w % (n : Int) != 0 ||
-      strField g.raw "vnUiDisabledHireDate" != "2026-01-01" ||
-      !boolField g.raw "vnUiDisabledStatutoryStatusConfirmed" ||
-      !boolField g.raw "vnUiDisabledRegistered" ||
-      !boolField g.raw "vnUiDisabledCertificatesSubmitted" then 0 else
+      TaxKernel.K.«vnUiDisabledHireDate».str g.raw != "2026-01-01" ||
+      !TaxKernel.K.«vnUiDisabledStatutoryStatusConfirmed».bool g.raw ||
+      !TaxKernel.K.«vnUiDisabledRegistered».bool g.raw ||
+      !TaxKernel.K.«vnUiDisabledCertificatesSubmitted».bool g.raw then 0 else
     (count : Int) * min (pos w / (n : Int)) (240 * regionalMinimum26 g)
 
 /-- Law 74/2025 art.34(2): "cao nhất bằng 20 lần mức lương tối thiểu tháng
@@ -139,17 +141,19 @@ def socialF26 : Family :=
            -- Law51/2024 art1(11), HealthLaw13(5)(d): full-year SIF priority in2026.
            []
          else
-           [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages siBase26 (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34 (17.5 %), Luật BHYT (3 %): wages up to 20 x lương cơ sở, 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)); B"),
+           [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages siBase26 (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34 (17.5 %), Luật BHYT (3 %): wages up to 20 x lương cơ sở, 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)); research D2, B"),
           charge .sscEmployer "BHTN (employer 1 %)" a.wages (uiBaseWith26 g) (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "EmploymentLaw74/2025 arts34(2),54; Decree374/2025 arts4(2),45; Decree293/2025 arts3,5: declared applicable monthly ceiling; RegionI default")]) }
 
 def socialFamilies26 : List Family := [socialF26]
 
 def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 -- below every cap: 20.5 % + 1 % of 100 m, as the 2025 family's 21.5 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (socialF26.run [] (hh 100000000) []).map (·.due) == [20500000, 1000000]
 #guard ((VnGlobal.Social.fam0).run [] (hh 100000000) []).map (·.due) == [20500000, 1000000]
 -- 1 200 m (100 m a month): BHXH base 6 x 46.8 m + 6 x 50.6 m = 584.4 m -> 119,802,000; BHTN 12 x 100 m -> 12 m;
 -- 2025: Employment Law38/2013 arts57(1)(b),58(2), Decree74/2024 art3: separate UI base, 11,904,000.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (socialF26.run [] (hh 1200000000) []).map (·.due) == [119802000, 12000000]
 #guard ((VnGlobal.Social.fam0).run [] (hh 1200000000) []).map (·.due) == [115128000, 11904000]
 -- BHTN cap: 1 500 m (125 m a month) -> 12 x 106.2 m x 1 % = 12,744,000
@@ -157,6 +161,7 @@ def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults 
 -- Pensioner with wages: 2025 employer H1 HI only (1,012,500), 2026 employer SSC = 0
 private def hhPen (y : Nat) (w p : Int) : CanonGlobal :=
   { id := "tp", year := y, household := { id := "tp", year := y, adults := [{ age := 40, wages := w, pension := p }] } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((VnGlobal.Social.fam0).run [] (hhPen 2025 67500000 202500000) []).map (·.due) == [1012500]
 #guard (socialF26.run [] (hhPen 2026 67500000 202500000) []).map (·.due) == []
 

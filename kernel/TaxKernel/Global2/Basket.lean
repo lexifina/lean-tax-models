@@ -1,4 +1,6 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Basket (2.1.0): dates and per-line extras of the consumption basket
@@ -60,6 +62,7 @@ def endDay (year : Nat) (s : String) : Nat := (dayOfYear? year s).getD (daysInYe
 
 /-- The share of an amount for `d` days of an `n`-day year, rounded down; the whole year (`d = n`) is the amount. -/
 def scaleDays (a : Int) (d n : Nat) : Int := if d = n then a else divR .down (a * d) n
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem scaleDays_full (a : Int) (n : Nat) : scaleDays a n n = a := by simp [scaleDays]
 
@@ -68,6 +71,7 @@ theorem scaleDays_nonneg (a : Int) (d n : Nat) (ha : 0 ≤ a) : 0 ≤ scaleDays 
   · exact ha
   · simp only [divR]; exact Int.ediv_nonneg (Int.mul_nonneg ha (by omega)) (by omega)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A part of the year never carries more than the amount. -/
 theorem scaleDays_le (a : Int) (d n : Nat) (ha : 0 ≤ a) (hd : d ≤ n) : scaleDays a d n ≤ a := by
   unfold scaleDays; split
@@ -100,18 +104,20 @@ structure SpendX where
 
 /-- The extras of one consumption line; `date` and `imported` are the entity-level defaults. -/
 def SpendX.ofJson (j : Json) (date : String := "") (imported : Bool := false) : SpendX :=
-  { date := strField j "date" date, massG := intField j "massG" (-1), platoBp := intField j "platoBp",
-    sugarMg100ml := intField j "sugarMg100ml", sub := strField j "sub", imported := boolField j "imported" imported }
+  { date := TaxKernel.K.«date».str j date, massG := TaxKernel.K.«massG».int j (-1), platoBp := TaxKernel.K.«platoBp».int j,
+    sugarMg100ml := TaxKernel.K.«sugarMg100ml».int j, sub := TaxKernel.K.«sub».str j, imported := TaxKernel.K.«imported».bool j imported }
 
 /-- Each basket line with its extras, in basket order. -/
 def consumptionX (g : CanonGlobal) : List (Spend × SpendX) :=
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   let date := (g.str? "date").getD ""
   let imp := strList g.raw "importedGoods"
   g.consumption.zipIdx.map fun (s, i) => (s, SpendX.ofJson (js.getD i Json.null) date (imp.contains s.good.name))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem consumptionX_fst (g : CanonGlobal) : (consumptionX g).map Prod.fst = g.consumption := by
   simp [consumptionX, List.map_map, Function.comp_def]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem consumptionX_length (g : CanonGlobal) : (consumptionX g).length = g.consumption.length := by
   simp [consumptionX]

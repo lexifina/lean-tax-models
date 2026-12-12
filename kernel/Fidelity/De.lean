@@ -45,6 +45,7 @@ def contributions (kidsUnder25 : Nat) (childless : Bool) : List Contribution :=
     { Contribution.flatCapped "KV" 855 6615000 with round := Rule.unitHalfUp },
     { Contribution.flatCapped "PV" pv 6615000 with round := Rule.unitHalfUp } ]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Splitting through the kernel equals the statute's "twice the tax on half". -/
 theorem tariff_joint (zve : Int) : tariff true zve = 2 * est (zve / 2) := by
   simp [tariff, splitting]

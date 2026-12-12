@@ -27,6 +27,7 @@ def sched1aTips (fl : Filing) (line6 line3 : Int) : Int :=
     let l11 := l10 / 1000
     let l12 := l11 * 100
     max 0 (l7 - l12)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sched1aTips_eq (h : Household) (m : Int) (f : Facts) (hf : h.filing ≠ .mfs) (hs : f.earnerSsn = true)
     (hq : 0 ≤ h.qualifiedTips) : sched1aTips h.filing h.qualifiedTips m = tipsDeduction h m f := by
@@ -42,6 +43,7 @@ def sched1aOvertime (fl : Filing) (line14c line3 : Int) : Int :=
   let l18 := line3 - l17
   if l18 ≤ 0 then l15
   else max 0 (l15 - (l18 / 1000) * 100)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sched1aOvertime_eq (h : Household) (m : Int) (f : Facts) (hf : h.filing ≠ .mfs) (hs : f.earnerSsn = true)
     (hq : 0 ≤ h.qualifiedOvertime) : sched1aOvertime h.filing h.qualifiedOvertime m = overtimeDeduction h m f := by
@@ -60,6 +62,7 @@ def sched1aCar (fl : Filing) (line23 line3 : Int) : Int :=
   else
     let l28 := (l27 + 999) / 1000
     max 0 (l24 - l28 * 200)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sched1aCar_eq (h : Household) (m : Int) (f : Facts) (hv : f.vinReported = true)
     (hq : 0 ≤ h.carLoanInterest) : sched1aCar h.filing h.carLoanInterest m = carLoanDeduction h m f := by
@@ -74,11 +77,13 @@ def sched1aSenior (fl : Filing) (line3 : Int) : Int :=
   let l33 := line3 - l32
   if l33 ≤ 0 then 6000
   else max 0 (6000 - roundDollar (6 * l33) 100)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sched1aSenior_eq (fl : Filing) (m : Int) : sched1aSenior fl m = seniorPerPerson fl m := by
   unfold sched1aSenior seniorPerPerson seniorThreshold roundDollar
   cases fl <;> simp only [reduceCtorEq, ite_true, ite_false] <;> split <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Schedule 1-A lines 36a–37: each spouse with an SSN born before 2 January 1961 adds line 35; the separate-return bar
 is the Part V caution ("If married, you must file jointly"). -/
 theorem sched1aSenior_total (h : Household) (m : Int) (f : Facts) :
@@ -99,6 +104,7 @@ def scheduleASaltWorksheet (fl : Filing) (line5d line4 : Int) : Int :=
         let l7 := roundDollar (3 * l6) 10
         max (l1 - l7) 10000
     min (if fl = .mfs then roundDollar l9 2 else l9) line5d
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem scheduleASalt_eq (h : Household) (m : Int) (ht : 0 ≤ h.stateLocalTaxes) :
     scheduleASaltWorksheet h.filing h.stateLocalTaxes m = saltDeduction h m := by

@@ -1,4 +1,6 @@
 import WsGlobal.RentRecords
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace WsGlobal.WageRecords
 open Lean TaxKernel TaxKernel.Global
@@ -25,16 +27,16 @@ private structure Receipt where
 
 private def receipts (g : CanonGlobal) : List Receipt :=
   if g.entity != .household then [] else
-  let raw := arrField g.raw "incomes"
+  let raw := TaxKernel.K.«incomes».arr g.raw
   g.incomes.zipIdx.filterMap fun (income, index) =>
     if income.kind != .wages || income.foreign || income.amount == 0 then none else
     let facts := raw[index]?.getD Json.null
-    let owner := match facts.getObjVal? "person" with
+    let owner := match facts.getObjVal? TaxKernel.K.«person».name with
       | .error _ => some 0
       | .ok value => value.getNat?.toOption
-    let day := payDay g.year (strField facts "date")
-    let dateValue := (facts.getObjVal? "date").toOption
-    let yearValue := (facts.getObjVal? "year").toOption
+    let day := payDay g.year (TaxKernel.K.«date».str facts)
+    let dateValue := (facts.getObjVal? TaxKernel.K.«date».name).toOption
+    let yearValue := (facts.getObjVal? TaxKernel.K.«year».name).toOption
     some {owner := owner.filter (· < min 2 g.household.adults.length),
           day := day, gross := income.amount,
           inReturnYear := (day.isSome || dateValue.isNone || dateValue == some (Json.str "")) &&
@@ -76,11 +78,11 @@ private def assessment (g : CanonGlobal) : Assessment := Id.run do
   let items := receipts g
   if items.isEmpty then return {}
   let mut charges := []
-  let mut notice := ["2100 Employee contribution bases and recovery on additional wage records are not assessed (incomplete)"]
+  let mut notice := ["2100 Employee contribution bases and recovery on additional wage records are not assessed (grade C)"]
   if items.any (·.owner.isNone) then
-    return {notice := "1100 Wage records do not identify a modelled employee (incomplete)" :: notice}
-  let nested := (g.raw.getObjVal? "household").toOption.getD Json.null
-  let years := [g.raw, nested].filterMap fun field => (field.getObjVal? "year").toOption
+    return {notice := "1100 Wage records do not identify a modelled employee (grade C)" :: notice}
+  let nested := (g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD Json.null
+  let years := [g.raw, nested].filterMap fun field => (field.getObjVal? TaxKernel.K.«year».name).toOption
   let consistentYear := years.all (fun field => field.getNat?.toOption == some g.year)
   let statedYear := !years.isEmpty && consistentYear
   for (adult, owner) in g.household.adults.zipIdx do
@@ -91,7 +93,7 @@ private def assessment (g : CanonGlobal) : Assessment := Id.run do
       let second := periodTax 7 dated
       let complete := adult.wages == 0 && records.all (·.gross >= 0) && dated.length == records.length
       if !complete || first != second then
-        notice := s!"1100 Additional salary tax for adult {owner + 1} needs a complete dated payroll and a determinate fortnight (incomplete)" :: notice
+        notice := s!"1100 Additional salary tax for adult {owner + 1} needs a complete dated payroll and a determinate fortnight (grade C)" :: notice
       if complete && first != second && consistentYear && records.all (·.inReturnYear) then
         let (base, cents) := resolvedPeriods g.year dated
         if cents > 0 then
@@ -115,7 +117,7 @@ private def assessment (g : CanonGlobal) : Assessment := Id.run do
           shares.elim 0 fun amounts => if owner == 0 then amounts.1 else amounts.2
         let taxable := pos (adult.selfEmployment + allocated)
         if g.household.adults.length != 1 && rent != 0 && shares.isNone then
-          notice := s!"1100 Annual rate adjustment for rental income and dated wages of adult {owner + 1} not computed (incomplete)" :: notice
+          notice := s!"1100 Annual rate adjustment for rental income and dated wages of adult {owner + 1} not computed (grade C)" :: notice
         else if taxable > 0 then
           let annual := WsTax.sched.tax Rule.unitDown
           let salary := adult.wages + gross
@@ -126,7 +128,7 @@ private def assessment (g : CanonGlobal) : Assessment := Id.run do
               (statute := "Income Tax Act 2012 ss 9(6)-(7), 60(a), Schedule 1(1)") (base := taxable) :: charges
         if g.incomes.any (fun item => item.person == owner && item.amount != 0 &&
             [.selfEmployment, .services, .royalty, .other].contains item.kind) then
-          notice := s!"1100 Annual rate adjustment on additional unclassified taxable income for adult {owner + 1} not computed (incomplete)" :: notice
+          notice := s!"1100 Annual rate adjustment on additional unclassified taxable income for adult {owner + 1} not computed (grade C)" :: notice
   return {charges := charges.reverse, notice := notice.reverse}
 
 def family : Family :=

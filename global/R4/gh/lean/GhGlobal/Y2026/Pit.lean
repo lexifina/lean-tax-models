@@ -1,17 +1,20 @@
 import GhTax.Legacy
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Ghana 2026: income tax of a resident individual, year of assessment 2026
 
 Income Tax (Amendment) Act, 2026 (Act 1178), as published by the GRA PAYE page (official secondary; the Act's text was
-not read:; pit): from 1 September 2026 the annual resident bands are first 7 056 at 0 %, next
+not read: grade B; research gh.json pit): from 1 September 2026 the annual resident bands are first 7 056 at 0 %, next
 960 at 5 %, next 1 200 at 10 %, next 34 800 at 17.5 %, next 192 000 at 25 %, next 363 984 at 30 %, above 600 000 at
 35 % ("Year of Assessment 2026 | Chargeable Income GH¢ | Rate % | First | 7,056.00 | – | Next | 960.00 | 5.00").
 January-August 2026 is not stated: the 2025 bands (Act 1111, `GhTax.schedExplicit` or the chain reading) are taken.
-reading (BUILD_PROGRESS): PAYE is monthly (Act 896 s. 116) on bands that are the annual bands / 12, so with
+Builder 3 reading (BUILD_PROGRESS): PAYE is monthly (Act 896 s. 116) on bands that are the annual bands / 12, so with
 equal monthly pay the year's tax is 8/12 of the 2025 table's tax plus 4/12 of the 2026 table's tax on the chargeable
 income (rounded down).
 
-Act 766 s. 3(1) says a worker contributes “five and half per centum of salary for the period”; s. 63(3)
+Act 766 s. 3(1) says a worker contributes “five and half per centum of the worker's salary for the period”; s. 63(3)
 says the first-tier “maximum contribution shall not exceed thirteen and half per centum of a maximum amount”. Held
 official Parliament scan (Act issued 12 December 2008; retrieved 2026-11-26; URL
 https://repository.parliament.gh/bitstreams/216d5fba-5a4c-4114-bd24-82bac2202d81/download; SHA-256
@@ -32,7 +35,11 @@ open TaxKernel GhTax
 
 def sched26 : Schedule :=
   Schedule.ofList [(0, 0), (7056, 500), (8016, 1000), (9216, 1750), (44016, 2500), (236016, 3000), (600000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched26_valid : TaxKernel.Schedule.wf sched26 = true := by decide
 /- The printed "Next" chain ends at 600 000: 7 056 + 960 + 1 200 + 34 800 + 192 000 + 363 984. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 7056 + 960 + 1200 + 34800 + 192000 + 363984 = 600000
 
 /-- 2026 MIE: the official SSNIT notice says “GHS 69,000.00” and “In effect, from 1 January 2026”. -/
@@ -53,7 +60,8 @@ def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let tax26 := sched26.tax Rule.unitDown ci
   { tax := (8 * tax25 + 4 * tax26) / 12, chargeable := ci, ssnit := ssnit, relief := min relief assessable }
 
-/- Act 766 s. 3(1) (2026): “contribution of an amount equal to five and half per centum of salary for the period.” On the same DEV annual-wage input GHS5,166, the 2026 MIE is not reached and the whole-GHS output is GHS284. The case amount is not a statutory figure. -/
+/- Act 766 s. 3(1) (2026): “a worker's contribution of an amount equal to five and half per centum of the worker's salary for the period.” On the same DEV annual-wage input GHS5,166, the 2026 MIE is not reached and the whole-GHS output is GHS284. The case amount is not a statutory figure. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person26 false { age := 34, wages := 5166 } 0).ssnit = 284
 -- Act 896 ss. 2 (2), 17 (4): a business loss of 600 000 leaves the tax on wages of 900 000 unchanged
 #guard (person26 false { age := 40, wages := 900000, selfEmployment := -600000 } 0).tax = (person26 false { age := 40, wages := 900000 } 0).tax
@@ -66,7 +74,7 @@ relief is an allowance given to a resident individual to reduce his or her tax b
 def nrRate : Int := 2500
 
 def adultNonResident (j : Lean.Json) : Bool :=
-  match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false
+  match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false
 
 def personNR26 (a : Adult) : Person :=
   let w := pos a.wages
@@ -143,8 +151,8 @@ def out26 (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (childrenInSchool26 c)
   let hhRelief := (if familyReliefEligible26 c then reliefFamily26 else 0) + reliefEducation26 * inSchool
-  let js := arrField c.raw "adults"
-  let agedClaimed (i : Nat) : Bool := match js[i]? with | some j => boolField j "ghAgedReliefClaimed" | none => false
+  let js := TaxKernel.K.«adults».arr c.raw
+  let agedClaimed (i : Nat) : Bool := match js[i]? with | some j => TaxKernel.K.«ghAgedReliefClaimed».bool j | none => false
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
   let aged1 := if c.adult1.age ≥ 60 && agedClaimed 0 then reliefAged26 else 0
   let hhToSecond : Bool :=
@@ -178,20 +186,23 @@ def out26 (c : Canon) : Out :=
 def k26 : Country := { GhTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
 
 def evidence : String :=
-  "Income Tax (Amendment) Act, 2026 (Act 1178) bands from 1 September 2026 (GRA PAYE page, official secondary: B): 2026 = 8/12 x Act 1111 bands + 4/12 x Act 1178 bands; Act 766 s. 3(1) 5.5 % worker contribution capped at GHS69,000 MIE from 1 January 2026 (official SSNIT notice, SHA-256 71df42f118d1f7aefa135d3aa57c4ab6a846e0298cc1a8f3af506785bba756ba); Y2026/Pit.lean"
+  "Income Tax (Amendment) Act, 2026 (Act 1178) bands from 1 September 2026 (GRA PAYE page, official secondary: B): 2026 = 8/12 x Act 1111 bands + 4/12 x Act 1178 bands; Act 766 s. 3(1) 5.5 % worker contribution capped at GHS69,000 MIE from 1 January 2026 (official SSNIT notice, SHA-256 71df42f118d1f7aefa135d3aa57c4ab6a846e0298cc1a8f3af506785bba756ba); Y2026/Pit.lean (builder 3)"
 
 /- Guards. Chargeable income 50 000 GHS (self-employment, no SSNIT, no reliefs): 2025 table 5 % x 1 320 + 10 % x
 1 560 + 17.5 % x 38 000 + 25 % x 3 240 = 66 + 156 + 6 650 + 810 = 7 682; 2026 table 48 + 120 + 6 090 + 25 % x 5 984 =
 1 496 -> 7 754; year 2026 = (8 x 7 682 + 4 x 7 754) / 12 = 7 706. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 50000 = 7682
 #guard sched26.tax Rule.unitDown 50000 = 7754
 #guard (8 * 7682 + 4 * 7754) / 12 = 7706
 def h1 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 7706
 #guard (GhTax.country.computeWith [] h1).incomeTax = 7682
 /- Below 5 880 nothing is due in either year; at 7 000 the 2025 table charges 5 % x 1 120 = 56 and the 2026 table 0:
 (8 x 56) / 12 = 37. -/
 def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 7000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = 37
 #guard (GhTax.country.computeWith [] h0).incomeTax = 56
 
@@ -199,6 +210,7 @@ def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 7000 }]
 GHS69,000/month (annual 45,540). -/
 def mieBoundary : Adult := { age := 40, wages := 12 * 69000 }
 def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person26 false mieBoundary 0).ssnit = 45540
 #guard (person26 false mieAbove 0).ssnit = 45540
 #guard (GhTax.person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
@@ -206,6 +218,7 @@ def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
 /- First Schedule para 1 (2): a non-resident with GHS 50 000 of business income pays 25 % = 12 500 (resident: 7 706). -/
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
 def h1NR : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }], raw := rawNR }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1NR).incomeTax = 12500
 
 /- Act 896 s. 51 & Fifth Schedule para. 1(a), 1(d), 2, 3 (2026 only):
@@ -220,6 +233,7 @@ At wages GHS 36,000 (SSNIT 1,980, assessable 34,020, 17.5% marginal rate in both
 - 2025 key unchanged (4,642 for 0 or 3 children). -/
 def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Json.null) : Canon :=
   { id := "w36", year := 2026, married := married, adults := [{ age := 35, wages := 36000 }], children := ch, raw := raw }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] (hW36 [])).incomeTax = 4597
 #guard (k26.computeWith [] (hW36 [{ age := 8 }])).incomeTax = 4492
 #guard (k26.computeWith [] (hW36 [{ age := 8 }, { age := 10 }])).incomeTax = 4177
@@ -227,9 +241,11 @@ def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Js
 #guard (k26.computeWith [] (hW36 [{ age := 4 }, { age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4072
 def hM1 : Canon := { id := "m1", year := 2026, married := true, adults := [{ age := 35, wages := 36000 }, { age := 33, wages := 0 }] }
 def hM2 : Canon := { id := "m2", year := 2026, married := true, adults := [{ age := 33, wages := 0 }, { age := 35, wages := 36000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hM1).incomeTax = 4387
 #guard (k26.computeWith [] hM2).incomeTax = 4387
 def rawNoRelief : Lean.Json := Lean.Json.mkObj [("childrenInSchool", Lean.toJson (0 : Int)), ("ghFamilyReliefEligible", Lean.Json.bool false)]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }] false rawNoRelief)).incomeTax = 4597
 #guard (GhTax.country.computeWith [] (hW36 [])).incomeTax = 4642
 #guard (GhTax.country.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4642

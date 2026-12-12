@@ -1,8 +1,9 @@
 import NlGlobal.Social
+import TaxKernel.WellFormed
 
 /-! # Netherlands 2026: employer contributions (2200/3000), rewritten from `NlGlobal.Social` (2025)
 
-Belastingdienst, tabellen 2026 (RESEARCH_ERRATA nl 14, 15, A; RESUME 9):
+Belastingdienst, tabellen 2026 (RESEARCH_ERRATA nl 14, 15, research reviewer E, A; RESUME 9 builder 2):
 * Zvw art. 42-43 werkgeversheffing 2026: 6,10 % (2025: 6,51 %), maximum bijdrage-inkomen € 79.409 (2025: € 75.864);
 * Wfsv art. 27 AWf laag 2,74 % (unchanged), maximum premieloon € 79.409 (Wfsv art. 17 (1));
 * Wfsv art. 36 (1) Aof hoog 7,63 % (2025: 7,64 %);
@@ -12,9 +13,21 @@ namespace NlGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { NlGlobal.Social.c0 with sched := Schedule.flat 610, ceiling := 79409 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { NlGlobal.Social.c1 with ceiling := 79409 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { NlGlobal.Social.c2 with sched := Schedule.flat 763, ceiling := 79409 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { NlGlobal.Social.c3 with ceiling := 79409 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Zvw art. 42-43; 2026: 6,10 %, maximum bijdrage-inkomen € 79.409 (Belastingdienst tabellen 2026)"),
@@ -30,7 +43,7 @@ art. III: "voor een loontijdvak van een jaar € 79.409".
 https://zoek.officielebekendmakingen.nl/stcrt-2025-42324.html
 https://wetten.overheid.nl/BWBR0017745/2026-01-01
 https://wetten.overheid.nl/BWBR0019070/2026-01-01
-Source versions, hashes, original quotations and conditions:, FIXES.md.
+Source versions, hashes, original quotations and conditions: owners/NL/LAW_SOURCES.json, FIXES.md.
 The flags declare final AWf qualification (including documentation, period and
 retrospective revision rules) and statutory Aof employer class (including prior
 payroll, sector, transfer and start-up rules). All workers share these facts for
@@ -73,6 +86,7 @@ def families : List Family :=
        householdCharges g ++ companyCharges g ++ NlGlobal.Social.whkCharges c1.ceiling g }]
 
 -- 50 000: 6,10 % = 3 050 (2025: 6,51 % = 3 255); 200 000: 6,10 % x 79 409 = 4 843,95, rounded down as the 2025 family (2025: 4 938)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 3050 && NlGlobal.Social.c0.amount 50000 == 3255
 #guard c0.amount 200000 == 4843 && NlGlobal.Social.c0.amount 200000 == 4938
 -- 77 000: between the two maxima (capped at 75 864 in 2025, not in 2026): AWf 2,74 % x 77 000 = 2 109,80 -> 2 109

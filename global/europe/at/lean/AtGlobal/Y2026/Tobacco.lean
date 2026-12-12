@@ -1,5 +1,6 @@
 import AtGlobal.Y2026.Consumption
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Austria2026 cigarette tax
@@ -29,6 +30,9 @@ def base : List Family :=
 def cig26 : Excise :=
   { rates := [{ good := .cigarettes, name := "Tabaksteuer (Zigaretten)", perUnitNum := 855, perUnitDen := 10000, adValoremBp := 3200,
                 statute := "Tabaksteuergesetz2025 section4(1)1e,43(10), officialRIS26November2026 read:32%retail+85.50EUR/1000from1February2026; section4(3)minimum applies separately" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cig26_valid : TaxKernel.Global.Excise.wf cig26 = true := by decide
 
 def cigaretteDue26 (s : Spend) (early : Bool) : Int :=
   let rate : Int := if early then 835 else 855
@@ -66,6 +70,7 @@ def tab (g : CanonGlobal) : List Int :=
   ((families.flatMap fun f => f.run [] g []).filter (·.tax.startsWith "Tabaksteuer")).map (·.due)
 
 -- 10 000 cigarettes for 3 000 EUR: 32 % = 960 plus 85,50 x 10 = 855 (2026) against 835 (2025 rate)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cig26.duty { good := .cigarettes, amount := 3000, quantity := 10000000 } == 960 + 855
 #guard excise.duty { good := .cigarettes, amount := 3000, quantity := 10000000 } == 960 + 835
 -- Read February boundary and statutory minimum, independent of the old July-only omission.
@@ -75,6 +80,7 @@ def tab (g : CanonGlobal) : List Int :=
 #guard notes26 (cigD "2026-03-01") == []
 #guard notes26 (cigD "2026-07-01") == []
 -- the rest of the family unchanged: the same charges as the 2026 key's family on a line without cigarettes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((families.flatMap fun f => f.run [] (gl "{\"id\":\"h\",\"schema\":\"global/2.0\",\"date\":\"2026-08-01\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"clothing\",\"amount\":1200}]}") []).map (·.due)) ==
   ((base.flatMap fun f => f.run [] (gl "{\"id\":\"h\",\"schema\":\"global/2.0\",\"date\":\"2026-08-01\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"clothing\",\"amount\":1200}]}") []).map (·.due))
 

@@ -1,8 +1,8 @@
 name = "JmGlobal"
 version = "0.1.0"
-defaultTargets = ["JmGlobal", "jmglobal"]
+defaultTargets = ["JmGlobal", "jmglobal", "JmTax"]  # JmTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); JmTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); JmTax = the 1.x model, vendored from world/B13-caribbean/jm/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

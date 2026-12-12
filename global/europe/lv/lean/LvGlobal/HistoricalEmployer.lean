@@ -1,5 +1,6 @@
 import LvGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Latvian employer wage contributions, 2022, 2023 and 2024
@@ -24,12 +25,12 @@ iemaksu likmi ... ja darba ņēmējs ir apdrošināts visos sociālās apdrošin
 This module answers the ordinary fully insured employee wage profile only.
 The input lvEmployerOrdinaryAnnualBase=true confirms wages are the final
 annual employer contribution base for this profile, including any required
-minimum assessment; without that fact the historical family remains incomplete.
+minimum assessment; without that fact the historical family remains grade C.
 The existing lvPensioner fact, lvEmployerPartialInsurance=true or
 lvEmployerMinimumAssessment=true declares a case outside this profile.
 Minimum quarterly assessments require employment/other-employer facts;
 pensioners and partial insurance require the applicable Cabinet rate.
-Those cases stay incomplete. Non-cash exempt payments, solidarity tax and
+Those cases stay grade C. Non-cash exempt payments, solidarity tax and
 company payroll distributions are not part of the historical family.
 Other historical tax families and historical global PIT remain unread.
 The unchanged legacy executable continues to answer its historical PIT years.
@@ -42,6 +43,9 @@ open TaxKernel TaxKernel.Global
 read independently in official 2022, 2023 and 2024 redactions above. -/
 def contribution : Contribution :=
   { name := "VSAOI (darba devējs)", sched := Schedule.flat 2359, ceiling := 78100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem contribution_valid : TaxKernel.Contribution.wf contribution = true := by decide
 
 def outsideProfile (g : CanonGlobal) : Bool :=
   !(g.household.bool? "lvEmployerOrdinaryAnnualBase").getD false ||
@@ -63,7 +67,7 @@ def family (y : Nat) : Family :=
 
 def profileNotes (g : CanonGlobal) : List String :=
   if outsideProfile g then
-    ["2200 VSAOI employer wages: case outside historical fully insured employee profile (incomplete); final ordinary annual base not declared, or company/pensioner/partial insurance/minimum assessment declared"]
+    ["2200 VSAOI employer wages: case outside historical fully insured employee profile (grade C); final ordinary annual base not declared, or company/pensioner/partial insurance/minimum assessment declared"]
   else ["Historical employer wages: fully insured employee profile; quarterly minimum assessments, exempt non-cash payments, solidarity tax and other insurance categories not modelled"]
 
 def plan (y : Nat) : YearPlan :=
@@ -76,6 +80,7 @@ def plan (y : Nat) : YearPlan :=
 def dated (d : DatedModel) : DatedModel :=
   { d with years := d.years ++ ([2022, 2023, 2024].map fun y => LvGlobal.model.forYear (plan y)) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard contribution.amount 50000 == 11795
 #guard contribution.amount 78100 == 18423
 #guard contribution.amount 100000 == 18423

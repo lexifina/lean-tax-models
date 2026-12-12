@@ -1,4 +1,7 @@
 import PhGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Philippines 2025: corporate income tax and final tax on non-resident foreign corporations (1200)
@@ -31,13 +34,16 @@ def smallLimitAssets : Int := 100000000
 
 def generalRegime : CorpRegime := { name := "Corporate income tax", sched := Schedule.flat 2500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem generalRegime_valid : TaxKernel.Global.CorpRegime.wf generalRegime = true := by decide
+
 def smallByTest (j : Json) (co : Company) : Bool :=
-  match j.getObjVal? "totalAssetsExclLand" with
+  match j.getObjVal? TaxKernel.K.«totalAssetsExclLand».name with
   | .ok _ =>
-    let resident := match j.getObjVal? "resident" with | .ok (.bool b) => b | _ => true
-    let inc := match j.getObjVal? "incorporatedIn" with | .ok (.str s) => s == "PH" | _ => true
+    let resident := match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool b) => b | _ => true
+    let inc := match j.getObjVal? TaxKernel.K.«incorporatedIn».name with | .ok (.str s) => s == "PH" | _ => true
     resident && inc && decide (generalRegime.taxableProfit co ≤ smallLimitIncome)
-      && decide (intField j "totalAssetsExclLand" ≤ smallLimitAssets)
+      && decide (TaxKernel.K.«totalAssetsExclLand».int j ≤ smallLimitAssets)
   | .error _ => false
 
 /-- The rate by the company's flags (sector), else the general rate. -/
@@ -63,6 +69,9 @@ def wht : Wht :=
       { kind := .royalty, toCompany := some false, rateBp := 2500, statute := "NIRC s. 25 (B): nonresident alien not engaged in trade or business, 25 % of the gross amount" },
       { kind := .services, toCompany := some false, rateBp := 2500, statute := "NIRC s. 25 (B): nonresident alien not engaged in trade or business, 25 % of the gross amount" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 /-- The flag states that every dividend paid to a nonresident corporation meets the foreign-credit
 condition in NIRC28(B)(5)(b). No recipient-jurisdiction qualification is inferred from its name. -/
 def whtFor (co : Company) : Wht :=
@@ -76,7 +85,7 @@ def whtFor (co : Company) : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company (g.raw.getObjValD "company")).citCharge g.company citStatute]
+       [(cit g.company (g.raw.getObjValD TaxKernel.K.«company».name)).citCharge g.company citStatute]
        ++ (whtFor g.company).charges g.company }]
 
 def absent : List Absent :=
@@ -88,6 +97,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["MCIT 2 % of gross income (s. 27 (E)), improperly accumulated earnings and RBE incentive regimes not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 250
 #guard (whtFor { flags := ["qualifiedDividendCredit"] }).amount { kind := .dividend, amount := 1000, toCompany := true } == 150

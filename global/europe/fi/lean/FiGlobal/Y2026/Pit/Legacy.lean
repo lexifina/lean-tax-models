@@ -1,6 +1,6 @@
 import FiGlobal.Y2026.Pit.Household
 
--- Copied from the vendored 1.x `FiTax/Legacy.lean` (namespace FiTax26); only the
+-- Copied from the vendored 1.x `FiTax/Legacy.lean` by y2026/tools/pit_copy.py (namespace FiTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-! The `fitax` exe: canonical households (JSONL) in, contract lines out (`TaxKernel.countryMain`).
 incomeTax = state income tax on earned and capital income after credits (incl. eläketulon lisävero);

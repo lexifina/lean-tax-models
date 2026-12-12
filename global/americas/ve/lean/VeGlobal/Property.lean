@@ -1,10 +1,10 @@
 import VeGlobal.Pit
 
 /-!
-# Venezuela 2025: Impuesto a los Grandes Patrimonios (4200); inheritance incomplete
+# Venezuela 2025: Impuesto a los Grandes Patrimonios (4200); inheritance grade C
 
 Source: **Ley Constitucional que crea el Impuesto a los Grandes Patrimonios**, G.O. 41.667 of 3 Jul 2019 (gazette copy,
-ARCHIVE_INDEX.tsv).
+`ve/law/go41667_ley_igp_2019.pdf`, ARCHIVE_INDEX.tsv). Grade A.
 * Art. 1: on the net patrimony of the "sujetos pasivos especiales" whose patrimony is at least 36.000.000 U.T. (natural
   persons) or 100.000.000 U.T. (legal persons), "por la porción del patrimonio que supere los montos indicados";
   art. 4: residents on their worldwide patrimony.
@@ -57,6 +57,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company) "IGP on legal persons (100.000.000 U.T.) not modelled"
   ++ when (!g.transfers.isEmpty) "inheritance and gift tax (Ley de Impuesto sobre Sucesiones) not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard threshold == 1548000000
 #guard igp [{ kind := .deposits, value := 1548000000 }] == 0
 #guard igp [{ kind := .deposits, value := 2548000000 }] == 2500000

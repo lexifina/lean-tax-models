@@ -1,11 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Philippines: income tax of resident citizens, taxable year 2025 (NIRC as amended by RA 10963, TRAIN)
 
 Access tier A for the tax (statute). Republic Act No. 10963 is not in Global law (its Philippine corpus is as-enacted
-and lacks it). Source: the Official Gazette's signed scan "20171219-RA-10963-RRD.pdf" as archived by the Internet
-Archive on 2018-01-08 (the archived copy is truncated after 43 page images, which hold
+and lacks it); officialgazette.gov.ph, elibrary.judiciary.gov.ph, congress.gov.ph and the Senate answer 403 to scripts
+(not bypassed). Source: the Official Gazette's signed scan "20171219-RA-10963-RRD.pdf" as archived by the Internet
+Archive on 2018-01-08 (`ph/law/ra10963.pdf`; the archived copy is truncated after 43 page images, which hold
 Sections 1-10); page images extracted and OCR'd (tesseract eng), every number below checked against the page image
 (OCR read "P30,000" as "P80,000" in the 2018 table):
 * NIRC Sec. 24 (A) (2) (a) as amended by RA 10963 Sec. 5, "Tax Schedule Effective January 1, 2023 and onwards":
@@ -16,12 +18,12 @@ Sections 1-10); page images extracted and OCR'd (tesseract eng), every number be
 * Sec. 24 (B) (1): final tax 20 % on bank deposit interest; (B) (2): 10 % final tax on dividends from domestic
   corporations.
 * Sec. 32 (B) (7) (e): 13th-month pay and other benefits excluded up to P90,000.
-W5 pattern A (2026-11-20; lawphil.net statute texts and the agencies' own issuances):
+W5 pattern A (2026-11-20; lawphil.net statute texts and the agencies' own issuances, `ph/law/w5/`):
 * SSS: RA 11199 (Social Security Act of 2018) Sec. 4 (a) (9) schedule: "2025 | 15% | 10% | 5% | P5,000.00 |
   P35,000.00" (total, employer, member; minimum and maximum monthly salary credit); a member earning below the minimum
   or above the maximum pays on the minimum or maximum credit. Salary-credit brackets (agent 2, 2026-11-20): SSS
   Circular No. 2024-006 (19 Dec 2024, "Schedule of SSS contributions effective January 2025", per Commission
-  Resolution 560-s.2024; the SSS's own table image): "BELOW 5,250 | 5,000.00", "5,250 - 5,749.99 |
+  Resolution 560-s.2024; the SSS's own table image, `ph/law/w5/`): "BELOW 5,250 | 5,000.00", "5,250 - 5,749.99 |
   5,500.00", ..., "34,750 - Over | 35,000.00", employee 250.00 ... 1,750.00 (regular SS + MPF): the credit is the
   compensation rounded to the nearest P500 (halves up), within 5,000-35,000, and the member pays 5 % of it.
 * SSS employee salary-credit application: Circulars 2024-006 (business employers/employees) and 2024-007 (household employers/kasambahay) each state "Effective January 2025"; their employee rows at "22,750 - 23,249.99" and "23,250 - 23,749.99" are PHP 1,150.00 and PHP 1,175.00 respectively. For 2025, use the published schedule. For 2026, the official SSS circular index fetched 2026-11-26 lists 2026 Circulars 001-005 and no later employee contribution schedule, so this schedule is carried forward. The wage path assumes covered employee compensation with equal monthly wages; it has no separate SSS membership/employer-type input, and daily/partial-month and self-employed/voluntary/OFW schedules are not modelled. `w5Contrib=false` disables the represented contributions.
@@ -47,6 +49,10 @@ open TaxKernel
 def sched : Schedule := Schedule.ofList [(0, 0), (250000, 1500), (400000, 2000), (800000, 2500),
   (2000000, 3000), (8000000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(400000, 22500), (800000, 102500), (2000000, 402500), (8000000, 2202500)].all
   fun (t, base) => sched.ticks t = base * BP
 
@@ -63,11 +69,13 @@ def sssYearContribution (wages : Int) : Int := if wages ≤ 0 then 0 else 12 * s
 def contributions (wages : Int) : Int :=
   sssYearContribution wages + perPeriod 12 (fun m => philhealthMonth m + pagibigMonth m) (pos wages)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sssMonth 35000 = 1750 ∧ sssMonth 3000 = 250 ∧ philhealthMonth 100000 = 2500 ∧ philhealthMonth 5000 = 250
 /- SSS Circular 2024-006 rows: 5,249 -> MSC 5,000 (250.00); 5,250 -> 5,500 (275.00); 20,249 -> 20,000 (1,000.00);
    20,250 -> 20,500 (1,025.00); 34,749 -> 34,500 (1,725.00); 34,750 -> 35,000 (1,750.00). -/
 #guard sssMonth 5249 = 250 ∧ sssMonth 5250 = 275 ∧ sssMonth 20249 = 1000 ∧ sssMonth 20250 = 1025 ∧ sssMonth 34749 = 1725 ∧ sssMonth 34750 = 1750
 /- SSS Circulars 2024-006/2024-007, effective January 2025: equal monthly wages averaging PHP 278,999/12 fall in "22,750 - 23,249.99", employee contribution PHP 1,150.00 × 12 = PHP 13,800; PHP 279,000/12 = PHP 23,250 falls in "23,250 - 23,749.99", employee contribution PHP 1,175.00 × 12 = PHP 14,100. The official SSS circular index fetched 2026-11-26 lists no later employee schedule, so the same published row applies to the 2026 key. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sssYearContribution 1 = 3000 ∧ sssYearContribution 278999 = 13800 ∧ sssYearContribution 279000 = 14100
 #guard contributions 278999 = 23172 ∧ contributions 279000 = 23472
 #guard pagibigMonth 10000 = 200 ∧ pagibigMonth 50000 = 200 ∧ pagibigMonth 1500 = 15
@@ -96,6 +104,7 @@ def out (c : Canon) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exclusion conditions (Sec. 32 (B) (6)) not read"] else []))
 
 def country : Country := { code := "PH", name := "Philippines", currency := "PHP", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

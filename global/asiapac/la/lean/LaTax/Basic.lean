@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Laos: income tax on salaries (resident), social security (private-sector employee), 2025
 
 Access tier A for the tax (two dated laws, a mid-year change); the social-security wage ceiling is not applied.
 Sources: Lao Official Gazette (laoofficialgazette.gov.la, "ນິຕິກໍາ / ກົດໝາຍ" lists, read 2026-11-20), scans OCR'd with
-tesseract `lao` (tessdata_best) and the tables read on the page images; 
+tesseract `lao` (tessdata_best) and the tables read on the page images; files in `la/law/rescue/` (sha256 in SHA256SUMS):
 * Law on Income Tax No. 67/NA of 18 June 2019 (`pit2019.pdf`, gazette id 1581, status "old version"):
   - art. 35(1): exempt "ເງິນເດືອນ ແລະ ເງິນລາຍໄດ້ອືນ ແຕ່ ຫນຶ່ງລ້ານສາມແສນກີບ ລົງມາ" (salary up to 1,300,000 kip);
   - art. 36(2): salary tax computed and withheld monthly;
@@ -35,10 +36,17 @@ open TaxKernel
 
 /-- Law 67/NA (2019) art. 39(1) monthly bands, kip. -/
 def sched2019 : Schedule := Schedule.ofList [(0, 0), (1300000, 500), (5000000, 1000), (15000000, 1500), (25000000, 2000), (65000000, 2500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2019_valid : TaxKernel.Schedule.wf sched2019 = true := by decide
 /-- Law on Income Tax (amended 2025) art. 38(1) monthly bands, kip; in force from 1 September 2025 (art. 74). -/
 def sched2025 : Schedule := Schedule.ofList [(0, 0), (2500000, 500), (5000000, 1000), (15000000, 1500), (25000000, 2000), (65000000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched2025_valid : TaxKernel.Schedule.wf sched2025 = true := by decide
+
 /- Each law's printed cumulative column. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched2019.tax Rule.unitDown 5000000 = 185000 ∧ sched2019.tax Rule.unitDown 15000000 = 1185000 ∧
   sched2019.tax Rule.unitDown 25000000 = 2685000 ∧ sched2019.tax Rule.unitDown 65000000 = 10685000
 #guard sched2025.tax Rule.unitDown 5000000 = 125000 ∧ sched2025.tax Rule.unitDown 15000000 = 1125000 ∧
@@ -71,6 +79,7 @@ def out (c : Canon) : Out :=
       ["minimum wage (2025 law art. 34(1) and the note to art. 38(1)): bands used as printed; a government minimum-wage change in Sep-Dec 2025 was not checked"])
 
 def country : Country := { code := "LA", name := "Laos", currency := "LAK", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched2019.progressive = true := by decide
 theorem sched2025_progressive : sched2025.progressive = true := by decide
@@ -79,6 +88,7 @@ theorem sched2025_progressive : sched2025.progressive = true := by decide
 abbrev sched := sched2019
 
 /- The 2025 law cuts tax at every income: the bands above 1,300,000 shift down by 60,000 of tax at most. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (List.range 200).all fun k => let m : Int := 500000 * k; sched2025.tax Rule.unitDown m ≤ sched2019.tax Rule.unitDown m
 #guard sched2019.tax Rule.unitDown 70000000 - sched2025.tax Rule.unitDown 70000000 = 60000
 

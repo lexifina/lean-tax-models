@@ -1,4 +1,5 @@
 import ThGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Thailand 2025: land and building tax; transfer stamp duty and specific business tax (4100, 4400)
@@ -14,8 +15,14 @@ open TaxKernel TaxKernel.Global
 def prop0 : PropertyTax :=
   { name := "Land and building tax (residential)", sched := (Schedule.ofList [(0, 2), (50000000, 3), (75000000, 5), (100000000, 10)]), ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.home] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 def prop1 : PropertyTax :=
   { name := "Land and building tax (commercial)", sched := (Schedule.ofList [(0, 30), (50000000, 40), (200000000, 50), (1000000000, 60), (5000000000, 70)]), ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.realEstate] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem prop1_valid : TaxKernel.Global.PropertyTax.wf prop1 = true := by decide
 
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
@@ -25,7 +32,7 @@ def fam0 : Family :=
 
 /- Stamp Duty Schedule28(b): "ตั้งแต่ 200 บาทขึ้นไปทุก 200 บาท หรือเศษของ 200 บาท"; "1 บาท".
 Both2025/2026, RD6162 updated9September2025; RD10s6(11) exempts fractional duty,
-not partial receipt blocks. Source/conditions-/
+not partial receipt blocks. Source/conditions: owners/TH/TH14_SOURCE_REVIEW.md. -/
 def transferStampDuty (receipt : Int) : Int :=
   if receipt < 200 then 0 else divR .up receipt 200
 
@@ -54,6 +61,7 @@ def transferStampUnsupported (g : CanonGlobal) : List String :=
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home) then ["main-home exemption to 50 m baht and the 2% Land Code transfer fee not modelled"] else []) ++ transferStampUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard prop0.amount { kind := .home, value := 60000000 } == 10000 + 3000
 
 end ThGlobal.Property

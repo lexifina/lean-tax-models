@@ -1,4 +1,5 @@
 import MeTax.Params
+import TaxKernel.Keys
 
 /-!
 # Montenegro 2025: monthly personal-income tax on gross pay, municipal surtax, employee contributions
@@ -34,7 +35,7 @@ def out (c : Canon) : Out :=
   -- fizičkih lica čl. 16 st. 4, čl. 48a st. 1: income from services done occasionally (not a registered trade) is
   -- taxed "po stopi od 15% na poresku osnovicu koja predstavlja razliku između ostvarenih prihoda i rashoda"; the
   -- class "occasional" states it; absent, the annual tariff of the registered trade applies as before.
-  let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rawAdults := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let occasional (i : Nat) : Bool :=
     ((rawAdults.toList.getD i Lean.Json.null).getObjValAs? String "meSelfEmploymentClass").toOption == some "occasional"
   -- 2 Dec 2026: Zakon o izmjenama i dopunama Zakona o porezu na dohodak fizičkih lica (Sl. list CG 160/2025, applied

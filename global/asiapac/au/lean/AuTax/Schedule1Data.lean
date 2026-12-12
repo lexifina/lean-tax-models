@@ -54,6 +54,8 @@ def sched1Sample : List (Int × Int × Int × Int × Int × Int) := [
   (3652, 1230, 1066, 1170, 993, 1030),
   (3653, 1230, 1067, 1170, 994, 1030)]
 
+-- source: all 48 rows equal the 'Sample data' (weekly) of Schedule 1 in the PDF, checked 2026-12-11 by the build tools
+-- provenance: official-example (Taxation Administration (Withholding Schedules) Instrument 2024, F2024L00664, Schedule 1 'Sample data', law/fedleg/au_withholding_schedules_F2024L00664_asmade.pdf, sha256 746db65a93160594cbb8f095110012d4e91ff3e2dc6429613ca8ee611f0b0e63)
 /-- Every published weekly sample amount, every scale, reproduced to the dollar. -/
 theorem sched1_sample_all : sched1Sample.all (fun (x, s1, s2, s3, s5, s6) =>
     withhold scale1 x = s1 && withhold scale2 x = s2 && withhold scale3 x = s3 &&

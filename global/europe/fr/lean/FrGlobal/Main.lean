@@ -9,6 +9,8 @@ import FrGlobal.MF
 import FrGlobal.IncomeCharacterConcepts
 import FrGlobal.ParticipationLoss
 import FrGlobal.OwnerLoans
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 open TaxKernel TaxKernel.Global Lean
 
@@ -19,7 +21,7 @@ open TaxKernel TaxKernel.Global Lean
 /-- CGI arts. 150-0 A I1 and 200 A 1 A2/B1: ordinary listed-share gains
 enter the existing 2024 household income tax. The increment preserves the
 shared collection threshold and existing household tax calculation.
-Held sources: (2024-07-01)
+Held sources: law/y2024/150-0-A.md (2024-07-01) and law/2024/200-A.md
 (2020-12-31); full hashes and conditions in the owner's source log.
 Nominal price/cost inputs supply the adjusted statutory acquisition basis;
 special accounts, business holdings and prior carried losses are outside this
@@ -31,18 +33,18 @@ def frListedDisposals2024 : Family :=
       if g.year != 2024 || g.entity != .household ||
           !(g.household.adults.length == 1 || g.household.married) ||
           !(g.household.adults.all (fun a => a.selfEmployment == 0)) ||
-          boolField g.household.raw "frCapitalScaleOption" ||
-          boolField g.household.raw "frTaxFavouredSecuritiesAccount" ||
-          intField g.household.raw "frCapitalLossCarryForward" != 0 then [] else
+          TaxKernel.K.«frCapitalScaleOption».bool g.household.raw ||
+          TaxKernel.K.«frTaxFavouredSecuritiesAccount».bool g.household.raw ||
+          TaxKernel.K.«frCapitalLossCarryForward».int g.household.raw != 0 then [] else
       let ds := g.disposals.filter (fun d => d.kind == .listedShares && d.listed)
       if ds.isEmpty then [] else
       let c := FrGlobal.MF.foldRecords [.interest, .dividend, .rent] g g.household
       let gain := isum (ds.map (·.gain))
-      let withGain := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains + gain))
+      let withGain := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson (c.capitalGains + gain))
       let before := FrGlobal.pitLine args c.raw
       let after := FrGlobal.pitLine args withGain
       [flatCharge .pit "Income tax arising on ordinary listed-share disposals"
-        (jInt after "incomeTax" - jInt before "incomeTax")
+        (TaxKernel.K.«incomeTax».int after - TaxKernel.K.«incomeTax».int before)
         (event := "disposals")
         (statute := "CGI arts. 150-0 A I1 and 200 A 1 A2/B1; income 2024; incremental existing household income tax only; other disposal levies unassessed")] }
 
@@ -60,15 +62,15 @@ def frWithListedShareComponents (m : GlobalModel) : GlobalModel :=
           let c := m.route g
           if c.gross != 0 || c.capitalGains != 0 || c.interest != 0 || c.dividends != 0 ||
               c.rentalIncome != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
-              !c.children.isEmpty || boolField c.raw "frCapitalScaleOption" ||
-              boolField c.raw "frTaxFavouredSecuritiesAccount" ||
-              intField c.raw "frCapitalLossCarryForward" != 0 then original else
+              !c.children.isEmpty || TaxKernel.K.«frCapitalScaleOption».bool c.raw ||
+              TaxKernel.K.«frTaxFavouredSecuritiesAccount».bool c.raw ||
+              TaxKernel.K.«frCapitalLossCarryForward».int c.raw != 0 then original else
           let gain := isum (g.disposals.map (·.gain))
           if gain <= 0 then original else
-          let withGain := { c with capitalGains := gain, raw := c.raw.setObjVal! "capitalGains" (toJson gain) }
+          let withGain := { c with capitalGains := gain, raw := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson gain) }
           let before := m.pit args c
           let after := m.pit args withGain
-          let nominal := jInt (after.getObjValD "detail") "flatTax" - jInt (before.getObjValD "detail") "flatTax"
+          let nominal := TaxKernel.K.«flatTax».int (after.getObjValD TaxKernel.K.«detail».name) - TaxKernel.K.«flatTax».int (before.getObjValD TaxKernel.K.«detail».name)
           match original with
           | [old] =>
             if old.credit != 0 || nominal < 0 || nominal > old.due then original else
@@ -91,24 +93,24 @@ def frWithListedShareCollection (m : GlobalModel) : GlobalModel :=
             !(g.disposals.all (fun d => d.kind == .listedShares && d.listed)) then [] else
         let c := m.route g
         if c.gross != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
-            !c.children.isEmpty || boolField c.raw "frCapitalScaleOption" ||
-            boolField c.raw "frTaxFavouredSecuritiesAccount" ||
-            intField c.raw "frCapitalLossCarryForward" != 0 then [] else
+            !c.children.isEmpty || TaxKernel.K.«frCapitalScaleOption».bool c.raw ||
+            TaxKernel.K.«frTaxFavouredSecuritiesAccount».bool c.raw ||
+            TaxKernel.K.«frCapitalLossCarryForward».int c.raw != 0 then [] else
         let netGain := isum (g.disposals.map (·.gain))
         if netGain <= 0 then [] else
-        let withGain := { c with capitalGains := c.capitalGains + netGain, raw := c.raw.setObjVal! "capitalGains" (toJson (c.capitalGains + netGain)) }
+        let withGain := { c with capitalGains := c.capitalGains + netGain, raw := c.raw.setObjVal! TaxKernel.K.«capitalGains».name (toJson (c.capitalGains + netGain)) }
         let before := m.pit args c
         let after := m.pit args withGain
-        let nominal := jInt (after.getObjValD "detail") "flatTax" -
-          jInt (before.getObjValD "detail") "flatTax"
-        if jInt before "incomeTax" != 0 || jInt after "incomeTax" != 0 ||
-            jInt (after.getObjValD "detail") "rni" != 0 || nominal <= 0 then [] else
+        let nominal := TaxKernel.K.«flatTax».int (after.getObjValD TaxKernel.K.«detail».name) -
+          TaxKernel.K.«flatTax».int (before.getObjValD TaxKernel.K.«detail».name)
+        if TaxKernel.K.«incomeTax».int before != 0 || TaxKernel.K.«incomeTax».int after != 0 ||
+            TaxKernel.K.«rni».int (after.getObjValD TaxKernel.K.«detail».name) != 0 || nominal <= 0 then [] else
         [flatCharge .pit "Income-tax collection adjustment on listed-share disposals" (-nominal)
           (event := "disposals")
           (statute := "CGI art. 1657 1 bis; 2025/2026 native household collection result; ordinary share-only inputs without credits; uncollected nominal income tax removed, other existing combined levies unchanged")] }] }
 
 /-- CGI art. 200 A, income 2024: expose the existing year-aware legacy PIT.
-Held official text:, version 2020-12-31,
+Held official text: fr/law/2024/200-A.md, version 2020-12-31,
 SHA256 c227d7c05dc46bf01b2bb614429c3769a1ebb4c68c497bee17324ec4eff4e7f4.
 No annual parameter is copied from 2025. Other global families remain
 unassessed for 2024; the 2025 and 2026 correction layers are not applied here. -/

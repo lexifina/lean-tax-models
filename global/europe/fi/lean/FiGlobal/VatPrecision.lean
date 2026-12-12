@@ -1,4 +1,6 @@
 import FiGlobal.Y2026.Consumption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! 
 National Finland, 2025 and2026. AVL1501/1993 sections84,85,85a: existing
@@ -26,7 +28,7 @@ open TaxKernel TaxKernel.Global Lean
 
 def basketCents (g : CanonGlobal) : Option Int :=
   if (g.year != 2025 && g.year != 2026) || g.consumption.isEmpty then none else
-  let js := (arrField g.raw "consumption").toList
+  let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length != g.consumption.length then none else
   let v := if g.year == 2026 then FiGlobal.Y2026.Consumption.vat26 else FiGlobal.Consumption.vat
   some (isum ((g.consumption.zip js).map fun (s, j) =>
@@ -39,13 +41,13 @@ def mark (m : GlobalModel) (g : CanonGlobal) : Canon :=
   match basketCents g with
   | none =>
     match c.raw with
-    | .obj _ => { c with raw := c.raw.setObjVal! "_fiVatBasketCents" Json.null }
+    | .obj _ => { c with raw := c.raw.setObjVal! TaxKernel.K.«_fiVatBasketCents».name Json.null }
     | _ => c
   | some cents =>
     let raw := match c.raw with
       | .obj xs => Json.obj xs
       | _ => Json.mkObj []
-    { c with raw := raw.setObjVal! "_fiVatBasketCents" (toJson cents) }
+    { c with raw := raw.setObjVal! TaxKernel.K.«_fiVatBasketCents».name (toJson cents) }
 
 def attach (c : Canon) (j : Json) : Json :=
   match c.raw.getObjValAs? Int "_fiVatBasketCents" with
@@ -53,10 +55,10 @@ def attach (c : Canon) (j : Json) : Json :=
   | .ok cents =>
     match j with
     | .obj _ =>
-      let d := match j.getObjValD "detail" with
+      let d := match j.getObjValD TaxKernel.K.«detail».name with
         | .obj xs => Json.obj xs
         | _ => Json.mkObj []
-      j.setObjVal! "detail" (d.setObjVal! "vatBasketCents" (toJson cents))
+      j.setObjVal! TaxKernel.K.«detail».name (d.setObjVal! TaxKernel.K.«vatBasketCents».name (toJson cents))
     | _ => j
 
 def wrap (m : GlobalModel) : GlobalModel :=

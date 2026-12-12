@@ -1,9 +1,9 @@
 import PyGlobal.Pit
 
 /-!
-# PY 2025: Transfers family — no dated statute text reached (incomplete)
+# PY 2025: Transfers family — no dated statute text reached (grade C)
 
-* Transfer, stamp and recurrent property taxes (Ley 6380 (inmobiliario?); Ley 125/91): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (Ley 6380 (inmobiliario?); Ley 125/91): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 -/
 
 namespace PyGlobal.Transfers

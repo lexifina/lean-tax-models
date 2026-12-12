@@ -1,13 +1,13 @@
 import LvGlobal.Pit
 
 /-!
-# LV 2025: Capital family not reached (incomplete)
+# LV 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (Likums par iedzīvotāju ienākuma nodokli 11.9 pants): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (Likums par iedzīvotāju ienākuma nodokli 11.9 pants): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 
 
-## 1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma
-Source: PwC Worldwide Tax Summaries, Latvia, Individual - Income determination, accessed 2025-07-08 (archived copy).
+## 1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma (pass 6)
+Source: PwC Worldwide Tax Summaries, Latvia, Individual - Income determination, accessed 2025-07-08 (an archived copy; `law/pwc_indincome_wb2025.txt`).
 * capital assets (real estate, shares, fund units, debentures, IP, virtual currency): 25,5 %; deals begun by 31.12.2024: 20 % on notification
 -/
 
@@ -56,7 +56,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["LV 1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma: PwC WWTS Individual - Income determination, 2025-07-08 (archived copy)"]
+def notes : List String := ["LV 1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma: PwC WWTS Individual - Income determination, 2025-07-08 (an archived copy) (grade B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -69,6 +69,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if (g.year == 2025 || g.year == 2026) && g.entity == .household && g.household.capitalGains != 0 && g.disposals.any p6cgSecSel then
     ["1100 additional rate: combined aggregate and itemized capital gains not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6cgSecTax 100000 == 25500
 
 end LvGlobal.Capital

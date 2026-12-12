@@ -1,6 +1,7 @@
 import TaxKernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `NOTax/Params.lean` (namespace NOTax26); only the
+-- Copied from the vendored 1.x `NOTax/Params.lean` by y2026/tools/pit_copy.py (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # NOTax26.Params: every 2025 amount and rate, with its provision
@@ -27,6 +28,7 @@ def fylkeRate : Int := 265
 /-- SV 2025 § 3-2 (2): "For personlig skattepliktig og dødsbo ellers: 6,6 pst."; (1) "Fellesskatten skal
 beregnes på samme grunnlag som inntektsskatten til kommunene." -/
 def fellesRate : Int := 660
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem alminnelig_22 : kommuneRate + fylkeRate + fellesRate = 2200 := by decide
 
@@ -37,10 +39,16 @@ kroner, 13,7 pst. ... 697 150 kroner, 16,7 pst. ... 942 400 kroner, og 17,7 pst.
 def trinnskatt : Schedule :=
   Schedule.ofList [(0, 0), (217400, 170), (306050, 400), (697150, 1370), (942400, 1670), (1410750, 1770)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem trinnskatt_valid : TaxKernel.Schedule.wf trinnskatt = true := by decide
+
 /-- sktl. § 17-1 (2) d: "trinnskatt til staten fastsatt etter de to laveste prosentsatsene" (the part of the
 trinnskatt charged in trinn 1 and 2). -/
 def trinnskattLow2 : Schedule :=
   Schedule.ofList [(0, 0), (217400, 170), (306050, 400), (697150, 0)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem trinnskattLow2_valid : TaxKernel.Schedule.wf trinnskattLow2 = true := by decide
 
 /-! ## Minstefradrag and personfradrag -/
 
@@ -101,9 +109,12 @@ https://www.skatteetaten.no/satser/skattefradrag-for-pensjonsinntekt/?year=2025,
 6f4dc414240d1104513b37a8e004abb697d5e916615eed4b4356bf8c0ee9f450. 2025 maximum NOK 36 000 and thresholds are
 also in Stortingets skattevedtak 2025 § 6-5: “Fradraget som nevnt i skatteloven § 16-1 første ledd skal være
 36 000 kroner” and “276 400 kroner i trinn 1 og 422 950 kroner i trinn 2”; held
-SHA-256
+global/europe/no/law/stv_skatt2025.txt, SHA-256
 7a370ebd85f9e242689fe50109ac804bd15533d1265c17208005115b3de337e4. -/
 def pensionCreditTaper : Schedule := Schedule.ofList [(0, 0), (276400, 1670), (422950, 600)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pensionCreditTaper_valid : TaxKernel.Schedule.wf pensionCreditTaper = true := by decide
 /-- Skatteloven § 16-10 (2)-(3), income years 2025 and 2026: “10 prosent av innbetalt sparebeløp”; annual
 maximum “kan ikke overstige 27 500 kroner per inntektsår”; account total “300 000 kroner”. Current consolidated
 official Lovdata text, https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched 2026-11-26, SHA-256
@@ -142,6 +153,7 @@ https://www.nav.no/utvidet-barnetrygd (page modified 2026-06-22, fetched 2026-11
 90df41b02fd6abd76979b74103025c036f576887e319da3b564ffdd3ac66abe4); Barnetrygdloven § 10 delegates annual amounts
 to Stortinget. -/
 def utvidetYear : Int := 2516 + 11 * 2572
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem barnetrygd_value : barnetrygdYear = 24100 := by decide
 theorem utvidet_value : utvidetYear = 30808 := by decide

@@ -1,28 +1,29 @@
 import FiGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
-# FI 2025: Property family not reached (incomplete)
+# FI 2025: Property family not reached (grade C)
 
-* 4400 Real-estate transfer and stamp duties (Varainsiirtoverolaki (3 % / 1,5 %)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (Kiinteistöverolaki (Helsinki)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
+* 4400 Real-estate transfer and stamp duties (Varainsiirtoverolaki (3 % / 1,5 %)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4100 Recurrent property tax (Kiinteistöverolaki (Helsinki)): tried not read in the P5 pass; would unlock: the act and the reference municipality's 2025 rate (registry choice)
 
-* **4100 Recurrent property tax (incomplete)**: Kiinteistöverolaki (Helsinki): kiinteistövero: rates set by each municipality within the Kiinteistöverolaki bands; reference municipality's rates not read ((PwC WWTS 2025 captures on disk))
+* **4100 Recurrent property tax (pass 6 note, grade C)**: Kiinteistöverolaki (Helsinki): kiinteistövero: rates set by each municipality within the Kiinteistöverolaki bands; reference municipality's rates not read (pass 6 note (PwC WWTS 2025 captures on disk))
 
 
-## 4400 Varainsiirtovero (kiinteistö)
-Source: Varainsiirtoverolaki 931/1996, Finlex ajantasalainsäädäntö, copy of 2025-06-25.
+## 4400 Varainsiirtovero (kiinteistö) (pass 6)
+Source: Varainsiirtoverolaki 931/1996, Finlex ajantasalainsäädäntö, an archived copy 2025-06-25 (`fi/law/vvl_wb2025.txt`).
 * 6 § 1 mom.: "Kiinteistön luovutuksessa vero on kolme prosenttia kauppahinnasta tai muun vastikkeen arvosta." (21.12.2023/1185, in force 1.1.2024; before: 4 prosenttia)
 * 20 § 1 mom.: "Arvopaperin luovutuksessa vero on 1,5 prosenttia kauppahinnasta tai muun vastikkeen arvosta." (1185/2023; before: 1,6); 3 mom. (2,0 % for housing-company shares) amended by 1185/2023
 * 11 § (ensiasunnon verovapaus) repealed by 1185/2023
 
 
-## 4100 Kiinteistövero, vakituinen asuinrakennus (rate as input) (incomplete)
+## 4100 Kiinteistövero, vakituinen asuinrakennus (rate as input) (gap pass, grade C)
 Source: Kiinteistöverolaki (654/1992) 12 § (vakituinen asuinrakennus 0,41-1,00 %); the general rate and other buildings not modelled.
-* rate as input: localRates.propertyTax {rate, source, date, municipality}; no rate given: incomplete note per item
+* rate as input: localRates.propertyTax {rate, source, date, municipality}; no rate given: grade C note per item
 
 
-## 4100 Kiinteistövero (local-tax framework pass, framework (local rate input))
+## 4100 Kiinteistövero (local-tax framework pass, grade B, framework (local rate input))
 Source: EC Taxes in Europe Database (TEDB), tax 262, situation 01/01/2025 (rest-api/tax/rate and legalBase, harvested 2026-11-21).
 * rate: 'The general rate for buildings may vary between 0.93 % and 2.00 %, the general rate for land may vary between 1.30 % and 2.00 % whereas the rate for permanent residences may vary between 0.41 % and 1.0 %. ... buildings used as second residences ... between 0.93 % and 2.00 %'
 * worked case: home (permanent residence) with taxable value 200 000 EUR at an example 0,41 %: 820; other building 100 000 at 1,00 %: 1 000; land 50 000 at 1,30 %: 650
@@ -33,11 +34,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Varainsiirtoverolaki 931/1996 6 § 1 mom. (3 % of the price, L 1185/2023 from 1.1.2024); 20 § 1 mom. (1,5 % on securities) -/
 def p6vvl : TransferDuty := { name := "Varainsiirtovero (kiinteistö)", sched := Schedule.flat 300, kinds := [.realEstate, .land, .home] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p6vvl_valid : TaxKernel.Global.TransferDuty.wf p6vvl = true := by decide
 /-- Varainsiirtoverolaki 931/1996 20 § 1 mom. (L 1185/2023): "Arvopaperin luovutuksessa vero on 1,5 prosenttia
 kauppahinnasta tai muun vastikkeen arvosta." Shares not traded on a regulated market (15 a § exempts those):
 `unlistedShares`, which covers housing and real-estate company shares. The company debt share counted in the
 consideration (20 § 1 mom., second sentence) has no input. -/
 def p6vvlSec : TransferDuty := { name := "Varainsiirtovero (arvopaperit)", sched := Schedule.flat 150, kinds := [.unlistedShares] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p6vvlSec_valid : TaxKernel.Global.TransferDuty.wf p6vvlSec = true := by decide
 
 
 /-- A case entity from its JSON (local-tax framework pass guards). -/
@@ -73,7 +80,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FI 4400 Varainsiirtovero (kiinteistö): Finlex ajantasa, copy of 2025-06-25", "FI 4100 local-tax framework pass: Kiinteistövero (framework (local rate input), B)"]
+def notes : List String := ["FI 4400 Varainsiirtovero (kiinteistö): Finlex ajantasa, an archived copy 2025-06-25 (`fi/law/vvl_wb2025.txt`) (grade A)", "FI 4100 local-tax framework pass: Kiinteistövero (framework (local rate input), B)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -83,6 +90,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ lfw4100P1.unknown g
   ++ lfw4100P2.unknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p6vvl.amount { kind := .realEstate, price := 200000 } == 6000
 #guard p6vvl.amount { kind := .realEstate, price := 2000000 } == 60000
 #guard p6vvl.amount { kind := .vehicle, price := 100000 } == 0

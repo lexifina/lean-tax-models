@@ -1,11 +1,13 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # City of Pittsburgh payroll expense tax, 2026 (53 P.S. § 6924.303; Pittsburgh Code Title Two, Art. IX)
 
 
 Official text read: City of Pittsburgh Department of Finance, "Taxes" page, Payroll Expense Tax section (pittsburghpa.gov/
-City-Government/Finance-Budget/Taxes, "last updated: 03/05/2026", read 4 Dec 2026): "Tax Rate 5½
+City-Government/Finance-Budget/Taxes, "last updated: 03/05/2026", read 4 Dec 2026 in the laptop browser): "Tax Rate 5½
 Mills (.0055) or .55%"; "All persons who engage, hire, employ, or contract with one or more individuals, as employees,
 to perform work or render services within the City of Pittsburgh. The Payroll Tax is computed on the employer's total
 payroll expense (total compensation) associated with business activity in the City. ... You do not need to be located
@@ -29,10 +31,10 @@ def has (j : Json) (k : String) : Bool :=
   | .error _ => false
 
 def holder (g : CanonGlobal) : Option Json :=
-  let c := g.raw.getObjValD "company"
-  if has c "pittsburghPayroll" then some c
-  else if has g.household.raw "pittsburghPayroll" then some g.household.raw
-  else if has g.raw "pittsburghPayroll" then some g.raw
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«pittsburghPayroll».has c then some c
+  else if TaxKernel.K.«pittsburghPayroll».has g.household.raw then some g.household.raw
+  else if TaxKernel.K.«pittsburghPayroll».has g.raw then some g.raw
   else none
 
 def charges (g : CanonGlobal) : List Charge :=
@@ -40,15 +42,15 @@ def charges (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if g.year != 2026 then [] else
-    let charitable := boolField o "charitableOrganization" false
-    let base := if charitable then pos (intField o "pittsburghBusinessActivityPayroll") else pos (intField o "pittsburghPayroll")
+    let charitable := TaxKernel.K.«charitableOrganization».bool o false
+    let base := if charitable then pos (TaxKernel.K.«pittsburghBusinessActivityPayroll».int o) else pos (TaxKernel.K.«pittsburghPayroll».int o)
     if base == 0 then [] else
     [charge .sscEmployer "Pittsburgh payroll expense tax" base id (fun x => divR .halfUp (x * 55) 10000) (level := .local)
       (bearer := .employer)
       (statute := s!"53 P.S. § 6924.303; City of Pittsburgh Payroll Expense Tax: .55 % (5½ mills) of payroll expense for work in the City {base}{if charitable then " (charitable organization: business-activity payroll only)" else ""}; 2026")]
 
 def family : Family :=
-  { name := "1344 Pittsburgh payroll expense tax 2026 (us1)",
+  { name := "1344 Pittsburgh payroll expense tax 2026",
     covers := [],
     run := fun _ g _ => charges g }
 

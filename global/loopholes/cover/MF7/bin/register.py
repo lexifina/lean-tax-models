@@ -1,5 +1,5 @@
 import pathlib,json,fcntl,sys,copy,gzip,hashlib
-C=pathlib.Path(".") / 'global/loopholes/cover';sys.path.insert(0,str(C/'MF7/bin'));import comp_cycle as H
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';sys.path.insert(0,str(C/'MF7/bin'));import comp_cycle as H
 regs=[]
 def add(k,r,t,cl,cc,desc,unit=None,values=None):
  d=dict(key=k,record=r,type=t,**{'class':cl},substitutes_for=None,unit=unit,read_by=cc,since='cover-mf7',by='MF7',description=desc)

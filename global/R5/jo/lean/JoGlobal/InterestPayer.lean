@@ -1,5 +1,7 @@
 import JoTax.InterestPayer
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Jordan owner ownjo: domestic natural-person interest by the actual payer class, both2025/2026.
@@ -22,11 +24,11 @@ namespace JoGlobal.InterestPayer
 open TaxKernel TaxKernel.Global Lean
 
 def recordFacts (g : CanonGlobal) (i : Nat) : Json :=
-  ((arrField g.raw "incomes").toList).getD i Json.null
+  ((TaxKernel.K.«incomes».arr g.raw).toList).getD i Json.null
 
 def validPerson (g : CanonGlobal) (r : Income) (facts : Json) : Bool :=
   r.person < g.household.adults.length &&
-    match facts.getObjVal? "person" with
+    match facts.getObjVal? TaxKernel.K.«person».name with
     | .error _ | .ok Json.null => true
     | .ok (.num n) =>
         let denominator : Int := (10 : Int) ^ n.exponent
@@ -44,21 +46,21 @@ def addOrdinary (c : Canon) (i : Nat) (amount : Int) : Canon :=
   { c with
     adults := c.adults.zipIdx.map (fun (a, k) =>
       if k == i then { a with selfEmployment := a.selfEmployment + amount } else a),
-    raw := let adults := arrField c.raw "adults"
-           if i < adults.size then c.raw.setObjVal! "adults" (Json.arr (adults.modify i fun a =>
-             a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + amount)))) else c.raw }
+    raw := let adults := TaxKernel.K.«adults».arr c.raw
+           if i < adults.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (adults.modify i fun a =>
+             a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + amount)))) else c.raw }
 
 def aggregateInput (g : CanonGlobal) (c : Canon) : Canon :=
   { c with
-    raw := c.raw.setObjVal! "incomePayers"
-      (match g.raw.getObjVal? "incomePayers" with | .ok o => o | _ => Json.null) }
+    raw := c.raw.setObjVal! TaxKernel.K.«incomePayers».name
+      (match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with | .ok o => o | _ => Json.null) }
 
 def route (g : CanonGlobal) (c : Canon) : Canon :=
   if g.companyOnly then c else
   let input := aggregateInput g c
   let (first, second) := JoTax.InterestPayer.ordinaryShares input
   let base := { c with interest := JoTax.InterestPayer.finalAmount input,
-                       raw := c.raw.setObjVal! "incomePayers" Json.null }
+                       raw := c.raw.setObjVal! TaxKernel.K.«incomePayers».name Json.null }
   let base := addOrdinary (addOrdinary base 0 first) 1 second
   let c := g.incomes.zipIdx.foldl (fun acc (r, i) =>
     if r.kind != .interest || r.foreign then acc else
@@ -68,7 +70,7 @@ def route (g : CanonGlobal) (c : Canon) : Canon :=
     | .uncomputed => acc) base
   let rents := isum ((g.incomes.filter (fun r => r.kind == .rent && !r.foreign)).map (·.amount))
   { c with rentalIncome := c.rentalIncome + rents,
-           raw := (c.raw.setObjVal! "interest" (toJson c.interest)).setObjVal! "rentalIncome" (toJson (c.rentalIncome + rents)) }
+           raw := (c.raw.setObjVal! TaxKernel.K.«interest».name (toJson c.interest)).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + rents)) }
 
 def notes (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else

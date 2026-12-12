@@ -1,11 +1,12 @@
 import TaxKernel.Global2
 import R4Common
 import R4Common.K21
+import TaxKernel.WellFormed
 
 /-!
 # Madagascar 2025: VAT (5111) and excises (5121)
 
-Source: Code général des impôts suivant la LFI 2025 (DGI).
+Source: Code général des impôts suivant la LFI 2025 (DGI): `world/B08-central-africa-fr/mg/law/cdi_lfi2025.txt`.
 
 * **TVA** art. 06.01.12: "Le taux normal de la Taxe sur la Valeur Ajoutée est fixé à 20p.100. Les importations et les
   ventes de gaz butanes … sont taxées au taux réduit de 10p.100." Exemptions art. 06.01.06: 1° "Les écolages …
@@ -28,6 +29,9 @@ def tva : Vat :=
       | .gas => .reduced
       | .health | .medicines | .education | .financial | .newspapers => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 def vat : Family := R4.vatFamily tva "CGI art. 06.01.12 (20 %; butane 10 %), art. 06.01.06 1°, 4°, 7°-9° (exemptions)"
 
@@ -73,6 +77,7 @@ def excise : Family :=
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges (accises.map R4.Exc.toRule) excT).map (·.due) == (R4.exciseCharges accises excT.consumption).map (·.due)
 
 def consumptionNotes (g : CanonGlobal) : List String :=
@@ -84,6 +89,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
      ["fuel: no droit d'accises line in the CGI table was read for petrol and gas oil; fuel taxes not modelled"] else [])
 
 -- 1 200 Ar of local beer: net of VAT 1 000, base 1 000 / 1,125 = 888, 12,5 % = 111
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges accises [{ good := .beer, amount := 1200, quantity := 1000 }]).map (·.due) == [111]
 -- a pack of 20 local cigarettes: Ar 1 440 (specific only)
 #guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 0, quantity := 20000 }]).map (·.due) == [1440]

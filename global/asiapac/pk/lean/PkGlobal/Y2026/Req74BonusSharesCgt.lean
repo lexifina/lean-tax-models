@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Pakistan (TY 2026): Bonus shares capital gains tax cost basis rule
@@ -7,7 +9,7 @@ Income Tax Rules 2002 rr. 13L(1)(d)(iii), 13P(q)(ii))
 
 ## Official statutory sources (federal Pakistan, tax year 2026)
 1. **Income Tax Ordinance, 2001 (Amended up to 30.06.2026, carrying Finance Act 2026)**
-   - Held official copy
+   - Held official copy: `exchange/law/PK/pk_ito_20260630_adj35.pdf`
    - Official FBR URL: `https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf`
    - Version date: `2026-06-30`
    - SHA-256: `1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b`
@@ -228,14 +230,14 @@ private def parseItem (item : Json) (fallbacks : List Json) (proceedsFallback : 
 def items (g : CanonGlobal) : List BonusDisposal :=
   if g.entity != .household then []
   else
-    let hh := g.raw.getObjValD "household"
-    let rootArr := (arrField g.raw "bonusShareDisposals").toList
-    let hhArr := (arrField hh "bonusShareDisposals").toList
+    let hh := g.raw.getObjValD TaxKernel.K.«household».name
+    let rootArr := (TaxKernel.K.«bonusShareDisposals».arr g.raw).toList
+    let hhArr := (TaxKernel.K.«bonusShareDisposals».arr hh).toList
     let structured := rootArr ++ hhArr
     if !structured.isEmpty then
       structured.map fun j => parseItem j [hh, g.raw] 0
     else
-      let adults := (arrField hh "adults").toList
+      let adults := (TaxKernel.K.«adults».arr hh).toList
       adults.filterMap fun a =>
         match firstInt [a] ["capital_gains"] with
         | some cg =>
@@ -307,10 +309,12 @@ private def dues (g : CanonGlobal) : List Int :=
   (family.run [] g []).map (·.due)
 
 -- 1. Runnable example PK_cgt13l: adult capital_gains = 2,000,000; literal r. 13L under s. 236Z -> basis 0 -> 15% = 300,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"PK_cgt13l\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"PK_cgt13l\",\"country\":\"PK\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":0,\"capital_gains\":2000000}]}}") == [300000]
 
 -- 2. Literal r. 13L with s. 236Z vs s. 236M on proceeds 2,000,000, exBonusValue 1,000,000:
 --    s. 236Z -> basis 0 -> CGT 300,000; s. 236M -> basis 1,000,000 -> CGT 150,000 (PKR 150,000 difference)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t2\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t2\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":2000000,\"exBonusValue\":1000000,\"taxPaidUnder\":\"236Z\",\"basisRule\":\"13L\",\"entitlementDate\":\"2025-07-01\",\"disposalDate\":\"2026-06-30\"}]}") == [300000]
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t3\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t3\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":2000000,\"exBonusValue\":1000000,\"taxPaidUnder\":\"236M\",\"basisRule\":\"13L\",\"entitlementDate\":\"2025-07-01\",\"disposalDate\":\"2026-06-30\"}]}") == [150000]
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t4\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t4\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":2000000,\"exBonusValue\":1000000,\"taxPaidUnder\":\"236Z\",\"basisRule\":\"exBonus\",\"entitlementDate\":\"2025-07-01\",\"disposalDate\":\"2026-06-30\"}]}") == [150000]
@@ -318,18 +322,22 @@ private def dues (g : CanonGlobal) : List Int :=
 -- 3. Rule 13P(q)(ii) cost spreading post-2018-07-01 vs 2014-07-01..2018-06-30 ex-bonus price:
 --    oldShares=1000, oldCost=1,000,000, bonusShares=200, sharesDisposed=200 -> spread basis = 166,667
 --    proceeds=250,000 -> gain = 83,333 -> 15% = 12,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t5\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t5\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":250000,\"exBonusValue\":200000,\"oldShares\":1000,\"oldCost\":1000000,\"bonusShares\":200,\"sharesDisposed\":200,\"basisRule\":\"13P\",\"entitlementDate\":\"2025-07-01\",\"disposalDate\":\"2026-06-30\"}]}") == [12500]
 --    2014-07-01..2018-06-30: ex-bonus basis 200,000 -> gain 50,000 -> 12.5% = 6,250
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t6\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t6\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":250000,\"exBonusValue\":200000,\"oldShares\":1000,\"oldCost\":1000000,\"bonusShares\":200,\"sharesDisposed\":200,\"basisRule\":\"13P\",\"entitlementDate\":\"2016-01-15\",\"disposalDate\":\"2026-06-30\"}]}") == [6250]
 
 -- 4. Optional s. 236Z issuance final tax (10% ATL / 20% non-ATL)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t7\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t7\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":2000000,\"exBonusValue\":1000000,\"taxPaidUnder\":\"236Z\",\"basisRule\":\"13L\",\"include236Z\":true,\"atl\":true}]}") == [300000, 100000]
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t8\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t8\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":2000000,\"exBonusValue\":1000000,\"taxPaidUnder\":\"236Z\",\"basisRule\":\"13L\",\"include236Z\":true,\"atl\":false}]}") == [300000, 200000]
 
 -- 5. Holding-period schedule (2022-07-01..2024-06-30): 3 years held -> 7.5% on 1,000,000 = 75,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t9\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t9\",\"adults\":[{\"age\":40}]},\"bonusShareDisposals\":[{\"proceeds\":1000000,\"exBonusValue\":500000,\"taxPaidUnder\":\"236Z\",\"basisRule\":\"13L\",\"entitlementDate\":\"2023-01-15\",\"disposalDate\":\"2026-02-01\"}]}") == [75000]
 
 -- 6. Ordinary households without bonusShareDisposals or adult capital_gains are untouched
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t10\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t10\",\"adults\":[{\"age\":40,\"wages\":2000000}]}}") == []
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t11\",\"country\":\"PK\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"t11\",\"capitalGains\":2000000,\"adults\":[{\"age\":40}]}}") == []
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t12\",\"country\":\"PK\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000}}") == []

@@ -38,6 +38,7 @@ def families26 : List Family :=
        ++ UzGlobal.Corporate.divCharges g.company divStatute26
        ++ UzGlobal.Corporate.wht.charges g.company }]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit26 { profit := 1000000, flags := ["ecommerce"] }).citTax { profit := 1000000, flags := ["ecommerce"] } == 150000
 #guard (UzGlobal.Corporate.cit { profit := 1000000, flags := ["ecommerce"] }).citTax { profit := 1000000, flags := ["ecommerce"] } == 100000
 

@@ -1,20 +1,22 @@
 import TaxKernel.Canon
 import TaxKernel.Rounding
 import PtGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace PtGlobal.ParallelEmployment
 open Lean TaxKernel
 
 def serviceDue? (adult : Json) (year : Nat) (cashWages grossServices servicePct rate : Int) : Option Int := do
-  let facts ← (adult.getObjVal? "pt_parallelEmployment").toOption
+  let facts ← (adult.getObjVal? TaxKernel.K.«pt_parallelEmployment».name).toOption
   guard (["steadyFullYear", "distinctNonGroupEntities", "fullEmploymentCoverage", "recognised"].all
     (fun key => (facts.getObjValAs? Bool key).toOption == some true)) -- CRC art. 157.º(1)(a)(i)–(iii), (2).
-  guard ((facts.getObjVal? "electedToContribute").isOk == false ||
+  guard ((facts.getObjVal? TaxKernel.K.«electedToContribute».name).isOk == false ||
     (facts.getObjValAs? Bool "electedToContribute").toOption == some false)
-  let ledger := intField adult "businessRevenue"
+  let ledger := TaxKernel.K.«businessRevenue».int adult
   guard (ledger == 0 || (ledger > 0 && HouseholdConcepts.ptListedProfession adult)) -- CRC arts. 162.º(1)(a), 163.º(4): the adapter already includes these services in grossServices.
   guard (grossServices ≥ 0 && ["pt_otherServiceReceipts", "pt_accountingProfit"].all
-    (fun key => intField adult key == 0) && !(adult.getObjVal? "pt_accountingAssessmentPriorProfit").isOk)
+    (fun key => intField adult key == 0) && !(adult.getObjVal? TaxKernel.K.«pt_accountingAssessmentPriorProfit».name).isOk)
   let ias ← match year with
     | 2025 => some (52250 : Int) -- Portaria 6-B/2025/1 art. 2.º: “para o ano de 2025 é de € 522,50”.
     | 2026 => some (53713 : Int) -- Portaria 480-A/2025/1 art. 2.º: “para o ano de 2026 é de € 537,13”.

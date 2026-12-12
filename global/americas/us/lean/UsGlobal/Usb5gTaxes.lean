@@ -1,7 +1,9 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# IL, OH: rules added (30 Nov 2026)
+# IL, OH: rules added by builder usb5g (30 Nov 2026)
 
 Rows from uscov/TODO.tsv. Every rule here charges only when its input key is present on the household, the
 line or the company, so lines without the key are unchanged. Quote each provision in a comment above its rule.
@@ -23,12 +25,17 @@ def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def yearOk (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 /-- The object under `k`: household first, then the line's top level, then the company record. -/
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 /-- `x` times a rate in basis points (100 = 1 %), rounded half up; negative bases count as 0. -/
 def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
@@ -38,34 +45,34 @@ def bpOf (x r : Int) : Int := divR .halfUp (pos x * r) 10000
 -- snippet 02ad0a12
 -- USC-IL-02ad0a12 | 35 ILCS 130/2, 135/2
 def r_02ad0a12 (g : CanonGlobal) : List Charge :=
-  match input g "ilCigaretteTax" with
+  match input g TaxKernel.K.«ilCigaretteTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let retailUseTax := bpOf (max (intField o "retailValue") 0) 625
-    [charge .excise s!"Illinois cigarette excise and use tax" (pos (intField o "packs")) id (fun x => x * 298 / 100 + retailUseTax)
+    let retailUseTax := bpOf (max (TaxKernel.K.«retailValue».int o) 0) 625
+    [charge .excise s!"Illinois cigarette excise and use tax" (pos (TaxKernel.K.«packs».int o)) id (fun x => x * 298 / 100 + retailUseTax)
        (level := .state) (statute := s!"35 ILCS 130/2, 135/2; {g.year}")]
 
 -- snippet 06732cce
 -- USC-MS-06732cce | Miss. Code Ann. § 27-65-17(1)(e)-(f)
 def r_06732cce (g : CanonGlobal) : List Charge :=
-  match input g "msManufacturingMachinerySales" with
+  match input g TaxKernel.K.«msManufacturingMachinerySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Mississippi manufacturing machinery sales tax" (pos (intField o "amount")) id (fun x => bpOf x 150)
+    [charge .salesTax s!"Mississippi manufacturing machinery sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 150)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(e)-(f); {g.year}")]
 
 -- snippet 06e7b8b7
 -- USC-AK-06e7b8b7 | AS 43.65.010(a),(c); AS 43.65.018
 def r_06e7b8b7 (g : CanonGlobal) : List Charge :=
-  match input g "akMiningLicense" with
+  match input g TaxKernel.K.«akMiningLicense» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let net := pos (intField o "netIncome")
-    let exempt := boolField o "newMineExempt"
-    let edu := pos (intField o "educationContrib")
+    let net := pos (TaxKernel.K.«netIncome».int o)
+    let exempt := TaxKernel.K.«newMineExempt».bool o
+    let edu := pos (TaxKernel.K.«educationContrib».int o)
     let gross :=
       if exempt || net <= 40000 then 0
       else if net <= 50000 then bpOf net 300
@@ -78,254 +85,254 @@ def r_06e7b8b7 (g : CanonGlobal) : List Charge :=
 -- snippet 0936d55e
 -- USC-IL-0936d55e | 35 ILCS 200/15-170
 def r_0936d55e (g : CanonGlobal) : List Charge :=
-  match input g "ilSeniorHomestead" with
+  match input g TaxKernel.K.«ilSeniorHomestead» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois property tax after senior homestead exemption" (pos (intField o "eav")) id
+    [charge .propertyRecurrent s!"Illinois property tax after senior homestead exemption" (pos (TaxKernel.K.«eav».int o)) id
        (fun x =>
-         let ex := if !(boolField o "primaryResidence" && intField o "age" >= 65) then 0 else if (boolField o "cookCounty" || boolField o "contiguousToCook") then 8000 else 5000
-         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
+         let ex := if !(TaxKernel.K.«primaryResidence».bool o && TaxKernel.K.«age».int o >= 65) then 0 else if (TaxKernel.K.«cookCounty».bool o || TaxKernel.K.«contiguousToCook».bool o) then 8000 else 5000
+         bpOf (pos (x - ex)) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"35 ILCS 200/15-170; {g.year}")]
 
 -- snippet 0a1402fc
 -- USC-AK-0a1402fc | AS 43.52.200; AS 43.52.210; AS 43.52.255
 def r_0a1402fc (g : CanonGlobal) : List Charge :=
-  match input g "akCruisePassengerTax" with
+  match input g TaxKernel.K.«akCruisePassengerTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska commercial passenger vessel excise tax" (pos (intField o "passengers")) id
+    [charge .excise s!"Alaska commercial passenger vessel excise tax" (pos (TaxKernel.K.«passengers».int o)) id
        (fun x =>
-         if intField o "vesselBerths" < 250 then 0
-         else max (x * 345 / 10 - max (intField o "localLevies") 0) 0)
+         if TaxKernel.K.«vesselBerths».int o < 250 then 0
+         else max (x * 345 / 10 - max (TaxKernel.K.«localLevies».int o) 0) 0)
        (level := .state) (statute := s!"AS 43.52.200; AS 43.52.210; AS 43.52.255: $34.50 per passenger; {g.year}")]
 
 -- snippet 0a4fdebd
 -- USC-MS-0a4fdebd | Miss. Code Ann. § 27-65-17(1)(b)-(c)
 def r_0a4fdebd (g : CanonGlobal) : List Charge :=
-  match input g "msFarmLoggingSales" with
+  match input g TaxKernel.K.«msFarmLoggingSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Mississippi farm and logging equipment sales tax" (pos (intField o "amount")) id (fun x => bpOf x 150)
+    [charge .salesTax s!"Mississippi farm and logging equipment sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 150)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(b)-(c); {g.year}")]
 
 -- snippet 0c74c156
 -- USC-MS-0c74c156 | Miss. Const. art. IV, § 112; Miss. Code Ann. § 27-35-4
 def r_0c74c156 (g : CanonGlobal) : List Charge :=
-  match input g "msClassifiedProperty" with
+  match input g TaxKernel.K.«msClassifiedProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let assdBp :=
-      if boolField o "class3Utility" || boolField o "class4Vehicle" then 3000
-      else if boolField o "ownerOccupied" then 1000
+      if TaxKernel.K.«class3Utility».bool o || TaxKernel.K.«class4Vehicle».bool o then 3000
+      else if TaxKernel.K.«ownerOccupied».bool o then 1000
       else 1500
-    [charge .propertyRecurrent s!"Mississippi classified property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Mississippi classified property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x assdBp) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Miss. Const. art. IV, § 112; Miss. Code Ann. § 27-35-4; {g.year}")]
 
 -- snippet 0daf649e
 -- USC-IL-0daf649e | 35 ILCS 120/2-10
 def r_0daf649e (g : CanonGlobal) : List Charge :=
-  match input g "ilGeneralSalesTax" with
+  match input g TaxKernel.K.«ilGeneralSalesTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois retailers occupation tax" (pos (intField o "amount")) id (fun x => bpOf x 625)
+    [charge .salesTax s!"Illinois retailers occupation tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 625)
        (level := .state) (statute := s!"35 ILCS 120/2-10; {g.year}")]
 
 -- snippet 0db3672c
 -- USC-OR-0db3672c | ORS 803.645; OR DMV Fees 11/2026
 def r_0db3672c (g : CanonGlobal) : List Charge :=
-  match input g "orTripSnoParkPermit" with
+  match input g TaxKernel.K.«orTripSnoParkPermit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let fee :=
-      if boolField o "heavyVehicleTrip" then 43
-      else if boolField o "heavyTrailerTrip" then 10
-      else if boolField o "rvTrip" then 35
-      else if boolField o "registeredVehicleTrip" then 7
-      else if boolField o "regWeightTrip" then 5
-      else if boolField o "snowmobileTrip" then 7
-      else if boolField o "snoParkDaily" then 4
-      else if boolField o "snoPark3Day" then 9
-      else if boolField o "snoParkAnnual" then 25
+      if TaxKernel.K.«heavyVehicleTrip».bool o then 43
+      else if TaxKernel.K.«heavyTrailerTrip».bool o then 10
+      else if TaxKernel.K.«rvTrip».bool o then 35
+      else if TaxKernel.K.«registeredVehicleTrip».bool o then 7
+      else if TaxKernel.K.«regWeightTrip».bool o then 5
+      else if TaxKernel.K.«snowmobileTrip».bool o then 7
+      else if TaxKernel.K.«snoParkDaily».bool o then 4
+      else if TaxKernel.K.«snoPark3Day».bool o then 9
+      else if TaxKernel.K.«snoParkAnnual».bool o then 25
       else 35
-    [charge .other s!"Oregon vehicle trip and Sno-Park permit fee" (pos (intField o "permits")) id (fun x => x * fee)
+    [charge .other s!"Oregon vehicle trip and Sno-Park permit fee" (pos (TaxKernel.K.«permits».int o)) id (fun x => x * fee)
        (level := .state) (statute := s!"ORS 803.645; {g.year}")]
 
 -- snippet 0eef9cfe
 -- USC-IL-0eef9cfe | 35 ILCS 5/201(c), (d)
 def r_0eef9cfe (g : CanonGlobal) : List Charge :=
-  match input g "ilCorpReplacementTax" with
+  match input g TaxKernel.K.«ilCorpReplacementTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Illinois corporate personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 250)
+    [charge .cit s!"Illinois corporate personal property replacement tax" (pos (TaxKernel.K.«netIncome».int o)) id (fun x => bpOf x 250)
        (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
 
 -- snippet 10ca8284
 -- USC-MS-10ca8284 | Miss. Code Ann. § 27-65-19
 def r_10ca8284 (g : CanonGlobal) : List Charge :=
-  match input g "msUtilitySales" with
+  match input g TaxKernel.K.«msUtilitySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := if boolField o "exemptResidentialOrIndustrial" then 0 else 700
-    [charge .salesTax s!"Mississippi commercial utility and telecommunications sales tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
+    let rateBp := if TaxKernel.K.«exemptResidentialOrIndustrial».bool o then 0 else 700
+    [charge .salesTax s!"Mississippi commercial utility and telecommunications sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-19; {g.year}")]
 
 -- snippet 15a02b86
 -- USC-IL-15a02b86 | 35 ILCS 105/3-10
 def r_15a02b86 (g : CanonGlobal) : List Charge :=
-  match input g "ilUseTax" with
+  match input g TaxKernel.K.«ilUseTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois use tax" (pos (intField o "purchaseAmount")) id
-       (fun x => bpOf x (if boolField o "qualifyingMedical" then 100 else if boolField o "grocery" then (if g.year == 2025 then 100 else 0) else 625))
+    [charge .salesTax s!"Illinois use tax" (pos (TaxKernel.K.«purchaseAmount».int o)) id
+       (fun x => bpOf x (if TaxKernel.K.«qualifyingMedical».bool o then 100 else if TaxKernel.K.«grocery».bool o then (if g.year == 2025 then 100 else 0) else 625))
        (level := .state) (statute := s!"35 ILCS 105/3-10; {g.year}")]
 
 -- snippet 15a926a5
 -- USC-AK-15a926a5 | AS 43.50.200
 def r_15a926a5 (g : CanonGlobal) : List Charge :=
-  match input g "akNpmCigaretteSurcharge" with
+  match input g TaxKernel.K.«akNpmCigaretteSurcharge» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska nonparticipating manufacturer cigarette surcharge" (pos (intField o "cigarettes")) id
+    [charge .excise s!"Alaska nonparticipating manufacturer cigarette surcharge" (pos (TaxKernel.K.«cigarettes».int o)) id
        (fun x => x * 125 / 10000)
        (level := .state) (statute := s!"AS 43.50.200: 12.5 mills per cigarette; {g.year}")]
 
 -- snippet 1628264e
 -- USC-AK-1628264e | AS 43.55.011(e)(3)
 def r_1628264e (g : CanonGlobal) : List Charge :=
-  match input g "akOilGasProductionTax" with
+  match input g TaxKernel.K.«akOilGasProductionTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska oil and gas production tax" (pos (intField o "taxableValue")) id
-       (fun x => bpOf x (if boolField o "isGas" then 1300 else 3500))
+    [charge .excise s!"Alaska oil and gas production tax" (pos (TaxKernel.K.«taxableValue».int o)) id
+       (fun x => bpOf x (if TaxKernel.K.«isGas».bool o then 1300 else 3500))
        (level := .state) (statute := s!"AS 43.55.011(e)(3): 35% oil production tax value, 13% gas gross value; {g.year}")]
 
 -- snippet 17d97e31
 -- USC-IL-17d97e31 | Cook County Code §§ 74-101, 74-102(e)
 def r_17d97e31 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookControllingTransfer" with
+  match input g TaxKernel.K.«ilCookControllingTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let covered := boolField o "landTrust" || intField o "groundLeaseYears" >= 30 || intField o "controllingInterestPct" >= 50
-    [charge .transactions s!"Illinois Cook County controlling interest transfer tax" (pos (intField o "transferValue")) id (fun x => if covered then ((x + 499) / 500) * 25 / 100 else 0)
+    let covered := TaxKernel.K.«landTrust».bool o || TaxKernel.K.«groundLeaseYears».int o >= 30 || TaxKernel.K.«controllingInterestPct».int o >= 50
+    [charge .transactions s!"Illinois Cook County controlling interest transfer tax" (pos (TaxKernel.K.«transferValue».int o)) id (fun x => if covered then ((x + 499) / 500) * 25 / 100 else 0)
        (level := .local) (statute := s!"Cook County Code §§ 74-101, 74-102(e); {g.year}")]
 
 -- snippet 1aedcf3a
 -- USC-AK-1aedcf3a | AS 43.40.010(a)(3),(b)(3)
 def r_1aedcf3a (g : CanonGlobal) : List Charge :=
-  match input g "akJetFuelExcise" with
+  match input g TaxKernel.K.«akJetFuelExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska jet fuel excise tax" (pos (intField o "gallons")) id
+    [charge .excise s!"Alaska jet fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id
        (fun x => x * 32 / 1000)
        (level := .state) (statute := s!"AS 43.40.010(a)(3),(b)(3): $0.032 per gallon; {g.year}")]
 
 -- snippet 1ba97b6c
 -- USC-AK-1ba97b6c | AS 43.55.201; AS 43.55.300
 def r_1ba97b6c (g : CanonGlobal) : List Charge :=
-  match input g "akOilConservationSurcharge" with
+  match input g TaxKernel.K.«akOilConservationSurcharge» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska oil conservation surcharge" (pos (intField o "barrels")) id
-       (fun x => x * (if boolField o "excludeHazardousRelease" then 1 else 5) / 100)
+    [charge .excise s!"Alaska oil conservation surcharge" (pos (TaxKernel.K.«barrels».int o)) id
+       (fun x => x * (if TaxKernel.K.«excludeHazardousRelease».bool o then 1 else 5) / 100)
        (level := .state) (statute := s!"AS 43.55.201; AS 43.55.300: $0.01/bbl + $0.04/bbl surcharges; {g.year}")]
 
 -- snippet 21604bb2
 -- USC-AK-21604bb2 | AS 43.60.010(a)(1)
 def r_21604bb2 (g : CanonGlobal) : List Charge :=
-  match input g "akMaltBeverageExcise" with
+  match input g TaxKernel.K.«akMaltBeverageExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
-    [charge .excise s!"Alaska malt beverage excise tax" (pos (intField o "gallons")) id
-       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else x * 107 / 100)
+    [charge .excise s!"Alaska malt beverage excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if g.year == 2026 && TaxKernel.K.«bondedWarehouse».bool o && !TaxKernel.K.«removedFromWarehouse».bool o then 0 else x * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(a)(1), 43.60.011: $1.07 per gallon (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 220a846f
 -- USC-IL-220a846f | 35 ILCS 200/15-175
 def r_220a846f (g : CanonGlobal) : List Charge :=
-  match input g "ilGeneralHomestead" with
+  match input g TaxKernel.K.«ilGeneralHomestead» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois property tax after general homestead exemption" (pos (intField o "eav")) id
+    [charge .propertyRecurrent s!"Illinois property tax after general homestead exemption" (pos (TaxKernel.K.«eav».int o)) id
        (fun x =>
-         let ex := if !boolField o "primaryResidence" then 0 else if boolField o "cookCounty" then 10000 else if boolField o "contiguousToCook" then 8000 else 6000
-         bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
+         let ex := if !TaxKernel.K.«primaryResidence».bool o then 0 else if TaxKernel.K.«cookCounty».bool o then 10000 else if TaxKernel.K.«contiguousToCook».bool o then 8000 else 6000
+         bpOf (pos (x - ex)) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"35 ILCS 200/15-175; {g.year}")]
 
 -- snippet 26de87fa
 -- USC-AK-26de87fa | AS 43.60.010(a)(2)
 def r_26de87fa (g : CanonGlobal) : List Charge :=
-  match input g "akCiderExcise" with
+  match input g TaxKernel.K.«akCiderExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
-    [charge .excise s!"Alaska cider excise tax" (pos (intField o "gallons")) id
-       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else x * 107 / 100)
+    [charge .excise s!"Alaska cider excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if g.year == 2026 && TaxKernel.K.«bondedWarehouse».bool o && !TaxKernel.K.«removedFromWarehouse».bool o then 0 else x * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(a)(2), 43.60.011: $1.07 per gallon (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 28a44419
 -- USC-OH-28a44419 | Ohio Rev. Code § 4301.43
 def r_28a44419 (g : CanonGlobal) : List Charge :=
-  match input g "ohWineExcise" with
+  match input g TaxKernel.K.«ohWineExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateCents :=
-      if boolField o "cider" then 24
-      else if boolField o "sparkling" then 148
-      else if boolField o "vermouth" then 108
-      else if boolField o "mixedBeverage" then 120
-      else if intField o "abvPct" > 14 then 98
+      if TaxKernel.K.«cider».bool o then 24
+      else if TaxKernel.K.«sparkling».bool o then 148
+      else if TaxKernel.K.«vermouth».bool o then 108
+      else if TaxKernel.K.«mixedBeverage».bool o then 120
+      else if TaxKernel.K.«abvPct».int o > 14 then 98
       else 30
-    [charge .excise s!"Ohio wine and mixed beverage excise tax" (pos (intField o "gallons")) id (fun x => x * rateCents / 100)
+    [charge .excise s!"Ohio wine and mixed beverage excise tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * rateCents / 100)
        (level := .state) (statute := s!"Ohio Rev. Code § 4301.43(B)-(E); {g.year}")]
 
 -- snippet 297afb96
 -- USC-IL-297afb96 | 410 ILCS 705/60-10, 65-10
 def r_297afb96 (g : CanonGlobal) : List Charge :=
-  match input g "ilCannabisExcise" with
+  match input g TaxKernel.K.«ilCannabisExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateBp :=
-      if boolField o "cultivation" then 700
-      else if boolField o "infused" then 2000
-      else if intField o "thcPct" > 35 then 2500
+      if TaxKernel.K.«cultivation».bool o then 700
+      else if TaxKernel.K.«infused».bool o then 2000
+      else if TaxKernel.K.«thcPct».int o > 35 then 2500
       else 1000
-    [charge .excise s!"Illinois cannabis excise tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
+    [charge .excise s!"Illinois cannabis excise tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"410 ILCS 705/60-10, 65-10; {g.year}")]
 
 -- snippet 29dac68c
 -- USC-AK-29dac68c | AS 43.75.015; AS 43.75.017; AS 43.75.037
 def r_29dac68c (g : CanonGlobal) : List Charge :=
-  match input g "akFisheriesBusiness" with
+  match input g TaxKernel.K.«akFisheriesBusiness» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let shoreSalmon := pos (intField o "shoreCannedSalmonValue")
-    let shoreOther := pos (intField o "shoreOtherValue")
-    let floating := pos (intField o "floatingValue")
-    let devShore := pos (intField o "developingShoreValue")
-    let devFloat := pos (intField o "developingFloatingValue")
-    let exempt := boolField o "vesselHGExempt"
-    let prodDev := pos (intField o "productDevExpenditures")
+    let shoreSalmon := pos (TaxKernel.K.«shoreCannedSalmonValue».int o)
+    let shoreOther := pos (TaxKernel.K.«shoreOtherValue».int o)
+    let floating := pos (TaxKernel.K.«floatingValue».int o)
+    let devShore := pos (TaxKernel.K.«developingShoreValue».int o)
+    let devFloat := pos (TaxKernel.K.«developingFloatingValue».int o)
+    let exempt := TaxKernel.K.«vesselHGExempt».bool o
+    let prodDev := pos (TaxKernel.K.«productDevExpenditures».int o)
     let totalVal := shoreSalmon + shoreOther + floating + devShore + devFloat
     let gross :=
       if exempt then 0
@@ -337,87 +344,87 @@ def r_29dac68c (g : CanonGlobal) : List Charge :=
 -- snippet 2b4e806e
 -- USC-IL-2b4e806e | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
 def r_2b4e806e (g : CanonGlobal) : List Charge :=
-  match input g "ilChicagoCtaResidentialTransfer" with
+  match input g TaxKernel.K.«ilChicagoCtaResidentialTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Illinois Chicago CTA residential transfer tax" (pos (intField o "price")) id (fun x => if boolField o "ownerOccupied" && x <= 250000 then 0 else ((x + 499) / 500) * 150 / 100)
+    [charge .transactions s!"Illinois Chicago CTA residential transfer tax" (pos (TaxKernel.K.«price».int o)) id (fun x => if TaxKernel.K.«ownerOccupied».bool o && x <= 250000 then 0 else ((x + 499) / 500) * 150 / 100)
        (level := .local) (statute := s!"Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19; {g.year}")]
 
 -- snippet 2f23ed5b
 -- USC-IL-2f23ed5b | 415 ILCS 5/55.8
 def r_2f23ed5b (g : CanonGlobal) : List Charge :=
-  match input g "ilTireUserFee" with
+  match input g TaxKernel.K.«ilTireUserFee» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Illinois tire user fee" (pos (intField o "tiresSold")) id
+    [charge .excise s!"Illinois tire user fee" (pos (TaxKernel.K.«tiresSold».int o)) id
        (fun x => divR .halfUp (x * 250) 100)
        (level := .state) (statute := s!"415 ILCS 5/55.8; {g.year}")]
 
 -- snippet 37617a77
 -- USC-OH-37617a77 | Ohio Rev. Code § 5743.02
 def r_37617a77 (g : CanonGlobal) : List Charge :=
-  match input g "ohCigaretteExcise" with
+  match input g TaxKernel.K.«ohCigaretteExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio cigarette excise tax" (pos (intField o "packs")) id (fun x => x * 160 / 100)
+    [charge .excise s!"Ohio cigarette excise tax" (pos (TaxKernel.K.«packs».int o)) id (fun x => x * 160 / 100)
        (level := .state) (statute := s!"Ohio Rev. Code § 5743.02; {g.year}")]
 
 -- snippet 3802c764
 -- USC-AK-3802c764 | AS 43.50.300
 def r_3802c764 (g : CanonGlobal) : List Charge :=
-  match input g "akOtpExcise" with
+  match input g TaxKernel.K.«akOtpExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska other tobacco products excise tax" (pos (intField o "wholesalePrice")) id
+    [charge .excise s!"Alaska other tobacco products excise tax" (pos (TaxKernel.K.«wholesalePrice».int o)) id
        (fun x => bpOf x 7500)
        (level := .state) (statute := s!"AS 43.50.300: 75% of wholesale price; {g.year}")]
 
 -- snippet 39f19744
 -- USC-IL-39f19744 | Cook County Code §§ 74-63, 74-64
 def r_39f19744 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass6bIncentive" with
+  match input g TaxKernel.K.«ilCookClass6bIncentive» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let assdBp := if boolField o "finalYear" then 2000 else if boolField o "penultimateYear" then 1500 else 1000
-    [charge .propertyRecurrent s!"Illinois Cook County Class 6b incentive property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+    let assdBp := if TaxKernel.K.«finalYear».bool o then 2000 else if TaxKernel.K.«penultimateYear».bool o then 1500 else 1000
+    [charge .propertyRecurrent s!"Illinois Cook County Class 6b incentive property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x assdBp) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64; {g.year}")]
 
 -- snippet 3af39984
 -- USC-IL-3af39984 | 35 ILCS 120/2-10, 105/3-10
 def r_3af39984 (g : CanonGlobal) : List Charge :=
-  match input g "ilRetailVehicleSales" with
+  match input g TaxKernel.K.«ilRetailVehicleSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let netPrice := max (intField o "price" - max (intField o "tradeInValue") 0) 0
+    let netPrice := max (TaxKernel.K.«price».int o - max (TaxKernel.K.«tradeInValue».int o) 0) 0
     [charge .salesTax s!"Illinois retail vehicle sales tax" (pos netPrice) id (fun x => bpOf x 625)
        (level := .state) (statute := s!"35 ILCS 120/2-10, 105/3-10; {g.year}")]
 
 -- snippet 3b7007cc
 -- USC-MO-3b7007cc | RSMo § 144.020.1(1)-(8)
 def r_3b7007cc (g : CanonGlobal) : List Charge :=
-  match input g "moRetailSales" with
+  match input g TaxKernel.K.«moRetailSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Missouri retail sales tax" (pos (intField o "retailPurchases")) id (fun x => bpOf x 400)
+    [charge .salesTax s!"Missouri retail sales tax" (pos (TaxKernel.K.«retailPurchase».int o)) id (fun x => bpOf x 400)
        (level := .state) (statute := s!"RSMo § 144.020.1(1)-(8); {g.year}")]
 
 -- snippet 3c5451a9
 -- USC-MS-3c5451a9 | Miss. Code Ann. §§ 27-65-21, 27-65-18
 def r_3c5451a9 (g : CanonGlobal) : List Charge :=
-  match input g "msContractorSales" with
+  match input g TaxKernel.K.«msContractorSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let amt := pos (intField o "amount")
-    let floating := boolField o "floatingStructure"
-    let mfgMach := pos (intField o "manufacturingMachineryAmount")
+    let amt := pos (TaxKernel.K.«amount».int o)
+    let floating := TaxKernel.K.«floatingStructure».bool o
+    let mfgMach := pos (TaxKernel.K.«manufacturingMachineryAmount».int o)
     let base := if floating || amt > 10000 then amt else 0
     [charge .salesTax s!"Mississippi contractor and floating structure sales tax" base id
        (fun x =>
@@ -428,14 +435,14 @@ def r_3c5451a9 (g : CanonGlobal) : List Charge :=
 -- snippet 3d7bda5f
 -- USC-AK-3d7bda5f | AS 43.50.540(c),(h); SLA 2026 SB 164 §§ 3, 5
 def r_3d7bda5f (g : CanonGlobal) : List Charge :=
-  match input g "akCigaretteStamp" with
+  match input g TaxKernel.K.«akCigaretteStamp» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska cigarette stamp tax net of discount" (pos (intField o "stampValue")) id
+    [charge .excise s!"Alaska cigarette stamp tax net of discount" (pos (TaxKernel.K.«stampValue».int o)) id
        (fun x =>
          let disc :=
-           if g.year == 2025 || (g.year == 2026 && !boolField o "afterJune30") then
+           if g.year == 2025 || (g.year == 2026 && !TaxKernel.K.«afterJune30».bool o) then
              bpOf (min x 1000000) 300 + bpOf (max (min x 2000000 - 1000000) 0) 200
            else 0
          max (x - disc) 0)
@@ -444,55 +451,55 @@ def r_3d7bda5f (g : CanonGlobal) : List Charge :=
 -- snippet 3ddc90f1
 -- USC-WI-3ddc90f1 | Wis. Stat. § 77.70
 def r_3ddc90f1 (g : CanonGlobal) : List Charge :=
-  match input g "wiCountySales" with
+  match input g TaxKernel.K.«wiCountySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin county sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+    [charge .salesTax s!"Wisconsin county sales and use tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 50)
        (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% county sales and use tax; {g.year}")]
 
 -- snippet 474b32bd
 -- USC-IL-474b32bd | Cook County Code §§ 74-63(1), 74-64(1)
 def r_474b32bd (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass1Property" with
+  match input g TaxKernel.K.«ilCookClass1Property» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 1 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 1 property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 1000) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(1), 74-64(1); {g.year}")]
 
 -- snippet 4816e650
 -- USC-IL-4816e650 | 35 ILCS 200/31-10
 def r_4816e650 (g : CanonGlobal) : List Charge :=
-  match input g "ilRealEstateTransfer" with
+  match input g TaxKernel.K.«ilRealEstateTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Illinois real estate transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 50 / 100)
+    [charge .transactions s!"Illinois real estate transfer tax" (pos (TaxKernel.K.«price».int o)) id (fun x => ((x + 499) / 500) * 50 / 100)
        (level := .state) (statute := s!"35 ILCS 200/31-10; {g.year}")]
 
 -- snippet 48e3311a
 -- USC-IL-48e3311a | 35 ILCS 120/3 (P.A. 103-0592)
 def r_48e3311a (g : CanonGlobal) : List Charge :=
-  match input g "ilRotNetRemittance" with
+  match input g TaxKernel.K.«ilRotNetRemittance» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois retailers occupation tax net of retailer discount" (pos (intField o "monthlyTaxCollected")) id (fun x => max (x - min (bpOf x 175) 1000) 0)
+    [charge .salesTax s!"Illinois retailers occupation tax net of retailer discount" (pos (TaxKernel.K.«monthlyTaxCollected».int o)) id (fun x => max (x - min (bpOf x 175) 1000) 0)
        (level := .state) (statute := s!"35 ILCS 120/3 (P.A. 103-0592); {g.year}")]
 
 -- snippet 4bde006b
 -- USC-AK-4bde006b | AS 43.52.010; AS 43.52.020; SLA 2025 HB 123 § 2
 def r_4bde006b (g : CanonGlobal) : List Charge :=
-  match input g "akVehicleRentalTax" with
+  match input g TaxKernel.K.«akVehicleRentalTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska passenger vehicle rental tax" (pos (intField o "rentalFee")) id
+    [charge .excise s!"Alaska passenger vehicle rental tax" (pos (TaxKernel.K.«rentalFee».int o)) id
        (fun x =>
          let rateBp :=
-           if g.year == 2025 && boolField o "beforeJuly2025" then 1000
-           else if boolField o "platformRental" then 700
+           if g.year == 2025 && TaxKernel.K.«beforeJuly2025».bool o then 1000
+           else if TaxKernel.K.«platformRental».bool o then 700
            else 900
          bpOf x rateBp)
        (level := .state) (statute := s!"AS 43.52.010; AS 43.52.020; SLA 2025 HB 123 § 2; {g.year}")]
@@ -500,282 +507,282 @@ def r_4bde006b (g : CanonGlobal) : List Charge :=
 -- snippet 4d82a2ec
 -- USC-IL-4d82a2ec | 35 ILCS 120/2-10 (P.A. 103-0781)
 def r_4d82a2ec (g : CanonGlobal) : List Charge :=
-  match input g "ilGrocerySalesTax" with
+  match input g TaxKernel.K.«ilGrocerySalesTax» with
   | none => []
   | some o =>
     if !yearOk g || g.year >= 2026 then [] else
-    [charge .salesTax s!"Illinois state grocery sales tax" (pos (intField o "amount")) id (fun x => bpOf x 100)
+    [charge .salesTax s!"Illinois state grocery sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 100)
        (level := .state) (statute := s!"35 ILCS 120/2-10 (P.A. 103-0781); {g.year}")]
 
 -- snippet 4e6add8c
 -- USC-AK-4e6add8c | AS 43.40.010(a)(2),(b)(2)
 def r_4e6add8c (g : CanonGlobal) : List Charge :=
-  match input g "akWatercraftFuelExcise" with
+  match input g TaxKernel.K.«akWatercraftFuelExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska watercraft motor fuel excise tax" (pos (intField o "gallons")) id
-       (fun x => if boolField o "residualFuelOil" then 0 else x * 5 / 100)
+    [charge .excise s!"Alaska watercraft motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if TaxKernel.K.«residualFuelOil».bool o then 0 else x * 5 / 100)
        (level := .state) (statute := s!"AS 43.40.010(a)(2),(b)(2): $0.05 per gallon; {g.year}")]
 
 -- snippet 54d052d1
 -- USC-IL-54d052d1 | 35 ILCS 505/2
 def r_54d052d1 (g : CanonGlobal) : List Charge :=
-  match input g "ilMotorFuelTax" with
+  match input g TaxKernel.K.«ilMotorFuelTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let postJul2025 := g.year >= 2026 || boolField o "julyOrLater"
+    let postJul2025 := g.year >= 2026 || TaxKernel.K.«julyOrLater».bool o
     let rateMills :=
-      if boolField o "diesel" then (if postJul2025 then 558 else 545)
+      if TaxKernel.K.«diesel».bool o then (if postJul2025 then 558 else 545)
       else (if postJul2025 then 483 else 470)
-    [charge .excise s!"Illinois motor fuel tax" (pos (intField o "gallons")) id (fun x => x * rateMills / 1000)
+    [charge .excise s!"Illinois motor fuel tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * rateMills / 1000)
        (level := .state) (statute := s!"35 ILCS 505/2; {g.year}")]
 
 -- snippet 569dcd30
 -- USC-IL-569dcd30 | 35 ILCS 120/2-10
 def r_569dcd30 (g : CanonGlobal) : List Charge :=
-  match input g "ilQualifyingFoodDrugSales" with
+  match input g TaxKernel.K.«ilQualifyingFoodDrugSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    if g.year >= 2026 && !boolField o "drugsOrMedical" then [] else
-    [charge .salesTax s!"Illinois qualifying food and drug sales tax" (pos (intField o "amount")) id (fun x => bpOf x 100)
+    if g.year >= 2026 && !TaxKernel.K.«drugsOrMedical».bool o then [] else
+    [charge .salesTax s!"Illinois qualifying food and drug sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 100)
        (level := .state) (statute := s!"35 ILCS 120/2-10; {g.year}")]
 
 -- snippet 5738fa2b
 -- USC-AK-5738fa2b | AS 43.61.010(a)
 def r_5738fa2b (g : CanonGlobal) : List Charge :=
-  match input g "akMarijuanaExcise" with
+  match input g TaxKernel.K.«akMarijuanaExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska marijuana excise tax" (pos (intField o "ounces")) id
+    [charge .excise s!"Alaska marijuana excise tax" (pos (TaxKernel.K.«ounces».int o)) id
        (fun x => x * 50)
        (level := .state) (statute := s!"AS 43.61.010(a): $50 per ounce; {g.year}")]
 
 -- snippet 58bfa158
 -- USC-IL-58bfa158 | 235 ILCS 5/8-1
 def r_58bfa158 (g : CanonGlobal) : List Charge :=
-  match input g "ilLiquorGallonage" with
+  match input g TaxKernel.K.«ilLiquorGallonage» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateMills :=
-      if boolField o "spirits" then 8550
-      else if boolField o "wine" then 1390
+      if TaxKernel.K.«spirits».bool o then 8550
+      else if TaxKernel.K.«wine».bool o then 1390
       else 231
-    [charge .excise s!"Illinois liquor gallonage tax" (pos (intField o "gallons")) id (fun x => x * rateMills / 1000)
+    [charge .excise s!"Illinois liquor gallonage tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * rateMills / 1000)
        (level := .state) (statute := s!"235 ILCS 5/8-1; {g.year}")]
 
 -- snippet 5a29166f
 -- USC-IL-5a29166f | Cook County Code §§ 74-63(3), 74-64(3)
 def r_5a29166f (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass3Property" with
+  match input g TaxKernel.K.«ilCookClass3Property» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 3 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 3 property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 1000) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(3), 74-64(3); {g.year}")]
 
 -- snippet 5aea154f
 -- USC-AK-5aea154f | AS 43.60.010(c)
 def r_5aea154f (g : CanonGlobal) : List Charge :=
-  match input g "akSmallBrewerExcise" with
+  match input g TaxKernel.K.«akSmallBrewerExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     -- AS 43.60.011: consigned shipments to state-licensed bonded warehouses exempt until removed for sale
-    [charge .excise s!"Alaska small brewer malt beverage excise tax" (pos (intField o "gallons")) id
-       (fun x => if g.year == 2026 && boolField o "bondedWarehouse" && !boolField o "removedFromWarehouse" then 0 else min x 1860000 * 35 / 100 + max (x - 1860000) 0 * 107 / 100)
+    [charge .excise s!"Alaska small brewer malt beverage excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if g.year == 2026 && TaxKernel.K.«bondedWarehouse».bool o && !TaxKernel.K.«removedFromWarehouse».bool o then 0 else min x 1860000 * 35 / 100 + max (x - 1860000) 0 * 107 / 100)
        (level := .state) (statute := s!"AS 43.60.010(c), 43.60.011: $0.35/gal first 60,000 bbl (bonded warehouse exempt until removed); {g.year}")]
 
 -- snippet 5eec7370
 -- USC-OH-5eec7370 | Ohio Rev. Code § 5735.05
 def r_5eec7370 (g : CanonGlobal) : List Charge :=
-  match input g "ohGasolineExcise" with
+  match input g TaxKernel.K.«ohGasolineExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio gasoline motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 385 / 1000)
+    [charge .excise s!"Ohio gasoline motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * 385 / 1000)
        (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(1); {g.year}")]
 
 -- snippet 5f6b0bb4
 -- USC-AK-5f6b0bb4 | AS 43.40.005
 def r_5f6b0bb4 (g : CanonGlobal) : List Charge :=
-  match input g "akRefinedFuelSurcharge" with
+  match input g TaxKernel.K.«akRefinedFuelSurcharge» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska refined fuel surcharge" (pos (intField o "gallons")) id
-       (fun x => if boolField o "exempt" then 0 else x * 95 / 10000)
+    [charge .excise s!"Alaska refined fuel surcharge" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if TaxKernel.K.«exempt».bool o then 0 else x * 95 / 10000)
        (level := .state) (statute := s!"AS 43.40.005: $0.0095 per gallon; {g.year}")]
 
 -- snippet 6075be42
 -- USC-IL-6075be42 | Cook County Code § 74-106
 def r_6075be42 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookExemptTransfer" with
+  match input g TaxKernel.K.«ilCookExemptTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let exempt := boolField o "exemptGovernment" || boolField o "exemptCharity" || boolField o "exemptDebtSecurity" || boolField o "pre1979Deed"
-    [charge .transactions s!"Illinois Cook County exempt transfer tax" (pos (intField o "price")) id (fun x => if exempt then 0 else ((x + 499) / 500) * 25 / 100)
+    let exempt := TaxKernel.K.«exemptGovernment».bool o || TaxKernel.K.«exemptCharity».bool o || TaxKernel.K.«exemptDebtSecurity».bool o || TaxKernel.K.«pre1979Deed».bool o
+    [charge .transactions s!"Illinois Cook County exempt transfer tax" (pos (TaxKernel.K.«price».int o)) id (fun x => if exempt then 0 else ((x + 499) / 500) * 25 / 100)
        (level := .local) (statute := s!"Cook County Code § 74-106; {g.year}")]
 
 -- snippet 60e12f24
 -- USC-OH-60e12f24 | Ohio Rev. Code § 4301.12
 def r_60e12f24 (g : CanonGlobal) : List Charge :=
-  match input g "ohSpirituousLiquorExcise" with
+  match input g TaxKernel.K.«ohSpirituousLiquorExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio spirituous liquor gallonage tax" (pos (intField o "gallons")) id (fun x => x * 338 / 100)
+    [charge .excise s!"Ohio spirituous liquor gallonage tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * 338 / 100)
        (level := .state) (statute := s!"Ohio Rev. Code § 4301.12(B); {g.year}")]
 
 -- snippet 615d0204
 -- USC-OH-615d0204 | Ohio Rev. Code § 5727.81
 def r_615d0204 (g : CanonGlobal) : List Charge :=
-  match input g "ohKilowattHourTax" with
+  match input g TaxKernel.K.«ohKilowattHourTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio electricity kilowatt-hour tax" (pos (intField o "kwh")) id
+    [charge .excise s!"Ohio electricity kilowatt-hour tax" (pos (TaxKernel.K.«kwh».int o)) id
        (fun x => (min x 2000 * 465 + min (max (x - 2000) 0) 13000 * 419 + max (x - 15000) 0 * 363) / 100000)
        (level := .state) (statute := s!"Ohio Rev. Code § 5727.81(A), (C); {g.year}")]
 
 -- snippet 624d07de
 -- USC-AK-624d07de | AS 43.40.010(a)(1),(b)(1)
 def r_624d07de (g : CanonGlobal) : List Charge :=
-  match input g "akAviationGasolineExcise" with
+  match input g TaxKernel.K.«akAviationGasolineExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska aviation gasoline excise tax" (pos (intField o "gallons")) id
+    [charge .excise s!"Alaska aviation gasoline excise tax" (pos (TaxKernel.K.«gallons».int o)) id
        (fun x => x * 47 / 1000)
        (level := .state) (statute := s!"AS 43.40.010(a)(1),(b)(1): $0.047 per gallon; {g.year}")]
 
 -- snippet 63391837
 -- USC-IL-63391837 | Cook County Code § 74-102(a)
 def r_63391837 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookNetTransferTax" with
+  match input g TaxKernel.K.«ilCookNetTransferTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Illinois Cook County net transfer tax" (max (pos (intField o "price") - pos (intField o "assumedMortgage")) 0) id (fun x => ((x + 499) / 500) * 25 / 100)
+    [charge .transactions s!"Illinois Cook County net transfer tax" (max (pos (TaxKernel.K.«price».int o) - pos (TaxKernel.K.«assumedMortgage».int o)) 0) id (fun x => ((x + 499) / 500) * 25 / 100)
        (level := .local) (statute := s!"Cook County Code § 74-102(a); {g.year}")]
 
 -- snippet 68ac39d1
 -- USC-IL-68ac39d1 | 35 ILCS 143/10-10
 def r_68ac39d1 (g : CanonGlobal) : List Charge :=
-  match input g "ilTobaccoProductsTax" with
+  match input g TaxKernel.K.«ilTobaccoProductsTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let postJul2025 := g.year >= 2026 || boolField o "julyOrLater"
-    let rateBp := if postJul2025 then 4500 else if boolField o "eCig" then 1500 else 3600
-    [charge .excise s!"Illinois tobacco products excise tax" (pos (intField o "wholesalePrice")) id (fun x => bpOf x rateBp)
+    let postJul2025 := g.year >= 2026 || TaxKernel.K.«julyOrLater».bool o
+    let rateBp := if postJul2025 then 4500 else if TaxKernel.K.«eCig».bool o then 1500 else 3600
+    [charge .excise s!"Illinois tobacco products excise tax" (pos (TaxKernel.K.«wholesalePrice».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"35 ILCS 143/10-10; {g.year}")]
 
 -- snippet 6a3b22cd
 -- USC-OH-6a3b22cd | Ohio Rev. Code § 3780.22
 def r_6a3b22cd (g : CanonGlobal) : List Charge :=
-  match input g "ohCannabisExcise" with
+  match input g TaxKernel.K.«ohCannabisExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio adult-use cannabis excise tax" (pos (intField o "retailSales")) id (fun x => bpOf x 1000)
+    [charge .excise s!"Ohio adult-use cannabis excise tax" (pos (TaxKernel.K.«retailSales».int o)) id (fun x => bpOf x 1000)
        (level := .state) (statute := s!"Ohio Rev. Code § 3780.22(B), (D); {g.year}")]
 
 -- snippet 6b15401d
 -- USC-IL-6b15401d | 35 ILCS 5/201(c), (d)
 def r_6b15401d (g : CanonGlobal) : List Charge :=
-  match input g "ilPassThroughReplacementTax" with
+  match input g TaxKernel.K.«ilPassThroughReplacementTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Illinois pass-through personal property replacement tax" (pos (intField o "netIncome")) id (fun x => bpOf x 150)
+    [charge .cit s!"Illinois pass-through personal property replacement tax" (pos (TaxKernel.K.«netIncome».int o)) id (fun x => bpOf x 150)
        (level := .state) (statute := s!"35 ILCS 5/201(c), (d); {g.year}")]
 
 -- snippet 6dc2a206
 -- USC-IL-6dc2a206 | Cook County Code §§ 74-63(5), 74-64(5)
 def r_6dc2a206 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass5aProperty" with
+  match input g TaxKernel.K.«ilCookClass5aProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 5a property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2500) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 5a property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 2500) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(5), 74-64(5); {g.year}")]
 
 -- snippet 6ebbc22f
 -- USC-IL-6ebbc22f | 35 ILCS 200/31-10, 31-15
 def r_6ebbc22f (g : CanonGlobal) : List Charge :=
-  match input g "ilControllingInterestTransfer" with
+  match input g TaxKernel.K.«ilControllingInterestTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let netVal := max (intField o "price" - max (intField o "assumedMortgage") 0) 0
+    let netVal := max (TaxKernel.K.«price».int o - max (TaxKernel.K.«assumedMortgage».int o) 0) 0
     [charge .transactions s!"Illinois controlling interest transfer tax" (pos netVal) id (fun x => ((x + 499) / 500) * 50 / 100)
        (level := .state) (statute := s!"35 ILCS 200/31-10, 31-15; {g.year}")]
 
 -- snippet 7164ec1c
 -- USC-MS-7164ec1c | Miss. Code Ann. § 27-65-111
 def r_7164ec1c (g : CanonGlobal) : List Charge :=
-  match input g "msSalesExemption" with
+  match input g TaxKernel.K.«msSalesExemption» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let exempt := boolField o "snapFood" || boolField o "prescriptionDrugs" || boolField o "agriculturalInputs" || boolField o "interstateCommerce"
-    [charge .salesTax s!"Mississippi retail sales tax exemption rule" (pos (intField o "amount")) id (fun x => if exempt then 0 else bpOf x 700)
+    let exempt := TaxKernel.K.«snapFood».bool o || TaxKernel.K.«prescriptionDrugs».bool o || TaxKernel.K.«agriculturalInputs».bool o || TaxKernel.K.«interstateCommerce».bool o
+    [charge .salesTax s!"Mississippi retail sales tax exemption rule" (pos (TaxKernel.K.«amount».int o)) id (fun x => if exempt then 0 else bpOf x 700)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-111; {g.year}")]
 
 -- snippet 798375ea
 -- USC-IL-798375ea | Cook County Code § 74-102(a), (d)
 def r_798375ea (g : CanonGlobal) : List Charge :=
-  match input g "ilCookTransferTax" with
+  match input g TaxKernel.K.«ilCookTransferTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Illinois Cook County grantor transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 25 / 100)
+    [charge .transactions s!"Illinois Cook County grantor transfer tax" (pos (TaxKernel.K.«price».int o)) id (fun x => ((x + 499) / 500) * 25 / 100)
        (level := .local) (statute := s!"Cook County Code § 74-102(a), (d); {g.year}")]
 
 -- snippet 7d1c552e
 -- USC-OR-7d1c552e | ORS 803.570; OR DMV Fees 11/2026
 def r_7d1c552e (g : CanonGlobal) : List Charge :=
-  match input g "orPlateVinFee" with
+  match input g TaxKernel.K.«orPlateVinFee» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let fee :=
-      if boolField o "plateTransfer" then 30
-      else if boolField o "replacementTwoPlates" then 38
-      else if boolField o "replacementOnePlate" then 25
-      else if boolField o "onePlate" then 13
-      else if boolField o "stickersOnly" then 10
-      else if boolField o "vinInspection" then 9
+      if TaxKernel.K.«plateTransfer».bool o then 30
+      else if TaxKernel.K.«replacementTwoPlates».bool o then 38
+      else if TaxKernel.K.«replacementOnePlate».bool o then 25
+      else if TaxKernel.K.«onePlate».bool o then 13
+      else if TaxKernel.K.«stickersOnly».bool o then 10
+      else if TaxKernel.K.«vinInspection».bool o then 9
       else 26
-    [charge .other s!"Oregon vehicle plate and VIN fee" (pos (intField o "count")) id (fun x => x * fee)
+    [charge .other s!"Oregon vehicle plate and VIN fee" (pos (TaxKernel.K.«count».int o)) id (fun x => x * fee)
        (level := .state) (statute := s!"ORS 803.570; {g.year}")]
 
 -- snippet 7e04f2d8
 -- USC-AK-7e04f2d8 | AS 43.40.010(a),(b)
 def r_7e04f2d8 (g : CanonGlobal) : List Charge :=
-  match input g "akMotorFuelExcise" with
+  match input g TaxKernel.K.«akMotorFuelExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska motor fuel excise tax" (pos (intField o "gallons")) id
+    [charge .excise s!"Alaska motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id
        (fun x => x * 8 / 100)
        (level := .state) (statute := s!"AS 43.40.010(a),(b): $0.08 per gallon; {g.year}")]
 
 -- snippet 7f036c80
 -- USC-AK-7f036c80 | AS 43.40.010(a)(4),(b)(4)
 def r_7f036c80 (g : CanonGlobal) : List Charge :=
-  match input g "akGasoholExcise" with
+  match input g TaxKernel.K.«akGasoholExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska alcohol-blended motor fuel excise tax" (pos (intField o "gallons")) id
-       (fun x => if boolField o "coNonattainment" then x * 2 / 100 else x * 8 / 100)
+    [charge .excise s!"Alaska alcohol-blended motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if TaxKernel.K.«coNonattainment».bool o then x * 2 / 100 else x * 8 / 100)
        (level := .state) (statute := s!"AS 43.40.010(a)(4),(b)(4): reduced by $0.06/gal in CO nonattainment months; {g.year}")]
 
 -- snippet 7fea94fb
@@ -784,150 +791,150 @@ def r_7f036c80 (g : CanonGlobal) : List Charge :=
     subject to a combined annual cap of "$3,000,000" per taxpayer or affiliated group across Title 43/21 education credits,
     nonrefundable and no carryforward ("may not reduce a person's tax liability under this chapter to below zero"). -/
 def akEduCredit (o : Json) : Int :=
-  let contrib := pos (intField o "akEducationContribution") + pos (intField o "educationContribution")
-  let cap := pos (3000000 - pos (intField o "otherTitle43EduCredits"))
+  let contrib := pos (TaxKernel.K.«akEducationContribution».int o) + pos (TaxKernel.K.«educationContribution».int o)
+  let cap := pos (3000000 - pos (TaxKernel.K.«otherTitle43EduCredits».int o))
   min (divR .halfUp (contrib * 50) 100) cap
 
 -- USC-AK-7fea94fb | AS 43.56.010(d); AS 43.56.018(a)-(e)
 -- USC-AK-7fea94fb | AS 43.56.010(d)
 def r_7fea94fb (g : CanonGlobal) : List Charge :=
-  match input g "akOilGasMunicipalCredit" with
+  match input g TaxKernel.K.«akOilGasMunicipalCredit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let eduCr := akEduCredit o
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax net of municipal credit" (pos (intField o "value")) id
-       (fun x => max (bpOf x 200 - max (intField o "municipalPropertyTax") 0 - eduCr) 0)
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax net of municipal credit" (pos (TaxKernel.K.«value».int o)) id
+       (fun x => max (bpOf x 200 - max (TaxKernel.K.«municipalPropertyTax».int o) 0 - eduCr) 0)
        (level := .state) (statute := s!"AS 43.56.010(d): municipal property tax credit against 20-mill levy; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
 
 -- snippet 81d25b6f
 -- USC-AK-81d25b6f | AS 43.70.030(a)
 def r_81d25b6f (g : CanonGlobal) : List Charge :=
-  match input g "akBusinessLicense" with
+  match input g TaxKernel.K.«akBusinessLicense» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .other s!"Alaska state business license fee" (pos (intField o "licenses")) id
+    [charge .other s!"Alaska state business license fee" (pos (TaxKernel.K.«licenses».int o)) id
        (fun x =>
-         let fee := if boolField o "soleProprietor" && (intField o "age" >= 65 || boolField o "disabledVeteran") then 25 else 50
+         let fee := if TaxKernel.K.«soleProprietor».bool o && (TaxKernel.K.«age».int o >= 65 || TaxKernel.K.«disabledVeteran».bool o) then 25 else 50
          x * fee)
        (level := .state) (statute := s!"AS 43.70.030(a): $50 annual fee ($25 sole proprietor age 65+ or disabled veteran); {g.year}")]
 
 -- snippet 82f9cbe7
 -- USC-AK-82f9cbe7 | AS 43.40.013; SLA 2026 SB 164 § 1
 def r_82f9cbe7 (g : CanonGlobal) : List Charge :=
-  match input g "akFuelDealerRemittance" with
+  match input g TaxKernel.K.«akFuelDealerRemittance» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska motor fuel tax net of dealer remittance deduction" (pos (intField o "fuelTaxDue")) id
+    [charge .excise s!"Alaska motor fuel tax net of dealer remittance deduction" (pos (TaxKernel.K.«fuelTaxDue».int o)) id
        (fun x =>
-         let ded := if g.year == 2025 || (g.year == 2026 && !boolField o "afterJune30") then min (bpOf x 100) 100 else 0
+         let ded := if g.year == 2025 || (g.year == 2026 && !TaxKernel.K.«afterJune30».bool o) then min (bpOf x 100) 100 else 0
          max (x - ded) 0)
        (level := .state) (statute := s!"AS 43.40.013; SLA 2026 SB 164 § 1: 1% max $100/month through June 30, 2026; {g.year}")]
 
 -- snippet 83856aaf
 -- USC-OH-83856aaf | Ohio Rev. Code § 4301.42
 def r_83856aaf (g : CanonGlobal) : List Charge :=
-  match input g "ohBottledBeerExcise" with
+  match input g TaxKernel.K.«ohBottledBeerExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let over12 := boolField o "over12Oz"
-    [charge .excise s!"Ohio bottled beer excise tax" (pos (intField o "ounces")) id
+    let over12 := TaxKernel.K.«over12Oz».bool o
+    [charge .excise s!"Ohio bottled beer excise tax" (pos (TaxKernel.K.«ounces».int o)) id
        (fun x => if over12 then ((x + 5) / 6) * 84 / 10000 else x * 14 / 10000)
        (level := .state) (statute := s!"Ohio Rev. Code § 4301.42; {g.year}")]
 
 -- snippet 883e0f19
 -- USC-OR-883e0f19 | ORS 801.041; OR DMV Fees 11/2026
 def r_883e0f19 (g : CanonGlobal) : List Charge :=
-  match input g "orCountyVehicleReg" with
+  match input g TaxKernel.K.«orCountyVehicleReg» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let twoYr := if boolField o "multnomah" then 112 else if boolField o "washington" || boolField o "clackamas" then 60 else 0
-    let mult := if intField o "registrationYears" == 4 then 2 else 1
-    [charge .other s!"Oregon county vehicle registration fee" (pos (intField o "vehicles")) id (fun x => x * twoYr * mult)
+    let twoYr := if TaxKernel.K.«multnomah».bool o then 112 else if TaxKernel.K.«washington».bool o || TaxKernel.K.«clackamas».bool o then 60 else 0
+    let mult := if TaxKernel.K.«registrationYears».int o == 4 then 2 else 1
+    [charge .other s!"Oregon county vehicle registration fee" (pos (TaxKernel.K.«vehicles@count».int o)) id (fun x => x * twoYr * mult)
        (level := .local) (statute := s!"ORS 801.041; {g.year}")]
 
 -- snippet 8a170bf6
 -- USC-IL-8a170bf6 | Cook County Code §§ 74-63, 74-64 (Ord. 26-0936)
 def r_8a170bf6 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass8MicroProperty" with
+  match input g TaxKernel.K.«ilCookClass8MicroProperty» with
   | none => []
   | some o =>
     if !yearOk g || g.year < 2026 then [] else
-    let assdBp := if pos (intField o "incentiveYear") <= 30 then 1000 else 2500
-    [charge .propertyRecurrent s!"Illinois Cook County Class 8 MICRO property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+    let assdBp := if pos (TaxKernel.K.«incentiveYear».int o) <= 30 then 1000 else 2500
+    [charge .propertyRecurrent s!"Illinois Cook County Class 8 MICRO property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x assdBp) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64 (Ord. 26-0936); {g.year}")]
 
 -- snippet 8c8d814a
 -- USC-WI-8c8d814a | Wis. Stat. § 77.70
 def r_8c8d814a (g : CanonGlobal) : List Charge :=
-  match input g "wiManitowocCountySales" with
+  match input g TaxKernel.K.«wiManitowocCountySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin Manitowoc County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+    [charge .salesTax s!"Wisconsin Manitowoc County sales and use tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 50)
        (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% Manitowoc County sales and use tax; {g.year}")]
 
 -- snippet 8d459971
 -- USC-MS-8d459971 | Miss. Code Ann. § 27-65-17(1)(g)-(m)
 def r_8d459971 (g : CanonGlobal) : List Charge :=
-  match input g "msSpecialTppSales" with
+  match input g TaxKernel.K.«msSpecialTppSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateBp :=
-      if boolField o "electricPowerAssoc" then 100
-      else if boolField o "vendingFood" then 800
-      else if boolField o "dairy" then 350
-      else if boolField o "oilGasEquip" then 450
+      if TaxKernel.K.«electricPowerAssoc».bool o then 100
+      else if TaxKernel.K.«vendingFood».bool o then 800
+      else if TaxKernel.K.«dairy».bool o then 350
+      else if TaxKernel.K.«oilGasEquip».bool o then 450
       else 300
-    [charge .salesTax s!"Mississippi special tangible personal property sales tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
+    [charge .salesTax s!"Mississippi special tangible personal property sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-65-17(1)(g)-(m); {g.year}")]
 
 -- snippet 8f9da705
 -- USC-IL-8f9da705 | Cook County Code §§ 74-63, 74-64
 def r_8f9da705 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass7cProperty" with
+  match input g TaxKernel.K.«ilCookClass7cProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let yr := pos (intField o "incentiveYear")
+    let yr := pos (TaxKernel.K.«incentiveYear».int o)
     let assdBp := if yr <= 3 then 1000 else if yr == 4 then 1500 else if yr == 5 then 2000 else 2500
-    [charge .propertyRecurrent s!"Illinois Cook County Class 7c property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x assdBp) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 7c property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x assdBp) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63, 74-64; {g.year}")]
 
 -- snippet 925f9399
 -- USC-SC-925f9399 | S.C. Code Title 4 Ch. 10; SCDOR /tax/sales
 def r_925f9399 (g : CanonGlobal) : List Charge :=
-  match input g "scLocalOptionSales" with
+  match input g TaxKernel.K.«scLocalOptionSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"South Carolina county local option sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 100)
+    [charge .salesTax s!"South Carolina county local option sales tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 100)
        (level := .local) (statute := s!"S.C. Code Title 4 Ch. 10: 1% county local option sales and use tax; {g.year}")]
 
 -- snippet 95c90054
 -- USC-IL-95c90054 | 35 ILCS 155/3, 4
 def r_95c90054 (g : CanonGlobal) : List Charge :=
-  match input g "ilAutoRentalTax" with
+  match input g TaxKernel.K.«ilAutoRentalTax» with
   | none => []
   | some o =>
-    if !yearOk g || boolField o "exempt" then [] else
-    [charge .salesTax s!"Illinois automobile renting occupation tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 500)
+    if !yearOk g || TaxKernel.K.«exempt».bool o then [] else
+    [charge .salesTax s!"Illinois automobile renting occupation tax" (pos (TaxKernel.K.«grossReceipts».int o)) id (fun x => bpOf x 500)
        (level := .state) (statute := s!"35 ILCS 155/3, 4; {g.year}")]
 
 -- snippet 96685c78
 -- USC-IL-96685c78 | 35 ILCS 5/207 (P.A. 103-0592)
 def r_96685c78 (g : CanonGlobal) : List Charge :=
-  match input g "ilCorpNldCap" with
+  match input g TaxKernel.K.«ilCorpNldCap» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let nol := pos (intField o "nolCarryforward")
-    [charge .cit s!"Illinois corporate income tax after NLD cap" (pos (intField o "netIncome")) id
+    let nol := pos (TaxKernel.K.«nolCarryforward».int o)
+    [charge .cit s!"Illinois corporate income tax after NLD cap" (pos (TaxKernel.K.«netIncome».int o)) id
        (fun x =>
          let nld := min x (min nol 500000)
          bpOf (pos (x - nld)) 700)
@@ -936,207 +943,207 @@ def r_96685c78 (g : CanonGlobal) : List Charge :=
 -- snippet 9782fd9f
 -- USC-MO-9782fd9f | RSMo § 149.015.1
 def r_9782fd9f (g : CanonGlobal) : List Charge :=
-  match input g "moCigaretteExcise" with
+  match input g TaxKernel.K.«moCigaretteExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Missouri cigarette excise tax" (pos (intField o "cigarettePacks")) id (fun x => x * 17 / 100)
+    [charge .excise s!"Missouri cigarette excise tax" (pos (TaxKernel.K.«cigarettePacks».int o)) id (fun x => x * 17 / 100)
        (level := .state) (statute := s!"RSMo § 149.015.1; {g.year}")]
 
 -- snippet 9a4276d6
 -- USC-IL-9a4276d6 | 35 ILCS 120/2, 105/3 (P.A. 103-0592)
 def r_9a4276d6 (g : CanonGlobal) : List Charge :=
-  match input g "ilLeaseSalesTax" with
+  match input g TaxKernel.K.«ilLeaseSalesTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois lease sales tax" (pos (intField o "leasePayment")) id
-       (fun x => bpOf x (if boolField o "excludedTitledProperty" then 0 else 625))
+    [charge .salesTax s!"Illinois lease sales tax" (pos (TaxKernel.K.«leasePayments».int o)) id
+       (fun x => bpOf x (if TaxKernel.K.«excludedTitledProperty».bool o then 0 else 625))
        (level := .state) (statute := s!"35 ILCS 120/2, 105/3 (P.A. 103-0592); {g.year}")]
 
 -- snippet 9fc30710
 -- USC-MO-9fc30710 | RSMo § 137.115.1
 def r_9fc30710 (g : CanonGlobal) : List Charge :=
-  match input g "moPersonalProperty" with
+  match input g TaxKernel.K.«moPersonalProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Missouri personal property tax" (pos (intField o "personalPropertyValue")) id (fun x => bpOf (x / 3) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Missouri personal property tax" (pos (TaxKernel.K.«personalPropertyValue».int o)) id (fun x => bpOf (x / 3) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"RSMo § 137.115.1; {g.year}")]
 
 -- snippet 9fe44302
 -- USC-MO-9fe44302 | RSMo § 144.020.1(9)
 def r_9fe44302 (g : CanonGlobal) : List Charge :=
-  match input g "moVehicleTitlingSales" with
+  match input g TaxKernel.K.«moVehicleTitlingSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Missouri motor vehicle titling sales tax" (pos (intField o "vehiclePurchasePrice")) id (fun x => bpOf x 400)
+    [charge .salesTax s!"Missouri motor vehicle titling sales tax" (pos (TaxKernel.K.«vehiclePurchasePrice».int o)) id (fun x => bpOf x 400)
        (level := .state) (statute := s!"RSMo § 144.020.1(9); {g.year}")]
 
 -- snippet a08acbb2
 -- USC-AK-a08acbb2 | AS 43.50.330(b); SLA 2026 SB 164 § 2
 def r_a08acbb2 (g : CanonGlobal) : List Charge :=
-  match input g "akOtpRemittance" with
+  match input g TaxKernel.K.«akOtpRemittance» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska OTP tax net of remittance deduction" (pos (intField o "otpTaxGross")) id
+    [charge .excise s!"Alaska OTP tax net of remittance deduction" (pos (TaxKernel.K.«otpTaxGross».int o)) id
        (fun x =>
-         let ded := if g.year == 2025 || (g.year == 2026 && !boolField o "afterJune30") then bpOf x 40 else 0
+         let ded := if g.year == 2025 || (g.year == 2026 && !TaxKernel.K.«afterJune30».bool o) then bpOf x 40 else 0
          max (x - ded) 0)
        (level := .state) (statute := s!"AS 43.50.330(b); SLA 2026 SB 164 § 2: 0.4% deduction through June 30, 2026; {g.year}")]
 
 -- snippet a1c8a11a
 -- USC-IL-a1c8a11a | Cook County Code §§ 74-63(4), 74-64(4)
 def r_a1c8a11a (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass4Property" with
+  match input g TaxKernel.K.«ilCookClass4Property» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 4 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2000) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 4 property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 2000) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(4), 74-64(4); {g.year}")]
 
 -- snippet a498efeb
 -- USC-AK-a498efeb | AS 43.52.030; AS 43.52.040; AS 43.52.090
 def r_a498efeb (g : CanonGlobal) : List Charge :=
-  match input g "akRvRentalTax" with
+  match input g TaxKernel.K.«akRvRentalTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska recreational vehicle rental tax" (pos (intField o "rvRentalFee")) id
+    [charge .excise s!"Alaska recreational vehicle rental tax" (pos (TaxKernel.K.«rvRentalFee».int o)) id
        (fun x =>
-         if boolField o "government" || intField o "rentalDays" > 90 then 0
+         if TaxKernel.K.«government».bool o || TaxKernel.K.«rentalDays».int o > 90 then 0
          else bpOf x 300)
        (level := .state) (statute := s!"AS 43.52.030; AS 43.52.040; AS 43.52.090: 3% on rentals <= 90 days; {g.year}")]
 
 -- snippet a500ab15
 -- USC-OR-a500ab15 | ORS 803.090; OR DMV Fees 11/2026
 def r_a500ab15 (g : CanonGlobal) : List Charge :=
-  match input g "orVehicleTitle" with
+  match input g TaxKernel.K.«orVehicleTitle» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let mpg := intField o "combinedMpg"
+    let mpg := TaxKernel.K.«combinedMpg».int o
     let fee :=
-      if boolField o "salvage" then 27
-      else if boolField o "heavyVehicle" then 90
-      else if boolField o "electric" then 192
+      if TaxKernel.K.«salvage».bool o then 27
+      else if TaxKernel.K.«heavyVehicle».bool o then 90
+      else if TaxKernel.K.«electric».bool o then 192
       else if mpg >= 40 then 116
       else if mpg >= 20 then 106
       else 101
-    [charge .other s!"Oregon vehicle title fee" (pos (intField o "titles")) id (fun x => x * fee)
+    [charge .other s!"Oregon vehicle title fee" (pos (TaxKernel.K.«titles».int o)) id (fun x => x * fee)
        (level := .state) (statute := s!"ORS 803.090; {g.year}")]
 
 -- snippet a7927b18
 -- USC-OH-a7927b18 | Ohio Rev. Code § 5735.05
 def r_a7927b18 (g : CanonGlobal) : List Charge :=
-  match input g "ohDieselExcise" with
+  match input g TaxKernel.K.«ohDieselExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio diesel motor fuel excise tax" (pos (intField o "gallons")) id (fun x => x * 47 / 100)
+    [charge .excise s!"Ohio diesel motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * 47 / 100)
        (level := .state) (statute := s!"Ohio Rev. Code § 5735.05(E)(2); {g.year}")]
 
 -- snippet a99a80e3
 -- USC-OH-a99a80e3 | Ohio Rev. Code § 5753.021
 def r_a99a80e3 (g : CanonGlobal) : List Charge :=
-  match input g "ohSportsGamingTax" with
+  match input g TaxKernel.K.«ohSportsGamingTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio sports gaming receipts tax" (pos (intField o "receipts")) id (fun x => bpOf x 2000)
+    [charge .excise s!"Ohio sports gaming receipts tax" (pos (TaxKernel.K.«receipts».int o)) id (fun x => bpOf x 2000)
        (level := .state) (statute := s!"Ohio Rev. Code § 5753.021; {g.year}")]
 
 -- snippet aa448519
 -- USC-OR-aa448519 | OR DOR Revenue Measures Report 2025
 def r_aa448519 (g : CanonGlobal) : List Charge :=
-  match input g "orMetroPropertyTax" with
+  match input g TaxKernel.K.«orMetroPropertyTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Oregon Metro property tax" (pos (intField o "assessedValue")) id (fun x => x * 5746 / 10000000)
+    [charge .propertyRecurrent s!"Oregon Metro property tax" (pos (TaxKernel.K.«assessedValue».int o)) id (fun x => x * 5746 / 10000000)
        (level := .local) (statute := s!"OR DOR Revenue Measures Report 2025: $0.5746 per $1,000 AV; {g.year}")]
 
 -- snippet aafa60e4
 -- USC-WI-aafa60e4 | Wis. Stat. § 77.70
 def r_aafa60e4 (g : CanonGlobal) : List Charge :=
-  match input g "wiRacineCountySales" with
+  match input g TaxKernel.K.«wiRacineCountySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin Racine County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 50)
+    [charge .salesTax s!"Wisconsin Racine County sales and use tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 50)
        (level := .local) (statute := s!"Wis. Stat. § 77.70: 0.50% Racine County sales and use tax; {g.year}")]
 
 -- snippet b1422ae2
 -- USC-WI-b1422ae2 | Wis. Stat. § 77.701
 def r_b1422ae2 (g : CanonGlobal) : List Charge :=
-  match input g "wiMilwaukeeCitySales" with
+  match input g TaxKernel.K.«wiMilwaukeeCitySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin City of Milwaukee sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 200)
+    [charge .salesTax s!"Wisconsin City of Milwaukee sales and use tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 200)
        (level := .local) (statute := s!"Wis. Stat. § 77.701: 2.0% City of Milwaukee sales and use tax; {g.year}")]
 
 -- snippet b1f77913
 -- USC-OH-b1f77913 | Ohio Rev. Code § 5743.51
 def r_b1f77913 (g : CanonGlobal) : List Charge :=
-  match input g "ohOtherTobaccoExcise" with
+  match input g TaxKernel.K.«ohOtherTobaccoExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := if boolField o "littleCigars" then 3700 else 1700
-    let vaporTax := max (intField o "vaporMl") 0 * 10 / 100
-    let baseVal := max (intField o "wholesalePrice") 0 + (if intField o "wholesalePrice" == 0 && vaporTax > 0 then 1 else 0)
+    let rateBp := if TaxKernel.K.«littleCigars».bool o then 3700 else 1700
+    let vaporTax := max (TaxKernel.K.«vaporMl».int o) 0 * 10 / 100
+    let baseVal := max (TaxKernel.K.«wholesalePrice».int o) 0 + (if TaxKernel.K.«wholesalePrice».int o == 0 && vaporTax > 0 then 1 else 0)
     [charge .excise s!"Ohio other tobacco and vapor products tax" (pos baseVal) id
-       (fun _ => bpOf (max (intField o "wholesalePrice") 0) rateBp + vaporTax)
+       (fun _ => bpOf (max (TaxKernel.K.«wholesalePrice».int o) 0) rateBp + vaporTax)
        (level := .state) (statute := s!"Ohio Rev. Code § 5743.51(A); {g.year}")]
 
 -- snippet b263c1bb
 -- USC-IL-b263c1bb | Cook County Code §§ 74-63(5), 74-64(5)
 def r_b263c1bb (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass5bProperty" with
+  match input g TaxKernel.K.«ilCookClass5bProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 5b property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 2500) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 5b property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 2500) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(5), 74-64(5); {g.year}")]
 
 -- snippet b3965b8e
 -- USC-OH-b3965b8e | Ohio Rev. Code § 5749.02
 def r_b3965b8e (g : CanonGlobal) : List Charge :=
-  match input g "ohSeveranceTax" with
+  match input g TaxKernel.K.«ohSeveranceTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateMills :=
-      if boolField o "gas" then 25
-      else if boolField o "salt" then 40
-      else if boolField o "limestoneOrSand" then 20
-      else if boolField o "clayOrShale" then 10
+      if TaxKernel.K.«gas».bool o then 25
+      else if TaxKernel.K.«salt».bool o then 40
+      else if TaxKernel.K.«limestoneOrSand».bool o then 20
+      else if TaxKernel.K.«clayOrShale».bool o then 10
       else 100
-    [charge .excise s!"Ohio natural resources severance tax" (pos (intField o "units")) id (fun x => x * rateMills / 1000)
+    [charge .excise s!"Ohio natural resources severance tax" (pos (TaxKernel.K.«units».int o)) id (fun x => x * rateMills / 1000)
        (level := .state) (statute := s!"Ohio Rev. Code § 5749.02(A)(1)-(9); {g.year}")]
 
 -- snippet b84b3b77
 -- USC-AK-b84b3b77 | AS 43.40.030(a)
 def r_b84b3b77 (g : CanonGlobal) : List Charge :=
-  match input g "akNonhighwayFuelExcise" with
+  match input g TaxKernel.K.«akNonhighwayFuelExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska nonhighway motor fuel net excise tax" (pos (intField o "gallons")) id
-       (fun x => if boolField o "nonhighway" then x * 2 / 100 else x * 8 / 100)
+    [charge .excise s!"Alaska nonhighway motor fuel net excise tax" (pos (TaxKernel.K.«gallons».int o)) id
+       (fun x => if TaxKernel.K.«nonhighway».bool o then x * 2 / 100 else x * 8 / 100)
        (level := .state) (statute := s!"AS 43.40.030(a): $0.06/gal nonhighway refund against $0.08/gal tax; {g.year}")]
 
 -- snippet c01c807a
 -- USC-IL-c01c807a | 805 ILCS 5/15.35, 15.45, 15.75
 def r_c01c807a (g : CanonGlobal) : List Charge :=
-  match input g "ilCorpFranchiseTax" with
+  match input g TaxKernel.K.«ilCorpFranchiseTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let cap := intField o "paidInCapital"
+    let cap := TaxKernel.K.«paidInCapital».int o
     if cap <= 0 then [] else
     let gross := min (max (bpOf cap 10) 25) 2000000
     let netTax := max (gross - 10000) 0
@@ -1146,21 +1153,21 @@ def r_c01c807a (g : CanonGlobal) : List Charge :=
 -- snippet c1142d48
 -- USC-MO-c1142d48 | RSMo § 143.071.3
 def r_c1142d48 (g : CanonGlobal) : List Charge :=
-  match input g "moCorporateIncome" with
+  match input g TaxKernel.K.«moCorporateIncome@object» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .cit s!"Missouri corporate income tax" (pos (intField o "taxableIncome")) id (fun x => bpOf x 400)
+    [charge .cit s!"Missouri corporate income tax" (pos (TaxKernel.K.«taxableIncome».int o)) id (fun x => bpOf x 400)
        (level := .state) (statute := s!"RSMo § 143.071.3; {g.year}")]
 
 -- snippet c15aaa38
 -- USC-IL-c15aaa38 | 35 ILCS 200/31-45
 def r_c15aaa38 (g : CanonGlobal) : List Charge :=
-  match input g "ilRettExemptTransfer" with
+  match input g TaxKernel.K.«ilRettExemptTransfer» with
   | none => []
   | some o =>
-    if !yearOk g || boolField o "exempt" then [] else
-    let basis := if boolField o "actualExchange" then intField o "boot" else intField o "price"
+    if !yearOk g || TaxKernel.K.«exempt».bool o then [] else
+    let basis := if TaxKernel.K.«actualExchange».bool o then TaxKernel.K.«boot».int o else TaxKernel.K.«price».int o
     if basis < 100 then [] else
     [charge .transactions s!"Illinois real estate transfer tax after exemptions" (pos basis) id (fun x => ((x + 499) / 500) * 50 / 100)
        (level := .state) (statute := s!"35 ILCS 200/31-45; {g.year}")]
@@ -1168,13 +1175,13 @@ def r_c15aaa38 (g : CanonGlobal) : List Charge :=
 -- snippet c9f3c944
 -- USC-AK-c9f3c944 | AS 43.60.060; AS 43.60.010(a)
 def r_c9f3c944 (g : CanonGlobal) : List Charge :=
-  match input g "akDirectShipmentAlcohol" with
+  match input g TaxKernel.K.«akDirectShipmentAlcohol» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let malt := pos (intField o "maltGallons")
-    let wine := pos (intField o "wineGallons")
-    let spirits := pos (intField o "spiritsGallons")
+    let malt := pos (TaxKernel.K.«maltGallons».int o)
+    let wine := pos (TaxKernel.K.«wineGallons».int o)
+    let spirits := pos (TaxKernel.K.«spiritsGallons».int o)
     let tax := malt * 107 / 100 + wine * 250 / 100 + spirits * 1280 / 100
     [charge .excise s!"Alaska direct shipment alcohol excise" (malt + wine + spirits) id (fun _ => tax)
        (level := .state) (statute := s!"AS 43.60.060, AS 43.60.010(a); {g.year}")]
@@ -1182,132 +1189,132 @@ def r_c9f3c944 (g : CanonGlobal) : List Charge :=
 -- snippet ca439317
 -- USC-WI-ca439317 | Wis. Stat. § 77.53
 def r_ca439317 (g : CanonGlobal) : List Charge :=
-  match input g "wiUseTax" with
+  match input g TaxKernel.K.«wiUseTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin state use tax" (pos (intField o "taxablePurchases")) id (fun x => bpOf x 500)
+    [charge .salesTax s!"Wisconsin state use tax" (pos (TaxKernel.K.«taxablePurchases».int o)) id (fun x => bpOf x 500)
        (level := .state) (statute := s!"Wis. Stat. § 77.53: 5.0% state use tax; {g.year}")]
 
 -- snippet cb4ef6cb
 -- USC-OR-cb4ef6cb | ORS 803.105; OR DMV Fees 11/2026
 def r_cb4ef6cb (g : CanonGlobal) : List Charge :=
-  match input g "orLateTitleTransfer" with
+  match input g TaxKernel.K.«orLateTitleTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .other s!"Oregon late title transfer fee" (pos (intField o "lateDays")) id (fun d => if d > 60 then 50 else if d >= 31 then 25 else 0)
+    [charge .other s!"Oregon late title transfer fee" (pos (TaxKernel.K.«lateDays».int o)) id (fun d => if d > 60 then 50 else if d >= 31 then 25 else 0)
        (level := .state) (statute := s!"ORS 803.105; {g.year}")]
 
 -- snippet d5c7c8c2
 -- USC-AK-d5c7c8c2 | AS 43.40.100(2)
 def r_d5c7c8c2 (g : CanonGlobal) : List Charge :=
-  match input g "akMotorFuelExemptCheck" with
+  match input g TaxKernel.K.«akMotorFuelExemptCheck» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Alaska motor fuel excise tax with exemptions" (pos (intField o "gallons")) id
+    [charge .excise s!"Alaska motor fuel excise tax with exemptions" (pos (TaxKernel.K.«gallons».int o)) id
        (fun x =>
-         if boolField o "foreignExport" || boolField o "heatingFuel" || boolField o "government" || boolField o "utility" then 0
+         if TaxKernel.K.«foreignExport».bool o || TaxKernel.K.«heatingFuel».bool o || TaxKernel.K.«government».bool o || TaxKernel.K.«utility».bool o then 0
          else x * 8 / 100)
        (level := .state) (statute := s!"AS 43.40.100(2): exemptions for foreign exports, heating fuel, govt, utilities; {g.year}")]
 
 -- snippet d80d60c8
 -- USC-IL-d80d60c8 | 35 ILCS 145/3
 def r_d80d60c8 (g : CanonGlobal) : List Charge :=
-  match input g "ilHotelOperatorsTax" with
+  match input g TaxKernel.K.«ilHotelOperatorsTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Illinois hotel operators occupation tax" (pos (intField o "grossReceipts")) id (fun x => bpOf x 564)
+    [charge .excise s!"Illinois hotel operators occupation tax" (pos (TaxKernel.K.«grossReceipts».int o)) id (fun x => bpOf x 564)
        (level := .state) (statute := s!"35 ILCS 145/3; {g.year}")]
 
 -- snippet d8aff21d
 -- USC-WI-d8aff21d | Wis. Stat. § 77.52
 def r_d8aff21d (g : CanonGlobal) : List Charge :=
-  match input g "wiRetailSales" with
+  match input g TaxKernel.K.«wiRetailSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin retail sales tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 500)
+    [charge .salesTax s!"Wisconsin retail sales tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 500)
        (level := .state) (statute := s!"Wis. Stat. § 77.52: 5.0% state retail sales tax; {g.year}")]
 
 -- snippet da03fca1
 -- USC-WI-da03fca1 | Wis. Stat. § 77.70(2)
 def r_da03fca1 (g : CanonGlobal) : List Charge :=
-  match input g "wiMilwaukeeCountySales" with
+  match input g TaxKernel.K.«wiMilwaukeeCountySales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Wisconsin Milwaukee County sales and use tax" (pos (intField o "taxableSales")) id (fun x => bpOf x 90)
+    [charge .salesTax s!"Wisconsin Milwaukee County sales and use tax" (pos (TaxKernel.K.«taxableSales».int o)) id (fun x => bpOf x 90)
        (level := .local) (statute := s!"Wis. Stat. § 77.70(2): 0.90% Milwaukee County sales and use tax; {g.year}")]
 
 -- snippet db1a19f2
 -- USC-IL-db1a19f2 | 35 ILCS 5/201(b)(8)
 def r_db1a19f2 (g : CanonGlobal) : List Charge :=
-  match input g "ilCorporateIncome" with
+  match input g TaxKernel.K.«ilCorporateIncome» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := if boolField o "trustOrEstate" then 495 else 700
-    [charge .cit s!"Illinois corporate income tax" (pos (intField o "netIncome")) id (fun x => bpOf x rateBp)
+    let rateBp := if TaxKernel.K.«trustOrEstate».bool o then 495 else 700
+    [charge .cit s!"Illinois corporate income tax" (pos (TaxKernel.K.«netIncome».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"35 ILCS 5/201(b)(8); {g.year}")]
 
 -- snippet e126bc1c
 -- USC-OH-e126bc1c | Ohio Rev. Code § 5739.02(A)(1)
 def r_e126bc1c (g : CanonGlobal) : List Charge :=
-  match input g "ohStateSalesTax" with
+  match input g TaxKernel.K.«ohStateSalesTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Ohio state sales tax" (pos (intField o "amount")) id (fun x => bpOf x 575)
+    [charge .salesTax s!"Ohio state sales tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x 575)
        (level := .state) (statute := s!"Ohio Rev. Code § 5739.02(A)(1); {g.year}")]
 
 -- snippet e2d9b4f4
 -- USC-MS-e2d9b4f4 | Miss. Code Ann. § 27-67-5
 def r_e2d9b4f4 (g : CanonGlobal) : List Charge :=
-  match input g "msUseTax" with
+  match input g TaxKernel.K.«msUseTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := if boolField o "groceries" then 500 else 700
-    [charge .salesTax s!"Mississippi state use tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
+    let rateBp := if TaxKernel.K.«groceries@flag».bool o then 500 else 700
+    [charge .salesTax s!"Mississippi state use tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. § 27-67-5; {g.year}")]
 
 -- snippet e66bfcf9
 -- USC-IL-e66bfcf9 | 35 ILCS 120/2(b), (c)
 def r_e66bfcf9 (g : CanonGlobal) : List Charge :=
-  match input g "ilRemoteRetailerTax" with
+  match input g TaxKernel.K.«ilRemoteRetailerTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .salesTax s!"Illinois remote retailer sales tax" (pos (intField o "remoteSales")) id
-       (fun x => bpOf x (if (intField o "grossReceipts" >= 100000) || (g.year == 2025 && intField o "transactions" >= 200) then 625 else 0))
+    [charge .salesTax s!"Illinois remote retailer sales tax" (pos (TaxKernel.K.«remoteSales».int o)) id
+       (fun x => bpOf x (if (TaxKernel.K.«grossReceipts».int o >= 100000) || (g.year == 2025 && TaxKernel.K.«transactions».int o >= 200) then 625 else 0))
        (level := .state) (statute := s!"35 ILCS 120/2(b), (c); {g.year}")]
 
 -- snippet ec992b82
 -- USC-AK-ec992b82 | AS 43.56.010(a); AS 43.56.018(a)-(e)
 -- USC-AK-ec992b82 | AS 43.56.010(a)
 def r_ec992b82 (g : CanonGlobal) : List Charge :=
-  match input g "akOilGasProperty" with
+  match input g TaxKernel.K.«akOilGasProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let eduCr := akEduCredit o
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "value")) id
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (TaxKernel.K.«value».int o)) id
        (fun x => max (bpOf x 200 - eduCr) 0)
        (level := .state) (statute := s!"AS 43.56.010(a): 20 mills (2%) on full value; AS 43.56.018(a)-(e): 50% education contribution credit ($3,000,000 cap, nonrefundable); {g.year}")]
 
 -- snippet ed8a8291
 -- USC-IL-ed8a8291 | 35 ILCS 5/304(h)
 def r_ed8a8291 (g : CanonGlobal) : List Charge :=
-  match input g "ilApportionedCit" with
+  match input g TaxKernel.K.«ilApportionedCit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let ilS := pos (intField o "ilSales")
-    let totS := pos (intField o "totalSales")
-    [charge .cit s!"Illinois apportioned corporate income tax" (pos (intField o "baseIncome")) id
+    let ilS := pos (TaxKernel.K.«ilSales».int o)
+    let totS := pos (TaxKernel.K.«totalSales».int o)
+    [charge .cit s!"Illinois apportioned corporate income tax" (pos (TaxKernel.K.«baseIncome».int o)) id
        (fun x =>
          let app := if totS == 0 then 0 else divR .halfUp (x * ilS) totS
          bpOf app 700)
@@ -1316,56 +1323,56 @@ def r_ed8a8291 (g : CanonGlobal) : List Charge :=
 -- snippet f2d4014a
 -- USC-OR-f2d4014a | ORS 803.420; OR DMV Fees 11/2026
 def r_f2d4014a (g : CanonGlobal) : List Charge :=
-  match input g "orNewVehicleMcoReg" with
+  match input g TaxKernel.K.«orNewVehicleMcoReg» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let mpg := intField o "combinedMpg"
+    let mpg := TaxKernel.K.«combinedMpg».int o
     let stateTwoYr :=
-      if boolField o "oregoEnrolled" then 86
-      else if boolField o "motorcycle" then 88
-      else if boolField o "electric" then (if g.year == 2025 then 316 else 376)
+      if TaxKernel.K.«oregoEnrolled».bool o then 86
+      else if TaxKernel.K.«motorcycle».bool o then 88
+      else if TaxKernel.K.«electric».bool o then (if g.year == 2025 then 316 else 376)
       else if mpg >= 40 then (if g.year == 2025 then 156 else 216)
       else if mpg >= 20 then 136
       else 126
-    let countyTwoYr := if boolField o "multnomah" then 112 else if boolField o "washington" || boolField o "clackamas" then 60 else 0
-    let mult := if intField o "registrationYears" == 4 then 2 else 1
-    [charge .other s!"Oregon 4-year new vehicle registration fee" (pos (intField o "vehicles")) id (fun x => x * (stateTwoYr + countyTwoYr) * mult)
+    let countyTwoYr := if TaxKernel.K.«multnomah».bool o then 112 else if TaxKernel.K.«washington».bool o || TaxKernel.K.«clackamas».bool o then 60 else 0
+    let mult := if TaxKernel.K.«registrationYears».int o == 4 then 2 else 1
+    [charge .other s!"Oregon 4-year new vehicle registration fee" (pos (TaxKernel.K.«vehicles@count».int o)) id (fun x => x * (stateTwoYr + countyTwoYr) * mult)
        (level := .state) (statute := s!"ORS 803.420; {g.year}")]
 
 -- snippet f4176f69
 -- USC-IL-f4176f69 | 35 ILCS 505/2a, 2b
 def r_f4176f69 (g : CanonGlobal) : List Charge :=
-  match input g "ilStorageTankEnvFee" with
+  match input g TaxKernel.K.«ilStorageTankEnvFee» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Illinois storage tank and environmental motor fuel fee" (pos (intField o "gallons")) id (fun x => x * 11 / 1000)
+    [charge .excise s!"Illinois storage tank and environmental motor fuel fee" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * 11 / 1000)
        (level := .state) (statute := s!"35 ILCS 505/2a, 2b; {g.year}")]
 
 -- snippet f42b248d
 -- USC-MS-f42b248d | Miss. Admin. Code Title 35, Part VI, Ch. 05
 def r_f42b248d (g : CanonGlobal) : List Charge :=
-  match input g "msAtvUtvProperty" with
+  match input g TaxKernel.K.«msAtvUtvProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := pos (intField o "localRateBp")
-    [charge .propertyRecurrent s!"Mississippi ATV and UTV property tax" (pos (intField o "marketValue")) id
+    let rateBp := pos (TaxKernel.K.«localRateBp».int o)
+    [charge .propertyRecurrent s!"Mississippi ATV and UTV property tax" (pos (TaxKernel.K.«marketValue».int o)) id
        (fun x => if g.year >= 2026 then 0 else bpOf (bpOf x 3000) rateBp)
        (level := .local) (statute := s!"Miss. Admin. Code Title 35, Part VI, Ch. 05; {g.year}")]
 
 -- snippet f4d7543b
 -- USC-MS-f4d7543b | Miss. Code Ann. §§ 27-33-1 to 27-33-75
 def r_f4d7543b (g : CanonGlobal) : List Charge :=
-  match input g "msHomesteadProperty" with
+  match input g TaxKernel.K.«msHomesteadProperty» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let rateBp := pos (intField o "localRateBp")
-    let vet100 := boolField o "disabledVeteran100"
-    let age65Dis := boolField o "age65OrDisabled"
-    [charge .propertyRecurrent s!"Mississippi homestead property tax" (pos (intField o "assessedValue")) id
+    let rateBp := pos (TaxKernel.K.«localRateBp».int o)
+    let vet100 := TaxKernel.K.«disabledVeteran100».bool o
+    let age65Dis := TaxKernel.K.«age65OrDisabled».bool o
+    [charge .propertyRecurrent s!"Mississippi homestead property tax" (pos (TaxKernel.K.«assessedValue».int o)) id
        (fun x =>
          if vet100 then 0
          else if age65Dis then bpOf (max (x - 7500) 0) rateBp
@@ -1378,85 +1385,85 @@ def r_f4d7543b (g : CanonGlobal) : List Charge :=
 -- snippet f910ded8
 -- USC-IL-f910ded8 | Chicago Municipal Code § 3-33-030(F); 65 ILCS 5/8-3-19
 def r_f910ded8 (g : CanonGlobal) : List Charge :=
-  match input g "ilChicagoCtaTransfer" with
+  match input g TaxKernel.K.«ilChicagoCtaTransfer» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Illinois Chicago CTA seller transfer tax" (pos (intField o "price")) id (fun x => ((x + 499) / 500) * 150 / 100)
+    [charge .transactions s!"Illinois Chicago CTA seller transfer tax" (pos (TaxKernel.K.«price».int o)) id (fun x => ((x + 499) / 500) * 150 / 100)
        (level := .local) (statute := s!"Chicago Municipal Code § 3-33-030(F); 65 ILCS 5/8-3-19; {g.year}")]
 
 -- snippet fd013ea9
 -- USC-MS-fd013ea9 | Miss. Code Ann. §§ 27-65-22, 27-65-23, 27-65-231
 def r_fd013ea9 (g : CanonGlobal) : List Charge :=
-  match input g "msServicesRentalSales" with
+  match input g TaxKernel.K.«msServicesRentalSales» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let rateBp :=
-      if boolField o "shortTermVehicleRental" then 1100
-      else if boolField o "publicColiseum" then 300
+      if TaxKernel.K.«shortTermVehicleRental@flag».bool o then 1100
+      else if TaxKernel.K.«publicColiseum».bool o then 300
       else 700
-    [charge .salesTax s!"Mississippi admissions, services, and vehicle rental tax" (pos (intField o "amount")) id (fun x => bpOf x rateBp)
+    [charge .salesTax s!"Mississippi admissions, services, and vehicle rental tax" (pos (TaxKernel.K.«amount».int o)) id (fun x => bpOf x rateBp)
        (level := .state) (statute := s!"Miss. Code Ann. §§ 27-65-22, 27-65-23, 27-65-231; {g.year}")]
 
 -- snippet fd4e9c40
 -- USC-IL-fd4e9c40 | Cook County Code §§ 74-63(2), 74-64(2)
 def r_fd4e9c40 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass2Property" with
+  match input g TaxKernel.K.«ilCookClass2Property» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (intField o "marketValue")) id (fun x => bpOf (bpOf x 1000) (pos (intField o "localRateBp")))
+    [charge .propertyRecurrent s!"Illinois Cook County Class 2 property tax" (pos (TaxKernel.K.«marketValue».int o)) id (fun x => bpOf (bpOf x 1000) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local) (statute := s!"Cook County Code §§ 74-63(2), 74-64(2); {g.year}")]
 
 -- snippet 15d20725
 -- USC-IL-15d20725 | Chicago Municipal Code § 3-33-060; 65 ILCS 5/8-3-19
 def r_15d20725 (g : CanonGlobal) : List Charge :=
-  match input g "ilChicagoRett" with
+  match input g TaxKernel.K.«ilChicagoRett» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Chicago real property transfer tax" (pos (intField o "homeSalePrice")) id
+    [charge .transactions s!"Chicago real property transfer tax" (pos (TaxKernel.K.«homeSalePrice».int o)) id
        (fun x =>
-         if boolField o "exempt" || x <= 0 then 0
+         if TaxKernel.K.«exempt».bool o || x <= 0 then 0
          else divR .halfUp (((x + 499) / 500) * 525) 100)
        (level := .local) (statute := s!"Chicago Mun. Code § 3-33-030, § 3-33-060; {g.year}")]
 
 -- snippet 34274969
 -- USC-IL-34274969 | 35 ILCS 5/203(b)
 def r_34274969 (g : CanonGlobal) : List Charge :=
-  match input g "ilBonusDeprCit" with
+  match input g TaxKernel.K.«ilBonusDeprCit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let base := pos (intField o "federalTaxableIncome" + pos (intField o "bonusDepreciation") - pos (intField o "depreciationSubtraction"))
+    let base := pos (TaxKernel.K.«federalTaxableIncome».int o + pos (TaxKernel.K.«bonusDepreciation».int o) - pos (TaxKernel.K.«depreciationSubtraction».int o))
     [charge .cit s!"Illinois bonus depreciation modified CIT" base id (fun x => bpOf x 700)
        (level := .state) (statute := s!"35 ILCS 5/203(b)(2)(E-10), (T), 5/201(b)(8); {g.year}")]
 
 -- snippet 36a1517c
 -- USC-IL-36a1517c | 35 ILCS 5/502(e), 5/1501(a)(27)
 def r_36a1517c (g : CanonGlobal) : List Charge :=
-  match input g "ilUnitaryCombinedCit" with
+  match input g TaxKernel.K.«ilUnitaryCombinedCit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let inc1 := intField o "netIncome"
-    let inc2 := intField o "affiliateNetIncome"
-    let combined := if boolField o "unitaryGroup" then pos (inc1 + inc2) else pos inc1 + pos inc2
+    let inc1 := TaxKernel.K.«netIncome».int o
+    let inc2 := TaxKernel.K.«affiliateNetIncome».int o
+    let combined := if TaxKernel.K.«unitaryGroup».bool o then pos (inc1 + inc2) else pos inc1 + pos inc2
     [charge .cit s!"Illinois unitary combined corporate income tax" combined id (fun x => bpOf x 700)
        (level := .state) (statute := s!"35 ILCS 5/502(e), 5/1501(a)(27), 5/201(b)(8); {g.year}")]
 
 -- snippet 568b9aeb
 -- USC-IL-568b9aeb | 35 ILCS 405/3(a), (b)
 def r_568b9aeb (g : CanonGlobal) : List Charge :=
-  match input g "ilEstateApportionment" with
+  match input g TaxKernel.K.«ilEstateApportionment» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let gross := pos (intField o "grossEstate")
-    let ilSitus := min (pos (intField o "ilSitusProperty")) gross
+    let gross := pos (TaxKernel.K.«grossEstate».int o)
+    let ilSitus := min (pos (TaxKernel.K.«ilSitusProperty».int o)) gross
     let nonIl := max (gross - ilSitus) 0
-    [charge .estate s!"Illinois apportioned estate tax" (pos (intField o "stateTaxCredit")) id
+    [charge .estate s!"Illinois apportioned estate tax" (pos (TaxKernel.K.«stateTaxCredit».int o)) id
        (fun credit =>
          if gross == 0 then 0
          else pos (credit - divR .halfUp (credit * nonIl) gross))
@@ -1465,28 +1472,28 @@ def r_568b9aeb (g : CanonGlobal) : List Charge :=
 -- snippet 6459bf80
 -- USC-OH-6459bf80 | Ohio Rev. Code § 5739.01(B)(3)
 def r_6459bf80 (g : CanonGlobal) : List Charge :=
-  match input g "ohTaxableServices" with
+  match input g TaxKernel.K.«ohTaxableServices» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let total :=
-      pos (intField o "repairService")
-      + pos (intField o "installationService")
-      + pos (intField o "vehicleCleaningService")
-      + pos (intField o "industrialLaundry")
-      + pos (intField o "adpComputerService")
-      + pos (intField o "lodgingService")
-    [charge .salesTax s!"Ohio enumerated services sales tax" total id (fun x => bpOf x (575 + pos (intField o "localRateBp")))
+      pos (TaxKernel.K.«repairService@amount».int o)
+      + pos (TaxKernel.K.«installationService».int o)
+      + pos (TaxKernel.K.«vehicleCleaningService».int o)
+      + pos (TaxKernel.K.«industrialLaundry».int o)
+      + pos (TaxKernel.K.«adpComputerService».int o)
+      + pos (TaxKernel.K.«lodgingService».int o)
+    [charge .salesTax s!"Ohio enumerated services sales tax" total id (fun x => bpOf x (575 + pos (TaxKernel.K.«localRateBp».int o)))
        (level := .state) (statute := s!"Ohio Rev. Code § 5739.01(B)(2)-(3), § 5739.02; {g.year}")]
 
 -- snippet 7e50d723
 -- USC-IL-7e50d723 | 230 ILCS 45/25-90 (P.A. 103-0592)
 def r_7e50d723 (g : CanonGlobal) : List Charge :=
-  match input g "ilSportsWagering" with
+  match input g TaxKernel.K.«ilSportsWagering» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Illinois sports wagering privilege tax" (pos (intField o "sportsbookAGR")) id
+    [charge .excise s!"Illinois sports wagering privilege tax" (pos (TaxKernel.K.«sportsbookAGR».int o)) id
        (fun x =>
          bpOf (min x 30000000) 2000
          + bpOf (min (max (x - 30000000) 0) 20000000) 2500
@@ -1498,13 +1505,13 @@ def r_7e50d723 (g : CanonGlobal) : List Charge :=
 -- snippet 93cc9d47
 -- USC-OH-93cc9d47 | Ohio Rev. Code § 5739.17
 def r_93cc9d47 (g : CanonGlobal) : List Charge :=
-  match input g "ohVendorLicense" with
+  match input g TaxKernel.K.«ohVendorLicense» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let fee :=
-      if boolField o "remoteSeller" || !boolField o "retailVendor" then 0
-      else if g.year == 2025 && boolField o "beforeApr9" then 25
+      if TaxKernel.K.«remoteSeller».bool o || !TaxKernel.K.«retailVendor».bool o then 0
+      else if g.year == 2025 && TaxKernel.K.«beforeApr9».bool o then 25
       else 50
     [charge .other s!"Ohio vendor's license fee" 1 id (fun _ => fee)
        (level := .state) (statute := s!"Ohio Rev. Code § 5739.17; {g.year}")]
@@ -1512,33 +1519,33 @@ def r_93cc9d47 (g : CanonGlobal) : List Charge :=
 -- snippet 96bdc37f
 -- USC-OH-96bdc37f | Ohio Rev. Code § 5753.02
 def r_96bdc37f (g : CanonGlobal) : List Charge :=
-  match input g "ohGrossCasinoRevenue" with
+  match input g TaxKernel.K.«ohGrossCasinoRevenue» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Ohio gross casino revenue tax" (pos (intField o "grossCasinoRevenue")) id (fun x => bpOf x 3300)
+    [charge .excise s!"Ohio gross casino revenue tax" (pos (TaxKernel.K.«grossCasinoRevenue».int o)) id (fun x => bpOf x 3300)
        (level := .state) (statute := s!"Ohio Const. art. XV, § 6(C)(2); Ohio Rev. Code § 5753.02; {g.year}")]
 
 -- snippet 9950499b
 -- USC-IL-9950499b | 35 ILCS 405/4
 def r_9950499b (g : CanonGlobal) : List Charge :=
-  match input g "ilGstPickup" with
+  match input g TaxKernel.K.«ilGstPickup» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .estate s!"Illinois generation-skipping transfer tax" (pos (intField o "gstTransfer")) id (fun _ => 0)
+    [charge .estate s!"Illinois generation-skipping transfer tax" (pos (TaxKernel.K.«gstTransfer».int o)) id (fun _ => 0)
        (level := .state) (statute := s!"35 ILCS 405/4; {g.year}")]
 
 -- snippet 9daa646e
 -- USC-IL-9daa646e | 215 ILCS 5/409; 230 ILCS 10/13, 40/60
 def r_9daa646e (g : CanonGlobal) : List Charge :=
-  match input g "ilGamingInsurancePriv" with
+  match input g TaxKernel.K.«ilGamingInsurancePriv» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let vgt := pos (intField o "videoGamingNTI")
-    let cas := pos (intField o "casinoNonTableAgr")
-    let prem := pos (intField o "insurancePremium")
+    let vgt := pos (TaxKernel.K.«videoGamingNTI».int o)
+    let cas := pos (TaxKernel.K.«casinoNonTableAgr».int o)
+    let prem := pos (TaxKernel.K.«insurancePremium».int o)
     let vgtTax := bpOf vgt 3500
     let casTax :=
       bpOf (min cas 25000000) 1500
@@ -1548,7 +1555,7 @@ def r_9daa646e (g : CanonGlobal) : List Charge :=
       + bpOf (min (max (cas - 100000000) 0) 50000000) 3750
       + bpOf (min (max (cas - 150000000) 0) 50000000) 4500
       + bpOf (max (cas - 200000000) 0) 5000
-    let insRate := if boolField o "healthOrHmo" then 40 else 50
+    let insRate := if TaxKernel.K.«healthOrHmo».bool o then 40 else 50
     let insTax := bpOf prem insRate
     [charge .excise s!"Illinois gaming and insurance privilege tax" (vgt + cas + prem) id (fun _ => vgtTax + casTax + insTax)
        (level := .state) (statute := s!"230 ILCS 40/60; 230 ILCS 10/13(a-5)(1); 215 ILCS 5/409; {g.year}")]
@@ -1556,11 +1563,11 @@ def r_9daa646e (g : CanonGlobal) : List Charge :=
 -- snippet a3bce1d6
 -- USC-IL-a3bce1d6 | 625 ILCS 5/3-815, 3-818
 def r_a3bce1d6 (g : CanonGlobal) : List Charge :=
-  match input g "ilCommercialTruckReg" with
+  match input g TaxKernel.K.«ilCommercialTruckReg» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let w := pos (intField o "grossWeightLbs")
+    let w := pos (TaxKernel.K.«grossWeightLbs».int o)
     let fee :=
       if w <= 0 then 0
       else if w <= 8000 then 151
@@ -1586,14 +1593,14 @@ def r_a3bce1d6 (g : CanonGlobal) : List Charge :=
 -- snippet ad5c097f
 -- USC-IL-ad5c097f | 625 ILCS 5/3-806
 def r_ad5c097f (g : CanonGlobal) : List Charge :=
-  match input g "ilPassengerVehicleReg" with
+  match input g TaxKernel.K.«ilPassengerVehicleReg» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let cnt := max (intField o "vehicles") 1
+    let cnt := max (TaxKernel.K.«vehicles@count».int o) 1
     let fee :=
-      if boolField o "motorcycle" then 41
-      else if boolField o "autocycle" then 71
+      if TaxKernel.K.«motorcycle».bool o then 41
+      else if TaxKernel.K.«autocycle».bool o then 71
       else 151
     [charge .other s!"Illinois passenger vehicle registration fee" cnt id (fun x => x * fee)
        (level := .state) (statute := s!"625 ILCS 5/3-806; {g.year}")]
@@ -1601,45 +1608,45 @@ def r_ad5c097f (g : CanonGlobal) : List Charge :=
 -- snippet b95eab0f
 -- USC-IL-b95eab0f | 35 ILCS 120/1, 105/2
 def r_b95eab0f (g : CanonGlobal) : List Charge :=
-  match input g "ilTradeInRot" with
+  match input g TaxKernel.K.«ilTradeInRot» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let netPrice := max (intField o "vehiclePrice" - max (intField o "tradeInValue") 0) 0
+    let netPrice := max (TaxKernel.K.«vehiclePrice».int o - max (TaxKernel.K.«tradeInValue».int o) 0) 0
     [charge .salesTax s!"Illinois trade-in ROT sales tax" (pos netPrice) id (fun x => bpOf x 625)
        (level := .state) (statute := s!"35 ILCS 120/1, 105/2, 120/2-10; {g.year}")]
 
 -- snippet e7411a21
 -- USC-IL-e7411a21 | 625 ILCS 5/3-821
 def r_e7411a21 (g : CanonGlobal) : List Charge :=
-  match input g "ilVehicleTitleFee" with
+  match input g TaxKernel.K.«ilVehicleTitleFee» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let titleFee :=
-      if boolField o "motorHomeTitle" then 250
-      else if boolField o "atvTitle" then 30
-      else if boolField o "agAtvTitle" then 13
-      else if boolField o "certificateOfTitle" then 165
+      if TaxKernel.K.«motorHomeTitle».bool o then 250
+      else if TaxKernel.K.«atvTitle».bool o then 30
+      else if TaxKernel.K.«agAtvTitle».bool o then 13
+      else if TaxKernel.K.«certificateOfTitle».bool o then 165
       else 0
     let otherFees :=
-      (if boolField o "registrationTransfer" then 25 else 0)
-      + (if boolField o "duplicateTitle" then 50 else 0)
-      + (if boolField o "duplicateCard" then 3 else 0)
-      + (if boolField o "duplicateSticker" then 20 else 0)
+      (if TaxKernel.K.«registrationTransfer».bool o then 25 else 0)
+      + (if TaxKernel.K.«duplicateTitle».bool o then 50 else 0)
+      + (if TaxKernel.K.«duplicateCard».bool o then 3 else 0)
+      + (if TaxKernel.K.«duplicateSticker».bool o then 20 else 0)
     [charge .other s!"Illinois vehicle title and transfer fee" 1 id (fun _ => titleFee + otherFees)
        (level := .state) (statute := s!"625 ILCS 5/3-821; {g.year}")]
 
 -- snippet eb28bbf2
 -- USC-IL-eb28bbf2 | 35 ILCS 5/201(k), 5/211; 35 ILCS 16/
 def r_eb28bbf2 (g : CanonGlobal) : List Charge :=
-  match input g "ilRdCreditCit" with
+  match input g TaxKernel.K.«ilRdCreditCit» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let inc := pos (intField o "netIncome")
+    let inc := pos (TaxKernel.K.«netIncome».int o)
     let grossTax := bpOf inc 700
-    let qualInc := pos (pos (intField o "ilResearchExpenses") - pos (intField o "basePeriodResearch"))
+    let qualInc := pos (pos (TaxKernel.K.«ilResearchExpenses».int o) - pos (TaxKernel.K.«basePeriodResearch».int o))
     let credit := bpOf qualInc 650
     [charge .cit s!"Illinois corporate income tax after R&D credit" inc id (fun _ => max 0 (grossTax - credit))
        (level := .state) (statute := s!"35 ILCS 5/201(k), 5/201(b)(8); {g.year}")]
@@ -1647,12 +1654,12 @@ def r_eb28bbf2 (g : CanonGlobal) : List Charge :=
 -- snippet fac94555
 -- USC-OH-fac94555 | Ohio Rev. Code § 5741.01(I)
 def r_fac94555 (g : CanonGlobal) : List Charge :=
-  match input g "ohRemoteSellerUse" with
+  match input g TaxKernel.K.«ohRemoteSellerUse» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let sales := pos (intField o "remoteSellerOhSales")
-    let txns := pos (intField o "transactions")
+    let sales := pos (TaxKernel.K.«remoteSellerOhSales».int o)
+    let txns := pos (TaxKernel.K.«transactions».int o)
     [charge .salesTax s!"Ohio remote seller use tax" sales id
        (fun x => if x > 100000 || txns >= 200 then bpOf x 575 else 0)
        (level := .state) (statute := s!"Ohio Rev. Code § 5741.01(I)(2)(g)-(h), § 5741.02; {g.year}")]
@@ -1690,35 +1697,35 @@ Sources (fetched 2026-12-04):
   (C)/(F) beginning TY 2026: 100% service-connected disabled veteran primary residence is fully exempt.
   (D)/(E)/(G) TY 2025 indexed limits (JLBC 2025 Tax Handbook p. 97 nn. 2-3): max assessed exemption $4,748, max total
   assessed value $31,347, household income limit $38,843 ($46,600 with minor/disabled child); for TY 2026 indexed widow/
-  partial-disabled exemptions, an explicit `exemptionAmount` input is accepted.
+  partial-disabled exemptions, an explicit `exemptionAmount` input is accepted (azdor.gov returned HTTP 403).
 - State property tax = 0% (repealed 1996; State Equalization Assistance Property Tax A.R.S. § 15-994 repealed FY 2023).
 Conditions: AZ situs, tax year >= 2025, explicit `propertyClass`/`fullCashValue`/`limitedPropertyValue` or `azProperty`
 input (so PropertyEngine26 `assets` rows are untouched); local primary/secondary rates are inputs (0 if omitted). -/
 def r_az_property (g : CanonGlobal) : List Charge :=
   if g.year < 2025 then [] else
-  let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
-    || strField (g.raw.getObjValD "company") "usState" == "AZ"
+  let stTop := TaxKernel.K.«usState».str g.household.raw == "AZ" || TaxKernel.K.«usState».str g.raw == "AZ"
+    || TaxKernel.K.«usState».str (g.raw.getObjValD TaxKernel.K.«company».name) == "AZ"
   let hasAzFields (o : Json) : Bool :=
-    has o "propertyClass" || has o "fullCashValue" || has o "limitedPropertyValue"
+    TaxKernel.K.«propertyClass».has o || TaxKernel.K.«fullCashValue».has o || TaxKernel.K.«limitedPropertyValue».has o
   let oOpt : Option Json :=
-    match input g "azProperty" with
+    match input g TaxKernel.K.«azProperty@object» with
     | some o => some o
     | none =>
       if !stTop then none
       else if hasAzFields g.household.raw then some g.household.raw
       else if hasAzFields g.raw then some g.raw
       else
-        let c := g.raw.getObjValD "company"
+        let c := g.raw.getObjValD TaxKernel.K.«company».name
         if hasAzFields c then some c else none
   match oOpt with
   | none => []
   | some o =>
     let val :=
-      let lpv := pos (intField o "limitedPropertyValue")
-      if lpv > 0 then lpv else pos (intField o "fullCashValue")
+      let lpv := pos (TaxKernel.K.«limitedPropertyValue».int o)
+      if lpv > 0 then lpv else pos (TaxKernel.K.«fullCashValue».int o)
     if val == 0 then [] else
     let pClass :=
-      let pc := intField o "propertyClass"
+      let pc := TaxKernel.K.«propertyClass».int o
       if pc > 0 then pc else 3
     let ratioBp : Int :=
       if pClass == 1 then
@@ -1729,17 +1736,17 @@ def r_az_property (g : CanonGlobal) : List Charge :=
       else if pClass == 3 || pClass == 4 then 1000
       else 1000
     let assessed := bpOf val ratioBp
-    let vetPct := pos (intField o "veteranDisabilityPct")
-    let fullVetExempt := g.year >= 2026 && pClass == 3 && (boolField o "disabledVeteran100" || vetPct >= 100)
-    let explicitEx := pos (intField o "exemptionAmount")
+    let vetPct := pos (TaxKernel.K.«veteranDisabilityPct».int o)
+    let fullVetExempt := g.year >= 2026 && pClass == 3 && (TaxKernel.K.«disabledVeteran100».bool o || vetPct >= 100)
+    let explicitEx := pos (TaxKernel.K.«exemptionAmount».int o)
     let statEx25 : Int :=
       if g.year != 2025 then 0 else
-      let eligible := boolField o "widowOrWidower" || boolField o "totallyDisabled" || vetPct > 0
+      let eligible := TaxKernel.K.«widowOrWidower».bool o || TaxKernel.K.«totallyDisabled».bool o || vetPct > 0
       if !eligible then 0 else
-      let incLimit := if boolField o "hasMinorOrDisabledChild" then 46600 else 38843
-      let hhInc := pos (intField o "householdIncome")
+      let incLimit := if TaxKernel.K.«hasMinorOrDisabledChild».bool o then 46600 else 38843
+      let hhInc := pos (TaxKernel.K.«householdIncome».int o)
       if assessed > 31347 || (hhInc > 0 && hhInc > incLimit) then 0 else
-      if vetPct > 0 && vetPct < 100 && !(boolField o "widowOrWidower" || boolField o "totallyDisabled") then
+      if vetPct > 0 && vetPct < 100 && !(TaxKernel.K.«widowOrWidower».bool o || TaxKernel.K.«totallyDisabled».bool o) then
         divR .halfUp (4748 * vetPct) 100
       else 4748
     let exemption := if fullVetExempt then assessed else max explicitEx statEx25
@@ -1750,20 +1757,20 @@ def r_az_property (g : CanonGlobal) : List Charge :=
     let secE8 := rateE8 o "secondaryRatePct" "secondaryRateBp"
     let grossPrimary := e8Of netAssessed primE8
     let qtrE8 : Int :=
-      let nonUnified := boolField o "nonUnifiedSchool"
+      let nonUnified := TaxKernel.K.«nonUnifiedSchool».bool o
       if g.year == 2025 then (if nonUnified then 1593000 else 3186000)
       else (if nonUnified then 1560600 else 3121200)
     let schoolE8 :=
       let s := rateE8 o "schoolPrimaryRatePct" "schoolPrimaryRateBp"
       if s > 0 then min s qtrE8 else min primE8 qtrE8
     let rebate : Int :=
-      if pClass == 3 && primE8 > 0 && netAssessed > 0 && !(boolField o "disableHomeownerRebate") then
+      if pClass == 3 && primE8 > 0 && netAssessed > 0 && !(TaxKernel.K.«disableHomeownerRebate».bool o) then
         min 600 (divR .halfUp (netAssessed * schoolE8) 200000000)
       else 0
     let primaryAfterRebate := pos (grossPrimary - rebate)
     let onePctCap := divR .halfUp val 100
     let primaryDue :=
-      if pClass == 3 && primE8 > 0 && !(boolField o "disableOnePctCap") then
+      if pClass == 3 && primE8 > 0 && !(TaxKernel.K.«disableOnePctCap».bool o) then
         min primaryAfterRebate onePctCap
       else primaryAfterRebate
     let secondaryDue := e8Of netAssessed secE8
@@ -1779,14 +1786,14 @@ def r_az_property (g : CanonGlobal) : List Charge :=
 -- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=43.55.000&secend=43.55.015 (fetched 2026-12-04T18:20Z, sha256 8c80273e4cc6f70a; TY 2025-2026)
 -- Quote: "(2) oil produced on and after January 1, 2022, from leases or properties that include land north of 68 degrees North latitude, may not be less than (A) four percent of the gross value at the point of production when the average price per barrel for Alaska North Slope crude oil for sale on the United States West Coast during the calendar year for which the tax is due is more than $25; (B) three percent ... over $20 but not over $25; (C) two percent ... over $17.50 but not over $20; (D) one percent ... over $15 but not over $17.50; or (E) zero percent ... $15 or less."
 def r_7fae710b (g : CanonGlobal) : List Charge :=
-  match input g "akNorthSlopeOilMinTax" with
+  match input g TaxKernel.K.«akNorthSlopeOilMinTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let gv := pos (intField o "grossValue")
-    let regTax := bpOf (pos (intField o "productionTaxValue")) 3500
-    let northOf68 := if has o "northOf68" then boolField o "northOf68" else true
-    let priceCents := if has o "ansPriceCents" then intField o "ansPriceCents" else intField o "ansPrice" * 100
+    let gv := pos (TaxKernel.K.«grossValue».int o)
+    let regTax := bpOf (pos (TaxKernel.K.«productionTaxValue».int o)) 3500
+    let northOf68 := if TaxKernel.K.«northOf68».has o then TaxKernel.K.«northOf68».bool o else true
+    let priceCents := if TaxKernel.K.«ansPriceCents».has o then TaxKernel.K.«ansPriceCents».int o else TaxKernel.K.«ansPrice».int o * 100
     let floorBp :=
       if !northOf68 then 0
       else if priceCents > 2500 then 400
@@ -1804,13 +1811,13 @@ def r_7fae710b (g : CanonGlobal) : List Charge :=
 -- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=43.20.000&secend=43.20.015 (fetched 2026-12-04T18:20Z, sha256 7da08a2d7ed2dfa3; TY 2025-2026)
 -- Quote: "(e) There is imposed for each taxable year upon the entire taxable income of every corporation derived from sources within the state a tax computed as follows: Less than $25,000 zero; $25,000 but less than $49,000 2 percent of the taxable income over $25,000 ... $222,000 or more $10,830 plus 9.4 percent of the taxable income over $222,000."
 def r_dd3cc5a0 (g : CanonGlobal) : List Charge :=
-  match input g "akCorporateIncomeTax" with
+  match input g TaxKernel.K.«akCorporateIncomeTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let inc := pos (intField o "taxableIncome")
-    let et := (strField o "entityType").toLower
-    let exempt := boolField o "isSCorp" || et == "s_corp" || et == "scorp" || et == "individual" || et == "fiduciary"
+    let inc := pos (TaxKernel.K.«taxableIncome».int o)
+    let et := (TaxKernel.K.«entityType».str o).toLower
+    let exempt := TaxKernel.K.«isSCorp».bool o || et == "s_corp" || et == "scorp" || et == "individual" || et == "fiduciary"
     let tax :=
       if exempt || inc < 25000 then 0
       else if inc < 49000 then bpOf (inc - 25000) 200
@@ -1830,16 +1837,16 @@ def r_dd3cc5a0 (g : CanonGlobal) : List Charge :=
 -- Source: https://www.akleg.gov/basis/statutes.asp?media=print&type=fetch&secstart=29.45.070&secend=29.45.095 (fetched 2026-12-04T18:20Z, sha256 67fc38754973a0cf; TY 2025-2026)
 -- Quote: "Sec. 29.45.080. (a) A municipality may levy and collect taxes on taxable property taxable under AS 43.56 only by using one of the methods set out in (b) or (c) ... (b) ... revenue from the total municipal property tax equivalent to $1,500 a year for each person residing in its boundaries. (c) ... combined with the value of property otherwise taxable by the municipality, does not exceed the product of the percentage determined in (f) ... (f) Not more than 18.0 mills: 375 percent; More than 18.0 mills but not more than 19.0 mills: 300 percent; More than 19.0 mills: 225 percent. Sec. 29.45.090. (a) ... not ... in excess of three percent of the assessed value of property in the municipality."
 def r_ac0e2a27 (g : CanonGlobal) : List Charge :=
-  match input g "akMunicipalOilGasPropertyTax" with
+  match input g TaxKernel.K.«akMunicipalOilGasPropertyTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let ogVal := pos (intField o "oilGasValue")
-    let effRateBp := min (pos (intField o "millRateBp")) 300
-    let pop := pos (intField o "population")
-    let localBase := pos (intField o "localBase")
-    let totalOg := max (pos (intField o "totalOilGasBase")) ogVal
-    let method := (strField o "method").toLower
+    let ogVal := pos (TaxKernel.K.«oilGasValue».int o)
+    let effRateBp := min (pos (TaxKernel.K.«millRateBp».int o)) 300
+    let pop := pos (TaxKernel.K.«population».int o)
+    let localBase := pos (TaxKernel.K.«localBase».int o)
+    let totalOg := max (pos (TaxKernel.K.«totalOilGasBase».int o)) ogVal
+    let method := (TaxKernel.K.«method».str o).toLower
     let tax :=
       if method == "b" then
         let rawTax := bpOf ogVal effRateBp
@@ -1851,7 +1858,7 @@ def r_ac0e2a27 (g : CanonGlobal) : List Charge :=
         else rawTax
       else
         let pct : Int := if effRateBp <= 180 then 375 else if effRateBp <= 190 then 300 else 225
-        let spc := pos (intField o "statePerCapitaValue")
+        let spc := pos (TaxKernel.K.«statePerCapitaValue».int o)
         if pop > 0 && spc > 0 && totalOg > 0 then
           let maxCombined := divR .halfUp (pct * spc * pop) 100
           let allowedTotalOg := max 0 (maxCombined - localBase)
@@ -1863,25 +1870,25 @@ def r_ac0e2a27 (g : CanonGlobal) : List Charge :=
 
 -- snippet 9f4c54c5
 -- USC-US-CNTY-9f4c54c5 | Cook County, IL Code § 74-64(11)
--- Source: Held official copy (Cook County Board Ordinance 24-3623, adopted 2024-09-19, URL https://legistar1.granicus.com/Cook-County/attachments/f447cf1b-edab-4bb1-bf69-6ab52b6e3272.pdf, sha256 c69badbeb7293655) and live Cook County Legistar API https://webapi.legistar.com/v1/cook-county/matters (fetched 2026-12-04T18:27Z; TY 2025-2026)
+-- Source: Held official copy exchange/law/US/il_cook_board_24_3623_pdf.body (Cook County Board Ordinance 24-3623, adopted 2024-09-19, URL https://legistar1.granicus.com/Cook-County/attachments/f447cf1b-edab-4bb1-bf69-6ab52b6e3272.pdf, sha256 c69badbeb7293655) and live Cook County Legistar API https://webapi.legistar.com/v1/cook-county/matters (fetched 2026-12-04T18:27Z; TY 2025-2026)
 -- Quote: "(11) Class 7c: Ten percent for first three years, 15 percent in year four and 20 percent in year five." (Class 5a commercial default: 25 percent.)
 -- Conditions: qualified commercial urban relief property (input flag via key ilCookClass7cIncentive), incentiveYear 1-3 => 10% (1000 bp), year 4 => 15% (1500 bp), year 5 => 20% (2000 bp), year > 5 => Class 5a 25% (2500 bp); optional equalizerBp (default 10000 = 1.0000) and localRateBp applied to equalized assessed value.
 def r_9f4c54c5 (g : CanonGlobal) : List Charge :=
-  match input g "ilCookClass7cIncentive" with
+  match input g TaxKernel.K.«ilCookClass7cIncentive» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let mv := pos (intField o "marketValue")
-    let yr := intField o "incentiveYear"
+    let mv := pos (TaxKernel.K.«marketValue».int o)
+    let yr := TaxKernel.K.«incentiveYear».int o
     let assdBp : Int :=
       if yr <= 3 then 1000
       else if yr == 4 then 1500
       else if yr == 5 then 2000
       else 2500
-    let eqBp := let e := intField o "equalizerBp"; if e > 0 then e else 10000
+    let eqBp := let e := TaxKernel.K.«equalizerBp».int o; if e > 0 then e else 10000
     let assessed := bpOf mv assdBp
     let eav := bpOf assessed eqBp
-    let tax := bpOf eav (pos (intField o "localRateBp"))
+    let tax := bpOf eav (pos (TaxKernel.K.«localRateBp».int o))
     [charge .propertyRecurrent s!"Cook County Class 7c incentive property tax" mv id (fun _ => tax)
        (level := .local) (statute := s!"Cook County, IL Code § 74-64(11): Class 7c assessment 10% yrs 1-3, 15% yr 4, 20% yr 5 (Class 5a 25% thereafter); {g.year}")]
 
@@ -1903,21 +1910,21 @@ def r_9f4c54c5 (g : CanonGlobal) : List Charge :=
 -- negativeReserveRatioPct) - modelled; annual fund-yield adjustment (23-730(3), optional fundAdjustmentBp; cannot reduce
 -- negative-reserve employer rate) - input flag; skipped when azUiWages already present to avoid double counting.
 def azUiScheduleRateBp (o : Json) : Int × String :=
-  if boolField o "newEmployer" then
+  if TaxKernel.K.«newEmployer».bool o then
     (200, "A.R.S. § 23-729 (2.00% new employer rate)")
   else
-    let fundAdj := intField o "fundAdjustmentBp"
-    let hasNegExplicit := has o "negativeReserveRatioPct"
-    let hasPosBp := has o "reserveRatioBp"
-    let hasPct := has o "reserveRatioPct"
+    let fundAdj := TaxKernel.K.«fundAdjustmentBp».int o
+    let hasNegExplicit := TaxKernel.K.«negativeReserveRatioPct».has o
+    let hasPosBp := TaxKernel.K.«reserveRatioBp».has o
+    let hasPct := TaxKernel.K.«reserveRatioPct».has o
     if !hasNegExplicit && !hasPosBp && !hasPct then
       let adjRate := max 0 (270 + fundAdj)
       (adjRate, s!"A.R.S. § 23-730(1) (2.70% zero-reserve standard rate; adj {fundAdj} bp)")
     else
       let ratioBp : Int :=
-        if hasNegExplicit then -(pos (intField o "negativeReserveRatioPct") * 100)
-        else if hasPosBp then intField o "reserveRatioBp"
-        else intField o "reserveRatioPct" * 100
+        if hasNegExplicit then -(pos (TaxKernel.K.«negativeReserveRatioPct».int o) * 100)
+        else if hasPosBp then TaxKernel.K.«reserveRatioBp».int o
+        else TaxKernel.K.«reserveRatioPct».int o * 100
       if ratioBp == 0 then
         (max 0 (270 + fundAdj), s!"A.R.S. § 23-730(1) (2.70% zero-reserve standard rate; adj {fundAdj} bp)")
       else if ratioBp > 0 then
@@ -1956,30 +1963,30 @@ def azUiScheduleRateBp (o : Json) : Int × String :=
 
 def r_az_03b54e49 (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
-  match input g "azUiWages" with
+  match input g TaxKernel.K.«azUiWages» with
   | some _ => []
   | none =>
-    let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
-      || strField (g.raw.getObjValD "company") "usState" == "AZ"
+    let stTop := TaxKernel.K.«usState».str g.household.raw == "AZ" || TaxKernel.K.«usState».str g.raw == "AZ"
+      || TaxKernel.K.«usState».str (g.raw.getObjValD TaxKernel.K.«company».name) == "AZ"
     let hasUiKeys (o : Json) : Bool :=
-      has o "wages" && (has o "newEmployer" || has o "reserveRatioPct" || has o "reserveRatioBp"
-        || has o "negativeReserveRatioPct" || boolField o "uiExperienced" || strField o "entityType" == "employer")
+      TaxKernel.K.«wages».has o && (TaxKernel.K.«newEmployer».has o || TaxKernel.K.«reserveRatioPct».has o || TaxKernel.K.«reserveRatioBp».has o
+        || TaxKernel.K.«negativeReserveRatioPct».has o || TaxKernel.K.«uiExperienced».bool o || TaxKernel.K.«entityType».str o == "employer")
     let oOpt : Option Json :=
-      match input g "azUiSchedule" with
+      match input g TaxKernel.K.«azUiSchedule» with
       | some o => some o
       | none =>
         if !stTop then none
         else if hasUiKeys g.household.raw then some g.household.raw
         else if hasUiKeys g.raw then some g.raw
         else
-          let c := g.raw.getObjValD "company"
+          let c := g.raw.getObjValD TaxKernel.K.«company».name
           if hasUiKeys c then some c else none
     match oOpt with
     | none => []
     | some o =>
-      let w := pos (intField o "wages")
+      let w := pos (TaxKernel.K.«wages».int o)
       if w == 0 then [] else
-      let emps := max 1 (intField o "employees")
+      let emps := max 1 (TaxKernel.K.«employees».int o)
       let taxable := min w (8000 * emps)
       let (rateBp, desc) := azUiScheduleRateBp o
       let due := bpOf taxable rateBp
@@ -2004,37 +2011,37 @@ def r_az_03b54e49 (g : CanonGlobal) : List Charge :=
 -- other Arizona counties/cities without countyRateBp/cityRateBp not modelled (0 local tax unless rate given).
 def r_az_108f5017 (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
-  let stTop := strField g.household.raw "usState" == "AZ" || strField g.raw "usState" == "AZ"
-    || strField (g.raw.getObjValD "company") "usState" == "AZ"
-  let hasTpt (o : Json) : Bool := pos (intField o "taxableSales") > 0
+  let stTop := TaxKernel.K.«usState».str g.household.raw == "AZ" || TaxKernel.K.«usState».str g.raw == "AZ"
+    || TaxKernel.K.«usState».str (g.raw.getObjValD TaxKernel.K.«company».name) == "AZ"
+  let hasTpt (o : Json) : Bool := pos (TaxKernel.K.«taxableSales».int o) > 0
   let oOpt : Option Json :=
-    match input g "azTpt" with
+    match input g TaxKernel.K.«azTpt» with
     | some o => some o
     | none =>
       if !stTop then none
       else if hasTpt g.household.raw then some g.household.raw
       else if hasTpt g.raw then some g.raw
       else
-        let c := g.raw.getObjValD "company"
+        let c := g.raw.getObjValD TaxKernel.K.«company».name
         if hasTpt c then some c else none
   match oOpt with
   | none => []
   | some o =>
-    let sales := pos (intField o "taxableSales")
+    let sales := pos (TaxKernel.K.«taxableSales».int o)
     if sales == 0 then [] else
     let stateDue := bpOf sales 560
-    let county := (strField o "county").toLower
+    let county := (TaxKernel.K.«county».str o).toLower
     let countyBp : Int :=
-      if has o "countyRateBp" then pos (intField o "countyRateBp")
+      if TaxKernel.K.«countyRateBp».has o then pos (TaxKernel.K.«countyRateBp».int o)
       else if county == "maricopa" then 70
       else 0
     let countyDue := bpOf sales countyBp
-    let city := (strField o "city").toLower
+    let city := (TaxKernel.K.«city».str o).toLower
     let cityDue : Int :=
-      if has o "cityRateBp" then bpOf sales (pos (intField o "cityRateBp"))
+      if TaxKernel.K.«cityRateBp».has o then bpOf sales (pos (TaxKernel.K.«cityRateBp».int o))
       else if city == "phoenix" then
-        let lvl1Bp : Int := if g.year == 2025 && boolField o "beforeJuly2025" then 230 else 280
-        if boolField o "singleItem" then
+        let lvl1Bp : Int := if g.year == 2025 && TaxKernel.K.«beforeJuly2025».bool o then 230 else 280
+        if TaxKernel.K.«singleItem».bool o then
           let thr : Int := if g.year >= 2026 then 14338 else 13886
           let lvl1 := min sales thr
           let lvl2 := pos (sales - thr)
@@ -2046,11 +2053,11 @@ def r_az_108f5017 (g : CanonGlobal) : List Charge :=
         (level := .state) (statute := s!"A.R.S. §§ 42-5010(A)(1), 42-5010.01(A): 5.6% state retail TPT; {g.year}")]
     let countyCh :=
       if countyBp == 0 then [] else
-      [charge .salesTax s!"Arizona transaction privilege tax ({strField o "county"} county)" sales id (fun _ => countyDue)
+      [charge .salesTax s!"Arizona transaction privilege tax ({TaxKernel.K.«county».str o} county)" sales id (fun _ => countyDue)
         (level := .local) (statute := s!"A.R.S. §§ 42-6105, 42-6105.01, 42-6109.01: {countyBp} bp county TPT; {g.year}")]
     let cityCh :=
       if cityDue == 0 then [] else
-      [charge .salesTax s!"Arizona transaction privilege tax ({strField o "city"} city)" sales id (fun _ => cityDue)
+      [charge .salesTax s!"Arizona transaction privilege tax ({TaxKernel.K.«city».str o} city)" sales id (fun _ => cityDue)
         (level := .local) (statute := s!"A.R.S. § 42-6001; Phoenix City Code Ch. 14, Ord. G-7369: municipal TPT; {g.year}")]
     stateCh ++ countyCh ++ cityCh
 
@@ -2097,20 +2104,20 @@ def neCountyAvg2026 (county : String) : Int :=
   | _ => 259507
 
 def r_39c175c6 (g : CanonGlobal) : List Charge :=
-  match input g "neHomestead" with
+  match input g TaxKernel.K.«neHomestead» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let homeVal := pos (intField o "homeValue") + pos (intField o "assessedValue")
+    let homeVal := pos (TaxKernel.K.«homeValue».int o) + pos (TaxKernel.K.«assessedValue».int o)
     if homeVal == 0 then [] else
-    let cat := strField o "category"
-    let married := boolField o "married"
-    let inc := pos (intField o "householdIncome") + pos (intField o "income") + pos (intField o "wages")
+    let cat := TaxKernel.K.«category».str o
+    let married := TaxKernel.K.«married».bool o
+    let inc := pos (TaxKernel.K.«householdIncome».int o) + pos (TaxKernel.K.«income».int o) + pos (TaxKernel.K.«wages».int o)
     let countyAvg :=
-      let cIn := pos (intField o "countyAvgResValue")
-      if cIn > 0 then cIn else neCountyAvg2026 (strField o "county")
+      let cIn := pos (TaxKernel.K.«countyAvgResValue».int o)
+      if cIn > 0 then cIn else neCountyAvg2026 (TaxKernel.K.«county».str o)
     let rateE8 : Int :=
-      let rBp := pos (intField o "effectiveRateBp")
+      let rBp := pos (TaxKernel.K.«effectiveRateBp».int o)
       if rBp > 0 then rBp * 10000 else 1724400
     let isUnlimited := cat == "4V" || cat == "4v" || cat == "4S" || cat == "4s" || cat == "5" || cat == "7"
     let isAge65 := cat == "1" || cat == "age65" || cat == "senior"
@@ -2221,32 +2228,32 @@ def neWhTable7 (year : Int) (married : Bool) (adj : Int) : Int :=
 def r_a230b46f (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
   let fidCh : List Charge :=
-    match input g "neFiduciary" with
+    match input g TaxKernel.K.«neFiduciary» with
     | none => []
     | some o =>
-      let ti := pos (intField o "taxableIncome")
+      let ti := pos (TaxKernel.K.«taxableIncome».int o)
       if ti == 0 then [] else
       let rawTax := neFidTax g.year ti
-      let neSrc := pos (intField o "neSourceIncome")
-      let totInc := pos (intField o "totalIncome")
+      let neSrc := pos (TaxKernel.K.«neSourceIncome».int o)
+      let totInc := pos (TaxKernel.K.«totalIncome».int o)
       let tax := if neSrc > 0 && totInc > 0 then divR .halfUp (rawTax * min neSrc totInc) totInc else rawTax
       [charge .pit "Nebraska fiduciary income tax" ti id (fun _ => tax)
          (level := .state)
          (statute := s!"Neb. Rev. Stat. §§ 77-2715.03, 77-2717 (Form 1041N fiduciary tax on taxable income {ti}); {g.year}")]
   let whCh : List Charge :=
-    match input g "neWithholding" with
+    match input g TaxKernel.K.«neWithholding» with
     | none => []
     | some o =>
-      let regWages := pos (intField o "wages")
-      let suppWages := pos (intField o "supplementalWages")
+      let regWages := pos (TaxKernel.K.«wages».int o)
+      let suppWages := pos (TaxKernel.K.«supplementalWages».int o)
       if regWages == 0 && suppWages == 0 then [] else
-      let allowances := pos (intField o "allowances")
+      let allowances := pos (TaxKernel.K.«allowances».int o)
       let allowAmt := if g.year == 2025 then 2360 else 2440
-      let married := boolField o "married"
+      let married := TaxKernel.K.«married».bool o
       let adj := pos (regWages - allowances * allowAmt)
       let regBase := if regWages > 0 then neWhTable7 g.year married adj else 0
       let regTax :=
-        if regWages > 0 && intField o "employeeCount" > 24 && boolField o "enforceMinimum" then
+        if regWages > 0 && TaxKernel.K.«employeeCount».int o > 24 && TaxKernel.K.«enforceMinimum».bool o then
           max regBase (bpOf regWages 150)
         else regBase
       let suppRateBp := if g.year == 2025 then 500 else 350
@@ -2265,23 +2272,23 @@ Conditions: partnership (excluding PTP) or S corporation - input flag (C corp an
 annual irrevocable election - input flag; Nebraska-sourced pass-through net income - input. -/
 def r_43c7cd62 (g : CanonGlobal) : List Charge :=
   if g.year < 2018 then [] else
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let mOpt : Option Json :=
-    match c.getObjVal? "nePtet" with
+    match c.getObjVal? TaxKernel.K.«nePtet».name with
     | .ok m => some m
     | _ =>
-      if strField c "usState" == "NE" && (boolField c "ptetElection" || boolField c "nePtetElected") then some c
+      if TaxKernel.K.«usState».str c == "NE" && (TaxKernel.K.«ptetElection».bool c || TaxKernel.K.«nePtetElected».bool c) then some c
       else none
   match mOpt with
   | none => []
   | some m =>
-    let elected := boolField m "elected" || boolField m "ptetElection" || boolField m "nePtetElected"
-    let et := strField m "entityType"
+    let elected := TaxKernel.K.«elected».bool m || TaxKernel.K.«ptetElection».bool m || TaxKernel.K.«nePtetElected».bool m
+    let et := TaxKernel.K.«entityType».str m
     let badEntity := et == "c_corp" || et == "C_corp" || et == "corporation"
       || et == "disregardedLlc" || et == "disregarded_llc" || et == "smllc"
-    if !elected || boolField m "isPtp" || badEntity then [] else
-    let base := pos (intField m "passThroughIncome") + pos (intField m "nebraskaNetIncome")
-      + pos (intField m "netIncome") + pos (intField m "taxableIncome")
+    if !elected || TaxKernel.K.«isPtp».bool m || badEntity then [] else
+    let base := pos (TaxKernel.K.«passThroughIncome».int m) + pos (TaxKernel.K.«nebraskaNetIncome».int m)
+      + pos (TaxKernel.K.«netIncome».int m) + pos (TaxKernel.K.«taxableIncome».int m)
     if base == 0 then [] else
     let rateBp : Int :=
       if g.year <= 2022 then 684
@@ -2291,7 +2298,7 @@ def r_43c7cd62 (g : CanonGlobal) : List Charge :=
       else if g.year == 2026 then 455
       else 399
     let gross := divR .halfUp (base * rateBp) 10000
-    let credits := pos (intField m "credits")
+    let credits := pos (TaxKernel.K.«credits».int m)
     let due := pos (gross - credits)
     let estNote := if g.year > 2023 && due >= 400 then "; estimated payments required (>= $400)" else ""
     [flatCharge .cit "Nebraska pass-through entity tax" due (level := .state) (base := base)
@@ -2302,22 +2309,22 @@ def r_43c7cd62 (g : CanonGlobal) : List Charge :=
 -- AS 43.56.018(b): "The amount of the credit is 50 percent of contributions." (d)(2): "$3,000,000" combined annual cap; (e): nonrefundable, no carryforward.
 def r_adccf9fc (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
-  if (input g "akOilGasProperty").isSome || (input g "akOilGasMunicipalCredit").isSome then [] else
+  if (input g TaxKernel.K.«akOilGasProperty»).isSome || (input g TaxKernel.K.«akOilGasMunicipalCredit»).isSome then [] else
   let h := g.household.raw
-  let c := g.raw.getObjValD "company"
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
   let oOpt : Option Json :=
-    if has h "oilGasPropertyValue" then some h
-    else if has g.raw "oilGasPropertyValue" then some g.raw
-    else if has c "oilGasPropertyValue" then some c
+    if TaxKernel.K.«oilGasPropertyValue».has h then some h
+    else if TaxKernel.K.«oilGasPropertyValue».has g.raw then some g.raw
+    else if TaxKernel.K.«oilGasPropertyValue».has c then some c
     else none
   match oOpt with
   | none => []
   | some o =>
-    let st := strField h "usState"
-    if st != "AK" && strField g.raw "usState" != "AK" && !has o "akEducationContribution" then [] else
+    let st := TaxKernel.K.«usState».str h
+    if st != "AK" && TaxKernel.K.«usState».str g.raw != "AK" && !TaxKernel.K.«akEducationContribution».has o then [] else
     let eduCr := akEduCredit o
-    let muniCr := pos (intField o "municipalPropertyTax")
-    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (intField o "oilGasPropertyValue")) id
+    let muniCr := pos (TaxKernel.K.«municipalPropertyTax».int o)
+    [charge .propertyRecurrent s!"Alaska oil and gas property tax" (pos (TaxKernel.K.«oilGasPropertyValue».int o)) id
        (fun x => max (bpOf x 200 - muniCr - eduCr) 0)
        (level := .state) (statute := s!"AS 43.56.010(a),(d): 20 mills (2%) on full and true value less municipal tax credit; AS 43.56.018(a)-(e): 50% education/child-care contribution credit ($3,000,000 combined annual cap, nonrefundable); {g.year}")]
 
@@ -2329,38 +2336,38 @@ def r_adccf9fc (g : CanonGlobal) : List Charge :=
 --   of the real property. ... Only one exemption may be granted for the same property..."
 -- AS 29.45.030(i)(1): disabled veteran means 50% or more service-connected disability rated by military branch or VA.
 -- Municipal mill rate is an input (localRatePct, localRateBp, or millRate; 0 if omitted since Alaska has no statewide residential levy
---).
+-- and commerce.alaska.gov returned HTTP 403).
 def r_27e1b4dc (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  if (input g "akJuneauPropertyTax").isSome || (input g "akOilGasProperty").isSome
-    || (input g "akOilGasMunicipalCredit").isSome then [] else
-  let stTop := strField g.household.raw "usState" == "AK" || strField g.raw "usState" == "AK"
-    || strField (g.raw.getObjValD "company") "usState" == "AK"
-  let hasVal (o : Json) : Bool := has o "assessedValue" || has o "fullTrueValue"
+  if (input g TaxKernel.K.«akJuneauPropertyTax»).isSome || (input g TaxKernel.K.«akOilGasProperty»).isSome
+    || (input g TaxKernel.K.«akOilGasMunicipalCredit»).isSome then [] else
+  let stTop := TaxKernel.K.«usState».str g.household.raw == "AK" || TaxKernel.K.«usState».str g.raw == "AK"
+    || TaxKernel.K.«usState».str (g.raw.getObjValD TaxKernel.K.«company».name) == "AK"
+  let hasVal (o : Json) : Bool := TaxKernel.K.«assessedValue».has o || TaxKernel.K.«fullTrueValue».has o
   let oOpt : Option Json :=
-    match input g "akMunicipalProperty" with
+    match input g TaxKernel.K.«akMunicipalProperty» with
     | some o => some o
     | none =>
       if !stTop then none
       else if hasVal g.household.raw then some g.household.raw
       else if hasVal g.raw then some g.raw
       else
-        let c := g.raw.getObjValD "company"
+        let c := g.raw.getObjValD TaxKernel.K.«company».name
         if hasVal c then some c else none
   match oOpt with
   | none => []
   | some o =>
     let assessed :=
-      let av := pos (intField o "assessedValue")
-      if av > 0 then av else pos (intField o "fullTrueValue")
+      let av := pos (TaxKernel.K.«assessedValue».int o)
+      if av > 0 then av else pos (TaxKernel.K.«fullTrueValue».int o)
     if assessed == 0 then [] else
-    let homeowner := boolField o "homeowner" || boolField o "primaryResidence" || boolField o "homestead"
+    let homeowner := TaxKernel.K.«homeowner».bool o || TaxKernel.K.«primaryResidence».bool o || TaxKernel.K.«homestead».bool o
     let age : Int :=
-      if has o "age" then intField o "age"
-      else if has o "ownerAge" then intField o "ownerAge"
+      if TaxKernel.K.«age».has o then TaxKernel.K.«age».int o
+      else if TaxKernel.K.«ownerAge».has o then TaxKernel.K.«ownerAge».int o
       else (g.household.adults.head?.map (fun a => (a.age : Int))).getD 40
-    let disVet := boolField o "disabledVeteran" || pos (intField o "veteranDisabilityPct") >= 50
-    let widow := age >= 60 && (boolField o "qualifyingWidow" || boolField o "widowOfQualifying")
+    let disVet := TaxKernel.K.«disabledVeteran».bool o || pos (TaxKernel.K.«veteranDisabilityPct».int o) >= 50
+    let widow := age >= 60 && (TaxKernel.K.«qualifyingWidow».bool o || TaxKernel.K.«widowOfQualifying».bool o)
     let qualifies := homeowner && (age >= 65 || disVet || widow)
     let exemption := if qualifies then min 150000 assessed else 0
     let taxable := pos (assessed - exemption)
@@ -2387,37 +2394,37 @@ def r_27e1b4dc (g : CanonGlobal) : List Charge :=
 --   (2) Part-year residential property (§ 59-2-103(4)): >= 183 consecutive days if consecutiveResidentialDays is supplied.
 --   (3) One-acre land cap (§ 59-2-103(5)): excessLandValue excluded from the 45% reduction if supplied.
 --   (4) Local certified tax rate (§ 59-2-901 et seq.): input localRatePct / localRateBp / millRate (0 if omitted; no uniform statewide rate
---       is fixed in statute,for county rate schedules and CPI-indexed
+--       is fixed in statute, and propertytax.utah.gov / tax.utah.gov returned HTTP 403 for county rate schedules and CPI-indexed
 --       § 59-2a-305 homeowner circuit-breaker / § 59-2a-501 veteran limits, which are therefore not hardcoded for 2026).
 def r_1c1397a2 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let stTop := strField g.household.raw "usState" == "UT" || strField g.raw "usState" == "UT"
-    || strField (g.raw.getObjValD "company") "usState" == "UT"
-  let hasVal (o : Json) : Bool := has o "propertyValue" || has o "fairMarketValue" || has o "marketValue"
+  let stTop := TaxKernel.K.«usState».str g.household.raw == "UT" || TaxKernel.K.«usState».str g.raw == "UT"
+    || TaxKernel.K.«usState».str (g.raw.getObjValD TaxKernel.K.«company».name) == "UT"
+  let hasVal (o : Json) : Bool := TaxKernel.K.«propertyValue».has o || TaxKernel.K.«fairMarketValue».has o || TaxKernel.K.«marketValue».has o
   let oOpt : Option Json :=
-    match input g "utProperty" with
+    match input g TaxKernel.K.«utProperty» with
     | some o => some o
     | none =>
       if !stTop then none
       else if hasVal g.household.raw then some g.household.raw
       else if hasVal g.raw then some g.raw
       else
-        let c := g.raw.getObjValD "company"
+        let c := g.raw.getObjValD TaxKernel.K.«company».name
         if hasVal c then some c else none
   match oOpt with
   | none => []
   | some o =>
     let val :=
-      let pv := pos (intField o "propertyValue")
+      let pv := pos (TaxKernel.K.«propertyValue».int o)
       if pv > 0 then pv
       else
-        let fmv := pos (intField o "fairMarketValue")
-        if fmv > 0 then fmv else pos (intField o "marketValue")
+        let fmv := pos (TaxKernel.K.«fairMarketValue».int o)
+        if fmv > 0 then fmv else pos (TaxKernel.K.«marketValue».int o)
     if val == 0 then [] else
-    let isPrimary := boolField o "primaryResidence" || boolField o "tenantPrimaryResidence"
-    let daysOk := if has o "consecutiveResidentialDays" then intField o "consecutiveResidentialDays" >= 183 else true
+    let isPrimary := TaxKernel.K.«primaryResidence».bool o || TaxKernel.K.«tenantPrimaryResidence».bool o
+    let daysOk := if TaxKernel.K.«consecutiveResidentialDays».has o then TaxKernel.K.«consecutiveResidentialDays».int o >= 183 else true
     let qualifiesRes := isPrimary && daysOk
-    let excessLand := min val (pos (intField o "excessLandValue"))
+    let excessLand := min val (pos (TaxKernel.K.«excessLandValue».int o))
     let qualVal := pos (val - excessLand)
     let exemption := if qualifiesRes then bpOf qualVal 4500 else 0
     let taxable := pos (val - exemption)
@@ -2434,84 +2441,84 @@ def r_1c1397a2 (g : CanonGlobal) : List Charge :=
 
 
 -- snippet 30c3f7cf
--- USC-IL-30c3f7cf | 35 ILCS 200/15-172 (ilga.gov via copy of 2025-05-31)
+-- USC-IL-30c3f7cf | 35 ILCS 200/15-172 (ilga.gov via an archived copy 2025-05-31)
 -- (b) '"Maximum income limitation" means: ... (7) for taxable years 2018 and thereafter, $65,000 for all qualified
 -- property.' (c) age >= 65, primary residence, liable for property tax; freeze reduces EAV by (EAV - base amount).
 -- Guarded to tax year 2025 (2026 amendment to $75,000 not verified from an official source).
 def r_30c3f7cf (g : CanonGlobal) : List Charge :=
-  match input g "ilSeniorFreeze" with
+  match input g TaxKernel.K.«ilSeniorFreeze» with
   | none => []
   | some o =>
     if g.year != 2025 then [] else
-    let eav := pos (intField o "eav")
-    let baseAmt := pos (intField o "baseYearEav") + pos (intField o "addedImprovementsEav")
-    let primary := (o.getObjValD "primaryResidence") != Json.bool false
-    let qual := primary && intField o "age" >= 65
-      && (intField o "householdIncome" <= 65000 || boolField o "enrolledQualifyingProgram")
+    let eav := pos (TaxKernel.K.«eav».int o)
+    let baseAmt := pos (TaxKernel.K.«baseYearEav».int o) + pos (TaxKernel.K.«addedImprovementsEav».int o)
+    let primary := (o.getObjValD TaxKernel.K.«primaryResidence».name) != Json.bool false
+    let qual := primary && TaxKernel.K.«age».int o >= 65
+      && (TaxKernel.K.«householdIncome».int o <= 65000 || TaxKernel.K.«enrolledQualifyingProgram».bool o)
     let ex := if qual then pos (eav - baseAmt) else 0
     [charge .propertyRecurrent "Illinois property tax after senior citizens assessment freeze" eav id
-       (fun x => bpOf (pos (x - ex)) (pos (intField o "localRateBp")))
+       (fun x => bpOf (pos (x - ex)) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local)
        (statute := s!"35 ILCS 200/15-172 ($65,000 income limit, freeze reduction {ex} from EAV {eav} to base {baseAmt}); {g.year}")]
 
 -- snippet d1571c24
--- USC-IL-d1571c24 | 35 ILCS 200/15-168, 15-169, 15-176, 15-180 (ilga.gov via copy of 2025)
+-- USC-IL-d1571c24 | 35 ILCS 200/15-168, 15-169, 15-176, 15-180 (ilga.gov via an archived copy 2025)
 -- 15-168: disabled person $2,000 EAV (mutually exclusive with 15-169 under 15-168(e)).
 -- 15-169(b-3.1): 2023+ disabled veteran 30-49% = $2,500; 50-69% = $5,000; 70%+ or qualifying surviving spouse = $250,000 EAV.
 -- 15-169(b-4): 2024+ WWII veteran = full EAV exempt.
 -- 15-176: county-elective alternative general homestead 7% annual cap above prior adjusted homestead value.
 -- 15-180: home improvement exemption up to $75,000 fair cash value ($25,000 EAV at 1/3 assessment) for 4 years.
 def r_d1571c24 (g : CanonGlobal) : List Charge :=
-  match input g "ilPropertyExemptions" with
+  match input g TaxKernel.K.«ilPropertyExemptions» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let eav := pos (intField o "eav")
-    let primary := (o.getObjValD "primaryResidence") != Json.bool false
-    let disEx := if primary && boolField o "disabledPerson" then 2000 else 0
-    let vetPct := intField o "veteranDisabilityPct"
+    let eav := pos (TaxKernel.K.«eav».int o)
+    let primary := (o.getObjValD TaxKernel.K.«primaryResidence».name) != Json.bool false
+    let disEx := if primary && TaxKernel.K.«disabledPerson».bool o then 2000 else 0
+    let vetPct := TaxKernel.K.«veteranDisabilityPct».int o
     let vetEx :=
       if !primary then 0
-      else if boolField o "wwiiVeteran" then eav
-      else if vetPct >= 70 || boolField o "qualifyingSurvivingSpouse" then 250000
+      else if TaxKernel.K.«wwiiVeteran».bool o then eav
+      else if vetPct >= 70 || TaxKernel.K.«qualifyingSurvivingSpouse».bool o then 250000
       else if vetPct >= 50 then 5000
       else if vetPct >= 30 then 2500
       else 0
     let disOrVet := max disEx vetEx
     let altEx :=
-      if primary && boolField o "altGeneralHomestead" && intField o "priorAdjustedEav" > 0 then
-        let capEav := divR .halfUp (pos (intField o "priorAdjustedEav") * 107) 100
+      if primary && TaxKernel.K.«altGeneralHomestead».bool o && TaxKernel.K.«priorAdjustedEav».int o > 0 then
+        let capEav := divR .halfUp (pos (TaxKernel.K.«priorAdjustedEav».int o) * 107) 100
         let rawAlt := pos (eav - capEav)
-        let maxRed := pos (intField o "altMaxReduction")
+        let maxRed := pos (TaxKernel.K.«altMaxReduction».int o)
         if maxRed > 0 then min rawAlt maxRed else rawAlt
       else 0
     let hiEx :=
       if !primary then 0
-      else if intField o "homeImprovementEav" > 0 then min (pos (intField o "homeImprovementEav")) 25000
-      else if intField o "homeImprovementFcv" > 0 then min (pos (intField o "homeImprovementFcv")) 75000 / 3
+      else if TaxKernel.K.«homeImprovementEav».int o > 0 then min (pos (TaxKernel.K.«homeImprovementEav».int o)) 25000
+      else if TaxKernel.K.«homeImprovementFcv».int o > 0 then min (pos (TaxKernel.K.«homeImprovementFcv».int o)) 75000 / 3
       else 0
     let totalEx := disOrVet + altEx + hiEx
     [charge .propertyRecurrent "Illinois property tax after homestead exemptions" eav id
-       (fun x => bpOf (pos (x - totalEx)) (pos (intField o "localRateBp")))
+       (fun x => bpOf (pos (x - totalEx)) (pos (TaxKernel.K.«localRateBp».int o)))
        (level := .local)
        (statute := s!"35 ILCS 200/15-168, 15-169, 15-176, 15-180 (exemption {totalEx} EAV on {eav}); {g.year}")]
 
 -- snippet 00247d97
--- USC-IL-00247d97 | 35 ILCS 115/3-10, 110/3-10 (ilga.gov via copy of 2025-06-21, P.A. 103-592)
+-- USC-IL-00247d97 | 35 ILCS 115/3-10, 110/3-10 (ilga.gov via an archived copy 2025-06-21, P.A. 103-592)
 -- "rate of 6.25% of the 'selling price' ... of the tangible personal property, including, on and after January 1, 2025,
 -- tangible personal property transferred by lease"; never less than cost price; 50% of entire billing if not separately
 -- stated; 1% on medicines/drugs/medical appliances; on and after January 1, 2026 groceries/off-premises food and
 -- licensed-facility prepared food are exempt (0%, vs 1% in 2025).
 def r_00247d97 (g : CanonGlobal) : List Charge :=
-  match input g "ilServiceOccupationTax" with
+  match input g TaxKernel.K.«ilServiceOccupationTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let cost := pos (intField o "costPrice")
+    let cost := pos (TaxKernel.K.«costPrice».int o)
     let basePrice :=
-      if has o "tangiblePartsValue" then max (pos (intField o "tangiblePartsValue")) cost
-      else max (pos (intField o "servicePurchase") / 2) cost
-    let cat := strField o "category"
+      if TaxKernel.K.«tangiblePartsValue».has o then max (pos (TaxKernel.K.«tangiblePartsValue».int o)) cost
+      else max (pos (TaxKernel.K.«servicePurchase».int o) / 2) cost
+    let cat := TaxKernel.K.«category».str o
     let rateBp : Int :=
       if cat == "medicine" || cat == "medicalAppliance" then 100
       else if cat == "grocery" || cat == "offPremisesFood" || cat == "preparedFacilityFood" then
@@ -2522,24 +2529,24 @@ def r_00247d97 (g : CanonGlobal) : List Charge :=
        (statute := s!"35 ILCS 115/3-10, 110/3-10 ({rateBp} bp on selling price {basePrice}); {g.year}")]
 
 -- snippet f88bc9f6
--- USC-IL-f88bc9f6 | 65 ILCS 5/8-11-1; 65 ILCS 5/8-11-24 (ilga.gov via copy of 2025)
+-- USC-IL-f88bc9f6 | 65 ILCS 5/8-11-1; 65 ILCS 5/8-11-24 (ilga.gov via an archived copy 2025)
 -- 65 ILCS 5/8-11-1: Home Rule Municipal ROT "shall only be imposed in 1/4% increments" and "may not be imposed on
 -- tangible personal property taxed at the 1% rate".
 -- 65 ILCS 5/8-11-24(a): "on or after January 1, 2026, impose a tax upon all persons engaged in the business of selling
 -- groceries at retail in the municipality... at the rate of 1% of the gross receipts".
 -- Note: county/RTA schedules (55 ILCS 5/5-1006, 70 ILCS 3615/4.03) parameterized via localRateBp input.
 def r_f88bc9f6 (g : CanonGlobal) : List Charge :=
-  match input g "ilLocalSalesTax" with
+  match input g TaxKernel.K.«ilLocalSalesTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let genAmt := pos (intField o "retailPurchase") + pos (intField o "generalAmount")
-    let rawHrBp := pos (intField o "homeRuleRateBp")
+    let genAmt := pos (TaxKernel.K.«retailPurchase».int o) + pos (TaxKernel.K.«generalAmount».int o)
+    let rawHrBp := pos (TaxKernel.K.«homeRuleRateBp».int o)
     let hrBp := (rawHrBp / 25) * 25
-    let otherLocalBp := pos (intField o "localRateBp")
+    let otherLocalBp := pos (TaxKernel.K.«localRateBp».int o)
     let rateBp := hrBp + otherLocalBp
-    let grocAmt := pos (intField o "groceryAmount")
-    let grocTax := if g.year >= 2026 && boolField o "localGroceryTaxAdopted" then bpOf grocAmt 100 else 0
+    let grocAmt := pos (TaxKernel.K.«groceryAmount».int o)
+    let grocTax := if g.year >= 2026 && TaxKernel.K.«localGroceryTaxAdopted».bool o then bpOf grocAmt 100 else 0
     let genTax := bpOf genAmt rateBp
     [charge .salesTax "Illinois local retailers occupation tax" (genAmt + grocAmt) id (fun _ => genTax + grocTax)
        (level := .local)

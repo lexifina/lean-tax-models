@@ -1,12 +1,16 @@
 import MmGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Myanmar 2025: commercial tax (5112); specific goods tax (5121)
 
 Source: Union Taxation Law, 2025 (State Administration Council Law No. 6/2025 of 31 March 2025, in force 1 April 2025,
-s. 1 (b)), English version on ird.gov.mm , which sets the schedules of the Commercial Tax Law (1990) under its s. 6 (s. 14); the
-Commercial Tax Law English version.
+s. 1 (b)), English version on ird.gov.mm (`storage/laws/6892fa8676198-6-2025The Union Taxation Law,.pdf`;
+`mm/law/mm_utl2025.pdf`), which sets the schedules of the Commercial Tax Law (1990) under its s. 6 (s. 14); the
+Commercial Tax Law English version (`mm/law/mm_ctl_en.pdf`). sha256 in `SHA256SUMS`.
 * **s. 14 (b), (c), (e)**: commercial tax 5 % on the sale proceeds of goods produced and sold, on the landed value of
   imports, on trading, and on the receipts of services other than (d)-(i).
 * **s. 14 (a)** goods not taxed: 1-10 rice, wheat, pulses, vegetables, fruit, fresh fish, meat and eggs, cooking oils,
@@ -20,7 +24,7 @@ Commercial Tax Law English version.
   whole calendar year.
 * Commercial tax is booked under 5112 (the family rewrites the VAT helper's charge to `.salesTax`).
 
-**Specific goods tax (session 6, kernel 2.4.0 price tiers)**: Union Taxation Law 2025 s. 11 (in force
+**Specific goods tax (session 6, grade A; kernel 2.4.0 price tiers)**: Union Taxation Law 2025 s. 11 (in force
 1 April 2025): (a) the tax is charged on the factory sale price (domestic goods) or the landed value (imports). Table:
 cigarettes 14 kyats per stick up to a sale price of 800 kyats for a pack of 20, 27 kyats for 801-1,100, 30 kyats for
 1,101 and above (item 1); tobacco 60 % (2); cigars and pipe tobacco 80 % (5, 6); liquor per litre by the price per litre in
@@ -49,6 +53,9 @@ def vat : Vat :=
       | .food | .books | .newspapers | .medicines | .health | .education | .transport | .financial => .exempt
       | .hotels => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Union Taxation Law 2025 s. 14 (b)-(e), (h) (5 %, hotels 3 %), s. 15 (b) (50 million kyats); Commercial Tax Law 1990 s. 6"
 
@@ -141,8 +148,8 @@ def mmDate (date : String) : Bool :=
   | _ => false
 
 def mmLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField line "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str line
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def mmRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -173,51 +180,51 @@ def mmRate (good : Good) (sub : String) : Option Int :=
   | _, _ => none
 
 def mmBasketActive (g : CanonGlobal) : Bool :=
-  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "mm")
+  (TaxKernel.K.«consumption».arr g.raw).any (fun line => (TaxKernel.K.«sub».str line).startsWith "mm")
 
 def mmBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let rate ← mmRate s.good (strField line "sub")
-    if !mmDate (mmLineDate line g) || s.amount < 0 || boolField line "imported" false || !boolField line "ctSupplierLiable" false then none
+    let rate ← mmRate s.good (TaxKernel.K.«sub».str line)
+    if !mmDate (mmLineDate line g) || s.amount < 0 || TaxKernel.K.«imported».bool line false || !TaxKernel.K.«ctSupplierLiable».bool line false then none
     else some (divR .down (s.amount * rate) (10000 + rate))
 
 def mmBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && mmDate (strField g.raw "date") && (mmBasketAmounts g).all (·.isSome)
+  g.year == 2025 && mmDate (TaxKernel.K.«date».str g.raw) && (mmBasketAmounts g).all (·.isSome)
 
 def mmBusinessActive (g : CanonGlobal) : Bool :=
-  strField (g.raw.getObjValD "company") "ctRegime" == "mmDomestic2025"
+  TaxKernel.K.«ctRegime».str (g.raw.getObjValD TaxKernel.K.«company».name) == "mmDomestic2025"
 
 def mmExemptStatus (g : CanonGlobal) : Option Bool :=
-  let co := g.raw.getObjValD "company"
-  let total := intField co "ctThresholdGrossReceipts" (-1)
-  let sector := strField co "ctSector"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let total := TaxKernel.K.«ctThresholdGrossReceipts».int co (-1)
+  let sector := TaxKernel.K.«ctSector».str co
   if total < isum (g.company.sales.map (·.net)) || total < 0 then none else
-  if boolField co "ctThresholdStatusEstablished" false then
-    if !boolField co "ctNoCreditElection" false || !boolField co "ctNoOtherExemption" false then none else
+  if TaxKernel.K.«ctThresholdStatusEstablished».bool co false then
+    if !TaxKernel.K.«ctNoCreditElection».bool co false || !TaxKernel.K.«ctNoOtherExemption».bool co false then none else
     if sector == "stateEnterprise" then some false else
     if sector == "private" || sector == "cooperative" then some (total <= 50000000) else none
-  else if boolField co "ctLiabilityEstablished" false && boolField co "ctPrivateSector" false && total > 50000000
+  else if TaxKernel.K.«ctLiabilityEstablished».bool co false && TaxKernel.K.«ctPrivateSector».bool co false && total > 50000000
     then some false else none
 
 def mmBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let co := g.raw.getObjValD "company"
-  let raw := arrField co "sales"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let raw := TaxKernel.K.«sales».arr co
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let rate ← mmRate s.good (strField line "sub")
+    let rate ← mmRate s.good (TaxKernel.K.«sub».str line)
     let directExempt := ["mmHealthcareExceptFitness", "mmEducationService", "mmLifeInsurance",
-      "mmPublicPassengerTransport", "mmAirPassengerTransport"].contains (strField line "sub")
+      "mmPublicPassengerTransport", "mmAirPassengerTransport"].contains (TaxKernel.K.«sub».str line)
     let exempt ← if rate == 0 && directExempt then some true else mmExemptStatus g
     if s.exported || s.net < 0 || !mmDate (mmLineDate line g) ||
-        (directExempt && boolField line "imported" false) then none
+        (directExempt && TaxKernel.K.«imported».bool line false) then none
     else some (divR .down (s.net * (if exempt then 0 else rate)) 10000)
 
 def mmBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && mmDate (strField g.raw "date")
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && mmDate (TaxKernel.K.«date».str g.raw)
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && (mmBusinessAmounts g).all (·.isSome)
 
 def mmStatute : String := "UnionTaxationLaw6/2025ss1/14/15,qualifieddomesticcommercialtax,from1April2025 https://www.ird.gov.mm/storage/laws/6892fa8676198-6-2025The%20Union%20Taxation%20Law,.pdf"
@@ -263,6 +270,7 @@ def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["spirits taken as liquor (item 8); liquor priced below 400 kyats per litre has no tier"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["specific goods tax on tobacco 60 %, cheroots 2 kyats each, cigars and pipe tobacco 80 % (items 2-6): the class mixes them: not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1050 } == 50
 #guard vat.embedded { good := .hotels, amount := 1030 } == 30
 #guard vat.embedded { good := .food, amount := 1050 } == 0
@@ -277,7 +285,7 @@ def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (mmBasketActive g && !mmBasketReady g) ||
       (mmBusinessActive g && !g.company.sales.isEmpty && !mmBusinessReady g) then
-    ["5112 incomplete: explicit qualified domestic CommercialTax categories from 1April2025; supplier liability or established private/cooperative/State threshold status required; credits/imports unpriced"] else []) ++
+    ["5112 grade C: explicit qualified domestic CommercialTax categories from 1April2025; supplier liability or established private/cooperative/State threshold status required; credits/imports unpriced"] else []) ++
   (unsupportedLegacy args g).filter (fun n => !(mmBasketActive g && mmBasketReady g &&
     (n.startsWith "basic foods listed" || n.startsWith "internet service is taxed" ||
      n.startsWith "only life insurance" || n.startsWith "public transportation")))

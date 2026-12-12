@@ -1,4 +1,6 @@
 import MkGlobal.Residence
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.Securities
 open Lean TaxKernel TaxKernel.Global
@@ -13,15 +15,15 @@ private def key (parts : Nat × Nat × Nat) : Nat :=
 
 private def classify (year : Nat) (disposal : Disposal) (record : Json) : Except String Bool := do
   if !([.listedShares, .unlistedShares, .bonds].contains disposal.kind) then return true
-  let method := readKey record "acquisitionMethod" readStrVal
-  let issuer := readKey record "issuerClass" readStrVal
+  let method := TaxKernel.K.«acquisitionMethod».readText record
+  let issuer := TaxKernel.K.«issuerClass».readText record
   if disposal.gain > 0 && (match method, issuer with
       | .text "initialPublicOffering", _ => true
       | _, .text "MKStateLongTermDebtSecurity" => disposal.kind == .bonds
       | _, _ => false) then
-    if (propVal record "date").isSome then
+    if (TaxKernel.K.«date».propVal record).isSome then
       let sold ← checkSale year record
-      if (propVal record "acquired").isSome then
+      if (TaxKernel.K.«acquired».propVal record).isSome then
         let acquired ← Residence.dateParts record "acquired"
         if key acquired > key sold then throw "sale date precedes acquisition"
     return false
@@ -36,7 +38,7 @@ private def classify (year : Nat) (disposal : Disposal) (record : Json) : Except
   | _ => return true
 
 private def read (g : CanonGlobal) : List (Except String Bool × Disposal) :=
-  let records := (arrField g.raw "disposals").toList
+  let records := (TaxKernel.K.«disposals».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || g.disposals.length != records.length then [] else
     (g.disposals.zip records).map fun (disposal, record) => (classify g.year disposal record, disposal)
 
@@ -51,10 +53,10 @@ private def wrap (model : GlobalModel) : GlobalModel :=
           let kept := if parsed.isEmpty then g.disposals else
             parsed.filterMap fun (result, disposal) => if keep result then some disposal else none
           if kept.length == g.disposals.length then family.run args g previous else
-            let records := (arrField g.raw "disposals").toList
+            let records := (TaxKernel.K.«disposals».arr g.raw).toList
             let filtered := (parsed.zip records).filterMap fun ((result, _), record) =>
               if keep result then some record else none
-            let raw := g.raw.setObjVal! "disposals" (Json.arr filtered.toArray)
+            let raw := g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr filtered.toArray)
             family.run args { g with disposals := kept, raw } previous },
     unsupported := fun args g => model.unsupported args g ++
       ((read g).zipIdx.filterMap fun ((result, _), index) =>

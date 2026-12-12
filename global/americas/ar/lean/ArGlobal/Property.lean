@@ -1,9 +1,10 @@
 import ArGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# Argentina 2025: Impuesto sobre los Bienes Personales (4200); inheritance incomplete
+# Argentina 2025: Impuesto sobre los Bienes Personales (4200); inheritance grade C
 
-Source: ARCA (ex AFIP) official pages for the período fiscal 2025 (fetched 2026-11-21,
+Source: ARCA (ex AFIP) official pages for the período fiscal 2025 (fetched 2026-11-21, `ar/law/arca_bp_*.html`,
 ARCHIVE_INDEX.tsv), giving the indexed amounts of Ley 23.966 Título VI (as amended by Ley 27.743):
 * "¿Qué es?" (facts paraphrased): for período 2025 the non-taxable minimum on the value of the estate is
   $384.728.044,57, and a home used as the owner's dwelling is outside the tax when valued at $1.346.548.155,99 or less.
@@ -11,7 +12,7 @@ ARCHIVE_INDEX.tsv), giving the indexed amounts of Ley 23.966 Título VI (as amen
   $384.728.044,57": to 52.664.283,73: 0,50 %; to 114.105.948,16: $263.321,42 + 0,75 %; above: $724.133,89 + 1,00 %.
 * "Bienes exentos": among others, deposits in Argentine banks, government securities (Nación, provinces,
   municipalities, CABA), qualifying obligaciones negociables and funds, rural real estate of individuals.
-(official tables; the Act's text was not read). Model: each person's assets (by `person`), at their statutory
+Grade B (official tables; the Act's text was not read). Model: each person's assets (by `person`), at their statutory
 value; the home is out of the tax when its value is at most $1,346,548,155 (whole pesos) and fully in above it;
 deposits, bonds and pension funds are treated as exempt; shares and participations in companies are left out (for
 Argentine companies the company pays 0.5 % as responsable sustituto, not modelled); debts not deducted; the
@@ -25,6 +26,9 @@ open TaxKernel TaxKernel.Global AmerCommon ArGlobal
 def mni : Int := 384728044
 def casa : Int := 1346548155
 def bpSched : Schedule := Schedule.ofList [(0, 50), (52664283, 75), (114105948, 100)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem bpSched_valid : TaxKernel.Schedule.wf bpSched = true := by decide
 
 /-- Value counted for one asset (exempt kinds 0; the home is out when worth at most `casa`). -/
 def counted (a : Asset) : Int :=
@@ -61,6 +65,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (!g.assets.isEmpty && g.entity != .company) "bienes personales: deposits, bonds and pension funds taken as exempt (only Argentine bank deposits and public securities are); shares left out (company pays as responsable sustituto); debts not deducted; cumplidor scale not applied"
   ++ when (!g.transfers.isEmpty) "inheritance and gift: no national tax; provincial ITGB (Buenos Aires) not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bpTax [{ kind := .realEstate, value := 436728044 }] == 260000
 #guard bpTax [{ kind := .home, value := 1000000000 }] == 0
 #guard bpTax [{ kind := .deposits, value := 5000000000 }] == 0

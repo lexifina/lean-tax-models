@@ -1,37 +1,39 @@
 import DeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# DE 2025: Other family not reached (incomplete)
+# DE 2025: Other family not reached (grade C)
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read in the P7 pass; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
 * 6000 Other taxes recorded by the registry (Kirchensteuer (Land church-tax laws, 8-9 % of income tax); Gewerbesteuer recorded under CIT): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+* **5200 triage (pass 7)**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed (R1 Europe pass 7); national vs municipal frame to be recorded with the act
 
-* **6000 triage**: model (high revenue): Kirchensteuer 8 % / 9 % of the income tax (Land church-tax acts); needs a church-membership input
+* **6000 triage (pass 7)**: model (high revenue): Kirchensteuer 8 % / 9 % of the income tax (Land church-tax acts); needs a church-membership input
 
 
-## Kirchensteuer, Berlin
-Source: Kirchensteuerbeschluss of the Erzbistum Berlin for 2025 ff., Amtsblatt 12/2024; service.berlin.de, Kirchensteuer - Festsetzung; EStG § 51a.
+## Kirchensteuer, Berlin (pass 8, grade A)
+Source: Kirchensteuerbeschluss of the Erzbistum Berlin for 2025 ff., Amtsblatt 12/2024 (`de/law/kistb_erzbistum_berlin_2025.txt`); service.berlin.de, Kirchensteuer - Festsetzung (`de/law/service_berlin_kirchensteuer.txt`); EStG § 51a (`de/law/estg_51a.txt`).
 * KiStB § 2 (1): the church tax "beträgt ... 9 Prozent der Einkommensteuer (einschließlich Lohnsteuer, Kapitalertragsteuer), höchstens jedoch 3 Prozent" of the taxable income (Kappung)
 * service.berlin.de: "Die Kirchensteuer beträgt 9%"; legal basis Kirchensteuergesetz Berlin
 * EStG § 51a (2): the base is the income tax with the child allowances of § 32 (6) in every case
 * The pilot's Land is Berlin (Grundsteuer, `DeGlobal/Basic.lean`); the 1.x detax line computes the Kirchensteuer as a surtax on the income tax when run with --kist=900 (9 %, the Berlin rate read here); no second charge is added, the 1.x output is unchanged.
 
 
-## 5200 Kraftfahrzeugsteuer (kernel 2.4.0)
-Source: Kraftfahrzeugsteuergesetz 2002 §§ 3d, 9, 11, gesetze-im-internet.de (`kraftstg_3d.txt`, `kraftstg_11.txt`).
+## 5200 Kraftfahrzeugsteuer (pass 9, kernel 2.4.0, grade A)
+Source: Kraftfahrzeugsteuergesetz 2002 §§ 3d, 9, 11, gesetze-im-internet.de (`de/law/kraftstg_9.txt`, `kraftstg_3d.txt`, `kraftstg_11.txt`).
 * § 9 (1) Nr. 2 c (first registration from 1.1.2021): "für je 100 Kubikzentimeter Hubraum oder einem Teil davon 2 Euro für Fremdzündungsmotoren und 9,50 Euro für Selbstzündungsmotoren" plus per g CO2/km above 95: 2,00 EUR to 115, 2,20 to 135, 2,50 to 155, 2,90 to 175, 3,40 to 195, 4,00 above
 * § 9 (1) Nr. 2 b (1.7.2009-31.12.2020): the same cm³ rates plus 2 EUR per g/km above 120 (to 2011), 110 (from 2012), 95 (from 2014)
 * § 3d (1): electric vehicles first registered 18.5.2011-31.12.2030 are exempt for ten years, at most to 31.12.2035
 * Germany's motor-vehicle tax is federal; it is modelled for cars, in whole euros, for the months held
 
 
-## year-in-force re-cite (FT 6 Y-12)
-* KraftStG § 3d: the text is the wording after 2025; the exemption of electric cars first registered from 2016 gives the same result for 2025
+## year-in-force re-cite (pass 12, FT reviewer 6 Y-12)
+* KraftStG § 3d: the held text is the wording after 2025; the exemption of electric cars first registered from 2016 gives the same result for 2025
 
-* **6000 Kirchensteuer (Berlin): reclassified**: not a tax (OECD guide § 6): the Kirchensteuer is levied by the churches, public-law religious societies outside general government; the Finanzamt collects it for them; the 1.x surtax option (--kist=900) is kept as it is and the default run (not a member) charges nothing (OECD: OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, copy of 2022-12-15) § 6: church taxes are included only in countries where the church forms part of general government; levies paid to non-government bodies are excluded even where compulsory, unless the government is more than an agent; law: WRV Art. 137 (6) (via GG Art. 140): the religious societies that are public-law corporations are entitled to levy taxes on the basis of the civil tax lists under Land law (lexifina/germany-law `bund/gesetze/wrv/art-137.md`, commit b1f5fa6b7b04d); Kirchensteuergesetz Berlin as named by the Kirchensteuerbeschluss Erzbistum Berlin 2025 (the KiStG Berlin text itself is not held); EStG § 51a; the OECD Revenue Statistics table for Germany (2021-2024) has no church-tax line)
+* **6000 Kirchensteuer (Berlin): reclassified (gap pass 2)**: not a tax (OECD guide § 6): the Kirchensteuer is levied by the churches, public-law religious societies outside general government; the Finanzamt collects it for them; the 1.x surtax option (--kist=900) is kept as it is and the default run (not a member) charges nothing (OECD: OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, Internet Archive 2022-12-15, `tools/in_gap/oecd_interpretative_guide_wb20221215.pdf`) § 6: church taxes are included only in countries where the church forms part of general government; levies paid to non-government bodies are excluded even where compulsory, unless the government is more than an agent; law: WRV Art. 137 (6) (via GG Art. 140): the religious societies that are public-law corporations are entitled to levy taxes on the basis of the civil tax lists under Land law (lexifina/germany-law `bund/gesetze/wrv/art-137.md`, commit b1f5fa6b7b04d); Kirchensteuergesetz Berlin as named by the Kirchensteuerbeschluss Erzbistum Berlin 2025 (`de/law/kistb_erzbistum_berlin_2025.txt`; the KiStG Berlin text itself is not held); EStG § 51a (`de/law/estg_51a.txt`); the OECD Revenue Statistics table for Germany (`tools/in_gap2/oecd/DEU.csv`, 2021-2024) has no church-tax line)
 -/
 
 namespace DeGlobal.Other
@@ -67,51 +69,52 @@ def p9deVeh : List VehicleTax :=
   [p9deCar p9dePetrol p9deCcmP p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Fremdzündung)",  p9deCar [.diesel] p9deCcmD p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Selbstzündung)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Fremdzündung, über 95 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Selbstzündung, über 95 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Fremdzündung, über 110 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Selbstzündung, über 110 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Fremdzündung, über 120 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Selbstzündung, über 120 g/km)",  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := [.electric], regFrom := 2016,    statute := "KraftStG § 3d (1): Elektrofahrzeuge first registered 18.5.2011-31.12.2030 exempt for ten years (to 31.12.2035 at most)" }] ++ p9deOldCars
 
 private def hybridTaxInput (year : Nat) (kindKey : String) (record : Lean.Json) : Lean.Json := Id.run do
-  let fuel := VehicleFuel.ofString (strField record "fuel")
+  let fuel := VehicleFuel.ofString (TaxKernel.K.«fuel».str record)
   if fuel != .hybrid && fuel != .pluginHybrid then return record
   let vehicle := Vehicle.ofJson record year (kindKey := kindKey)
   if vehicle.kind != "car" || vehicle.firstRegYear == 0 || vehicle.firstRegYear > year then return record
   -- KraftStG §9(1) Nr.2: the combustion engine's ignition, not the presence of an electric motor, selects the tariff.
   -- Reclassify hybrid fuel before any early return so pre-2009 hybrids also get correct fuel.
-  let record := match strField record "ignitionType" with
-    | "spark" => record.setObjVal! "fuel" (.str "petrol")
-    | "compression" => record.setObjVal! "fuel" (.str "diesel")
+  let record := match TaxKernel.K.«ignitionType».str record with
+    | "spark" => record.setObjVal! TaxKernel.K.«fuel».name (.str "petrol")
+    | "compression" => record.setObjVal! TaxKernel.K.«fuel».name (.str "diesel")
     -- KraftStG § 9 (1) Nr. 2: hybrid without declared ignition type defaults to Fremdzündung (petrol rates)
-    | _ => record.setObjVal! "fuel" (.str "petrol")
+    | _ => record.setObjVal! TaxKernel.K.«fuel».name (.str "petrol")
   if vehicle.firstRegYear == 2008 || (vehicle.firstRegYear == 2009 && vehicle.firstRegMonth < 7) then return record
   return record
 
 private def vehicleTaxInput (g : CanonGlobal) : CanonGlobal := Id.run do
   let mut raw := g.raw
-  if let .arr assets := raw.getObjValD "assets" then
-    raw := raw.setObjVal! "assets" (.arr (assets.map fun asset =>
-      if strField asset "kind" == "vehicle" then hybridTaxInput g.year "vehicleKind" asset else asset))
-  let company := raw.getObjValD "company"
+  if let .arr assets := raw.getObjValD TaxKernel.K.«assets».name then
+    raw := raw.setObjVal! TaxKernel.K.«assets».name (.arr (assets.map fun asset =>
+      if TaxKernel.K.«kind».str asset == "vehicle" then hybridTaxInput g.year "vehicleKind" asset else asset))
+  let company := raw.getObjValD TaxKernel.K.«company».name
   if g.entity == .company then
-    if let .arr fleet := company.getObjValD "vehicles" then
-      raw := raw.setObjVal! "company" (company.setObjVal! "vehicles" (.arr (fleet.map (hybridTaxInput g.year "kind"))))
+    if let .arr fleet := company.getObjValD TaxKernel.K.«vehicles».name then
+      raw := raw.setObjVal! TaxKernel.K.«company».name (company.setObjVal! TaxKernel.K.«vehicles».name (.arr (fleet.map (hybridTaxInput g.year "kind"))))
   return { g with raw }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Kraftfahrzeugsteuer (9)", covers := [.useOfGoods],
+  [{ name := "5200 Kraftfahrzeugsteuer (pass 9)", covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p9deVeh (vehicleTaxInput g) (firstOnly := true) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["DE 6000 Kirchensteuer: KiStB Erzbistum Berlin 2025 § 2 (1), EStG § 51a (A)", "DE 5200 pre-2009 passenger-car rates per started 100 cm3 by Euro class, KraftStG section 9(1) no. 2(a), https://www.gesetze-im-internet.de/kraftstg/__9.html", "DE year-in-force re-cite: KraftStG § 3d: the text is the wording after 2025; the exemption of electric cars first registered from 2016 gives the same result for 2025", "DE 6000 Kirchensteuer (Berlin): reclassified: not a tax (OECD guide § 6): the Kirchensteuer is levied by the churches, public-law religious societies outside general government; the Finanzamt collects it for them; the 1.x surtax option (--kist=900) is kept as it is and the default run (not a member) charges nothing"]
+def notes : List String := ["DE 6000 Kirchensteuer: KiStB Erzbistum Berlin 2025 § 2 (1), EStG § 51a (A)", "DE 5200 pre-2009 passenger-car rates per started 100 cm3 by Euro class, KraftStG section 9(1) no. 2(a), https://www.gesetze-im-internet.de/kraftstg/__9.html", "DE year-in-force re-cite (pass 12): KraftStG § 3d: the held text is the wording after 2025; the exemption of electric cars first registered from 2016 gives the same result for 2025", "DE 6000 Kirchensteuer (Berlin): reclassified (gap pass 2): not a tax (OECD guide § 6): the Kirchensteuer is levied by the churches, public-law religious societies outside general government; the Finanzamt collects it for them; the 1.x surtax option (--kist=900) is kept as it is and the default run (not a member) charges nothing"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let g := vehicleTaxInput g
   (if g.entity != .company && !(args.any (·.startsWith "--kist=")) then ["6000 Kirchensteuer: computed by the 1.x model as a surtax only with --kist=900 (Berlin, KiStB § 2 (1)); without it the household is taken as not a member of a church levying it"] else [])
-  ++ (if !(vehicleTaxUnknown "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: vehicle outside the assessed tariff (incomplete). Hybrid passenger cars require ignitionType spark or compression and a supported registration period (before 2008 or from July 2009); earlier cars also require a modelled Euro class. Other unsupported vehicles include motorcycles, vans and some electric cars."] else [])
+  ++ (if !(vehicleTaxUnknown "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: vehicle outside the assessed tariff (grade C). Hybrid passenger cars require ignitionType spark or compression and a supported registration period (before 2008 or from July 2009); earlier cars also require a modelled Euro class. Other unsupported vehicles include motorcycles, vans and some electric cars."] else [])
   ++ (if g.vehicles.any (fun v => v.firstRegYear == 2009) then ["5200 Kraftfahrzeugsteuer: a car first registered in 2009 is taken under § 9 (1) Nr. 2 b (only from 1 July 2009; earlier: Nr. 2 a)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .electric && v.firstRegYear == 2015) then ["5200 Kraftfahrzeugsteuer: an electric car of 2015 leaves the § 3d exemption during 2025 (not split)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p9deCcmP.amount 1598 == 32
 #guard p9deCcmD.amount 1968 == 190
 #guard p9deCo2c.amount 150 == 121
@@ -122,6 +125,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p9deVeh[1]!).amount 2026 { kind := "car", engineCcm := 1701, co2GKm := 134, fuel := .diesel, firstRegYear := 2024 } == 252
 #guard (p9deVeh[2]!).amount 2025 { kind := "car", engineCcm := 1395, co2GKm := 120, fuel := .petrol, firstRegYear := 2016 } == 78
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (p9deOldCar p9dePetrol 2 6 675).amount 2025 { kind := "car", engineCcm := 1598, fuel := .petrol, firstRegYear := 2008, euroClass := 3 } == 108
 #guard (p9deOldCar [.diesel] 2 6 1544).amount 2025 { kind := "car", engineCcm := 1111, fuel := .diesel, firstRegYear := 2006, euroClass := 4 } == 185
 #guard (p9deOldCar p9dePetrol 1 2 736).amount 2025 { kind := "car", engineCcm := 1395, fuel := .petrol, firstRegYear := 2005, euroClass := 2 } == 103

@@ -1,7 +1,7 @@
 import CoGlobal.Transfers
 
 /-!
-# CO 2026: impuesto sobre vehículos automotores (5200), co 24
+# CO 2026: impuesto sobre vehículos automotores (5200), builder 5, errata reviewer L2 co 24
 
 Ley 488 de 1998 art. 145 num. 1 (par. 1: yearly adjustment), 2026 values: Decreto 1457 de 2025 art. 1: "Hasta
 $57.349.000 1,5% b) Más de $57.349.000 y hasta $129.032.000 2,5% c) Más de $129.032.000 3,5%" (2025: $55.679.000 /
@@ -13,7 +13,7 @@ one first entering circulation in month k + 1 of 2026 pays (12 - k) / 12 of it.
 namespace CoGlobal.Y2026.Transfers
 open TaxKernel TaxKernel.Global AmerCommon CoGlobal CoGlobal.Transfers
 
-def vehSt26 : String := "Ley 488 de 1998 art. 145 (2026 values: Decreto 1457 de 2025 art. 1)"
+def vehSt26 : String := "Ley 488 de 1998 art. 145 (2026 values: Decreto 1457 de 2025 art. 1; errata reviewer L2 co 24, A)"
 
 def vehRule26 (nm : String) (kinds : List String) (fuels : List VehicleFuel) (w : List (VehicleAttr × Int × Int)) (rateBp : Int)
     (st : String) : VehicleTax :=
@@ -40,17 +40,19 @@ def vehTs26 : List VehicleTax := vehBase26.map (·.1) ++ vehBase26.flatMap vehNe
 def vehF26 : Family := vehicleTaxFamily "impuesto sobre vehículos automotores" vehTs26
 
 -- 57 000 000: first bracket in 2026 (1,5 % = 855 000), second bracket in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehBase26.getD 0 (default, 0)).1).amount 2026 { value := 57000000, fuel := .petrol, firstRegYear := 2020 } == 855000
 #guard (vehTs26.filter (·.computes 2026 { value := 57000000, fuel := .petrol, firstRegYear := 2020 })).map (·.name) == ["Impuesto sobre vehículos automotores (private, to $57.349.000)"]
 #guard (vehTs.filter (·.computes 2025 { value := 57000000, fuel := .petrol, firstRegYear := 2020 })).map (·.name) == ["Impuesto sobre vehículos automotores (private, to $125.274.000)"]
 -- a car first registered in 2025 pays the whole of 2026: 100 000 000 x 2,5 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((vehBase26.getD 1 (default, 0)).1).amount 2026 { value := 100000000, fuel := .petrol, firstRegYear := 2025 } == 2500000
 -- first in circulation in April 2026, 80 000 000: 2,5 % x 9/12
 #guard (vehTs26.filter (·.computes 2026 { value := 80000000, fuel := .petrol, firstRegYear := 2026, firstRegMonth := 4, newReg := true })).map (fun t => t.amount 2026 { value := 80000000, fuel := .petrol, firstRegYear := 2026, firstRegMonth := 4, newReg := true }) == [1500000]
 
 /-- Res. SDH-000194 de 2025 art. 1 (Registro Distrital 8474, 16.12.2025; año gravable 2026): the residential urban
-ranges of Acuerdo 780 de 2020 art. 3 adjusted by the IPVN (10,02 %), per-mil tariffs unchanged (A;
-). In bp (5,5 per mil = 55 bp). -/
+ranges of Acuerdo 780 de 2020 art. 3 adjusted by the IPVN (10,02 %), per-mil tariffs unchanged (reviewer R1 co 22, A;
+builder B2). In bp (5,5 per mil = 55 bp). -/
 def predialBp26 (v : Int) : Int :=
   if v ≤ 194307000 then 55 else if v ≤ 207062000 then 56 else if v ≤ 238375000 then 57 else if v ≤ 269690000 then 58 else if v ≤ 301005000 then 59 else if v ≤ 332318000 then 60 else if v ≤ 363632000 then 61 else if v ≤ 394946000 then 62 else if v ≤ 447136000 then 63 else if v ≤ 499330000 then 64 else if v ≤ 551518000 then 65 else if v ≤ 603709000 then 66 else if v ≤ 655899000 then 68 else if v ≤ 708090000 then 70 else if v ≤ 760279000 then 72 else if v ≤ 812470000 then 74 else if v ≤ 864660000 then 76 else if v ≤ 937727000 then 78 else if v ≤ 1010794000 then 80 else if v ≤ 1083859000 then 82 else if v ≤ 1156929000 then 84 else if v ≤ 1229992000 then 86 else if v ≤ 1303058000 then 88 else if v ≤ 1376126000 then 90 else if v ≤ 1449192000 then 92 else if v ≤ 1710142000 then 95 else if v ≤ 1971099000 then 101 else if v ≤ 2232051000 then 108 else if v ≤ 2505139000 then 115 else 123
 
@@ -69,6 +71,7 @@ def predialF26 : Family :=
 def predialNotes26 (args : List String) (g : CanonGlobal) : List String :=
   (CoGlobal.Transfers.unsupported args g).filter (·.startsWith "Bogotá predial")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard predial26 100000000 == 550000
 #guard predial26 194307000 == 1068688
 #guard predial26 194307001 == 1088119
@@ -79,6 +82,7 @@ def predialNotes26 (args : List String) (g : CanonGlobal) : List String :=
 #guard predial26 2505139001 == 30813209
 #guard predial26 3000000000 == 36900000
 -- the same cases on the 2025 definition (ranges before the IPVN adjustment)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard CoGlobal.Transfers.predial 100000000 == 550000
 #guard CoGlobal.Transfers.predial 194307000 == 1107549
 #guard CoGlobal.Transfers.predial 194307001 == 1107549

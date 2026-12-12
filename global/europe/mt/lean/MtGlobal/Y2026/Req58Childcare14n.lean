@@ -1,15 +1,17 @@
 import MtGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Malta 2026: Employer Childcare Fee Deduction Cap — ITA (Cap. 123) art. 14 (1) (n)
 
-Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
+Worker: 4 Neon (job mfx58). Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
 
 ## Official Statutory Sources (2026 Law)
 1. **Income Tax Act (Cap. 123), English consolidated text** (amended through Act III of 2026, applicable to income year
    2026 / YA 2027):
    - URL: `https://legislation.mt/eli/cap/123/eng/pdf`
-   - Held copy
+   - Held copy: `global/europe/mt/law/cap123.pdf`
      (PDF sha256 `9bd748c7dcf0921bee803642a21b54631cc022120c81cdebf21cf30fd2483aeb`;
       text sha256 `454468fd207d43da714f71aa7f67c429e86ae0913943b1c1e3c2f814081f78c5`)
    - Art. 14 (1) chapeau:
@@ -43,7 +45,7 @@ Tax year: 2026 (Year of Assessment 2027). Sub-national level: National (Malta).
      > languages and, if there is any conflict between the Maltese and the English texts of any law, the Maltese text
      > shall prevail."
 4. **Act III of 2026 (Budget Measures Implementation Act, 2026)**:
-   - Held copy
+   - Held copy: `global/europe/mt/law/act_iii_2026.pdf`
      (text sha256 `c22109a315d093aa344702228a66fe30626fc0cdcd4ed38b98f364571c764b88`)
    - Art. 16 amended art. 14 (1) by adding paragraph (ha) only; art. 14 (1) (n) is unamended for 2026.
 
@@ -121,7 +123,7 @@ structure ChildcareResult where
   deriving Repr, BEq
 
 def companyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -133,38 +135,38 @@ def parseTextVersion (s : String) : Option TextVersion :=
 
 def resolveTextVersion (co : Lean.Json) : TextVersion :=
   let fromAgg : Option TextVersion :=
-    match co.getObjVal? "employerChildcare" with
-    | .ok j => parseTextVersion (strField j "textVersion")
+    match co.getObjVal? TaxKernel.K.«employerChildcare».name with
+    | .ok j => parseTextVersion (TaxKernel.K.«textVersion».str j)
     | .error _ => none
   match fromAgg with
   | some tv => tv
   | none =>
-    match parseTextVersion (strField co "childcareTextVersion") with
+    match parseTextVersion (TaxKernel.K.«childcareTextVersion».str co) with
     | some tv => tv
     | none =>
-      match parseTextVersion (strField co "childcareCapMode") with
+      match parseTextVersion (TaxKernel.K.«childcareCapMode».str co) with
       | some tv => tv
       | none => .maltese
 
 def parseQualifying (j : Lean.Json) : Bool :=
-  boolField j "licensed" true
-  && boolField j "proven" true
-  && boolField j "forEmployeesChildren" true
-  && boolField j "whollyAndExclusively" true
+  TaxKernel.K.«licensed».bool j true
+  && TaxKernel.K.«proven».bool j true
+  && TaxKernel.K.«forEmployeesChildren».bool j true
+  && TaxKernel.K.«whollyAndExclusively».bool j true
 
 def parseFeeEntry (j : Lean.Json) : ChildcareItem :=
-  { amount := pos (intField j "amount"),
+  { amount := pos (TaxKernel.K.«amount».int j),
     children := 1,
     qualifying := parseQualifying j,
-    alreadyDeducted := boolField j "alreadyDeductedInProfit" true }
+    alreadyDeducted := TaxKernel.K.«alreadyDeductedInProfit».bool j true }
 
 def parseAggregate (co : Lean.Json) : Option ChildcareItem :=
-  match co.getObjVal? "employerChildcare" with
+  match co.getObjVal? TaxKernel.K.«employerChildcare».name with
   | .ok j =>
-    let hasChildrenKey := match j.getObjVal? "children" with | .ok _ => true | .error _ => false
-    let rawTotal := pos (intField j "totalPaid")
-    let rawPerChild := pos (intField j "feesPerChild")
-    let rawChildren := pos (intField j "children")
+    let hasChildrenKey := match j.getObjVal? TaxKernel.K.«children».name with | .ok _ => true | .error _ => false
+    let rawTotal := pos (TaxKernel.K.«totalPaid».int j)
+    let rawPerChild := pos (TaxKernel.K.«feesPerChild».int j)
+    let rawChildren := pos (TaxKernel.K.«children@count».int j)
     let children := if hasChildrenKey then rawChildren else (if rawTotal > 0 || rawPerChild > 0 then 1 else 0)
     let amount := if rawTotal > 0 then rawTotal else rawPerChild * children
     if amount > 0 then
@@ -172,12 +174,12 @@ def parseAggregate (co : Lean.Json) : Option ChildcareItem :=
         amount := amount,
         children := children,
         qualifying := parseQualifying j,
-        alreadyDeducted := boolField j "alreadyDeductedInProfit" true }
+        alreadyDeducted := TaxKernel.K.«alreadyDeductedInProfit».bool j true }
     else none
   | .error _ => none
 
 def parseItems (co : Lean.Json) : List ChildcareItem :=
-  let listItems := (arrField co "employerChildcareFees").toList.map parseFeeEntry
+  let listItems := (TaxKernel.K.«employerChildcareFees».arr co).toList.map parseFeeEntry
   match parseAggregate co with
   | some agg => listItems ++ [agg]
   | none => listItems
@@ -252,16 +254,19 @@ private def mkItem (amt : Int) (ch : Int := 1) (qual : Bool := true) (dedInProf 
   { amount := amt, children := ch, qualifying := qual, alreadyDeducted := dedInProf }
 
 -- 1. Empty inputs leave tax completely unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese []).hasInput == false
 #guard (evalItems .maltese []).addBack == 0
 
 -- 2. Single child at exact cap (€935): zero add-back under both texts
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 935]).deductible == 935
 #guard (evalItems .maltese [mkItem 935]).addBack == 0
 #guard (evalItems .english [mkItem 935]).deductible == 935
 #guard (evalItems .english [mkItem 935]).addBack == 0
 
 -- 3. Single child above cap (€1,200): €265 add-back under both texts
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 1200]).addBack == 265
 #guard (evalItems .english [mkItem 1200]).addBack == 265
 
@@ -269,6 +274,7 @@ private def mkItem (amt : Int) (ch : Int := 1) (qual : Bool := true) (dedInProf 
 --    Maltese (prevailing, Const. art. 74): €935 deductible, €8,415 add-back -> CIT on €100k = €37,945 (+€2,945)
 --    English: €9,350 deductible, €0 add-back -> CIT on €100k = €35,000
 private def tenChildren : List ChildcareItem := List.replicate 10 (mkItem 935)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese tenChildren).deductible == 935
 #guard (evalItems .maltese tenChildren).addBack == 8415
 #guard (evalItems .english tenChildren).deductible == 9350
@@ -278,19 +284,23 @@ private def tenChildren : List ChildcareItem := List.replicate 10 (mkItem 935)
 
 -- 5. Aggregate input: 10 children, €10,000 paid
 --    Maltese: €935 deductible, €9,065 add-back; English: €9,350 deductible, €650 add-back
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 10000 10]).addBack == 9065
 #guard (evalItems .english [mkItem 10000 10]).addBack == 650
 
 -- 6. Two children × €600 = €1,200: Maltese caps aggregate at €935 (addBack 265), English allows full €1,200 (addBack 0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 600, mkItem 600]).addBack == 265
 #guard (evalItems .english [mkItem 600, mkItem 600]).addBack == 0
 
 -- 7. Non-qualifying entry (unlicensed / unproven / non-employee child) is fully disallowed and does not consume €935 cap
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 500 1 false]).addBack == 500
 #guard (evalItems .maltese [mkItem 500 1 false, mkItem 935 1 true]).deductible == 935
 #guard (evalItems .maltese [mkItem 500 1 false, mkItem 935 1 true]).addBack == 500
 
 -- 8. Gross profit before childcare expense (`alreadyDeductedInProfit = false`): deductible reduces taxable profit
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 9350 10 true false]).extraDeduction == 935
 #guard (evalItems .maltese [mkItem 9350 10 true false]).addBack == 0
 #guard (evalItems .english [mkItem 9350 10 true false]).extraDeduction == 9350
@@ -298,9 +308,11 @@ private def tenChildren : List ChildcareItem := List.replicate 10 (mkItem 935)
 #guard MtGlobal.Corporate.cit.citTax (applyToCompany { profit := 100000, turnover := 500000 } (evalItems .english [mkItem 9350 10 true false])) == 31727
 
 -- 9. Loss-making company: add-back reduces loss without triggering positive CIT while taxable profit <= 0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard MtGlobal.Corporate.cit.citTax (applyToCompany { profit := -50000, turnover := 500000 } (evalItems .maltese tenChildren)) == 0
 
 -- 10. Explicit 0 children: non-qualifying under both texts
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evalItems .maltese [mkItem 1000 0 true]).deductible == 0
 #guard (evalItems .maltese [mkItem 1000 0 true]).addBack == 1000
 #guard (evalItems .english [mkItem 1000 0 true]).deductible == 0

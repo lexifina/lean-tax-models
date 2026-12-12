@@ -1,9 +1,11 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Argentina: impuesto a las ganancias of a resident individual, período fiscal 2025 (employee, fourth category)
 
-Statutes (InfoLEG consolidated texts served by argentina.gob.ar/normativa):
+Statutes (InfoLEG consolidated texts served by argentina.gob.ar/normativa; files in `ar/law/`):
 * Ley de Impuesto a las Ganancias, t.o. Decreto 824/2019 (norma-332890/actualizacion, sha256 60aaf9f0…), as replaced by
   Ley 27.743 (B.O. 08/07/2024): art. 30 (a) "pesos tres millones noventa y un mil treinta y cinco ($ 3.091.035)",
   (b) 1 cónyuge "$ 2.911.135", 2 "$ 1.468.096 por cada hijo … menor de dieciocho (18) años", (c) 2 "Tres coma ocho (3,8)
@@ -25,7 +27,7 @@ the base imponible máxima of Ley 24.241 art. 9 (texto Ley 26.222) as set by ANS
 Res. 1247/2024 (enero 2.910.574,49), 66/2025 (febrero 2.989.160,00), 145/2025 (marzo 3.055.220,44), 179/2025 (abril
 3.128.545,73), 211/2025 (mayo 3.245.240,49), 237/2025 (junio 3.335.458,18), 251/2025 (julio 3.385.490,05), 278/2025
 (agosto 3.440.334,99), 298/2025 (septiembre 3.505.701,35), 317/2025 (octubre 3.571.608,54), 338/2025 (noviembre
-3.645.898), 359/2025 (diciembre 3.731.212,01), each art. 3 (Boletín Oficial). Decreto 1448/2008 art. 1 extends the same art. 9 limits to INSSJP and obra social; the minimum
+3.645.898), 359/2025 (diciembre 3.731.212,01), each art. 3 (Boletín Oficial, `ar/law/w5/`). Decreto 1448/2008 art. 1 extends the same art. 9 limits to INSSJP and obra social; the minimum
 base, the SAC's own cap and the obra social's 1.5 % per extra dependant are not applied. `"w5Contrib": false` restores
 the earlier outputs (17 % of all wages).
 Unit: individual; children are deducted by one parent (the first adult; art. 30 (b) "el pariente más cercano que tenga
@@ -51,6 +53,7 @@ def especial2 : Int := 2163602650
 def adj (pesos : Int) : Int := divR .halfUp (pesos * mni) baseMNI
 
 /- One coefficient explains every published art. 30 amount (within one peso = 100 centavos): -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (adj 2911135 - conyuge).natAbs < 100 ∧ (adj 1468096 - hijo).natAbs < 100 ∧
   (divR .halfUp (48 * mni) 10 - especial2).natAbs < 100
 
@@ -71,12 +74,19 @@ def publishedScale25 : List (Int × Int × Int) :=
    (1574911304, 234486794, 2300), (2362366956, 415601594, 2700),
    (3543550434, 734521133, 3100), (5315325652, 1283771451, 3500)]
 def sched : Schedule := Schedule.ofList ((publishedScale25.map (fun row => row.1)).zip rates)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def annualTax25 (ti : Int) : Int :=
   publishedScale25.foldl (fun tax row => if ti ≥ row.1 then
     row.2.1 + divR .halfUp (row.2.2 * (ti - row.1)) BP else tax) 0
 
 /- The printed fixed sums of the base scale ("60.000,00", "168.000,00", …, "8.803.500,00") are the band sums: -/
 def baseSched : Schedule := Schedule.ofList (baseLimits.zip rates)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem baseSched_valid : TaxKernel.Schedule.wf baseSched = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(1200000, 60000), (2400000, 168000), (3600000, 312000), (5400000, 582000), (10800000, 1608000),
   (16200000, 2850000), (24300000, 5037000), (36450000, 8803500)].all fun (t, f) => baseSched.ticks t = f * BP
 
@@ -94,6 +104,7 @@ Published monthly ceilings are unchanged, including the explicit unread
 December2026 placeholder on the2026 key. Source/condition audit: AR_LAW_THIRD.json. -/
 def sipaBaseTwelfths (w : Int) : Int := sumInts (maxBase2025.map fun mx => min (pos w) (12 * mx))
 def sipaBase (w : Int) : Int := divR .down (sipaBaseTwelfths w) 12
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard maxBase2025.length = 12 ∧ sipaBase 1200000000 = 1200000000 ∧ sipaBase 12000000000 = sumInts maxBase2025
 
 /-- Mandatory employee contributions in centavos; LIG art. 85 (d), (f). -/
@@ -104,7 +115,7 @@ def wageContrib (wages : Int) (w5 : Bool) : Int :=
 /- National level, 2025 and 2026: Ley24.241 arts2(d)(1.1),3(a)(2),10/11.
 Official consolidated copy held2026-11-27 (no separate consolidation date supplied):
 https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
-
+exchange/law/AR/ley24241.html
 SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
 Art2(d): "No se incluirán obligatoriamente en el inciso a)";
 1.1: "Los socios de sociedades de cualquier tipo cuya participación en el capital sea
@@ -143,7 +154,7 @@ def wageContribWithPartner (wages excludedSipaWages : Int) (w5 : Bool) : Int :=
 /- National level, 2025 and 2026: Ley 24.018 arts. 8 and 31, substituted by
 Ley 27.546 arts. 1 and 6 (enacted text 2020, Senate PDF pp. 1, 4):
 https://www.senado.gob.ar/parlamentario/parlamentaria/73706/LEY%20%20%28Texto%20Sancionado%29%20-%20Ley%20Nro.%2027546/descargarPdfParla
-Held
+Held: exchange/law/AR/senate_27546_enacted.pdf
 SHA256 8733073a53da08a4b19c81d478189e8fbf511724343162a08215adf96d3ee4c9.
 Art. 8: "comprende exclusivamente a los magistrados y funcionarios del Poder Judicial de
 la Nación y del Ministerio Público de la Nación que desempeñen los cargos comprendidos
@@ -151,7 +162,7 @@ en el Anexo I". Art. 31: "incrementada en siete (7) puntos porcentuales, sobre l
 remuneración total percibida en el desempeño de sus funciones".
 Ley 24.241 art. 2 ("mayores de dieciocho (18) años de edad") and art. 11 ("once por ciento
 (11 %)" personal pension): https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
-Held
+Held: exchange/law/AR/ley24241.html
 SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
 Combined personal pension rate: 11% + 7% = 18% (non-indexed) on uncapped judicial remuneration.
 Conditions: age >= 18 (modelled); national Annex I coverage (default true when judicialSalary > 0,
@@ -167,7 +178,7 @@ def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
       !(a.getObjValAs? Bool "arLaw24018").toOption.getD true then 0 else
   let additional : Bool := match a.getObjValAs? Bool "arJudicialSalaryAdditional" with
     | .ok b => b
-    | .error _ => !((a.getObjVal? "judgeAppointedYear").isOk && rawSal <= pos ad.wages)
+    | .error _ => !((a.getObjVal? TaxKernel.K.«judgeAppointedYear».name).isOk && rawSal <= pos ad.wages)
   if additional then
     divR .halfUp (1800 * rawSal * 100) BP
   else
@@ -224,11 +235,13 @@ def out (c : Canon) : Out :=
       (if judCents > 0 then ["Ley 24.018 arts. 8, 31 (Ley 27.546 arts. 1, 6); Ley 24.241 art. 11: 18% personal pension on uncapped national Annex I judicial remuneration included in employeeSocial (opt out via arLaw24018=false for provincial/non-Annex-I posts; arJudicialSalaryAdditional overrides additional vs wage-subset classification)"] else []))
 
 def country : Country := { code := "AR", name := "Argentina (ganancias, cuarta categoría)", currency := "ARS", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Loophole round 2 (2026-11-21), LIG art. 30 (c) 2: one peso of wages no longer brings the 3.8 x special deduction to
 self-employment income; an employee whose net wages exceed it keeps the whole amount (as before). Centavos. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (personTax 1 20000000 0 false 0 true).2.1 + mni / 12 + 200 ≥ (personTax 0 20000000 0 false 0 true).2.1
 #guard let w : Int := 100000000 * 100
   (personTax 100000000 0 0 false 0 true).2.1 =

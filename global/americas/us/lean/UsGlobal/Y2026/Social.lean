@@ -1,5 +1,6 @@
 import UsGlobal.Social
 import UsGlobal.Y2026.PitLine
+import TaxKernel.WellFormed
 
 /-!
 # United States 2026: 2200 employer FICA and FUTA
@@ -20,8 +21,17 @@ whole dollars (it was rounded down; 4 Dec 2026, open-source comparison: 26 U.S.C
 the wages, so truncation understated it). -/
 def oasdi : Contribution :=
   { Contribution.flatCapped "OASDI (employer)" 620 Compare26.Us.wageBase with round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oasdi_valid : TaxKernel.Contribution.wf oasdi = true := by decide
 def hi : Contribution := { UsGlobal.Social.hi with round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem hi_valid : TaxKernel.Contribution.wf hi = true := by decide
 def futa : Contribution := { UsGlobal.Social.futa with round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem futa_valid : TaxKernel.Contribution.wf futa = true := by decide
 
 /-- DOL/ETA final2026 FUTA credit table, updated10Nov2026:
 California credit reduction1.5%, BCR waiver approved; ordinary0.6% plus1.5%=2.1%.
@@ -29,6 +39,9 @@ https://oui.doleta.gov/unemploy/docs/final_credit_states_2026.xlsx
 Read26Nov2026. California employer with ordinary state credit, first$7000 per employee. -/
 def futaCalifornia2026 : Contribution :=
   { Contribution.flatCapped "FUTA (California 2026 credit reduction included)" 210 7000 with round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem futaCalifornia2026_valid : TaxKernel.Contribution.wf futaCalifornia2026 = true := by decide
 
 def sscF : Family :=
   let ca := employerFamily "2200 employer FICA and FUTA" [oasdi, hi, futaCalifornia2026]
@@ -43,15 +56,18 @@ def families : List Family := [sscF]
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   UsGlobal.Social.unsupported args g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard Compare26.Us.wageBase == 184500
 -- 2026: 6.2 % × 184,500 = 11,439; 2025: 6.2 % × 176,100 = 10,918.20
 #guard oasdi.amount 300000 == 11439
 #guard UsGlobal.Social.oasdi.amount 300000 == 10918
 -- below both bases nothing changes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oasdi.amount 73520 == UsGlobal.Social.oasdi.amount 73520
 #guard oasdi.amount 180000 == 11160
 #guard UsGlobal.Social.oasdi.amount 180000 == 10918
 -- half up: 6.2 % of 50,010 = 3,100.62 -> 3,101 (down gave 3,100); 1.45 % of 50,010 = 725.145 -> 725
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oasdi.amount 50010 == 3101 && hi.amount 50010 == 725
 
 end UsGlobal.Y2026.Social

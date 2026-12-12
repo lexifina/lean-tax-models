@@ -1,15 +1,16 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Saudi Arabia 2025: VAT (5111); excise not computed (5121)
 
 Source: VAT Law (Royal Decree M/113, 2/11/1438H), laws.boe.gov.sa as archived on 2025-05-07
-art. 2: "تطبق الضريبة بنسبة أساسية قدرها (15%) من قيمة التوريد أو
+(`law/vat_2025.html`, `law/ARCHIVE_INDEX.tsv`), art. 2: "تطبق الضريبة بنسبة أساسية قدرها (15%) من قيمة التوريد أو
 الاستيراد، مالم يرد نص الإعفاء أو فرض نسبة الصفر". The Law leaves the exempt and zero-rated supplies and the
 registration threshold to the Implementing Regulations ("تحدد اللائحة التوريدات المعفاة من الضريبة، والتوريدات الخاضعة
 للضريبة بنسبة الصفر"). Implementing Regulations (Board resolution 3839, 1438H, as amended to resolution 2-7-21,
-1443H; ZATCA English text archived 2025-04-20): Chapter Five exempts financial
+1443H; ZATCA English text archived 2025-04-20, `law/zatca/vat_regs_en_2025.pdf`): Chapter Five exempts financial
 services (margin-based, `financial`) and the lease or licence of residential real estate (`rent/residential`, sub != 'commercialLease'); commercial lease (`rent/commercialLease`) is taxable at 15 % (art. 30(1)(b) exempts only residential); Chapter Six
 zero-rates qualifying medicines and medical goods (`medicines`). Insurance other than life insurance stays taxable
 (`insurance` at 15 %, life cover not split out). The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
@@ -25,6 +26,9 @@ def vat : Vat :=
       | .medicines => .zero
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 /-- VAT rate bp for a spend line, using sub-category.
     Implementing Regulations art. 29(1): financial services exempt except where consideration
     is by way of an explicit fee, commission or commercial discount — `financial/explicitFee`
@@ -32,21 +36,21 @@ def vat : Vat :=
     Art. 29(7)-(8): "The provision or transfer of a contract of life insurance ... is an Exempt
     Supply of Financial Services" — `insurance/qualifyingLifeContract` is exempt.
     All other insurance supplies remain taxable at 15 % (art. 29 applies only to Financial Services).
-    Source: ZATCA Implementing Regulations art. 29(1)(7)(8),
+    Source: ZATCA Implementing Regulations art. 29(1)(7)(8), `law/zatca/vat_regs_en_2025.pdf`,
     archived 2025-04-20. Year in force: 2025. -/
 def vatRateBp (s : Spend) (x : SpendX) : Int :=
   if s.good == .financial && x.sub == "explicitFee" then 1500
   else if s.good == .insurance && x.sub == "qualifyingLifeContract" then 0
   -- Implementing Regulations art. 30(1)(b): only residential real estate lease is exempt;
   -- commercial lease is a standard-rated supply (15 %).
-  -- Source: ZATCA VAT Implementing Regulations art. 30(1)(b), line 876,
+  -- Source: ZATCA VAT Implementing Regulations art. 30(1)(b), law/zatca/vat_regs_en_2025.txt line 876,
   --   "The Supply of residential real estate through lease or license" [exempt].
   --   Year in force: 2025 (amended BoD Resolution 1-5-20, 14/02/1442H = 01/10/2020).
   else if s.good == .rent && x.sub == "commercialLease" then 1500
   -- Implementing Regulations Chapter Six art. 1: only *Qualifying* Medicines are zero-rated;
   -- non-qualifying medicines (sub = "nonqualifyingMedicine") are standard-rated supplies at 15 %.
   -- Source: ZATCA VAT Implementing Regulations Chapter Six (Medicines and Medical Equipment) art. 1,
-  --   line 1022: "the Supply of any Qualifying Medicines ... is zero-rated".
+  --   law/zatca/vat_regs_en_2025.txt line 1022: "the Supply of any Qualifying Medicines ... is zero-rated".
   --   Year in force: 2025.
   else if s.good == .medicines && x.sub == "nonqualifyingMedicine" then 1500
   else vat.rate (vat.classOf s.good)
@@ -90,10 +94,12 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 11500 } == 1500
 #guard vat.embedded { good := .rent, amount := 11500 } == 0
 
 -- 100 % on the price before excise and VAT: 230 = 100 + 100 + 15 % VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 230 } { sub := "energyDrinks" } == 100
 
 end SaGlobal

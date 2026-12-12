@@ -1,5 +1,6 @@
 import PlGlobal.Corporate
 import TaxKernel.Global2
+import TaxKernel.WellFormed
 
 /-!
 # Poland 2026: podatek dochodowy od osób prawnych (1200)
@@ -22,6 +23,9 @@ namespace PlGlobal.Y2026.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime := PlGlobal.Corporate.cit
+
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 def bank : CorpRule := { regime := { cit with sched := Schedule.flat 3000 } }
 def coop : CorpRule := { regime := { cit with sched := Schedule.flat 2700 } }
 
@@ -36,6 +40,9 @@ def citSector : SectorCorp :=
 
 def wht : Wht := { PlGlobal.Corporate.wht with rules := PlGlobal.Corporate.wht.rules.map fun r =>
   { r with statute := r.statute ++ " (t.j. Dz.U. 2026 poz. 554)" } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- G-gfmt-PL (30 Nov 2026): art. 19 ust. 1 pkt 2 (9 %) with ust. 1d and art. 4a pkt 10, words unchanged in t.j. Dz.U.
 2026 poz. 554 (pkt 2: "z wyjątkiem podatników określonych w pkt 5", the banks): the general rule of this company is
@@ -54,6 +61,7 @@ def families : List Family :=
 
 def notes (g : CanonGlobal) : List String := (citSectorFor g).notes "Podatek dochodowy od osób prawnych" g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bank.regime.citTax { profit := 1000000, turnover := 100000000 } == 300000
 #guard coop.regime.citTax { profit := 1000000, turnover := 100000000 } == 270000
 #guard cit.citTax { profit := 1000000, turnover := 100000000 } == 190000

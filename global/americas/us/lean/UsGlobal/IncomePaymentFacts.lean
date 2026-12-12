@@ -1,4 +1,5 @@
 import Lean
+import TaxKernel.Keys
 
 /-! Closed fact shapes. Schema validity and legal eligibility are separate.
 No tax rate, tax base or entitlement is supplied by this module. -/
@@ -77,12 +78,12 @@ def fieldPresent (j : Json) (key : String) : Bool :=
   (j.getObjVal? key).isOk
 
 def calendarIssues (j : Json) (year : Int) (path : String) : List Issue :=
-  match getInteger (j.getObjValD "month"), getNumber (j.getObjValD "days") with
+  match getInteger (j.getObjValD TaxKernel.K.«month».name), getNumber (j.getObjValD TaxKernel.K.«days».name) with
   | some month, some days =>
     if month < 1 || month > 12 then [] else
     let limit := daysInMonth year month
     if !numberLE days (.fromInt limit) ||
-        (j.getObjValD "wholeMonth" == .bool true && getInteger (j.getObjValD "days") != some limit)
+        (j.getObjValD TaxKernel.K.«wholeMonth».name == .bool true && getInteger (j.getObjValD TaxKernel.K.«days».name) != some limit)
     then issue (path ++ ".days") "inconsistent calendar month" else []
   | _, _ => []
 

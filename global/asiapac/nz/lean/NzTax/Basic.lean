@@ -1,4 +1,6 @@
 import NzTax.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # New Zealand: the canonical household (contract) in, the contract's output out
@@ -37,9 +39,9 @@ def money (c : Int) : Json := Json.num { mantissa := c, exponent := 2 }
 def dm (k : String) (c : Int) : String × Json := (k, money c)
 
 def adultStudentLoan (c : Canon) (i : Nat) : Bool :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok a => match a.getArrVal? i with
-    | .ok ad => match ad.getObjVal? "studentLoan" with
+    | .ok ad => match ad.getObjVal? TaxKernel.K.«studentLoan».name with
       | .ok b => b.getBool?.toOption.getD false
       | .error _ => false
     | .error _ => false
@@ -47,9 +49,9 @@ def adultStudentLoan (c : Canon) (i : Nat) : Bool :=
 
 /-- The supplied eligible-period fact; absence and JSON null are neutral. -/
 def adultIetcMonthsField (c : Canon) (i : Nat) : Option Json :=
-  match c.raw.getObjVal? "adults" with
+  match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok a => match a.getArrVal? i with
-    | .ok ad => match ad.getObjVal? "nzIetcEligibleMonths" with
+    | .ok ad => match ad.getObjVal? TaxKernel.K.«nzIetcEligibleMonths».name with
       | .ok .null => none
       | .ok j => some j
       | .error _ => none
@@ -83,7 +85,7 @@ structure HouseholdResult where
   deriving Repr
 
 def unimputedDividendPart (c : Canon) : Option Int :=
-  match c.raw.getObjVal? "nzUnimputedDividends" with
+  match c.raw.getObjVal? TaxKernel.K.«nzUnimputedDividends».name with
   | .error _ | .ok .null => some 0
   | .ok field => do
     let amount ← field.getInt?.toOption
@@ -100,7 +102,7 @@ def personsRaw (c : Canon) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let f := if i == 0 then sh1 else sh2
     let recordCash := if c.year == 2025 || c.year == 2026 then
-      pos (((arrField c.raw "_nzRecordDividendCash").getD i Json.null).getInt?.toOption.getD 0) else 0
+      pos (((TaxKernel.K.«_nzRecordDividendCash».arr c.raw).getD i Json.null).getInt?.toOption.getD 0) else 0
     { age := a.age, wages := a.wages, selfEmployment := a.selfEmployment, pension := a.pension,
       interest := f c.interest, dividends := f c.dividends + recordCash, rental := f c.rentalIncome, gifts := f c.charitable,
       unimputedDividends := f ((unimputedDividendPart c).getD 0) + recordCash,
@@ -113,8 +115,8 @@ Part R is the final liability; s RF 7(2): payment x 0.15; s RF 8(1)(d), (2): a d
 s LC 13(1)(h): the IETC requires that the person "is resident in New Zealand". -/
 def adultNonResident (c : Canon) (i : Nat) : Bool :=
   c.year == 2026 &&
-    (let a := (arrField c.raw "adults").getD i Json.null
-     a.getObjValD "resident" == Json.bool false || a.getObjValD "taxResident" == Json.bool false)
+    (let a := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
+     a.getObjValD TaxKernel.K.«resident».name == Json.bool false || a.getObjValD TaxKernel.K.«taxResident».name == Json.bool false)
 
 /-- The persons, with a non-resident adult's dividends and interest taken off the scale (s RF 2(4)). -/
 def personsOf (c : Canon) : List PersonIn :=
@@ -132,7 +134,7 @@ def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0
 
 def adultNzSuperFullYear (c : Canon) (index : Nat) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
-    boolField ((arrField c.raw "adults").getD index Json.null) "nzSuperFullYear"
+    boolField ((TaxKernel.K.«adults».arr c.raw).getD index Json.null) "nzSuperFullYear"
 
 def householdCalc (c : Canon) : HouseholdResult :=
   let y2024 := c.year == 2024
@@ -146,8 +148,8 @@ def householdCalc (c : Canon) : HouseholdResult :=
   let nb12 := (c.children.filter fun ch => ch.age == 1 || ch.age == 2).length
   let work := xs.any fun x => x.wages + x.selfEmployment > 0
   -- ITA2007 ME1: 20 hours for a sole parent, 30 combined hours for a couple, as employees.
-  let hours := sumInts ((arrField c.raw "adults").toList.map (fun a =>
-    if intField a "wages" > 0 then pos (intField a "weeklyWorkHours") else 0))
+  let hours := sumInts ((TaxKernel.K.«adults».arr c.raw).toList.map (fun a =>
+    if TaxKernel.K.«wages».int a > 0 then pos (TaxKernel.K.«weeklyWorkHours».int a) else 0))
   let required := if c.adults.length >= 2 then 30 else 20
   let wages := xs.any (fun x => x.wages > 0) && hours >= required
   let weeks := clamp 0 52 ((c.int? "mftcQualifyingWeeks").getD 52)
@@ -182,13 +184,13 @@ ITA2007 schedule6 clause1 table1 rows1/4/6: "0.280", "0.175", "0.105".
 Held official schedule, version10July2026, SHA256
 91b1cda0bc19a40406af72fed666e3f449f365642cbf7127fda1c611af13f49b;
 IRD IR860 April2025 confirms the owned-year ordinary rates. Original conditions,
-source URL and excluded zero/foreign investor classes
+source URL and excluded zero/foreign investor classes: owners/NZ/PIE_RATE_REVIEW.md.
 The supplied PIR remains an eligibility fact; income history is not inferred here.
 Absent/null rate keeps the existing default. With no PIE income, rate is inactive. -/
 def pieUnsupported (c : Canon) : Bool :=
   if c.year != 2025 && c.year != 2026 then false else
   if (c.int? "pieIncome").getD 0 == 0 then false else
-  match c.raw.getObjVal? "pir" with
+  match c.raw.getObjVal? TaxKernel.K.«pir».name with
   | .error _ => false
   | .ok .null => false
   | .ok (.num n) =>
@@ -218,8 +220,8 @@ def costOfLiving2022 (c : Canon) (h : HouseholdResult) : Int :=
 /-- KiwiSaver member contribution (whole NZD) for adult `i`: reads `adults[i].nzKiwiSaverContribution`,
 falling back for adult 0 to household-level `nzKiwiSaverContribution`. Absence or <= 0 yields 0. -/
 def adultKiwiSaverContrib (c : Canon) (i : Nat) : Int :=
-  let a := (arrField c.raw "adults").getD i Json.null
-  let v := pos ((a.getObjVal? "nzKiwiSaverContribution").toOption.bind (fun j => j.getInt?.toOption) |>.getD 0)
+  let a := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
+  let v := pos ((a.getObjVal? TaxKernel.K.«nzKiwiSaverContribution».name).toOption.bind (fun j => j.getInt?.toOption) |>.getD 0)
   if v > 0 then v else if i == 0 then pos ((c.int? "nzKiwiSaverContribution").getD 0) else 0
 
 /-- KiwiSaver government contribution for 2026-27 (Inland Revenue, updated 3 June 2026; ITA 2007 Subpart MK):

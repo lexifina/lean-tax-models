@@ -3,24 +3,26 @@ import TdGlobal.EventYear
 import TdGlobal.InvoiceMentions
 import TdGlobal.PurchaseExpense
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TdGlobal.VatSettlement
 open Lean TaxKernel TaxKernel.Global
 
 private def hasInputs (g : CanonGlobal) := g.entity == .company && g.company.inputs.any (·.net != 0)
 
-private def missingAttestation (g : CanonGlobal) := hasInputs g && ((R4.companyJson g).getObjVal? "nifAttested").toOption == some (.bool false)
+private def missingAttestation (g : CanonGlobal) := hasInputs g && ((R4.companyJson g).getObjVal? TaxKernel.K.«nifAttested».name).toOption == some (.bool false)
 
 private def cashExclusions (g : CanonGlobal) : Except String (List Nat) := do
   if g.entity != .company then return []
   let company := R4.companyJson g
-  let rows := arrField company "inputs"
+  let rows := TaxKernel.K.«inputs».arr company
   let field := fun (row : Json) key => (row.getObjVal? key).toOption
-  let active := rows.toList.zipIdx.filter fun (row, _) => intField row "net" != 0
-  let relevant := fun (row : Json) => (field row "invoicePayment").any (fun value => value != .str "paidByBank" && value != .str "unpaid")
+  let active := rows.toList.zipIdx.filter fun (row, _) => TaxKernel.K.«net».int row != 0
+  let relevant := fun (row : Json) => (field row TaxKernel.K.«invoicePayment».name).any (fun value => value != .str "paidByBank" && value != .str "unpaid")
   if !active.any (fun (row, _) => relevant row) then return []
-  let ref := fun (row : Json) => (strField row "invoiceRef").trimAscii.toString
-  if rows.size != g.company.inputs.length || active.any (fun (row, _) => (ref row).isEmpty && (active.length > 1 || (field row "invoiceRef").isSome)) then
+  let ref := fun (row : Json) => (TaxKernel.K.«invoiceRef».str row).trimAscii.toString
+  if rows.size != g.company.inputs.length || active.any (fun (row, _) => (ref row).isEmpty && (active.length > 1 || (field row TaxKernel.K.«invoiceRef».name).isSome)) then
     throw "purchase lines cannot be assigned to invoices"
   let year := ((lineDate? g).bind dateYear?).getD g.year
   let mut denied := []
@@ -32,25 +34,25 @@ private def cashExclusions (g : CanonGlobal) : Except String (List Nat) := do
       throw "conflicting invoice identity, amount or settlement facts"
     if let some number := (facts "invoiceNumber").head? then
       let supplier := (facts "supplierId").head?
-      if active.any (fun (peer, _) => ref peer != document && field peer "invoiceNumber" == some number &&
-          (supplier.isNone || (field peer "supplierId").isNone || field peer "supplierId" == supplier)) then
+      if active.any (fun (peer, _) => ref peer != document && field peer TaxKernel.K.«invoiceNumber».name == some number &&
+          (supplier.isNone || (field peer TaxKernel.K.«supplierId».name).isNone || field peer TaxKernel.K.«supplierId».name == supplier)) then
         throw "the same printed invoice may have multiple ledger references"
     let payment := (facts "invoicePayment").head?.bind (·.getStr?.toOption)
     unless payment.any (["paidInCash", "mixed", "partPaid", "unknown"].contains ·) do throw "invalid invoice payment status"
     let amounts ← group.mapM fun (row, _) => do
-      let some net := (field row "net").bind (·.getNat?.toOption) | throw "purchase corrections require separate assessment"
+      let some net := (field row TaxKernel.K.«net».name).bind (·.getNat?.toOption) | throw "purchase corrections require separate assessment"
       if !["invoiceNumber", "supplierId"].all (fun key => (field row key).all (fun value => value.getStr?.toOption.any (fun text => !text.trimAscii.isEmpty))) then
         throw "invoice or issuer identifier not established"
-      if EventYear.ofRow year row != some year || !(field row "year").all (· == toJson year) ||
+      if EventYear.ofRow year row != some year || !(field row TaxKernel.K.«year».name).all (· == toJson year) ||
           !["currency", "invoiceCurrency"].all (fun key => (field row key).all (· == .str "XAF")) ||
           !["imported", "export", "reverseCharge", "invoiceCorrected"].all (fun key => (field row key).all (· == .bool false)) ||
-          (field row "customsProcedure").isSome || !(field row "transactionKind").all (· == .str "domesticSale") ||
-          !(field row "buyerVatRegistered").all (· == .bool true) ||
+          (field row TaxKernel.K.«customsProcedure».name).isSome || !(field row TaxKernel.K.«transactionKind».name).all (· == .str "domesticSale") ||
+          !(field row TaxKernel.K.«buyerVatRegistered».name).all (· == .bool true) ||
           !["supplierCountry", "supplyCountry", "saleCountry", "destinationCountry"].all (fun key => (field row key).all (fun value => value.getStr?.toOption.any (·.toUpper == "TD"))) then
         throw "domestic XAF purchase, year, registration or correction facts unresolved"
       return net
-    if !(field company "currency").all (· == .str "XAF") || !(field g.raw "currency").all (· == .str "XAF") ||
-        !(field company "vatRegistered").all (· == .bool true) then throw "domestic VAT account not established"
+    if !(field company TaxKernel.K.«currency».name).all (· == .str "XAF") || !(field g.raw TaxKernel.K.«currency».name).all (· == .str "XAF") ||
+        !(field company TaxKernel.K.«vatRegistered».name).all (· == .bool true) then throw "domestic VAT account not established"
     let totalFact := (facts "invoiceTotalExVat").head?
     let total := totalFact.bind (·.getNat?.toOption)
     let completeFact := (facts "invoiceComplete").head?
@@ -68,29 +70,29 @@ private def cashExclusions (g : CanonGlobal) : Except String (List Nat) := do
       unless value.getStr?.toOption.any (fun text => validDate text && dateYear? text == some year) do throw "invoice date or payment year not established"
     if let some value := issue then
       let month := ((value.getStr?.toOption.getD "").take 7).toString
-      if (field company "vatPeriod").any (fun val => val.getStr?.toOption.any (· < month)) ||
-          group.any (fun (row, _) => (field row "date").any (fun val => val.getStr?.toOption.any (fun text => (text.take 7).toString < month))) then
+      if (field company TaxKernel.K.«vatPeriod».name).any (fun val => val.getStr?.toOption.any (· < month)) ||
+          group.any (fun (row, _) => (field row TaxKernel.K.«date».name).any (fun val => val.getStr?.toOption.any (fun text => (text.take 7).toString < month))) then
         throw "invoice issued after the recorded purchase or return period"
     if let some value := paid then
       let date := value.getStr?.toOption.getD ""
       let month := (date.take 7).toString
       if issue.any (fun val => val.getStr?.toOption.any (· > date)) ||
-          !(field company "vatPeriod").all (· == .str month) ||
-          group.any (fun (row, _) => field company "vatPeriod" == none && (field row "date").all (fun val => val.getStr?.toOption.all (fun text => (text.take 7).toString != month))) then
+          !(field company TaxKernel.K.«vatPeriod».name).all (· == .str month) ||
+          group.any (fun (row, _) => field company TaxKernel.K.«vatPeriod».name == none && (field row TaxKernel.K.«date».name).all (fun val => val.getStr?.toOption.all (fun text => (text.take 7).toString != month))) then
         throw "payment timing requires a separate return-period determination"
     denied := group.map Prod.snd ++ denied
   return denied
 
 private def supplierExclusions (g : CanonGlobal) : Except String (List Nat) := do
   if g.entity != .company then return []
-  let rows := arrField (R4.companyJson g) "inputs"
+  let rows := TaxKernel.K.«inputs».arr (R4.companyJson g)
   let fallback := ((lineDate? g).bind dateYear?).getD g.year
-  let active := rows.toList.zipIdx.filter fun (row, _) => intField row "net" != 0
+  let active := rows.toList.zipIdx.filter fun (row, _) => TaxKernel.K.«net».int row != 0
   let mut denied := []
   for (row, index) in active do
     let field := fun key => (row.getObjVal? key).toOption
-    let regime := (strField row "supplierRegime").toUpper
-    let kind := strField row "supplierKind"
+    let regime := (TaxKernel.K.«supplierRegime».str row).toUpper
+    let kind := TaxKernel.K.«supplierKind».str row
     if (field "supplierRegime").isNone && !(kind == "individual" && (field "supplierTurnover").isSome) then continue
     if (field "supplierRegime").isSome && !["IGL", "RRN", "RSI"].contains regime then throw "unclassified supplier regime"
     let amount := (field "supplierTurnover").bind (·.getNat?.toOption)
@@ -120,53 +122,53 @@ private def supplierExclusions (g : CanonGlobal) : Except String (List Nat) := d
     denied := index :: denied
   if denied.isEmpty then return []
   if rows.size != g.company.inputs.length then throw "cannot match invoices to purchase inputs"
-  let ref := fun (row : Json) => (strField row "invoiceRef").trimAscii.toString
+  let ref := fun (row : Json) => (TaxKernel.K.«invoiceRef».str row).trimAscii.toString
   if active.length > 1 && active.any (fun (row, _) => (ref row).isEmpty) then throw "separate supplier invoices not identified"
   if active.any (fun (row, index) => denied.contains index && active.any (fun (peer, other) => ref row == ref peer && !denied.contains other)) then
     throw "inconsistent or incomplete supplier classification within one invoice"
   for (row, index) in active do
     if !denied.contains index then continue
-    let issuer := strField row "supplierId"
-    let group := active.filter fun (peer, other) => denied.contains other && (ref peer == ref row || (!issuer.isEmpty && strField peer "supplierId" == issuer))
-    let net := group.foldl (fun total item => total + intField item.1 "net") 0
-    let totals := group.filterMap fun item => (item.1.getObjVal? "supplierTurnover").toOption.bind (·.getNat?.toOption)
+    let issuer := TaxKernel.K.«supplierId».str row
+    let group := active.filter fun (peer, other) => denied.contains other && (ref peer == ref row || (!issuer.isEmpty && TaxKernel.K.«supplierId».str peer == issuer))
+    let net := group.foldl (fun total item => total + TaxKernel.K.«net».int item.1) 0
+    let totals := group.filterMap fun item => (item.1.getObjVal? TaxKernel.K.«supplierTurnover».name).toOption.bind (·.getNat?.toOption)
     if net >= 50000000 || totals.any (fun total => Int.ofNat total < net || totals.any (· != total)) ||
-        group.any (fun (peer, _) => ref peer == ref row && !issuer.isEmpty && (peer.getObjVal? "supplierId").toOption.any (· != .str issuer)) then
+        group.any (fun (peer, _) => ref peer == ref row && !issuer.isEmpty && (peer.getObjVal? TaxKernel.K.«supplierId».name).toOption.any (· != .str issuer)) then
       throw "purchase totals or supplier identity conflict with the declared annual regime"
   return denied
 
 private def fuelExclusions (g : CanonGlobal) : Except String (List Nat) := do
   if g.entity != .company || missingAttestation g then return []
   let company := R4.companyJson g
-  let rows := arrField company "inputs"
-  let fuel := fun (row : Json) => ["diesel", "petrol"].contains (strField row "good")
-  let active := rows.toList.zipIdx.filter fun (row, _) => fuel row && intField row "net" != 0
+  let rows := TaxKernel.K.«inputs».arr company
+  let fuel := fun (row : Json) => ["diesel", "petrol"].contains (TaxKernel.K.«good».str row)
+  let active := rows.toList.zipIdx.filter fun (row, _) => fuel row && TaxKernel.K.«net».int row != 0
   if active.isEmpty then return []
   let prior := ((InvoiceMentions.exclusions g).toOption.getD []) ++ ((supplierExclusions g).toOption.getD []) ++ ((cashExclusions g).toOption.getD [])
   let year := ((lineDate? g).bind dateYear?).getD g.year
   let field := fun (row : Json) key => (row.getObjVal? key).toOption
-  let sales := arrField company "sales"
+  let sales := TaxKernel.K.«sales».arr company
   let mut denied := []
   for (row, index) in active do
     if prior.contains index then continue
     let value := field row
     let same := fun key expected => (value key).all (· == expected)
-    if rows.size != g.company.inputs.length || EventYear.ofRow year row != some year || !same "year" (toJson year) || intField row "net" < 0 ||
+    if rows.size != g.company.inputs.length || EventYear.ofRow year row != some year || !same "year" (toJson year) || TaxKernel.K.«net».int row < 0 ||
         !["imported", "buyerImported", "reverseCharge", "export", "invoiceCorrected", "financeLease", "fixedAsset"].all (fun key => same key (.bool false)) ||
-        (strList g.raw "importedGoods").contains (strField row "good") ||
+        (strList g.raw "importedGoods").contains (TaxKernel.K.«good».str row) ||
         ["customsProcedure", "hs", "expenseKind", "serviceKind"].any (fun key => (value key).isSome) ||
-        !["currency", "invoiceCurrency"].all (fun key => same key (.str "XAF")) || ![g.raw, company].all (fun rec => (field rec "currency").all (· == .str "XAF")) ||
+        !["currency", "invoiceCurrency"].all (fun key => same key (.str "XAF")) || ![g.raw, company].all (fun rec => (field rec TaxKernel.K.«currency».name).all (· == .str "XAF")) ||
         !["supplyCountry", "saleCountry", "supplierCountry", "destinationCountry"].all (fun key => (value key).all (fun country => country.getStr?.toOption.any (·.toUpper == "TD"))) ||
-        !(value "sub").all (fun detail => if strField row "good" == "diesel" then detail == .str "motorDiesel" else detail == .str "motorPetrol" || detail == .str "superPetrol") then
+        !(value "sub").all (fun detail => if TaxKernel.K.«good».str row == "diesel" then detail == .str "motorDiesel" else detail == .str "motorPetrol" || detail == .str "superPetrol") then
       throw "domestic motor fuel, document, currency, date or correction not established"
-    let tx := strField row "transactionKind"
+    let tx := TaxKernel.K.«transactionKind».str row
     if !["domesticSale", "wholesaleDistribution", "retailResale"].contains tx && (value "transactionKind").isSome then throw "supply stage not established as domestic"
-    if !same "buyerVatRegistered" (.bool true) || !(field company "vatRegistered").all (· == .bool true) ||
-        sales.any (fun sale => intField sale "net" != 0 && fuel sale) then throw "fuel output or purchaser registration needs separate assessment"
+    if !same "buyerVatRegistered" (.bool true) || !(field company TaxKernel.K.«vatRegistered».name).all (· == .bool true) ||
+        sales.any (fun sale => TaxKernel.K.«net».int sale != 0 && fuel sale) then throw "fuel output or purchaser registration needs separate assessment"
     let resale := (value "forResale").bind (·.getBool?.toOption)
     let stated := (value "purchasePurpose").bind (·.getStr?.toOption)
     let purpose := resale.orElse (fun _ => stated.map (· == "resale"))
-    let role := strField row "buyerRole"
+    let role := TaxKernel.K.«buyerRole».str row
     if resale.isSome != (value "forResale").isSome || !(value "purchasePurpose").all (fun item => item == .str "ownUse" || item == .str "resale") ||
         resale.any (fun flag => stated.any (fun text => flag != (text == "resale"))) || !(value "buyerRole").all (fun item => item.getStr?.toOption.any (["wholesaler", "importer", "retailerOnly", "endUser"].contains ·)) ||
         (purpose == some true && role == "endUser") then throw "inconsistent purchaser capacity or purchase purpose"
@@ -174,26 +176,26 @@ private def fuelExclusions (g : CanonGlobal) : Except String (List Nat) := do
       denied := index :: denied
       continue
     if purpose != some true || !["wholesaler", "importer"].contains role then throw "own use or purchase for resale by an importer or wholesaler not established"
-    let net := intField row "net"
+    let net := TaxKernel.K.«net».int row
     let expected := (TdGlobal.vatX.standard * net) / BP
-    let receipt := strField row "invoiceRef"
+    let receipt := TaxKernel.K.«invoiceRef».str row
     if !(tx == "wholesaleDistribution" || (tx == "domesticSale" && value "saleChannel" == some (.str "wholesale"))) ||
         !same "supplierRole" (.str "wholesaler") || !(value "saleChannel").all (· == .str "wholesale") ||
         ["distributorApproved", "fuelLiftedFrom"].any (fun key => (value key).isSome) || !same "vatExempt" (.bool false) ||
-        !(value "supplierVatRegistered" == some (.bool true) || ["RRN", "RSI"].contains (strField row "supplierRegime").toUpper) ||
-        !same "supplierVatRegistered" (.bool true) || field company "vatRegistered" != some (.bool true) ||
-        field company "vatActivity" != some (.str "taxableOnly") || sales.any (fun sale => intField sale "net" != 0 && (strField sale "good" != "other" || (field sale "vatExempt").any (· != .bool false) || (field sale "sub").isSome || (field sale "hs").isSome)) ||
-        value "invoiceFormat" != some (.str "normalizedElectronic") || receipt.trimAscii.isEmpty || (strField row "invoiceNumber").trimAscii.isEmpty ||
-        rows.toList.countP (fun peer => intField peer "net" != 0 && (strField peer "invoiceRef" == receipt || strField peer "invoiceNumber" == strField row "invoiceNumber")) != 1 ||
+        !(value "supplierVatRegistered" == some (.bool true) || ["RRN", "RSI"].contains (TaxKernel.K.«supplierRegime».str row).toUpper) ||
+        !same "supplierVatRegistered" (.bool true) || field company TaxKernel.K.«vatRegistered».name != some (.bool true) ||
+        field company TaxKernel.K.«vatActivity».name != some (.str "taxableOnly") || sales.any (fun sale => TaxKernel.K.«net».int sale != 0 && (TaxKernel.K.«good».str sale != "other" || (field sale TaxKernel.K.«vatExempt».name).any (· != .bool false) || (field sale TaxKernel.K.«sub».name).isSome || (field sale TaxKernel.K.«hs».name).isSome)) ||
+        value "invoiceFormat" != some (.str "normalizedElectronic") || receipt.trimAscii.isEmpty || (TaxKernel.K.«invoiceNumber».str row).trimAscii.isEmpty ||
+        rows.toList.countP (fun peer => TaxKernel.K.«net».int peer != 0 && (TaxKernel.K.«invoiceRef».str peer == receipt || TaxKernel.K.«invoiceNumber».str peer == TaxKernel.K.«invoiceNumber».str row)) != 1 ||
         value "invoiceTotalExVat" != some (toJson net) || !same "invoiceVatShown" (.bool true) || expected ≤ 0 || value "invoiceVatAmount" != some (toJson expected) ||
-        (value "date").isNone || value "invoiceIssueDate" != value "date" || (field company "vatPeriod").isNone ||
+        (value "date").isNone || value "invoiceIssueDate" != value "date" || (field company TaxKernel.K.«vatPeriod».name).isNone ||
         (net ≥ 500000 && !(value "invoicePayment").any (fun mode => mode == .str "paidByBank" || mode == .str "unpaid")) then
       throw "taxable wholesale distribution, taxable activity, normalized invoice tax or period not established for the resale exception"
   return denied
 
 def view (g : CanonGlobal) : CanonGlobal :=
   if !missingAttestation g then InvoiceMentions.remove g (((InvoiceMentions.exclusions g).toOption.getD []) ++ ((PurchaseExpense.excluded g).toOption.getD []) ++ ((supplierExclusions g).toOption.getD []) ++ ((cashExclusions g).toOption.getD []) ++ ((fuelExclusions g).toOption.getD [])) else
-    { g with company := { g.company with inputs := [] }, raw := g.raw.setObjVal! "company" ((R4.companyJson g).setObjVal! "inputs" (.arr #[])) }
+    { g with company := { g.company with inputs := [] }, raw := g.raw.setObjVal! TaxKernel.K.«company».name ((R4.companyJson g).setObjVal! TaxKernel.K.«inputs».name (.arr #[])) }
 
 private def month? (text : String) : Option String := do
   guard (validDate text && (dateYear? text).any (fun year => year == 2025 || year == 2026))
@@ -203,16 +205,16 @@ private def period (g : CanonGlobal) : Except String (Option String) := do
   let company := R4.companyJson g
   let keyYear := ((lineDate? g).bind dateYear?).getD g.year
   let mut common : Option String := none
-  let explicit := (company.getObjVal? "vatPeriod").isOk
+  let explicit := (company.getObjVal? TaxKernel.K.«vatPeriod».name).isOk
   if explicit then
-    let some month := month? (strField company "vatPeriod" ++ "-01") | throw "invalid VAT return month"
+    let some month := month? (TaxKernel.K.«vatPeriod».str company ++ "-01") | throw "invalid VAT return month"
     if dateYear? (month ++ "-01") != some keyYear then throw "return month outside the assessment year"
     common := some month
   let mut undated := false
-  for item in arrField company "sales" ++ arrField company "inputs" do
-    if intField item "net" == 0 then continue
-    if !(item.getObjVal? "date").isOk then undated := true else
-      let some month := month? (strField item "date") | throw "invalid transaction date for the VAT return"
+  for item in TaxKernel.K.«sales».arr company ++ TaxKernel.K.«inputs».arr company do
+    if TaxKernel.K.«net».int item == 0 then continue
+    if !(item.getObjVal? TaxKernel.K.«date».name).isOk then undated := true else
+      let some month := month? (TaxKernel.K.«date».str item) | throw "invalid transaction date for the VAT return"
       if dateYear? (month ++ "-01") != some keyYear then throw "transaction month outside the assessment year"
       if common.any (· != month) then throw "transactions do not belong to a single VAT return month"
       common := some month
@@ -239,13 +241,13 @@ private def settle (g : CanonGlobal) (entry : Charge) : Option Charge × Option 
   if !missingAttestation g && (PurchaseExpense.excluded g).toOption.isNone then return (none, none)
   let entry := if !missingAttestation g && (PurchaseExpense.excluded g).toOption.any (!·.isEmpty) then
     { entry with statute := entry.statute ++ "; CGI arts. 240 et 241, 1° : TVA sur les dépenses de services désignées exclue du droit à déduction." } else entry
-  if hasInputs g && (co.getObjVal? "nifAttested").toOption.any (fun value => !value.getBool?.isOk) then return reject "invalid NIF attestation status"
-  let border := (arrField co "inputs").any (fun row => (row.getObjVal? "reverseCharge").toOption.any (· != .bool false) || (row.getObjVal? "imported").toOption.any (· != .bool false) || (row.getObjVal? "customsProcedure").isOk || (row.getObjVal? "supplierCountry").toOption.any (fun value => (value.getStr?.toOption.getD "").toUpper != "TD"))
+  if hasInputs g && (co.getObjVal? TaxKernel.K.«nifAttested».name).toOption.any (fun value => !value.getBool?.isOk) then return reject "invalid NIF attestation status"
+  let border := (TaxKernel.K.«inputs».arr co).any (fun row => (row.getObjVal? TaxKernel.K.«reverseCharge».name).toOption.any (· != .bool false) || (row.getObjVal? TaxKernel.K.«imported».name).toOption.any (· != .bool false) || (row.getObjVal? TaxKernel.K.«customsProcedure».name).isOk || (row.getObjVal? TaxKernel.K.«supplierCountry».name).toOption.any (fun value => (value.getStr?.toOption.getD "").toUpper != "TD"))
   if (missingAttestation g || entry.due < 0) && border then return reject "purchase-side VAT or cross-border deduction timing must be assessed separately"
   if missingAttestation g then
-    if (co.getObjVal? "taxpayerKind").toOption.any (fun value => !["company", "legalPerson"].contains (value.getStr?.toOption.getD "")) then return reject "taxpayer outside the verified legal-person case"
+    if (co.getObjVal? TaxKernel.K.«taxpayerKind».name).toOption.any (fun value => !["company", "legalPerson"].contains (value.getStr?.toOption.getD "")) then return reject "taxpayer outside the verified legal-person case"
     if g.company.inputs.any (·.net < 0) then return reject "purchase corrections must be assessed separately from deduction entitlement"
-  if !hasInputs g && !(co.getObjVal? "vatPeriod").isOk && entry.due >= 0 then return (some entry, none)
+  if !hasInputs g && !(co.getObjVal? TaxKernel.K.«vatPeriod».name).isOk && entry.due >= 0 then return (some entry, none)
   let result := period (if missingAttestation g then view g else g)
   if let .error why := result then return reject why
   if entry.due >= 0 then
@@ -264,7 +266,7 @@ def family (original : Family) : Family :=
         (original.run args g previous).filter (fun entry => !supplies entry) ++ assessed.filter supplies }
 
 def notes (original : Family) (args : List String) (g : CanonGlobal) : List String :=
-  if g.entity != .company || (g.company.inputs.isEmpty && !((R4.companyJson g).getObjVal? "vatPeriod").isOk && !g.company.sales.any (·.net < 0)) then []
+  if g.entity != .company || (g.company.inputs.isEmpty && !((R4.companyJson g).getObjVal? TaxKernel.K.«vatPeriod».name).isOk && !g.company.sales.any (·.net < 0)) then []
   else if let .error why := supplierExclusions g then ["CGI arts. 229/247: " ++ why ++ "; net business VAT not computed."]
   else if let .error why := fuelExclusions g then ["CGI arts. 227/230/239/241, 4°: " ++ why ++ "; net business VAT not computed."]
   else if let .error why := PurchaseExpense.excluded g then

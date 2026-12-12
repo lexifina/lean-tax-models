@@ -1,6 +1,6 @@
 name = "ChGlobal"
 version = "0.1.0"
-defaultTargets = ["ChGlobal", "chglobal"]
+defaultTargets = ["ChGlobal", "chglobal", "ChTax"]  # ChTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); ChTax = the 1.x model, vendored from germanic/ch/lean
 [[require]]

@@ -1,21 +1,22 @@
 import DkGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
-# DK 2025: Merværdiafgift (moms) (5111); excises not modelled
+# DK 2025: Merværdiafgift (moms) (5111); excises not modelled in this pass
 
-Source: Bekendtgørelse af lov om merværdiafgift (momsloven), LBK nr 209 af 27/02/2024, retsinformation.dk ELI XML (official; status Valid through 2025).
+Source: Bekendtgørelse af lov om merværdiafgift (momsloven), LBK nr 209 af 27/02/2024, retsinformation.dk ELI XML (official; status Valid through 2025), `dk/law/momsl_lbk2024_209.xml`; sha256 in `law/SHA256SUMS`.
 * § 33: "Afgiften udgør 25 pct. af afgiftsgrundlaget."
 * § 48, stk. 1: registration not required "når de samlede afgiftspligtige leverancer ikke overstiger 50.000 kr. årligt"
 
-## FT review (2026-11-21): passenger transport
-Same LBK nr 209 af 27/02/2024. **§ 13, stk. 1**: "Følgende varer og ydelser er
+## FT review (2026-11-21, third pass): passenger transport
+Same LBK nr 209 af 27/02/2024 (`dk/law/momsl_lbk2024_209.txt`). **§ 13, stk. 1**: "Følgende varer og ydelser er
 fritaget for afgift: ... 15) Personbefordring. Fritagelsen omfatter dog ikke anden erhvervsmæssig passagerkørsel med bus
 end rutekørsel." The household's `transport` is read as exempt passenger transport (non-scheduled commercial bus
 excepted, listed).
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), DK excise records for the situation on 1 July 2025 (tobacco 4067, alcohol 4065, energy 4066; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), DK excise records for the situation on 1 July 2025 (tobacco 4067, alcohol 4065, energy 4066; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `dk/law/tedb_*.json`).
 * TEDB DK manufactured tobacco (1.7.2025): 1935.4 DKK per 1 000 cigarettes + 1.0 % of the retail selling price
 * TEDB DK beer (1.7.2025): 48.74 DKK per hl and % vol (= per litre of pure alcohol)
 * TEDB DK still wine (1.7.2025): 1126 DKK per hl of product
@@ -31,6 +32,9 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent | .transport => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Momsloven (LBK nr 209 af 27/02/2024) § 33 (25 pct.); § 13 (fritagelser); § 48, stk. 1 (50.000 kr.)"
 
 def excise : Excise :=
@@ -39,6 +43,9 @@ def excise : Excise :=
       { good := .beer, name := "Excise duty on beer", perUnitNum := 2437, perUnitDen := 50, onPureAlcohol := true, statute := "TEDB DK beer (1.7.2025): 48.74 DKK per hl and % vol (= per litre of pure alcohol)" },
       { good := .wine, name := "Excise duty on still wine", perUnitNum := 563, perUnitDen := 50, statute := "TEDB DK still wine (1.7.2025): 1126 DKK per hl of product" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 150, onPureAlcohol := true, statute := "TEDB DK ethyl alcohol (1.7.2025): 15000 DKK per hl of pure alcohol" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- Tobaksafgiftsloven consolidatednotice170/2024 section1(1)no1:193.54oere per cigarette plus1%retail; fullformula has no additional minimum
 https://www.retsinformation.dk/eli/lta/2024/170/pdf
@@ -80,6 +87,9 @@ def fuelExcise2025 : Excise :=
       { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3502, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (1 241 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 261 DKK/1 000 l) = 3 502 DKK/1 000 l (2025, TEDB 4066)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem fuelExcise2025_valid : TaxKernel.Global.Excise.wf fuelExcise2025 = true := by decide
+
 def fuelExcise2026 : Excise :=
   { rates := [
       { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", perUnitNum := 5353, perUnitDen := 1000,
@@ -88,6 +98,9 @@ def fuelExcise2026 : Excise :=
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 6 & § 32 a (SKM 2026: 2 122 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 128 DKK/1 000 l) = 4 250 DKK/1 000 l (2026, TEDB 4066)" },
       { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3538, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (SKM 2026: 1 254 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 284 DKK/1 000 l) = 3 538 DKK/1 000 l (2026, TEDB 4066)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem fuelExcise2026_valid : TaxKernel.Global.Excise.wf fuelExcise2026 = true := by decide
 
 def fuelCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil)
@@ -105,14 +118,15 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["DK 5111: LBK nr 209 af 27/02/2024 (in force 2024-03-04, Valid at fetch)", "DK 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)"]
+def notes : List String := ["DK 5111: LBK nr 209 af 27/02/2024 (in force 2024-03-04, Valid at fetch)", "DK 5121 gap pass: Excise duties (alcohol, tobacco, motor and heating fuel) (B, TEDB situation on 1.7.2025)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["transport exempt (§ 13, stk. 1, nr. 15); non-scheduled commercial bus travel is taxable at 25 % (not separated)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 DK: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 DK: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12500 } == 2500
 #guard vat.net { turnover := 50000, sales := [{ good := .other, net := 50000 }] } == 0
 #guard vat.embedded { good := .transport, amount := 125 } == 0

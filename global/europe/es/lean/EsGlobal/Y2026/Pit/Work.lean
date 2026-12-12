@@ -1,7 +1,7 @@
 import EsGlobal.Y2026.Pit.Params
 import ESTax.Work
 
--- Copied from the vendored 1.x `ESTax/Work.lean` (namespace ESTax26); only the
+-- Copied from the vendored 1.x `ESTax/Work.lean` by y2026/tools/pit_copy.py (namespace ESTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Employee social contributions (Orden PJC/178/2025) and rendimientos del trabajo (LIRPF arts. 17-20)
@@ -24,7 +24,7 @@ def ssEstimatedHoursWeeklyY (yp : YP) (w : Int) : Int :=
   else min 4000 (max 100 (divR .halfUp (4000 * w) yp.annualSmi))
 
 /-- The group-specific rate is used when supplied; without a group, use the lowest listed rate (groups 4–11 in the
-2022–2026 tables) and expose the unrepresented group as incomplete. -/
+2022–2026 tables) and expose the unrepresented group as grade C. -/
 def ssMinimumHourlyY (yp : YP) (group : Option Nat) : Int :=
   match group with
   | some g => if 1 <= g && g <= 11 then (yp.ssMinimumHourlyByGroup[g - 1]?).getD (yp.ssMinimumHourlyByGroup.getLastD 0)
@@ -79,7 +79,7 @@ máxima. -/
 def ssSolidaridad (w : Int) : Int :=
   bpOf solR1 (overlap 0 w baseMaxima solT1) + bpOf solR2 (overlap 0 w solT1 solT2) + bpOf solR3 (above 0 w solT2)
 
--- Y2026
+-- Y2026 (builder 2)
 /-- Orden PJC/297/2026 art. 17 (2026), worker share: 0,19 % from the tope (5 101,20) to 5 611,32 (10 % above), 0,21 % to
 7 651,80 (50 % above), 0,24 % beyond (2025: 0,15 / 0,17 / 0,19 on the 2025 bands). Annual bands. -/
 def ssSolidaridad26 (w : Int) : Int :=
@@ -87,7 +87,7 @@ def ssSolidaridad26 (w : Int) : Int :=
 
 /-- The cotización de solidaridad exists from 2025 only (its bands are the 2025 ones). -/
 def ssSolidaridadY (yp : YP) (w : Int) : Int :=
-  -- Y2026
+  -- Y2026 (builder 2)
   if yp.year = 2026 then ssSolidaridad26 w else
   if yp.solidaridad then ssSolidaridad w else 0
 
@@ -158,7 +158,7 @@ def red20Y (yp : YP) (rnt otras : Int) : Int :=
 
 -- Y2026 (owner ES; LIRPF DA 61.ª, as amended for 2026)
 /-- LIRPF disposición adicional 61.ª as amended by Real Decreto-ley 5/2026, art. 28 (BOE-A-2026-3810; in force from
-1 January 2026; official text https://www.boe.es/buscar/act.php?id=BOE-A-2026-3810; BOE page version 2026-09-30, SHA-256 1f9ab61c5d0e4618a8188197feb2ec096d05be637b634d33cd12c7b458106209):
+1 January 2026; official text https://www.boe.es/buscar/act.php?id=BOE-A-2026-3810; held `europe/es/law/rdl5_2026_boe_20261126.html`, BOE page version 2026-09-30, SHA-256 1f9ab61c5d0e4618a8188197feb2ec096d05be637b634d33cd12c7b458106209):
 "Con efectos desde 1 de enero de 2026"; qualifying gross work income comes from "la prestación efectiva de servicios correspondientes a una relación laboral o estatutaria" and must be "inferiores a 20.048,45 euros anuales"; other non-exempt income must not be "superiores a 6.500 euros"; full deduction where qualifying income is "iguales o inferiores a 17.094 euros anuales: 590,89 euros anuales"; above that, "590,89 euros menos el resultado de multiplicar por 0,2 la diferencia"; the deduction is capped by "El importe de la deducción no podrá exceder de la parte de la suma de las cuotas íntegras estatal y autonómica que proporcionalmente corresponda a los rendimientos netos del trabajo"; then "se restará de la cuota líquida total ... una vez practicada la deducción prevista en el artículo 80". Money is in cents. -/
 def smiAmount2026 (w otras : Int) : Int :=
   if 2004845 ≤ w then 0
@@ -166,6 +166,7 @@ def smiAmount2026 (w otras : Int) : Int :=
   else if w ≤ eur 17094 then 59089
   else pos (59089 - mulDiv (w - eur 17094) 2 10)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard smiAmount2026 (eur 17094) (eur 6500) == 59089
 #guard smiAmount2026 (eur 17095) (eur 6500) == 59069
 #guard smiAmount2026 (eur 20047) (eur 6500) == 29
@@ -176,9 +177,11 @@ def smiAmountY (yp : YP) (w otras : Int) : Int :=
   if yp.da61_2026 then smiAmount2026 w otras
   else if yp.da61 then smiAmount w otras else 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard smiAmountY yp2026 (eur 17094) (eur 6500) == 59089
 
 theorem ssEmployeeY_2025 (w : Int) : ssEmployeeY yp2025 w = ssEmployee w := rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ssEmployerLBY_2025 (w : Int) : ssEmployerLBY yp2025 w = ssEmployerLB w := rfl
 theorem red20Y_2025 (rnt otras : Int) : red20Y yp2025 rnt otras = red20 rnt otras := rfl
 

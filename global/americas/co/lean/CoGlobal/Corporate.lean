@@ -1,15 +1,18 @@
 import CoGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Colombia 2025: impuesto sobre la renta de personas jurídicas (1200)
 
-Source: Estatuto Tributario (Secretaría del Senado).
+Source: Estatuto Tributario (Secretaría del Senado; `co/law/et/estatuto_tributario_pr010.txt`).
 * **art. 240** (Ley 2277 de 2022 art. 10): "La tarifa general del impuesto sobre la renta aplicable a las sociedades
   … será del treinta y cinco por ciento (35%)". The surcharges for financial institutions (par. 2) and the minimum
   tax (par. 6, tasa mínima de tributación 15 %).
 * **art. 408** (Ley 2010 de 2019 art. 98): payments abroad of interest, commissions, fees, royalties, rents, personal
   services, technical services and assistance: "la tarifa de retención será del veinte por ciento (20%)"; **art. 245**
-  (Ley 2277 de 2022 art. 4): dividends to foreign companies and non-residents 20 % (
+  (Ley 2277 de 2022 art. 4): dividends to foreign companies and non-residents 20 % (`co/law/et/estatuto_tributario_pr016.txt`,
   `pr010.txt`; Senado consolidation updated 15 Nov 2026). The 33 % on management fees (art. 408 inc. 7), the 1 % on
   reinsurance and the reduced rates for long-term loans are not modelled.
 -/
@@ -20,13 +23,19 @@ open TaxKernel TaxKernel.Global AmerCommon CoGlobal
 def regime : CorpRegime :=
   { name := "Impuesto sobre la renta (personas jurídicas)", sched := Schedule.flat 3500 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 def citStatute : String := "Estatuto Tributario art. 240 (35 %)"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)" }, { kind := .royalty, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)" }, { kind := .services, rateBp := 2000, statute := "ET art. 408 incs. 1-2 (20 %)" }, { kind := .dividend, rateBp := 2000, statute := "ET art. 245 (Ley 2277 de 2022 art. 4: 20 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 /- G-gft2-CO (30 Nov 2026). Régimen simple de tributación (SIMPLE), Estatuto Tributario arts. 903-916 (Senado
-consolidation). Art. 905 num. 2: a person whose gross income of the
+consolidation, `co/law/et/estatuto_tributario_pr036.txt`). Art. 905 num. 2: a person whose gross income of the
 previous year was below 100.000 UVT may be a SIMPLE taxpayer (a legal person whose shareholders are natural persons,
 num. 1); registration is an option (art. 909). Art. 908 (Ley 2277 de 2022 art. 44): "La tarifa del impuesto unificado
 bajo el régimen simple de Tributación ... depende de los ingresos brutos anuales y de la actividad empresarial", the
@@ -60,13 +69,14 @@ def simpleApplies (g : CanonGlobal) : Bool :=
   let u := simpleUvt g.year
   g.company.flags.contains "smallBusinessElected" && decide (0 < g.company.turnover)
     && decide (g.company.turnover < 100000 * u)
-    && decide (intField (g.raw.getObjValD "company") "priorYearRevenue" g.company.turnover < 100000 * u)
+    && decide (TaxKernel.K.«priorYearRevenue».int (g.raw.getObjValD TaxKernel.K.«company».name) g.company.turnover < 100000 * u)
 
 def simpleCharge (g : CanonGlobal) : Charge :=
   charge .cit "Impuesto unificado bajo el régimen simple de tributación (SIMPLE)" g.company.turnover id
     (fun x => divR .down (simpleRate g * pos x) BP)
     (statute := "Estatuto Tributario arts. 905, 908 (Ley 2277 de 2022 art. 44), 909: SIMPLE consolidated rate on gross income (elected)")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard simpleRates {} == [160, 200, 350, 450] && simpleUvt 2026 == 52374 && simpleUvt 2025 == 49799
 
 def citF : Family :=
@@ -117,23 +127,23 @@ def icaF : Family :=
   { name := "5113 Impuesto de industria y comercio, avisos y tableros (Bogotá)", covers := [.salesTax],
     run := fun _ g _ =>
       if g.entity != .company || simpleApplies g then [] else -- SIMPLE: the unified tax includes the ICA (ET art. 908)
-      let co := g.raw.getObjValD "company"
-      if strField co "icaMunicipality" != "bogota" then [] else
-      match icaPerHundredThousand (strField co "icaActivity") with
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
+      if TaxKernel.K.«icaMunicipality».str co != "bogota" then [] else
+      match icaPerHundredThousand (TaxKernel.K.«icaActivity».str co) with
       | none => []
       | some r =>
         let base := pos g.company.turnover
         let ica := (base * r + 50000) / 100000
-        let av := if boolField co "icaSigns" then (ica * 15 + 50) / 100 else 0
+        let av := if TaxKernel.K.«icaSigns».bool co then (ica * 15 + 50) / 100 else 0
         (if ica > 0 then [flatCharge .salesTax "Impuesto de industria y comercio (Bogotá)" ica (level := .local) (base := base)
             (statute := "Ley 14 de 1983 arts. 32, 33; Acuerdo 65 de 2002 art. 3 (Decreto Distrital 352 de 2002 art. 53); Acuerdo 780 de 2020 arts. 6, 7")] else []) ++
         (if av > 0 then [flatCharge .salesTax "Impuesto complementario de avisos y tableros (Bogotá, 15 %)" av (level := .local) (base := ica)
             (statute := "Ley 14 de 1983 art. 37; Decreto Distrital 352 de 2002 art. 59")] else []) }
 
 def icaNotes (g : CanonGlobal) : List String :=
-  let co := g.raw.getObjValD "company"
-  if g.entity == .company && strField co "icaMunicipality" != "" &&
-      (strField co "icaMunicipality" != "bogota" || (icaPerHundredThousand (strField co "icaActivity")).isNone) then
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  if g.entity == .company && TaxKernel.K.«icaMunicipality».str co != "" &&
+      (TaxKernel.K.«icaMunicipality».str co != "bogota" || (icaPerHundredThousand (TaxKernel.K.«icaActivity».str co)).isNone) then
     ["ICA: only the Bogotá tariff is coded (company.icaMunicipality = bogota with a company.icaActivity class of Acuerdo 65 de 2002 art. 3); not computed for this municipality or activity"]
   else []
 
@@ -150,6 +160,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && simpleApplies g) "SIMPLE (ET arts. 903-916, elected by flag smallBusinessElected): the consolidated rate includes the municipal ICA; activity numeral by flag (coSimpleShop, coSimpleFood, coSimpleProfessional, else numeral 2); recycling rates, the 8 % consumption tax, the pension credit and the art. 906 exclusions not applied"
   ++ when (g.entity == .company) "tasa mínima de tributación (art. 240 par. 6) and sector surcharges not modelled; payments abroad: 33 % on management fees (art. 408), 1 % reinsurance, reduced long-term-loan rates not modelled"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 350000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 200000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 200000
@@ -167,16 +178,16 @@ Company keys: `relatedLoanInterest` (interest paid to the owner or a related par
 The part not deductible is added back to the profit. Without the keys nothing changes. -/
 def relatedInterestExcess (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let interest := max (intField co "relatedLoanInterest") 0
-  let principal := max (intField co "relatedLoanPrincipal") 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let interest := max (TaxKernel.K.«relatedLoanInterest».int co) 0
+  let principal := max (TaxKernel.K.«relatedLoanPrincipal».int co) 0
   if interest == 0 then 0 else
-  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
-    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+  let overRate : Int := match co.getObjVal? TaxKernel.K.«marketInterestRateBp».name with
+    | .ok _ => if principal > 0 then max (interest - principal * max (TaxKernel.K.«marketInterestRateBp».int co) 0 / 10000) 0 else 0
     | _ => 0
-  let thin : Int := match co.getObjVal? "equity" with
+  let thin : Int := match co.getObjVal? TaxKernel.K.«equity».name with
     | .ok _ =>
-      let eq := max (intField co "equity") 0
+      let eq := max (TaxKernel.K.«equity».int co) 0
       if principal > 2 * eq then (if principal > 0 then (interest - overRate) * (principal - 2 * eq) / principal else interest - overRate) else 0
     | _ => 0
   min interest (overRate + thin)

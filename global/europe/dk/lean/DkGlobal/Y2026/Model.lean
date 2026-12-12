@@ -2,11 +2,14 @@ import DkGlobal.Model
 import DkGlobal.Y2026.PitLine
 import DkGlobal.Y2026.Wealth
 import DkGlobal.Y2026.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Denmark: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/dk.json`. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/dk_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -22,18 +25,18 @@ namespace DkGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((DkGlobal.model.families.filter fun f => ["5111 Merværdiafgift (moms)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => [].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 Selskabsskat" =>
     .same "SKM selskabsskatteloven table 2026: § 17, stk. 1 22 pct."
-  | "1200 Begrænset skattepligt (udbytte, renter, royalty) (8)" =>
+  | "1200 Begrænset skattepligt (udbytte, renter, royalty) (pass 8)" =>
     .same "SKM selskabsskatteloven table 2026: § 2, stk. 3 kildeskat 22 / 15 / 22 pct."
   | "4400 Tinglysningsafgift (ejerskifte)" =>
     .same "SKM tinglysningsafgiftsloven table 2026: ejerskifte 0,6 pct. + 1 850 kr."
@@ -43,23 +46,23 @@ def familyYear (n : String) : FamilyYear :=
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch =>
           if ch.tax.startsWith "Energiafgift og CO2-afgift" then ch
           else { ch with statute := ch.statute ++ (if ch.tax.startsWith "Excise" then "; 2026: Excise on tobacco and alcohol unchanged in 2026: cigarettes 193,54 øre/stk. + 1 pct. and spiritus 150,00 kr./l ren alkohol in the Skatteministeriet 2026 rate tables of 22.5.2026 (research/src/dk/skm_tobaksafgiftsloven.html, skm_spiritusafgiftsloven.html), equal to the 2025 values 1 935,4 DKK per 1 000 + 1 % and 15 000 DKK per hl; beer and still wine: EC TEDB tax 4065 identical on 1.7.2025 and 1.7.2026 (research/src/tedb/DK)" else "; 2026: SKM momsloven table 2026: § 33 25 pct.; registreringsgrænse 50 000 kr.; TEDB VAT 2026 rate categories identical to 2025.") } })
-  | "1200 Kildeskat, personer (udbytte, renter, royalty, tjenesteydelser) (9)" =>
-    .same "None touches § 2 stk. 1 nr. 6-8, § 65 stk. 1 (27 %) or the 22 % of § 65 C stk. 1."
+  | "1200 Kildeskat, personer (udbytte, renter, royalty, tjenesteydelser) (pass 9)" =>
+    .same "None touches § 2 stk. 1 nr. 6-8, § 65 stk. 1 (27 %) or the 22 % of § 65 C stk. 1. (Reviewer R1; builder B1, A)"
   | "3000 Lønsumsafgift financial sector" => .replace []
   | "2200/3000 employer contributions" =>
     .same "ATP-loven § 15 and borger.dk ATP-satser for 2026: employer contribution for declared monthly A/C/E/F by 39/78/117 credited hours, constant for 12 months. C/E/F require final public-sector classification; otherwise full-time A remains the default."
   | "4100 Grundskyld (Københavns Kommune)" =>
-    .same "No amendment of par. 17 or par. 28 was located (the 2024-26 amending acts L 562/2025 and others were not read in full), hence B."
-  | "5200 Brændstofforbrugsafgift (grøn ejerafgift) (11)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+    .same "No amendment of par. 17 or par. 28 was located (the 2024-26 amending acts L 562/2025 and others were not read in full), hence B. (reviewer RW1; builder Y1, B)"
+  | "5200 Brændstofforbrugsafgift (grøn ejerafgift) (pass 11)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "PSL as amended by lov nr. 482 af 22/05/2024 Section 1 (mellemskat 7,5 % > 641 200, topskat 7,5 % > 777 900, toptopskat 5 % > 2 592 700, skatteloft 44,57 %, personfradrag 54 100) and LL Section 9 J (12,75 %, 63 300): SKM personskatteloven table 2026 (pit); the 1.x model DKTax.p2026 (paramsFor 2026) holds these values; ATP and Koebenhavn 23,39 % per 1.x p2026 (ATP assumed unchanged)",
+    pit := .line (fun args c => pitLine26 args c.raw) "PSL as amended by lov nr. 482 af 22/05/2024 Section 1 (mellemskat 7,5 % > 641 200, topskat 7,5 % > 777 900, toptopskat 5 % > 2 592 700, skatteloft 44,57 %, personfradrag 54 100) and LL Section 9 J (12,75 %, 63 300): SKM personskatteloven table 2026 (research dk.json pit, A); the 1.x model DKTax.p2026 (paramsFor 2026) holds these values; ATP and Koebenhavn 23,39 % per 1.x p2026 (ATP assumed unchanged, B)",
     families := familyYear,
-    absent := [{ oecd := .wealth, why := "Formueskat not levied in 2026 (abolished from 1997): the PSL / SKM 2026 rate tables show no formueskat" }],
-    notes := ["Denmark 2026: kernel 2.10.0 dated model; family statuses in DkGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .wealth, why := "Formueskat not levied in 2026 (abolished from 1997): the PSL / SKM 2026 rate tables show no formueskat (research dk.json entry 15, B)" }],
+    notes := ["Denmark 2026: kernel 2.10.0 dated model; family statuses in DkGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => DkGlobal.Corporate.unsupported args g ++ DkGlobal.Property.unsupported args g ++ DkGlobal.Y2026.Wealth.unsupported g ++ droppedNotes args g }
 
@@ -69,8 +72,8 @@ def savingYield26 : Family :=
   { name := "1100 Pensionsafkastskat (PAL) og aktiesparekontoskat", covers := [.pit],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let palBase := pos (intField g.household.raw "dkPalTaxableReturn")
-      let askBase := pos (intField g.household.raw "dkAskTaxableReturn")
+      let palBase := pos (TaxKernel.K.«dkPalTaxableReturn».int g.household.raw)
+      let askBase := pos (TaxKernel.K.«dkAskTaxableReturn».int g.household.raw)
       let pal := if palBase == 0 then [] else
         [flatCharge .pit "Pensionsafkastskat (PAL)" (divR .halfUp (palBase * 153) 1000) (base := palBase)
           (statute := "Pensionsafkastbeskatningsloven (LBK nr. 12 af 06/01/2023) § 2: 15,3 pct. af det skattepligtige afkast (2026)")]
@@ -87,12 +90,13 @@ def model : GlobalModel :=
       if g.entity == .company then c else
       match c.raw with
       | .obj _ =>
-        let raw := if boolField g.raw "dkAtpMonthlyHoursKnown" then c.raw.setObjVal! "_dkAtpHoursKnownRoot" (Lean.Json.bool true) else c.raw
-        let raw := if boolField g.raw "oecd" then raw.setObjVal! "_dkGlobalOecd" (Lean.Json.bool true) else raw
+        let raw := if TaxKernel.K.«dkAtpMonthlyHoursKnown».bool g.raw then c.raw.setObjVal! TaxKernel.K.«_dkAtpHoursKnownRoot».name (Lean.Json.bool true) else c.raw
+        let raw := if TaxKernel.K.«oecd».bool g.raw then raw.setObjVal! TaxKernel.K.«_dkGlobalOecd».name (Lean.Json.bool true) else raw
         { c with raw := raw }
       | _ => c,
     families := base.families ++ [savingYield26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (DkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -103,14 +107,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Denmark with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end DkGlobal

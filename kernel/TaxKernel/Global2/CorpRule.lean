@@ -95,13 +95,16 @@ def family (c : CorpRule) (name statute : String) (w : Wht) (extra : Company →
 end CorpRule
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem MinimumTax.amount_le_cap (m : MinimumTax) (co : Company) (h : 0 ≤ m.cap) : m.amount co ≤ m.cap := by
   unfold MinimumTax.amount; simp only; split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem MinimumTax.amount_ge_floor (m : MinimumTax) (co : Company) (h : m.cap < 0 ∨ m.floor ≤ m.cap) :
     m.floor ≤ m.amount co := by
   unfold MinimumTax.amount; simp only; split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem roundStep_le (step x : Int) : roundStep step x ≤ x := by
   unfold roundStep; split
@@ -109,27 +112,33 @@ theorem roundStep_le (step x : Int) : roundStep step x ≤ x := by
   · have h1 : 0 < step := by omega
     have := Int.ediv_mul_le x (Int.ne_of_gt h1)
     exact this
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.ofRegime_taxable (r : CorpRegime) (co : Company) :
     (CorpRule.ofRegime r).taxable BP co = r.taxableProfit co := by
   simp [CorpRule.ofRegime, CorpRule.taxable, roundStep]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A bare 2.0 regime as a rule gives exactly the 2.0 CIT. -/
 theorem CorpRule.ofRegime_tax (r : CorpRegime) (co : Company) : (CorpRule.ofRegime r).tax BP co = r.citTax co := by
   simp [CorpRule.tax, CorpRule.regular, CorpRule.minimum, CorpRule.ofRegime_taxable, CorpRegime.citTax,
     CorpRegime.regularTax]
   all_goals rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.tax_ge_minimum (c : CorpRule) (sh : Int) (co : Company) : c.minimum co ≤ c.tax sh co := by
   unfold CorpRule.tax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.tax_ge_regular (c : CorpRule) (sh : Int) (co : Company) : c.regular sh co ≤ c.tax sh co := by
   unfold CorpRule.tax; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.shareOf_le (c : CorpRule) (g : CanonGlobal) : c.shareOf g ≤ BP := by
   unfold CorpRule.shareOf; simp only [BP]; split
   · omega
   · split <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.shareOf_nonneg (c : CorpRule) (g : CanonGlobal) : 0 ≤ c.shareOf g := by
   unfold CorpRule.shareOf; simp only [BP]; split

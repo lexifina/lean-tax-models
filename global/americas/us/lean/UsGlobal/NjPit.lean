@@ -1,6 +1,8 @@
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # New Jersey gross income tax (residents), tax years 2025 and 2026
@@ -97,35 +99,35 @@ def charges (g : CanonGlobal) : List Charge :=
   let h := hr g
   let hh := g.household
   let y := g.year
-  let mfs : Bool := strField h "filingStatus" == "MFS" || (hh.married && hh.adults.length < 2)
+  let mfs : Bool := TaxKernel.K.«filingStatus».str h == "MFS" || (hh.married && hh.adults.length < 2)
   let married : Bool := hh.married && !mfs
   let hoh : Bool := !married && !mfs && !hh.children.isEmpty
   let joint : Bool := married || hoh
   let filers := if married then hh.adults.take 2 else hh.adults.take 1
   let inc (p : IncomeKind → Bool) : Int := isum ((g.incomes.filter (fun i => p i.kind)).map (·.amount))
   -- 54A:5-1: categories; a net loss in one category is not set against another
-  let wages : Int := isum (hh.adults.map (·.wages)) + pos (intField h "contrib403b") + inc (fun k => k == IncomeKind.wages)
+  let wages : Int := isum (hh.adults.map (·.wages)) + pos (TaxKernel.K.«contrib403b».int h) + inc (fun k => k == IncomeKind.wages)
   let profits : Int := isum (hh.adults.map (fun a => pos a.selfEmployment)) + pos (inc (fun k => k == IncomeKind.selfEmployment || k == IncomeKind.services))
   let gains : Int := pos hh.capitalGains
   let rents : Int := pos (hh.rentalIncome + inc (fun k => k == IncomeKind.rent || k == IncomeKind.royalty))
   let intDiv : Int := pos (hh.interest + inc (fun k => k == IncomeKind.interest)) + pos (hh.dividends + inc (fun k => k == IncomeKind.dividend))
   -- 54A:5-1 (j): pensions, annuities and IRA withdrawals (NJ-1040 instructions 2025 line 20a), adults[] `iraDistributions` (usbaws7)
-  let iraOf := fun (i : Nat) => match h.getObjValD "adults" with
-    | .arr a => (match a.toList.drop i with | x :: _ => pos (intField x "iraDistributions") | [] => 0) | _ => 0
+  let iraOf := fun (i : Nat) => match h.getObjValD TaxKernel.K.«adults».name with
+    | .arr a => (match a.toList.drop i with | x :: _ => pos (TaxKernel.K.«iraDistributions».int x) | [] => 0) | _ => 0
   let nAd : Nat := hh.adults.length
   let iraAll : Int := isum ((List.range nAd).map iraOf)
-  let pensions : Int := isum (hh.adults.map (·.pension)) + iraAll + pos (intField h "retirementIncome") + pos (inc (fun k => k == IncomeKind.pension))
+  let pensions : Int := isum (hh.adults.map (·.pension)) + iraAll + pos (TaxKernel.K.«retirementIncome».int h) + pos (inc (fun k => k == IncomeKind.pension))
   -- United States military pensions and survivor's benefit payments are exempt (NJ-1040 instructions 2025, exempt
   -- income list): keys `militaryPension` / `militaryRetirement` (household or adult), within the pensions given
-  let milKey := fun (k : String) => pos (intField h k) + (match h.getObjValD "adults" with
+  let milKey := fun (k : String) => pos (intField h k) + (match h.getObjValD TaxKernel.K.«adults».name with
     | .arr a => isum (a.toList.map (fun x => pos (intField x k))) | _ => 0)
   let milPen : Int := min (milKey "militaryPension" + milKey "militaryRetirement") (pos pensions)
   let pensions := pensions - milPen
   let gross0 : Int := pos wages + profits + gains + rents + intDiv + pos pensions
   -- 54A:6-10 b. (1), (2): pension exclusion at 62 or over (or disabled), by gross income
-  let elig : Int := isum ((filers.filter (fun a => a.age ≥ 62 || boolField h "disabled")).map (fun a => pos a.pension))
-    + isum (((List.range filers.length).zip filers).map (fun (i, a) => if a.age ≥ 62 || boolField h "disabled" then iraOf i else 0))
-    + (if filers.any (fun a => a.age ≥ 62) then pos (intField h "retirementIncome") else 0)
+  let elig : Int := isum ((filers.filter (fun a => a.age ≥ 62 || TaxKernel.K.«disabled».bool h)).map (fun a => pos a.pension))
+    + isum (((List.range filers.length).zip filers).map (fun (i, a) => if a.age ≥ 62 || TaxKernel.K.«disabled».bool h then iraOf i else 0))
+    + (if filers.any (fun a => a.age ≥ 62) then pos (TaxKernel.K.«retirementIncome».int h) else 0)
   let pensionExcl : Int :=
     if gross0 ≤ 100000 then min elig (if married then 100000 else if mfs then 50000 else 75000)
     else if gross0 ≤ 125000 then divR .down (elig * (if married then 5000 else if mfs then 2500 else 3750)) 10000
@@ -136,19 +138,19 @@ def charges (g : CanonGlobal) : List Charge :=
   let exempt : Bool := gross ≤ (if joint then 20000 else 10000)
   -- 54A:3-1 (a), (b)
   let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
-  let nBlind : Int := (if boolField h "blind" || boolField h "disabled" then 1 else 0) + (if married && boolField h "spouseBlind" then 1 else 0)
+  let nBlind : Int := (if TaxKernel.K.«blind».bool h || TaxKernel.K.«disabled».bool h then 1 else 0) + (if married && TaxKernel.K.«spouseBlind».bool h then 1 else 0)
   let exemptions : Int := 1000 + (if married then 1000 else 0) + 1500 * hh.children.length + 1000 * nSen + 1000 * nBlind
-    + (if boolField h "veteran" then 6000 else 0) + (if married && boolField h "spouseVeteran" then 6000 else 0)
+    + (if TaxKernel.K.«veteran».bool h then 6000 else 0) + (if married && TaxKernel.K.«spouseVeteran».bool h then 6000 else 0)
     -- NJ-1040 instructions 2025 line 12: "an additional $1,000 exemption for each dependent student" (under 22,
     -- full time, part of five months at an accredited school, half the costs paid): key `njCollegeStudents` (number)
-    + 1000 * min (pos (intField h "njCollegeStudents")) hh.children.length
-  let medical : Int := pos (pos (intField h "medicalExpenses") - divR .down (gross * 2) 100)
-  let ptPaid : Int := pos (intField h "propertyTaxPaid")
+    + 1000 * min (pos (TaxKernel.K.«njCollegeStudents».int h)) hh.children.length
+  let medical : Int := pos (pos (TaxKernel.K.«medicalExpenses».int h) - divR .down (gross * 2) 100)
+  let ptPaid : Int := pos (TaxKernel.K.«propertyTaxPaid».int h)
   -- NJ-1040 instructions 2025 lines 37a-37c: "If your gross income was $200,000 or less": NJBEST contributions to
   -- $10,000, NJCLASS principal and interest to $2,500, New Jersey tuition to $10,000 (keys `njbestContrib`,
   -- `njclassPaid`, `njTuitionPaid`; 2026 carried from the 2025 form)
   let college : Int := if gross > 200000 then 0 else
-    min (pos (intField h "njbestContrib")) 10000 + min (pos (intField h "njclassPaid")) 2500 + min (pos (intField h "njTuitionPaid")) 10000
+    min (pos (TaxKernel.K.«njbestContrib».int h)) 10000 + min (pos (TaxKernel.K.«njclassPaid».int h)) 2500 + min (pos (TaxKernel.K.«njTuitionPaid».int h)) 10000
   let tiNoPt := pos (gross - exemptions - medical - college)
   let tiPt := pos (tiNoPt - min ptPaid 15000)
   let taxNoPt := if exempt then 0 else njTax joint tiNoPt
@@ -159,13 +161,13 @@ def charges (g : CanonGlobal) : List Charge :=
   let tax := if useCredit then taxNoPt else taxPt
   let ptCredit : Int := if useCredit then (if mfs then 25 else 50) else 0
   -- 54A:4-1 (b)
-  let osInc := min (pos (intField h "otherStateIncome" gross)) (pos gross)
-  let osCr : Int := if gross ≤ 0 then 0 else min (pos (intField h "otherStateTaxPaid")) (divR .down (tax * osInc) gross)
+  let osInc := min (pos (TaxKernel.K.«otherStateIncome».int h gross)) (pos gross)
+  let osCr : Int := if gross ≤ 0 then 0 else min (pos (TaxKernel.K.«otherStateTaxPaid».int h)) (divR .down (tax * osInc) gross)
   -- 54A:4-17
   let nQual : Nat := (hh.children.filter (fun c => c.age < 13)).length
   let earns : List Int := filers.map (fun a => pos (a.wages + a.selfEmployment))
   let lowEarn : Int := earns.foldl min (earns.headD 0)
-  let fedCare := fedCareCredit y married (gross0 - pos (intField h "contrib403b")) (intField h "childCareExpenses") nQual lowEarn
+  let fedCare := fedCareCredit y married (gross0 - pos (TaxKernel.K.«contrib403b».int h)) (TaxKernel.K.«childCareExpenses».int h) nQual lowEarn
   let careShare : Int := if ti ≤ 30000 then 50 else if ti ≤ 60000 then 40 else if ti ≤ 90000 then 30
     else if ti ≤ 120000 then 20 else if ti ≤ 150000 then 10 else 0
   let careCr : Int := if mfs then 0 else divR .down (fedCare * careShare) 100
@@ -177,7 +179,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let fedE : Int := if mfs then 0 else pos ((fedEitc? g g.raw).getD 0)
   -- line 58: no qualifying child, at least 18, all federal requirements met except the age: "enter $260"
   -- (2025 figure; 2026 carried from the 2025 form)
-  let ageOnly : Bool := !mfs && !boolField h "claimedAsDependent" && fedE == 0 && hh.children.isEmpty && filers.all (fun a => a.age ≥ 18)
+  let ageOnly : Bool := !mfs && !TaxKernel.K.«claimedAsDependent».bool h && fedE == 0 && hh.children.isEmpty && filers.all (fun a => a.age ≥ 18)
     && filers.any (fun a => a.age < 25 || a.age > 64) && pos ((fedEitcAgeMet? g g.raw).getD 0) > 0
   let njEitc : Int := if ageOnly then 260 else divR .down (fedE * 40) 100
   let nYoung : Int := (hh.children.filter (fun c => c.age ≤ 5)).length
@@ -191,11 +193,11 @@ def charges (g : CanonGlobal) : List Charge :=
   -- Gold Star counseling, organ donor employer) are the only credits, not modelled. Filing threshold on line 29, column A.
   -- Keys `njSourceIncome` / `njSourceWages`; absent: wages and self-employment income are read as New Jersey source.
   -- 2026: carried from the 2025 form. Part-year residents not modelled.
-  let a0 := (match h.getObjValD "adults" with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
-  let resident : Bool := boolField h "njResident" (boolField h "resident" true) && !boolField h "nonresident"
-    && (a0.getObjValD "resident") != Json.bool false && (a0.getObjValD "taxResident") != Json.bool false
+  let a0 := (match h.getObjValD TaxKernel.K.«adults».name with | Json.arr xs => xs.toList | _ => []).head?.getD Json.null
+  let resident : Bool := TaxKernel.K.«njResident».bool h (TaxKernel.K.«resident».bool h true) && !TaxKernel.K.«nonresident».bool h
+    && (a0.getObjValD TaxKernel.K.«resident».name) != Json.bool false && (a0.getObjValD TaxKernel.K.«taxResident».name) != Json.bool false
   let srcDefault : Int := isum (hh.adults.map (fun a => a.wages + a.selfEmployment))
-  let src : Int := pos (intField h "njSourceIncome" (intField h "njSourceWages" srcDefault))
+  let src : Int := pos (TaxKernel.K.«njSourceIncome».int h (TaxKernel.K.«njSourceWages».int h srcDefault))
   let pct : Int := if gross ≤ 0 then 0 else divR .halfUp (src * 10000) gross
   let nrTax : Int := if exempt then 0 else divR .down (njTax joint tiNoPt * pct) 10000
   -- N.J.S.A. 54A:11-3 (NJ Health Insurance Market Preservation Act; NJ-1040 2025 instructions Worksheet L,
@@ -205,11 +207,11 @@ def charges (g : CanonGlobal) : List Charge :=
   -- Exempt at or below NJ filing threshold ($10,000 single/MFS, $20,000 MFJ/HoH/QW); otherwise lesser of
   -- state bronze-plan cap or greater of 2.5% of excess income over threshold or flat rate ($695/adult,
   -- $347.50/child, capped at $2,085/yr), prorated by uninsuredMonths/12.
-  let uninsMos : Int := min 12 (pos (intField h "uninsuredMonths"))
+  let uninsMos : Int := min 12 (pos (TaxKernel.K.«uninsuredMonths».int h))
   let srpCharges : List Charge :=
     if !resident || y < 2026 || uninsMos ≤ 0 then [] else
     let srpThr : Int := if joint then 20000 else 10000
-    let srpInc : Int := if gross > 0 then gross else pos (intField h "wages") + pos (intField h "income")
+    let srpInc : Int := if gross > 0 then gross else pos (TaxKernel.K.«wages».int h) + pos (TaxKernel.K.«income».int h)
     let srpExcess : Int := pos (srpInc - srpThr)
     let srpDue : Int :=
       if srpInc ≤ srpThr then 0 else
@@ -240,7 +242,7 @@ sport or protective equipment (`category` "clothing" exempt; "fur", "accessory" 
 reduced zone rates and services are not modelled here. -/
 
 private def njSrcs (g : CanonGlobal) : List Json :=
-  [g.household.raw, g.raw.getObjValD "company", g.raw]
+  [g.household.raw, g.raw.getObjValD TaxKernel.K.«company».name, g.raw]
 
 private def njHasKey (g : CanonGlobal) (k : String) : Bool :=
   (njSrcs g).any (fun o => o.getObjValD k != Json.null)
@@ -298,8 +300,8 @@ def extraCharges (g : CanonGlobal) : List Charge :=
   -- Statewide Use Tax at 6.625% on out-of-state taxable purchases used in NJ, less credit for sales tax paid
   -- to another state (net rate = max(0, 6.625% - otherStateTaxRate)).
   let useTax : List Charge :=
-    if y ≥ 2026 && isNj && njHasKey g "outOfStatePurchase" then
-      let amt := pos (njInt g "outOfStatePurchase")
+    if y ≥ 2026 && isNj && njHasKey g TaxKernel.K.«outOfStatePurchases».name then
+      let amt := pos (njInt g TaxKernel.K.«outOfStatePurchases».name)
       let otherR := njRateIn100k g "otherStateTaxRate"
       let netR := pos (6625 - otherR)
       [charge .salesTax "New Jersey use tax" amt id (fun b => divR .halfUp (b * netR) 100000)
@@ -387,11 +389,11 @@ def extraCharges (g : CanonGlobal) : List Charge :=
   gitRep ++ useTax ++ retailTax ++ zevTax ++ softTax ++ svcTax ++ remoteTax
 
 def salesCharges (g : CanonGlobal) : List Charge :=
-  let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
+  let ps : List Json := match g.raw.getObjValD TaxKernel.K.«purchases».name with | .arr a => a.toList | _ => []
   let pCharges := ps.zipIdx.filterMap fun (p, i) =>
-    if strField p "salesTaxState" != "NJ" then none else
-    let cat := strField p "category"
-    let price := pos (intField p "price")
+    if TaxKernel.K.«salesTaxState».str p != "NJ" then none else
+    let cat := TaxKernel.K.«category».str p
+    let price := pos (TaxKernel.K.«price».int p)
     let base : Int := if cat == "food" || cat == "clothing" then 0 else price
     some (charge .salesTax "New Jersey sales tax" base id (fun b => divR .halfUp (b * 6625) 100000) (event := s!"purchase {i + 1}") (level := .state)
       (statute := s!"N.J.S. 54:32B-3 (6.625 % from 2018), 54:32B-8.2 (food; candy and soft drinks taxed), 54:32B-8.4 (clothing; fur and accessories taxed); category {cat}"))

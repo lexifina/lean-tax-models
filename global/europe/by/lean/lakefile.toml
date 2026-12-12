@@ -1,8 +1,8 @@
 name = "ByGlobal"
 version = "0.1.0"
-defaultTargets = ["ByGlobal", "byglobal"]
+defaultTargets = ["ByGlobal", "byglobal", "ByTax"]  # ByTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); ByTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); ByTax = the 1.x model, vendored from world/B05-former-ussr/by/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

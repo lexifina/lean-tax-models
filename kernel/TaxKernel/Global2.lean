@@ -64,10 +64,10 @@ before. Names live in `TaxKernel.Global` (all new, none used by a builder at the
 * `Sector` (2.5.0): the company's sector (`company.sector`, canonical names `Sector.canonical`; `companySectors`) and
   CIT rates by sector (`SectorCorp`: a general `CorpRule` and `bySector` rules; what an absent sector means is declared,
   `ifAbsent := .general | .gradeC`).
-* `Vehicle` (2.6.0 additions, FT 6): when in the year the vehicle was first registered (`"firstRegMonth"`, or a
+* `Vehicle` (2.6.0 additions, FT reviewer 6): when in the year the vehicle was first registered (`"firstRegMonth"`, or a
   whole `"firstRegDate"`: attributes `.firstRegMonth`, `.firstRegDay`) and a first-registration date window on a tax
-  (`regFromDate`, `regToDate`); a window the vehicle's record cannot decide is incomplete, never guessed.
-* `Stack` (2.6.0 additions): `shareBp` (a share of the stacked charge) and `mode := .averageRate key`
+  (`regFromDate`, `regToDate`); a window the vehicle's record cannot decide is grade C, never guessed.
+* `Stack` (2.6.0 additions, R1 Europe pass 10): `shareBp` (a share of the stacked charge) and `mode := .averageRate key`
   (the included amount at the global rate of the 1.x line with the amount: LU L.I.R. art. 131 (1) c, half the global
   rate, with `shareBp := 5000`).
 * `Employer` (2.6.0, R4-14-1): the employer of each household adult (`"employerPayroll"`, `"employerEmployees"`,
@@ -78,38 +78,38 @@ before. Names live in `TaxKernel.Global` (all new, none used by a builder at the
   .refundable | .final`, `advanceTaxFamily`, `advanceTaxUnknown`).
 * `Fx` (2.7.0, R4-17-1): amounts fixed in a foreign currency, converted only at an explicitly declared rate (`FxRate` with
   its source and date: the entity's `"fxRates"` input, else a rate the rule declares; `fxFor`, `fxUnknownLine`,
-  `QtyTable.amountFx`); no rate: incomplete, never a built-in rate.
-* `Vehicle` (2.7.0 additions, R4-17-1): `VehicleTax.proRataDays` and `dayPeriods` (days held, from
+  `QtyTable.amountFx`); no rate: grade C, never a built-in rate.
+* `Vehicle` (2.7.0 additions, R1 Europe pass 15, R4-17-1): `VehicleTax.proRataDays` and `dayPeriods` (days held, from
   `"heldFrom"`/`"heldTo"` or the first-registration day), `partWindows` (a part only for the first N months after first
   registration: SE CO2 × months), `currency`/`fxRate` (amounts in US$ and the like).
-* `Zone` (2.7.0): asset facts `"zoneValueM2"`, `"buildYear"`, `"floor"`, `"frontages"` (`AssetFact`,
+* `Zone` (2.7.0, R1 Europe pass 15): asset facts `"zoneValueM2"`, `"buildYear"`, `"floor"`, `"frontages"` (`AssetFact`,
   `assetZoneValueM2`) and `ZoneTax` (area × the zone-value band's table × coefficients, or a table on the objective value
-  area × zone value × coefficients; a missing fact: incomplete). GR ENFIA.
-* `Stack` (2.7.0 additions, FT 7): `StackRule.dateFrom` / `dateTo` on the record's `"date"` (an undated item a
-  window needs: incomplete) and `rateFromStack` (the global rate of the whole stack: LU art. 99ter quarter / half).
+  area × zone value × coefficients; a missing fact: grade C). GR ENFIA.
+* `Stack` (2.7.0 additions, FT reviewer 7): `StackRule.dateFrom` / `dateTo` on the record's `"date"` (an undated item a
+  window needs: grade C) and `rateFromStack` (the global rate of the whole stack: LU art. 99ter quarter / half).
 * `Customs` (2.8.0, OECD 5123): basket-line `"hs"`, `"origin"`, `"customsValue"` (`CustomsX`, `consumptionC`) and import
   duties (`TariffRule`: MFN tariff lines by HS heading, the longest prefix winning; specific duties per unit or kg;
   preferences by origin (`TariffPreference`: CARICOM, MERCOSUR, the EU, ECOWAS, SACU …); the duty in the VAT base;
-  `GlobalModel.withCustoms`); an imported line without `"hs"`, or without the origin a preference needs, is incomplete.
+  `GlobalModel.withCustoms`); an imported line without `"hs"`, or without the origin a preference needs, is grade C.
 * `LocalRate` (2.8.0): local taxes whose rate each municipality sets inside a national framework (`LocalTax`: base,
   reliefs, statutory minimum and maximum), the rate from the entity's `"localRates"` input (rate, source, date,
-  municipality), else a declared municipality rate with its source and date (`LocalRateDecl`), else incomplete; a rate
-  outside the range is flagged, never used; framework-only taxes book the range as a incomplete note
+  municipality), else a declared municipality rate with its source and date (`LocalRateDecl`), else grade C; a rate
+  outside the range is flagged, never used; framework-only taxes book the range as a grade-C note
   (`GlobalModel.withLocalTaxes`).
-* `Stack` (2.8.0 addition): `StackRule.undatedIfTaxable` (an undated item the rule taxes at 0 does not
+* `Stack` (2.8.0 addition, R1 Europe pass 17): `StackRule.undatedIfTaxable` (an undated item the rule taxes at 0 does not
   block a date window).
-* `Zone` (2.8.0 addition): `ZoneTax.coefsAt` (an asset's coefficient list chosen from its record).
+* `Zone` (2.8.0 addition, R1 Europe pass 17): `ZoneTax.coefsAt` (an asset's coefficient list chosen from its record).
 * `Customs` (2.9.0 additions, R2-GAP-1): `TariffLine` / `TariffPreference` `validFrom` / `validTo` on the line's `"date"`
-  (an undated line whose windows give different duties: incomplete), `TariffSurcharge` (additional duties by origin, HS heading
+  (an undated line whose windows give different duties: grade C), `TariffSurcharge` (additional duties by origin, HS heading
   and date, added to the MFN or preferential duty; `exceptPreferences`), `TariffLine.currency` with `TariffRule.fxRate`
   (specific duties in a foreign currency); a rule using none of them computes as 2.8.0 (`TariffRule.outcome_v28`).
 * `GoodsValue` (2.9.0, R3-GAP-2; MY/MM manufacturer's value): basket-line `"containerMl"`, `"exFactoryValue"` /
   `"manufacturerValue"` (`LineValueX`, `consumptionV`) and `GoodsValueTax` (a rate or marginal value bands, per container
   or per litre, on the price, the price net of VAT, the value before the tax, the customs value or the manufacturer's
-  value; a missing fact: incomplete; `GlobalModel.withGoodsValueTaxes`).
+  value; a missing fact: grade C; `GlobalModel.withGoodsValueTaxes`).
 * `Zakat` (2.9.0, R3-GAP-1): adult `"zakatLiable"`, `"religion"`, `"zakatExemptDeclared"`, `"zakatableWealth"`; company
   `"muslimOwnershipBp"`, `"zakatLiable"`, `"zakatBase"`; `ZakatRule` (2.5 % above a declared nisab; wealth, income or field
-  bases; companies by the Muslim-held share; a presumption only when the model declares it, else incomplete;
+  bases; companies by the Muslim-held share; a presumption only when the model declares it, else grade C;
   `GlobalModel.withZakat`).
 * `Lease` (2.9.0, MENA BH): the tenant on a let asset (`"lessee"` record or `"tenantNationality"` / `"tenantNational"` /
   `"tenantResident"`; `"rent"`), on a rent line, and the adults' `"nationality"` / `"national"` / `"resident"`; `RentLevy`

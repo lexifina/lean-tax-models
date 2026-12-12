@@ -1,16 +1,19 @@
 import HuGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # HU 2025: Általános forgalmi adó (5111) and published excise rates (5121)
 
-Source: 2007. évi CXXVII. törvény az általános forgalmi adóról, net.jogtar.hu (Wolters Kluwer, private publisher of the consolidated text; njt.hu reset the connection).
+Source: 2007. évi CXXVII. törvény az általános forgalmi adóról, net.jogtar.hu (Wolters Kluwer, private publisher of the consolidated text; njt.hu reset the connection), `hu/law/afa.html`; sha256 in `law/SHA256SUMS`.
 * 82. § (1): "Az adó mértéke az adó alapjának 27 százaléka"
 * (2) "A 3. számú mellékletben felsorolt termékek, szolgáltatások esetében ... 5 százaléka"
 * (3) "A 3/A. számú mellékletben ... 18 százaléka"
 
-## FT review (2026-11-21): daily newspapers and commercial accommodation (ftd_ec_tedb_vat_2025 dev failures)
-Same text (net.jogtar.hu, with its amendment notes in `afa.html`):
+## FT review (2026-11-21, second pass): daily newspapers and commercial accommodation (ftd_ec_tedb_vat_2025 dev failures)
+Same text (`hu/law/afa.txt`, net.jogtar.hu, with its amendment notes in `afa.html`):
 * **82. § (4)**: "A 3/B. számú mellékletben felsorolt termékek esetében az adó mértéke az adó alapjának 0 százaléka."
   **3/B. számú melléklet 1.**: "Napilap (hetenként legalább négyszer megjelenő kiadvány)" (vtsz. 4902-ből); inserted
   by 2023. évi LIX. törvény 68. §, 3. melléklet, in force from 2024-01-01 (the transitional rule: "a 3/B. számú
@@ -21,8 +24,8 @@ Same text (net.jogtar.hu, with its amendment notes in `afa.html`):
   2018. évi XLI. törvény 88. §, 10. melléklet); the model had accommodation at 18 % (3/A., whose II. 1. is repealed).
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), HU excise records for the situation on 1 July 2025 (tobacco 4088, alcohol 4085; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), HU excise records for the situation on 1 July 2025 (tobacco 4088, alcohol 4085; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `hu/law/tedb_*.json`).
 * TEDB HU manufactured tobacco (1.7.2025): 32300 HUF per 1 000 cigarettes + 24.0 % of the retail selling price, at least 45200 HUF per 1 000
 * TEDB HU beer (1.7.2025): 1870 HUF per hl and % vol (= per litre of pure alcohol)
 * TEDB HU still wine (1.7.2025): 0 HUF per hl of product
@@ -40,6 +43,9 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "2007. évi CXXVII. törvény 82. § (1) 27 %, (2) 5 % (3. melléklet, II. 5. szálláshely), (3) 18 % (3/A. melléklet), (4) 0 % (3/B. melléklet 1. napilap, from 2024-01-01); 85.-86. § (mentes)"
 
 /-- Valid continuing-business domestic election; `vatSmallEnterprise` establishes
@@ -53,12 +59,12 @@ https://nav.gov.hu/ado/afa/Emelkedik_az_alanyi_adomentesseg_ertekhatara
 Áfa tv. 191. § (2): the supply crossing the limit is itself taxable.
 New businesses, mixed crossing sequences and special supplies remain unpriced. -/
 def smallActive (g : CanonGlobal) : Bool :=
-  g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
-def smallPrior (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
+  g.entity == .company && TaxKernel.K.«vatSmallEnterprise».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
+def smallPrior (g : CanonGlobal) : Int := TaxKernel.K.«vatPreviousYearTurnover».int (g.raw.getObjValD TaxKernel.K.«company».name) (-1)
 def smallLimit (g : CanonGlobal) : Int :=
   if g.year == 2025 then 18000000 else if g.year == 2026 then 20000000 else -1
 def smallReady (g : CanonGlobal) : Bool :=
-  smallLimit g > 0 && !boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
+  smallLimit g > 0 && !TaxKernel.K.«vatExemptionWaived».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
   && smallPrior g >= 0 && smallPrior g <= smallLimit g
   && g.company.turnover >= 0 && g.company.turnover <= smallLimit g
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
@@ -69,7 +75,7 @@ def businessChargesFor (v : Vat) (st : String) (g : CanonGlobal) : List Charge :
     -- Áfa tv. 188. § (1)-(2), 191. § (2): "amelynek ellenértékével meghaladja"
     -- the limit is taxable; with one complete supply its position is known.
     if smallLimit g > 0 &&
-      (smallPrior g > smallLimit g || boolField (g.raw.getObjValD "company") "vatExemptionWaived" false ||
+      (smallPrior g > smallLimit g || TaxKernel.K.«vatExemptionWaived».bool (g.raw.getObjValD TaxKernel.K.«company».name) false ||
        (g.company.turnover > smallLimit g && g.company.sales.length == 1 &&
         isum (g.company.sales.map (·.net)) == g.company.turnover)) &&
       (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
@@ -88,6 +94,9 @@ def excise : Excise :=
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB HU still wine (1.7.2025): 0 HUF per hl of product" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 29452, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB HU ethyl alcohol (1.7.2025): 589040 HUF per hl of pure alcohol" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Általános forgalmi adó", covers := [.vat, .excise],
@@ -104,13 +113,14 @@ def notes : List String := ["HU 5111: consolidated text (jogtar), current", "HU 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if smallActive g && !smallReady g then
-    ["5111 incomplete: valid2025 domestic small-enterprise status requires separate nonnegative prior/current qualifying turnover<=18000000 and ordinary domestic supplies; crossing dates/new businesses/special supplies unresolved"] else []) ++
+    ["5111 grade C: valid2025 domestic small-enterprise status requires separate nonnegative prior/current qualifying turnover<=18000000 and ordinary domestic supplies; crossing dates/new businesses/special supplies unresolved"] else []) ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 27 %; milk, eggs, pork, poultry and other 3. melléklet foods are 5 %"] else [])
   ++ (if g.entity == .company && !smallActive g then ["alanyi adómentesség (small-business exemption, 188. §) not read: no threshold applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers read as daily newspapers (0 %, 3/B. 1.); periodicals 5 % (3. melléklet I. 16.) not distinguished"] else [])
   ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel/heating-oil excise not modelled: Jöt. 110. §"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 HU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 HU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 12700 } == 2700
 #guard vat.embedded { good := .medicines, amount := 10500 } == 500
 #guard vat.embedded { good := .hotels, amount := 10500 } == 500

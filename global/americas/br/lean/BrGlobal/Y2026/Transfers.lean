@@ -1,9 +1,9 @@
 import BrGlobal.Transfers
 
 /-!
-# Brazil 2026: IPVA São Paulo (5200) (errata H3 br 23)
+# Brazil 2026: IPVA São Paulo (5200) (builder 5, errata H3 br 23)
 
-Lei SP 13.296/2008 as compiled by ALESP, read 22.11.2026 (research entry 23): rates of art. 9
+Lei SP 13.296/2008 as compiled by ALESP, read 22.11.2026 (research `y2026/research/br.json` entry 23): rates of art. 9
 unchanged; new art. 13 X (Lei SP 18.386/2025, from 1.1.2026): motorcycles up to 180 cilindradas owned by individuals
 are exempt. The 2025 family's year-bound rules move one year: over 20 years from manufacture = first registered up to
 2005; annual rules for vehicles first registered up to 2025; vehicles first acquired in 2026 pay the art. 3 II / 11 pro
@@ -68,6 +68,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 def m (cc : Int) (reg : Nat) : Vehicle := { kind := "motorcycle", value := 100000, engineCcm := cc, firstRegYear := reg }
 -- art. 13 X: an individual's 160 cc motorcycle is exempt in 2026 (the first rule that selects it is the zero rule);
 -- 250 cc or a company's: 2 % (art. 9 II), as in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ipvaTs26 true).find? (·.selects 2026 (m 160 2022))).map (·.name) == some ipvaMoto180.name
 #guard ((ipvaTs26 true).find? (·.selects 2026 (m 250 2022))).map (·.name) == some ipva226.name
 #guard ((ipvaTs26 false).find? (·.selects 2026 (m 160 2022))).map (·.name) == some ipva226.name
@@ -75,6 +76,7 @@ def m (cc : Int) (reg : Nat) : Vehicle := { kind := "motorcycle", value := 10000
 #guard ((ipvaTs.find? (·.selects 2025 (m 160 2022))).map (·.name)) == some ipva2.name
 -- year boundaries moved by one: a vehicle first registered in 2005 is over 20 years old in 2026 only; one first
 -- registered in 2025 pays the full year in 2026 (pro rata in 2025)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipvaOld26.selects 2026 { kind := "car", value := 100000, firstRegYear := 2005 } && !ipvaOld.selects 2025 { kind := "car", value := 100000, firstRegYear := 2005 }
 #guard ipva426.selects 2026 { kind := "car", value := 100000, firstRegYear := 2025 } && !ipva4.selects 2025 { kind := "car", value := 100000, firstRegYear := 2025 }
 #guard ipva426.amount 2026 { kind := "car", value := 100000, firstRegYear := 2025 } == 4000

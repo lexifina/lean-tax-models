@@ -1,4 +1,6 @@
 import BdGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! ITA2023 s137 concerns collection from stock-exchange members at payment.
 Original Bengali: "স্টক এক্সচেঞ্জের সদস্যদের নিকট হইতে কর সংগ্রহ";
@@ -22,7 +24,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let relevant := fun (d : Disposal) => d.kind == .listedShares && d.proceeds != 0
   if g.disposals.any relevant ||
-      ((arrField g.raw "disposals").toList.map parseDisposal).any relevant then
+      ((TaxKernel.K.«disposals».arr g.raw).toList.map parseDisposal).any relevant then
     ["ITA2023 s137 collection from stock-exchange members is not computed: a listed-share disposal does not establish the member, qualifying transaction value or payment event; no separate seller transaction tax is inferred"]
   else []
 

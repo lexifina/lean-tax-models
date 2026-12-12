@@ -1,12 +1,15 @@
 import IeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Ireland 2025: value-added tax (5111); dated motor-fuel excise (5121)
 
 Source: Value-Added Tax Consolidation Act 2010, Revised Act (Law Reform Commission, revisedacts.lawreform.ie,
-"Updated to 1 August 2026"). The revision is later than 2025;
-the provisions used carry their own periods or were unchanged in 2025 (the dated 2025 revision not read).
+"Updated to 1 August 2026"; `ie/law/vatca2010.html`, sha256 in `law/SHA256SUMS`). The revision is later than 2025;
+the provisions used carry their own periods or were unchanged in 2025 (grade B: the dated 2025 revision not read).
 * **s. 46 (1) (c)**: "13.5 per cent of the amount on which tax is chargeable in relation to goods or services of a kind
   specified in Schedule 3" (fuel, construction, hotel and restaurant services from 1 September 2023 ...); **(ca)** 9 %
   for Schedule 3 paragraphs 7(a), 7A, 12, 12A (newspapers, sporting facilities ...); **(caa)** "during the period from
@@ -17,8 +20,8 @@ the provisions used carry their own periods or were unchanged in 2025 (the dated
 * **s. 2 (1)**: "goods threshold" means "€85,000"; "services threshold" "€42,500".
 
 
-## 5121 Excise duties (alcohol, tobacco, motor and heating fuel)
-Source: European Commission, Taxes in Europe Database (TEDB), IE excise records for the situation on 1 July 2025 (tobacco 4094, alcohol 4091, energy 4093; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21).
+## 5121 Excise duties (alcohol, tobacco, motor and heating fuel) (gap pass, grade B)
+Source: European Commission, Taxes in Europe Database (TEDB), IE excise records for the situation on 1 July 2025 (tobacco 4094, alcohol 4091, energy 4093; data supplied by the member state; REST service of the TEDB web application, read 2026-11-21, held as `ie/law/tedb_*.json`).
 * TEDB IE manufactured tobacco (1.7.2025): 463.62 EUR per 1 000 cigarettes + 8.97 % of the retail selling price, at least 515.2 EUR per 1 000
 * TEDB IE beer (1.7.2025): 22.55 EUR per hl and % vol (= per litre of pure alcohol)
 * TEDB IE still wine (1.7.2025): 424.84 EUR per hl of product
@@ -27,8 +30,8 @@ Source: European Commission, Taxes in Europe Database (TEDB), IE excise records 
 * TEDB IE energy products (1.7.2025): gas oil used as propellant 595.68 EUR per 1 000 l
 
 
-## 5121 Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025)
-Source: EC TEDB tax 4093 (Mineral oil tax), situations 1.1 and 1.7.2025.
+## 5121 Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (gap pass 2) (gap pass, grade B)
+Source: EC TEDB tax 4093 (Mineral oil tax), situations 1.1 and 1.7.2025 (`tools/in_gap/tedb/tax_IE_4093_*.json`).
 * Finance Act 1999 Part 2 Ch. 1, Sch. 2A; TEDB IE 4093 at 1.1.2025: 199,17 EUR / 1 000 l
 * Finance Act 1999 Sch. 2A; TEDB IE 4093 at 1.7.2025: 219,50 EUR / 1 000 l (the record: from 1 May 2025 the carbon charge of 63,50 EUR per tonne of CO2 applies to the other mineral oils)
 -/
@@ -46,6 +49,9 @@ def vat : Vat :=
       | .hotels | .restaurants | .heatingOil => .reduced
       | .health | .education | .financial | .insurance | .rent | .transport => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c) 13.5 % (Sch. 3), (ca), (caa) 9 %; Sch. 1 (exempt); s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78) goods threshold €85,000 / services threshold €42,500"
 
@@ -77,6 +83,7 @@ def basketVatCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
 
 -- VATCA 2010 ss. 37(1), 46(1)(a): partitioning the same standard-rated
 -- consideration cannot remove VAT by truncating each partition to a euro.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard basketVatAmount vat [{ good := .other, amount := 698 }]
     == basketVatAmount vat [{ good := .other, amount := 324 }, { good := .other, amount := 374 }]
 
@@ -99,9 +106,9 @@ EligibleGoods asserts the statutory90%goods test and excludes goods manufactured
 zero-rated materials. Prior/current turnover includes the related-person aggregation.
 Waiver means a valid effective s6 election; ordinary domestic continuing business only.
 The calendar-year rule is scoped from6March2025 through2026; crossing dates remain unresolved. -/
-def thresholdClass (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatThresholdClass"
-def priorTurnover (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
-def waived (g : CanonGlobal) : Bool := boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
+def thresholdClass (g : CanonGlobal) : String := TaxKernel.K.«vatThresholdClass».str (g.raw.getObjValD TaxKernel.K.«company».name)
+def priorTurnover (g : CanonGlobal) : Int := TaxKernel.K.«vatPreviousYearTurnover».int (g.raw.getObjValD TaxKernel.K.«company».name) (-1)
+def waived (g : CanonGlobal) : Bool := TaxKernel.K.«vatExemptionWaived».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
 def limit (g : CanonGlobal) : Int := if thresholdClass g == "eligibleGoods" then 85000 else 42500
 /-- VATCA 2010 s. 2(1), s. 6(1)(c)-(d) (FA 2024 s. 78): €85,000 goods / €42,500 services. -/
 def effectiveThreshold (g : CanonGlobal) : Int :=
@@ -146,6 +153,9 @@ def excise : Excise :=
       { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 34439, perUnitDen := 50000, statute := "TEDB IE energy products (1.7.2025): unleaded petrol 688.78 EUR per 1 000 l" },
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 3723, perUnitDen := 6250, statute := "TEDB IE energy products (1.7.2025): gas oil used as propellant 595.68 EUR per 1 000 l" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 /-- Ordinary taxable petrol and propellant gas oil, 2025.
 Finance (No.2) Act2023 s52, substituted FA1999 Schedule2:
 "9 October 2024" petrol "€688.78", propellant "€595.68";
@@ -153,7 +163,7 @@ Finance (No.2) Act2023 s52, substituted FA1999 Schedule2:
 FA1999 s95(2), as replaced by FA2016 s38(1)(c), charges at taxable release.
 Carbon is included, not a second charge (s96(1A)). Undated quantities use
 the existing kernel's days-per-window convention, not actual release dates.
-Official source/version/hash and conditions-/
+Official source/version/hash and conditions: owners/IE/LAW_NOTES.md. -/
 def fuelRules2025 : List ExciseRule :=
   [{ good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 68878, perUnitDen := 100000,
      validTo := "2025-10-08",
@@ -168,7 +178,7 @@ def fuelRules2025 : List ExciseRule :=
      validFrom := "2025-10-08",
      statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: heavy oil used as propellant EUR615.76 per1000litres from8October2025; carbon included" }]
 
-/-- Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (kernel 2.1 `ExciseRule` date windows). -/
+/-- Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
   { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 19917,   perUnitDen := 100000,   validTo := "2025-05-01",   statute := "Finance Act 1999 Part 2 Ch. 1, Sch. 2A; TEDB IE 4093 at 1.1.2025: 199,17 EUR / 1 000 l" }
 def gxDated1 : ExciseRule :=
@@ -243,7 +253,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IE 5111: VATCA 2010 revised (LRC, updated to 1 August 2026)", "IE 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)", "IE 5121: Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (change on 1.5.2025 (carbon charge on non-auto fuels))"]
+def notes : List String := ["IE 5111: VATCA 2010 revised (LRC, updated to 1 August 2026)", "IE 5121 gap pass: Excise duties (alcohol, tobacco, motor and heating fuel) (B, TEDB situation on 1.7.2025)", "IE 5121 gap pass 2: Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (B, change on 1.5.2025 (carbon charge on non-auto fuels))"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -254,12 +264,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && thresholdClass g != "" && !g.company.sales.isEmpty
       && !(priorTurnover g < 0 && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services"))
       && !explicitReady g then
-    ["5111 incomplete: explicit threshold class needs valid date (from 6 March 2025 in 2025), statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
+    ["5111 grade C: explicit threshold class needs valid date (from 6 March 2025 in 2025), statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
   (if g.entity == .company && (thresholdClass g == "" || (priorTurnover g < 0 && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services"))) then ["registration threshold from sales mix/class: €85,000 (>=90% goods) / €42,500 (services) per VATCA 2010 s. 2(1), s. 6(1)(c)-(d); prior-year turnover and election not specified"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants) then ["restaurant and catering at 13.5 % all 2025: the 9 % of s. 46 (1) (cb) ended 31.8.2023 and returns only from 1.7.2026 (Finance Act 2025 s. 71)"] else [])
   ++ (if g.year != 2025 && g.year != 2026 && g.consumption.any (fun s => [.petrol, .diesel, .cigarettes, .beer, .wine, .spirits].contains s.good) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap pass)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 123 } == 23
 #guard vat.embedded { good := .hotels, amount := 1135 } == 135
 #guard vat.embedded { good := .electricity, amount := 109 } == 9

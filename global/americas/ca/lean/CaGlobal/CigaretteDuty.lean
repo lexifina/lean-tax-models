@@ -1,9 +1,11 @@
 import CaGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Canada federal cigarette duty, declared ordinary domestic taxable packaging,
-2025 and2026. Source identities/conditions
+2025 and2026. Source identities/conditions: owners/CA/cigarette_packages.json.
 ExciseAct2001 s42(1)(a): payable by the tobacco licensee "at the time they are packaged".
 Section45 relieves duty on unstamped products; imports and relief cases are outside this route.
 Schedule1s1: "for each five cigarettes or fraction of five cigarettes contained in any package".
@@ -48,13 +50,13 @@ def calendar (year : Nat) (date : String) : Bool :=
   | _ => false
 
 def declared (s : Spend) (j : Lean.Json) : Bool :=
-  s.good == .cigarettes && boolField j "caOrdinaryCigarettePackaging"
+  s.good == .cigarettes && TaxKernel.K.«caOrdinaryCigarettePackaging».bool j
 
 def facts? (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : Option (Int × Int × Int × Int) :=
   if !((g.year == 2025 || g.year == 2026) && calendar g.year x.date
       && x.sub == "standard_stamped" && !x.imported
-      && ["", "CA"].contains ((strField j "origin").toUpper)
-      && !(boolField j "caExciseRelief")) then none else
+      && ["", "CA"].contains ((TaxKernel.K.«origin».str j).toUpper)
+      && !(TaxKernel.K.«caExciseRelief».bool j)) then none else
   match wholeField? j "packageCount", wholeField? j "sticksPerPackage",
       numberField? j "cigaretteLengthMm", wholeField? j "quantity" with
   | some p, some n, some (ln, ld), some q =>
@@ -75,7 +77,7 @@ def rate (date : String) : Int :=
   else 97299 -- CRAfrom1April2026 "$0.97299" perfive; 43.1 publishesfive decimal places.
 
 def charges (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
     let j := raw.getD i Lean.Json.null
     if declared s j then
@@ -90,10 +92,10 @@ def charges (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
       (rules.filter (fun r => r.appliesTo g.year s x)).map (fun r => r.toCharge g.year s x)
 
 def notes (g : CanonGlobal) : List String :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
     let j := raw.getD i Lean.Json.null
     if declared s j && (facts? g s x j).isNone then
-      [s!"5121 incomplete: cigarette packaging line {i + 1} needs2025/2026 valid taxpoint, ordinary stamped domestic product without relief, exact whole package/stick counts, positive length and matching physical quantity; actual duty unpriced"] else []
+      [s!"5121 grade C: cigarette packaging line {i + 1} needs2025/2026 valid taxpoint, ordinary stamped domestic product without relief, exact whole package/stick counts, positive length and matching physical quantity; actual duty unpriced"] else []
 
 end CaGlobal.CigaretteDuty

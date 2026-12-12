@@ -1,4 +1,7 @@
 import InGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # India 2025/2026 (Maharashtra, Mumbai): stamp duty on conveyances (4400); Mumbai assessed residential property behind complete-fact interface
@@ -12,6 +15,9 @@ open TaxKernel TaxKernel.Global
 
 def duty0 : TransferDuty :=
   { name := "Stamp duty + metro cess (Mumbai 6 %)", sched := Schedule.flat 600, higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem duty0_valid : TaxKernel.Global.TransferDuty.wf duty0 = true := by decide
 
 def fam0 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
@@ -57,20 +63,20 @@ Sources:
 This family is selected per entity by PropertyRun, after existing concept
 layers. No new static coverage or notes are added to income-only output. -/
 def meteredWaterSewer (g : CanonGlobal) : Bool :=
-  boolField g.raw "inMumbaiMeteredWaterSewer" ||
-    match g.raw.getObjVal? "inBmcCalculatorInput" with
-    | .ok bmc => strField bmc "ptasdMetertype" == "M"
+  TaxKernel.K.«inMumbaiMeteredWaterSewer».bool g.raw ||
+    match g.raw.getObjVal? TaxKernel.K.«inBmcCalculatorInput».name with
+    | .ok bmc => TaxKernel.K.«ptasdMetertype».str bmc == "M"
     | .error _ => false
 
 def statedResidential (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.assets.length == 1 &&
     g.assets.all (fun a => a.kind == .home && a.region == "Mumbai" && 0 <= a.assessed) &&
-    boolField g.raw "inMumbaiPropertyCompleteFacts" &&
-    0 < intField g.raw "inMumbaiCarpetAreaHundredths" &&
-    (intField g.raw "inMumbaiCarpetAreaHundredths" <= 4645 ||
-      ((boolField g.raw "inMumbaiFinalFirstAssessment2025" ||
-          boolField g.raw "inMumbaiFinalFirstAssessment") &&
-        (boolField g.raw "inMumbaiConnectedWaterSewerTax" || meteredWaterSewer g)))
+    TaxKernel.K.«inMumbaiPropertyCompleteFacts».bool g.raw &&
+    0 < TaxKernel.K.«inMumbaiCarpetAreaHundredths».int g.raw &&
+    (TaxKernel.K.«inMumbaiCarpetAreaHundredths».int g.raw <= 4645 ||
+      ((TaxKernel.K.«inMumbaiFinalFirstAssessment2025».bool g.raw ||
+          TaxKernel.K.«inMumbaiFinalFirstAssessment».bool g.raw) &&
+        (TaxKernel.K.«inMumbaiConnectedWaterSewerTax».bool g.raw || meteredWaterSewer g)))
 
 def statedResidential25 (g : CanonGlobal) : Bool :=
   g.year == 2025 && statedResidential g
@@ -84,15 +90,15 @@ model years 2025 and 2026; the charge is not an annually indexed amount.
 Official Act (consolidated 2025-01-22):
 https://indiacode.gov.in/server/api/core/bitstreams/bce51eee-e42d-4a02-97d2-00a6fb2288f4/content
 SHA256 af82e445adb2ee343d8568996cf0c6ed124aac607f460409b3e27a2c85b2291b.
-Notification dated 2012-12-06, official BMC copy:
+Notification dated 2012-12-06, official BMC held copy:
 https://ptaxportal.mcgm.gov.in/CitizenPortal/taxdocument/pdf/english/RatesOfStateEducationCess/Rates%20of%20State%20Education%20Cess.pdf
 SHA256 675c14956e1c4ebe632ef59cb135b72822394068ae896b5964052e2ac87518a3. -/
 def mumbaiCityResidential (g : CanonGlobal) : Bool :=
-  boolField g.raw "inMumbaiCityProperty" ||
-    match g.raw.getObjVal? "inBmcCalculatorInput" with
+  TaxKernel.K.«inMumbaiCityProperty».bool g.raw ||
+    match g.raw.getObjVal? TaxKernel.K.«inBmcCalculatorInput».name with
     -- Mumbai City District is wards A to G/N (BMC ward ids 1 to 9); the 2012 residential Employment Guarantee Cess
     -- notification covers only the Collector, Mumbai Suburban District
-    | .ok bmc => ["1", "2", "3", "4", "5", "6", "7", "8", "9"].contains (strField bmc "ptashWardid")
+    | .ok bmc => ["1", "2", "3", "4", "5", "6", "7", "8", "9"].contains (TaxKernel.K.«ptashWardid».str bmc)
     | .error _ => false
 
 def residentialAmount (capital carpetHundredths : Int) (metered : Bool)
@@ -110,7 +116,7 @@ def residentialFamily : Family :=
     run := fun _ g _ => if statedResidential g then
       let metered := meteredWaterSewer g
       g.assets.map (fun a => charge .propertyRecurrent "Mumbai residential property taxes and cesses"
-        a.assessed id (fun b => residentialAmount b (intField g.raw "inMumbaiCarpetAreaHundredths")
+        a.assessed id (fun b => residentialAmount b (TaxKernel.K.«inMumbaiCarpetAreaHundredths».int g.raw)
           metered (mumbaiCityResidential g))
         (level := .local)
         (statute := "MMC139A/140A/141/142/154/169/170; MahCessAct1962 s6B; BMC2015 Table1; Maharashtra Act25of2022 ss2/3/4; MahAct21of2026"))
@@ -127,6 +133,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard duty0.amount { kind := .home, price := 10000000 } == 600000
 #guard residentialAmount 6895360 4645 true == 0
 #guard residentialAmount 6895360 4645 false == 0

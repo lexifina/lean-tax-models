@@ -1,9 +1,10 @@
 import PlGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-!
 # Poland 2026: podatek od towarów i usług (5111), akcyza and the fuel charges (5121)
 
-Sources (official texts as in force in 2026, api.sejm.gov.pl ELI):
+Sources (official texts as in force in 2026, `y2026/pl_s1/law/`, api.sejm.gov.pl ELI):
 * **VAT**, tekst jednolity Dz.U. 2026 poz. 1263 (obwieszczenie of 1.9.2026): art. 41 ust. 1, 2, 2a with **art. 146ef
   ust. 1** (period from 1.1.2024 to the end of the year the defence-spending condition names): "stawka podatku, o której
   mowa w art. 41 ust. 1 i 13 … wynosi 23 %", "art. 41 ust. 2 … wynosi 8 %"; załączniki 3 and 10 (8 % / 5 %), unchanged.
@@ -24,6 +25,9 @@ namespace PlGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global
 
 def vat : Vat := { PlGlobal.Consumption.vat with threshold := 240000 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "ustawa o VAT art. 41 ust. 1, 2, 2a, art. 146ef ust. 1 (23 %, 8 %, 5 %); art. 43; art. 113 ust. 1 (240 000 zł, Dz.U. 2025 poz. 896, from 1.1.2026); t.j. Dz.U. 2026 poz. 1263"
 
@@ -62,17 +66,20 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers at 8 % (zał. 3); regional or local periodicals are 5 % (zał. 10), specialist periodicals as listed"] else [])
 
 -- 2026 values (statute) and the year boundary (the 2025 rule of the same heading gives the 2025 value)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 123 } == 23
 #guard vat.net { turnover := 240000, sales := [{ good := .other, net := 240000 }] } == 0
 #guard vat.net { turnover := 240001, sales := [{ good := .other, net := 240001 }] } > 0
 #guard PlGlobal.Consumption.vat.net { turnover := 240000, sales := [{ good := .other, net := 240000 }] } > 0
 -- 100 l at 40 %: 40 l x 83,91 = 3356,40 (2025: 3196)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard spirits.dutyOn { good := .spirits, amount := 9000, quantity := 100000, abvBp := 4000 } {} == 3356
 #guard PlGlobal.Consumption.spirits.dutyOn { good := .spirits, amount := 9000, quantity := 100000, abvBp := 4000 } {} == 3196
 -- 1 hl at 12 °P: 12 x 11,47 = 137,64 (2025: 131,04)
 #guard beer.dutyOn { good := .beer, amount := 900, quantity := 100000 } { platoBp := 1200 } == 137
 #guard wine.dutyOn { good := .wine, amount := 2000, quantity := 100000 } {} == 233
 -- 1 000 cigarettes at 800 zł: 414 + 256,40 = 670,40 (2025 from March: 601)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigarettes.dutyOn { good := .cigarettes, amount := 800, quantity := 1000000 } {} == 670
 #guard petrol.dutyOn { good := .petrol, amount := 6000, quantity := 1000000 } {} == 1529
 #guard oplPalPetrol.dutyOn { good := .petrol, amount := 6000, quantity := 1000000 } {} == 210

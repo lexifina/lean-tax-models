@@ -1,23 +1,25 @@
 import NaGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.DividendSource
 open Lean TaxKernel TaxKernel.Global
 
 def profitShare (input : CanonGlobal) : Except String (Option (Int × Int × String)) := do
   if input.entity != .company || !(input.company.paymentsAbroad.any fun payment => payment.kind == .dividend && payment.amount > 0) then return none
-  let .ok data := (input.raw.getObjValD "company").getObjVal? "nrstSourceProfits" | return none
-  let noPrevious ← match data.getObjVal? "noPreviousDetermination" with
+  let .ok data := (input.raw.getObjValD TaxKernel.K.«company».name).getObjVal? TaxKernel.K.«nrstSourceProfits».name | return none
+  let noPrevious ← match data.getObjVal? TaxKernel.K.«noPreviousDetermination».name with
     | .error _ => pure false
     | .ok value => match value.getBool? with
       | .ok answer => pure answer
       | .error _ => throw "whether a previous determination exists is not established"
-  let (record, basis) ← match data.getObjVal? "lastMinisterDetermination" with
+  let (record, basis) ← match data.getObjVal? TaxKernel.K.«lastMinisterDetermination».name with
     | .ok last => do
       if noPrevious then throw "a stated determination conflicts with the claim that none exists"
       pure (last, "last determined by the Minister")
     | .error _ => do
       if !noPrevious then throw "last Minister-determined source profits not supplied"
-      let .ok estimate := data.getObjVal? "ministerEstimate" | throw "the Minister's estimate is needed when no previous determination exists"
+      let .ok estimate := data.getObjVal? TaxKernel.K.«ministerEstimate».name | throw "the Minister's estimate is needed when no previous determination exists"
       pure (estimate, "estimated by the Minister in the absence of a previous determination")
   let read := fun (key : String) => ((record.getObjVal? key).toOption.bind (·.getInt?.toOption))
   let some domestic := read "namibianNetProfits" | throw "Namibian net profits on the statutory basis not supplied as whole NAD"
@@ -27,10 +29,10 @@ def profitShare (input : CanonGlobal) : Except String (Option (Int × Int × Str
 
 def unresolvedOwners (input : CanonGlobal) : List String :=
   if input.entity != .company then [] else
-  let raw := (arrField (input.raw.getObjValD "company") "paymentsAbroad").toList
+  let raw := (TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList
   (input.company.paymentsAbroad.zip raw).zipIdx.filterMap fun ((payment, record), index) => do
     if payment.kind != .dividend || payment.amount ≤ 0 then none else
-    let status ← (record.getObjVal? "beneficialOwner").toOption
+    let status ← (record.getObjVal? TaxKernel.K.«beneficialOwner».name).toOption
     if status.getBool?.toOption == some true then none else some (WhtRead.event index payment) -- Income Tax Act s. 45(a)–(b)
 
 def family (original : Family) : Family :=

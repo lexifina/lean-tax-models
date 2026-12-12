@@ -3,8 +3,8 @@ import TaxKernel.Global2
 /-! # CO: Gravamen a los Movimientos Financieros (GMF, 4 por mil), kernel 2.14.0 payment flows
 
 Kernel maintainer K1, 2026-11-23 (CO 2025-FIX-2; research CO 16). Estatuto Tributario as consolidated in the DIAN normograma
-(official; copy taken 2026-11-22, and the Senado copy of 2026-11-21 in
-both show no 2023-26 amendment of these articles):
+(official; copy taken 2026-11-22, y2026/research/src/co/et_index.htm, and the Senado copy of 2026-11-21 in
+americas/co/law/et/estatuto_tributario_pr035.txt; both show no 2023-26 amendment of these articles):
 
 * art. 871: the GMF is due on "la realización de las transacciones financieras, mediante las cuales se disponga de
   recursos depositados en cuentas corrientes o de ahorros"; art. 874: base = "el valor total de la transacción
@@ -48,6 +48,7 @@ def notes (g : CanonGlobal) : List String :=
     ["GMF: not applied: deduction of 50 % of the GMF paid for income tax (ET art. 115) and the other art. 879 exemptions; the 350 UVT monthly exemption is taken as 12 x 350 UVT a year"]
    else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 12 * 350 * uvt25 == 209155800
 #guard 12 * 350 * uvt26 == 219970800
 
@@ -60,12 +61,14 @@ def hh (y : Nat) (flows : String) : CanonGlobal :=
      (if flows == "" then "" else ",\"flows\":" ++ flows) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 4 x 1.000 of 60 000 000 debits, 20 000 000 from the exempt savings account: 160 000 in both years
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"bankDebits\":60000000,\"savingsDebits\":20000000}") == [160000]
 #guard dues (hh 2026 "{\"bankDebits\":60000000,\"savingsDebits\":20000000}") == [160000]
 -- savings withdrawals above the cap: 2025 cap 209 155 800, 2026 cap 219 970 800
 #guard dues (hh 2025 "{\"bankDebits\":300000000,\"savingsDebits\":300000000}") == [363376]
 #guard dues (hh 2026 "{\"bankDebits\":300000000,\"savingsDebits\":300000000}") == [320116]
 -- no savings part given: nothing exempted
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2026 "{\"bankDebits\":1000000}") == [4000]
 #guard dues (hh 2025 "") == []
 #guard (notes (hh 2025 "")).length == 1

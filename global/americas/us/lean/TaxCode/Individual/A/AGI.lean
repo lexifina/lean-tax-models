@@ -105,10 +105,12 @@ MAGI that includes the §86 amount figured *with* `x` subtracted. -/
 def iraMap (h : Household) (livedApart : Bool) (x : Int) : Int :=
   iraDeduction h (agiBase h + taxableSocialSecurityGiven h livedApart (agiBase h - x)) livedApart
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The IRS sequence computes `iraMap` at zero. -/
 theorem agiSteps_ira (h : Household) (la : Bool) : (agiSteps h la).ira = iraMap h la 0 := by
   simp [agiSteps, iraMap]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- `iraMap` is monotone: a larger IRA deduction lowers §86 MAGI, so lowers taxable benefits, so lowers §219 MAGI,
 so raises the IRA deduction. -/
 theorem iraMap_mono (h : Household) (la : Bool) {x y : Int} (hxy : x ≤ y) : iraMap h la x ≤ iraMap h la y := by
@@ -117,6 +119,7 @@ theorem iraMap_mono (h : Household) (la : Bool) {x y : Int} (hxy : x ≤ y) : ir
   have := taxableSocialSecurityGiven_mono h la (agiBase h - y) (agiBase h - x) (by omega)
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every non-negative fixed point of the simultaneous reading is at least the IRS worksheet's IRA deduction: the
 worksheets never give *more* than the statute could. -/
 theorem worksheet_ira_le_every_fixed_point (h : Household) (la : Bool) (x : Int) (hx : 0 ≤ x)
@@ -124,11 +127,13 @@ theorem worksheet_ira_le_every_fixed_point (h : Household) (la : Bool) (x : Int)
   rw [agiSteps_ira, ← hfix]
   exact iraMap_mono h la hx
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The IRA deduction does not depend on MAGI at all when nobody is an active participant. -/
 theorem iraDeduction_const_of_not_covered (h : Household) (la : Bool) (hp : h.activeParticipant = false)
     (m m' : Int) : iraDeduction h m la = iraDeduction h m' la := by
   simp [iraDeduction, iraCoverage, personLimit, iraApplicableAmount, hp]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- So without an active participant the circularity is vacuous: the simultaneous reading has exactly one fixed
 point, and it is the IRS worksheet's answer. -/
 theorem fixed_point_unique_of_not_covered (h : Household) (la : Bool) (hp : h.activeParticipant = false) (x : Int) :
@@ -138,6 +143,7 @@ theorem fixed_point_unique_of_not_covered (h : Household) (la : Bool) (hp : h.ac
   rw [iraDeduction_const_of_not_covered h la hp _ (agiBase h + taxableSocialSecurityGiven h la (agiBase h - 0))]
   constructor <;> intro e <;> omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The two MAGIs differ: §221 MAGI never exceeds §219 MAGI (the IRA deduction is subtracted, and the §86 amount can
 only fall when it is). -/
 theorem magi221_le_magi219 (h : Household) (la : Bool) : (agiSteps h la).magi221 ≤ (agiSteps h la).magi219 := by
@@ -147,11 +153,13 @@ theorem magi221_le_magi219 (h : Household) (la : Bool) : (agiSteps h la).magi221
     (agiBase h - iraDeduction h (agiBase h + taxableSocialSecurityGiven h la (agiBase h)) la) (agiBase h) (by omega)
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Taxable benefits in the final AGI never exceed 85% of benefits (to the nearest dollar). -/
 theorem taxableSocialSecurity_le_85 (h : Household) (la : Bool) :
     0 ≤ taxableSocialSecurity h la ∧ 40 * taxableSocialSecurity h la ≤ 34 * max 0 h.socialSecurity + 20 :=
   taxableSocialSecurityGiven_bounds h la _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The IRA deduction counted in AGI never makes the §86 amount larger than it is without the IRA deduction. -/
 theorem ss_le_ss0 (h : Household) (la : Bool) : (agiSteps h la).ss ≤ (agiSteps h la).ss0 := by
   simp only [agiSteps]
@@ -179,15 +187,18 @@ def netInvestmentIncome (h : Household) : Int :=
 §911 add-back is not modelled). Rounded to the nearest dollar. -/
 def niit (h : Household) (agi : Int) : Int :=
   roundDollar (38 * min (netInvestmentIncome h) (max 0 (agi - niitThreshold h.filing))) 1000
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem netInvestmentIncome_nonneg (h : Household) : 0 ≤ netInvestmentIncome h := by
   unfold netInvestmentIncome; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem niit_nonneg (h : Household) (a : Int) : 0 ≤ niit h a := by
   have := netInvestmentIncome_nonneg h
   unfold niit roundDollar
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- NIIT never exceeds 3.8% of net investment income, nor 3.8% of MAGI over the threshold (to the nearest dollar). -/
 theorem niit_le (h : Household) (a : Int) :
     1000 * niit h a ≤ 38 * netInvestmentIncome h + 500 ∧
@@ -195,25 +206,33 @@ theorem niit_le (h : Household) (a : Int) :
   have := netInvestmentIncome_nonneg h
   unfold niit roundDollar
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem niit_mono (h : Household) {a a' : Int} (ha : a ≤ a') : niit h a ≤ niit h a' := by
   have := netInvestmentIncome_nonneg h
   unfold niit roundDollar
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- One more dollar of MAGI adds at most 3.8 cents of NIIT (so at most $1 after rounding). -/
 theorem niit_marginal (h : Household) (a : Int) : niit h (a + 1) ≤ niit h a + 1 := by
   have := netInvestmentIncome_nonneg h
   unfold niit roundDollar
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem niit_zero_below (h : Household) (a : Int) (ha : a ≤ niitThreshold h.filing) : niit h a = 0 := by
   have := netInvestmentIncome_nonneg h
   unfold niit roundDollar
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := niit_zero_below { filing := .single, head := { age := 40 } } 150000 (by decide)
 
-/-- The qualifying-surviving-spouse asymmetry: §1411(b)(1) names a surviving spouse alongside joint returns
-($250,000), while §3101(b)(2)(C) and §1401(b)(2)(A)(iii) put a surviving spouse "in any other case" ($200,000). -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The qualifying-surviving-spouse asymmetry, as the two thresholds the model uses for a surviving spouse:
+§1411(b)(1) names a surviving spouse alongside joint returns ($250,000), while §3101(b)(2)(C) and
+§1401(b)(2)(A)(iii) leave a surviving spouse in the residual "other case" ($200,000). -/
 theorem qss_thresholds_differ : niitThreshold .qss = 250000 ∧ amtThreshold .qss = 200000 := by decide
 
 end TaxCode.Individual.A

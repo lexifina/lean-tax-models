@@ -1,4 +1,5 @@
 import KzGlobal.Y2026.Subsoil
+import TaxKernel.Keys
 
 /-!
 # Kazakhstan 2026: Stationary-Source Air Emission Fee Rate Tables (Tax Code 2025 No. 214-VIII art. 639(2)–(4), art. 640(2)–(6))
@@ -11,7 +12,7 @@ Model fix for job `mfx83` (Tax year 2026 only: wired into
    official Russian text:
    - URL: `https://old.adilet.zan.kz/rus/docs/K2500000214`
    - Live HTML verified SHA-256: `9d235c2caeeac559ed6929e7e1acbc3a3ef6d1eba2dec5676831e30c0062a513`
-   - Held official copy
+   - Held official copy: `global/y2026/workB/fetch/kz/tc2025.html.txt`
    - Held copy SHA-256: `7a85ba7bf16d47cc5c27d44cb4e6644671e3c0bcea3a2ecb8a9a6b3d0474a117`
 2. **Tax Code of the Republic of Kazakhstan of 18 July 2025 No. 214-VIII** (in force 2026-01-01),
    official Kazakh text:
@@ -322,13 +323,13 @@ private def readPeriod (g : CanonGlobal) : RatePeriod :=
   | _ => .y2028_2030
 
 private def itemRow? (j : Lean.Json) : Option PollutantRow :=
-  match j.getObjVal? "row" with
+  match j.getObjVal? TaxKernel.K.«row».name with
   | .ok v =>
     match jsonToInt? v with
     | some n => if n > 0 then lookupRowByNum n.toNat else none
     | none => none
   | .error _ =>
-    match j.getObjVal? "pollutant" with
+    match j.getObjVal? TaxKernel.K.«pollutant».name with
     | .ok v =>
       match v.getStr? with
       | .ok s => lookupRowByKey s
@@ -336,10 +337,10 @@ private def itemRow? (j : Lean.Json) : Option PollutantRow :=
     | .error _ => none
 
 private def itemKg (j : Lean.Json) : Int :=
-  match j.getObjVal? "kg" with
+  match j.getObjVal? TaxKernel.K.«kg».name with
   | .ok v => pos ((jsonToInt? v).getD 0)
   | .error _ =>
-    match j.getObjVal? "tonnes" with
+    match j.getObjVal? TaxKernel.K.«tonnes».name with
     | .ok v => pos ((jsonToScaledInt? v 1000).getD 0)
     | .error _ => 0
 
@@ -398,6 +399,7 @@ def unsupported (g : CanonGlobal) : List String :=
 /-! ## Checks (hand figures from Tax Code 2025 No. 214-VIII art. 639–640) -/
 
 -- Row 14 (chromium6 / Хром шестивалентный / Алты валентті хром): enacted rates
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lookupRowByNum 14).map (·.rate2026) == some 79800
 #guard (lookupRowByNum 14).map (·.rate2028) == some 156900
 #guard (lookupRowByNum 14).map (·.rate2031) == some 239400
@@ -405,23 +407,29 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard (lookupRowByKey "hexavalentChromium").map (·.row) == some 14
 
 -- Difference between doubled 2026 rate (2 × 798 = 1596) and enacted 2028–2030 row 14 rate (1569) = 27 MRP/tonne
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (2 * 79800 - 156900) == 2700
 
 -- Hand figure: 1 tonne chromium6, 2028–2030, Cat I non-life-support, coeff 1.0, MRP 4325
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 156900 100 4325 1000 false == 6785925
 -- Hand figure: same with Top-50 coeff 4.0 (art. 640(4))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 156900 400 4325 1000 false == 27143700
 -- Hand figure: Cat I life-support or Cat II/III (art. 639(4)/(2) rate 798, coeff 1.0)
 #guard computeFeeKzt 79800 100 4325 1000 false == 3451350
 -- Hand figure: 2031–2033 Cat I non-life-support non-Top-50 (art. 639(3)(2) rate 2394, art. 640(5) coeff 2.0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 239400 200 4325 1000 false == 20708100
 -- Hand figure: row 16 benzapyrene, 1 kg, 2028–2030, Cat I, coeff 1.0
 #guard computeFeeKzt 199320 100 4325 1 true == 8620590
 -- Hand figure: row 1 SOx, 10 tonnes, 2028–2030, Cat I, coeff 1.0
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard computeFeeKzt 4000 100 4325 10000 false == 1730000
 -- Hand figure: KER within limits (art. 640(2)) -> coeff 0
 #guard (stationaryCoef 1 false false true true true .y2028_2030).1 == 0
 -- Hand figure: Cat I non-life-support Top-50 in 2028–2030 -> coeff 400 (4.0)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (stationaryCoef 1 false false true false true .y2028_2030).1 == 400
 
 end KzGlobal.Y2026.Req83Env639

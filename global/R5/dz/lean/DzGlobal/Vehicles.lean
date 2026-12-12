@@ -4,9 +4,9 @@ import R5Common
 /-!
 # Algeria 2025: vignette automobile (قسيمة السيارات, 5200)
 
-Code du timbre (قانون الطابع), DGI 2025 Arabic edition (mfdgi.gov.dz, copy of 2025-02-22;
-the text layer maps digits wrongly, so pp. 42-43 were read by Arabic OCR,
-). Footnote 6 of p. 42: art. 300 re-enacted by LF 1997 art. 46 and amended by LF 2004
+Code du timbre (قانون الطابع), DGI 2025 Arabic edition (mfdgi.gov.dz `files/776/2025/2522/2025.pdf`, an archived copy 2025-02-22;
+`law/dz_ct2025ar.pdf`; the text layer maps digits wrongly, so pp. 42-43 were read by Arabic OCR,
+`law/dz_ct2025ar_p42_43_ocr.txt`). Footnote 6 of p. 42: art. 300 re-enacted by LF 1997 art. 46 and amended by LF 2004
 art. 16, LF 2016 art. 9 and **LF 2025 art. 55**: the table below is the one in force for 2025.
 * art. 299: the vignette is levied on vehicles registered in Algeria; it is borne by the owner (natural or legal person).
 * art. 300: annual tariff from the year the vehicle is put into circulation. Tourist cars and cars fitted as utility
@@ -22,7 +22,7 @@ art. 16, LF 2016 art. 9 and **LF 2025 art. 55**: the table below is the one in f
   persons' vehicles: not inputs).
 * art. 303-304: paid in March; a vehicle acquired during the year pays the tariff when registered (no pro rata).
 Model: `vehicleKind` "car" by `fiscalHp` and age = 2025 − `firstRegYear` (0-2: under 3 years; 3-6; 7-10; 11+).
-Utility vehicles (by laden weight) and buses (by seats) of the first table: no rule (listed). (code read).
+Utility vehicles (by laden weight) and buses (by seats) of the first table: no rule (listed). **Grade A** (code read).
 -/
 
 namespace DzGlobal
@@ -51,6 +51,7 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.vehicles.isEmpty then [] else
       ["vignette: age taken as 2025 − firstRegYear; exempt official, diplomatic, ambulance, fire and disabled persons' vehicles not distinguished"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (QtyTable.ofCeilings [(2, 2000), (6, 1500), (10, 1000)] 500).amount 2 == 2000
 #guard (QtyTable.ofCeilings [(2, 2000), (6, 1500), (10, 1000)] 500).amount 3 == 1500
 #guard (QtyTable.ofCeilings [(2, 4000), (6, 3000), (10, 2000)] 1500).amount 6 == 3000

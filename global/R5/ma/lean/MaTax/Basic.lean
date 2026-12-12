@@ -1,11 +1,12 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Morocco: impôt sur le revenu, revenus salariaux (Code général des impôts), 2025
 
 Statute: the DGI's consolidated **CGI 2025** ("tel que modifié et complété 2025", Word export of 20 December 2024),
 archived official copy `https://www.tax.gov.ma/wps/wcm/connect/d15709dd-…/CGI+2025+FR..pdf`
-(sha256 f510cca73c15…, 750 pages).
+(tax.gov.ma refuses the build server and answers 403 to the laptop; sha256 f510cca73c15…, 750 pages).
 * Art. 73-I (LF n° 60-24 for 2025, art. 8): "la tranche du revenu allant jusqu'à 40 000 dirhams est exonérée ; 10%
   … 40.001 à 60.000 ; 20% … 60.001 à 80.000 ; 30% … 80.001 à 100.000 ; 34% … 100.001 à 180.000 ; 37% pour le
   surplus". LF 60-24 art. 8 III-12°: arts. 73-I and 74-I "sont applicables aux revenus autres que fonciers acquis à
@@ -20,8 +21,8 @@ archived official copy `https://www.tax.gov.ma/wps/wcm/connect/d15709dd-…/CGI+
   sécurité sociale pour la couverture des dépenses relatives aux prestations à court terme". Deducted from the gross
   sums alongside the art. 59-I frais (which are computed on the gross).
 * W5 pattern A (2026-11-20): employee CNSS and AMO contributions. Rates: the CNSS page "Paiement de vos cotisations
-  sociales", section "Barèmes et taux de cotisation" (cnss.ma, copy of 2025-03-25; official
-  secondary: décret 2-01-2723 as amended and the AMO décrets were not reached), facts restated: short-term benefits
+  sociales", section "Barèmes et taux de cotisation" (cnss.ma, Internet Archive capture 2025-03-25; official
+  secondary: décret 2-01-2723 as amended and the AMO décrets were not reached; `ma/law/w5/`), facts restated: short-term benefits
   1,05 % employer and 0,52 % employee (1,57 % in all) on each wage capped at 6 000 dirhams; long-term benefits 7,93 %
   and 3,96 % (11,89 %) on the same capped wage; compulsory health insurance (AMO) 4,11 % and 2,26 % (6,37 %) on the
   whole wage of the month or quarter; 0,57 % of the short-term rate funds the job-loss allowance, 0,19 % of it from
@@ -43,6 +44,9 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (40000, 1000), (60000, 2000), (80000, 3000), (100000, 3400), (180000, 3700)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 def taxOn (ni : Int) : Int := sched.tax Rule.unitDown (pos ni)
 
 /-- Art. 59-I-A: professional expenses on the gross annual taxable salary `g`. -/
@@ -60,6 +64,7 @@ def plafondMonth : Int := 6000
 def cnssEmp (g : Int) : Int :=
   divR .down (min (pos g) (12 * plafondMonth) * (pctBp + pltBp)) BP + divR .down (pos g * amoBp) BP
 /- The page's global rates: 1,05 + 0,52 = 1,57; 7,93 + 3,96 = 11,89; 4,11 + 2,26 = 6,37. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 105 + pctBp = 157 ∧ 793 + pltBp = 1189 ∧ 411 + amoBp = 637
 /- 72 000 a year (the cap exactly): 3 225 + 1 627 = 4 852; 120 000: the CNSS part stays 3 225, AMO 2 712. -/
 #guard cnssEmp 72000 = 4852 ∧ cnssEmp 120000 = 3225 + 2712
@@ -114,15 +119,18 @@ def out (c : Canon) : Out :=
 
 /- A basic-scheme pension of 240,000, no dependants: abatement 117,600 + 28,800 = 146,400; net 93,600; tax 2,000 +
 4,000 + 30 % x 13,600 = 10,080; the 2025 reduction halves it: 5,040. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionAbatement 240000 = 146400 ∧ taxOn (netPension 240000) = 10080
 #guard (out { id := "p", adults := [{ age := 65, pension := 240000 }] }).incomeTax = 5040
 
 def country : Country :=
   { code := "MA", name := "Morocco (CGI 2025, IR salaires)", currency := "MAD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Art. 73-I band ends: 60,000 → 2,000; 80,000 → 6,000; 100,000 → 12,000; 180,000 → 39,200. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 60000 = 2000 ∧ taxOn 80000 = 6000 ∧ taxOn 100000 = 12000 ∧ taxOn 180000 = 39200
 /- Art. 59-I-A: the deduction falls from 27,300 to 19,500 when gross pay passes 78,000 by one dirham. -/
 #guard fraisPro 78000 = 27300 ∧ fraisPro 78001 = 19500 ∧ fraisPro 200000 = 35000

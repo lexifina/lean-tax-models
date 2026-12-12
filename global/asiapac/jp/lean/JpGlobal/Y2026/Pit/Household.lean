@@ -1,7 +1,7 @@
 import JpGlobal.Y2026.Pit.Person
 import JpGlobal.Y2026.Pit.Benefit
 
--- Copied from the vendored 1.x `JpTax/Household.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Household.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # From the canonical household to persons, and back
@@ -264,7 +264,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
         else if h.year ≠ 2025 then ["only 令和4年分 to 令和7年分 are modelled; the 2025 law was applied"] else []) }
 
 /-- **Who claims the spouse and the children** (monotonicity fix 2026-11-21, global/monoscan). 所得税法第83条の2第2項
-"前項の規定は、同項に規定する生計を一にする配偶者が、次に掲げる場合に該当するときは、
+(law/shotokuzeiho_2025-12-31.xml): "前項の規定は、同項に規定する生計を一にする配偶者が、次に掲げる場合に該当するときは、
 適用しない。一 当該配偶者が前項に規定する居住者として同項の規定の適用を受けている場合" — only one spouse may claim, and the
 statute does not say which: the couple chooses. The children are likewise the 扶養親族 of the parent whose 申告書 lists
 them (所得税法施行令第219条第1項; its 第2項第2号, the larger 総所得金額等, applies only when the declarations do not settle
@@ -290,6 +290,7 @@ private def scanHh (se : Int) : Household :=
     adults := [{ age := 40, wages := 0, selfEmployment := se, pension := 0 },
                { age := 38, wages := 1710911, selfEmployment := 0, pension := 0 }] }
 private def tot (r : Result) : Int := r.incomeTax + r.fukkoTotal + r.localTax
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tot (compute (scanHh 962315)) ≤ tot (compute (scanHh 1061130))
 #guard tot (compute (scanHh 1061130)) ≤ min (tot (computeClaim (scanHh 1061130) false)) (tot (computeClaim (scanHh 1061130) true))
 

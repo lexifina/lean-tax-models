@@ -1,18 +1,21 @@
 import NgGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Nigeria 2026: 1200 Companies income tax and the development levy (Nigeria Tax Act 2025)
 
-56: "(a) small company:
+Research `y2026/research/ng.json` entries 2 and 8 (grade A for the rates): CITA repealed; NTA s. 56: "(a) small company:
 0 %; (b) any other company: 30 %" (the cut to 25 % needs a presidential order: none read); small company = gross
 turnover not above N100 m and total fixed assets not above N250 m (s. 201); the medium band is gone. The CITA s. 33
-minimum tax (0,5 % of turnover) is not in the NTA as read (research: "confirm": for its absence); the s. 57
+minimum tax (0,5 % of turnover) is not in the NTA as read (research: "confirm": grade B for its absence); the s. 57
 minimum effective rate (15 %, large groups and turnover of N50 bn or more) is not modelled. NTA s. 59 (1): development
 levy of 4 % of the assessable profits of every company other than a small or non-resident company (replaces the
 tertiary education tax, repealed by s. 196 (5)). The input has total assets only: fixed assets are taken as the total
-(flagged when it decides). -/
+(flagged when it decides). Builder 2. -/
 
 /- Owner NG correction from R4/specs/pkgs/ng.json, materialized by
-NTA2025 s20-22,27,59.
+owners/NG/tools/materialize_development_base.py: NTA2025 s20-22,27,59.
 2026 declared ordinary assessable base and explicit non-resident/HCT exceptions.
 2025 TET is separate and unchanged: full CITA base source remains unread.
 Both primary copies agree on4% and these exceptions; existing small-company
@@ -25,7 +28,13 @@ open TaxKernel TaxKernel.Global
 def small26 (co : Company) : Bool := decide (co.turnover ≤ 100000000) && decide (co.assets ≤ 250000000)
 
 def citSmall : CorpRegime := { NgGlobal.citB0 with name := "Companies income tax (small company: 0 %, NTA 2025 s. 56 (a))" }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citSmall_valid : TaxKernel.Global.CorpRegime.wf citSmall = true := by decide
 def citOther : CorpRegime := { NgGlobal.citB2 with name := "Companies income tax (30 %, NTA 2025 s. 56 (b))" }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citOther_valid : TaxKernel.Global.CorpRegime.wf citOther = true := by decide
 
 def pick26 (co : Company) : CorpRegime × R4.MinTax := (if small26 co then citSmall else citOther, NgGlobal.minB0)
 
@@ -39,17 +48,17 @@ def jBoolFalse (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok (.bool false) => true | _ => false
 
 def coJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
 
 /-- NTA 2025 NASS s. 201 / LIRS s. 202: "provided that any business providing professional services shall not be classified as a small company". -/
 def isProfServices (g : CanonGlobal) : Bool :=
   let cj := coJson g
-  let sec := let s := strField cj "sector"; if s.isEmpty then strField g.raw "sector" else s
+  let sec := let s := TaxKernel.K.«sector».str cj; if s.isEmpty then TaxKernel.K.«sector».str g.raw else s
   let secs : List String := (if sec.isEmpty then [] else [sec]) ++
-    ((arrField cj "sectors").toList.filterMap fun j => match j with | .str s => some s | _ => none)
-  let ak := let s := strField cj "activityKind"; if s.isEmpty then strField g.raw "activityKind" else s
-  let ek := let s := strField cj "entityKind"; if s.isEmpty then strField g.raw "entityKind" else s
-  g.company.flags.contains "professionalServices" || boolField cj "professionalServices" ||
+    ((TaxKernel.K.«sectors».arr cj).toList.filterMap fun j => match j with | .str s => some s | _ => none)
+  let ak := let s := TaxKernel.K.«activityKind».str cj; if s.isEmpty then TaxKernel.K.«activityKind».str g.raw else s
+  let ek := let s := TaxKernel.K.«entityKind».str cj; if s.isEmpty then TaxKernel.K.«entityKind».str g.raw else s
+  g.company.flags.contains "professionalServices" || TaxKernel.K.«professionalServices».bool cj ||
     secs.any (fun s => s == "professionalServices" || s == "professional") ||
     ak == "professionalServices" || ak == "professional" || ek == "professionalServices"
 
@@ -71,7 +80,7 @@ def devExcluded (co : Company) : Bool :=
 def devExcludedG (g : CanonGlobal) : Bool :=
   let cj := coJson g
   devExcluded g.company || jBoolFalse cj "resident" || jBoolFalse g.raw "resident" ||
-    boolField cj "nonResident" || boolField g.raw "nonResident" || g.company.flags.contains "nonResident"
+    TaxKernel.K.«nonResident».bool cj || TaxKernel.K.«nonResident».bool g.raw || g.company.flags.contains "nonResident"
 
 def devLevy (co : Company) : List Charge :=
   if small26 co || devExcluded co then [] else
@@ -86,17 +95,17 @@ def devLevyG (g : CanonGlobal) : List Charge :=
 /-- NTA 2025 s. 27(1), NASS s. 27(6)(a)-(d) / LIRS s. 27(5)(a)-(d), and NASS s. 198 / LIRS s. 199 (savings): eligible unrelieved loss of a continuing trade or business is deducted from that trade or business's assessable profits in subsequent assessment years until recouped (while s. 59(1) development levy remains on assessable profits before loss deductions). -/
 def coLoss26 (g : CanonGlobal) : Company :=
   let cj := coJson g
-  let byYr := match cj.getObjVal? "lossBroughtForwardByYear" with
+  let byYr := match cj.getObjVal? TaxKernel.K.«lossBroughtForwardByYear».name with
     | .ok o => ["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"].foldl (fun acc y => acc + pos (intField o y 0)) 0
     | _ => 0
   let bfRaw :=
-    let x := pos (intField cj "lossBroughtForward" (intField g.raw "lossBroughtForward" 0))
-    if 0 < x then x else if 0 < byYr then byYr else pos (intField cj "priorLoss" (intField g.raw "priorLoss" 0))
+    let x := pos (TaxKernel.K.«lossBroughtForward».int cj (TaxKernel.K.«lossBroughtForward».int g.raw 0))
+    if 0 < x then x else if 0 < byYr then byYr else pos (TaxKernel.K.«priorLoss».int cj (TaxKernel.K.«priorLoss».int g.raw 0))
   let lf0 := if 0 < g.company.lossesForward then g.company.lossesForward else bfRaw
-  let hasLsa := match cj.getObjVal? "lossSetAgainst" with
+  let hasLsa := match cj.getObjVal? TaxKernel.K.«lossSetAgainst».name with
     | .ok Lean.Json.null => false | .ok _ => true
-    | _ => match g.raw.getObjVal? "lossSetAgainst" with | .ok Lean.Json.null => false | .ok _ => true | _ => false
-  let lf := if hasLsa then min lf0 (pos (intField cj "lossSetAgainst" (intField g.raw "lossSetAgainst" 0))) else lf0
+    | _ => match g.raw.getObjVal? TaxKernel.K.«lossSetAgainst».name with | .ok Lean.Json.null => false | .ok _ => true | _ => false
+  let lf := if hasLsa then min lf0 (pos (TaxKernel.K.«lossSetAgainst».int cj (TaxKernel.K.«lossSetAgainst».int g.raw 0))) else lf0
   { g.company with lossesForward := lf }
 
 def corporate : Family :=
@@ -115,22 +124,26 @@ def unsupported (g : CanonGlobal) : List String :=
 
 def cit (co : Company) : Int := R4.corpTax (pick26 co).1 (pick26 co).2 co 1
 -- small: 0 (2025: medium band 20 %); other: 30 %, no minimum tax (2025: 0,5 % of turnover)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit { profit := 6250000, turnover := 62500000, assets := 100000000 } == 0
 #guard R4.corpTax (NgGlobal.citPick { profit := 6250000, turnover := 62500000 }).1 (NgGlobal.citPick { profit := 6250000, turnover := 62500000 }).2 { profit := 6250000, turnover := 62500000 } 1 == 1250000
 #guard cit { profit := 6250000, turnover := 62500000, assets := 300000000 } == 1875000
 #guard cit { profit := 20000100, turnover := 200001000 } == 6000030
 #guard cit { profit := 0, turnover := 200001000 } == 0
 -- turnover boundary N100 m: small at 100 000 000, 30 % above
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit { profit := 1000000, turnover := 100000000 } == 0
 #guard cit { profit := 1000000, turnover := 100000001 } == 300000
 #guard ((devLevy { profit := 20000100, turnover := 200001000 }).map (·.due)) == [800004]
 #guard (devLevy { profit := 1000000, turnover := 50000000 }).isEmpty
 -- NTA 2025 s. 201 / s. 202 professional-services proviso & s. 59(1) non-resident exclusion:
 -- guard changed 2 Dec to the National Assembly print (no proviso): a professional-services company within the line is small
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((corporate.run [] { id := "ps", entity := .company, household := { id := "ps" }, company := { profit := 10000000, turnover := 50000000, assets := 50000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("activityKind", Lean.Json.str "professionalServices")])] } []).map (·.due)).all (· == 0)
 #guard ((corporate.run [] { id := "nr", entity := .company, household := { id := "nr" }, company := { profit := 20000000, turnover := 200000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("resident", Lean.Json.bool false)])] } []).map (·.due)) == [6000000]
 
 -- X-81f99f41: NTA 2025 ss. 27(1), 27(6)(b)-(c), 56(b), 198 same-business prior-year loss of N63,999,924 against N64,000,000 assessable profit -> N76 total profit -> N22 CIT (4 % dev levy stays on N64,000,000 assessable profit = N2,560,000):
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((corporate.run [] { id := "x81", year := 2026, entity := .company, household := { id := "x81", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int))])] } []).map (·.due)) == [22, 2560000]
 #guard ((corporate.run [] { id := "x81cap", year := 2026, entity := .company, household := { id := "x81cap", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int)), ("lossSetAgainst", Lean.toJson (14000000 : Int))])] } []).map (·.due)) == [15000000, 2560000]
 

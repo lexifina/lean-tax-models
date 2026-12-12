@@ -7,10 +7,10 @@ unchanged in the held e-Sbírka Act 589/1992, version 2026-01-01:
 The held § 14(5) says "40 % průměrné mzdy od roku 2026". A later amendment
 may change that minimum, so classification is restricted to profits whose 55% base
 exceeds even this held minimum. It reclassifies the existing 2026 result; it writes
-no new premium amount. Held,
+no new premium amount. Held exchange/law/CZ/adj20_cz_589_1992_20260101.json.gz,
 https://www.e-sbirka.gov.cz/sb/1992/589/2026-01-01, SHA256 b1bb5863629912cfaf42820de552974fccf7046a43cc1469d98e2e611d3e181f.
 The average wage in the existing 2026 calculation is 48 967 Kč, published by MPSV;
-
+held exchange/law/CZ/adj39_cz_mpsv_socialni_2026.html.gz,
 https://mpsv.gov.cz/socialni-pojisteni, SHA256 c9f878c93f9980034712fe46cc17aed940011d8ebb9df71a6e707e8a75f26d4b. -/
 
 namespace CzGlobal.Y2026.SelfSocial

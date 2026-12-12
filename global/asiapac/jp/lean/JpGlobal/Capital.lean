@@ -2,7 +2,7 @@ import JpGlobal.Pit
 
 /-!
 # Japan 2025: separate taxation of interest, dividends and share gains (1100)
-e-Gov asof 2025-07-01 (`chihozei_…`, `fukko_…`).
+e-Gov asof 2025-07-01 (`jp/law/egov/sozeitokubetsu_…`, `chihozei_…`, `fukko_…`).
 * 租特 art. 3 (1): domestic deposit interest "百分の十五の税率" separately; 復興財源確保法 art. 28: + 2.1 % of it (15.315 %);
   地方税法 art. 71-6 (1): 利子割 "百分の五".
 * 租特 art. 8-4 (listed dividends, 15 %) and arts. 37-10 / 37-11 (gains on shares, 15 %) + 復興 2.1 %; inhabitants tax 5 %
@@ -46,6 +46,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (fun d => d.kind.isRealEstate) then ["land and building gains (租特 31-32: 15 %/30 % + 5 %/9 %) not modelled"] else [])
   ++ (if g.incomes.any (fun i => i.kind == .dividend) then ["dividends treated as listed (source taxation); aggregate taxation with the dividend credit not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 100000 }] } []).map (·.due) == [15315, 5000]
 #guard (fam1.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 2000000, cost := 1000000 }] } []).map (·.due) == [153150, 50000]
 

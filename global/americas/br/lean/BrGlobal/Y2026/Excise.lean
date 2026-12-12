@@ -2,7 +2,7 @@ import BrGlobal.Consumption
 import TaxKernel.Global2
 
 /-!
-# BR 2026: IPI on cigarettes, drinks and other tobacco (5121)
+# BR 2026: IPI on cigarettes, drinks and other tobacco (5121) (builder 5, errata reviewer H4 br 5, 6)
 
 * br 6 (A): Decreto 12.922 of 7.4.2026: the specific IPI on cigarettes (RIPI art. 212-B) is R$ 3,50 per maço or box from
   1.8.2026 (was R$ 2,25); the ad valorem 66,70 % is unchanged; the minimum retail price R$ 7,50 per vintena from 1.5.2026
@@ -20,17 +20,17 @@ def ipiCig26 (perPack : Int) (s : Spend) : Int := divR .down (s.quantity * perPa
 
 def stCig (perPack : String) : String :=
   "IPI cigarros, regime especial: RIPI art. 212-B § 1: 66,70 % + R$ " ++ perPack ++ " per maço or box (Decreto 12.127/2024; Decreto 12.922/2026 from 1.8.2026: R$ 3,50); valor tributável 15 % of retail under current RIPI art. 212-B I (Decreto 10.668/2021, Câmara compilation read 26.11.2026)"
-def stDrink : String := "TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026: no chapter 22 or 24 change"
+def stDrink : String := "TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026: no chapter 22 or 24 change (errata reviewer H4 br 5)"
 
-/-- CIDE-combustíveis 2026: Decreto 5.060/2004 art. 1 I R$ 100 per m³ of gasoline;
+/-- CIDE-combustíveis 2026 (builder B14, research br 7, reviewer H2): Decreto 5.060/2004 art. 1 I R$ 100 per m³ of gasoline;
 art. 1º-A (Decreto 13.134/2026) reduces it to zero from 10.10.2026 to 9.11.2026; diesel zero (parágrafo único VII). -/
 def cide26 (perM3 : Int) (s : Spend) : Int := if s.good == .petrol then divR .down (s.quantity * perM3) 1000000 else 0
 
 def cideSt100 : String :=
-  "CIDE-combustíveis: Lei 10.336/2001 art. 5; Decreto 5.060/2004 art. 1 I (R$ 100,00 per m³ of gasoline) and parágrafo único VII (diesel zero); 2026: art. 1º-A (Decreto 13.134/2026) zero only from 10.10.2026 to 9.11.2026 (Planalto compiled text, copy of 18.10.2026; A; later decrees not checked)"
+  "CIDE-combustíveis: Lei 10.336/2001 art. 5; Decreto 5.060/2004 art. 1 I (R$ 100,00 per m³ of gasoline) and parágrafo único VII (diesel zero); 2026: art. 1º-A (Decreto 13.134/2026) zero only from 10.10.2026 to 9.11.2026 (Planalto compiled text, an archived copy 18.10.2026; research br 7, reviewer H2, A; later decrees not checked; builder B14)"
 
 def cideSt0 : String :=
-  "CIDE-combustíveis: Decreto 5.060/2004 art. 1º-A (Decreto 13.134/2026): gasoline reduced to zero from 10.10.2026 to 9.11.2026; diesel zero (art. 1 parágrafo único VII) (Planalto compiled text, copy of 18.10.2026; A)"
+  "CIDE-combustíveis: Decreto 5.060/2004 art. 1º-A (Decreto 13.134/2026): gasoline reduced to zero from 10.10.2026 to 9.11.2026; diesel zero (art. 1 parágrafo único VII) (Planalto compiled text, an archived copy 18.10.2026; research br 7, reviewer H2, A; builder B14)"
 
 def ipiF (perPack : Int) (lbl : String) (cidePerM3 : Int := 100) (cideLbl : String := cideSt100) : Family :=
   { name := "5121 IPI (cigarros, bebidas, demais tabacos), CIDE-combustíveis", covers := [.excise],
@@ -51,18 +51,20 @@ def families : List Family :=
     (versions [("2026-01-01", ipiF 225 "2,25"), ("2026-08-01", ipiF 350 "3,50"), ("2026-10-10", ipiF 350 "3,50" 0 cideSt0),
       ("2026-11-10", ipiF 350 "3,50")])]
 
-/--: CIDE-combustíveis is computed in 2026: nothing listed -/
+/-- builder B14: CIDE-combustíveis is computed in 2026 (research br 7): nothing listed -/
 def unsupported (_ : List String) (_ : CanonGlobal) : List String :=
   []
 
 -- 1 000 sticks (50 maços) at R$ 500: to 31.7.2026 50 × 2,25 + 10,005 % × 500 = 112,5 + 50,025 = 162 (as 2025);
 -- from 1.8.2026 50 × 3,50 + 50,025 = 225
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ipiCig26 225 { good := .cigarettes, amount := 500, quantity := 1000000 } == 162
 #guard ipiCigarros { good := .cigarettes, amount := 500, quantity := 1000000 } == 162
 #guard ipiCig26 350 { good := .cigarettes, amount := 500, quantity := 1000000 } == 225
 #guard ipiCig26 225 { good := .cigarettes, amount := 10000, quantity := 20000000 } == ipiCigarros { good := .cigarettes, amount := 10000, quantity := 20000000 }
 
--- CIDE: 1 000 l of gasoline: R$ 100 per m³ = 100 (2025: 100); from 10.10 to 9.11.2026 zero; diesel zero
+-- CIDE (builder B14): 1 000 l of gasoline: R$ 100 per m³ = 100 (2025: 100); from 10.10 to 9.11.2026 zero; diesel zero
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cide26 100 { good := .petrol, amount := 6000, quantity := 1000000 } == 100
 #guard cide { good := .petrol, amount := 6000, quantity := 1000000 } == 100
 #guard cide26 0 { good := .petrol, amount := 6000, quantity := 1000000 } == 0

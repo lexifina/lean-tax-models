@@ -1,9 +1,12 @@
 import TrTax.Legacy
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-! # Türkiye 2026: the 1.x wage tax, minimum-wage exemption, premiums, stamp duty and declaration with 2026 values
 
 The 1.x parameters (`TrTax/Params.lean`) are constants without a year, so the 2026 model re-states `TrTax/Basic.lean`
-(same steps, same readings R1 and R2) on these 2026 values (research pit and
+(same steps, same readings R1 and R2) on these 2026 values (builder 3, research `y2026/research/tr.json` pit and
 RESEARCH_ERRATA 2026-11-22):
 * GVK m. 103 tariffs for 2026 income: Gelir Vergisi Genel Tebliği (Seri No: 332), RG 31.12.2025 (5. mükerrer):
   "190.000 TL'ye kadar % 15; 400.000 TL'nin 190.000 TL'si için 28.500 TL, fazlası % 20" ...; wages
@@ -21,16 +24,30 @@ namespace TrGlobal.Y2026.Pit
 open TaxKernel TrTax
 
 def tariffTL26 : Schedule := Schedule.ofList [(0, 1500), (190000, 2000), (400000, 2700), (1000000, 3500), (5300000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tariffTL26_valid : TaxKernel.Schedule.wf tariffTL26 = true := by decide
 def wageTariffTL26 : Schedule := Schedule.ofList [(0, 1500), (190000, 2000), (400000, 2700), (1500000, 3500), (5300000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wageTariffTL26_valid : TaxKernel.Schedule.wf wageTariffTL26 = true := by decide
 /- The printed cumulative amounts of GVGT 332 (TL): 28 500 at 190 000, 70 500 at 400 000, 232 500 at 1 000 000 and
 1 737 500 at 5 300 000 (general); wages 367 500 at 1 500 000 and 1 697 500 at 5 300 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tariffTL26.ticks 190000 / BP = 28500 ∧ tariffTL26.ticks 400000 / BP = 70500
 #guard tariffTL26.ticks 1000000 / BP = 232500 ∧ tariffTL26.ticks 5300000 / BP = 1737500
 #guard wageTariffTL26.ticks 1500000 / BP = 367500 ∧ wageTariffTL26.ticks 5300000 / BP = 1697500
 def tariff26 : Schedule := tariffTL26.mapLo (· * KR)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tariff26_valid : TaxKernel.Schedule.wf tariff26 = true := by decide
 def wageTariff26 : Schedule := wageTariffTL26.mapLo (· * KR)
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wageTariff26_valid : TaxKernel.Schedule.wf wageTariff26 = true := by decide
 def minWage26 : Int := 3303000
 def ssCeiling26 : Int := minWage26 * 18 / 2
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssCeiling26 = 29727000
 def rentExemptTL26 : Int := 58000
 def rentExemptLimitTL26 : Int := 1500000
@@ -133,24 +150,24 @@ def dogumYardimiThirdPlusMonthlyTL26 : Int := 5000
 def dogumYardimiEligible26 (c : Canon) : Bool :=
   if c.adults.isEmpty then false else
   let topResident :=
-    boolField c.raw "resident" true &&
-    boolField c.raw "taxResident" true &&
-    !boolField c.raw "nonResident" false
+    TaxKernel.K.«resident».bool c.raw true &&
+    TaxKernel.K.«taxResident».bool c.raw true &&
+    !TaxKernel.K.«nonResident».bool c.raw false
   let topCitizen :=
-    boolField c.raw "citizen" true &&
-    boolField c.raw "turkishCitizen" true
-  let adultsJson := (arrField c.raw "adults").toList
+    TaxKernel.K.«citizen».bool c.raw true &&
+    TaxKernel.K.«turkishCitizen».bool c.raw true
+  let adultsJson := (TaxKernel.K.«adults».arr c.raw).toList
   let anyAdultResident :=
     if adultsJson.isEmpty then true
     else adultsJson.any fun a =>
-      boolField a "resident" true &&
-      boolField a "taxResident" true &&
-      !boolField a "nonResident" false
+      TaxKernel.K.«resident».bool a true &&
+      TaxKernel.K.«taxResident».bool a true &&
+      !TaxKernel.K.«nonResident».bool a false
   let anyAdultCitizen :=
     if adultsJson.isEmpty then true
     else adultsJson.any fun a =>
-      boolField a "citizen" true &&
-      boolField a "turkishCitizen" true
+      TaxKernel.K.«citizen».bool a true &&
+      TaxKernel.K.«turkishCitizen».bool a true
   topResident && topCitizen && anyAdultResident && anyAdultCitizen
 
 /-- Annual 2026 birth-grant cash benefit (TL) under Decree-Law No. 633 Ek Madde 4
@@ -207,36 +224,44 @@ def evidence : String :=
 
 /- A minimum-wage earner (12 x 33 030 = 396 360 TL): the exemption takes all the wage tax. -/
 def hMw : Canon := { id := "a", adults := [{ age := 35, wages := 396360 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hMw).incomeTax = 0
 /- Year boundary: 396 360 TL in 2025 is above the 2025 minimum wage (312 066 TL): wage tax is due. -/
 #guard (TrTax.country.computeWith [] hMw).incomeTax > 0
 /- Employee premiums 15 % below the ceiling: 59 454 TL in both years. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hMw).employeeSocial = 59454
 #guard (TrTax.country.computeWith [] hMw).employeeSocial = 59454
 /- Ceiling: 4 000 000 TL a year (333 333 TL a month) is above 9 x 33 030 = 297 270 TL: premiums 15 % x 12 x 297 270 =
 535 086 TL in 2026; in 2025 the ceiling is 7,5 x 26 005,50 = 195 041,25: 15 % x 12 x 195 041,25 = 351 074 TL. -/
 def hHi : Canon := { id := "a", adults := [{ age := 35, wages := 4000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 535086
 #guard (TrTax.country.computeWith [] hHi).employeeSocial = 351074
 /- Rent exemption: 58 000 TL of rent alone is exempt in 2026 (only 47 000 TL in 2025). -/
 def hRent : Canon := { id := "a", adults := [{ age := 60 }], rentalIncome := 58000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hRent).incomeTax = 0
 #guard (TrTax.country.computeWith [] hRent).incomeTax > 0
 /- General tariff on 1 000 000 TL of self-employment income: 232 500 TL in 2026; 2025: 185 000 + 35 % x 200 000 =
 255 000 TL. -/
 def hSe : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 1000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax = 232500
 #guard (TrTax.country.computeWith [] hSe).incomeTax = 255000
 /- GVK arts. 21(2), 74(3), 85(2), 103: self-employment return bars residential rent exemption (670 000 TL base),
 while standalone residential rent below the art. 103 wage bracket 3 limit keeps the exemption. -/
 def hSeRent : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 500000 }], rentalIncome := 200000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSeRent).incomeTax = 143400
 #guard (TrTax.country.computeWith [] hSeRent).incomeTax = 149900
 def hRentOnly200k : Canon := { id := "a", adults := [{ age := 45 }], rentalIncome := 200000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hRentOnly200k).incomeTax = 18105
 
 
 /- Decree-Law 633 Ek Madde 4 (Law 7546 art. 14) & Regulation 9721 arts. 5, 8(3), 9(4): 2026 birth grant checks. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hMw).benefits = 0
 #guard (k26.computeWith [] { hMw with children := [{ age := 0 }] }).benefits = 5000
 #guard (k26.computeWith [] { hMw with children := [{ age := 1 }] }).benefits = 0

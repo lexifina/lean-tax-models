@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Costa Rica,national personal capital income,2025/2026. Ley7092art31ter:
@@ -45,7 +47,7 @@ def resolved (j : Json) (key : String) : Option Bool :=
   | _ => none
 
 def noAdditionalIncomeRecords (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .error _ => true
   | .ok Json.null => true
   | .ok (.arr xs) => xs.isEmpty
@@ -62,7 +64,7 @@ def gain (g : CanonGlobal) : Int :=
       nonnegativeWhole g.raw "exemptShareBp" != some 0 then 0 else
   match g.disposals with
   | [d] =>
-    let raw := ((arrField g.raw "disposals")[0]?).getD Json.null
+    let raw := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
     if d.kind == .unlistedShares && !d.listed && d.person == 0 &&
         ["proceeds", "cost", "costs", "person", "indexBp"].all
           (fun k => (nonnegativeWhole raw k).isSome) &&

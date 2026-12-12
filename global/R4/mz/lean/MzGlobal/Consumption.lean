@@ -1,10 +1,11 @@
 import R4Common
 import R4Common.K21
+import TaxKernel.WellFormed
 
 /-!
-# Mozambique 2025: VAT (5111) and excises (5121) (generated from `R4/specs/mz.json`)
+# Mozambique 2025: VAT (5111) and excises (5121) (generated from `R4/specs/mz.json` by `R4/tools/gen_country.py`)
 
-No usable 2025 text for these headings: the IRPC law 19/2013 (registry fetch) and AT page dumps are held; the 2025 IRPC/IVA rates were not located. Lei 22/2022 and Lei 19/2022 (Boletim da República, 28-29 Dec 2022) fetched from www.at.gov.mz (`/api/documents?root=LEGISLAÇÃO` lists the library; files via `/api/webdav?path=...`). (IRPC): Lei n.º 34/2007 (Código do IRPC, BR I Série n.º 52) from the AT site's former download (copy of 2014-2018 captures of www.at.gov.mz/por/content/download/2131/16310), Lei n.º 4/2012 (archive of www.at.gov.mz/eng/content/download/1319/10270, page 5 read on the image), Lei n.º 19/2013, the Comissão do Plano e Orçamento opinion n.º 09/2022 on the bill that became Lei n.º 20/2022 (parlamento.mz upload, archived copy: amends only art. 61-62 for agriculture, aquaculture and urban transport to 31 Dec 2025), and BR I Série n.º 248 suplemento of 29 Dec 2025 (AT library: Lei n.º 12/2025 lists the amending laws 20/2009, 4/2012, 19/2013, 20/2022 and applies from 1 Jan 2026).
+No usable 2025 text for these headings: the IRPC law 19/2013 (registry fetch) and AT page dumps are held; the 2025 IRPC/IVA rates were not located. Lei 22/2022 and Lei 19/2022 (Boletim da República, 28-29 Dec 2022) fetched from www.at.gov.mz (`/api/documents?root=LEGISLAÇÃO` lists the library; files via `/api/webdav?path=...`), saved in `global/R4/fetch/mz8/` with SHA256SUMS. Pass 9 (IRPC): Lei n.º 34/2007 (Código do IRPC, BR I Série n.º 52) from the AT site's former download (an archived copy 2014-2018 captures of www.at.gov.mz/por/content/download/2131/16310, `R4/fetch/mz9/at_lei34_2007_cirpc.pdf`), Lei n.º 4/2012 (an archived copy of www.at.gov.mz/eng/content/download/1319/10270, page 5 read on the image), Lei n.º 19/2013 (`registry/afm_data/fetch/MZ/mz_irpc_lei19_2013.pdf`), the Comissão do Plano e Orçamento opinion n.º 09/2022 on the bill that became Lei n.º 20/2022 (parlamento.mz upload via an archived copy: amends only art. 61-62 for agriculture, aquaculture and urban transport to 31 Dec 2025), and BR I Série n.º 248 suplemento of 29 Dec 2025 (AT library: Lei n.º 12/2025 lists the amending laws 20/2009, 4/2012, 19/2013, 20/2022 and applies from 1 Jan 2026). SHA256SUMS in `R4/fetch/mz9/`.
 
 Lei n.º 22/2022 (BR I série n.º 250, 28 Dec 2022) 'Altera os artigos 9, 10, 12, 15, 17, 20 e 21 do Código do Imposto sobre o Valor Acrescentado': "Artigo 17 (Taxa do imposto) 1. A taxa do imposto é de 16%." No later amendment of art. 17 is listed in the AT library.
 
@@ -20,9 +21,13 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
+
 def vat : Family := R4.vatFamily vatX "Código do IVA (Lei n.º 32/2007, republicado pela Lei n.º 13/2016) art. 17 (1) as amended by Lei n.º 22/2022: 16 %"
 
 -- the standard rate as printed: 16 % inside a tax-inclusive 11600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX.embedded { good := .other, amount := 11600 } == 1600
 def accises : List R4.Exc :=
   [ { good := .beer, name := "ICE cervejas de malte", perUnitNum := 475000, perUnitDen := 1000, vatBp := 1600, onPureAlcohol := true, statute := "Código do ICE tabela 2203.00.10 (475 MT/l alc., 2025)" },
@@ -275,18 +280,18 @@ def separateIceNotes (g : CanonGlobal) : List String :=
     let passengerEvNote (hs : String) (inYear : Bool) :=
       let reason := if !inYear || !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying customs event and exemption status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} electric passenger vehicle (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} electric passenger vehicle (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (grade C)."
     let passengerHybridNote (hs : String) (classificationDisputed : Bool) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if classificationDisputed then "external charging classification conflicts in the statutory schedules"
         else if g.year == 2026 then "applicable hybrid tariff and qualifying vehicle event not verified"
         else "qualifying vehicle scope, customs event and exemption status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} hybrid passenger vehicle (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} hybrid passenger vehicle (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (grade C)."
     let passengerScopeNote (description missingFacts hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable ICE age class, tariff and qualifying vehicle event not verified"
         else missingFacts
-      some s!"5121 ICE line {index + 1}: HS {hs} {description} passenger vehicle (CICE arts. 11 and 41–44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} {description} passenger vehicle (CICE arts. 11 and 41–44) is not assessed: {reason} (grade C)."
     let conventionalScope := "qualifying ICE age and engine class, customs event and exemption status not established"
     let otherScope := "qualifying vehicle scope, ICE age class, customs event and exemption status not established"
     let passengerAgeNote := passengerScopeNote "spark-ignition" conventionalScope
@@ -297,82 +302,82 @@ def separateIceNotes (g : CanonGlobal) : List String :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable double-cab class, tariff and qualifying vehicle event not verified"
         else "qualifying double-cab class, weight, engine and age, customs event and exemption status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} {description} double-cab goods vehicle (CICE arts. 11 and 41–44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} {description} double-cab goods vehicle (CICE arts. 11 and 41–44) is not assessed: {reason} (grade C)."
     let motorcycleNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable motorcycle class, tariff and qualifying vehicle event not verified"
         else "qualifying motorcycle scope and displacement, customs event and exemption status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared motorcycle tariff class (CICE arts. 11 and 41–44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared motorcycle tariff class (CICE arts. 11 and 41–44) is not assessed: {reason} (grade C)."
     let nonMotorAircraftNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable non-motor aircraft tariff and qualifying consumption release not verified"
         else "qualifying aircraft class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared non-motor aircraft tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared non-motor aircraft tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let recreationalVesselNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable recreational vessel tariff and qualifying consumption release not verified"
         else "qualifying vessel class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared recreational vessel tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared recreational vessel tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let handmadeArtNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable handmade art tariff and qualifying consumption release not verified"
         else "qualifying artwork class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared handmade art tariff class (CICE arts. 2–4, 6, 7, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared handmade art tariff class (CICE arts. 2–4, 6, 7, 9 and 11) is not assessed: {reason} (grade C)."
     let originalArtNote (hs artwork : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable original artwork tariff and qualifying consumption release not verified"
         else "qualifying original artwork class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared {artwork} tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared {artwork} tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let collectorsAntiquesNote (hs kind : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable collector-item or antique tariff and qualifying consumption release not verified"
         else "qualifying collector-item or antique class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared {kind} tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared {kind} tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let gamingEquipmentNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable physical gaming equipment tariff and qualifying consumption release not verified"
         else "qualifying physical game class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared physical game tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared physical game tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let electricBusNote (hs : String) (tariffYear : Nat) :=
       let reason :=
         if tariffYear != g.year || !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if tariffYear == 2026 then "verified annex lists Livre (no rate for this class)"
         else "qualifying vehicle scope and customs event not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} electric bus class (CICE arts. 9, 11, 41 and 44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} electric bus class (CICE arts. 9, 11, 41 and 44) is not assessed: {reason} (grade C)."
     let busScopeNote (hs description : String) (tariffVerified : Bool) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if !tariffVerified then "complete tariff and qualifying vehicle event not verified"
         else "qualifying vehicle scope, customs event and exemption status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} {description} of heading 87.02 (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} {description} of heading 87.02 (CICE arts. 11, 41, 43 and 44) is not assessed: {reason} (grade C)."
     let classifiedPreparationNote (hs description : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying consumption release and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} {description} (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} {description} (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let feedPreparationNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable feed preparation tariff and qualifying consumption release not verified"
         else "qualifying dog or cat feed class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared feed preparation tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared feed preparation tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let packagingNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying packaging class, consumption release, packaging mass and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared plastic packaging tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared plastic packaging tariff class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let beveragePreparationNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying beverage preparation, consumption release and added-sugar basis not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared nonalcoholic beverage preparation class (CICE arts. 6, 9 and 23–29) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared nonalcoholic beverage preparation class (CICE arts. 6, 9 and 23–29) is not assessed: {reason} (grade C)."
     let compoundFoodNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying compound product class, consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared compound food preparation class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared compound food preparation class (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     let liquefiedHydrocarbonNote (hs : String) :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "product designation, qualifying consumption release and excise measurement unit not verified"
-      some s!"5121 ICE line {index + 1}: HS {hs} declared liquefied hydrocarbon class (CICE arts. 4, 6, 9, 36 and 38) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS {hs} declared liquefied hydrocarbon class (CICE arts. 4, 6, 9, 36 and 38) is not assessed: {reason} (grade C)."
     match separateIceHeading customs with
-    | some "2207" => some s!"5121 ICE line {index + 1}: HS 22.07 ethyl alcohol (CICE arts. 15–21) is not assessed (incomplete)."
-    | some "2202" => some s!"5121 ICE line {index + 1}: HS 22.02 nonalcoholic beverage (CICE arts. 23 and 27) is not assessed (incomplete)."
-    | some "2009" => some s!"5121 ICE line {index + 1}: HS 20.09 juice or must (CICE arts. 23 and 27) is not assessed (incomplete)."
+    | some "2207" => some s!"5121 ICE line {index + 1}: HS 22.07 ethyl alcohol (CICE arts. 15–21) is not assessed (grade C)."
+    | some "2202" => some s!"5121 ICE line {index + 1}: HS 22.02 nonalcoholic beverage (CICE arts. 23 and 27) is not assessed (grade C)."
+    | some "2009" => some s!"5121 ICE line {index + 1}: HS 20.09 juice or must (CICE arts. 23 and 27) is not assessed (grade C)."
     | some "21069011" => beveragePreparationNote "2106.90.11"
     | some "21069013" => beveragePreparationNote "2106.90.13"
     | some "21069040" => compoundFoodNote "2106.90.40"
@@ -383,8 +388,8 @@ def separateIceNotes (g : CanonGlobal) : List String :=
     | some "24029000" =>
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "product-level incidence not verified"
-      some s!"5121 ICE line {index + 1}: HS 2402.90.00 residual cigars, cigarillos or cigarettes (CICE art. 30 and annex) are not assessed: {reason} (incomplete)."
-    | some "24039900" => some s!"5121 ICE line {index + 1}: HS 2403.99.00 residual tobacco products (CICE art. 30 and annex) are not assessed: product-level incidence not verified (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS 2402.90.00 residual cigars, cigarillos or cigarettes (CICE art. 30 and annex) are not assessed: {reason} (grade C)."
+    | some "24039900" => some s!"5121 ICE line {index + 1}: HS 2403.99.00 residual tobacco products (CICE art. 30 and annex) are not assessed: product-level incidence not verified (grade C)."
     | some "24041100" => classifiedPreparationNote "2404.11.00" "non-combustion inhalation products containing tobacco or reconstituted tobacco"
     | some "24041210" => classifiedPreparationNote "2404.12.10" "nicotine cartridges, refills or preparations for electronic cigarettes"
     | some "24041290" => classifiedPreparationNote "2404.12.90" "other nicotine inhalation products of subheading 2404.12"
@@ -393,26 +398,26 @@ def separateIceNotes (g : CanonGlobal) : List String :=
     | some "24049190" => classifiedPreparationNote "2404.91.90" "other oral products of subheading 2404.91"
     | some "24049200" => classifiedPreparationNote "2404.92.00" "percutaneous products of heading 24.04"
     | some "24049900" => classifiedPreparationNote "2404.99.00" "other non-inhalation products of heading 24.04"
-    | some "27101229" => some s!"5121 ICE line {index + 1}: HS 2710.12.29 other special spirits (CICE arts. 6, 36 and 38 and annex) are not assessed: fuel and industrial use treatment not established (incomplete)."
-    | some "27101290" => some s!"5121 ICE line {index + 1}: HS 2710.12.90 other light oils (CICE arts. 6, 36 and 38 and annex) are not assessed: fuel and industrial use treatment not established (incomplete)."
+    | some "27101229" => some s!"5121 ICE line {index + 1}: HS 2710.12.29 other special spirits (CICE arts. 6, 36 and 38 and annex) are not assessed: fuel and industrial use treatment not established (grade C)."
+    | some "27101290" => some s!"5121 ICE line {index + 1}: HS 2710.12.90 other light oils (CICE arts. 6, 36 and 38 and annex) are not assessed: fuel and industrial use treatment not established (grade C)."
     | some "27111100" =>
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying consumption release and excise measurement unit not verified"
-      some s!"5121 ICE line {index + 1}: HS 2711.11.00 declared liquefied natural gas class (CICE arts. 4, 6, 9, 36 and 38) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS 2711.11.00 declared liquefied natural gas class (CICE arts. 4, 6, 9, 36 and 38) is not assessed: {reason} (grade C)."
     | some "27111200" => liquefiedHydrocarbonNote "2711.12.00"
     | some "27111300" => liquefiedHydrocarbonNote "2711.13.00"
-    | some "27111910" => some s!"5121 ICE line {index + 1}: HS 2711.19.10 domestic-use LPG mixture (CICE arts. 36 and 38 and annex) is not assessed: excise measurement unit not verified (incomplete)."
+    | some "27111910" => some s!"5121 ICE line {index + 1}: HS 2711.19.10 domestic-use LPG mixture (CICE arts. 36 and 38 and annex) is not assessed: excise measurement unit not verified (grade C)."
     | some "33030000" =>
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying consumption release and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS 3303.00.00 perfume or toilet water (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS 3303.00.00 perfume or toilet water (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     | some "33049110" =>
       if classifiedIceDateSupported g.year facts then none
-      else some s!"5121 ICE line {index + 1}: HS 3304.91.10 baby powder (CICE art. 9 and annex) is not assessed: applicable dated tariff not verified (incomplete)."
+      else some s!"5121 ICE line {index + 1}: HS 3304.91.10 baby powder (CICE art. 9 and annex) is not assessed: applicable dated tariff not verified (grade C)."
     | some "33049190" =>
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else "qualifying consumption release and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS 3304.91.90 other cosmetic powder (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS 3304.91.90 other cosmetic powder (CICE arts. 4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     | some "33041000" => classifiedPreparationNote "3304.10.00" "lip makeup"
     | some "33042000" => classifiedPreparationNote "3304.20.00" "eye makeup"
     | some "33043000" => classifiedPreparationNote "3304.30.00" "manicure or pedicure preparation"
@@ -489,7 +494,7 @@ def separateIceNotes (g : CanonGlobal) : List String :=
     | some "85176220" => classifiedPreparationNote "8517.62.20" "smartwatches"
     | some "85287210" =>
       if classifiedIceDateSupported g.year facts then none
-      else some s!"5121 ICE line {index + 1}: HS 8528.72.10 colour television receiver not exceeding 46 inches (CICE art. 9 and annex) is not assessed: applicable dated tariff not verified (incomplete)."
+      else some s!"5121 ICE line {index + 1}: HS 8528.72.10 colour television receiver not exceeding 46 inches (CICE art. 9 and annex) is not assessed: applicable dated tariff not verified (grade C)."
     | some "85287290" => classifiedPreparationNote "8528.72.90" "other colour television receivers of subheading 8528.72"
     | some "85434000" => classifiedPreparationNote "8543.40.00" "electronic cigarettes and similar personal electric vaporisers"
     | some "87021010" => busScopeNote "8702.10.10" "diesel four-wheel-drive vehicle" true
@@ -541,7 +546,7 @@ def separateIceNotes (g : CanonGlobal) : List String :=
       let reason := if !classifiedIceDateSupported g.year facts then "applicable dated tariff not verified"
         else if g.year == 2026 then "applicable caravan-trailer tariff and qualifying consumption release not verified"
         else "qualifying consumption release, valuation basis and industrial-use status not established"
-      some s!"5121 ICE line {index + 1}: HS 8716.10.00 caravan-type trailer (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (incomplete)."
+      some s!"5121 ICE line {index + 1}: HS 8716.10.00 caravan-type trailer (CICE arts. 2–4, 6, 9 and 11) is not assessed: {reason} (grade C)."
     | some "88010010" => nonMotorAircraftNote "8801.00.10"
     | some "88010020" => nonMotorAircraftNote "8801.00.20"
     | some "88010030" => nonMotorAircraftNote "8801.00.30"
@@ -586,11 +591,11 @@ def separateIceNotes (g : CanonGlobal) : List String :=
           let articles := match tariff.specific with
             | .perKg _ => "11, 30 and 34"
             | .perThousandSticks _ => "30 and 34"
-          some s!"5121 ICE line {index + 1}: HS {tariff.hs} {tariff.product} (CICE arts. {articles}) is not assessed: {issue} (incomplete)."
+          some s!"5121 ICE line {index + 1}: HS {tariff.hs} {tariff.product} (CICE arts. {articles}) is not assessed: {issue} (grade C)."
       | none => match classifiedFuel customs with
         | some tariff => match fuelOutcome g.year spend facts tariff with
           | .ok _ => none
-          | .error issue => some s!"5121 ICE line {index + 1}: HS {tariff.hs} {tariff.product} (CICE arts. 36 and 38) is not assessed: {issue} (incomplete)."
+          | .error issue => some s!"5121 ICE line {index + 1}: HS {tariff.hs} {tariff.product} (CICE arts. 36 and 38) is not assessed: {issue} (grade C)."
         | none => (classifiedAlcoholCode customs).bind fun code =>
           let product := match code with
             | "22030060" => "HS 2203.00.60 opaque beer"
@@ -600,7 +605,7 @@ def separateIceNotes (g : CanonGlobal) : List String :=
             | _ => if let some tariff := classifiedPureAlcohol code then s!"HS {tariff.hs} {tariff.product}"
                    else "HS 2206.00.00 other fermented beverage"
           (classifiedAlcoholIssue g.year spend facts code).map fun issue =>
-            s!"5121 ICE line {index + 1}: {product} (CICE art. 23 and annex) is not assessed: {issue} (incomplete)."
+            s!"5121 ICE line {index + 1}: {product} (CICE art. 23 and annex) is not assessed: {issue} (grade C)."
 /-! Lei 19/2022, CICE arts. 26-28,33-34,38-39 and 2025 annex.
 Official AT source: https://www.at.gov.mz/api/documents?root=LEGISLA%C3%87%C3%83O
 The published file is "Lei 19-2022 prova o Código do Imposto sobre Consumos
@@ -671,10 +676,12 @@ def excise : Family :=
     run := fun args g prev => if g.year == 2025 then charges25 g
       else (R4.exciseFamily "Imposto sobre Consumos Específicos" accises).run args g prev }
 -- Código do ICE tabela 2203.00.10 (475 MT/l alc., 2025): 10000 paid for 1 unit(s) at 5 % vol → 23
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .beer, name := "ICE cervejas de malte", perUnitNum := 475000, perUnitDen := 1000, vatBp := 1600, onPureAlcohol := true, statute := "Código do ICE tabela 2203.00.10 (475 MT/l alc., 2025)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [23]
 -- Código do ICE tabela 2204.21.00 (619 MT/l alc., 2025): 10000 paid for 1 unit(s) at 12 % vol → 74
 #guard (R4.exciseCharges [{ good := .wine, name := "ICE vinhos", perUnitNum := 619000, perUnitDen := 1000, vatBp := 1600, onPureAlcohol := true, statute := "Código do ICE tabela 2204.21.00 (619 MT/l alc., 2025)" }] [{ good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [74]
 -- Código do ICE tabela 2208 (460 MT/l alc., 2025): 10000 paid for 1 unit(s) at 40 % vol → 184
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .spirits, name := "ICE bebidas espirituosas", perUnitNum := 460000, perUnitDen := 1000, vatBp := 1600, onPureAlcohol := true, statute := "Código do ICE tabela 2208 (460 MT/l alc., 2025)" }] [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [184]
 -- Código do ICE tabela 2402.20.00 (540 MT por mil, 2025): 10000 paid for 1 unit(s) at 0 % vol → 0
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "ICE cigarros", perUnitNum := 540, perUnitDen := 1000, vatBp := 1600, statute := "Código do ICE tabela 2402.20.00 (540 MT por mil, 2025)" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [0]

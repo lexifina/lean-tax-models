@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # JO: a non-resident adult (`resident: false` or `taxResident: false`), 2025 and 2026 keys (G-gfr2c-JO)
 
 The model gave a non-resident the personal exemption of a resident; `resident: false` changed nothing. Income Tax Law
 No. 34 of 2014 as amended by Law No. 38 of 2018 (English consolidation held
-read 2026-11-30; the model's own source, ISTD's consolidated text served
+`R5/jo/law/jo_itl_34_2014_en_consol2018.pdf`, read 2026-11-30; the model's own source, ISTD's consolidated text served
 2026-11-20, has no 2025-26 amending law):
 * art. 3 A: "Any income generated in or from the Kingdom for any person regardless of the place of payment shall be
   taxable";
@@ -29,41 +31,41 @@ charged on wages and rent with no exemption, plus 5 % final on the interest.
 namespace JoGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 /-- One adult, stated non-resident (`resident: false`, or `taxResident: false` as the CXX concept layer names it). -/
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
 def bankOrNone (p : String) : Bool := p == "" || p == "bank" || p == "financialCompany"
 
 def sumK (g : CanonGlobal) (k : String) : Int :=
-  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k && !foreignRec j)).map (fun j => pos (intField j "amount")))
+  isum (((incomeRecs g).toList.filter (fun j => kindOf j == k && !foreignRec j)).map (fun j => pos (TaxKernel.K.«amount».int j)))
 
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 && !(boolField h "married" false) &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
-    bankOrNone (strField (payerFacts g "interest") "payer") &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 && !(TaxKernel.K.«married».bool h false) &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
+    bankOrNone (TaxKernel.K.«payer».str (payerFacts g "interest")) &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j) &&
-      (kindOf j != "interest" || bankOrNone (strField j "payer")))
+      (kindOf j != "interest" || bankOrNone (TaxKernel.K.«payer».str j)))
 
 /-- Income Tax Law 34/2014 art. 11 A (as amended by Law 38/2018), on each dinar of the taxable income. -/
 def scale (t : Int) : Int :=
@@ -71,13 +73,14 @@ def scale (t : Int) : Int :=
   divR .down (500 * b 0 5000 + 1000 * b 5000 10000 + 1500 * b 10000 15000 + 2000 * b 15000 20000 +
     2500 * b 20000 1000000 + 3000 * max 0 (t - 1000000)) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard scale 21600 = 2900 ∧ scale 9000 = 650 ∧ scale 12600 = 1140
 
 def family : TaxKernel.Global.Family :=
   { name := "non-resident natural person (Income Tax Law 34/2014 arts. 9, 11, 12)", covers := [],
     run := fun _ g prev =>
       if !inScope g then [] else
-      let w := pos (intField (adult0 g.household.raw) "wages")
+      let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
       let r := pos g.household.rentalIncome + sumK g "rent"
       let i := pos g.household.interest + sumK g "interest"
       let resIT := isum ((prev.filter (fun c => c.oecd == .pit && c.tax == "incomeTax")).map (·.due))

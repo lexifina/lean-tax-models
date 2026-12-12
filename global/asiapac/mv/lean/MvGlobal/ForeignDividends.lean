@@ -1,4 +1,6 @@
 import MvGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MvGlobal.ForeignDividends
 open TaxKernel TaxKernel.Global Lean
@@ -12,13 +14,13 @@ private structure Dividend where
   withheld : Int
 
 private def dividend (g : CanonGlobal) (record : Json) : Except String (Option Dividend) := do
-  if strField record "kind" != "dividend" then return none
+  if TaxKernel.K.«kind».str record != "dividend" then return none
   let payerResident := value record "payerResident"
   if payerResident == some (.bool true) then return none
-  if payerResident.isNone && !boolField record "foreign" then return none
-  let amount := (record.getObjVal? "amount").bind Json.getInt?
+  if payerResident.isNone && !TaxKernel.K.«foreign».bool record then return none
+  let amount := (record.getObjVal? TaxKernel.K.«amount».name).bind Json.getInt?
   if amount.toOption == some 0 then return none
-  if payerResident != some (.bool false) || strField record "payer" != "company" then
+  if payerResident != some (.bool false) || TaxKernel.K.«payer».str record != "company" then
     throw "the payer must be identified as a nonresident company"
   let person ← annualReceiptOwner g record
   checkAnnualReceiptDate g.year record
@@ -37,7 +39,7 @@ private def dividend (g : CanonGlobal) (record : Json) : Except String (Option D
 
 def calculate (g : CanonGlobal) : Option (List Int) × List String :=
   if g.entity != .household then (none, []) else
-  let records := (arrField g.raw "incomes").toList.map (dividend g)
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList.map (dividend g)
   let supported := records.filterMap fun record => record.toOption.join
   let amounts := if supported.isEmpty then none else some <|
     (List.range g.household.adults.length).map fun person =>

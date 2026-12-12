@@ -1,14 +1,16 @@
 import CoGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Colombia 2025: employer pension, health and ARL contributions (2200); parafiscales (3000)
 
-Sources: Ley 100 de 1993 (Secretaría del Senado, basedoc, fetched 2026-11-21); Estatuto
-Tributario art. 114-1 (local ET copy); SMMLV 2025 of the 1.x model (`CoTax.smmlv2025` = 1,423,500).
+Sources: Ley 100 de 1993 (Secretaría del Senado, basedoc, fetched 2026-11-21; `co/law/ley_0100_1993*.html`); Estatuto
+Tributario art. 114-1 (local ET copy, `co/law/et/`); SMMLV 2025 of the 1.x model (`CoTax.smmlv2025` = 1,423,500).
 * **Ley 100 art. 20** (Ley 797 de 2003 art. 7): "La tasa de cotización continuará en el 13.5%" + 1 % (2004) + 0.5 %
   (2005) + 0.5 % (2006), and "a partir del 1o. de enero del año 2008, el Gobierno Nacional podrá incrementar en un (1%)
   punto adicional" (exercised by Decreto 4982 de 2007, not read: 16 %); "Los empleadores pagarán el 75% de la
-  cotización total": 12 %. Base: the monthly wage, not below one SMMLV nor above 25 SMMLV (art. 18). (the decree).
+  cotización total": 12 %. Base: the monthly wage, not below one SMMLV nor above 25 SMMLV (art. 18). Grade B (the decree).
 * **Ley 100 art. 204** (Ley 1122 de 2007 art. 10): health "12,5% ... La cotización a cargo del empleador será del 8.5%".
 * **ET art. 114-1** (Ley 1819 de 2016 art. 65): companies that declare income tax are "exoneradas del pago de los
   aportes parafiscales a favor del SENA, del ICBF y las cotizaciones al Régimen Contributivo de Salud ... correspondientes
@@ -19,7 +21,7 @@ Tributario art. 114-1 (local ET copy); SMMLV 2025 of the 1.x model (`CoTax.smmlv
 * **ARL** (riesgos laborales): Decreto 1772 de 1994 **art. 13** (compiled as Decreto 1072 de 2015 art. 2.2.4.3.5), table of
   cotizaciones: "I 0.348% 0.522% 0.696%" (minimum, initial, maximum for risk class I); the employer pays it on the IBC
   (art. 18 base). Applied at class I, valor inicial 0.522 % (office work): flagged.
-* **Parafiscales** (texts fetched 2026-11-21): **Ley 21 de 1982 art. 12** (Colpensiones normograma): the
+* **Parafiscales** (pass 5; texts fetched 2026-11-21): **Ley 21 de 1982 art. 12** (Colpensiones normograma): the
   contributions of "empleadores del sector privado, tendrán la siguiente destinación: 1. El cuatro por ciento (4%) para
   proveer el pago de subsidio familiar. 2. El dos por ciento (2%) para el Servicio Nacional de Aprendizaje (SENA)";
   **Ley 89 de 1988 art. 1** (ICBF PDF): ICBF contributions "se aumentan al tres por ciento (3%) del valor de la nómina
@@ -62,7 +64,7 @@ def classifiedEmployerAllocation (record : Lean.Json) : Option (Int × String) :
 
 def hasPayrollEvent (g : CanonGlobal) (adult : Adult) (index : Nat) : Bool :=
   if adult.wages > 0 then true else
-  let record := ((arrField g.household.raw "adults")[index]?).getD Lean.Json.null
+  let record := ((TaxKernel.K.«adults».arr g.household.raw)[index]?).getD Lean.Json.null
   g.entity == .household && (g.year == 2025 || g.year == 2026) && adult.wages == 0 && adult.pension == 0 &&
     (classifiedEmployerAllocation record).isSome -- CST arts. 127–128; Ley 1393 art. 30: classified remuneration is an employment event.
 
@@ -150,6 +152,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer read as an income-tax-declaring company (ET art. 114-1 exoneration below 10 SMMLV); pension total 16 % per Decreto 4982/2007 (not read); ARL at risk class I (0.522 %); parafiscales on the whole annual wage (Caja 4 % always, SENA + ICBF 5 % from 10 SMMLV a month); OECD books these contributions as non-tax compulsory payments"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard smmlv == 1423500
 #guard ibc 12000000 == 1423500
 #guard ibc 600000000 == 35587500

@@ -1,5 +1,7 @@
 import LiTax.Basic
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.Municipal
 open TaxKernel TaxKernel.Global Lean
@@ -28,7 +30,7 @@ private def location (household : Canon) : String :=
   if named.isEmpty then fieldPlace household "region" else named
 
 private def outsideOrdinaryResidence (raw : Json) : Bool :=
-  raw.getObjValD "nonResident" == .bool true ||
+  raw.getObjValD TaxKernel.K.«nonResident».name == .bool true ||
     ["resident", "taxResident"].any (fun key => raw.getObjValD key == .bool false) ||
     ["residence", "residenceCountry"].any (fun key =>
       let country := (strField raw key).trimAscii.toString.toUpper
@@ -36,16 +38,16 @@ private def outsideOrdinaryResidence (raw : Json) : Bool :=
 
 def limitedResidence (entity : CanonGlobal) (household : Canon) : Bool :=
   entity.entity == .household &&
-    (entity.raw :: household.raw :: (arrField household.raw "adults").toList).any outsideOrdinaryResidence
+    (entity.raw :: household.raw :: (TaxKernel.K.«adults».arr household.raw).toList).any outsideOrdinaryResidence
 
 private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
   let household := model.route entity
   let limited := limitedResidence entity household
   let household := if limited || present household.raw "_liMunicipalLimited" then
-    { household with raw := household.raw.setObjVal! "_liMunicipalLimited" (.bool limited) } else household
+    { household with raw := household.raw.setObjVal! TaxKernel.K.«_liMunicipalLimited».name (.bool limited) } else household
   let town := location household
   if !town.isEmpty && entity.assets.any (fun asset => asset.kind.isRealEstate && place asset.region != town) then
-    { household with raw := household.raw.setObjVal! "municipalAllocation" (.str "property situs") }
+    { household with raw := household.raw.setObjVal! TaxKernel.K.«municipalAllocation».name (.str "property situs") }
   else household
 
 def decideFor (year : String) (household : Canon) : Decision :=
@@ -60,14 +62,14 @@ def decideFor (year : String) (household : Canon) : Decision :=
   -- jährlich im Finanzgesetz festzulegender" Zuschlag); Finanzgesetz für das Jahr 2026 (LGBl. 2025 Nr. 556) Art. 2: "wird für
   -- das Steuerjahr 2026 mit 150 % festgelegt". One non-resident adult with wages only (no business, property or rent, not an
   -- Austrian Grenzgänger: Art. 3 4 % Quellensteuer); below 211 400 the Steuerabzug of Art. 25 Abs. 2 stays unpriced.
-  else if year == "2026" && (boolField raw "nonResident" || boolField raw "_liMunicipalLimited") && mode != "limited" &&
+  else if year == "2026" && (TaxKernel.K.«nonResident».bool raw || TaxKernel.K.«_liMunicipalLimited».bool raw) && mode != "limited" &&
       household.adults.length == 1 && household.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0) &&
       household.rentalIncome == 0 && 211400 ≤ household.adults.foldl (fun s a => s + a.wages) 0 &&
-      !((arrField raw "adults").toList.any (fun a => (strField a "residenceCountry").trimAscii.toString.toUpper == "AT" ||
-        (strField a "residence").trimAscii.toString.toUpper == "AT")) &&
-      (strField raw "residenceCountry").trimAscii.toString.toUpper != "AT" then
+      !((TaxKernel.K.«adults».arr raw).toList.any (fun a => (TaxKernel.K.«residenceCountry».str a).trimAscii.toString.toUpper == "AT" ||
+        (TaxKernel.K.«residence».str a).trimAscii.toString.toUpper == "AT")) &&
+      (TaxKernel.K.«residenceCountry».str raw).trimAscii.toString.toUpper != "AT" then
     .assessed 150 "SteG Art. 23 Abs. 2 Bst. abis, Abs. 5 Bst. b; Finanzgesetz 2026 Art. 2 (LGBl. 2025 Nr. 556): Zuschlag 150 % for a non-resident's ordinary assessment"
-  else if mode == "limited" || boolField raw "nonResident" || boolField raw "_liMunicipalLimited" then
+  else if mode == "limited" || TaxKernel.K.«nonResident».bool raw || TaxKernel.K.«_liMunicipalLimited».bool raw then
     .unsupported "limited assessment: qualifying domestic income and competent municipality not determined (SteG Art. 75, 76, 101)"
   else if mode != "" && mode != "ordinary" then .unsupported "municipal assessment class not priced (SteG Art. 75-77)"
   else if present raw "municipalAllocation" || (!business.isEmpty && business != town) || (!region.isEmpty && region != town) then
@@ -100,43 +102,43 @@ private def stateRappen (household : Canon) (result : Json) : Int :=
   let combined := household.married && adults.length == 2
   if combined || adults.length == 1 then
     let tariff := if combined then LiTax.tariffC else if household.childrenUnder 18 > 0 then LiTax.tariffB else LiTax.tariffA
-    LiTax.tariffRp tariff (intField (result.getObjValD "detail") "taxableIncome")
+    LiTax.tariffRp tariff (TaxKernel.K.«taxableIncome».int (result.getObjValD TaxKernel.K.«detail».name))
   else sumInts (adults.zipIdx.map fun (adult, index) =>
     let unit := { household with adults := [adult], children := if index == 0 then household.children else [] }
     let detail := Json.mkObj (LiTax.out unit).detail
-    LiTax.tariffRp LiTax.tariffA (intField detail "taxableIncome"))
+    LiTax.tariffRp LiTax.tariffA (TaxKernel.K.«taxableIncome».int detail))
 
 private def updatePit (result : Json) (amount : Int) (source : String) (unpriced : Bool) : Json :=
-  let detail := result.getObjValD "detail"
-  let note := ((strField detail "note").splitOn "; Gemeindezuschlag").headD ""
-  let reasons := (arrField result "unsupported").filter fun value =>
+  let detail := result.getObjValD TaxKernel.K.«detail».name
+  let note := ((TaxKernel.K.«note».str detail).splitOn "; Gemeindezuschlag").headD ""
+  let reasons := (TaxKernel.K.«unsupported».arr result).filter fun value =>
     !(value.getStr?.toOption.getD "").startsWith "Gemeindezuschlag:"
   let reasons := if unpriced then reasons.push (.str ("Gemeindezuschlag: " ++ source)) else reasons
-  let detail := ((detail.setObjVal! "note" (.str (note ++ "; Gemeindezuschlag: " ++ source))).setObjVal!
-    "municipalSource" (.str source)).setObjVal! "municipalUnpriced" (toJson unpriced)
-  ((result.setObjVal! "localIncomeTax" (toJson amount)).setObjVal! "detail" detail).setObjVal! "unsupported" (.arr reasons)
+  let detail := ((detail.setObjVal! TaxKernel.K.«note».name (.str (note ++ "; Gemeindezuschlag: " ++ source))).setObjVal!
+    TaxKernel.K.«municipalSource».name (.str source)).setObjVal! TaxKernel.K.«municipalUnpriced».name (toJson unpriced)
+  ((result.setObjVal! TaxKernel.K.«localIncomeTax».name (toJson amount)).setObjVal! TaxKernel.K.«detail».name detail).setObjVal! TaxKernel.K.«unsupported».name (.arr reasons)
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     route := route model
     pit := fun args household =>
       let result := model.pit args household
-      if boolField (result.getObjValD "detail") "payrollUnpriced" || boolField (result.getObjValD "detail") "pensionUnpriced" then result else
+      if TaxKernel.K.«payrollUnpriced».bool (result.getObjValD TaxKernel.K.«detail».name) || TaxKernel.K.«pensionUnpriced».bool (result.getObjValD TaxKernel.K.«detail».name) then result else
       match decideFor model.year household with
       | .legacy => result
       | .sourceOnly => updatePit result 0 "SteG Art. 75 Abs. 2: Steuerabzug nach Art. 25" false
       | .unsupported reason => updatePit result 0 reason true
       | .assessed percent source =>
-        let detail := result.getObjValD "detail"
-        let national := intField detail "pensionStateRappen" (intField detail "payrollStateRappen" (stateRappen household result))
+        let detail := result.getObjValD TaxKernel.K.«detail».name
+        let national := TaxKernel.K.«pensionStateRappen».int detail (TaxKernel.K.«payrollStateRappen».int detail (stateRappen household result))
         let amount := divR .halfUp (divR .halfUp (national * percent) 100) 100
         updatePit result amount ("SteG Art. 75 Abs. 3; " ++ source) false
     pitCharges := fun result =>
-      let detail := result.getObjValD "detail"
+      let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
         if item.tax != "localIncomeTax" || !present detail "municipalSource" then some item
-        else if boolField detail "municipalUnpriced" then none
-        else some { item with statute := strField detail "municipalSource" }
+        else if TaxKernel.K.«municipalUnpriced».bool detail then none
+        else some { item with statute := TaxKernel.K.«municipalSource».str detail }
     unsupported := fun args entity => model.unsupported args entity ++
       (if entity.companyOnly then [] else match decideFor model.year (route model entity) with
         | .unsupported reason => ["Gemeindezuschlag: " ++ reason]

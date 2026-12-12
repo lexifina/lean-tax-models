@@ -1,4 +1,6 @@
 import ToGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ToGlobal.ConsumptionCredits
 open TaxKernel TaxKernel.Global Lean
@@ -19,22 +21,22 @@ private structure BasketResult where
   ordinary : Nat := 0
 
 private def valued (entry : Json) : Bool :=
-  let base := field entry "consumptionTaxBase"
+  let base := field entry TaxKernel.K.«consumptionTaxBase».name
   base != .null && base.getInt?.toOption != some 0
 
 private def stated (entry : Json) : Bool :=
-  let treatment := field entry "consumptionTaxTreatment"
+  let treatment := field entry TaxKernel.K.«consumptionTaxTreatment».name
   treatment != .null && treatment != .str ""
 
 private def basket? (input : CanonGlobal) : Option BasketResult := Id.run do
-  let entries := arrField input.raw "consumption"
+  let entries := TaxKernel.K.«consumption».arr input.raw
   if input.entity != .household || !entries.any (fun entry => valued entry ||
-    (stated entry && (field entry "amount").getNum?.toOption.any (fun amount => amount.mantissa != 0))) then return none
+    (stated entry && (field entry TaxKernel.K.«amount».name).getNum?.toOption.any (fun amount => amount.mantissa != 0))) then return none
   let mut result : BasketResult := {}
   for ((spend, extra), idx) in (consumptionX input).zipIdx do
     let entry := entries[idx]?.getD .null
-    let treatment := strField entry "consumptionTaxTreatment"
-    let base := (field entry "consumptionTaxBase").getInt?.toOption
+    let treatment := TaxKernel.K.«consumptionTaxTreatment».str entry
+    let base := (field entry TaxKernel.K.«consumptionTaxBase».name).getInt?.toOption
     let selected := stated entry || valued entry
     if !selected then
       if spend.amount != 0 then
@@ -45,13 +47,13 @@ private def basket? (input : CanonGlobal) : Option BasketResult := Id.run do
           ordinary := result.ordinary + 1
           priced := result.priced + 1 }
       continue
-    if (field entry "amount").getInt?.toOption != some spend.amount || spend.amount < 0 ||
+    if (field entry TaxKernel.K.«amount».name).getInt?.toOption != some spend.amount || spend.amount < 0 ||
         (valued entry && !base.any (· > 0)) then
       result := { result with missing := result.missing + 1 }
       continue
     if spend.amount == 0 && !valued entry then continue
-    let origin := (entry.getObjVal? "imported").toOption
-    let defaults := field input.raw "importedGoods"
+    let origin := (entry.getObjVal? TaxKernel.K.«imported».name).toOption
+    let defaults := field input.raw TaxKernel.K.«importedGoods».name
     let originValid := origin.all (fun value => value == .null || value.getBool?.isOk) &&
       (origin.any (fun value => value.getBool?.isOk) || defaults == .null ||
         defaults.getArr?.toOption.any (fun values => values.all (fun value => value.getStr?.isOk)))
@@ -93,15 +95,15 @@ private def householdNotes (input : CanonGlobal) (notes : List String) : List St
 
 private def salesResult (input : CanonGlobal) : SupplyResult := Id.run do
   if input.entity != .company || input.company.sales.isEmpty then return .ordinary
-  let company := field input.raw "company"
-  let sales := arrField company "sales"
+  let company := field input.raw TaxKernel.K.«company».name
+  let sales := TaxKernel.K.«sales».arr company
   let below := input.company.turnover ≤ Consumption.vat.threshold
-  let registered := field company "consumptionTaxRegistered" == .bool true
-  let relevant := fun sale => ((field sale "net").getInt?.toOption != some 0 ||
-    (field sale "consumptionTaxBase" != .null && (field sale "consumptionTaxBase").getInt?.toOption != some 0))
-  let tagged := sales.any fun sale => !(strField sale "consumptionTaxTreatment").isEmpty && relevant sale
-  let valued := sales.any fun sale => relevant sale && field sale "consumptionTaxBase" != .null &&
-    (field sale "consumptionTaxBase").getInt?.toOption != some 0 && field sale "consumptionTaxBase" != field sale "net"
+  let registered := field company TaxKernel.K.«consumptionTaxRegistered».name == .bool true
+  let relevant := fun sale => ((field sale TaxKernel.K.«net».name).getInt?.toOption != some 0 ||
+    (field sale TaxKernel.K.«consumptionTaxBase».name != .null && (field sale TaxKernel.K.«consumptionTaxBase».name).getInt?.toOption != some 0))
+  let tagged := sales.any fun sale => !(TaxKernel.K.«consumptionTaxTreatment».str sale).isEmpty && relevant sale
+  let valued := sales.any fun sale => relevant sale && field sale TaxKernel.K.«consumptionTaxBase».name != .null &&
+    (field sale TaxKernel.K.«consumptionTaxBase».name).getInt?.toOption != some 0 && field sale TaxKernel.K.«consumptionTaxBase».name != field sale TaxKernel.K.«net».name
   if (below && !registered) || (!below && !tagged && !valued) then return .ordinary
   if !(sales.any relevant) then return .ordinary
   if sales.size != input.company.sales.length then return .unresolved none
@@ -110,15 +112,15 @@ private def salesResult (input : CanonGlobal) : SupplyResult := Id.run do
   let mut output := 0
   for (sale, idx) in input.company.sales.zipIdx do
     let raw := sales[idx]?.getD .null
-    let base := field raw "consumptionTaxBase"
-    if (field raw "net").getInt?.toOption != some sale.net || sale.net < 0 then return .unresolved none
+    let base := field raw TaxKernel.K.«consumptionTaxBase».name
+    if (field raw TaxKernel.K.«net».name).getInt?.toOption != some sale.net || sale.net < 0 then return .unresolved none
     let some value := (if base == .null then some sale.net else base.getInt?.toOption) | return .unresolved none
-    let treatment := strField raw "consumptionTaxTreatment"
+    let treatment := TaxKernel.K.«consumptionTaxTreatment».str raw
     if value != sale.net then
       if sale.net == 0 || value < sale.net || !(treatment == "standard" || treatment == "zero") then return .unresolved none
       increase := increase + value - sale.net
     if sale.net != 0 then
-      let exported := field raw "export"
+      let exported := field raw TaxKernel.K.«export».name
       if exported != .null && !exported.getBool?.isOk then return .unresolved none
       match treatment with
       | "standard" =>
@@ -128,9 +130,9 @@ private def salesResult (input : CanonGlobal) : SupplyResult := Id.run do
       | "zero" => taxable := taxable + value
       | "exempt" | "outside" => pure ()
       | _ => return .unresolved none
-  let purchases := field company "inputs"
+  let purchases := field company TaxKernel.K.«inputs».name
   if (purchases != .null && !purchases.getArr?.isOk) ||
-      !(arrField company "inputs").all (fun entry => (field entry "net").getInt?.toOption == some 0) then
+      !(TaxKernel.K.«inputs».arr company).all (fun entry => (field entry TaxKernel.K.«net».name).getInt?.toOption == some 0) then
     return .unresolved (some output)
   return .priced increase taxable output
 

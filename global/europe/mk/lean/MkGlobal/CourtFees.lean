@@ -1,41 +1,43 @@
 import MkGlobal.Residence
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace MkGlobal.CourtFees
 open Lean TaxKernel TaxKernel.Global
 
 private def assessment (g : CanonGlobal) (income : Income) (record : Json) (index : Nat) :
     Except String (Option Charge) := do
-  if strField record "kind" != "courtCompensation" then return none
-  let amount ← (record.getObjVal? "amount" >>= Json.getNat?).mapError
+  if TaxKernel.K.«kind».str record != "courtCompensation" then return none
+  let amount ← (record.getObjVal? TaxKernel.K.«amount».name >>= Json.getNat?).mapError
     (fun _ => "payment must be stated in nonnegative whole denars")
   if amount == 0 then return none
-  match strField record "role" with
+  match TaxKernel.K.«role».str record with
   | "layJudge" => pure ()
   | "courtExpert" => throw "court expert remuneration is not computed by this rule"
   | "insolvencyTrustee" => throw "insolvency trustee remuneration is not computed by this rule"
   | _ => throw "a lay judge appointment is not established"
-  if strField record "amountBasis" != "gross" then throw "gross court remuneration is not established"
-  if readKey record "employedByRelevantInstitution" readBoolVal != .flag false then
+  if TaxKernel.K.«amountBasis».str record != "gross" then throw "gross court remuneration is not established"
+  if TaxKernel.K.«employedByRelevantInstitution».readFlag record != .flag false then
     throw "non-employee capacity at the relevant institution is not established"
-  match readKey record "includesTravelReimbursement" readBoolVal with
+  match TaxKernel.K.«includesTravelReimbursement».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "travel reimbursement is not separated from remuneration"
-  match readKey record "businessReceipt" readBoolVal with
+  match TaxKernel.K.«businessReceipt».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "business receipts are not computed by this rule"
-  if strField record "payer" != "court" || readKey record "payerResident" readBoolVal != .flag true then
+  if TaxKernel.K.«payer».str record != "court" || TaxKernel.K.«payerResident».readFlag record != .flag true then
     throw "a domestic court payer is not established"
-  match readKey record "foreign" readBoolVal with
+  match TaxKernel.K.«foreign».readFlag record with
   | .absent | .flag false => pure ()
   | _ => throw "foreign court remuneration and credits are not computed"
-  if (propVal record "withheld").any (fun value => value.getNat?.toOption != some 0) then
+  if (TaxKernel.K.«withheld».propVal record).any (fun value => value.getNat?.toOption != some 0) then
     throw "prior withholding and credits are not computed"
-  if (propVal record "person").any (fun value => value.getNat?.toOption != some income.person) then
+  if (TaxKernel.K.«person».propVal record).any (fun value => value.getNat?.toOption != some income.person) then
     throw "recipient index must be a nonnegative integer"
-  let some adult := (arrField g.household.raw "adults")[income.person]? | throw "individual recipient is missing"
-  if readKey adult "resident" readBoolVal != .flag true then throw "individual residence is not established"
-  if (propVal record "date").isSome then
+  let some adult := (TaxKernel.K.«adults».arr g.household.raw)[income.person]? | throw "individual recipient is missing"
+  if TaxKernel.K.«resident».readFlag adult != .flag true then throw "individual residence is not established"
+  if (TaxKernel.K.«date».propVal record).isSome then
     let (year, _, _) ← MkGlobal.Residence.dateParts record "date"
     if year != g.year then throw "payment date must be in the rule year"
   if amount % 10 != 0 then throw "fractional denar advance is not computed"
@@ -44,7 +46,7 @@ private def assessment (g : CanonGlobal) (income : Income) (record : Json) (inde
     (statute := "PIT Act arts. 11(1), 15(1) point 11, 16(1) point 5, 17, 80(1) point 1, 84, 92"))
 
 private def decisions (g : CanonGlobal) : List (Except String (Option Charge)) :=
-  let records := (arrField g.raw "incomes").toList
+  let records := (TaxKernel.K.«incomes».arr g.raw).toList
   if g.entity != .household || !([2025, 2026].contains g.year) || records.length != g.incomes.length then [] else
     (g.incomes.zip records).zipIdx.map fun ((income, record), index) => assessment g income record (index + 1)
 

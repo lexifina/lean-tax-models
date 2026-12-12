@@ -1,4 +1,4 @@
--- Copied from `Compare/Fr.lean` (sha256 5af3567c68f216a34a42849c135ba651260bfa6cc4a2ced14224610bef741c14) by y2026 S3 (namespace Compare.Fr26, FrTax -> FrTax26);
+-- Copied from `Compare/Fr.lean` (sha256 5af3567c68f216a34a42849c135ba651260bfa6cc4a2ced14224610bef741c14) by y2026 S3 builder 2 (namespace Compare.Fr26, FrTax -> FrTax26);
 -- only lines marked `-- Y2026` differ.
 import FrGlobal.Y2026.Pit.Liquidation
 import Compare.Canon
@@ -50,7 +50,7 @@ décembre 2020; arrêté du 15 décembre 2021 portant fixation du plafond de la 
 décembre 2024). Round 1 (improve-continental): the contributions of 2022-2024 used the 2025 PASS before. -/
 def passFor : Nat → Int
   | 2021 => 41136 | 2022 => 41136 | 2023 => 43992 | 2024 => 46368
-  -- Y2026: PASS 2026 48 060 € (arrêté du 22 décembre 2025; CNAV circ. 2026-01; RESEARCH_ERRATA 2026-11-22)
+  -- Y2026: PASS 2026 48 060 € (arrêté du 22 décembre 2025; CNAV circ. 2026-01; RESEARCH_ERRATA 2026-11-22, A)
   | 2026 => 48060
   | _ => pass
 
@@ -375,19 +375,23 @@ def out (c : Canon) (args : List String := []) : Out :=
 
 -- Average wage 45 964 €: employee SSC 5 198,39 € in the OECD table (11,31 % gives 5 198,53 € here); CSG + CRDS
 -- 4 380,52 € (the OECD's income tax of the one-earner couple, whose impôt sur le revenu is nil, is exactly this).
+-- provenance: official-example (cited, unverified)
 #guard (contrib 45964).ssc = 5199
 #guard (contrib 45964).csgCrds = 4380
 -- 167 % of the average wage, 76 761 €: OECD 8 434,74 €.
 #guard (contrib 76761).ssc = 8436
 -- The CET starts with a jump at the PASS: one euro of pay above 47 100 € costs 65,94 € of CET.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (contrib 47100).cet = 0 && (contrib 47101).cet = 6594
 -- The allocations familiales of a couple on the average wage with two children: OECD 1 813,97 €, CRDS 9,07 €.
 #guard allocations 40000 [6, 11] = 1814 && crdsOnBenefits 1814 = 9
 -- Earlier years (round 1): 32 % of each month's BMAF before the 0,5 % CRDS.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard allocationsY 2022 40000 [6, 11] = 1647 && allocationsY 2023 40000 [6, 11] = 1706
 #guard allocationsY 2024 40000 [6, 11] = 1771
 #guard (contribY 2022 41136).cet = 0 && (contribY 2022 41137).cet > 0
 -- `--june30`: 2022 = six months at 422,28 € and six at 439,17 €; 2024 = twelve months at 466,44 €.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bmafMonthsJune30 2022 = List.replicate 6 42228 ++ List.replicate 6 43917
 #guard bmafMonthsJune30 2024 = List.replicate 12 46644
 

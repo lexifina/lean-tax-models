@@ -4,7 +4,7 @@ import FjGlobal.Pit
 # Fiji 2025: no stamp duty on property transfers (4400, cited absence)
 
 Source: Stamp Duties (Repeal) Act 2020 (laws.gov.fj `/api/get_act_by_id/3102`, sections via `/api/retrieve_html/<LegalId>`;
-): s. 1 (2) in force 1 August 2020; s. 2 "The Stamp Duties Act 1920 and any
+`fj/law/fj_stamp_duties_repeal_act_2020.json`): s. 1 (2) in force 1 August 2020; s. 2 "The Stamp Duties Act 1920 and any
 subsidiary legislation made thereunder are repealed"; s. 3 savings for instruments executed before 1 August 2020. The
 official list of acts in force (`/api/get_all_acts`, read 2026-11-21) contains no later stamp duty act. Municipal rates
 (4100) are not modelled.
@@ -22,6 +22,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 
 end FjGlobal.Property

@@ -1,4 +1,6 @@
 import SbGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Solomon Islands: employer National Provident Fund contributions (OECD 2200)
@@ -45,7 +47,7 @@ open TaxKernel TaxKernel.Global Lean
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "National Provident Fund Act (Cap. 109) (employer 7.5 %): provident fund credited to members' accounts, non-tax (OECD)" }]
+  [{ oecd := .sscEmployer, why := "National Provident Fund Act (Cap. 109) (employer 7.5 %): provident fund credited to members' accounts, non-tax (OECD); grade B" }]
 
 def notes : List String := []
 
@@ -76,7 +78,7 @@ private def npfEmployerPayroll (value : Json) : Except String (Int × Int) := do
   let mut totalCents := 0
   let mut totalWages := 0
   for row in months do
-    let .str employer ← row.getObjVal? "employer" | throw "missing employer identifier"
+    let .str employer ← row.getObjVal? TaxKernel.K.«employer».name | throw "missing employer identifier"
     let month ← npfWhole row "month"
     let days ← npfWhole row "daysWorked"
     let earned ← npfWhole row "earnedCents"
@@ -98,11 +100,11 @@ def family26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let rawAdults := arrField g.household.raw "adults"
+      let rawAdults := TaxKernel.K.«adults».arr g.household.raw
       g.household.adults.zipIdx.filterMap fun (a, k) =>
         if a.age < 14 then none
         else
-          match (rawAdults[k]?.getD Json.null).getObjVal? "sbNpfPayrollMonths" with
+          match (rawAdults[k]?.getD Json.null).getObjVal? TaxKernel.K.«sbNpfPayrollMonths».name with
           | .ok value =>
             match npfEmployerPayroll value with
             | .ok (cents, wageDollars) =>
@@ -118,6 +120,7 @@ def family26 : Family :=
                 (level := .social) (bearer := .employer) (statute := npfEmployerStatute26))
             else none }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 1
 #guard npfEmployerMonthCents 1999 == 0
 #guard npfEmployerMonthCents 2000 == 150

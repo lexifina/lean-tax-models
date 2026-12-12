@@ -2,6 +2,8 @@ import DeGlobal.CapitalElection
 import DeGlobal.HouseholdConcepts
 import DeGlobal.PayrollMonth
 import DeGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Household assessment years and application
@@ -33,36 +35,36 @@ private def neutralOutside (record : Json) (keys : List String) : Bool :=
 private def isolatedTermination (year : Int) (args : List String) (home : Json) : Json × Int :=
   let unchanged := (home, 0)
   if !(year == 2025 || year == 2026) || !neutralOutside home ["id", "year", "adults", "rentalIncome", "capitalGains"] then unchanged else
-  match Cover.arr home "adults" with
+  match (TaxKernel.K.«adults».arr home).toList with
   | [person] =>
-    let payment := Cover.num person "terminationPayment"
-    let age := Cover.num person "age"
+    let payment := TaxKernel.K.«terminationPayment».int person
+    let age := TaxKernel.K.«age».int person
     -- EStG §§19(1) Nr.1,24 Nr.1(a),32a: retain ordinary wages and the separately assessed statutory pension.
     let withPension := HouseholdConcepts.ordinaryPensionTermination person
     let pensionKeys := if withPension then ["wages", "pension", "pensionStartYear", "pensionAnnualTaxFreeCents"] else []
     -- EStG §§34(1),8(2),6(1) Nr.4: car-benefit keys are neutral after ordinaryEmploymentPerson folds them into wages.
-    if payment ≤ 0 || (Cover.has person "age" && age < 18) || (age ≥ 65 && !withPension) || !neutralOutside person
+    if payment ≤ 0 || (TaxKernel.K.«age».has person && age < 18) || (age ≥ 65 && !withPension) || !neutralOutside person
         (["id", "age", "wages", "terminationPayment", "terminationPaymentQualifiesForRelief", "terminationPaymentNoRelief",
           "companyCarListPrice", "carListPrice", "carFuelType", "carCommuteKm", "carEmployeeContribution",
           "employeeShareBenefit", "employeeShareRegular"] ++ pensionKeys) then unchanged else
     -- EStG §§19,24 Nr.1,9a,34(1): sole employee payment, employee allowance once, no payroll on compensation.
-    let paid := Cover.setI person "deOrdinaryTerminationIncome" payment
-    let eligible := Cover.flag person "terminationPaymentQualifiesForRelief" && !Cover.flag person "terminationPaymentNoRelief"
+    let paid := TaxKernel.K.«deOrdinaryTerminationIncome».setInt person payment
+    let eligible := TaxKernel.K.«terminationPaymentQualifiesForRelief».bool person && !TaxKernel.K.«terminationPaymentNoRelief».bool person
     -- EStG §§19,24 Nr.1(a),32d(1),34(1): retain a separately taxed private gain in the ordinary assessment.
     let gain := (_root_.parseHousehold home).capitalGains
-    if gain < 0 || (gain > 0 && (eligible || args.contains "--32d6" || Cover.num home "rentalIncome" != 0)) then unchanged else
+    if gain < 0 || (gain > 0 && (eligible || args.contains "--32d6" || TaxKernel.K.«rentalIncome».int home != 0)) then unchanged else
     let allowance := if year == 2026 then (DeTax26.ypFor year).arbeitnehmerPausch else (DeTax.ypFor year).arbeitnehmerPausch
-    (home.setObjVal! "adults" (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
+    (home.setObjVal! TaxKernel.K.«adults».name (.arr #[paid]), if eligible then 100 * max 0 (payment - allowance) else 0)
   | _ => unchanged
 
 private def ordinaryEmploymentPerson (person : Json) : Json :=
   let adjusted := (HouseholdConcepts.ordinaryCarWages? person).getD person
-  let benefit := Cover.num person "employeeShareBenefit"
+  let benefit := TaxKernel.K.«employeeShareBenefit».int person
   -- EStG §19(1) Nr.1; SGB IV §14(1): regularly earned, currently taxable shares are remuneration.
-  if benefit > 0 && (!Cover.has person "employeeShareRegular" || Cover.flag person "employeeShareRegular") &&
+  if benefit > 0 && (!TaxKernel.K.«employeeShareRegular».has person || TaxKernel.K.«employeeShareRegular».bool person) &&
       neutralOutside person ["id", "age", "wages", "employeeShareBenefit", "employeeShareRegular",
         "carListPrice", "companyCarListPrice", "carFuelType", "carCommuteKm", "carEmployeeContribution"] then
-    Cover.addI (Cover.setI adjusted "employeeShareBenefit" 0) "wages" benefit
+    TaxKernel.K.«wages».addInt (Cover.setI adjusted "employeeShareBenefit" 0) benefit
   else adjusted
 
 private def annualAssessment (args : List String) (j : Json) : Json :=
@@ -70,8 +72,8 @@ private def annualAssessment (args : List String) (j : Json) : Json :=
   let effective := CapitalElection.argsFor year.toNat args
   -- EStG §§8(2),6(1) Nr.4; SGB IV §14(1): ordinary private-use remuneration enters wages once.
   let j := if year == 2025 || year == 2026 then
-    match j.getObjValD "adults" with
-    | .arr persons => j.setObjVal! "adults" (.arr (persons.map ordinaryEmploymentPerson))
+    match j.getObjValD TaxKernel.K.«adults».name with
+    | .arr persons => j.setObjVal! TaxKernel.K.«adults».name (.arr (persons.map ordinaryEmploymentPerson))
     | _ => j
     else j
   let opts := deOpts effective
@@ -83,9 +85,9 @@ private def annualAssessment (args : List String) (j : Json) : Json :=
   else _root_.runHousehold { opts with soleCompensationNetC := net } j
 
 def assessment (args : List String) (j : Json) : Json :=
-  let facts := j.getObjValD "payrollMonth"
+  let facts := j.getObjValD TaxKernel.K.«payrollMonth».name
   if facts == Json.null then annualAssessment args j else
-    PayrollMonth.attach j facts (annualAssessment args (j.setObjVal! "payrollMonth" .null))
+    PayrollMonth.attach j facts (annualAssessment args (j.setObjVal! TaxKernel.K.«payrollMonth».name .null))
 
 partial def loop (args : List String) (input out : IO.FS.Stream) : IO Unit := do
   let line ← input.getLine

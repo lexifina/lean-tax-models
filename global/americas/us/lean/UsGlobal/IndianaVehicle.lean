@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Indiana annual passenger vehicle excise, registration year 2026
@@ -131,31 +133,32 @@ def rvAmount? (price age : Int) : Option Int :=
 registration due in 2026. Accepts assets at top-level `assets` or nested under `household.assets`. -/
 def charges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
-  let topAssets := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
-  let hhAssets := match (g.raw.getObjValD "household").getObjValD "assets" with | .arr a => a.toList | _ => []
+  let topAssets := match g.raw.getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
+  let hhAssets := match (g.raw.getObjValD TaxKernel.K.«household».name).getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
   (topAssets ++ hhAssets).zipIdx.filterMap fun (a, i) =>
-    if strField a "kind" != "vehicle" || strField a "region" != "IN"
-        || !boolField a "usInFullAnnualExcise"
-        || !boolField a "usInNoCreditOrExemption"
-        || !has a "usInOriginalRetailPrice"
-        || !has a "usInModelYear" then none
+    if TaxKernel.K.«kind».str a != "vehicle" || TaxKernel.K.«region».str a != "IN"
+        || !TaxKernel.K.«usInFullAnnualExcise».bool a
+        || !TaxKernel.K.«usInNoCreditOrExemption».bool a
+        || !TaxKernel.K.«usInOriginalRetailPrice».has a
+        || !TaxKernel.K.«usInModelYear».has a then none
     else
-      let cat := (strField a "usInVehicleCategory").toLower
-      let age := 2026 - intField a "usInModelYear"
+      let cat := (TaxKernel.K.«usInVehicleCategory».str a).toLower
+      let age := 2026 - TaxKernel.K.«usInModelYear».int a
       if cat == "passenger" then
-        if !has a "usInVehicleAge" || age != intField a "usInVehicleAge" then none else
-        (amount? (intField a "usInOriginalRetailPrice") age).map fun due =>
+        if !TaxKernel.K.«usInVehicleAge».has a || age != TaxKernel.K.«usInVehicleAge».int a then none else
+        (amount? (TaxKernel.K.«usInOriginalRetailPrice».int a) age).map fun due =>
           flatCharge .useOfGoods "Indiana annual passenger vehicle excise" due
             (event := s!"asset {i + 1}") (level := .state)
             (statute := "Indiana BMV, Excise Tax Information, current passenger schedule fetched 2026-11-27; 17 original-retail-price classes and age 0..9+ amounts; full annual Indiana registration, 2026")
       else if cat == "rv" || cat == "recreational" || cat == "recreational_vehicle" then
-        if has a "usInVehicleAge" && age != intField a "usInVehicleAge" then none else
-        (rvAmount? (intField a "usInOriginalRetailPrice") age).map fun due =>
+        if TaxKernel.K.«usInVehicleAge».has a && age != TaxKernel.K.«usInVehicleAge».int a then none else
+        (rvAmount? (TaxKernel.K.«usInOriginalRetailPrice».int a) age).map fun due =>
           flatCharge .useOfGoods "Indiana annual recreational vehicle excise" due
             (event := s!"asset {i + 1}") (level := .state)
             (statute := "Indiana BMV, Excise Tax Information (IC 6-6-5.1), 2026 recreational vehicle schedule fetched 2026-12-04; 17 original-retail-price classes ($0-$200,000+) and age 0..9+ amounts; full annual Indiana registration, 2026")
       else none
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rvAmount? 0 0 == some 15
 #guard rvAmount? 2249 0 == some 15
 #guard rvAmount? 2250 0 == some 36

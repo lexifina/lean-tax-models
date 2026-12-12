@@ -1,6 +1,8 @@
 import UsGlobal.PayrollParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
-/-! # Hand-written 2026 payroll rules that were lost from the generated PayrollParams26.lean
+/-! # Hand-written 2026 payroll rules that were lost from the generated PayrollParams26.lean 
 
 PayrollParams26.lean is written by payroll/gen.py; uso75 (UT, kept 19:00Z), uso55 (WY, kept 18:52Z) and uso14 (DC, kept
 15:54Z) had put their rules there and a regeneration removed them. Restored here unchanged: `pUT` and `pWY` join the
@@ -45,9 +47,9 @@ def dcSelfEmployedUplCharges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
   (adultsOf g).filterMap fun ((ad, j), i) =>
     let st := wageStateOf h j
-    let optIn := boolField j "uplOptIn" || boolField h "uplOptIn"
-    let seAdult := if ad.selfEmployment > 0 then ad.selfEmployment else intField j "selfEmploymentIncome"
-    let se := if seAdult > 0 then seAdult else if i == 0 then intField h "selfEmploymentIncome" else 0
+    let optIn := TaxKernel.K.«uplOptIn».bool j || TaxKernel.K.«uplOptIn».bool h
+    let seAdult := if ad.selfEmployment > 0 then ad.selfEmployment else TaxKernel.K.«selfEmploymentIncome».int j
+    let se := if seAdult > 0 then seAdult else if i == 0 then TaxKernel.K.«selfEmploymentIncome».int h else 0
     if st != "DC" || !optIn || se <= 0 then none else
     let amt := divR .halfUp (pos se * 750000) 100000000
     some (charge .sscSelf "District of Columbia universal paid leave (self-employed opt-in)" se id (fun _ => amt)

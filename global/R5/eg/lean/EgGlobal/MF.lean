@@ -3,6 +3,8 @@ import EgGlobal.Y2026.Model
 import EgGlobal.CxeConcepts
 import EgGlobal.HouseholdConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # EG: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -21,14 +23,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -48,9 +50,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -76,17 +78,17 @@ private def dividendItems (g : CanonGlobal) : List IncomeItem :=
   if g.companyOnly then [] else incomeItems { g with entity := .household } .dividend
 
 private def shareDividend (item : IncomeItem) : Bool :=
-  !item.foreign && !boolField item.facts "foreign" && strField item.facts "payer" != "fund"
+  !item.foreign && !TaxKernel.K.«foreign».bool item.facts && TaxKernel.K.«payer».str item.facts != "fund"
 
 private def egxListing? (facts : Json) : Option Bool :=
-  match facts.getObjVal? "listedOnEGX" >>= Json.getBool? with
+  match facts.getObjVal? TaxKernel.K.«listedOnEGX».name >>= Json.getBool? with
   | .ok b => some b
   | .error _ =>
-    let venue := strField facts "exchange"
+    let venue := TaxKernel.K.«exchange».str facts
     if !venue.isEmpty then
-      some (venue == "EGX" && boolField facts "listed" true)
+      some (venue == "EGX" && TaxKernel.K.«listed».bool facts true)
     else
-      match facts.getObjVal? "listed" >>= Json.getBool? with
+      match facts.getObjVal? TaxKernel.K.«listed».name >>= Json.getBool? with
       | .ok b => some b
       | .error _ => none
 

@@ -1,12 +1,14 @@
 import TaxKernel.Global
 import R5Common
 import DzTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Algeria 2025: IRG on capital gains of individuals (1100: real property and company shares)
 
-Source: DGI CIDTA 2025 Arabic edition pp. 23-24 and 32 (Arabic OCR
-rates checked on the page image), wording from the 2023 French edition:
+Source: DGI CIDTA 2025 Arabic edition pp. 23-24 and 32 (`law/dgi_cidta_2025_ar.pdf`; Arabic OCR
+`law/dz_cidta25_ar_gains_ocr.txt`, rates checked on the page image), wording from the 2023 French edition:
 * art. 77: gains realised outside a business on sales of built or unbuilt immovables and real rights (gifts to
   relatives beyond the second degree and to non-relatives count as sales); art. 77 bis: gains on shares, company
   interests and similar securities sold outside a business;
@@ -54,13 +56,13 @@ private def dzOptBool (j : Json) (k : String) : Option Bool :=
 def dzNonResidentHousehold (g : CanonGlobal) : Bool :=
   let topRes := dzOptBool g.raw "resident"
   let hhRes := dzOptBool g.household.raw "resident"
-  let as := (arrField g.household.raw "adults").toList
+  let as := (TaxKernel.K.«adults».arr g.household.raw).toList
   let allAdultsNR := !as.isEmpty && as.all (fun a => dzOptBool a "taxResident" == some false)
   topRes == some false || hhRes == some false || allAdultsNR
 
 private def dzDomesticResidentSale (g : CanonGlobal) (disposal : Disposal) (facts : Json) : Bool :=
-  let holder := ((arrField g.household.raw "adults")[disposal.person]?).getD Json.null
-  let issuer := strField facts "issuerCountry" (strField facts "sourceCountry" (strField facts "country" "DZ"))
+  let holder := ((TaxKernel.K.«adults».arr g.household.raw)[disposal.person]?).getD Json.null
+  let issuer := TaxKernel.K.«issuerCountry».str facts (TaxKernel.K.«sourceCountry».str facts (TaxKernel.K.«country».str facts "DZ"))
   !dzNonResidentHousehold g && dzOptBool holder "taxResident" != some false && issuer.toUpper == "DZ"
 
 def capital : Family :=
@@ -68,15 +70,15 @@ def capital : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       g.disposals.zipIdx.filterMap fun (d, i) =>
-        let facts := ((arrField g.raw "disposals")[i]?).getD Json.null
+        let facts := ((TaxKernel.K.«disposals».arr g.raw)[i]?).getD Json.null
         if d.kind.isRealEstate then
           some (charge .pit "IRG: plus-value de cession immobilière" (dzPropertyGain d)
             (fun v => v - v * dzAbatementBp d.heldMonths / 10000) (fun b => dzPropertyTax g d b)
             (event := s!"disposal {i + 1}")
             (statute := "CIDTA art. 77, 78, 79 (5 % a year from the 3rd year, at most 50 %), 104-5-a (15 % final; 50 % less for the only home; LF 2025 art. 8)"))
-        else if d.kind.isShares && !boolField facts "businessAsset" &&
+        else if d.kind.isShares && !TaxKernel.K.«businessAsset».bool facts &&
             (dzDomesticResidentSale g d facts || (d.kind == .unlistedShares && !d.listed)) then
-          let qualified := dzDomesticResidentSale g d facts && boolField facts "qualifiedReinvestmentCommitment"
+          let qualified := dzDomesticResidentSale g d facts && TaxKernel.K.«qualifiedReinvestmentCommitment».bool facts
           some (charge .pit "IRG: plus-value de cession d'actions" (pos (d.proceeds - d.cost - d.costs)) pos
             (DzTax.shareGainIRG qualified) (event := s!"disposal {i + 1}")
             (statute := "CIDTA arts. 77 bis, 79 bis, 104 II.5(b): 15 % final; 5 % avec engagement de réinvestir (LF 2025 art. 8; LF 2026 art. 11)"))
@@ -85,16 +87,17 @@ def capital : Family :=
 private def dzDisposalUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   (if g.disposals.zipIdx.any (fun (disposal, index) =>
-      let facts := ((arrField g.raw "disposals")[index]?).getD Json.null
-      disposal.kind.isShares && (boolField facts "businessAsset" ||
+      let facts := ((TaxKernel.K.«disposals».arr g.raw)[index]?).getD Json.null
+      disposal.kind.isShares && (TaxKernel.K.«businessAsset».bool facts ||
         ((disposal.kind == .listedShares || disposal.listed) && !dzDomesticResidentSale g disposal facts))) then
     ["IRG: professional share sales and listed sales outside the domestic resident rule are not assessed by the private share-sale rule"] else []) ++
   (if g.disposals.any (·.kind.isRealEstate) then
     ["IRG on property gains: costs taken within 30 % of the cost (art. 78 caps acquisition and upkeep costs only); 'from the third year' read as 5 % per full year beyond two; a gift or inheritance value replacing the cost must be given as cost; Mourabaha/Ijara and co-ownership exits (art. 80 bis 1) not identified"] else []) ++
   (if g.disposals.zipIdx.any (fun (disposal, index) => disposal.kind.isShares &&
-      boolField (((arrField g.raw "disposals")[index]?).getD Json.null) "qualifiedReinvestmentCommitment") then
+      boolField (((TaxKernel.K.«disposals».arr g.raw)[index]?).getD Json.null) "qualifiedReinvestmentCommitment") then
     ["CIDTA art. 104 II.5(b): subsequent verification of reinvestment and assessment on non-performance are not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dzAbatementBp 36 == 500 && dzAbatementBp 24 == 0 && dzAbatementBp 240 == 5000
 
 /-!
@@ -124,7 +127,7 @@ private def dzDisposalUnsupported (g : CanonGlobal) : List String :=
 -/
 
 private def dzAggPayerNonRes (g : CanonGlobal) (key : String) : Bool :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o =>
     match o.getObjVal? key with
     | .ok f => dzOptBool f "payerResident" == some false
@@ -149,7 +152,7 @@ private def dzAdultBaseGlobal (g : CanonGlobal) (n k : Nat) (a : Adult) : Int :=
 
 private def dzForeignDivPerAdult (g : CanonGlobal) (n : Nat) : List Int :=
   let h := g.household
-  let js := (arrField g.raw "incomes").toList
+  let js := (TaxKernel.K.«incomes».arr g.raw).toList
   let aggForeign := if dzAggPayerNonRes g "dividends" then pos h.dividends else 0
   (List.range n).map fun k =>
     let recF := isum (g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
@@ -164,26 +167,26 @@ titres assimilés cotés en bourse », « pour une durée de cinq (5) ans, à co
 The distribution's assetId identifies its paying security; merely owning a listed share is insufficient. -/
 private def dzListedDividend (year : String) (g : CanonGlobal) (person : Nat) (facts : Json) : Bool := Id.run do
   if !(year == "2025" || year == "2026") || g.entity != .household || dzNonResidentHousehold g then return false
-  let some holder := (arrField g.household.raw "adults")[person]? | return false
+  let some holder := (TaxKernel.K.«adults».arr g.household.raw)[person]? | return false
   if dzOptBool holder "taxResident" == some false then return false
-  let assetId := strField facts "assetId"
+  let assetId := TaxKernel.K.«assetId».str facts
   if assetId.isEmpty then return false
-  let paidDate := strField facts "date" (strField g.raw "date" (toString g.year))
+  let paidDate := TaxKernel.K.«date».str facts (TaxKernel.K.«date».str g.raw (toString g.year))
   let paidYear := ((paidDate.take 4).toString.toNat?).getD 0
   if paidYear < 2024 || paidYear > 2028 then return false
-  let [asset] := (arrField g.raw "assets").toList.filter (fun item => strField item "id" == assetId) | return false
-  return strField asset "kind" == "listedShares" && (strField asset "listingCountry").toUpper == "DZ" &&
-    intField asset "person" == (person : Int)
+  let [asset] := (TaxKernel.K.«assets».arr g.raw).toList.filter (fun item => TaxKernel.K.«id».str item == assetId) | return false
+  return TaxKernel.K.«kind».str asset == "listedShares" && (TaxKernel.K.«listingCountry».str asset).toUpper == "DZ" &&
+    TaxKernel.K.«person».int asset == (person : Int)
 
 /-- Household dividend charges for 2025 (15 % libératoire) and 2026 (10 % libératoire, LF 2026 art. 11). -/
 def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   let n := max 1 h.adults.length
-  let js := (arrField g.raw "incomes").toList
+  let js := (TaxKernel.K.«incomes».arr g.raw).toList
   let aggFor := dzAggPayerNonRes g "dividends"
   let aggDom := if aggFor then 0 else pos h.dividends
-  let aggFacts := ((g.raw.getObjVal? "incomePayers").bind (·.getObjVal? "dividends")).toOption.getD Json.null
+  let aggFacts := ((g.raw.getObjVal? TaxKernel.K.«incomePayers».name).bind (·.getObjVal? TaxKernel.K.«dividends».name)).toOption.getD Json.null
   let aggExempt := if aggDom > 0 && h.adults.length == 1 && dzListedDividend year g 0 aggFacts then aggDom else 0
   let recDom : List (Int × Int × Int) := g.incomes.zipIdx.filterMap fun ((x, i) : Income × Nat) =>
     if x.kind != IncomeKind.dividend || x.amount <= 0 then none else
@@ -255,7 +258,7 @@ private def dzAdultIntRow (g : CanonGlobal) (js : List Json) (n : Nat) (savAggDo
     if x.kind != IncomeKind.interest || x.amount <= 0 || min x.person (n - 1) != k then none else
     let j := js.getD i Json.null
     let isFor := x.foreign || dzOptBool j "payerResident" == some false
-    let isSav := !isFor && boolField j "savingsAccount"
+    let isSav := !isFor && TaxKernel.K.«savingsAccount».bool j
     some { amt := pos x.amount, wht := pos x.withheld, isFor, isSav }
   let savK := dzAdultShare n k savAggDom + isum ((recItems.filter (fun r => r.isSav)).map (·.amt))
   let savExtK := isum ((recItems.filter (fun r => r.isSav)).map (·.wht))
@@ -283,11 +286,11 @@ private def dzAdultIntRow (g : CanonGlobal) (js : List Json) (n : Nat) (savAggDo
 private def dzInterestAssessment (g : CanonGlobal) : List Charge × Int :=
   if g.companyOnly then ([], 0) else
   let h := g.household
-  let savAggRaw := pos (intField h.raw "savingsAccountInterest" (intField g.raw "savingsAccountInterest" 0))
+  let savAggRaw := pos (TaxKernel.K.«savingsAccountInterest».int h.raw (TaxKernel.K.«savingsAccountInterest».int g.raw 0))
   if h.interest <= 0 && savAggRaw == 0 && !(g.incomes.any (fun receipt => receipt.kind == .interest && receipt.amount > 0)) then ([], 0) else
   let n := max 1 h.adults.length
   let adults := if h.adults.isEmpty then [({} : Adult)] else h.adults
-  let js := (arrField g.raw "incomes").toList
+  let js := (TaxKernel.K.«incomes».arr g.raw).toList
   let aggFor := dzAggPayerNonRes g "interest"
   let savAggDom := if aggFor then 0 else savAggRaw
   let ordAgg := pos (pos h.interest - savAggRaw)
@@ -351,9 +354,9 @@ a bond disposal stated with `preDiscountedPlacement` true is income from claims:
 interest (10 % withholding credited against the annual scale, arts. 104 II.4.b and 106). Other bond disposals are not
 charged here. -/
 def dzPrecompte (g : CanonGlobal) : CanonGlobal :=
-  let raws := (arrField g.raw "disposals").toList
+  let raws := (TaxKernel.K.«disposals».arr g.raw).toList
   let extra := isum (g.disposals.zipIdx.map fun (d, i) =>
-    if d.kind == .bonds && boolField (raws.getD i Json.null) "preDiscountedPlacement" then pos (d.proceeds - d.cost) else 0)
+    if d.kind == .bonds && TaxKernel.K.«preDiscountedPlacement».bool (raws.getD i Json.null) then pos (d.proceeds - d.cost) else 0)
   if extra <= 0 then g else { g with household := { g.household with interest := pos g.household.interest + extra } }
 
 def dzInterestCharges (_year : String) (g : CanonGlobal) : List Charge :=
@@ -371,21 +374,24 @@ private def dzHhProbe (yr : Nat) (wages interest div sav : Int) : CanonGlobal :=
     ("married", toJson false), ("children", Json.arr #[]),
     ("interest", toJson interest), ("dividends", toJson div)
   ]
-  let hh := if sav > 0 then base.setObjVal! "savingsAccountInterest" (toJson sav) else base
+  let hh := if sav > 0 then base.setObjVal! TaxKernel.K.«savingsAccountInterest».name (toJson sav) else base
   let j := Json.mkObj [("id", toJson "h"), ("schema", toJson "global/2.0"), ("entity", toJson "household"), ("year", toJson yr), ("household", hh)]
   match parseGlobal j with | .ok g => g | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (dzInterestAssessment (dzHhProbe 2025 0 100000 0 0)).2 == 10000
 #guard (dzInterestAssessment (dzHhProbe 2026 0 700000 0 0)).2 == 0
 #guard (dzInterestAssessment (dzHhProbe 2025 0 50000 0 50000)).2 == 0
 
 -- Dividends: 15 % in 2025 (CIDTA art. 104-II-4-a), 10 % in 2026 (LF 2026 art. 11)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isum ((dzDividendCharges "2025" (dzHhProbe 2025 0 0 13320000 0)).map (·.due)) == 1998000
 #guard isum ((dzDividendCharges "2026" (dzHhProbe 2026 0 0 13320000 0)).map (·.due)) == 1332000
 -- Owner-loan / ordinary interest 5,400,000 DA: 540,000 WHT + (1,652,400 role - 540,000 credit) = 1,652,400 DA
 #guard (dzInterestCharges "2025" (dzHhProbe 2025 0 5400000 0 0)).map (·.due) == [540000, 1112400]
 #guard (dzInterestCharges "2026" (dzHhProbe 2026 0 5400000 0 0)).map (·.due) == [540000, 1112400]
 -- Boundary 49,999 / 50,000 / 50,001+ ordinary vs savings with 1,200,000 DA wages (taxableWages 1,092,000 DA, 30 % bracket)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 49999 0 0)).map (·.due)) == 14999
 #guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50000 0 0)).map (·.due)) == 15000
 #guard isum ((dzInterestCharges "2025" (dzHhProbe 2025 1200000 50010 0 0)).map (·.due)) == 15003

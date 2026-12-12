@@ -1,4 +1,6 @@
 import KrGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Statutory threshold assessment income for refundable incentives
 
@@ -7,21 +9,21 @@ tested by the refundable child incentive. Absent input leaves the PIT line byte-
 -/
 namespace KrGlobal.ThresholdAssessmentConcepts
 open TaxKernel TaxKernel.Global Lean
-def present (c : Canon) : Bool := intField c.raw "thresholdAssessmentIncome" > 0
+def present (c : Canon) : Bool := TaxKernel.K.«thresholdAssessmentIncome».int c.raw > 0
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with pit := fun args c =>
       let j := m.pit args c
       if !present c then j else
-      let d := j.getObjValD "detail"
-      let old := TaxKernel.Global.jInt d "childTaxCredit_janyeoJangryeogeum"
-      let earned := TaxKernel.Global.jInt d "earnedTotal_chongGeubyeoDeung"
-      let kind := (TaxKernel.Global.jInt d "householdKind_0single_1oneEarner_2dualEarner").toNat
+      let d := j.getObjValD TaxKernel.K.«detail».name
+      let old := TaxKernel.K.«childTaxCredit_janyeoJangryeogeum».int d
+      let earned := TaxKernel.K.«earnedTotal_chongGeubyeoDeung».int d
+      let kind := (TaxKernel.K.«householdKind_0single_1oneEarner_2dualEarner».int d).toNat
       let n := (c.children.filter fun k => k.age <= KrTax.dependentChildMaxAge).length
-      let credits := isum ((arrField d "persons").toList.map fun p => TaxKernel.Global.jInt p "childCredit_59_2")
-      let assessed := intField c.raw "thresholdAssessmentIncome"
+      let credits := isum ((TaxKernel.K.«persons».arr d).toList.map fun p => TaxKernel.K.«childCredit_59_2».int p)
+      let assessed := TaxKernel.K.«thresholdAssessmentIncome».int c.raw
       let fresh := KrTax.ctc kind n earned assessed credits c.year
-      let d' := (d.setObjVal! "childTaxCredit_janyeoJangryeogeum" (toJson fresh)).setObjVal!
-        "totalIncome_chongSodeuk" (toJson assessed)
-      (j.setObjVal! "incomeTax" (toJson (TaxKernel.Global.jInt j "incomeTax" + old - fresh))).setObjVal! "detail" d' }
+      let d' := (d.setObjVal! TaxKernel.K.«childTaxCredit_janyeoJangryeogeum».name (toJson fresh)).setObjVal!
+        TaxKernel.K.«totalIncome_chongSodeuk».name (toJson assessed)
+      (j.setObjVal! TaxKernel.K.«incomeTax».name (toJson (TaxKernel.K.«incomeTax».int j + old - fresh))).setObjVal! TaxKernel.K.«detail».name d' }
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }
 end KrGlobal.ThresholdAssessmentConcepts

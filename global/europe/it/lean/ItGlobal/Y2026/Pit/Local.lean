@@ -1,6 +1,7 @@
 import ItGlobal.Y2026.Pit.Irpef
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `ITTax/Local.lean` (namespace ITTax26); only the
+-- Copied from the vendored 1.x `ITTax/Local.lean` by y2026/tools/pit_copy.py (namespace ITTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Addizionali: regionale (D.Lgs. 446/1997 art. 50, Lazio 2025) and comunale (D.Lgs. 360/1998 art. 1, Roma 2025)
@@ -23,6 +24,9 @@ def lazio (base : Int) : Int :=
 
 /-- Roma Capitale 2025: an exemption threshold ("esenzione per redditi imponibili fino a"), not an allowance. -/
 def romaSurcharge : Surcharge := { rate := romaRate, exempt := romaExempt, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem romaSurcharge_valid : TaxKernel.Surcharge.wf romaSurcharge = true := by decide
 def roma (base : Int) : Int := romaSurcharge.amount base
 
 /-- Roma Capitale by year (`Params.romaExemptY`). -/
@@ -41,12 +45,13 @@ def lazioY (y : Nat) (oecd : Bool) (base : Int) : Int :=
   else if y = 2024 then
     (if base ≤ lazioNoMagg then lazioLow.tax Rule.unitHalfUp base
      else pos (lazioHigh.tax Rule.unitHalfUp base - (if base ≤ lazioDetrHi then lazioDetr else 0)))
-  -- Y2026: Lazio 2026 (L.R. 20/2025; MEF table published 22.1.2026; RESEARCH_ERRATA it): scale unchanged
+  -- Y2026 (builder 2): Lazio 2026 (L.R. 20/2025; MEF table published 22.1.2026; RESEARCH_ERRATA it, A): scale unchanged
   -- (1,73 % flat to 28 000; 1,73 / 3,33 % above), the 60 EUR detrazione band narrows to 28 001 - 30 000
   else if y = 2026 then
     (if base ≤ lazioNoMagg then lazioLow.tax Rule.unitHalfUp base
      else pos (lazioHigh.tax Rule.unitHalfUp base - (if lazioDetrLo ≤ base ∧ base ≤ eur 30000 then lazioDetr else 0)))
   else lazio base
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lazioY_2025 (base : Int) : lazioY 2025 false base = lazio base := by
   unfold lazioY lazio; split <;> simp_all

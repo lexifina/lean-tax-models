@@ -1,5 +1,7 @@
 import HnGlobal.Y2026.Model
 import HnGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 HN employer IHSS, national rule, 2026 evidence boundary.
@@ -13,7 +15,7 @@ https://www.tsc.gob.hn/web/leyes/Decreto-48-2024.pdf
 Held SHA256: 5987d5fcf811c6289af360fba733c37cc1bbc7e20b631a0e90e3bc331fd6444a.
 Official RAP Comunicado de Techos 2026 (Tegucigalpa, 12 May 2026;
 https://www.rap.hn/wp-content/uploads/2026/05/Comunicado-de-Techos-2026.pdf,
-copy of 2026-10-10, SHA256 53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48)
+an archived copy 20261010033935, SHA256 53d44690b28e1119f23fb68aa4b111378b719865315ed395c83fa633a7e28f48)
 confirms that from January 2026 the IHSS IVM ceiling / RAP FOVIIF floor is
 L 11,903.13/month ("Piso de cotización establecido: L 11,903.13; Aportación
 patronal: 1.5% del salario ordinario que exceda el piso mencionado; Cotización
@@ -69,7 +71,7 @@ Bebidas Alcohólicas, Otras Bebidas Preparadas o Fermentadas". Art. 2 states
 "cigarrillos vendidos o importados". Acuerdo 155-2026 arts. 2-3
 (La Gaceta 37,122, 21 Apr 2026) repeat the same taxable events. The earlier
 Acuerdo 218-2024 arts. 2-3 (La Gaceta 36,537, 18 May 2024) has the same scope.
-Official URLs and held SHA256s are The generated F2
+Official URLs and held SHA256s are in owners/HN/FIXES.md. The generated F2
 family instead reads household consumer purchases; neither production nor the
 seller/importer's taxable transaction is present. Leave this heading uncomputed
 on both keys until that fact and the product classification can be supplied.
@@ -156,7 +158,7 @@ quedan exentos del pago de este impuesto" from the tax year in which they turn
 65. The provision excludes interest and capital gains taxed separately from
 that gross-income test. The SAR 2026 withholding workbook v_12_02_2026 still
 publishes the L 350,000 amount and age-65 boundary; its medical deduction is
-L 80,000 from 65. URLs and held hashes are The 2025
+L 80,000 from 65. URLs and held hashes are in owners/HN/FIXES.md. The 2025
 SAR workbook confirms the age-65 L 80,000 medical allowance before the separate
 conditional adult-law purchase credit. This model does not infer that credit
 from age alone. The 2025 legacy calculation is in HnTax.out; this overlay
@@ -194,7 +196,7 @@ def olderTaxSaving (year : String) (c : Canon) : Int :=
 def withOlderExemption (m : GlobalModel) : GlobalModel :=
   let newPit : List String → Canon → Lean.Json := fun args c =>
     let j := m.pit args c
-    j.setObjVal! "incomeTax" (Lean.toJson (pos (jInt j "incomeTax" - olderTaxSaving m.year c)))
+    j.setObjVal! TaxKernel.K.«incomeTax».name (Lean.toJson (pos (TaxKernel.K.«incomeTax».int j - olderTaxSaving m.year c)))
   { m with
     pit := newPit,
     families := m.families.map fun f =>
@@ -215,7 +217,7 @@ acumulativa en la etapa de importación y en cada etapa de venta" establishes
 https://www.sar.gob.hn/download/texto-consolidado-ley-del-impuesto-sobre-ventas-decreto-ley-numero-24-actualizado-hasta-el-decreto-legislativo-no-59-2022/?wpdmdl=15324
 Held SHA256 402e1e7941aa8bfd15f9fbf657e3707a7d89061925d65786590d3bd6f7aa6254.
 Classify these headings as unmodelled without changing any assessed charge.
-Official SAR LISR copy and the versions
+Official SAR LISR copy and the asset-law/form versions: owners/HN/STATUS.md.
 -/
 def removeUnverifiedAbsent (m : GlobalModel) : GlobalModel :=
   { m with
@@ -243,8 +245,8 @@ are recorded in MF.interestAmount and owners/HN/FIXES.md. -/
 def unpricedInterestOut (g : CanonGlobal) (o : OutGlobal) : OutGlobal :=
   if !g.companyOnly && HnGlobal.MF.interestAmount g > 0 then
     { o with
-      pit := o.pit.setObjVal! "detail" ((o.pit.getObjValD "detail").setObjVal!
-        "interestStatus" (Lean.Json.str "unpriced")),
+      pit := o.pit.setObjVal! TaxKernel.K.«detail».name ((o.pit.getObjValD TaxKernel.K.«detail».name).setObjVal!
+        TaxKernel.K.«interestStatus».name (Lean.Json.str "unpriced")),
       charges := o.charges.filter (fun ch => !(ch.oecd == .pit && ch.due == 0)),
       covered := o.covered.filter (fun k => k != .pit),
       notes := o.notes ++ ["1100 total is incomplete: household interest treatment is unpriced under Decreto 110-93 arts. 9-12 pending the current savings rule and instrument/balance facts. Priced ordinary income charges remain included."] }

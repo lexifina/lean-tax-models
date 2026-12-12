@@ -1,4 +1,6 @@
 import UkGlobal.Y2026.PitLine
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # UK 2026-27: VCT income tax relief 5-year disposal withdrawal (ITA 2007 ss. 263(2), 266(1)-(4))
@@ -26,7 +28,7 @@ import UkGlobal.Y2026.PitLine
     and makes a disposal of those shares within 5 years of their issue to the individual.
   - s. 266(2): non-arm's-length disposal — any VCT relief obtained by reference to the shares disposed of must be withdrawn.
   - s. 266(3): arm's-length disposal — "if the VCT relief obtained by reference to the shares disposed of is greater than A,
-    it must be reduced by A, and otherwise, it must be withdrawn" (`min(reliefObtained)`).
+    it must be reduced by A, and otherwise, it must be withdrawn" (`min(reliefObtained, A)`).
   - s. 266(4): "A is 30% of the amount or value of the consideration which the individual receives for the shares."
 * **ITA 2007 s. 267(1)** (`https://www.legislation.gov.uk/ukpga/2007/3/section/267/2007-04-06`,
   SHA-256 `811c88f164c2bfef5bdd7dad0d58de0feece186bd8b3a7ca6839f3dc8e73c94c`):
@@ -132,16 +134,16 @@ private def within5YearsByDate (issueStr dispStr : String) : Option Bool :=
   | _, _ => none
 
 private def within5Years (d : Json) (hasSameYearSub : Bool) : Bool :=
-  match optBool d ["within5Years", "vctDisposalWithin5Years"] with
+  match optBool d [TaxKernel.K.«within5Years».name, TaxKernel.K.«vctDisposalWithin5Years».name] with
   | some b => b
   | none =>
-    match optStr d ["issueDate", "vctIssueDate"], optStr d ["disposalDate", "vctDisposalDate"] with
+    match optStr d [TaxKernel.K.«issueDate».name, TaxKernel.K.«vctIssueDate».name], optStr d [TaxKernel.K.«disposalDate».name, TaxKernel.K.«vctDisposalDate».name] with
     | some is, some ds =>
       match within5YearsByDate is ds with
       | some b => b
       | none => false
     | _, _ =>
-      match optInt d ["daysHeld", "vctDaysHeld"] with
+      match optInt d [TaxKernel.K.«daysHeld».name, TaxKernel.K.«vctDaysHeld».name] with
       | some days => 0 ≤ days && days < 1826
       | none =>
         match optNum d ["yearsHeld", "vctYearsHeld"] with
@@ -149,13 +151,13 @@ private def within5Years (d : Json) (hasSameYearSub : Bool) : Bool :=
         | none => hasSameYearSub
 
 private def hasFlatTrigger (a : Json) : Bool :=
-  hasKey a "vctDisposalProceeds"
-  || boolField a "vctApprovalWithdrawn"
-  || (hasKey a "vctDisposalArmsLength" && !boolField a "vctDisposalArmsLength" true)
-  || boolField a "vctDisposalToSpouse"
+  TaxKernel.K.«vctDisposalProceeds».has a
+  || TaxKernel.K.«vctApprovalWithdrawn».bool a
+  || (TaxKernel.K.«vctDisposalArmsLength».has a && !TaxKernel.K.«vctDisposalArmsLength».bool a true)
+  || TaxKernel.K.«vctDisposalToSpouse».bool a
 
 private def adultDisposals (a : Json) : List Json :=
-  let ds := (arrField a "vctDisposals").toList
+  let ds := (TaxKernel.K.«vctDisposals».arr a).toList
   if !ds.isEmpty then ds
   else if hasFlatTrigger a then [a]
   else []
@@ -163,26 +165,26 @@ private def adultDisposals (a : Json) : List Json :=
 /-- Single VCT disposal calculation; returns `(withdrawal, base, nextRemCost, nextRemRelief)`. -/
 private def evalOne (d : Json) (hasSameYearSub : Bool) (remCost remRelief : Int) :
     Int × Int × Int × Int :=
-  let toSpouse := (optBool d ["toSpouse", "vctDisposalToSpouse"]).getD false
-  let livingTogether := (optBool d ["spouseLivingTogether", "vctSpouseLivingTogether"]).getD true
-  let afterDeath := (optBool d ["afterDeath", "vctDisposalAfterDeath"]).getD false
-  let appWithdrawn := (optBool d ["approvalWithdrawn", "vctApprovalWithdrawn"]).getD false
-  let appNeverGiven := (optBool d ["approvalNeverGiven", "vctApprovalNeverGiven"]).getD false
-  let hasProc := hasKey d "proceeds" || hasKey d "consideration" || hasKey d "vctDisposalProceeds"
-  let explicitArms := optBool d ["armsLength", "vctDisposalArmsLength"]
+  let toSpouse := (optBool d [TaxKernel.K.«toSpouse».name, TaxKernel.K.«vctDisposalToSpouse».name]).getD false
+  let livingTogether := (optBool d [TaxKernel.K.«spouseLivingTogether».name, TaxKernel.K.«vctSpouseLivingTogether».name]).getD true
+  let afterDeath := (optBool d [TaxKernel.K.«afterDeath».name, TaxKernel.K.«vctDisposalAfterDeath».name]).getD false
+  let appWithdrawn := (optBool d [TaxKernel.K.«approvalWithdrawn».name, TaxKernel.K.«vctApprovalWithdrawn».name]).getD false
+  let appNeverGiven := (optBool d [TaxKernel.K.«approvalNeverGiven».name, TaxKernel.K.«vctApprovalNeverGiven».name]).getD false
+  let hasProc := TaxKernel.K.«proceeds».has d || TaxKernel.K.«consideration».has d || TaxKernel.K.«vctDisposalProceeds».has d
+  let explicitArms := optBool d [TaxKernel.K.«armsLength».name, TaxKernel.K.«vctDisposalArmsLength».name]
   let actualDisp := hasProc || explicitArms == some false || toSpouse
   let s268Deemed := appWithdrawn && !appNeverGiven
   let armsLength := if s268Deemed then false else explicitArms.getD true
-  let proceeds := pos ((optInt d ["proceeds", "consideration", "vctDisposalProceeds"]).getD 0)
+  let proceeds := pos ((optInt d [TaxKernel.K.«proceeds».name, TaxKernel.K.«consideration».name, TaxKernel.K.«vctDisposalProceeds».name]).getD 0)
   let in5y := within5Years d hasSameYearSub
   let (reliefForDisp, nextCost, nextRelief) :=
-    match optInt d ["reliefObtained", "vctReliefObtained"] with
+    match optInt d [TaxKernel.K.«reliefObtained».name, TaxKernel.K.«vctReliefObtained».name] with
     | some r => (pos r, remCost, remRelief)
     | none =>
       if remCost ≤ 0 || remRelief ≤ 0 then (0, remCost, remRelief)
       else
         let dispCost :=
-          match optInt d ["cost", "vctDisposalCost"] with
+          match optInt d [TaxKernel.K.«cost».name, TaxKernel.K.«vctDisposalCost».name] with
           | some c => min (pos c) remCost
           | none => remCost
         let rel := if dispCost == remCost then remRelief else remRelief * dispCost / remCost
@@ -200,8 +202,8 @@ private def evalOne (d : Json) (hasSameYearSub : Bool) (remCost remRelief : Int)
   (withdrawal, baseAmt, nextCost, nextRelief)
 
 private def adultLiability (pj : Json) (i : Nat) : Int :=
-  let persons := (arrField (pj.getObjValD "detail") "persons").toList
-  pos (intField (persons.getD i Json.null) "liability")
+  let persons := (TaxKernel.K.«persons».arr (pj.getObjValD TaxKernel.K.«detail».name)).toList
+  pos (TaxKernel.K.«liability».int (persons.getD i Json.null))
 
 private def statuteText : String :=
   "ITA 2007 ss. 262-263(2) (20% VCT relief from 6 April 2026, FA 2026 s. 15; £200,000 cap; limited to income tax liability, s. 27(5)), s. 266(1)-(4) (5-year disposal withdrawal: arm's-length min(relief obtained, 30% of consideration); non-arm's-length full relief), s. 267(1) (spouse/civil partner exemption), s. 268 (VCT approval withdrawal), s. 270(2) (post-death exclusion)"
@@ -209,12 +211,12 @@ private def statuteText : String :=
 def charges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let h := g.household.raw
-  let ads := (arrField h "adults").toList
+  let ads := (TaxKernel.K.«adults».arr h).toList
   let active := ads.zipIdx.filter (fun (a, _) => !(adultDisposals a).isEmpty)
   if active.isEmpty then [] else
   let pj := UkGlobal.Y2026.pitLine26 args h
   active.flatMap fun (a, i) =>
-    let eligSub := min 200000 (pos (intField a "vctSubscription" - intField a "vctSaleProceedsLinked"))
+    let eligSub := min 200000 (pos (TaxKernel.K.«vctSubscription».int a - TaxKernel.K.«vctSaleProceedsLinked».int a))
     let liab := adultLiability pj i
     -- ITA 2007 s. 263(2) (20% in 2026-27, FA 2026 s. 15) & s. 27(5) (VCT first at Step 6, capped at liability)
     let totalRelief := min liab (bp eligSub 2000)
@@ -245,45 +247,54 @@ private def mkCase (adultExtra : String) (wages : Int := 150000) (vctSub : Int :
   | .error _ => default
 
 -- Bare example UK_vct266 (no disposal keys): silent ([])
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase "")).isEmpty
 -- 2026-27 £100k subscription -> £20k relief (20%, FA 2026 s. 15); arm's-length disposal within 5y for £60k:
 -- s. 266(4) A = 30% * £60,000 = £18,000 < £20,000 -> £18,000 withdrawn
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000")).map (·.due) == [18000]
 -- Arm's-length disposal for £66,667: A = 30% * £66,667 = £20,000 -> full £20,000 withdrawn
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":66667")).map (·.due) == [20000]
 -- Arm's-length disposal for £80,000 / £100,000: A = £24,000 / £30,000 >= £20,000 -> capped at £20,000 (s. 266(3)(b))
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":80000")).map (·.due) == [20000]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":100000")).map (·.due) == [20000]
 -- Arm's-length disposal for £0: A = £0 -> £0 withdrawn
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":0")).map (·.due) == [0]
 -- Non-arm's-length disposal at £10,000 (s. 266(2)): full £20,000 withdrawn regardless of proceeds
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":10000,\"vctDisposalArmsLength\":false")).map (·.due) == [20000]
 -- Non-arm's-length gift with no proceeds key (s. 266(2)): full £20,000 withdrawn
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalArmsLength\":false")).map (·.due) == [20000]
 -- VCT approval withdrawn within 5 years (s. 268): full £20,000 withdrawn; s. 281(3) exclusion -> £0
 #guard (charges [] (mkCase ",\"vctApprovalWithdrawn\":true")).map (·.due) == [20000]
 #guard (charges [] (mkCase ",\"vctApprovalWithdrawn\":true,\"vctApprovalNeverGiven\":true")).map (·.due) == [0]
 -- Spouse / civil partner exemption (s. 267(1)): living together -> £0; separated -> £18,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctDisposalToSpouse\":true")).map (·.due) == [0]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctDisposalToSpouse\":true,\"vctSpouseLivingTogether\":false")).map (·.due) == [18000]
 -- Post-death exclusion (s. 270(2)): £0
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctDisposalAfterDeath\":true")).map (·.due) == [0]
 -- 5-year holding boundary (ss. 266(1)(b), 264(3)): 5 years or 5th anniversary -> £0; 4.99 years or day before -> £18,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctYearsHeld\":5")).map (·.due) == [0]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctYearsHeld\":4.99")).map (·.due) == [18000]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctIssueDate\":\"2026-04-06\",\"vctDisposalDate\":\"2031-04-06\"")).map (·.due) == [0]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000,\"vctIssueDate\":\"2026-04-06\",\"vctDisposalDate\":\"2031-04-05\"")).map (·.due) == [18000]
 -- Partial disposal: £50k cost out of £100k sub -> £10k relief; sold at £30k -> £9k; sold at £40k -> capped at £10k
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctDisposalCost\":50000,\"vctDisposalProceeds\":30000")).map (·.due) == [9000]
 #guard (charges [] (mkCase ",\"vctDisposalCost\":50000,\"vctDisposalProceeds\":40000")).map (·.due) == [10000]
 -- Liability-capped relief (s. 27(5)): wages £50k -> income tax £7,486; VCT sub £100k -> relief obtained £7,486
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":60000" (wages := 50000))).map (·.due) == [7486]
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":20000" (wages := 50000))).map (·.due) == [6000]
 -- Linked sale (s. 264A): £100k sub - £30k linked sale = £70k eligible -> £14k relief; sold at £60k -> capped at £14k
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctSaleProceedsLinked\":30000,\"vctDisposalProceeds\":60000")).map (·.due) == [14000]
 -- £200,000 subscription cap (s. 262(3)): £250k sub -> £200k eligible -> £40k relief; sold at £150k -> capped at £40k
 #guard (charges [] (mkCase ",\"vctDisposalProceeds\":150000" (wages := 150000) (vctSub := 250000))).map (·.due) == [40000]
 -- Prior-year shares (`vctSubscription: 0`): no duration -> £0 (not presumed within 5y); `vctYearsHeld: 3` -> £18,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges [] (mkCase ",\"vctReliefObtained\":30000,\"vctDisposalProceeds\":60000" (vctSub := 0))).map (·.due) == [0]
 #guard (charges [] (mkCase ",\"vctReliefObtained\":30000,\"vctYearsHeld\":3,\"vctDisposalProceeds\":60000" (vctSub := 0))).map (·.due) == [18000]
 -- Multi-disposal array (`vctDisposals`): two £50k tranches sold at £30k (£9k) and £40k (capped at £10k) -> £19,000 total

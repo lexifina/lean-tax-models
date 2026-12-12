@@ -1,8 +1,8 @@
 name = "UyGlobal"
 version = "0.1.0"
-defaultTargets = ["UyGlobal", "uyglobal"]
+defaultTargets = ["UyGlobal", "uyglobal", "UyTax"]  # UyTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); UyTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); UyTax = the 1.x model, vendored from world/B12-latin-america/uy/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -1,7 +1,8 @@
 import FiGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-!
-# FI 2026: arvonlisävero (5111) (y2026 S3)
+# FI 2026: arvonlisävero (5111) (builder 2, y2026 S3)
 
 Source: official Finlex, national Finland, AVL1501/1993section85intro as amended
 by Act1358/2025 (22December2025), effective1January2026. Operative words:
@@ -14,18 +15,21 @@ The normative note says "L:lla 1358/2025 muutettu johdantokappale tuli voimaan
 1.1.2026". Existing goods mapping and2025/2026 rates are retained; this update
 records the authority and start date, without expanding the provision's scope.
 
-alcohol excise from 1.1.2026, laki alkoholi- ja alkoholijuomaverosta 1471/1994 liite
+Builder 5 (errata reviewer L fi 2, 3): alcohol excise from 1.1.2026, laki alkoholi- ja alkoholijuomaverosta 1471/1994 liite
 as replaced by 1051/2025 (1099/2025 from 1.4.2026 keeps these groups): 12 beer over 3,5 % 36,71 snt/cl ethyl alcohol;
 24 wine over 8 to 15 % 504,97 snt/l; 43 ethyl alcohol over 10 % 56,28 snt/cl (A). Tupakkavero (laki 1470/1994 liite as
 replaced by 1353/2025): table C 1.1.-30.6.2026 cigarettes 11,05 snt/kpl + 52,0 %, minimum 40,76 snt/kpl; table D
 1.7.-31.12.2026 11,59 snt/kpl + 52,0 %, minimum 42,56 snt/kpl (A). The minimum is written as in the 2025 rules
-(minNum / 100 000, as read there). Fuel, electricity and other tobacco stay incomplete.
+(minNum / 100 000, as read there). Fuel, electricity and other tobacco stay grade C.
 -/
 
 namespace FiGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global FiGlobal.Consumption
 
 def vat26 : Vat := { vat with reduced := 1350 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat26_valid : TaxKernel.Global.Vat.wf vat26 = true := by decide
 
 def vatStatute26 : String := "Arvonlisäverolaki (1501/1993) 84 § (25,5 %), 85 § (13,5 %, L 1358/2025, effective 1.1.2026), 85 a § (10 %), 3 § (20 000 euroa)"
 
@@ -34,6 +38,9 @@ def excise26 : Excise :=
       { good := .beer, name := "Excise duty on beer", perUnitNum := 3671, perUnitDen := 100, onPureAlcohol := true, statute := "Laki 1471/1994 liite (1051/2025, 1099/2025), tuoteryhmä 12: 36,71 snt/cl etyylialkoholia (2026)" },
       { good := .wine, name := "Excise duty on still wine", perUnitNum := 50497, perUnitDen := 10000, statute := "Laki 1471/1994 liite (1051/2025, 1099/2025), tuoteryhmä 24: 504,97 snt/l (2026)" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 1407, perUnitDen := 25, onPureAlcohol := true, statute := "Laki 1471/1994 liite (1051/2025, 1099/2025), tuoteryhmä 43: 56,28 snt/cl etyylialkoholia (2026)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem excise26_valid : TaxKernel.Global.Excise.wf excise26 = true := by decide
 
 /-- Laki alkoholi- ja alkoholijuomaverosta 1471/1994, liite VEROTAULUKKO as replaced by 1051/2025 (in force
 1.1.2026, « sovelletaan kalenterivuonna 2026 ») and 1099/2025 (in force 1.4.2026; only group 21 changes, 36,00 ->
@@ -117,10 +124,11 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food || s.good == .nonAlcoholic) then ["alcoholic drinks and tobacco excluded from the 13,5 % food item (85 § 2 mom.): the household's alcohol is in the excise goods"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 FI liquid fuel excise (laki 1472/1994): 2026 not modelled (incomplete)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 FI: excise on electricity, natural gas and tobacco other than cigarettes: 2026 not modelled (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 FI liquid fuel excise (laki 1472/1994): 2026 not modelled (grade C)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 FI: excise on electricity, natural gas and tobacco other than cigarettes: 2026 not modelled (grade C)"] else [])
 
 -- food 11 350 gross: 1 350 VAT in 2026 (2025: 11 400 gross -> 1 400)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat26.embedded { good := .food, amount := 11350 } == 1350
 #guard vat.embedded { good := .food, amount := 11400 } == 1400
 #guard vat26.embedded { good := .restaurants, amount := 11350 } == 1350
@@ -129,6 +137,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 -- alcohol 2026: beer 1 000 l at 10 % = 100 l a.a. x 36,71 = 3 671 (2025: 3 620); wine 10 000 l x 5,0497 = 50 497
 -- (2025: 45 600); spirits 100 l at 50 % = 50 l x 56,28 = 2 814 (2025: 2 775)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise26.duty { good := .beer, amount := 3000, quantity := 1000000, abvBp := 1000 } == 3671
 #guard excise.duty { good := .beer, amount := 3000, quantity := 1000000, abvBp := 1000 } == 3620
 #guard excise26.duty { good := .wine, amount := 8000, quantity := 10000000, abvBp := 1200 } == 50497
@@ -136,6 +145,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise26.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 5000 } == 2814
 -- strength bands of the 2026 table: beer 1 000 l at 2,8 % (group 11) 805; spirits 1 000 l at 8 % (group 42) 4 445;
 -- wine 1 000 l at 5 % (group 22) 2 190; the main groups are unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((alcoholRate26 { good := .beer, amount := 0, quantity := 1000000, abvBp := 280 } none).map (·.duty { good := .beer, amount := 0, quantity := 1000000, abvBp := 280 })) == some 805
 #guard ((alcoholRate26 { good := .spirits, amount := 0, quantity := 1000000, abvBp := 800 } none).map (·.duty { good := .spirits, amount := 0, quantity := 1000000, abvBp := 800 })) == some 4445
 #guard ((alcoholRate26 { good := .wine, amount := 0, quantity := 1000000, abvBp := 500 } none).map (·.duty { good := .wine, amount := 0, quantity := 1000000, abvBp := 500 })) == some 2190
@@ -143,6 +153,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ((alcoholRate26 { good := .beer, amount := 0, quantity := 1000000, abvBp := 1000 } none).map (·.duty { good := .beer, amount := 0, quantity := 1000000, abvBp := 1000 })) == some 3671
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 5000 } == 2775
 -- cigarettes 1 000 at 5 000: C 110,5 + 2 600 = 2 710; D 115,9 + 2 600 = 2 715 (2025 B: 2 705); the two windows cover 2026
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gx26C.dutyOn { good := .cigarettes, amount := 5000, quantity := 1000000 } {} == 2710
 #guard gx26D.dutyOn { good := .cigarettes, amount := 5000, quantity := 1000000 } {} == 2715
 #guard gxDated1.dutyOn { good := .cigarettes, amount := 5000, quantity := 1000000 } {} == 2705

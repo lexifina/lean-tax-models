@@ -1,5 +1,5 @@
 import json,pathlib
-C=pathlib.Path(".") / 'global/loopholes/cover';G=C.parent.parent;d=G/'americas/ca/lean';ops=[]
+C=pathlib.Path.home()/'cmp20/global/loopholes/cover';G=C.parent.parent;d=G/'americas/ca/lean';ops=[]
 for p in [d/'CaTax/Model.lean',d/'CaGlobal/Y2026/Pit/Model.lean']:
  s=p.read_text()
  reps=[['  rrsp : Int\n  deriving Repr, Inhabited',

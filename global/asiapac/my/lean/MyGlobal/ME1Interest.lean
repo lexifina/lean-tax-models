@@ -1,5 +1,7 @@
 import MyGlobal.MF
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Malaysia, resident individual's ordinary loan interest in YA 2025 and YA 2026.
@@ -28,28 +30,28 @@ namespace MyGlobal.ME1Interest
 open TaxKernel TaxKernel.Global Lean
 
 def facts (g : CanonGlobal) : Json :=
-  (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
 
 def malaysiaSource (p : Json) : Bool :=
-  boolField p "loanUsedForMalaysiaIncome" ||
-  boolField p "loanSecuredByMalaysiaAsset" ||
-  boolField p "interestDeductedAgainstMalaysiaIncome"
+  TaxKernel.K.«loanUsedForMalaysiaIncome».bool p ||
+  TaxKernel.K.«loanSecuredByMalaysiaAsset».bool p ||
+  TaxKernel.K.«interestDeductedAgainstMalaysiaIncome».bool p
 
 def ordinary (g : CanonGlobal) : Bool :=
   let p := facts g
-  let instrument := strField p "instrument"
+  let instrument := TaxKernel.K.«instrument».str p
   g.entity != .company && g.household.adults.length == 1 &&
-    g.household.interest > 0 && strField p "payer" == "company" &&
-    boolField p "payerResident" && boolField p "recipientResident" true &&
-    boolField p "receivedThisYear" true && malaysiaSource p &&
+    g.household.interest > 0 && TaxKernel.K.«payer».str p == "company" &&
+    TaxKernel.K.«payerResident».bool p && TaxKernel.K.«recipientResident».bool p true &&
+    TaxKernel.K.«receivedThisYear».bool p true && malaysiaSource p &&
     (instrument == "" || instrument == "loan") &&
-    !boolField p "lenderBusiness" && !boolField p "exemptByOrder" &&
-    !boolField p "governmentSecurity" &&
-    !boolField p "approvedDebentureOrSukuk" &&
-    !boolField p "bonSimpananMalaysia" && !boolField p "licensedBank"
+    !TaxKernel.K.«lenderBusiness».bool p && !TaxKernel.K.«exemptByOrder».bool p &&
+    !TaxKernel.K.«governmentSecurity».bool p &&
+    !TaxKernel.K.«approvedDebentureOrSukuk».bool p &&
+    !TaxKernel.K.«bonSimpananMalaysia».bool p && !TaxKernel.K.«licensedBank».bool p
 
 def netInterest (g : CanonGlobal) : Int :=
-  pos (g.household.interest - pos (intField (facts g) "eligibleSection33Expenses"))
+  pos (g.household.interest - pos (TaxKernel.K.«eligibleSection33Expenses».int (facts g)))
 
 def interestTax (m : GlobalModel) (args : List String) (g : CanonGlobal) : Int :=
   let c0 := m.route g
@@ -68,7 +70,7 @@ def family (m : GlobalModel) : Family :=
 
 def notes (g : CanonGlobal) : List String :=
   let p := facts g
-  if g.entity == .company || g.household.interest <= 0 || strField p "payer" != "company" then [] else
+  if g.entity == .company || g.household.interest <= 0 || TaxKernel.K.«payer».str p != "company" then [] else
   (if !malaysiaSource p then
      ["Company interest: Income Tax Act s. 15 source fact needed: loanUsedForMalaysiaIncome, loanSecuredByMalaysiaAsset or interestDeductedAgainstMalaysiaIncome. No tax is computed without that fact."]
    else []) ++

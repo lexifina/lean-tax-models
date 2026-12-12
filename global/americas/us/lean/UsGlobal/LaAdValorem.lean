@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-
 # Los Angeles County per-TRA ad valorem property tax rate lookup (2025 and 2026)
@@ -11,7 +13,7 @@ Sources:
   Reflect the LA Auditor-Controller FY 2025-26 Tax Rate Book:
   Cal. Const. art. XIII A § 1 (b): "ad valorem taxes ... in excess of one percent ...
   sufficient to meet ... debt service on any indebtedness approved by the voters".
-  The held FY 2025-26 Tax Rate Resolution
+  The held FY 2025-26 Tax Rate Resolution (`us/law/la_fy25-26_tax_rate_resolution.ocr.txt`)
   confirms "Countywide General Tax Levy 1.000000" and lists district debt-service rates.
 * LA County Secured Tax Roll FY 2026-27, same open data API,
   fetched 2026-11-26T10:29:25Z, HTTP 200, SHA256 documented in source.json,
@@ -827,16 +829,16 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then []
   else
   let h := g.household.raw
-  if strField h "usState" "" != "CA" then []
+  if TaxKernel.K.«usState».str h "" != "CA" then []
   else
-  let assessed := pos (intField h "assessedValue" 0)
-  let county := strField h "county" ""
-  let overrideE8 := pos (intField h "caOverrideRateE8" 0)
-  let isDv := boolField h "disabledVeteran100"
-  let dvLowClaim := boolField h "disabledVeteranLowIncome"
-  let isWelfare := boolField h "nonprofitWelfareProperty"
-  let isWilliamson := boolField h "williamsonAct"
-  let wNetInc := pos (intField h "williamsonNetIncome" 0)
+  let assessed := pos (TaxKernel.K.«assessedValue».int h 0)
+  let county := TaxKernel.K.«county».str h ""
+  let overrideE8 := pos (TaxKernel.K.«caOverrideRateE8».int h 0)
+  let isDv := TaxKernel.K.«disabledVeteran100».bool h
+  let dvLowClaim := TaxKernel.K.«disabledVeteranLowIncome».bool h
+  let isWelfare := TaxKernel.K.«nonprofitWelfareProperty».bool h
+  let isWilliamson := TaxKernel.K.«williamsonAct».bool h
+  let wNetInc := pos (TaxKernel.K.«williamsonNetIncome».int h 0)
   let hasSpecialRule := isDv || isWelfare || isWilliamson
   let rateE8 : Int :=
     if overrideE8 > 0 then 1000000 + overrideE8
@@ -864,8 +866,8 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
       let baseVal : Int :=
         if isWilliamson && wNetInc > 0 then
           let interestE8 := caWilliamsonInterestE8 g.year
-          let riskE8 := pos (intField h "williamsonRiskBps" 0) * 10000
-          let customCapBps := pos (intField h "williamsonCapRateBps" 0)
+          let riskE8 := pos (TaxKernel.K.«williamsonRiskBps».int h 0) * 10000
+          let customCapBps := pos (TaxKernel.K.«williamsonCapRateBps».int h 0)
           let capRateE8 :=
             if customCapBps > 0 then customCapBps * 10000
             else interestE8 + riskE8 + rateE8
@@ -875,7 +877,7 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
       if baseVal <= 0 && assessed <= 0 then []
       else
       let dvIncome : Int :=
-        let explicit := intField h "dvHouseholdIncome" (-1)
+        let explicit := TaxKernel.K.«dvHouseholdIncome».int h (-1)
         if explicit >= 0 then explicit else g.household.gross
       let dvExemption : Int :=
         if isDv then caDisabledVeteranExemption g.year dvLowClaim dvIncome else 0
@@ -891,8 +893,8 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
       let reportedBase := if assessed > 0 then assessed else baseVal
       [charge .propertyRecurrent "Property tax (California county ad valorem)" reportedBase
         (fun _ => taxableVal) (fun _ => due) (level := .local) (statute := statute)]
-  let parcelTax := pos (intField h "parcelTax" 0)
-  let melloRoosTax := pos (intField h "melloRoosTax" 0)
+  let parcelTax := pos (TaxKernel.K.«parcelTax».int h 0)
+  let melloRoosTax := pos (TaxKernel.K.«melloRoosTax».int h 0)
   let specialTotal := parcelTax + melloRoosTax
   let specialCharges : List Charge :=
     if specialTotal <= 0 then []
@@ -911,11 +913,11 @@ def caCountyPropCharges (g : CanonGlobal) : List Charge :=
     and a Tax Rate Area (`usLaTaxRateArea` or `tra`) is supplied
     (Cal. Const. art. XIII A § 1(b); Cal. Rev. & Tax. Code § 93(a); FY 2026-27 LA County Secured Tax Roll). -/
 def useLaTra (year : Int) (j : Lean.Json) : Bool :=
-  if boolField j "usLaAnnualAdValorem" then true
+  if TaxKernel.K.«usLaAnnualAdValorem».bool j then true
   else if year == 2026 then
-    match j.getObjVal? "usLaAnnualAdValorem" with
+    match j.getObjVal? TaxKernel.K.«usLaAnnualAdValorem».name with
     | .ok (.bool _) => false
-    | _ => strField j "usLaTaxRateArea" "" != "" || strField j "tra" "" != ""
+    | _ => TaxKernel.K.«usLaTaxRateArea».str j "" != "" || TaxKernel.K.«tra».str j "" != ""
   else false
 
 /-- LA County ad valorem charges for CA-LA real estate assets (and 2026 `laProperty` household key).
@@ -924,16 +926,16 @@ def useLaTra (year : Int) (j : Lean.Json) : Bool :=
     TYPE_1 land-only rates from LA County Secured Tax Roll FY 2025-26 and FY 2026-27). -/
 def laCharges (g : CanonGlobal) : List Charge :=
   let assetCharges : List Charge :=
-    let js := match g.raw.getObjValD "assets" with | .arr a => a.toList | _ => []
+    let js := match g.raw.getObjValD TaxKernel.K.«assets».name with | .arr a => a.toList | _ => []
   (g.assets.zip js).zipIdx.filterMap fun ((a, j), i) =>
     if !(a.kind == .realEstate && (a.region == "" || a.region == "CA-LA")) then none
     else if !useLaTra g.year j then none
     else
-    let tra := let t := strField j "usLaTaxRateArea" ""; if t != "" then t else strField j "tra" ""
+    let tra := let t := TaxKernel.K.«usLaTaxRateArea».str j ""; if t != "" then t else TaxKernel.K.«tra».str j ""
     let rate : Int := laTraRate g.year tra
     let landRate : Int := laTraLandRate g.year tra
     let assessed := pos a.assessed
-    let landVal := let v := pos (intField j "usLaLandValue" 0); if v > 0 then v else pos (intField j "landValue" 0)
+    let landVal := let v := pos (TaxKernel.K.«usLaLandValue».int j 0); if v > 0 then v else pos (TaxKernel.K.«landValue».int j 0)
     let base := if assessed > 0 then assessed else if landRate > 0 then landVal else 0
     let due := divR .down (assessed * rate + landVal * landRate) 100000000
     let statute :=
@@ -948,14 +950,14 @@ def laCharges (g : CanonGlobal) : List Charge :=
     if g.year != 2026 then []
     else
     let h := g.household.raw
-    let st := strField h "usState" ""
+    let st := TaxKernel.K.«usState».str h ""
     if st != "" && st != "CA" then []
     else
-    match h.getObjVal? "laProperty" with
+    match h.getObjVal? TaxKernel.K.«laProperty».name with
     | .ok obj =>
-      let tra := let t := strField obj "tra" ""; if t != "" then t else strField obj "usLaTaxRateArea" ""
-      let assessed := let v := pos (intField obj "assessed" 0); if v > 0 then v else pos (intField obj "assessedValue" 0)
-      let landVal := let v := pos (intField obj "landValue" 0); if v > 0 then v else pos (intField obj "usLaLandValue" 0)
+      let tra := let t := TaxKernel.K.«tra».str obj ""; if t != "" then t else TaxKernel.K.«usLaTaxRateArea».str obj ""
+      let assessed := let v := pos (TaxKernel.K.«assessed».int obj 0); if v > 0 then v else pos (TaxKernel.K.«assessedValue».int obj 0)
+      let landVal := let v := pos (TaxKernel.K.«landValue».int obj 0); if v > 0 then v else pos (TaxKernel.K.«usLaLandValue».int obj 0)
       let rate : Int := laTraRate 2026 tra
       let landRate : Int := laTraLandRate 2026 tra
       if tra == "" || (assessed <= 0 && (landVal <= 0 || landRate <= 0)) then []
@@ -972,6 +974,7 @@ def laCharges (g : CanonGlobal) : List Charge :=
   assetCharges ++ hhTraCharges ++ caCountyPropCharges g
 
 -- Guards: TRA "00013" 2026 rate 1185824/10^8, assessed 814324 → 9656
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard laTraRate2026 "00013" == 1185824
 #guard divR .down (814324 * 1185824) 100000000 == 9656
 #guard divR .down (37114 * 1185824) 100000000 == 440
@@ -981,6 +984,7 @@ def laCharges (g : CanonGlobal) : List Charge :=
 #guard laTraRate 2027 "00013" == 1000000
 
 -- Guards: CA 58-county ad valorem rates (BOE Table 14/15 FY 2024-25)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caCountyRateE8 "Alameda" == 1220000
 #guard caCountyRateE8 "Alameda County" == 1220000
 #guard caCountyRateE8 "Los Angeles" == 1181000
@@ -989,11 +993,13 @@ def laCharges (g : CanonGlobal) : List Charge :=
 #guard caCountyRateE8 "Kern" == 1248000
 #guard divR .down (1000000 * 1220000) 100000000 == 12200
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .down (1000000 * laTraRate 2026 "00013") 100000000 == 11858
 #guard divR .down (600000 * laTraLandRate 2026 "04657") 100000000 == 1464
 
 
 -- Guards: CA Disabled Veterans' Exemption (R&TC § 205.5; BOE LTA 2024/015 & 2025/014)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caDisabledVeteranExemption 2025 false 0 == 175298
 #guard caDisabledVeteranExemption 2025 true 78718 == 262950
 #guard caDisabledVeteranExemption 2025 true 78719 == 175298
@@ -1004,6 +1010,7 @@ def laCharges (g : CanonGlobal) : List Charge :=
 #guard divR .down ((500000 - caDisabledVeteranExemption 2026 false 0) * 1000000) 100000000 == 3193
 
 -- Guards: CA Williamson Act interest component (R&TC § 423(b)(1); BOE LTA 2024/034 & 2025/035)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard caWilliamsonInterestE8 2025 == 3000000
 #guard caWilliamsonInterestE8 2026 == 3750000
 #guard divR .down (47500 * 100000000) (caWilliamsonInterestE8 2026 + 1000000) == 1000000

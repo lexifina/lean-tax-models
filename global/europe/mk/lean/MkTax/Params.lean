@@ -1,4 +1,5 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # North Macedonia 2025: parameters, each with its dated source (whole denars)
@@ -9,7 +10,7 @@ separate acts (each read). The tax authority's page for the law (ujp.gov.mk/mk/r
 "Ажуриран со ... 274 од 20.12.2022", "Важи од: 01.01.2023": no later amendment. Contributions: Закон за придонеси од
 задолжително социјално осигурување (SV 142/2008), член 25 as replaced by 247/2018 (član 7); 251/2022 and 3/2025 do
 not touch the rates; 267/2025 changes the pensioners' health rate only from 2026-01-01 (član 3 of that law);
-the UJP consolidated text of 07/2026 was used only to locate articles.
+the UJP consolidated text of 07/2026 (`../src/zpzso_ujp_2026-07.txt`) was used only to locate articles.
 -/
 
 namespace MkTax
@@ -20,12 +21,15 @@ open TaxKernel
 def rate : Int := 1000
 def schedule : Schedule := Schedule.flat rate
 
+-- provenance: property (well-formedness of the parameter record)
+theorem schedule_valid : TaxKernel.Schedule.wf schedule = true := by decide
+
 /-- Член 10 (2): "Даночното намалување при годишно пресметување на данокот на доход изнесува 96.000 денари", indexed
 each year by 50 % of the growth of the average gross wage (член 10 (3)) and published by the Minister of Finance
 before the year (член 10 (4)).
 f40 correction (2026-11-26): the 2025 amount as published under член 10 (4) (УЈП, "Преглед на лично ослободување за 2025
 година", објава бр. 23-7532/1 of 30.12.2024, „Службен весник на РСМ" бр. 271/24; page held as
-): "Даночното намалување за 2025 година, при годишно пресметување на данокот
+`mk/law/ujp_licno_osloboduvanje_2025.html`): "Даночното намалување за 2025 година, при годишно пресметување на данокот
 на доход во износ од 123.240,00 денари" (10.270,00 a month). The act's printed 96 000 was used before. -/
 def taxReduction : Int := 123240
 

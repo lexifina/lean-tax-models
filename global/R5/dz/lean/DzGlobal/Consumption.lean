@@ -1,11 +1,14 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Algeria 2025: taxe sur la valeur ajoutée (5111)
 
 Code des taxes sur le chiffre d'affaires (قانون الرسوم على رقم الأعمال), DGI 2025 Arabic edition (mfdgi.gov.dz dropfiles
-category 776, file 2521, copy of 2025-02-22). The text layer's digits are font-shifted,
+category 776, file 2521, an archived copy 2025-02-22; saved `law/dgi_ctca_2025_ar.pdf`). The text layer's digits are font-shifted,
 so the rates and item numbers were read on the page images (pp. 7-9, 13-16). Footnotes give each article's amending
 finance laws (art. 21 last LF 2017 art. 26; art. 23 last LF 2024 art. 35; art. 9 last LF 2024 art. 34):
 * art. 21: "يحصل الرسم على القيمة المضافة بالمعدل العادي 19%".
@@ -24,7 +27,7 @@ flour, milk exempt and other foods 19 %: flagged); water, gas, heating oil, heal
 electricity 9 % on the first 1,000 kWh a year (250 kWh a quarter, an even consumption assumed) and 19 % beyond when a
 quantity is given; rent outside VAT (flagged: a private dwelling let is not taken as a taxable operation; social-housing
 rents 9 %); every other good 19 % (incl. petrol, diesel, transport other than rail, banking, communication).
-(official 2025 code edition read on the page images).
+**Grade A** (official 2025 code edition read on the page images).
 -/
 
 namespace DzGlobal
@@ -36,6 +39,9 @@ def tva : Vat :=
       | .medicines | .insurance | .rent => .exempt
       | .food | .water | .gas | .heatingOil | .health | .education | .books | .newspapers | .electricity => .reduced
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
 /-- 250 kWh a quarter = 1,000 kWh a year, in thousandths of a kWh (`Spend.quantity`). -/
 def elecCap : Int := 1000 * 1000
@@ -55,7 +61,7 @@ def splitElec (s : Spend) : List Spend :=
 def basket (xs : List Spend) : List Spend := xs.flatMap splitElec
 
 /-- DGI official CTCA2025, articles25 and28bis to28bis5, pages17/21.
-https://www.mfdgi.gov.dz/ (official2025 Arabic CTCA, file2521).
+https://www.mfdgi.gov.dz/ (official2025 Arabic CTCA, file2521, held law/dgi_ctca_2025_ar.pdf).
 Rates read on page images: the PDF text layer has incorrect digit encodings.
 Quantity is millilitres; ordinary petrol means regular/unleaded, with premium explicit.
 The exportFuel subtype declares the article28bis5 export destination. -/
@@ -95,8 +101,8 @@ def dzDate (date : String) : Bool :=
   | _ => false
 
 def dzLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def dzRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -130,7 +136,7 @@ def dzRate (good : Good) (sub : String) : Option Int :=
 def dzDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !dzDate date || value < 0 then none else
   do
-    let bp ← dzRate good (strField raw "sub")
+    let bp ← dzRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def dzScopedStatute : String := "AlgeriaCTCA2025art9exemptions,21standard19%,23reduced9%qualifiedsupplies;DGIofficial2025pp7-9,13-16images,held22Feb2025; https://www.mfdgi.gov.dz/"
@@ -139,13 +145,13 @@ def dzBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "dz"
 
 def dzBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     dzDue s.good line (dzLineDate line g) s.amount true
 
 def dzBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && dzDate (strField g.raw "date")
+  g.year == 2025 && dzDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (dzBasketAmounts g).all (·.isSome)
 
@@ -158,20 +164,20 @@ def dzBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((dzBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := dzScopedStatute)]
 
-def dzRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def dzRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def dzBusinessActive (g : CanonGlobal) : Bool := (dzRegime g).startsWith "dz"
 
 def dzBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     dzDue s.good line (dzLineDate line g) s.net false
 
 def dzBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && dzDate (strField g.raw "date")
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && dzDate (TaxKernel.K.«date».str g.raw)
   && dzRegime g == "dzOrdinary2025"
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (dzBusinessAmounts g).all (·.isSome)
 
@@ -192,11 +198,11 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (dzBasketActive g && !dzBasketReady g) || (dzBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !dzBusinessReady g) then
-    ["5111 incomplete: qualifiedordinarydomestic supplies within1January-22February2025archive required; laterdates,inputcredits,exports,IFU/groupstatus andelectricity/gasallocation requireadditionalfacts"] else []) ++
+    ["5111 grade C: qualifiedordinarydomestic supplies within1January-22February2025archive required; laterdates,inputcredits,exports,IFU/groupstatus andelectricity/gasallocation requireadditionalfacts"] else []) ++
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .beer) then
     ["5121: dated2025 headline CTCA rates; genericpetrol meansregular/unleaded, premium andexportFuel explicit; beer needsstrength; otherfuel classes andbeerexportreliefs unpriced"] else []) ++
   (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
-    ["5121 incomplete: CTCA25 tobacco requires net tobacco mass, product class and pretax statutory value; genericstickcount andretailpayment insufficient"] else []) ++
+    ["5121 grade C: CTCA25 tobacco requires net tobacco mass, product class and pretax statutory value; genericstickcount andretailpayment insufficient"] else []) ++
   (if !dzBasketActive g && g.consumption.any (·.good == .food) then
     ["TVA: food taken at 9 % (art. 23 list); bread, flour, semolina and milk are exempt (art. 9), foods outside the list 19 %"] else [])
   ++ (if !dzBasketActive g && g.consumption.any (fun s => s.good == .electricity && s.quantity == 0) then
@@ -210,10 +216,12 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if !dzBasketActive g && g.consumption.any (·.good == .insurance) then
     ["TVA: insurance taken as exempt personal insurance (art. 9-15); other insurance is taxable"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.embedded { good := .clothing, amount := 11900 } == 1900
 #guard tva.embedded { good := .food, amount := 10900 } == 900
 #guard tva.embedded { good := .medicines, amount := 5000 } == 0
 -- 2,000 kWh for 2,000: half (1,000 kWh) at 9 %, the other half at 19 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.basket (basket [{ good := .electricity, amount := 2000, quantity := 2000000 }]) == 82 + 159
 #guard tva.basket (basket [{ good := .electricity, amount := 1090, quantity := 1000000 }]) == 90
 

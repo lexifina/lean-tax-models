@@ -1,4 +1,7 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Niger 2025: impôt sur les bénéfices (1200) and IRCM
@@ -19,23 +22,32 @@ open TaxKernel TaxKernel.Global
 
 def isb : CorpRegime := { name := "Impôt sur les bénéfices", sched := Schedule.flat 3000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem isb_valid : TaxKernel.Global.CorpRegime.wf isb = true := by decide
+
 def imfOf (co : Company) : R4.MinTax := { bp := if co.flags.contains "industrial" then 75 else 250 }
 
 def ircm : Wht :=
   { name := "IRCM (retenue)", rules := [{ kind := .dividend, rateBp := 1000, statute := "CGI art. 74 (LF 2025) (10 %)" },
       { kind := .interest, rateBp := 2000, statute := "CGI 2013 (MAJ LF 2022) art. 79-81 (impôt sur le revenu des créances 20 %; 10 % only on bank deposit and current accounts)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ircm_valid : TaxKernel.Global.Wht.wf ircm = true := by decide
+
 /-- CGI 2013 (MAJ LF 2022) art. 47: retenue à la source on "commissions, courtages, ristournes, honoraires, vacations,
 redevances, droits d'auteur ou d'inventeur ou toutes autres prestations de service" paid by a debtor established in Niger
 to persons without a fixed professional installation there; art. 48: "Le taux de la retenue est de 16 % du montant hors
-TVA". LF 2025 (Ord. 2024-59) adds art. 49 ter-septies (retenue de conformité) and leaves art. 48. -/
+TVA". LF 2025 (Ord. 2024-59) adds art. 49 ter-septies (retenue de conformité) and leaves art. 48. Twelfth pass. -/
 def nonRes : Wht :=
   { name := "Retenue à la source (non-résidents)",
     rules := [{ kind := .royalty, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" },
               { kind := .services, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem nonRes_valid : TaxKernel.Global.Wht.wf nonRes = true := by decide
+
 /-- OWN5 2026-11-29 (LR8 REVIEW 0a3cdc72b164, the dividend part). CGI 2025 (DGI Niger, consolidated with LF 2025; held
-impots.gouv.ne) art. 21: «Le bénéfice imposable des
+exchange/law/NE/ne-dgi-cgi-initial-lf2025-march.pdf, impots.gouv.ne) art. 21: «Le bénéfice imposable des
 personnes morales est obtenu en déduisant du bénéfice net total déterminé, comme il est dit aux articles précédents :
 1) Les produits bruts des participations d'une société mère dans le capital d'une société filiale, déduction faite d'une
 quote-part de 5% représentative des frais et charges», when four conditions are met, among them «les actions ou parts
@@ -58,7 +70,7 @@ def corporate : Family :=
       ++ ircm.charges g.company ++ nonRes.charges g.company }
 
 /-- OWN4 2026-11-29 (LR8 REVIEW 0a3cdc72b164). ISB on an individual's business profit. CGI 2025 (DGI Niger, consolidated
-with LF 2025; impots.gouv.ne, sha256 0b095d1f81970215...):
+with LF 2025; held exchange/law/NE/ne-dgi-cgi-initial-lf2025-march.pdf, impots.gouv.ne, sha256 0b095d1f81970215...):
 art. 1 «Il est établi au profit du budget de l'Etat un Impôt Sur les Bénéfices (ISB) des professions commerciales, non
 commerciales et autres activités lucratives»; art. 27 «Le taux de l'impôt sur les bénéfices est fixé à 30%, sans
 abattement, du bénéfice net imposable et arrondi au millier de francs inférieur»; art. 197 «Est passible de l'impôt
@@ -77,9 +89,9 @@ def isbIndividual : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       g.household.adults.zipIdx.filterMap fun (a, i) =>
-        let j := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
-        let act := strField j "businessActivity"
-        let rev := intField j "businessRevenue"
+        let j := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Lean.Json.null
+        let act := TaxKernel.K.«businessActivity».str j
+        let rev := TaxKernel.K.«businessRevenue».int j
         let t := if rev > 0 then max rev a.selfEmployment else a.selfEmployment
         let liberal := ["liberal", "profession", "professional"].contains act
         if a.selfEmployment ≤ 0 && rev ≤ 0 then none
@@ -119,6 +131,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
   (if g.company.dividendsReceived > 0 then
     ["CGI art. 21 1): dividends received deducted at 95 % for a stake of at least 10 %; the other conditions (both companies SA or SARL, seated in UEMOA and liable to the ISB, shares registered or kept two years) are taken as met; below 10 % or without the stake, 60 % deducted (40 % taxed)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax isb (imfOf {}) { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 #guard R4.corpTax isb (imfOf {}) { profit := 0, turnover := 100000000 } 1000 == 2500000
 

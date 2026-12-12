@@ -1,5 +1,6 @@
 import TaxKernel
 import CYTax.Params
+import TaxKernel.Keys
 
 /-!
 # Cyprus 2025: income tax (ITL 118(I)/2002), Special Contribution for Defence (SDC 117(I)/2002), GESY (89(I)/2001),
@@ -168,7 +169,7 @@ def singleParent (single : Bool) (n : Nat) (fam : Int) (year : Nat := 2025) : In
 
 /-- The household's taxpayers, in cents, from the raw input line. -/
 def people (c : Canon) : List Person :=
-  let adults : List Json := match c.raw.getObjVal? "adults" with
+  let adults : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
   let tot (k : String) := centsOf c.raw k

@@ -1,4 +1,5 @@
 import LtTax.Params
+import TaxKernel.WellFormed
 
 /-!
 # Neapmokestinamasis pajamų dydis (NPD), GPMĮ 20 straipsnis
@@ -22,10 +23,16 @@ open TaxKernel
 def t1Y (yp : YP) : Taper := { full := 12 * yp.npdMax, start := 12 * yp.mma, num := yp.c1, den := 100 }
 /-- 20 str. 1 d. 3 p.: "4 800 – 0,18 × (GMP – 12 × 642)". -/
 def t2Y : Taper := { full := 480000, start := 12 * 64200, num := 18, den := 100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem t2Y_valid : TaxKernel.Taper.wf t2Y = true := by decide
 /-- 20 str. 2 d. 2 p.: NPDmax – c1/100 × (P – MMA). -/
 def t1M (yp : YP) : Taper := { full := yp.npdMax, start := yp.mma, num := yp.c1, den := 100 }
 /-- 20 str. 2 d. 3 p.: "400 – 0,18 × (... pajamos – 642)". -/
 def t2M : Taper := { full := 40000, start := 64200, num := 18, den := 100 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem t2M_valid : TaxKernel.Taper.wf t2M = true := by decide
 
 /-- The annual NPD exactly as the statute lists its cases. -/
 def mnpd (yp : YP) (gmp : Int) : Int :=

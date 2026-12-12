@@ -1,5 +1,6 @@
 import EeGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-! # Estonia 2026: the PIT line. The 1.x model already holds tax year 2026 as versioned law (`EeTax.exemption2026`:
 TuMS § 23 (1) in redaction 118122025017, in force 1. 1. 2026, "maksuvaba tulu 8400 eurot", § 23 (2)-(5) "Kehtetu";
@@ -15,14 +16,15 @@ def origLine (args : List String) (j : Json) : Json :=
   | .ok c => EeGlobal.base.pit args c
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
-passed on unchanged (`setObjVal!` panicked on it; the panic's value was
+passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
   match j with
-  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | .obj _ => j.setObjVal! TaxKernel.K.«year».name (toJson (2026 : Int))
   | _ => j
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard at2026 Json.null == Json.null
-#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD TaxKernel.K.«year».name == toJson (2026 : Int)
 
 /-! ## Non-resident adult (gfr1b, 2026-11-30)
 Tulumaksuseadus (riigiteataja.ee, redaction in force 1 January 2025; § 23 (1) 2026 amount as above) § 23 (1):
@@ -49,21 +51,21 @@ def centsOfNumEe (j : Json) : Int :=
   | _ => 0
 
 def nrLineEe (j out : Json) : Json :=
-  let adults := ((j.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  let adults := ((j.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   if adults.length != 1 || !adults.all adultNonresidentEe then out else
   match out with
   | .obj _ =>
-    let d := out.getObjValD "detail"
-    let ex := centsOfNumEe (d.getObjValD "basicExemption")
-    let ti := centsOfNumEe (d.getObjValD "taxableIncome")
-    let notes := match out.getObjVal? "unsupported" with | .ok (.arr a) => a | _ => #[]
+    let d := out.getObjValD TaxKernel.K.«detail».name
+    let ex := centsOfNumEe (d.getObjValD TaxKernel.K.«basicExemption».name)
+    let ti := centsOfNumEe (d.getObjValD TaxKernel.K.«taxableIncome».name)
+    let notes := match out.getObjVal? TaxKernel.K.«unsupported».name with | .ok (.arr a) => a | _ => #[]
     if ex ≤ 0 then out else
-    if ti ≤ 0 then out.setObjVal! "unsupported" (Json.arr (notes.push (Json.str
+    if ti ≤ 0 then out.setObjVal! TaxKernel.K.«unsupported».name (Json.arr (notes.push (Json.str
       "non-resident adult (TuMS § 23 (1), § 31^1): income below the basic exemption, the loss of the exemption is not computed")))
     else
     let extra := ex * 2200 / 10000
-    let it := centsOfNumEe (out.getObjValD "incomeTax")
-    (out.setObjVal! "incomeTax" (Json.num ⟨it + extra, 2⟩)).setObjVal! "unsupported" (Json.arr (notes.push (Json.str
+    let it := centsOfNumEe (out.getObjValD TaxKernel.K.«incomeTax».name)
+    (out.setObjVal! TaxKernel.K.«incomeTax».name (Json.num ⟨it + extra, 2⟩)).setObjVal! TaxKernel.K.«unsupported».name (Json.arr (notes.push (Json.str
       s!"non-resident adult outside the EEA (TuMS § 23 (1), § 31^1 (1)-(2)): no maksuvaba tulu, tax + 22 % x {ex / 100}; detail lines show the resident's figures")))
   | _ => out
 
@@ -71,6 +73,7 @@ def pitLine26 (args : List String) (j : Json) : Json := nrLineEe (at2026 j) (ori
 
 /-! Guards: employee aged 40; 2026 flat exemption 8 400 (2025: 7 848 tapered to 0 between 14 400 and 25 200). -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [10000, 30000, 60000, 120000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [273, 4514, 10877, 23602]
 #guard [10000, 30000, 60000, 120000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [394, 6362, 12725, 25450]
 

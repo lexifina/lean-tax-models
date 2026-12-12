@@ -2,8 +2,8 @@ import TaxKernel.Global2
 
 /-! # MD: impozitul pe bunurile imobiliare (Codul fiscal art. 280), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research MD 9, for the rate built). Codul fiscal, consolidated text of
-20.11.2026 (Ministry of Finance link), screened article by article for the amendments in force 2025-2027:
+Kernel maintainer K2b, 2026-11-23 (research MD 9, reviewer R15; grade A for the rate built). Codul fiscal, consolidated text of
+20.11.2026 (Ministry of Finance link), screened article by article by reviewer R15 for the amendments in force 2025-2027:
 art. 280 alin. (1): dwellings (apartments, houses, their land, garages) at least 0,05 % of the taxable base (the
 estimated value), the rate set yearly by the local council; agricultural land with buildings at least 0,1 %; other
 real property 0,3 % of the taxable base. The 2026 amendments change only procedure (alin. (4) from 1.1.2026; alin. (1^2)
@@ -44,6 +44,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 0,3 % of 2 000 000 (commercial, industrial), both years; a dwelling: listed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"assessedValue\":2000000,\"use\":\"commercial\"}") == [6000]
 #guard dues (hh 2026 "{\"assessedValue\":2000000,\"use\":\"industrial\"}") == [6000]
 #guard dues (hh 2025 "{\"assessedValue\":2000000,\"use\":\"residential\"}") == []

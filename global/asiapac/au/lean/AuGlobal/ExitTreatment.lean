@@ -1,4 +1,6 @@
 import AuGlobal.CxxConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Australia, national, annual keys2025(2024–25) and2026(2025–26).
@@ -54,16 +56,16 @@ def selected (g : CanonGlobal) : Option (Int × Bool × String) := do
       c.capitalGains != 0 || !g.incomes.isEmpty || !g.disposals.isEmpty then none else
   let [a] := g.assets | none
   if ![AssetKind.listedShares, .unlistedShares].contains a.kind || a.person != 0 then none else
-  let rawAsset := (arrField g.raw "assets").getD 0 Json.null
-  let cost := intField rawAsset "cost" (-1)
-  let gain := intField c.raw "auExitI1FiscalGain" (-1)
+  let rawAsset := (TaxKernel.K.«assets».arr g.raw).getD 0 Json.null
+  let cost := TaxKernel.K.«cost».int rawAsset (-1)
+  let gain := TaxKernel.K.«auExitI1FiscalGain».int c.raw (-1)
   if cost < 0 || a.value <= cost || gain <= 0 || gain != a.value - cost then none else
-  let rawAdult := (arrField c.raw "adults").getD 0 Json.null
-  let departure ← isoDate (strField rawAdult "departureDate")
-  let acquisition ← isoDate (strField rawAsset "acquisitionDate")
+  let rawAdult := (TaxKernel.K.«adults».arr c.raw).getD 0 Json.null
+  let departure ← isoDate (TaxKernel.K.«departureDate».str rawAdult)
+  let acquisition ← isoDate (TaxKernel.K.«acquisitionDate».str rawAsset)
   if departure != g.year * 10000 + 630 || acquisition > departure then none else
-  let choice := boolField c.raw "auExitI1AllAssetsChoiceVerified" false
-  let noChoice := boolField c.raw "auExitI1NoChoiceVerified" false
+  let choice := TaxKernel.K.«auExitI1AllAssetsChoiceVerified».bool c.raw false
+  let noChoice := TaxKernel.K.«auExitI1NoChoiceVerified».bool c.raw false
   if choice && noChoice then none else
   if acquisition < 19850920 then
     some (gain, true, "ITAA1997 s104-160(5): fiscal acquisition before20September1985; I1 gain disregarded;2025/2026")
@@ -78,7 +80,7 @@ def adjust (pit : List String → Canon → Json) (args : List String)
   match selected g with
   | none => cs
   | some (gain, disregard, statute) =>
-    let date := strField ((arrField g.household.raw "adults").getD 0 Json.null) "departureDate"
+    let date := strField ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) "departureDate"
     let matching := fun c : Charge => c.oecd == .pit &&
       c.tax.startsWith "CGT event I1 (ITAA 1997 s. 104-160)" && c.event == s!"departure {date}"
     if (cs.filter matching).length != 1 then cs else

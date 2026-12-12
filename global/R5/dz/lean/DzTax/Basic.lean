@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Algeria: impôt sur le revenu global (IRG), Code des impôts directs et taxes assimilées (CIDTA) art. 104, 2025
@@ -21,17 +24,17 @@ Statute (Journal officiel, French translation, `joradp.dz/FTP/JO-FRANCAIS/<year>
   governs 2025 unless the finance laws for 2023/2024 changed it (checked: FINDINGS / PROGRESS).
 W5 pattern A (2026-11-20): employee social security (CNAS) 9 % of the contribution base, reported. **Décret exécutif
 n° 06-339 du 25 septembre 2006 modifiant le décret exécutif n° 94-187 du 6 juillet 1994 fixant la répartition du taux
-de la cotisation de sécurité sociale** (JO n° 60 of 27 September 2006, F2006060.pdf, p. 16), art. 1:
+de la cotisation de sécurité sociale** (JO n° 60 of 27 September 2006, F2006060.pdf, p. 16; `dz/law/w5/`), art. 1:
 "Article 1er.— Le taux de la cotisation de sécurité sociale ... est réparti à partir du 1er octobre 2006 comme suit :
 — 25% ... à la charge de l'employeur, — 9% de l'assiette de cotisation de sécurité sociale à la charge du travailleur,
 — 0,5% ... au titre de la quote-part du Fonds des œuvres sociales"; art. 2 table (34,5 %): worker 1,50 % assurances
 sociales + 6,75 % retraite + 0,50 % assurance-chômage + 0,25 % retraite anticipée = 9 %, unchanged in **Décret exécutif
 n° 15-236 du 3 septembre 2015** art. 1 (JO n° 49 of 16 September 2015, p. 7, F2015049.pdf). Base: **Ordonnance n° 95-01
-du 21 janvier 1995** art. 1 (JO n° 5 of 1 February 1995, p. 5, no ceiling; post-2015
-regulatory amendments to décret 94-187 not searched). Under **CIDTA art. 73** (p. 28:
+du 21 janvier 1995** art. 1 (JO n° 5 of 1 February 1995, p. 5, `owners/DZ/law/F1995005.pdf`; no ceiling; post-2015
+regulatory amendments to décret 94-187 not searched). Under **CIDTA art. 73** (`law/dgi_cidta_2023_fr.pdf` p. 28:
 "Le montant du revenu imposable est déterminé en déduisant du montant brut des sommes payées et des avantages en nature
 accordés : 1) les retenues faites par l’employeur en vue de la constitution de pensions ou de retraites ; 2) la
-cotisation ouvrière aux assurances sociales"; 2025 official Arabic DGI edition p. 22;
+cotisation ouvrière aux assurances sociales"; 2025 official Arabic DGI edition `law/dgi_cidta_2025_ar.pdf` p. 22;
 unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17), the 9 % worker CNAS contribution is deducted from gross salary
 before applying the monthly IRG scale. `"w5Contrib": false` restores the pre-W5 gross-salary model. Not modelled
 (flagged): interest and dividends in this household calculation (handled in the global layers).
@@ -45,9 +48,15 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (240000, 2300), (480000, 2700), (960000, 3000), (1920000, 3300), (3840000, 3500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The same barème "par mensualisation" (thresholds / 12, all exact). -/
 def monthly : Schedule :=
   Schedule.ofList [(0, 0), (20000, 2300), (40000, 2700), (80000, 3000), (160000, 3300), (320000, 3500)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem monthly_valid : TaxKernel.Schedule.wf monthly = true := by decide
 
 /-- IRG after the 40 % abatement, bounded to 1,000–1,500 DA a month. -/
 def afterFirst (r : Int) : Int :=
@@ -77,11 +86,12 @@ def wageIRG (annual : Int) : Int :=
 /-- W5 pattern A: Décret exécutif 06-339 art. 1-2, worker 9 % (1,5 + 6,75 + 0,5 + 0,25). -/
 def cnasWorkerBp : Int := 900
 def cnasWorker (w : Int) : Int := divR .down (pos w * cnasWorkerBp) 10000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 150 + 675 + 50 + 25 = cnasWorkerBp ∧ 2500 + cnasWorkerBp + 50 = 3450 ∧ cnasWorker 600000 = 54000
 def pensionIRG (annual : Int) : Int := perPeriod 12 (monthlyIRG true) (pos annual)
 
 /-- Art. 104 II.1 (profits, annual barème) and II.2 (housing rents ≤ 1,800,000: final 7 %). Above 1,800,000 the rent
-goes to the global barème with CIDTA art. 85's abatement (Loi n° 21-16, LF 2022, art. 28, not changed
+goes to the global barème with CIDTA art. 85's abatement (Loi n° 21-16, LF 2022, art. 28, law/jo/lf2022.txt; not changed
 by LF 2023-2025): "Bénéficient d'un abattement de 25%, les revenus fonciers issus de la location à usage d'habitation à
 retenir dans l'assiette de l'impôt sur le revenu global" (fixed by round L1-S, 2026-11-21: the base was the whole rent). -/
 def profitsIRG (p : Int) : Int := sched.tax Rule.unitDown (pos p)
@@ -95,7 +105,7 @@ def shareGainIRG (qualified : Bool) (gain : Int) : Int :=
   pos gain * (if qualified then 500 else 1500) / 10000
 
 private def residentAggregateShareGain (c : Canon) : Bool :=
-  c.bool? "resident" != some false && !(arrField c.raw "adults").any (fun adult => !boolField adult "taxResident" true)
+  c.bool? "resident" != some false && !(TaxKernel.K.«adults».arr c.raw).any (fun adult => !TaxKernel.K.«taxResident».bool adult true)
 
 structure StandardIFU where
   turnover : Int
@@ -111,11 +121,11 @@ private def activityString (facts : Lean.Json) (key : String) : String :=
 « quel que soit le chiffre d’affaires imposable, à 30.000 DA ». The stated activity is the taxpayer's entire
 ordinary eligible, non-exempt business. Mixed activities, special bases and concessions need separate facts. -/
 def standardIFU (household : Canon) (person : Nat) : Option StandardIFU := do
-  let adult ← (arrField household.raw "adults")[person]?
-  let activity ← (adult.getObjVal? "businessActivity").toOption
-  let turnover := intField activity "turnover" (-1)
-  if household.bool? "resident" == some false || !boolField adult "taxResident" true ||
-      activityString activity "regime" != "standardIFU" || !boolField activity "active" || !boolField activity "eligible" ||
+  let adult ← (TaxKernel.K.«adults».arr household.raw)[person]?
+  let activity ← (adult.getObjVal? TaxKernel.K.«businessActivity».name).toOption
+  let turnover := TaxKernel.K.«turnover».int activity (-1)
+  if household.bool? "resident" == some false || !TaxKernel.K.«taxResident».bool adult true ||
+      activityString activity "regime" != "standardIFU" || !TaxKernel.K.«active».bool activity || !TaxKernel.K.«eligible».bool activity ||
       ["actualBasisElection", "simplifiedElection", "autoEntrepreneur", "exempt", "regulatedMargin",
         "finalWithholding", "multipleActivities"].any (boolField activity · false) || turnover < 0 || turnover > 8000000 then none else
     let rate ← match activityString activity "kind" with
@@ -149,30 +159,36 @@ def out (c : Canon) : Out :=
       (if c.capitalGains > 0 && qualified then
         ["CIDTA art. 104 II.5(b): subsequent verification of the reinvestment commitment and recapture are not modelled"] else []) ++
       (if businessTax > 0 then ["CIDTA art. 282 bis: standard IFU is a separate composite business tax; legacy incomeTax and netIncome exclude it. See detail.standardIFU or the global tax lines."] else []) ++
-      (if (arrField c.raw "adults").toList.zipIdx.any (fun (adult, person) =>
-        activityString ((adult.getObjVal? "businessActivity").toOption.getD Lean.Json.null) "regime" == "standardIFU" &&
+      (if (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.any (fun (adult, person) =>
+        activityString ((adult.getObjVal? TaxKernel.K.«businessActivity».name).toOption.getD Lean.Json.null) "regime" == "standardIFU" &&
           (standardIFU c person).isNone) then
         ["Standard IFU not computed for out-of-scope or incomplete activity, eligibility, regime or turnover facts; no IFU minimum was inferred"] else []))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard shareGainIRG false 799875 == 119981 && shareGainIRG false 1620000 == 243000 &&
   shareGainIRG true 1620000 == 81000 && shareGainIRG false (-1000) == 0
 
 def country : Country :=
   { code := "DZ", name := "Algeria (CIDTA art. 104, IRG)", currency := "DZD", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- L1-S: art. 104 II.2 + art. 85: 7 % of 1,800,000 = 126,000; one dinar more: the barème on 1,350,000 (75 %) = 301,800. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rentIRG 1800000 = 126000 ∧ rentIRG 1800001 = 301800 ∧ rentIRG 2400000 = sched.tax Rule.unitDown 1800000
 
 /- The monthly barème is the annual one / 12 at every threshold. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [240000, 480000, 960000, 1920000, 3840000, 4800000].all fun x => sched.tax Rule.unitDown x = 12 * monthly.tax Rule.unitDown (x / 12)
 /- The two "second abatement" formulas join the ordinary rule at their ends (within 2 DA): 35,000 and 42,500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyIRG false 34999 = 2069 ∧ monthlyIRG false 35000 = 2070
 #guard monthlyIRG false 30000 = 0 ∧ monthlyIRG false 30010 = 7
 #guard wageIRG (401400 - cnasWorker 401400) = 3276
 /- CIDTA art. 73 + art. 104 II.3.a: gross 395,604 DA less 9 % CNAS (35,604) = 360,000 DA (30,000/month, exempt);
    gross 395,605 DA less 9 % CNAS (35,604) = 360,001 DA (taxable); gross 1,392,000 DA -> taxable 1,266,720 DA -> IRG 258,816 DA. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageIRG (395604 - cnasWorker 395604) = 0 ∧ wageIRG (395605 - cnasWorker 395605) > 0
 #guard wageIRG (1392000 - cnasWorker 1392000) = 258816
 

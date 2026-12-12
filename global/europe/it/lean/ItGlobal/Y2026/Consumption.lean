@@ -3,14 +3,16 @@ import ItGlobal.Consumption
 /-!
 # Italy 2026: 5111 IVA, 5121 accise
 
-Sources: (italy-law, L. 30 dicembre 2025 n. 199, legge di bilancio 2026, testo vigente,
+Sources: `y2026/research/it.json` (italy-law, L. 30 dicembre 2025 n. 199, legge di bilancio 2026, testo vigente,
 commit c3e649d92c7a, read in full by keyword).
 * **Accise sui carburanti** (D.Lgs. 504/1995 All. I as redetermined by L. 199/2025): benzina and gasolio usato come
   carburante both 672,90 EUR / 1 000 l from 1 January 2026 (2025 from 15.5.2025: 713,40 and 632,40).
-* **IVA** (DPR 633/1972 art. 16), **birra** (2,99 EUR per hl and degree Plato), **alcole etilico**: L. 199/2025 does
-  not amend them (as the research).
+* **IVA** (DPR 633/1972 art. 16), **alcole etilico**: L. 199/2025 does
+  not amend them (grade B, as the research).
+* **Birra**: 2,98 EUR per hl and degree Plato from 1.1.2026 to 31.12.2027 (L. 234/2021 art. 1 c. 986 as amended by
+  L. 199/2025; anchored, A1 law fix 2026-12-11; 2024-2025: 2,99).
 * **Sigarette**: changed by L. 199/2025 (art. 39-octies c. 3 a) 32,00 EUR, c. 6 minimum 216 EUR / 1 000), but the
-  research's minimum does not match the 2025 rule's minimum (90 EUR / 1 000):, incomplete for 2026.
+  research's minimum does not match the 2025 rule's minimum (90 EUR / 1 000): builder query, grade C for 2026.
 -/
 
 namespace ItGlobal.Y2026.Consumption
@@ -20,7 +22,10 @@ open TaxKernel TaxKernel.Global ItGlobal.Consumption
 def petrol : ExciseRule := { petrolFrom with perUnitNum := 67290, validFrom := "", statute := "D.Lgs. 504/1995 All. I as redetermined by L. 199/2025 (benzina 672,90 EUR / 1 000 l from 1.1.2026)" }
 -- Y2026: L. 199/2025: gasolio usato come carburante 672,90 EUR / 1 000 l from 1.1.2026
 def diesel : ExciseRule := { dieselFrom with perUnitNum := 67290, validFrom := "", statute := "D.Lgs. 504/1995 All. I as redetermined by L. 199/2025 (gasolio carburante 672,90 EUR / 1 000 l from 1.1.2026)" }
-def beer26 : ExciseRule := { beer with statute := beer.statute ++ "; 2026: not amended by L. 199/2025" }
+/-- L. 234/2021 art. 1 c. 986 as amended by L. 199/2025 (TUA All. I, birra): "e' rideterminata, ... dal 1° gennaio
+2026 al 31 dicembre 2027, in euro 2,98 per ettolitro e per grado-Plato" (Normattiva, TUA testo vigente al 2026-12-01,
+AGGIORNAMENTO (133); `law/tua504_akn20261201.txt`). In force 1.1.2026 (2024-2025: 2,99). -/
+def beer26 : ExciseRule := { beer with perPlatoNum := 298, statute := "D.Lgs. 504/1995 All. I; L. 234/2021 art. 1 c. 986 as amended by L. 199/2025 (2,98 EUR per hl and degree Plato from 1.1.2026 to 31.12.2027)" }
 /-- Current2026 TUA39-octies3(a): "per l’anno2026,in32euro per1.000sigarette";
 AllI Tabacchi lavorati(c): "sigarette49,23per cento per l’anno2026".
 Current2026 AnnexI read through public linked navigation26Nov2026; §39-octies6
@@ -76,6 +81,7 @@ def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
       (event := "cigarettes") (bearer := .consumer)
       (statute := "TUA39-octies3,6-10 current2026:32EURspecific/1000+49.23%retail;216EURoverallminimum/1000less22/122retailVAT;absolute90EUR/1000; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504~art39octies!vig=2026-11-22")
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigaretteDue26 { good := .cigarettes, amount := 100, quantity := 1000000 } == 197
 #guard cigaretteDue26 { good := .cigarettes, amount := 400, quantity := 1000000 } == 228
 
@@ -107,6 +113,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 
 -- 1 000 l: 672,90 EUR both (2025 from 15.5.2025: 713,40 and 632,40)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard petrol.dutyOn { good := .petrol, amount := 1800, quantity := 1000000 } {} == 672
 -- cigarettes, 1 000 at 400 EUR: 32,00 + 198,00 = 230 (2025: 227); at 100 EUR: 32 + 49,50 = 81 < 90 (c. 10 binds both years)
 #guard cigarettes26.dutyOn { good := .cigarettes, amount := 400, quantity := 1000000 } {} == 228

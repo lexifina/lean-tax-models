@@ -6,7 +6,7 @@ import AmerCommon
 /-! 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md bo). D.S. 5383 (1.5.2025), Disposición adicional única,
 rewrites D.S. 21531 art. 8 c) 2: the pago a cuenta is the IVA rate "aplicada sobre el monto de un (1) Salario Mínimo
 Nacional" (two before). Its retroactivity (Disposición final primera I) covers only the wage increase and the SMN, so
-the 1 SMN credit applies from the RC-IVA period of May 2025 (the decree's date; on the month): January-April
+the 1 SMN credit applies from the RC-IVA period of May 2025 (the decree's date; grade B on the month): January-April
 2 SMN, May-December 1 SMN. The vendored 1.x code is not edited: `out25` is the 1.x `out` (BoTax/Basic.lean, copied)
 with `person25` in place of `person`; legacy mode (no `--global`) is the 1.x program and keeps 2 SMN all year. -/
 namespace BoGlobal
@@ -44,7 +44,7 @@ def noteSMN : String :=
 def out25 (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -172,10 +172,12 @@ def out25 (c : Canon) : Out :=
 def country25 : Country := { BoTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
 -- D.S. 21531 art. 8 c) 2: aggregate the 2025 percentage without rounding each monthly credit.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BoTax.person (12 * 11000) 0 0 0 0).wageTax == 0
 #guard (person25 (12 * 11000) 0 0 0 0).wageTax == 2860
 #guard (person25 (12 * 11000) 0 0 0 0).creditSMN == 5720
 -- no wage: unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((person25 0 1000 0 0 0).wageTax, (person25 0 1000 0 0 0).indepTax) == ((BoTax.person 0 1000 0 0 0).wageTax, (BoTax.person 0 1000 0 0 0).indepTax)
 end BoGlobal
 

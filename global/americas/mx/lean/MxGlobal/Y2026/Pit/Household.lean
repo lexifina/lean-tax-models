@@ -1,7 +1,9 @@
 import MxGlobal.Y2026.Pit.Annual
 import MxTax.ResicoRental
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
--- Copied from the vendored 1.x `MxTax/Household.lean` (namespace MxTax26); only the
+-- Copied from the vendored 1.x `MxTax/Household.lean` by y2026/tools/pit_copy.py (namespace MxTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The canonical household (`cmp/shared/CONTRACT.md`) → Mexico
@@ -26,7 +28,7 @@ Mexico-only optional input fields (all optional; defaults in brackets):
 namespace MxTax26
 open TaxKernel Lean
 
-def adultRaw (c : Canon) (i : Nat) : Json := (arrField c.raw "adults").getD i Json.null
+def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
 
 def jStrD (j : Json) (k : String) (d : String) : String :=
   match j.getObjVal? k with
@@ -50,13 +52,13 @@ def personsOf (c : Canon) : List PersonIn :=
   (List.range n).map fun i =>
     let a := c.adults.getD i {}
     let r := adultRaw c i
-    { wage := { wages := a.wages, aguinaldoDays := intField r "mxAguinaldoDays" 15,
-                vacationDays := intField r "mxVacationDays" (if c.year = 2022 then 6 else 12), primaPct := 100 * intField r "mxPrimaPct" 25,
-                prevision := intField r "mxPrevisionSocial" 0, imssOecd,
-                asimilado := boolField r "mxAsimilado" false, yr := c.year,
+    { wage := { wages := a.wages, aguinaldoDays := TaxKernel.K.«mxAguinaldoDays».int r 15,
+                vacationDays := TaxKernel.K.«mxVacationDays».int r (if c.year = 2022 then 6 else 12), primaPct := 100 * TaxKernel.K.«mxPrimaPct».int r 25,
+                prevision := TaxKernel.K.«mxPrevisionSocial».int r 0, imssOecd,
+                asimilado := TaxKernel.K.«mxAsimilado».bool r false, yr := c.year,
                 imssCoverage := if a.pension == 0 then MxTax.employeeImssCoverage r else none },
       pension := a.pension, se := a.selfEmployment,
-      seRevenue := intField r "mxSelfEmploymentRevenue" a.selfEmployment,
+      seRevenue := TaxKernel.K.«mxSelfEmploymentRevenue».int r a.selfEmployment,
       regime := jStrD r "mxRegime" "general",
       interest := share interest i, dividends := share c.dividends i, capitalGains := share c.capitalGains i,
       rental := share c.rentalIncome i,
@@ -119,8 +121,8 @@ def out (c : Canon) : Out :=
     ++ (if ps.any (fun p => p.regime == "resico" && p.rental > 0 && p.rentalResicoPayment.isNone) then
       ["RESICO rent: ordinary rental treatment retained without a valid mxResicoRental declaration"] else [])
     ++ (if c.year = 2022 then ["2022: Anexo 8 RMF 2022 tarifas, the 2013 subsidy table (its cash payment of excess subsidy not modelled), 6 vacation days (LFT art. 76 before the DOF 27-12-2022 reform), January UMA 89.62 (INEGI, DOF 08-01-2021)"] else if c.year = 2023 then ["2023: the 2013 subsidy table all year; its cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; the 2023 monthly withholding tarifa taken equal to 2024's; salario mínimo 207.44 (CONASAMI, DOF 07-12-2022)"] else if c.year = 2024 then ["2024: January-April under the 2013 subsidy table (A8-2024), May-December SE-2024; the 2013 decree's cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; salario mínimo 248.93 (CONASAMI, DOF 12-12-2023)"]
-        -- Y2026
-        else if c.year = 2026 then ["2026: Anexo 8 RMF 2026 tarifas (DOF 28-12-2025, C.II annual and B.V monthly, official publication verified), UMA 2026 from February, subsidio para el empleo 2026; salario mínimo general 315.04 (CONASAMI, A); IMSS rates as in 2025 (2026 not read)"]
+        -- Y2026 (builder 2)
+        else if c.year = 2026 then ["2026: Anexo 8 RMF 2026 tarifas (DOF 28-12-2025, C.II annual and B.V monthly, official publication verified), UMA 2026 from February, subsidio para el empleo 2026 (B); salario mínimo general 315.04 (CONASAMI, A); IMSS rates as in 2025 (2026 not read)"]
         else if c.year ≠ 2025 then [s!"tax year {c.year} not modelled: the 2025 law was applied"] else [])
   Out.make c "MX" "MXN" it (surtaxes := surt) (employeeSocial := ss)
     (detail := [Out.dStr "taxYear" (if c.year = 2024 ∨ c.year = 2023 ∨ c.year = 2022 then s!"ejercicio fiscal {c.year} (calendar year); federal ISR + IMSS employee quotas" else "ejercicio fiscal 2025 (calendar year); federal ISR + IMSS employee quotas"),
@@ -132,7 +134,7 @@ def out (c : Canon) : Out :=
 field `mxImss: "oecd"` (FINDINGS F2: the annual 2025 UMA, 113.14 × 30.4 × 12, for the whole year; the statute uses the
 daily UMA, 2024 value in January, the UMA being updated each 1 February, Ley para Determinar el Valor de la UMA art. 5;
 LSS art. 106 fr. II "tres veces el salario mínimo general diario"). Tests round 1. -/
-def oecdCanon (c : Canon) : Canon := { c with raw := c.raw.setObjVal! "mxImss" (Lean.Json.str "oecd") }
+def oecdCanon (c : Canon) : Canon := { c with raw := c.raw.setObjVal! TaxKernel.K.«mxImss».name (Lean.Json.str "oecd") }
 
 def country : Country :=
   { code := "MX", name := "Mexico (federal ISR + IMSS)", currency := "MXN", year := "2025", compute := out,

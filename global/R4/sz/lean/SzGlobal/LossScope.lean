@@ -1,4 +1,6 @@
 import SzGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SzGlobal.LossScope
 open TaxKernel TaxKernel.Global Lean
@@ -6,7 +8,7 @@ open TaxKernel TaxKernel.Global Lean
 private def investmentTaxBase (household : Canon) : Canon :=
   if household.dividends + household.interest < 0 then
     let raw := match household.raw with
-      | .obj _ => (household.raw.setObjVal! "dividends" (toJson (0 : Int))).setObjVal! "interest" (toJson (0 : Int))
+      | .obj _ => (household.raw.setObjVal! TaxKernel.K.«dividends».name (toJson (0 : Int))).setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int))
       | _ => household.raw
     { household with dividends := 0, interest := 0, raw }
   else household
@@ -16,14 +18,14 @@ def currentTaxBase (household : Canon) : Canon :=
   if household.rentalIncome < 0 || household.adults.any (fun adult => adult.selfEmployment < 0) then
     let raw := match household.raw with
       | .obj _ =>
-        let originalAdults := arrField household.raw "adults"
+        let originalAdults := TaxKernel.K.«adults».arr household.raw
         let adjustedAdults := household.adults.zipIdx.foldl (fun rows (adult, index) =>
           if adult.selfEmployment < 0 && index < rows.size then
-            rows.modify index (fun item => item.setObjVal! "selfEmployment" (toJson (0 : Int)))
+            rows.modify index (fun item => item.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (0 : Int)))
           else rows) originalAdults
         let raw := if adjustedAdults == originalAdults then household.raw
-                   else household.raw.setObjVal! "adults" (.arr adjustedAdults)
-        if household.rentalIncome < 0 then raw.setObjVal! "rentalIncome" (toJson (0 : Int)) else raw
+                   else household.raw.setObjVal! TaxKernel.K.«adults».name (.arr adjustedAdults)
+        if household.rentalIncome < 0 then raw.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (0 : Int)) else raw
       | _ => household.raw
     { household with
       adults := household.adults.map fun adult => { adult with selfEmployment := pos adult.selfEmployment }

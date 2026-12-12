@@ -1,10 +1,13 @@
 import CnGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # China 2025: value added tax (5111) and the urban maintenance and construction tax on it (5120); consumption tax on refined oil (5121, session 9)
 
-Sources: 国家法律法规数据库 flk.npc.gov.cn official docx texts. In 2025 VAT is
+Sources: 国家法律法规数据库 flk.npc.gov.cn official docx texts (`cn/law/flk/`, sha256 in `SHA256SUMS`). In 2025 VAT is
 governed by the **增值税暂行条例** (2017 revision; the VAT Law of 2024-12-25 applies from 2026-01-01, not to 2025):
 * **第二条**: goods 17 %, (二) transport, basic telecom, construction, leasing of immovable property, and listed goods
   (grain and other agricultural products, edible oil; tap water, heating, gas; books, newspapers, magazines) 11 %,
@@ -16,7 +19,7 @@ governed by the **增值税暂行条例** (2017 revision; the VAT Law of 2024-12
 * **城市维护建设税法 第二条, 第四条 (一)**: 7 % of the VAT and consumption tax actually paid where the taxpayer is in a city
   district (Beijing urban districts, the R3 reference area).
 
-**消费税 on refined oil (session 9)**: 消费税暂行条例 第二条 (税目税率表; 调整由国务院决定), 第五条 从量定额 (tax =
+**消费税 on refined oil (session 9, grade A)**: 消费税暂行条例 第二条 (税目税率表; 调整由国务院决定), 第五条 从量定额 (tax =
 quantity × unit amount); 财税〔2015〕11号 (MOF): **汽油 1.52 元/升**, **柴油 1.20 元/升** from 13 January 2015. No later
 change to these unit amounts was found (2025 in force: no amending notice located; the 2008 table's 0.20 / 0.10 元/升 is
 superseded). Levied on the producer or importer and carried into the retail price (charged here per litre of the basket).
@@ -36,6 +39,9 @@ def vat : Vat :=
       | .education | .health => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "增值税暂行条例 第二条 (rates adjusted to 13 % / 9 % / 6 % by 公告2019年第39号), 第十五条"
 
 /-- 城市维护建设税法 第四条 (一): 7 % of the VAT, in a city district. -/
@@ -53,11 +59,11 @@ Interim VAT Regulations arts11-12 (no input deduction), MOF/SAT2023no19 paras1-3
 SAT2023no1 paras1,4,5,8 (period/elections); all facts refer to the represented supplies.
 https://www.gov.cn/zhengce/zhengceku/202308/content_6896287.htm
 https://www.gov.cn/zhengce/zhengceku/2023-01/10/content_5736056.htm -/
-def smallFlag (g : CanonGlobal) (k : String) : Bool := boolField (g.raw.getObjValD "company") k false
+def smallFlag (g : CanonGlobal) (k : String) : Bool := boolField (g.raw.getObjValD TaxKernel.K.«company».name) k false
 
 def smallActive (g : CanonGlobal) : Bool := g.entity == .company && smallFlag g "vatSmallScale"
 
-def smallMonths (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatTaxPeriodMonths" 0
+def smallMonths (g : CanonGlobal) : Int := TaxKernel.K.«vatTaxPeriodMonths».int (g.raw.getObjValD TaxKernel.K.«company».name) 0
 
 def smallSales (g : CanonGlobal) : Int := isum (g.company.sales.map (·.net))
 
@@ -105,7 +111,7 @@ def generalVatDue (co : Company) : Int := pos (generalVatBalance co)
 
 def generalCreditWarnings (g : CanonGlobal) : List String :=
   if g.entity == .company && !smallActive g && !g.company.sales.isEmpty && generalVatBalance g.company < 0 then
-    [s!"5111 incomplete: supplied eligible input tax exceeds output tax by {- (generalVatBalance g.company)}; current VAT payable is0, remaining credit carryforward and any approved refund are not computed (2025 VATReg art4;2026 VATLaw art21)"]
+    [s!"5111 grade C: supplied eligible input tax exceeds output tax by {- (generalVatBalance g.company)}; current VAT payable is0, remaining credit carryforward and any approved refund are not computed (2025 VATReg art4;2026 VATLaw art21)"]
   else []
 
 def businessCharges (g : CanonGlobal) : List Charge :=
@@ -141,9 +147,9 @@ def notes : List String := ["CN 5111/5120: 增值税暂行条例 (2017), 城市�
 def smallInputWarnings (g : CanonGlobal) : List String :=
   if smallActive g && !smallReady g then
     [(if g.year == 2026 then
-      "5111 incomplete: valid small-scale status needs a complete1/3-month2026period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"
-      else "5111 incomplete: valid small-scale status needs a complete1/3-month2025period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"),
-     "5120 incomplete: urban construction tax follows unresolved small-scale VAT"] else []
+      "5111 grade C: valid small-scale status needs a complete1/3-month2026period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"
+      else "5111 grade C: valid small-scale status needs a complete1/3-month2025period of ordinary domestic goods (other), nonnegative amounts and consistent uniform exemption/rate elections"),
+     "5120 grade C: urban construction tax follows unresolved small-scale VAT"] else []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   smallInputWarnings g ++ generalCreditWarnings g ++
@@ -153,6 +159,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .cigarettes || s.good == .tobaccoOther) then ["消费税 on tobacco and alcohol not modelled: ad valorem on the producer's (and for cigarettes the wholesaler's) price, not in the basket; beer per tonne (tonne-litre conversion not read)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["城市维护建设税 on the 消费税 (城市维护建设税法 第二条: VAT and consumption tax paid) not added to its base"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11300 } == 1300
 #guard vat.embedded { good := .food, amount := 10900 } == 900
 #guard vat.embedded { good := .restaurants, amount := 10600 } == 600

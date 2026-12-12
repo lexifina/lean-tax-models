@@ -1,4 +1,6 @@
 import ToGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace ToGlobal.TariffItems
 open TaxKernel TaxKernel.Global Lean
@@ -34,7 +36,7 @@ def itemRule (good : Good) (item : String) (origin : Option Bool) : Option Excis
   return none
 
 def assess (input : CanonGlobal) : List Charge × List String := Id.run do
-  let raw := arrField input.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr input.raw
   let mut charges := []
   let mut missing := []
   for ((spend, extra), idx) in (consumptionX input).zipIdx do

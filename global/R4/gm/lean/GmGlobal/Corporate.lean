@@ -1,9 +1,10 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Gambia 2025: corporate income tax (1200) and withholding (generated from `R4/specs/gm.json`)
 
-Sources: Gambia Revenue Authority VAT leaflet (registry fetch, official secondary). (CIT/WHT): GRA brochures fetched from www.gra.gm/download-file/<id> (ids): 8d0c7954 'Corporation Income Tax', 8d0d0925 'Witholding Tax', 8d0c84c3 'Dividend Income Tax'. Excise source review: GRA Customs and Excise Act 2010 and Customs & Excise Regulations 2013; official URLs and hashes are recorded in the excise entry.
+Sources: Gambia Revenue Authority VAT leaflet (registry fetch `global/registry/afm_data/fetch/GM/gm_vat.pdf.txt`, official secondary). Pass 10 (CIT/WHT): GRA brochures fetched from www.gra.gm/download-file/<id> (ids from `world/B10-anglophone-africa/gm/law/rescue2/gra_downloads.html`): 8d0c7954 'Corporation Income Tax', 8d0d0925 'Witholding Tax', 8d0c84c3 'Dividend Income Tax', in `R4/fetch/gm10/` (SHA256SUMS). Excise source review: GRA Customs and Excise Act 2010 and Customs & Excise Regulations 2013; official URLs and hashes are recorded in the excise entry.
 
 GRA brochure 'Corporation Income Tax' (published 21 Aug 2023): "3. What is the Corporation Tax Rate? The Corporation tax rate is the higher of: • 27% of net profit (2018) or • 1% of turnover on audited accounts (2% of turnover for unaudited accounts)." Worked example: "if X & Co. Ltd.'s turnover in 2018 is D5 million and the company's net profit is D1.5 million, then the company's tax liability ... will be D405,000"; "Losses carried forward within six years".
 
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Corporation income tax", sched := Schedule.flat 2700, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 100, fixed := 0, floor := 0, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 1 == 2700269
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 10000000
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 200000
@@ -25,6 +30,10 @@ def whtR : Wht :=
   { name := "Withholding tax on payments to non-residents",
     rules := [{ kind := .services, rateBp := 1000, statute := "GRA 'Withholding Tax' brochure: non-resident contractors, suppliers or service providers 10 % (final)" },
               { kind := .dividend, rateBp := 1500, statute := "GRA 'Dividend Income Tax' brochure: 15 % of the gross dividend" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 def corporate : Family :=

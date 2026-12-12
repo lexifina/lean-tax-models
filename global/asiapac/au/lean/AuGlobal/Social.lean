@@ -2,12 +2,12 @@ import AuGlobal.Pit
 
 /-!
 # Australia 2025 (NSW): payroll tax (3000); no social security contributions
-Payroll Tax Act 2007 (NSW), current version as captured by copy of 14 February 2025 and 13 October 2025
-(legislation.nsw.gov.au `view/whole/html/inforce/current/act-2007-021`;
-): s. 8 (amount per Schedules 1 and 2); Schedule 1 cl. 1: "R is ... (g) 5.45% on and from 1 July
+Payroll Tax Act 2007 (NSW), current version as captured by the Internet Archive on 14 February 2025 and 13 October 2025
+(legislation.nsw.gov.au `view/whole/html/inforce/current/act-2007-021`; `au/law/au_nsw_pta2007_wb20250214.html`,
+`..._wb20251013.html`): s. 8 (amount per Schedules 1 and 2); Schedule 1 cl. 1: "R is ... (g) 5.45% on and from 1 July
 2022" and the threshold amount "(f) for the financial year commencing on 1 July 2020 and subsequent financial years--
 $1,200,000"; the same text in both captures, so 2024-25 and 2025-26 are alike: 5.45 % of taxable wages above $1.2 m a
-year (deducted in full; non-group employer). Session 12 (year in force): no split.
+year (deducted in full; non-group employer). Session 12 (year in force): no split. Grade A.
 Superannuation guarantee (11.5 % to 30 June 2025, 12 % from 1 July 2025) is paid to private funds: non-tax; Australia
 levies no social security contributions.
 -/
@@ -72,7 +72,7 @@ def fam0 : Family :=
 def families : List Family := [fam0]
 
 def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "Australia levies no social security contributions; the superannuation guarantee goes to private funds (non-tax)" }]
+  [{ oecd := .sscEmployer, why := "Australia levies no social security contributions; the superannuation guarantee goes to private funds (non-tax); grade B" }]
 
 def notes : List String := []
 
@@ -82,6 +82,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["Victoria payroll covers financialyears2024-25 and2025-26, non-group employer liable all365days. company.payroll is Victorian wages including super/fringe benefits; auVicExemptWages is the final legally exempt portion (Part4/Sch2, e.g.qualifyingcharitablework, definedhealthprovider, training orparentalleave). auVicInterstateWages is interstate taxablewages; no interstate tax itself is added. auVicRegionalWageShareBp is the annual qualifyingregionalemployee share, threshold85% under3A(2)(b)/(3). Grouping, changesofstatus, monthlyprovisionalpayments, disputedexemptions and partialyears remainunrepresented. FinalwholeAUD down-rounding is an interfaceapproximation."]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, company := { payroll := 2200000 } } []).map (·.due) == [54500]
 
 end AuGlobal.Social

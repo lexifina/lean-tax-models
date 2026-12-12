@@ -1,9 +1,10 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # The Bahamas 2025: no income tax; National Insurance contribution of an employed person
 
-Sources (Bahamas Laws On-line, laws.bahamas.gov.bs, point-in-time indexes at 2025-07-01):
+Sources (Bahamas Laws On-line, laws.bahamas.gov.bs, point-in-time indexes at 2025-07-01; `bs/law/`):
 * No income tax: the alphabetical index of Acts in force on 2025-07-01 (letter I) lists no income tax act, only the
   International Tax Cooperation Act and its orders (`lawsbs_index_bs_acts_I.html`); the Department of Inland
   Revenue's site lists VAT, real property tax, business licence and condo hotel taxes (official secondary).
@@ -34,6 +35,9 @@ def ceiling25 : Int := 810 * 52  -- Board weekly ceiling effective July 2024; 52
 def lastPrintedCeiling : Int := ceiling25  -- retained older public name for compatibility
 
 def ni : Contribution := Contribution.flatCapped "nationalInsurance" rate ceiling25
+
+-- provenance: property (well-formedness of the parameter record)
+theorem ni_valid : TaxKernel.Contribution.wf ni = true := by decide
 
 def out (c : Canon) : Out :=
   let s := sumInts (c.adults.map fun a => if a.age < 65 && !(a.age >= 60 && a.wages > 0 && a.wages <= 21060) then ni.amount a.wages else 0)

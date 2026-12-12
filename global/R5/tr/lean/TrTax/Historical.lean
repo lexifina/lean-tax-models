@@ -1,4 +1,6 @@
 import TrTax.Basic
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Türkiye wage income tax and employee social insurance for 2022–2024.
@@ -20,7 +22,7 @@ The calculation is limited to an ordinary single-employer adult employee. The an
 monthly instalments because the Canon input has no monthly wage schedule; 2022 and 2023 minimum-wage values still vary
 by their official effective periods. Art. 23(18)'s single highest-employer condition cannot be selected from the
 inputs. Stamp duty, non-wage personal income, special insured classes, part-time day counts, actual month-by-month
-earnings and employer contributions are outside this historical PIT line and are identified as incomplete in the
+earnings and employer contributions are outside this historical PIT line and are identified as grade C in the
 dated plan.
 -/
 
@@ -127,20 +129,20 @@ def wageYear (year : Nat) (wageTL housingTL : Int := 0) : WageYear :=
     stamp := 0 }
 
 def housingValues (c : Canon) : List Int :=
-  (arrField c.raw "adults").toList.map (fun adult => pos (intField adult "employerHousingValue"))
+  (TaxKernel.K.«adults».arr c.raw).toList.map (fun adult => pos (TaxKernel.K.«employerHousingValue».int adult))
 
 def unsupported (c : Canon) : List String :=
-  ["2022-2024 wage PIT: stamp duty on wage receipts is not modelled (incomplete)",
+  ["2022-2024 wage PIT: stamp duty on wage receipts is not modelled (grade C)",
    "2022-2024 wage PIT: the GVK art. 23(18) exemption is computed for the single-employer canonical input; the highest-wage-employer allocation for multiple employers is unavailable",
    "2022-2024 wage PIT: annual wage is allocated in equal monthly instalments because monthly earnings are not an input",
    "2022-2024 employeeSocial: actual monthly wage and the 7.5-times monthly minimum-wage ceiling are modelled for one ordinary insured employment; multi-employer refund and special insured classes are unavailable"] ++
   (if (housingValues c).any (· > 0) then
     ["2022-2024 employerHousingValue: supplied in-kind amount is treated as wage by the existing interface; GVK art. 23(9), in force for these years, exempts specified accommodation including ‘mülkiyeti işverene ait brüt alanı 100 m2'yi aşmayan konutlar’. Employer ownership, accommodation area, and worker class are not inputs, so exemption eligibility and the employee-premium treatment of housing are not modelled."] else []) ++
-  (if c.rentalIncome != 0 then ["2022-2024 personal tax on rental income is not modelled (incomplete)"] else []) ++
-  (if c.adults.any (·.selfEmployment != 0) then ["2022-2024 personal tax and social premiums on self-employment income are not modelled (incomplete)"] else []) ++
-  (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["2022-2024 personal tax on investment income and gains is not modelled (incomplete)"] else []) ++
-  (if c.adults.any (·.pension != 0) then ["2022-2024 pension income treatment is not modelled (incomplete)"] else []) ++
-  (if c.charitable != 0 || c.pensionContributions != 0 then ["2022-2024 personal deductions beyond employee social premiums are not modelled (incomplete)"] else [])
+  (if c.rentalIncome != 0 then ["2022-2024 personal tax on rental income is not modelled (grade C)"] else []) ++
+  (if c.adults.any (·.selfEmployment != 0) then ["2022-2024 personal tax and social premiums on self-employment income are not modelled (grade C)"] else []) ++
+  (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["2022-2024 personal tax on investment income and gains is not modelled (grade C)"] else []) ++
+  (if c.adults.any (·.pension != 0) then ["2022-2024 pension income treatment is not modelled (grade C)"] else []) ++
+  (if c.charitable != 0 || c.pensionContributions != 0 then ["2022-2024 personal deductions beyond employee social premiums are not modelled (grade C)"] else [])
 
 def out (year : Nat) (c : Canon) : Out :=
   let hs := housingValues c
@@ -153,13 +155,14 @@ def out (year : Nat) (c : Canon) : Out :=
       Out.d "wageTaxBeforeExemption" (toTL (sumInts (wys.map (·.taxGross)))),
       Out.d "minimumWageExemption" (toTL (sumInts (wys.map (·.exempt)))),
       Out.d "employeeSocial" (toTL premiums), Out.d "wageTax" (toTL tax),
-      Out.dStr "note" "historical adult wage schedule; non-wage PIT and payroll stamp duty are incomplete"])
+      Out.dStr "note" "historical adult wage schedule; non-wage PIT and payroll stamp duty are grade C"])
     (unsupported := unsupported c)
 
 /- GİB 317 (2022) printed wage cumulative tax: 4,800 TL at 32,000; 12,400 TL at 70,000;
 61,000 TL at 250,000; 281,500 TL at 880,000. GİB 323 (2023): 10,500 / 26,500 / 134,500 / 607,000 TL at
 70,000 / 150,000 / 550,000 / 1,900,000 TL. GİB 324 art. 3(3) (2024): 16,500 / 40,500 / 213,300 / 958,800 TL at
 110,000 / 230,000 / 870,000 / 3,000,000 TL. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (wageTariffTL 2022).ticks 32000 / BP = 4800
 #guard (wageTariffTL 2022).ticks 70000 / BP = 12400
 #guard (wageTariffTL 2022).ticks 250000 / BP = 61000

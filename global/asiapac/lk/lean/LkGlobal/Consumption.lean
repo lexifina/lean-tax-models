@@ -1,12 +1,15 @@
 import LkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Sri Lanka 2025: value added tax (5111), Social Security Contribution Levy (5113); excise not modelled
 
 Source: Value Added Tax Act, No. 14 of 2002, IRD consolidated text "incorporating amendments up to 2025" (26 Dec 2025;
 each amendment with its Act and effective date), and the Value Added Tax (Amendment) Act, No. 4 of 2025 (certified
-11 Apr 2025) itself (ird.gov.lk `publications/Value Added Tax_Acts/`;
-).
+11 Apr 2025) itself (ird.gov.lk `publications/Value Added Tax_Acts/`; `lk/law/lk_vat_cons2025.pdf`,
+`lk/law/lk_vat_04_2025.pdf`, sha256 in `SHA256SUMS`).
 * **s. 2 (1) (ix)**: "for any taxable period commencing on or after January 1, 2024 at the rate of eighteen per centum
   (of which the tax fraction is 9/59)" (s. 2 (3) of Act 16 of 2024).
 * **s. 10 (viii)**: registration where taxable supplies in the twelve months exceed sixty million rupees (or fifteen
@@ -30,7 +33,7 @@ of 2024 and No. 24 of 2025, read in lexifina/sri-lanka-law `act/2022/025`, `act/
 * **s. 4 (1) (c)** (Act No. 15 of 2024 s. 2, periods from 1 January 2024): registration once the turnover of four
   consecutive quarters exceeds Rs 60 million; s. 5 (1) (c): cancellation at or below it. Modelled: a company with annual
   turnover above Rs 60 million pays 2.5 % of the share of its turnover set by `company.sector` (manufacturing 85 %,
-  commercialTrading 50 %, telecom and tourism 100 %); other or absent sectors are listed (incomplete), as are financial
+  commercialTrading 50 %, telecom and tourism 100 %); other or absent sectors are listed (grade C), as are financial
   services (value addition basis) and the First Schedule exemptions (exports, fuel from 1 July 2025 by Act No. 24 of
   2025 s. 2 (2), electricity generation, and others).
 * Classification: a multi-stage cumulative turnover tax: OECD 5113 (Interpretative Guide §63), not 5126.
@@ -45,12 +48,15 @@ def vat : Vat :=
       | .food | .medicines | .health | .education | .transport | .electricity | .financial | .heatingOil => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "VAT Act No. 14 of 2002 s. 2 (1) (ix) (18 %), s. 10 (viii) (Rs 60 million), First Schedule Part III"
 
 
 /-- `company.sector` (string or array) and `flags`. -/
 def sectorsOf (g : CanonGlobal) : List String :=
-  (match (g.raw.getObjValD "company").getObjValD "sector" with
+  (match (g.raw.getObjValD TaxKernel.K.«company».name).getObjValD TaxKernel.K.«sector».name with
    | Lean.Json.str s => [s]
    | Lean.Json.arr a => a.toList.filterMap fun j => match j with | Lean.Json.str s => some s | _ => none
    | _ => []) ++ g.company.flags
@@ -64,7 +70,7 @@ def ssclShareBp (g : CanonGlobal) : Option Int :=
   else if s.any (fun x => ["telecom", "tourism"].contains x) then some 10000
   else none
 def ssclEffectiveDate (g : CanonGlobal) : String :=
-  let d := strField g.raw "date"
+  let d := TaxKernel.K.«date».str g.raw
   if d != "" then d else if g.year == 2026 then "2026-07-01" else "2025-07-01"
 
 /-- SSCL Act No. 25 of 2022 ss. 4 (1) (c), 5 (1) (c) (Act No. 15 of 2024): Rs 60,000,000 from 2024-01-01 prior to 2026-07-01;
@@ -106,8 +112,8 @@ def lkDateForYear (y : Int) (date : String) : Bool :=
 def lkDate (date : String) : Bool := lkDateForYear 2025 date
 
 def lkLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField line "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str line
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def lkRate (good : Good) (sub date : String) : Option Int :=
   match good, sub with
@@ -141,46 +147,46 @@ exemption from11April2025. https://www.ird.gov.lk/en/publications/Value%20Added%
 https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_04-2025_E.pdf
 No inputcredit, financial-service value-addition or SSCL determination added. -/
 def lkBasketActive (g : CanonGlobal) : Bool :=
-  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "lk")
+  (TaxKernel.K.«consumption».arr g.raw).any (fun line => (TaxKernel.K.«sub».str line).startsWith "lk")
 def lkBusinessActive (g : CanonGlobal) : Bool :=
-  (strField (g.raw.getObjValD "company") "vatRegime").startsWith "lk"
+  (TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)).startsWith "lk"
 def lkBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     let date := lkLineDate line g
-    if s.amount < 0 || boolField line "imported" false || !lkDateForYear g.year date then none else
-    let bp ← lkRate s.good (strField line "sub") date
+    if s.amount < 0 || TaxKernel.K.«imported».bool line false || !lkDateForYear g.year date then none else
+    let bp ← lkRate s.good (TaxKernel.K.«sub».str line) date
     some (divR .down (s.amount*bp) (BP+bp))
 def lkBasketReady (g : CanonGlobal) : Bool :=
-  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (strField g.raw "date") && (lkBasketAmounts g).all (·.isSome)
+  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (TaxKernel.K.«date».str g.raw) && (lkBasketAmounts g).all (·.isSome)
 def lkSmall (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let period := intField co "vatTaxablePeriodSupplies" (-1)
-  let annual := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let nextp := intField co "vatNextTaxablePeriodSupplies" (-1)
-  let nexta := intField co "vatNext12MonthTaxableSupplies" (-1)
-  ["lkSmall2025", "lkSmall2026", "lkSmall"].contains (strField co "vatRegime")
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let period := TaxKernel.K.«vatTaxablePeriodSupplies».int co (-1)
+  let annual := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let nextp := TaxKernel.K.«vatNextTaxablePeriodSupplies».int co (-1)
+  let nexta := TaxKernel.K.«vatNext12MonthTaxableSupplies».int co (-1)
+  ["lkSmall2025", "lkSmall2026", "lkSmall"].contains (TaxKernel.K.«vatRegime».str co)
   && period >= isum (g.company.sales.map (·.net)) && period >= 0 && period <= 15000000
   && annual >= period && annual <= 60000000 && nextp >= 0 && nextp <= 15000000
   && nexta >= nextp && nexta <= 60000000
-  && boolField co "vatNoPriorRegistrationLiability" false
-  && boolField co "vatNoVoluntaryRegistration" false
-  && boolField co "vatNoCommercialImportExport" false
-  && !boolField co "vatLiabilityEstablished" false
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+  && TaxKernel.K.«vatNoVoluntaryRegistration».bool co false
+  && TaxKernel.K.«vatNoCommercialImportExport».bool co false
+  && !TaxKernel.K.«vatLiabilityEstablished».bool co false
 def lkBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     let date := lkLineDate line g
     if s.net < 0 || s.exported || !lkDateForYear g.year date then none else
-    let bp ← lkRate s.good (strField line "sub") date
+    let bp ← lkRate s.good (TaxKernel.K.«sub».str line) date
     some (if lkSmall g then 0 else divR .down (s.net*bp) BP)
 def lkBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (strField g.raw "date") && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
-  && (lkSmall g || (["lkRegistered2025", "lkRegistered2026", "lkRegistered"].contains (strField co "vatRegime") && boolField co "vatLiabilityEstablished" false))
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (TaxKernel.K.«date».str g.raw) && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
+  && (lkSmall g || (["lkRegistered2025", "lkRegistered2026", "lkRegistered"].contains (TaxKernel.K.«vatRegime».str co) && TaxKernel.K.«vatLiabilityEstablished».bool co false))
   && (lkBusinessAmounts g).all (·.isSome)
 def lkStatute : String := "VATAct14/2002ss2/10andFirstScheduleIII;Act4/2025ss1/14yoghurtexemptfrom11Apr2025;qualified2025registered/smallfacts https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_04-2025_E.pdf"
 def families : List Family :=
@@ -211,15 +217,16 @@ def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["only pharmaceuticals bought on a physician's prescription (and ayurvedic preparations) are exempt (Part III (a) (iii)-(iv)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["public passenger transport other than air, water, tourist and taxi services is exempt (Part III (b) (ii)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .insurance) then ["only life, Agrahara and crop/livestock insurance are exempt (Part III (b) (viii) (I)); insurance is modelled as taxable"] else [])
-  ++ (if g.entity == .company && g.company.turnover > ssclThreshold g && (ssclShareBp g).isNone then ["5113 SSCL: the liable share of turnover (Second Schedule) depends on the activity: company.sector absent or not one of manufacturing, commercialTrading, telecom, tourism (financial services: value addition basis): not booked (incomplete)"] else [])
+  ++ (if g.entity == .company && g.company.turnover > ssclThreshold g && (ssclShareBp g).isNone then ["5113 SSCL: the liable share of turnover (Second Schedule) depends on the activity: company.sector absent or not one of manufacturing, commercialTrading, telecom, tourism (financial services: value addition basis): not booked (grade C)"] else [])
   ++ (if g.entity == .company && g.company.turnover > ssclThreshold g then ["5113 SSCL: First Schedule exemptions (exports, fuel from 1 July 2025, electricity generation, healthcare, education and others) and the 25 % share for registered distributors not applied; imports (100 %) not in the company facts"] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (lkBasketActive g && !lkBasketReady g) || (g.entity == .company && lkBusinessActive g && !g.company.sales.isEmpty && !lkBusinessReady g) then
-    ["5111 incomplete: qualified2025domestic categories/dates and establishedregistered or complete four-test small-status facts required; inputs/exports/crossingdates unpriced"] else []) ++
+    ["5111 grade C: qualified2025domestic categories/dates and establishedregistered or complete four-test small-status facts required; inputs/exports/crossingdates unpriced"] else []) ++
   (unsupportedLegacy args g).filter (fun n => !(lkBasketActive g && lkBasketReady g &&
     (["food is modelled", "only pharmaceuticals", "public passenger transport", "only life,"].any (fun p => n.startsWith p))))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1180 } == 180
 #guard vat.embedded { good := .rent, amount := 1180 } == 180
 #guard vat.embedded { good := .electricity, amount := 1180 } == 0

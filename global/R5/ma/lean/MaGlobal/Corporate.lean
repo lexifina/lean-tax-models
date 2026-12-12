@@ -1,10 +1,13 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Morocco 2025: impôt sur les sociétés (1200), cotisation minimale, retenues à la source
 
-Source: CGI 2025 (DGI edition):
+Source: CGI 2025 (DGI edition; `law/cgi2025fr.txt`):
 * art. 19-I (LF 50-22): A 20 %, B 35 % for net profit ≥ 100 000 000; art. 247-XXXVII-A transitional rates for the
   financial year opened from 1 January 2025: 1) profit ≤ 300 000: 17,50 %; 300 001-1 000 000: 20 %; 5) profit above
   1 000 000 and below 100 000 000: 22,75 %; profit ≥ 100 000 000: 34 %; 6) credit institutions and insurers 39,25 %.
@@ -47,6 +50,9 @@ def isRate (co : Company) (taxable : Int) : Int :=
 
 def isRegime : CorpRegime := { name := "Impôt sur les sociétés", sched := Schedule.flat 0, minBp := 25 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem isRegime_valid : TaxKernel.Global.CorpRegime.wf isRegime = true := by decide
+
 def isCfcInitialExempt (co : Company) : Bool :=
   co.flags.contains "casablancaFinanceCityInitialExemption" && !(co.flags.contains "financial")
 
@@ -68,13 +74,16 @@ def ras : Wht :=
       ++ [.interest, .royalty, .services, .rent].map fun k =>
         { kind := k, rateBp := 1000, statute := "CGI art. 19-IV-B (10 % of non-residents' gross products, art. 15)" } }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ras_valid : TaxKernel.Global.Wht.wf ras = true := by decide
+
 def corporate : Family :=
   { name := "1200 impôt sur les sociétés", covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
       /- Article 144 uses the gross receipt; MF changes the parsed company after preserving raw JSON. -/
-      let grossDividends := intField (g.raw.getObjValD "company") "dividendsReceived" co.dividendsReceived
+      let grossDividends := TaxKernel.K.«dividendsReceived».int (g.raw.getObjValD TaxKernel.K.«company».name) co.dividendsReceived
       [charge .cit "Impôt sur les sociétés" (isRegime.beforeLosses co)
         (fun _ => if isCfcInitialExempt co then 0 else isRegime.taxableProfit co)
         (fun _ => isDue co grossDividends)
@@ -88,6 +97,7 @@ def corporate : Family :=
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g true true false true
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard isDue { profit := 200000, turnover := 1000000 } == 35000
 #guard isDue { profit := 500000, turnover := 1000000 } == 100000
 #guard isDue { profit := 5000000, turnover := 10000000 } == 1137500

@@ -1,18 +1,21 @@
 import UkGlobal.Pit
 import UkGlobal.CouncilTaxRates
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # UK 2025: transfer duties on purchases (4400); council tax and business rates (4100)
 
-Source: Finance Act 2003 s. 55, Sch. 4ZA, Sch. 6ZA at 2025-07-01 (legislation.gov.uk).
+Source: Finance Act 2003 s. 55, Sch. 4ZA, Sch. 6ZA at 2025-07-01 (legislation.gov.uk, `uk/law/fa2003_*_2025-07-01.html`); sha256 in `law/SHA256SUMS`.
 * s. 55 Table A (residential): "So much as does not exceed £125,000 0%"; "£125,000 ... £250,000 2%"; "£250,000 ... £925,000 5%"; "£925,000 ... £1,500,000 10%"; "The remainder 12%"
 * Table B (non-residential or mixed): "does not exceed £150,000 0%"; "£150,000 ... £250,000 2%"; "The remainder 5%"
 * Sch. 4ZA (higher rates for additional dwellings): 5 %, 7 %, 10 %, 15 %, 17 % on the same slices (5 points more)
 * Sch. 6ZA (first-time buyers): consideration "not more than £500,000": "So much as does not exceed £300,000 0%"; "Any remainder (so far as not exceeding £500,000) 5%"
 
 
-## Council tax (Westminster) and business rates (England), 2025-26
-Sources (legislation.gov.uk point-in-time 2025-04-01 and GOV.UK):
+## Council tax (Westminster) and business rates (England), 2025-26 (pass 3)
+Sources (legislation.gov.uk point-in-time 2025-04-01 and GOV.UK; sha256 in `law/SHA256SUMS`):
 * **LGFA 1992 s. 5 (1)** (`lgfa1992_s5_2025-04-01`): amounts for bands A-H "in the proportion 6: 7: 8: 9: 11: 13: 15:
   18"; **s. 5 (2)** bands for England: "Values not exceeding £40,000 A ... exceeding £40,000 but not exceeding £52,000
   B ... £68,000 C ... £88,000 D ... £120,000 E ... £160,000 F ... £320,000 G ... exceeding £320,000 H" (values at
@@ -21,7 +24,7 @@ Sources (legislation.gov.uk point-in-time 2025-04-01 and GOV.UK):
   in England 2025 to 2026" (revised), Table 9 "Area council tax for a dwelling occupied by two adults by band"
   (`ct_levels_2025-26_tables1-9.ods`): "Westminster ... 679.33 | 792.56 | 905.78 | 1,019.00 | 1,245.44 | 1,471.89 |
   1,698.33 | 2,038.00" (area average: Westminster incl. adult social care and the Queen's Park parish precept,
-  Table 8a 528.62, plus the GLA precept). Secondary source (the council's s. 30 resolution not read).
+  Table 8a 528.62, plus the GLA precept). Secondary source (the council's s. 30 resolution not read): grade B.
 * **LGFA 1988 Sch. 4ZA para. 1** (`lgfa1988_sch4za_2025-04-01`): chargeable amount per day "A multiplied by M over C";
   para. 10: A = rateable value, B = the non-domestic rating multiplier, D = the small business multiplier, C = days
   in the year, M "whichever of B or D is prescribed ... by the Treasury in regulations".
@@ -30,14 +33,14 @@ Sources (legislation.gov.uk point-in-time 2025-04-01 and GOV.UK):
 * **Multipliers 2025-26** (Sch. 7 paras. A4, A6; SI 2024/1321 sets C = 132 for the small business multiplier): the
   values are in the Secretary of State's notice (not read); Business Rates Information Letter 4/2024 (GOV.UK,
   `bril_4_2024`): "The small business multiplier will be frozen at 49.9p. The standard multiplier will be uprated
-  in April in line with September's CPI figure (1.6%), increasing the multiplier from 54.6p to 55.5p.".
+  in April in line with September's CPI figure (1.6%), increasing the multiplier from 54.6p to 55.5p." Grade B.
 Base: council tax on a household's `home`, banded on its `assessed` value (the 1 April 1991 value); without it the
 market value stands in. Business rates on a company's `realEstate`, on its `annualValue` (the rateable value);
 without one no charge is made (flagged).
 
 
 ## FT review (2026-11-21): non-resident rates and the £40,000 de minimis
-Sources (legislation.gov.uk point in time 2025-07-01):
+Sources (legislation.gov.uk point in time 2025-07-01; sha256 in `law/SHA256SUMS`):
 * **FA 2003 s. 75ZA (1)** (`fa2003_s75za_2025-07-01`; inserted by FA 2021 Sch. 16 para. 2): "In its application for
   the purpose of determining the amount of tax chargeable in respect of a chargeable transaction that is a
   non-resident transaction, this Part has effect as if 2% were added to each rate specified in the rate-specifying
@@ -59,8 +62,14 @@ open TaxKernel TaxKernel.Global
 def d0 : TransferDuty :=
   { name := "Stamp duty land tax (residential)",   sched := Schedule.ofList [(0, 0), (125000, 200), (250000, 500), (925000, 1000), (1500000, 1200)],   kinds := [.home],   firstHomeCap := 500000,   firstHomeSched := Schedule.ofList [(0, 0), (300000, 500)],   additionalBp := 500, nonResidentBp := 200 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem d0_valid : TaxKernel.Global.TransferDuty.wf d0 = true := by decide
+
 def d1 : TransferDuty :=
   { name := "Stamp duty land tax (non-residential)",   sched := Schedule.ofList [(0, 0), (150000, 200), (250000, 500)],   kinds := [.realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem d1_valid : TaxKernel.Global.TransferDuty.wf d1 = true := by decide
 /-- LGFA 1992 s. 5 (2): band upper limits (1.4.1991 values) for A-G; above G is H. -/
 def ctBandLimits : List Int := [40000, 52000, 68000, 88000, 120000, 160000, 320000]
 /-- LGFA 1992 s. 5 (1): ninths of Band D, bands A-H. -/
@@ -78,7 +87,7 @@ def parseBandIdx (s : String) : Option Nat :=
   | "E" | "e" => some 4 | "F" | "f" => some 5 | "G" | "g" => some 6 | "H" | "h" => some 7
   | _ => none
 def assetBandIdx (g : CanonGlobal) (i : Nat) : Option Nat :=
-  parseBandIdx (strField ((arrField g.raw "assets").toList.getD i Lean.Json.null) "band")
+  parseBandIdx (strField ((TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null) "band")
 /-- LGFA 1992 s. 119(5): "This Act does not extend to Northern Ireland." -/
 def isNorthernIrelandRegion (r : String) : Bool :=
   r == "Northern Ireland" || r == "northern ireland" || r.startsWith "N09"
@@ -163,8 +172,17 @@ higher-rate conditions; linked purchases, leases, repayment conditions and multi
 This addition is limited to 2025 residential purchases; other years and devolved non-residential taxes are unread.
 -/
 def lbttSched : Schedule := Schedule.ofList [(0, 0), (145000, 200), (250000, 500), (325000, 1000), (750000, 1200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lbttSched_valid : TaxKernel.Schedule.wf lbttSched = true := by decide
 def lttSched : Schedule := Schedule.ofList [(0, 0), (225000, 600), (400000, 750), (750000, 1000), (1500000, 1200)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lttSched_valid : TaxKernel.Schedule.wf lttSched = true := by decide
 def lttHigherSched : Schedule := Schedule.ofList [(0, 500), (180000, 850), (250000, 1000), (400000, 1250), (750000, 1500), (1500000, 1700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem lttHigherSched_valid : TaxKernel.Schedule.wf lttHigherSched = true := by decide
 def lbtt (p : Purchase) : Int :=
   let ads := p.additionalHome && decide (40000 ≤ p.price)
   let relief := if p.firstHome && !ads then lbttSched.ticks (min (pos p.price) 175000) else 0
@@ -198,17 +216,18 @@ def lbttLeaseRentTax (npv : Int) : Int :=
 def lbttLeasePremiumTax (premium rent : Int) : Int :=
   let nilBand : Int := if rent ≥ 1000 then 0 else 150000
   (pos (min premium 250000 - nilBand) + pos (premium - 250000) * 5) / 100
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lbttLeaseRentTax (lbttLeaseNpv 100000 10) == 6816 ∧ lbttLeasePremiumTax 300000 50000 == 5000 ∧ lbttLeasePremiumTax 200000 0 == 500
 
 def scotLeaseCharges (g : CanonGlobal) : List Charge :=
-  let raw := arrField g.raw "purchases"
+  let raw := TaxKernel.K.«purchases».arr g.raw
   (g.purchases.zipIdx.filter fun (p, i) =>
       (p.region == "Scotland" || p.region == "scotland") && p.kind != .home &&
-      intField (raw[i]?.getD Lean.Json.null) "leaseAnnualRent" > 0 &&
-      intField (raw[i]?.getD Lean.Json.null) "leaseTermYears" > 0).map fun (p, i) =>
+      TaxKernel.K.«leaseAnnualRent».int (raw[i]?.getD Lean.Json.null) > 0 &&
+      TaxKernel.K.«leaseTermYears».int (raw[i]?.getD Lean.Json.null) > 0).map fun (p, i) =>
     let j := raw[i]?.getD Lean.Json.null
-    let rent := intField j "leaseAnnualRent"
-    let npv := lbttLeaseNpv rent (intField j "leaseTermYears").toNat
+    let rent := TaxKernel.K.«leaseAnnualRent».int j
+    let npv := lbttLeaseNpv rent (TaxKernel.K.«leaseTermYears».nat j)
     charge .transactions "Land and buildings transaction tax (non-residential lease)" npv id
       (fun _ => lbttLeaseRentTax npv + lbttLeasePremiumTax (pos p.price) rent)
       (event := s!"purchase {i + 1}") (level := .state)
@@ -260,6 +279,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && !isNonEnglandBusinessRateRegion a.region && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && !isNonEnglandBusinessRateRegion a.region) then ["4100 business rates: reliefs (small business rate relief SI 2023/1250, retail/hospitality/leisure, charitable, empty property) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d0.amount { kind := .home, price := 200000 } == 1500
 #guard d0.amount { kind := .home, price := 2000000 } == 153750
 #guard d0.amount { kind := .home, price := 500000, firstHome := true } == 10000
@@ -268,6 +288,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard d1.amount { kind := .realEstate, price := 200000 } == 1000
 #guard d1.amount { kind := .realEstate, price := 2000000 } == 89500
 -- MHCLG Table 9, Westminster: A 679.33, D 1,019.00, H 2,038.00 (pence dropped)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard councilTax 40000 == 679
 #guard councilTax 40001 == 792
 #guard councilTax 88000 == 1019
@@ -275,6 +296,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax 320000 == 1698
 #guard councilTax 320001 == 2038
 -- LGFA 1992 ss. 1(2)(a), 30(1)-(2),(10)-(11): MHCLG 2025-26 Table 9 area Band D (Common Council £1,274.07, Isles of Scilly £1,950.03)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard councilTax 88000 "E09000001" 2025 == 1274
 #guard councilTax 88000 "E06000053" 2025 == 1950
 #guard councilTax 88000 "E09000007" 2025 == 2106 -- Camden: CTR1 2025-26 Line 17 GBP 2106.69; LGFA 1992 s. 30(2)
@@ -295,6 +317,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard scottishBand 212001 == 7
 #guard councilTax 88000 "E09000007" 2024 == 1019
 -- SI 2024/111: small business multiplier up to £50,999; LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9)-(9A): England only
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessRates 50999 == 25448
 #guard businessRates 51000 == 28305
 #guard businessRates 0 == 0
@@ -304,10 +327,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Wales" }] }).length == 0
 #guard (businessRateCharges { (default : CanonGlobal) with entity := .company, year := 2025, assets := [{ kind := .realEstate, value := 0, annualValue := 51000, region := "Northern Ireland" }] }).length == 0
 -- s. 75ZA: 2 points on every slice of s. 55 Table A (1,500 + 2 % of 200,000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sdlt { kind := .home, price := 200000, nonResident := true } == 5500
 -- s. 75ZA (2) (e): Sch. 6ZA Table A 2 % to 300,000 and 7 % to 500,000
 #guard sdlt { kind := .home, price := 400000, firstHome := true, nonResident := true } == 13000
 -- s. 75ZA (2) (b): Sch. 4ZA Table A 7 / 9 / 12 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sdlt { kind := .home, price := 300000, additionalHome := true, nonResident := true } == 26000
 -- Sch. 4ZA para. 3 (2) and Sch. 9A para. 2 (3) (a): the £40,000 edges
 #guard sdlt { kind := .home, price := 39999, additionalHome := true } == 0
@@ -316,15 +341,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard sdlt { kind := .home, price := 40000, nonResident := true } == 800
 #guard sdlt { kind := .home, price := 39999, additionalHome := true, nonResident := true } == 0
 -- s. 75ZA (2) does not list Table B: no non-resident rate on non-residential property
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d1.amount { kind := .realEstate, price := 200000, nonResident := true } == 1000
 
 -- Revenue Scotland published examples: £235,000 -> £1,800; £875,000 -> £63,350.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lbtt { kind := .home, price := 235000 } == 1800
 #guard lbtt { kind := .home, price := 875000 } == 63350
 #guard lbtt { kind := .home, price := 235000, firstHome := true } == 1200
 #guard lbtt { kind := .home, price := 39999, additionalHome := true } == 0
 #guard lbtt { kind := .home, price := 40000, additionalHome := true } == 3200
 -- WSI 2018/128 Sch. Tables 1-2, 2025: standard £300,000 -> £4,500; higher £300,000 -> £19,950.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ltt { kind := .home, price := 300000 } == 4500
 #guard ltt { kind := .home, price := 300000, firstHome := true } == 4500
 #guard ltt { kind := .home, price := 300000, additionalHome := true } == 19950
@@ -332,12 +360,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ltt { kind := .home, price := 40000, additionalHome := true } == 2000
 
 -- FA 2003 s. 48(1)(a): SDLT (Table A and Table B) applies to land in England or Northern Ireland, not Scotland or Wales
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (transferCharges { (default : CanonGlobal) with year := 2025, purchases := [{ kind := .realEstate, price := 200000, region := "Scotland" }] }).length == 0
 #guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000, region := "Wales" }] }).length == 0
 #guard (transferCharges { (default : CanonGlobal) with year := 2025, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
 #guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
 
 -- LGFA 1992 ss. 5(1A),(3),(6), 74(1)-(2),(5), 119(3)-(5): territorial scope and explicit valuation-list band
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "Northern Ireland" }] }).length == 0
 #guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "N09000003" }] }).length == 0
 #guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "Wales" }] }).length == 0

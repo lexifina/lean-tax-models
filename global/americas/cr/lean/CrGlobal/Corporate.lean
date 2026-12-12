@@ -1,9 +1,12 @@
 import CrGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Costa Rica 2025: impuesto a las utilidades (1200)
 
-Source: Ley 7092 (LIR), SINALEVI version 148972.
+Source: Ley 7092 (LIR), SINALEVI version 148972 (`world/.../cr/src/sinalevi/ley7092_v83.txt`).
 * **art. 15 a)**: "Personas jurídicas: Treinta por ciento (30%)". The progressive small-company scale in art.15(b), subject to the annual gross-income ceiling,
   uses read official DE44772-H art.3 for2025 and DE45333-H art.3 for2026; first-six-year registration reductions remain unrepresented.
 * **art. 59** (non-residents, same SINALEVI version): c) fees and personal services 25 % (Ley 9635); g) dividends
@@ -25,6 +28,9 @@ def regimeForYear (y : Nat) : CorpRegime :=
   { name := "Impuesto sobre las utilidades", sched := Schedule.flat 3000, interestCapBp := interestCapFor y }
 
 def regime : CorpRegime := regimeForYear 2025
+
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
 
 /-- Ley7092 art15(b), annual gross/net limits: DE44772-H art3 (2025), DE45333-H art3 (2026). -/
 def smallRegime (y : Nat) : CorpRegime :=
@@ -54,6 +60,9 @@ def wht : Wht :=
       { kind := .rent, rateBp := 1500, statute := "Ley 7092 art. 59 h) (15 %, arrendamientos de bienes de capital)" },
       { kind := .selfEmployment, rateBp := 2500, statute := "Ley 7092 art. 59 c) (25 %, honorarios, comisiones, dietas y otras prestaciones de servicios personales sin relación de dependencia)" } ] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citFor (y : Nat) : Family :=
   corpFamily "1200 Impuesto sobre las utilidades" (regimeFor y)
     (fun co => if smallEligible y co then s!"Ley 7092 art. 15 b); Decreto {if y ≥ 2026 then "45333-H" else "44772-H"} art. 3: gross-income ceiling; progressive 5 %, 10 %, 15 %, 20 %" else citStatute) wht (fun _ => [])
@@ -72,10 +81,10 @@ and the tax are found on the totals, and the company bears its share by profit; 
 here. Without a flagged record nothing changes. -/
 def associatedSplit (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let flagged := (arrField co "associatedCompanies").toList.filter fun r => r.getObjValD "artificialSplit" == Lean.Json.bool true
-  let other := isum (flagged.map fun r => max (intField r "profit") 0)
-  let otherRev := isum (flagged.map fun r => max (intField r "revenue") 0)
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let flagged := (TaxKernel.K.«associatedCompanies».arr co).toList.filter fun r => r.getObjValD TaxKernel.K.«artificialSplit».name == Lean.Json.bool true
+  let other := isum (flagged.map fun r => max (TaxKernel.K.«profit».int r) 0)
+  let otherRev := isum (flagged.map fun r => max (TaxKernel.K.«revenue».int r) 0)
   let own := max g.company.profit 0
   if other ≤ 0 || own ≤ 0 then [] else
   let t (p rev : Int) : Int :=
@@ -99,6 +108,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind != .interest && p.kind != .royalty && p.kind != .services && p.kind != .dividend && p.kind != .wages && p.kind != .pension && p.kind != .rent && p.kind != .selfEmployment)) "payments abroad of a kind without a rule read get no withholding"
   ++ when (g.entity == .company) "art. 59: 5.5 % interest to supervised foreign banks, transport/communications 8.5 %, reinsurance 5.5 %, films/news 20 %, public shows 15 %, catch-all 30 % (art. 59 l) not separately modelled (arts. 18-19 5 % dividend tier repealed by Ley 9635)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 300000
 #guard (smallRegime 2025).citTax { profit := 5642000 } == 282100
 #guard (smallRegime 2026).citTax { profit := 5621000 } == 281050
@@ -111,6 +121,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wht.amount { kind := .wages, amount := 1000000 } == 100000
 #guard wht.amount { kind := .pension, amount := 1000000 } == 100000
 #guard wht.amount { kind := .rent, amount := 1000000 } == 150000
@@ -119,11 +130,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- Ley 7092 art. 9 bis + Ley 9635 Tr. XX + DE 43198-H Tr. I/III: 2025 24 % UAIIDA, 2026 22 % UAIIDA
 -- profit 60M, net interest 40M -> ebitda 100M: 2025 cap 24M -> disallowed 16M -> taxable 76M -> CIT 22.8M;
 -- 2026 cap 22M -> disallowed 18M -> taxable 78M -> CIT 23.4M.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (regimeForYear 2025).interestDisallowed { profit := 60000000, interestExpense := 40000000 } == 16000000
 #guard (regimeForYear 2026).interestDisallowed { profit := 60000000, interestExpense := 40000000 } == 18000000
 #guard (regimeForYear 2025).citTax { profit := 60000000, interestExpense := 40000000 } == 22800000
 #guard (regimeForYear 2026).citTax { profit := 60000000, interestExpense := 40000000 } == 23400000
 -- Ley 7092 art. 8 g): 100 % loss offset up to taxable profit
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (regimeForYear 2025).citTax { profit := 10000000, lossesForward := 4000000 } == 1800000
 
 /-- Ley 7092 art. 8 d): "No serán deducibles, por considerarlos asimilables a dividendos o participaciones sociales, los
@@ -136,13 +149,13 @@ Company keys: `relatedLoanInterest` (interest paid to the owner or a related par
 The part not deductible is added back to the profit. Without the keys nothing changes. -/
 def relatedInterestExcess (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let interest := max (intField co "relatedLoanInterest") 0
-  let principal := max (intField co "relatedLoanPrincipal") 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let interest := max (TaxKernel.K.«relatedLoanInterest».int co) 0
+  let principal := max (TaxKernel.K.«relatedLoanPrincipal».int co) 0
   if interest == 0 then 0 else
-  if co.getObjValD "relatedLoanToSrlPartner" == Lean.Json.bool true then interest else
-  let overRate : Int := match co.getObjVal? "marketInterestRateBp" with
-    | .ok _ => if principal > 0 then max (interest - principal * max (intField co "marketInterestRateBp") 0 / 10000) 0 else 0
+  if co.getObjValD TaxKernel.K.«relatedLoanToSrlPartner».name == Lean.Json.bool true then interest else
+  let overRate : Int := match co.getObjVal? TaxKernel.K.«marketInterestRateBp».name with
+    | .ok _ => if principal > 0 then max (interest - principal * max (TaxKernel.K.«marketInterestRateBp».int co) 0 / 10000) 0 else 0
     | _ => 0
   let thin : Int := 0
   min interest (overRate + thin)
@@ -154,8 +167,8 @@ is taxed as the sale of the business by the company. Company keys: `demergerHidd
 cost of the assets split off) and `demergerSaleArtificial` (true: the finding of arts. 8 and 12 bis). -/
 def demergerGainTaxed (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
-  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  if co.getObjValD "demergerSaleArtificial" == Lean.Json.bool true then max (intField co "demergerHiddenReserves") 0 else 0
+  let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  if co.getObjValD TaxKernel.K.«demergerSaleArtificial».name == Lean.Json.bool true then max (TaxKernel.K.«demergerHiddenReserves».int co) 0 else 0
 
 def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
   let x := relatedInterestExcess g + demergerGainTaxed g

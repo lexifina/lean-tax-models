@@ -1,4 +1,6 @@
 import NaGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace NaGlobal.InterestCapacity
 open Lean TaxKernel TaxKernel.Global
@@ -8,11 +10,11 @@ inductive Exemption where
   | interbank
 
 def treatment (record : Json) : Except String (Option Exemption) := do
-  match strField record "interestPayerCapacity" with
+  match TaxKernel.K.«interestPayerCapacity».str record with
   | "namibianState" => return some .state
   | "other" => return none
   | "bankInNamibia" =>
-    match strField record "interestRecipientCapacity" with
+    match TaxKernel.K.«interestRecipientCapacity».str record with
     | "foreignBank" => return some .interbank
     | "other" => return none
     | _ => throw "the foreign-bank status of the recipient of interest from the Namibian bank is not established"
@@ -20,10 +22,10 @@ def treatment (record : Json) : Except String (Option Exemption) := do
 
 def decisions (input : CanonGlobal) : List (String × Except String (Option Exemption)) :=
   if input.entity != .company then [] else
-  let rows := (arrField (input.raw.getObjValD "company") "paymentsAbroad").toList
+  let rows := (TaxKernel.K.«paymentsAbroad».arr (input.raw.getObjValD TaxKernel.K.«company».name)).toList
   (input.company.paymentsAbroad.zip rows).zipIdx.filterMap fun ((payment, record), index) =>
     if payment.kind == .interest && payment.amount > 0 &&
-        ((record.getObjVal? "interestPayerCapacity").isOk || (record.getObjVal? "interestRecipientCapacity").isOk) then
+        ((record.getObjVal? TaxKernel.K.«interestPayerCapacity».name).isOk || (record.getObjVal? TaxKernel.K.«interestRecipientCapacity».name).isOk) then
       some (WhtRead.event index payment, treatment record)
     else none
 

@@ -1,4 +1,6 @@
 import JmGlobal.AgeExemption
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Jamaica: ordinary resident interest in annual income tax, 2025 and 2026
@@ -57,12 +59,12 @@ def explicitlyFalse (j : Json) (key : String) : Bool :=
   match j.getObjVal? key with | .ok (.bool false) => true | _ => false
 
 def ordinaryPayer (j : Json) : Bool :=
-  let p := strField j "payer"
+  let p := TaxKernel.K.«payer».str j
   (p == "" || p == "bank" || p == "company" || p == "individual" || p == "fund" || p == "other") &&
   -- 2 Dec 2026: a payer outside the Island does not take interest out of the annual assessment: Income Tax Act
   -- s. 5(1)(b)(i) charges «profits or gains accruing in or derived from the Island or elsewhere» of a resident,
   -- «discounts, interests» included. Foreign tax paid is relieved by the cross-border layer, not here.
-  !boolField j "exempt"
+  !TaxKernel.K.«exempt».bool j
 
 def eligible (c : Canon) : Bool :=
   (c.year == 2025 || c.year == 2026) && 1 <= c.adults.length && c.adults.length <= 2 &&
@@ -76,12 +78,12 @@ def eligible (c : Canon) : Bool :=
   -- 2 Dec 2026: dividends on the line no longer switch the aggregation off: they bear their own 15 % charge and are
   -- not part of this assessment, while the interest stays chargeable under s. 5(1)(b)(i).
   c.dividends >= 0 && c.rentalIncome >= 0 && c.capitalGains >= 0 && c.interest >= 0 &&
-  c.pensionContributions == 0 && intField c.raw "taxFavouredAccountIncome" == 0 &&
-  intField c.raw "incomeTaxPayments" == 0 && intField c.raw "lossCarryForward" == 0 &&
+  c.pensionContributions == 0 && TaxKernel.K.«taxFavouredAccountIncome».int c.raw == 0 &&
+  TaxKernel.K.«incomeTaxPayments».int c.raw == 0 && TaxKernel.K.«lossCarryForward».int c.raw == 0 &&
   c.adults.all (fun a => a.wages >= 0 && a.selfEmployment >= 0 && a.pension >= 0 &&
     (a.wages == 0 || a.selfEmployment == 0)) &&
-  (arrField c.raw "adults").all (fun a => !explicitlyFalse a "taxResident") &&
-  (c.interest == 0 || ordinaryPayer ((c.raw.getObjValD "incomePayers").getObjValD "interest"))
+  (TaxKernel.K.«adults».arr c.raw).all (fun a => !explicitlyFalse a "taxResident") &&
+  (c.interest == 0 || ordinaryPayer ((c.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name))
 
 def aggregateFor (c : Canon) (i : Nat) : Int :=
   if c.adults.length == 2 then
@@ -104,20 +106,20 @@ def cleanUnsupported (ss : List String) : List String :=
 
 def jsonAnnual (j : Json) (c : Canon) : Json :=
   let a := annual c []
-  let j := j.setObjVal! "incomeTax" (toJson a.1)
-  let j := j.setObjVal! "detail" ((j.getObjValD "detail").setObjVal! "taxableIncome" (toJson a.2))
-  j.setObjVal! "unsupported" (Json.arr ((arrField j "unsupported").filter (fun s => s != Json.str "interest, dividends, rents and gains not modelled")))
+  let j := j.setObjVal! TaxKernel.K.«incomeTax».name (toJson a.1)
+  let j := j.setObjVal! TaxKernel.K.«detail».name ((j.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«taxableIncome».name (toJson a.2))
+  j.setObjVal! TaxKernel.K.«unsupported».name (Json.arr ((TaxKernel.K.«unsupported».arr j).filter (fun s => s != Json.str "interest, dividends, rents and gains not modelled")))
 
 def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
-  match g.raw.getObjVal? "incomePayers" with
-  | .ok p => { c with raw := c.raw.setObjVal! "incomePayers" p }
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
+  | .ok p => { c with raw := c.raw.setObjVal! TaxKernel.K.«incomePayers».name p }
   | _ => c
 
 def recordsEligible (c : Canon) (g : CanonGlobal) : Bool :=
   g.entity != .company && eligible c && g.incomes.all (fun i => i.kind == .interest) &&
   (g.incomes.zipIdx).all (fun (i, n) => i.amount >= 0 && i.person < c.adults.length &&
-    !i.foreign && i.withheld == 0 && ordinaryPayer ((arrField g.raw "incomes")[n]!))
+    !i.foreign && i.withheld == 0 && ordinaryPayer ((TaxKernel.K.«incomes».arr g.raw)[n]!))
 
 def extraOf (g : CanonGlobal) : List (Nat × Int) := g.incomes.map (fun i => (i.person, i.amount))
 

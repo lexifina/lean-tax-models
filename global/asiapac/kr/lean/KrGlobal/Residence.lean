@@ -2,12 +2,14 @@ import KrGlobal.Y2026.Pit
 import KrGlobal.Cover
 import TaxKernel.Global
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # KR: a non-resident adult with domestic real property income (`household.adults[0].resident = false`), 2025 and 2026 keys (G-gfr2b-KR)
 
 The model computes every household as 거주자. For a 비거주자 without a 국내사업장 who has 국내원천 부동산소득 (rent), the
-소득세법 (text in force 2026-07-01, read 2026-11-30) charges otherwise:
+소득세법 (text in force 2026-07-01, held `asiapac/kr/law/lawgo/소득세법_20260701.txt`, read 2026-11-30) charges otherwise:
 * 제121조 제2항: "국내사업장이 있는 비거주자와 제119조제3호에 따른 국내원천 부동산소득이 있는 비거주자에 대해서는 제119조제1호부터
   제7호까지, 제8호의2 및 제10호부터 제12호까지의 소득(제156조제1항 및 제156조의3부터 제156조의6까지의 규정에 따라 원천징수되는
   소득은 제외한다)을 종합하여 과세": pay (제7호) and rent (제3호) are taxed together as for a 거주자, interest and dividends are not.
@@ -33,23 +35,23 @@ added; social insurance is unchanged.
 namespace KrGlobal.Residence
 open TaxKernel TaxKernel.Global Lean
 
-def adult0 (hh : Json) : Json := (arrField hh "adults").toList.getD 0 Json.null
+def adult0 (hh : Json) : Json := (TaxKernel.K.«adults».arr hh).toList.getD 0 Json.null
 
 def nonResAdult (hh : Json) : Bool :=
-  (arrField hh "adults").size == 1 &&
-    (!(boolField (adult0 hh) "resident" true) || !(boolField (adult0 hh) "taxResident" true))
+  (TaxKernel.K.«adults».arr hh).size == 1 &&
+    (!(TaxKernel.K.«resident».bool (adult0 hh) true) || !(TaxKernel.K.«taxResident».bool (adult0 hh) true))
 
 def incomeRecs (g : CanonGlobal) : Array Json :=
-  if (arrField g.raw "incomes").size > 0 then arrField g.raw "incomes" else arrField g.household.raw "incomes"
+  if (TaxKernel.K.«incomes».arr g.raw).size > 0 then TaxKernel.K.«incomes».arr g.raw else TaxKernel.K.«incomes».arr g.household.raw
 
 def kindOf (j : Json) : String :=
-  match strField j "kind" with
+  match TaxKernel.K.«kind».str j with
   | "dividends" => "dividend" | "rentalIncome" => "rent" | s => s
 
-def foreignRec (j : Json) : Bool := boolField j "foreign" false || !(boolField j "payerResident" true)
+def foreignRec (j : Json) : Bool := TaxKernel.K.«foreign».bool j false || !(TaxKernel.K.«payerResident».bool j true)
 
 def payerFacts (g : CanonGlobal) (k : String) : Json :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
   | _ => Json.null
 
@@ -57,7 +59,7 @@ def payerFacts (g : CanonGlobal) (k : String) : Json :=
 def amounts (g : CanonGlobal) : Int × Int × Int :=
   let h := g.household
   let rs := (incomeRecs g).toList.filter (fun j => !foreignRec j)
-  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (intField j "amount")))
+  let sumK := fun (k : String) => isum ((rs.filter (fun j => kindOf j == k)).map (fun j => pos (TaxKernel.K.«amount».int j)))
   ((if foreignRec (payerFacts g "dividends") then 0 else pos h.dividends) + sumK "dividend",
    (if foreignRec (payerFacts g "interest") then 0 else pos h.interest) + sumK "interest",
    pos h.rentalIncome + sumK "rent")
@@ -65,9 +67,9 @@ def amounts (g : CanonGlobal) : Int × Int × Int :=
 def inScope (g : CanonGlobal) : Bool :=
   let h := g.household.raw
   let a := adult0 h
-  g.entity == .household && nonResAdult h && (arrField h "children").size == 0 &&
-    intField a "selfEmployment" == 0 && intField a "pension" == 0 && g.household.capitalGains == 0 &&
-    intField h "charitable" == 0 && intField h "pensionContributions" == 0 && g.disposals.isEmpty &&
+  g.entity == .household && nonResAdult h && (TaxKernel.K.«children».arr h).size == 0 &&
+    TaxKernel.K.«selfEmployment».int a == 0 && TaxKernel.K.«pension».int a == 0 && g.household.capitalGains == 0 &&
+    TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j)) &&
     !KrGlobal.Cover.isSingleExemptHomeRent g && (amounts g).2.2 > 0
 
@@ -80,9 +82,9 @@ def comprehensive (y : Nat) (age : Nat) (wages rent : Int) : Int :=
 
 def nrCharges (y : Nat) (g : CanonGlobal) : List Charge :=
   let a := adult0 g.household.raw
-  let w := pos (intField a "wages")
+  let w := pos (TaxKernel.K.«wages».int a)
   let (d, i, r) := amounts g
-  let det := comprehensive y (natField a "age" 40) w r
+  let det := comprehensive y (TaxKernel.K.«age».nat a 40) w r
   let wh := divR .down (2000 * i) BP + divR .down (2000 * d) BP
   [flatCharge .pit "종합소득세 (비거주자: 근로소득·국내원천 부동산소득 종합과세)" det (base := w + r)
      (statute := "소득세법 제121조 제2항, 제122조 제1항 (특별소득공제·특별세액공제 없음), 제51조, 제55조, 제59조"),

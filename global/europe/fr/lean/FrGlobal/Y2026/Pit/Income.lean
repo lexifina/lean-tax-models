@@ -1,6 +1,6 @@
 import FrGlobal.Y2026.Pit.Decl
 
--- Copied from the vendored 1.x `FrTax/Income.lean` (namespace FrTax26); only the
+-- Copied from the vendored 1.x `FrTax/Income.lean` by y2026/tools/pit_copy.py (namespace FrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # From the boxes to the revenu net imposable

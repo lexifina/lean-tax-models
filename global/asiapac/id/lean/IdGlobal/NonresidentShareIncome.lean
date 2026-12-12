@@ -1,4 +1,6 @@
 import IdGlobal.MF
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Indonesia, national income tax,2025/2026. PMK81/2024 art1(149):
@@ -37,12 +39,12 @@ def facts : List String :=
    "idNonresidentShareNoPriorFinalTaxChargeVerified", "idNonresidentShareCompleteSingleSaleVerified"]
 
 def proceeds (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
-  let price := intField co "idNonresidentShareFiscalPrice" (-1)
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let price := TaxKernel.K.«idNonresidentShareFiscalPrice».int co (-1)
   if ![2025, 2026].contains g.year || g.entity != .company ||
       !facts.all (fun k => boolField co k false) || price <= 0 || price % 20 != 0 ||
-      !g.incomes.isEmpty || (arrField g.raw "incomes").size != 0 ||
-      (arrField g.raw "disposals").size != 1 ||
+      !g.incomes.isEmpty || (TaxKernel.K.«incomes».arr g.raw).size != 0 ||
+      (TaxKernel.K.«disposals».arr g.raw).size != 1 ||
       !g.transfers.isEmpty || !g.purchases.isEmpty || !g.consumption.isEmpty ||
       !g.company.sales.isEmpty || !g.company.inputs.isEmpty ||
       !g.company.paymentsAbroad.isEmpty || !g.company.flags.isEmpty ||

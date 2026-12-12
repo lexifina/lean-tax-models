@@ -3,7 +3,7 @@ import TaxKernel.World
 /-!
 # Holy See / Vatican City State: no tax on income, 2025
 
-Access tier B (rescue). Official texts on vatican.va:
+Access tier B (rescue pass 2). Official texts on vatican.va (saved in `va/law/rescue2/`):
 * Patti Lateranensi, Trattato (11 February 1929), art. 17: "Le retribuzioni, di qualsiasi natura, dovute dalla Santa
   Sede, dagli altri enti centrali della Chiesa Cattolica e dagli enti gestiti direttamente dalla Santa Sede anche fuori
   di Roma, a dignitari, impiegati e salariati, anche non stabili, saranno nel territorio italiano esenti, a decorrere
@@ -34,6 +34,7 @@ def out (c : Canon) : Out :=
 
 def country : Country := { code := "VA", name := "Holy See (Vatican City State)", currency := "EUR", year := "2025", compute := out }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "g", adults := [{ wages := 60000 }] }).incomeTax = 0
 
 end VaTax

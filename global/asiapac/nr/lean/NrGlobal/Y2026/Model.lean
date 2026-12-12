@@ -4,33 +4,34 @@ import TaxKernel.Extra38
 /-!
 # Nauru: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/nr.json` (reviewer M3: nauru-law RONLAW reprints: EST Act 2014 of 2026-05-12, Customs Tariff Act 2014 of 2024-06-14). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `asiapac/nr/nr_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x, EST) | same: EST Act Schedule (1)-(2) unchanged (reprint 2026-05-12) |
-| 1200 family | same for the services tax on non-residents (Schedule (4)(c)); business profits and non-resident tax C (dropped by c_check) |
-| 2200 employer superannuation | added for 2026: Naoero Superannuation Act 2018 ss. 4, 22, 23, 28, 50A, Sch. 1-2; Act 49 of 2025 ss. 2, 6, 7 (5 % Jan 2026; 10 % from 1 Feb 2026) |
+| PIT (1.x, EST) | same (A): EST Act Schedule (1)-(2) unchanged (reprint 2026-05-12) |
+| 1200 family | same (A) for the services tax on non-residents (Schedule (4)(c)); business profits and non-resident tax C (dropped by c_check) |
+| 2200 employer superannuation | added for 2026 (A): Naoero Superannuation Act 2018 ss. 4, 22, 23, 28, 50A, Sch. 1-2; Act 49 of 2025 ss. 2, 6, 7 (5 % Jan 2026; 10 % from 1 Feb 2026) |
 | 5121 import excise | same: Customs Tariff Act Schedule 1, official print 23 November 2026 |
-| 5123 customs | same for the tariff items read; incomplete for uncomputed items |
+| 5123 customs | same for the tariff items read; grade C for uncomputed items |
 -/
 
 namespace NrGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((NrGlobal.model.families.filter fun f => ["1200 corporate income tax and withholding", "5121 import excise (Customs Tariff Act 2014)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Import duty (Customs Tariff Act 2014)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 /--
 Naoero Superannuation Act 2018 (renamed from Nauru Superannuation Act 2018 by Act 21 of 2026 s. 5, opn 12 May 2026),
-official RONLAW consolidation in force 2026-05-12 (SHA-256
+official RONLAW consolidation in force 2026-05-12 (`world/B14-pacific/nr/law/gl_nsa2018.txt`, SHA-256
 `4f4e974bb3962206cbc614c11dff401e507fd67a99232eafcaf35f3ca9aa5e0b`), and Nauru Superannuation (Amendment) Act 2025
 (No. 49 of 2025, certified 23 Dec 2025, `https://ronlaw.gov.nr/assets/docs/acts/2025/Nauru%20Superannuation%20%28Amendment%29%20Act%202025.pdf`,
-held PDF SHA-256 `898041de1c385e29f7b85b6660573c98967a8184d1ffda5b9b58bb22a48cb74d`):
+held PDF `world/B14-pacific/nr/law/nsa_amend_2025.pdf` SHA-256 `898041de1c385e29f7b85b6660573c98967a8184d1ffda5b9b58bb22a48cb74d`):
 * s. 4: "‘basic salary or wages’ means any salary or wages paid to any employee before any other benefits are included or any deductions made to the salary or wages";
   "‘employer contribution’ means a mandatory contribution to the Naoero Super Scheme as required by this Act, made by an employer at the contribution rate".
 * s. 22(1): "An employee is eligible to become a member if he or she: (a) is in a contract of service with an employer; (b) is a resident individual; and (c) is aged 18 years and above."
@@ -68,7 +69,7 @@ def employerSuperUnsupported26 (g : CanonGlobal) : List String :=
     let resident := (g.household.bool? "resident").getD true
     let p := (g.household.str? "payPeriod").getD "monthly"
     if !isEmployerSuperExempt g && !NrTax.isStandardPeriod p && g.household.adults.any (NrTax.eligibleForSuper resident) then
-      ["2200 Naoero Super Scheme employer contribution: actual basic pay by period is required for nonstandard pay periods (Naoero Superannuation Act 2018 ss. 4, 28); not assessed (incomplete)"]
+      ["2200 Naoero Super Scheme employer contribution: actual basic pay by period is required for nonstandard pay periods (Naoero Superannuation Act 2018 ss. 4, 28); not assessed (grade C)"]
     else []
 
 def employerSuperFamily26 : Family :=
@@ -84,6 +85,7 @@ def employerSuperFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
           (statute := "Naoero Superannuation Act 2018 ss. 4, 22, 23, 28, 50A, Sch. 1-2; Nauru Superannuation (Amendment) Act 2025 (No. 49 of 2025) ss. 2, 6, 7: 5 % Jan 2026, 10 % from 1 Feb 2026 on resident employees aged 18+ unless Sch. 2 exempt")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard employerSuperYear26 "monthly" 55440 == 5313
 #guard employerSuperYear26 "monthly" 110880 == 10626
 #guard employerSuperYear26 "monthly" 221760 == 21252
@@ -96,20 +98,20 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" => .replace ((NrGlobal.model.families.filter (·.name == "1200 corporate income tax and withholding")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Import duty (Customs Tariff Act 2014)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Business profits tax" then "; 2026: List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (charges no longer dropped)" else (if ch.tax.startsWith "Non-resident tax (Business Tax Act 2016 s. 13)" then "; 2026: List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (charges no longer dropped)" else "; 2026: EST Act 2014 Schedule (4)(c) services tax 20 % on non-residents' service fees: Schedule notes end with SL 3 of 2023 in the reprint of 2026-05-12; Act 21 of 2026 touches only the preamble, s 3, 7, 9 wording")) } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Import duty (Customs Tariff Act 2014)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Business profits tax" then "; 2026: List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (research B; builder B13: charges no longer dropped)" else (if ch.tax.startsWith "Non-resident tax (Business Tax Act 2016 s. 13)" then "; 2026: List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (research B; builder B13: charges no longer dropped)" else "; 2026: EST Act 2014 Schedule (4)(c) services tax 20 % on non-residents' service fees: Schedule notes end with SL 3 of 2023 in the reprint of 2026-05-12; Act 21 of 2026 touches only the preamble, s 3, 7, 9 wording (reviewer M3, A)")) } })
   | "5121 import excise (Customs Tariff Act 2014)" =>
     .same "Customs Tariff Act 2014 Schedule 1, RONLAW Service 6 print 23 November 2026; the 12 May 2026 amendment changes the country name, not these tariff items"
   | "5123 customs import duty (Customs Tariff Act 2014)" =>
-    .same "Customs Act Schedule 1 import duty not amended in 2025-26: RONLAW index of Acts (39 in 2025, 36 in 2026) and subsidiary legislation screened; only project exemption notices and the Customs (Conditional Prohibited Imports) Order 2026 (tobacco import prohibition, not a rate change; its date not read)"
+    .same "Customs Act Schedule 1 import duty not amended in 2025-26: RONLAW index of Acts (39 in 2025, 36 in 2026) and subsidiary legislation screened (research nr 3, reviewer R14, B); only project exemption notices and the Customs (Conditional Prohibited Imports) Order 2026 (tobacco import prohibition, not a rate change; its date not read)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Employment and Services Tax Act 2014 Schedule (1)-(2) in the RONLAW reprint of 2026-05-12: resident 0 % to $9,240 a month / $4,257 a fortnight / $2,129 a week, 20 % above; expatriates of the Republic 0 % to $20,000; no 2025-26 note on the Schedule (Act 21 of 2026 changes only the preamble and the wording of s 3, 7, 9); employee superannuation 5 % unchanged under Naoero Superannuation Act 2018 Sch. 1 (b) (employer contribution modelled under 2200: 5 % Jan 2026, 10 % from 1 Feb 2026 under Act 49 of 2025 ss. 2, 6)",
+    pit := .same "Employment and Services Tax Act 2014 Schedule (1)-(2) in the RONLAW reprint of 2026-05-12: resident 0 % to $9,240 a month / $4,257 a fortnight / $2,129 a week, 20 % above; expatriates of the Republic 0 % to $20,000; no 2025-26 note on the Schedule (Act 21 of 2026 changes only the preamble and the wording of s 3, 7, 9); employee superannuation 5 % unchanged under Naoero Superannuation Act 2018 Sch. 1 (b) (employer contribution modelled under 2200: 5 % Jan 2026, 10 % from 1 Feb 2026 under Act 49 of 2025 ss. 2, 6) (reviewer M3, A)",
     families := familyYear,
-    absent := [{ oecd := .vat, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .payroll, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .propertyRecurrent, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .wealth, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .estate, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }, { oecd := .transactions, why := "List screen (on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation." }],
-    notes := ["Nauru 2026: kernel 2.10.0 dated model; family statuses in NrGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .vat, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }, { oecd := .payroll, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }, { oecd := .propertyRecurrent, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }, { oecd := .wealth, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }, { oecd := .estate, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }, { oecd := .transactions, why := "List screen (reviewer R14, on R9 fetches research/src/nr/r9/acts_2025.json, acts_2026.json, laws.json): RONLAW (ronlaw.gov.nr) index of Acts and subsidiary legislation. (builder B13)" }],
+    notes := ["Nauru 2026: kernel 2.10.0 dated model; family statuses in NrGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => [] ++ droppedNotes args g ++ employerSuperUnsupported26 g ++ (if NrGlobal.Corporate.isNonresident g || NrGlobal.Corporate.isPartnershipOrTrust g then NrGlobal.Corporate.unsupported args g else []) ++ (NrGlobal.Consumption.classifiedExciseUnknown g ++ NrGlobal.Consumption.nrDutyUnknown g) }
 
@@ -121,6 +123,7 @@ is the taxable income of the business. The small business tax of s. 12 is for no
 applied. -/
 def individualBusinessTax (profit : Int) : Int := divR .down (2000 * pos (profit - 250000)) BP
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard individualBusinessTax 250000 == 0 ∧ individualBusinessTax 300000 == 10000 ∧ individualBusinessTax 40000 == 0
 
 def individualBusinessFamily26 : Family :=
@@ -137,6 +140,7 @@ def model : GlobalModel :=
   { NrGlobal.model.forYear plan with
     families := (NrGlobal.model.forYear plan).families ++ [individualBusinessFamily26, employerSuperFamily26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -147,14 +151,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Nauru with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end NrGlobal

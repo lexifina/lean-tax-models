@@ -5,7 +5,7 @@ import TaxKernel.Global2
 
 /-! Historical Turkey plan extension for the nc2 wage-line year gap. The composed 2025/2026 models are used as the
 source of the 2025 family inventory and routed household; each family other than the historical 1.x wage line is
-unknown (incomplete) for 2022–2024. -/
+unknown (grade C) for 2022–2024. -/
 
 namespace TrGlobal.Historical
 open TaxKernel TaxKernel.Global
@@ -18,7 +18,7 @@ def plan (year : Nat) : YearPlan :=
     pit := .line (fun _ c => (TrTax.Historical.out year c).toJson) (pitEvidence year),
     families := fun _ => .unknown,
     absent := [],
-    notes := [s!"Türkiye {year}: ordinary adult wages and employee social premiums are modelled from the year's wage tariff and monthly minimum-wage periods; non-wage PIT and unrelated global families remain incomplete."],
+    notes := [s!"Türkiye {year}: ordinary adult wages and employee social premiums are modelled from the year's wage tariff and monthly minimum-wage periods; non-wage PIT and unrelated global families remain grade C."],
     keepUnsupported := false,
     unsupported := fun _ g => TrTax.Historical.unsupported g.household }
 
@@ -30,6 +30,7 @@ def addHistorical (d : DatedModel) : DatedModel :=
 
 def dated : DatedModel := addHistorical current
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2022, 2023, 2024, 2025, 2026]
 #guard (dated.forYear 2025).map (·.year) == some "2025"
 #guard (dated.forYear 2026).map (·.year) == some "2026"

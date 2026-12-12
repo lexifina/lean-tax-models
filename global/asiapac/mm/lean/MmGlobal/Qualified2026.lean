@@ -1,4 +1,6 @@
 import MmGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Qualified 2026 Myanmar commercial-tax cases. Official Acts, original quotations,
      annual figures and conditions: global/owners/MM/COMMERCIAL_2026_REVIEW.md. -/
@@ -29,36 +31,36 @@ def rate (good : Good) (sub : String) : Option Int :=
   | _, _ => none
 
 def basketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let r ← rate s.good (strField line "sub")
-    if !validDate (mmLineDate line g) || s.amount < 0 || boolField line "imported" false
-        || !boolField line "ctSupplierLiable" false then none
+    let r ← rate s.good (TaxKernel.K.«sub».str line)
+    if !validDate (mmLineDate line g) || s.amount < 0 || TaxKernel.K.«imported».bool line false
+        || !TaxKernel.K.«ctSupplierLiable».bool line false then none
     else some (divR .down (s.amount * r) (10000 + r))
 
 def basketReady (g : CanonGlobal) : Bool :=
-  g.year == 2026 && validDate (strField g.raw "date") && (basketAmounts g).all (·.isSome)
+  g.year == 2026 && validDate (TaxKernel.K.«date».str g.raw) && (basketAmounts g).all (·.isSome)
 
 def businessActive (g : CanonGlobal) : Bool :=
-  let regime := strField (g.raw.getObjValD "company") "ctRegime"
+  let regime := TaxKernel.K.«ctRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
   regime == "mmDomestic2026" || regime == "mmDomestic2025"
 
 def businessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let r ← rate s.good (strField line "sub")
+    let r ← rate s.good (TaxKernel.K.«sub».str line)
     let exempt ← if r == 0 then some true else mmExemptStatus g
-    if s.exported || s.net < 0 || boolField line "imported" false
+    if s.exported || s.net < 0 || TaxKernel.K.«imported».bool line false
         || !validDate (mmLineDate line g) then none
     else some (divR .down (s.net * (if exempt then 0 else r)) 10000)
 
 def businessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2026 && strField co "ctRegime" == "mmDomestic2026"
-    && validDate (strField g.raw "date")
-    && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2026 && TaxKernel.K.«ctRegime».str co == "mmDomestic2026"
+    && validDate (TaxKernel.K.«date».str g.raw)
+    && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
     && g.company.sales.length == 1
     && (businessAmounts g).all (·.isSome)
 
@@ -67,11 +69,11 @@ def statute : String :=
 
 def addedService (line : Lean.Json) : Bool :=
   ["mmHealthcareExceptFitness", "mmBodyFitness", "mmEducationService", "mmLifeInsurance",
-   "mmPublicPassengerTransport", "mmAirPassengerTransport"].contains (strField line "sub")
+   "mmPublicPassengerTransport", "mmAirPassengerTransport"].contains (TaxKernel.K.«sub».str line)
 
 def chargeStatute (g : CanonGlobal) : String :=
-  if (arrField g.raw "consumption").any addedService ||
-      (arrField (g.raw.getObjValD "company") "sales").any addedService then
+  if (TaxKernel.K.«consumption».arr g.raw).any addedService ||
+      (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).any addedService then
     statute ++ "; Union Taxation Laws 2025 and 2026 ss.14(d)(9),(10),(12),(14),(18),14(e)"
   else statute
 
@@ -97,7 +99,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let active := mmBasketActive g || businessActive g
   let old := MmGlobal.Y2026.model.unsupported args g
   let keep := if !active then old else old.filter (fun n =>
-    !n.startsWith "5112 incomplete:" && !(mmBasketActive g && basketReady g &&
+    !n.startsWith "5112 grade C:" && !(mmBasketActive g && basketReady g &&
       (n.startsWith "internet service is taxed" || n.startsWith "only life insurance is not taxed" ||
        n.startsWith "public transportation is not taxed")))
   keep ++ (if mmBasketActive g && !basketReady g then

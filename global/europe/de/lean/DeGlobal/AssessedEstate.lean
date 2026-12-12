@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 Statutory tariff on a separately assessed taxable acquisition. ErbStG §10(1):
@@ -41,13 +43,13 @@ def tax (cl value : Int) : Int :=
 def supportedYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
 def enabled (g : CanonGlobal) : Bool :=
-  supportedYear g && strField g.raw "deAssessmentStage" "" == "tariff19"
+  supportedYear g && TaxKernel.K.«deAssessmentStage».str g.raw "" == "tariff19"
 
 def charges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t,k) =>
-    let raw := (arrField g.raw "transfers").getD k Json.null
-    let value := intField raw "deAssessedTaxableAcquisition" 0
-    let cl := intField raw "deTariffClass" 3
+    let raw := (TaxKernel.K.«transfers».arr g.raw).getD k Json.null
+    let value := TaxKernel.K.«deAssessedTaxableAcquisition».int raw 0
+    let cl := TaxKernel.K.«deTariffClass».int raw 3
     charge .estate (if t.kind == .gift then "Schenkungsteuer" else "Erbschaftsteuer")
       value (fun v => toMultiple .down 100 (pos v)) (tax cl)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {k+1}")

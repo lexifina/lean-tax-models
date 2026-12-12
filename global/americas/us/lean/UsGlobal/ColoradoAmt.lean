@@ -1,10 +1,12 @@
 import UsGlobal.Pit
 import UsGlobal.StateParams26
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Colorado alternative minimum tax, tax year 2026 (C.R.S. § 39-22-105)
+# Colorado alternative minimum tax, tax year 2026 (C.R.S. § 39-22-105) 
 
-Official text read (Colorado Department of Revenue, Taxation, read 4 Dec 2026):
+Official text read (Colorado Department of Revenue, Taxation, read 4 Dec 2026 in the laptop browser):
 - "DR 0104AMT - Alternative Minimum Tax Computation Schedule" (tax.colorado.gov/DR0104AMT): "Individual taxpayers are
   subject to a Colorado alternative minimum tax equal to the amount by which 3.47% of their Colorado alternative minimum
   taxable income exceeds their Colorado normal tax." The schedule starts from the federal alternative minimum taxable
@@ -27,25 +29,26 @@ def has (j : Json) (k : String) : Bool :=
 /-- 3.47 % of Colorado AMTI less the normal tax, not below zero (whole dollars). -/
 def amt (amti normal : Int) : Int := pos (divR .halfUp (pos amti * 347) 10000 - pos normal)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard amt 250000 0 == 8675
 #guard amt 300000 10292 == 118
 #guard amt 250000 10292 == 0
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || strField h "usState" != "CO" || !has h "federalAmtIncome" then [] else
-  if !boolField h "resident" true || boolField h "nonresident" false || boolField h "partYear" false then [] else
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CO" || !TaxKernel.K.«federalAmtIncome».has h then [] else
+  if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
   match StateEngine26.engineCompute StateParams26.pCO g with
   | none => []
   | some r =>
-    let amti := intField h "federalAmtIncome" + intField h "coAmtAdjustments"
+    let amti := TaxKernel.K.«federalAmtIncome».int h + TaxKernel.K.«coAmtAdjustments».int h
     let a := amt amti r.gross
     if a == 0 then [] else
     [flatCharge .pit "Colorado income tax: alternative minimum tax" a (level := .state) (base := pos amti)
       (statute := s!"C.R.S. § 39-22-105; CDOR DR 0104AMT (tax year 2026): 3.47 % of Colorado alternative minimum taxable income {amti} less Colorado normal tax {r.gross} = {a}")]
 
 def family : Family :=
-  { name := "1328 Colorado alternative minimum tax (us1)",
+  { name := "1328 Colorado alternative minimum tax",
     covers := [],
     run := fun _ g _ => charges g }
 

@@ -4,7 +4,7 @@ import TaxKernel.Global2
 
 Kernel maintainer K1, 2026-11-23 (PE 2025-FIX-2; research PE 13). TUO de la Ley 28194 (D.S. 150-2007-EF) as consolidated by
 SUNAT (official; www.sunat.gob.pe/legislacion/itf/ds150_07.pdf, "Texto actualizado al 3.3.2022", Last-Modified
-6.10.2023, fetched 2026-11-23):
+6.10.2023, fetched 2026-11-23: y2026/research/src/k1/pe_ds150_07.*):
 
 * art. 9 a): the ITF taxes "La acreditación o débito realizados en cualquier modalidad de cuentas abiertas en las
   empresas del Sistema Financiero, excepto la acreditación, débito o transferencia entre cuentas de un mismo titular";
@@ -49,6 +49,7 @@ def hh (y : Nat) (flows : String) : CanonGlobal :=
      (if flows == "" then "" else ",\"flows\":" ++ flows) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 0,005 % of 60 000 credited and 58 000 debited: 3 and 2 (rounded down from 2,9)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"bankCredits\":60000,\"bankDebits\":58000}") == [3, 2]
 #guard dues (hh 2026 "{\"bankCredits\":10000000,\"bankDebits\":10000000}") == [500, 500]
 #guard dues (hh 2026 "") == []

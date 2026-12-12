@@ -36,7 +36,7 @@ structure CreditInputs where
   cdcc : Int := 0
   educationNonref : Int := 0
   saver : Int := 0
-  /-- §22 credit for the elderly (Schedule 3 line 6d; test set copy, round 12) -/
+  /-- §22 credit for the elderly (Schedule 3 line 6d; harness copy, round 12) -/
   elderly : Int := 0
   ctc : Int := 0            -- §24 after the phase-out (Schedule 8812 line 12)
   actcCap : Int := 0        -- §24(d)(1)(A) with (h)(5) (statute) — or n × $1,700 for the form's version
@@ -114,7 +114,7 @@ structure CreditContext where
   aptc : Int := 0
   kiddieTax : Bool := false
 
-/-- **IRC §22 credit for the elderly** (test set copy, round 12; unindexed): 15 % of $5,000 ($7,500 for a joint return
+/-- **IRC §22 credit for the elderly** (harness copy, round 12; unindexed): 15 % of $5,000 ($7,500 for a joint return
 with two individuals aged 65 or over) less one-half of AGI over $7,500 / $10,000; no nontaxable pensions or
 disability in the household model (§22(c)(3)); taken with the other Schedule 3 credits before the CTC (Credit Limit
 Worksheet A). Whole dollars, half up. -/
@@ -131,7 +131,9 @@ def credits2025 (h : Household) (x : CreditContext) : Return :=
   let counts := householdCtcCounts h x.taxpayerSSN
   let ctc := ctcAfterPhaseout h.filing x.magiCtc counts
   let eic := eic2025 h x.earnedIncome x.agi
-  let cd := cdcc2025 h.filing (careIndividuals h) h.childCareExpenses x.dependentCareExcluded x.earnedHead
+  -- 26 U.S.C. § 21(a)(2) as amended by Pub. L. 119-21 § 70405(a) (taxable years beginning after 31 Dec 2025): 50 %
+  -- reduced to 35 % above $15,000 and to 20 % above $75,000 ($150,000 joint); was cdcc2025 (35 %/20 %) until 11 Dec 2026
+  let cd := cdcc2026 h.filing (careIndividuals h) h.childCareExpenses x.dependentCareExcluded x.earnedHead
     x.earnedSpouse x.agi
   let edu := education2025 h.filing x.magiEducation h.qualifiedTuition x.llcExpenses x.kiddieTax
   let sv := saverCredit h.filing x.agiSaver x.saverPeople

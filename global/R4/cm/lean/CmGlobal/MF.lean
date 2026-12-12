@@ -1,11 +1,13 @@
 import CmGlobal.Model
 import CmGlobal.Y2026.Model
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # CM: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income under ordinary assessment: gross rent less the 30 % property allowance (arts. 46, 48 (2)), taxed at 33 %. Exception, art. 89 in both years: the declared private individual tenant outside art. 87 withholding gives final tax of 10 % of gross rent plus communal centimes equal to 10 % of that tax. The household payer declaration applies to the aggregate rentalIncome only; separate income records retain ordinary assessment. The ordinary-regime minimum of 2 % of turnover (art. 69 (2)) remains outside this correction. IGS replaces ordinary business IRPP for a resident commercial or craft sole proprietor whose per-adult input supplies turnover, one establishment, no real-regime classification or retention, and no CGA membership (Law 2024/020 arts. C38-C40; CGI 2026 arts. C38-C40, 93 quater, 93 quinquies). Turnover and eligibility are not inferred from selfEmployment profit. Same rules in the 2025 model and the 2026 key.
+* Business and rental income of individuals (MF2): Cameroon, Code général des impôts (éditions 2024 et 2026, `world/B08-central-africa-fr/cm/law/cgi2024.txt`, `cgi2026.txt`). Industrial, commercial and craft profits, non-commercial profits and rental income (revenus fonciers) of individuals are taxed by applying the rate of article 17 (art. 69 (2)): 30 % (art. 17 (1); the 25 % of art. 17 bis is the corporate tax rate of companies with a turnover of at most XAF 3 billion), increased by 10 % of communal additional centimes (art. 71): 33 % of the profit. Rental income under ordinary assessment: gross rent less the 30 % property allowance (arts. 46, 48 (2)), taxed at 33 %. Exception, art. 89 in both years: the declared private individual tenant outside art. 87 withholding gives final tax of 10 % of gross rent plus communal centimes equal to 10 % of that tax. The household payer declaration applies to the aggregate rentalIncome only; separate income records retain ordinary assessment. The ordinary-regime minimum of 2 % of turnover (art. 69 (2)) remains outside this correction. IGS replaces ordinary business IRPP for a resident commercial or craft sole proprietor whose per-adult input supplies turnover, one establishment, no real-regime classification or retention, and no CGA membership (Law 2024/020 arts. C38-C40; CGI 2026 arts. C38-C40, 93 quater, 93 quinquies). Turnover and eligibility are not inferred from selfEmployment profit. Same rules in the 2025 model and the 2026 key.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -19,14 +21,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -46,9 +48,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, privateIndividual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -117,6 +119,7 @@ def igsAmount (turnover : Int) : Int :=
   else if turnover < 30000000 then 1000000
   else 2000000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [igsAmount 375000, igsAmount 499999, igsAmount 500000, igsAmount 1800000,
         igsAmount 18000000, igsAmount 29999999, igsAmount 30000000, igsAmount 49999999] ==
   [20000, 20000, 30000, 50000, 500000, 1000000, 2000000, 2000000]
@@ -128,12 +131,12 @@ def declaredBool (j : Json) (k : String) (value : Bool) : Bool :=
   | _ => false
 
 def seBusinessFacts? (g : CanonGlobal) (i : Nat) : Option Json :=
-  let adults := arrField g.household.raw "adults"
-  if i >= adults.size then none else (adults[i]!.getObjVal? "selfEmploymentBusiness").toOption
+  let adults := TaxKernel.K.«adults».arr g.household.raw
+  if i >= adults.size then none else (adults[i]!.getObjVal? TaxKernel.K.«selfEmploymentBusiness».name).toOption
 
 /-- General statutory scope of the Impôt Général Synthétique (IGS), 2025 and 2026:
 - 2025: Loi n° 2024/020 du 23 décembre 2024 portant fiscalité locale (reprinted in CGI 2026 pp. 361–370,
-  SHA256 `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`,
+  held at `world/B08-central-africa-fr/cm/law/cgi2026.pdf`, SHA256 `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`,
   URL `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`),
   arts. C 38 (1), C 39 («Sont soumis au régime de l’impôt général synthétique, les contribuables exerçant une activité
   commerciale, industrielle, artisanale ou agropastorale ne relevant pas du régime du réel, et réalisant un chiffre
@@ -159,7 +162,7 @@ def igsTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
     if 0 < se && se < 50000000 then some se else none
   | some facts =>
     let ceiling? : Option Int :=
-      match facts.getObjVal? "activity" with
+      match facts.getObjVal? TaxKernel.K.«activity».name with
       | .error _ => some 50000000
       | .ok (.str s) =>
         if s == "commercial" || s == "industrial" || s == "craft" ||
@@ -168,13 +171,13 @@ def igsTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
         else none
       | .ok _ => none
     let turnover? : Option Int :=
-      match facts.getObjVal? "turnover" with
+      match facts.getObjVal? TaxKernel.K.«turnover».name with
       | .ok _ =>
-        let t := intField facts "turnover" (-1)
+        let t := TaxKernel.K.«turnover».int facts (-1)
         if 0 <= t then some t else none
       | .error _ =>
         if 0 < se then some se else none
-    let singleEst := intField facts "establishments" 1 == 1
+    let singleEst := TaxKernel.K.«establishments».int facts 1 == 1
     let resident := !declaredBool facts "resident" false
     let notReal := !declaredBool facts "realRegime" true
     match ceiling?, turnover? with
@@ -212,7 +215,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
         (statute := "Law 2024/020 arts. C38-C40, C42 (2025); CGI 2026 arts. C38-C40, 93 quater, 93 quinquies: Impôt général synthétique (IGS) on qualifying annual turnover below XAF 50,000,000 (XAF 30,000,000 for liberal professions in 2026)"))
 
 /-- OWN4 2026-11-29 (inbox CM_20261129T0438Z_lh23b_0). Contribution des patentes on an individual's business.
-CGI édition 2026 (DGI), Livre II, art. C 8: «Toute personne physique ou
+CGI édition 2026 (DGI), Livre II (world/B08-central-africa-fr/cm/law/cgi2026.txt), art. C 8: «Toute personne physique ou
 morale de nationalité camerounaise ou étrangère, qui exerce dans une commune une activité économique, commerciale ou
 industrielle, ou toute autre profession non comprise dans les exemptions déterminées par la présente loi, est assujettie
 à la contribution des patentes»; art. C 10 (1): «La contribution des patentes est assise sur le chiffre d'affaires du
@@ -234,14 +237,15 @@ def patenteTariff : R4.Licence :=
 def patenteDue (turnover : Int) : Int :=
   sumInts ((patenteTariff.parts turnover 0 false 0).map (·.2.2))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [patenteDue 3000000000, patenteDue 12000000000, patenteDue 1000000000, patenteDue 20000000] ==
   [5000000, 19080000, 2830000, 98800]
 
 def seTurnover? (g : CanonGlobal) (i : Nat) : Option Int :=
-  (seBusinessFacts? g i).bind fun f => let t := intField f "turnover" (-1); if 0 < t then some t else none
+  (seBusinessFacts? g i).bind fun f => let t := TaxKernel.K.«turnover».int f (-1); if 0 < t then some t else none
 
 def patenteExempt (g : CanonGlobal) (i : Nat) (t : Int) : Bool :=
-  let agro := match (seBusinessFacts? g i).map (fun f => f.getObjVal? "activity") with
+  let agro := match (seBusinessFacts? g i).map (fun f => f.getObjVal? TaxKernel.K.«activity».name) with
     | some (.ok (.str s)) => s == "agropastoral"
     | _ => false
   (igsTurnover? g i).isSome || (agro && t < 50000000)

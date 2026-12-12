@@ -1,4 +1,6 @@
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! # Resident ordinary fixed-asset disposal income, 2025 and 2026
 
@@ -28,14 +30,14 @@ benefits, household PIT output and other taxes are preserved.
 namespace CoGlobal.OrdinaryDisposals
 open TaxKernel TaxKernel.Global Lean
 
-def record (g : CanonGlobal) : Json := ((arrField g.raw "disposals")[0]?).getD Json.null
+def record (g : CanonGlobal) : Json := ((TaxKernel.K.«disposals».arr g.raw)[0]?).getD Json.null
 
 def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-    (arrField g.raw "disposals").any (fun j => boolField j "coOrdinaryDisposalScopeConfirmed")
+    (TaxKernel.K.«disposals».arr g.raw).any (fun j => TaxKernel.K.«coOrdinaryDisposalScopeConfirmed».bool j)
 
 def amount (j : Json) : Option Int :=
-  match j.getObjVal? "coOrdinaryDisposalTaxableGain" with
+  match j.getObjVal? TaxKernel.K.«coOrdinaryDisposalTaxableGain».name with
   | .error _ => some 0
   | .ok Json.null => some 0
   | .ok (.num n) =>
@@ -45,11 +47,11 @@ def amount (j : Json) : Option Int :=
   | _ => none
 
 def qualified (m : GlobalModel) (g : CanonGlobal) : Bool :=
-  selected g && boolField (record g) "coOrdinaryDisposalScopeConfirmed" &&
+  selected g && TaxKernel.K.«coOrdinaryDisposalScopeConfirmed».bool (record g) &&
     g.entity == .household && g.household.adults.length == 1 &&
     (m.route g).adults.length == 1 && g.incomes.isEmpty &&
-    ((g.household.raw.getObjVal? "year").toOption.isNone || g.household.year == g.year) &&
-    (arrField g.raw "disposals").size == 1 &&
+    ((g.household.raw.getObjVal? TaxKernel.K.«year».name).toOption.isNone || g.household.year == g.year) &&
+    (TaxKernel.K.«disposals».arr g.raw).size == 1 &&
     match g.disposals with
     | [d] => [.home, .realEstate, .unlistedShares].contains d.kind &&
       !d.listed && d.heldMonths < 24 && d.person == 0 && (amount (record g)).isSome
@@ -65,7 +67,7 @@ def family (m : GlobalModel) : Family :=
       let delta := stackedTax (fun h => jsonIncomeTax (m.pit args h)) c { interest := gain }
       [flatCharge .pit "Renta ordinaria por enajenacion de activo fijo" delta
         (base := gain) (event := "annual disposal income")
-        (statute := "ET300: owned fixed asset held under two actual years; ET335(3) nonlabour general income; ET27(2)/28(2) statutory annual realization; ET241 current-year resident PIT; complete declared fiscal gain and scope, one resident/one disposal. Official sources/conditions candidate12/12B")] }
+        (statute := "ET300: owned fixed asset held under two actual years; ET335(3) nonlabour general income; ET27(2)/28(2) statutory annual realization; ET241 current-year resident PIT; complete declared fiscal gain and scope, one resident/one disposal. Official sources/conditions owners/CO/FIXES.md candidate12/12B")] }
 
 def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if !selected g then [] else

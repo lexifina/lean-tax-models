@@ -1,11 +1,14 @@
 import MeGlobal.Model
 import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # ME: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: y2026/research/me.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/me_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -18,28 +21,28 @@ namespace MeGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  (((MeGlobal.model.families.filter fun f => ["1200 Porez na dobit pravnih lica", "1200 Porez po odbitku (usluge) (9)"].contains f.name).flatMap fun f => f.run args g []).filter
+  (((MeGlobal.model.families.filter fun f => ["1200 Porez na dobit pravnih lica", "1200 Porez po odbitku (usluge) (pass 9)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 Porez na dobit pravnih lica" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez na dobit pravnih lica")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "withholding tax on payments abroad" then "; 2026: Zakon o porezu na dobit pravnih lica čl. 29(1), (4); individual loan payments and extensions are separate under čl. 28a (152/22 and 28/23)" else "; 2026: Zakon o porezu na dobit pravnih lica čl. 28, profit scale; 104/26 čl. 19 applies from 1 January 2027") } })
-  | "1200 Porez po odbitku (usluge) (9)" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).map fun f =>
+  | "1200 Porez po odbitku (usluge) (pass 9)" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez po odbitku (usluge) (pass 9)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Akontacija poreza na prihode od sportske djelatnosti" then "; 2026: ZPDFL čl. 37i–37k, 50b; Sl. list CG 67/19 i 146/21; 2026 izmjena čl. 10 tač. 4 i 50f ne mijenja ovaj prihod." else if ch.tax == "Porez po odbitku na povremenu samostalnu djelatnost" then "; 2026: ZPDFL čl. 16(5), 20(2), 48a(1); Sl. list CG 160/25 od 1.1.2026." else "; 2026: Zakon o porezu na dobit pravnih lica čl. 29 i 29b; Sl. list CG 125/23 čl. 19, 28 (od 1.1.2024); 104/26 čl. 19 primjenjuje se od 1.1.2027.") } })
-  | "2200 employer contributions (gap)" =>
-    .same "employer contributions: Zakon o doprinosima za obavezno socijalno osiguranje čl. 13, 18 left unchanged by 160/2025 (montenegro-law acts as enacted, preambles list prior amendments)"
+  | "2200 employer contributions (gap pass)" =>
+    .same "employer contributions: Zakon o doprinosima za obavezno socijalno osiguranje čl. 13, 18 left unchanged by 160/2025 (montenegro-law acts as enacted, preambles list prior amendments) (errata reviewer L me 11, A)"
   | "4400 Porez na promet nepokretnosti" =>
-    .same "Zakon o porezu na promet nepokretnosti: the 2026 amendment 33/2026 changes čl. 6 only; čl. 11 rates unchanged (montenegro-law)"
+    .same "Zakon o porezu na promet nepokretnosti: the 2026 amendment 33/2026 changes čl. 6 only; čl. 11 rates unchanged (montenegro-law) (errata reviewer L me 10, A)"
   | "5111 Porez na dodatu vrijednost" =>
-    .same "ZPDV čl. 24, 24a, 25: Sl. list CG 50/17 čl. 3, 5; 94/24 čl. 1, 6. Sl. list CG 12/26 amends place-of-supply and other provisions; the new ZPDV, 104/26 čl. 213, applies from EU accession."
-  | "1100 Gains of individuals on shares and property (G1)" => .same "Zakon o porezu na dohodak fizičkih lica as amended 19.11.2025, 30.12.2025 (art. 10 restates 15 % for art. 12 (2) income from 1.1.2026) and 21.5.2026; PwC Montenegro 7.8.2026: 15 % (R19, B)"
-  | "5200 Porez na upotrebu putnickih motornih vozila (G3)" => .same "unchanged in 2026: no amendment of clan 4 in 2024-26"
-  | "6000 Porez na kafu (coffee tax) (W1)" => .same "unchanged in 2026: not amended 2024-26 (R19 screen of all laws to Sluzbeni list 27.10.2026; PwC 7.8.2026 states the same rates)"
+    .same "ZPDV čl. 24, 24a, 25: Sl. list CG 50/17 čl. 3, 5; 94/24 čl. 1, 6. Sl. list CG 12/26 amends place-of-supply and other provisions; the new ZPDV, 104/26 čl. 213, applies from EU accession. (builder B8, B)"
+  | "1100 Gains of individuals on shares and property (reviewer G1)" => .same "Zakon o porezu na dohodak fizičkih lica as amended 19.11.2025, 30.12.2025 (art. 10 restates 15 % for art. 12 (2) income from 1.1.2026) and 21.5.2026; PwC Montenegro 7.8.2026: 15 % (agents R8, R19, B; reviewer G1)"
+  | "5200 Porez na upotrebu putnickih motornih vozila (reviewer G3)" => .same "unchanged in 2026: no amendment of clan 4 in 2024-26 (reviewer RW1, A) (reviewer G3)"
+  | "6000 Porez na kafu (coffee tax) (reviewer W1)" => .same "unchanged in 2026: not amended 2024-26 (R19 screen of all laws to Sluzbeni list 27.10.2026; PwC 7.8.2026 states the same rates) (reviewer RW1, A) (reviewer W1)"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -48,8 +51,8 @@ def plan : YearPlan :=
     pit := .line MeGlobal.Social.assessedPit "ZPDFL amending acts 2025-26 read in montenegro-law (A): 160/2025 (zakon/2025/389429, 12b05b00e80e, applies from 1.1.2026) restates čl. 10 with the wage scale 0 % to 700,00 / 9 % to 1.000,00 / 15 %, the primary self-employment scale 8.400 / 12.000 and 15 % on čl. 12 (2) 3-9 unchanged; the 2026 law (zakon/2026/394390, 6be89f1cc4f9) sets 12 % only on games-of-chance winnings (čl. 12 (2) 10) from 22.5.2026; contributions amendment (zakon/2025/389470) leaves the employee rates of čl. 15 and 18; no Žabljak prirez decision after 2018. Not modelled (as in 2025): winnings, čl. 5a exemptions (2.000 EUR, newborn payment), religious officials. Supplementary enterprise: 15% on assessed profit under ZPDFL čl. 10(3), 12(2)(2), 16(4) and 17; separate PIO under Sl. list CG 160/25. Domestic own-right Officials’ Pay Act Fund pension: gross other receipt, ZPDFL čl. 37n(1)(1a),(3), 10(3), 46a; not municipal surtax income under local finance čl. 8(3)",
     families := familyYear,
     extra := [MeGlobal.Social.enterpriseFamily],
-    absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: montenegro-law ACTS.md at HEAD 16.11.2026, the complete list of acts (36,001, Sluzbeni list to 27.10.2026), screened by title: no act in force levies a net wealth tax; the only porezi na imovinu acts are 1994-1999 amendments of a Yugoslav-era law superseded by the Zakon o porezu na nepokretnosti (4100) and the Zakon o porezu na promet nepokretnosti (4400); R8 and R19 screens of 2024-26 found none." }],
-    notes := ["ME 2026: kernel 2.10.0 dated model; family statuses in MeGlobal/Y2026/Model.lean"],
+    absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: NEEDS25 (reviewer R22): Not levied in 2025 and 2026: montenegro-law ACTS.md at HEAD 16.11.2026, the complete list of acts (36,001, Sluzbeni list to 27.10.2026), screened by title: no act in force levies a net wealth tax; the only porezi na imovinu acts are 1994-1999 amendments of a Yugoslav-era law superseded by the Zakon o porezu na nepokretnosti (4100) and the Zakon o porezu na promet nepokretnosti (4400); R8 and R19 screens of 2024-26 found none. (reviewer F1)" }],
+    notes := ["ME 2026: kernel 2.10.0 dated model; family statuses in MeGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => MeGlobal.K4Excise8.notes26 g ++ MeGlobal.G3Vehicles7.notes26 g ++ [] ++ droppedNotes args g ++ MeGlobal.Consumption.waterNotes g ++ MeGlobal.Social.unsupported args g ++ MeGlobal.Property.unsupported args g ++ MeGlobal.Capital.unsupported args g }
 
@@ -75,7 +78,7 @@ def porezNepokretnosti : LocalTax :=
 def porezNepokretnosti26 : Family := porezNepokretnosti.family
 
 private def isNonResidentRecord (raw : Lean.Json) : Bool :=
-  (raw.getObjVal? "nonResident").toOption == some (.bool true) ||
+  (raw.getObjVal? TaxKernel.K.«nonResident».name).toOption == some (.bool true) ||
   ["resident", "taxResident"].any (fun k => (raw.getObjVal? k).toOption == some (.bool false)) ||
   ["residence", "residenceCountry"].any fun k =>
     match (raw.getObjVal? k).toOption with
@@ -85,7 +88,7 @@ private def isNonResidentRecord (raw : Lean.Json) : Bool :=
 private def isResidentMe (g : CanonGlobal) : Bool :=
   if isNonResidentRecord g.raw || isNonResidentRecord g.household.raw then false
   else
-    let adults := (arrField g.household.raw "adults").toList
+    let adults := (TaxKernel.K.«adults».arr g.household.raw).toList
     if adults.isEmpty then true else adults.any (fun a => !isNonResidentRecord a)
 
 /-- Universal child allowance (dodatak za djecu) for tax year 2026.
@@ -134,6 +137,7 @@ def model : GlobalModel :=
     unsupported := fun args g => (MeGlobal.model.forYear plan).unsupported args g ++ porezNepokretnosti.unknown g }).withBenefits
     [dodatakZaDjecu26]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -141,13 +145,15 @@ def svcInd26 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"b9-me-6\", \"entity\": \"company\", \"year\": 2026, \"company\": {\"profit\": 100000, \"turnover\": 500000, \"paymentsAbroad\": [{\"kind\": \"services\", \"amount\": 10000, \"toCompany\": false}]}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
-#guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).flatMap fun family => family.run [] svcInd26 []).isEmpty
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge) (pass 9)")).flatMap fun family => family.run [] svcInd26 []).isEmpty
 
 private def parseCg (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
   | .error _ => default
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (model.computeGlobal [] (parseCg "{\"id\":\"g0\",\"year\":2026,\"adults\":[{\"wages\":12000}]}")).benefits == 0
 #guard (model.computeGlobal [] (parseCg "{\"id\":\"g1\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":5}]}")).benefits == 360
 #guard (model.computeGlobal [] (parseCg "{\"id\":\"g17\",\"year\":2026,\"adults\":[{\"wages\":12000}],\"children\":[{\"age\":17}]}")).benefits == 360
@@ -165,23 +171,26 @@ open TaxKernel TaxKernel.Global
 
 /-- ME with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 def municipalPit (prior : GlobalModel) (args : List String) (household : Canon) : Lean.Json := Id.run do
   let output := prior.pit args household
   if !MeGlobal.Social.knownLocality household then
-    return output.setObjVal! "localIncomeTax" (Lean.toJson (0 : Int))
+    return output.setObjVal! TaxKernel.K.«localIncomeTax».name (Lean.toJson (0 : Int))
   if household.capitalGains ≤ 0 then return output
-  let other := { household with capitalGains := 0, raw := household.raw.setObjVal! "capitalGains" (Lean.toJson (0 : Int)) }
-  return output.setObjVal! "localIncomeTax" (Lean.toJson (intField (prior.pit args other) "localIncomeTax"))
+  let other := { household with capitalGains := 0, raw := household.raw.setObjVal! TaxKernel.K.«capitalGains».name (Lean.toJson (0 : Int)) }
+  return output.setObjVal! TaxKernel.K.«localIncomeTax».name (Lean.toJson (TaxKernel.K.«localIncomeTax».int (prior.pit args other)))
 
 def municipalNotes (context : CanonGlobal) (notes : List String) : List String :=
   if context.companyOnly || MeGlobal.Social.knownLocality context.household ||
@@ -207,9 +216,9 @@ def seatCount (value : Lean.Json) : Option Nat := do
 
 def vehicleScopeReason (vehicle : Vehicle) (record : Lean.Json) : Option String := Id.run do
   if vehicle.kind != "car" then return none
-  let seats := (record.getObjVal? "seats").toOption
+  let seats := (record.getObjVal? TaxKernel.K.«seats».name).toOption
   if seats.any (fun value => (seatCount value).any (· > 9)) then return some "outside the passenger-car class: more than nine seats including the driver"
-  let capacity := (record.getObjVal? "payloadKg").toOption
+  let capacity := (record.getObjVal? TaxKernel.K.«payloadKg».name).toOption
   if capacity.any (fun value => value.getNum?.toOption.any (fun number => number.mantissa > 0 && Lean.JsonNumber.lt 250 number)) then
     return some "outside the passenger-car class: permitted cargo payload exceeds 250 kg"
   if seats.any (fun value => (seatCount value).isNone) || capacity.any (fun value => !(value.getNum?.toOption.any (·.mantissa ≥ 0))) then
@@ -219,7 +228,7 @@ def vehicleScopeReason (vehicle : Vehicle) (record : Lean.Json) : Option String 
 def scopedVehicles (context : CanonGlobal) : List (Vehicle × Option String) :=
   let assets := context.assets.zipIdx.filterMap fun (asset, index) =>
     if asset.kind == .vehicle then some (assetJson context index) else none
-  let company := if context.entity == .company then (arrField (context.raw.getObjValD "company") "vehicles").toList else []
+  let company := if context.entity == .company then (TaxKernel.K.«vehicles».arr (context.raw.getObjValD TaxKernel.K.«company».name)).toList else []
   (context.vehicles.zip (assets ++ company)).map fun (vehicle, record) => (vehicle, vehicleScopeReason vehicle record)
 
 def passengerFamily (tables : List VehicleTax) (original : Family) : Family :=
@@ -257,13 +266,13 @@ def coffeeMeasure (spend : Spend) (extra : SpendX) (record : Lean.Json) : Coffee
   if spend.good == .nonAlcoholic && extra.sub == "coffeeProducts" then
     .unresolved "finished beverage tariff class not identified" else
   if !(legacy || food || drink) then .unchanged else
-  let value := (record.getObjVal? "coffeeContentG").toOption
+  let value := (record.getObjVal? TaxKernel.K.«coffeeContentG».name).toOption
   let grams := value.bind (fun field => field.getInt?.toOption)
   if legacy && (value.isNone || grams == some 0) then .unchanged else
   match grams with
   | some amount =>
     if amount ≤ 0 then .unresolved "positive contained coffee mass not established" else
-    match (record.getObjVal? "massG").toOption with
+    match (record.getObjVal? TaxKernel.K.«massG».name).toOption with
     | none => .measured amount
     | some mass => match mass.getInt?.toOption with
       | some total => if total == -1 || amount ≤ total then .measured amount else .unresolved "contained coffee exceeds the declared net product mass"
@@ -278,12 +287,12 @@ def coffeeRun (original : Family) (args : List String) (context : CanonGlobal) (
   if unchanged then original.run args context prior else
   items.flatMap fun (spend, record, measure) =>
     let assess := fun (item : Spend) (line : Lean.Json) => original.run args
-      { context with consumption := [item], raw := context.raw.setObjVal! "consumption" (.arr #[line]) } prior
+      { context with consumption := [item], raw := context.raw.setObjVal! TaxKernel.K.«consumption».name (.arr #[line]) } prior
     match measure with
     | .unchanged => assess spend record
     | .unresolved _ => []
     | .measured grams =>
-      let line := ((record.setObjVal! "good" (.str "food")).setObjVal! "sub" (.str "coffeeProducts")).setObjVal! "massG" (Lean.toJson grams)
+      let line := ((record.setObjVal! TaxKernel.K.«good».name (.str "food")).setObjVal! TaxKernel.K.«sub».name (.str "coffeeProducts")).setObjVal! TaxKernel.K.«massG».name (Lean.toJson grams)
       (assess { spend with good := .food } line).map fun row =>
         { row with statute := row.statute ++ "; Zakon o porezu na kafu čl. 3(2)(5–7), 5(2): 2,50 Eura za jedan kilogram neto mase kafe sadržane u gotovom proizvodu" }
 

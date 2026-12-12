@@ -1,11 +1,14 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Azerbaijan 2025: VAT (ƏDV, 5111) and excise (aksiz, 5121), Tax Code (Vergi Məcəlləsi, 2000)
 
 Source: Global law `azerbaijan/national/acts/mecelle/2000/46948`, as in force on 2025-07-01
-(official text e-qanun.az).
+(`law/gl_vat_excise_2025-07-01.txt`; official text e-qanun.az).
 * art. 173.1 (unchanged since 2001): "ƏDV-nin dərəcəsi hər vergi tutulan əməliyyatın … dəyərinin 18 faizidir".
 * art. 155.1 (last changed Qanun 1033-VIQD, in force 2024-01-01): registration when taxable operations in any
   consecutive 12 months exceed "200.000 manatdan artıq".
@@ -31,12 +34,18 @@ def edv : Vat :=
       | .financial | .books | .newspapers => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem edv_valid : TaxKernel.Global.Vat.wf edv = true := by decide
+
 def aksiz : Excise :=
   { rates := [
       perUnit .spirits "Aksiz" 48 10 "Tax Code art. 190.3.1-190.3.3 (4,8 manat per litre)",
       perUnit .wine "Aksiz" 2 10 "Tax Code art. 190.3.5 (0,2 manat per litre)",
       perUnit .beer "Aksiz" 4 10 "Tax Code art. 190.3.6 (0,4 manat per litre)",
       perUnit .cigarettes "Aksiz" 455 10000 "Tax Code art. 190.3.8 (45,5 manat per 1 000)"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem aksiz_valid : TaxKernel.Global.Excise.wf aksiz = true := by decide
 
 /-- TaxCode173/164,heldofficial1July2025,qualifieddomesticcategories. Source: https://e-qanun.az/framework/46948
 Only explicitly qualified domestic categories; credits/imports unpriced. -/
@@ -51,8 +60,8 @@ def azDate (date : String) : Bool :=
   | _ => false
 
 def azLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField line "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str line
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def azRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -74,36 +83,36 @@ def azRate (good : Good) (sub : String) : Option Int :=
   | _, _ => none
 
 def azBasketActive (g : CanonGlobal) : Bool :=
-  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "az")
+  (TaxKernel.K.«consumption».arr g.raw).any (fun line => (TaxKernel.K.«sub».str line).startsWith "az")
 
 def azBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let rate ← azRate s.good (strField line "sub")
-    if !azDate (azLineDate line g) || s.amount < 0 || boolField line "imported" false then none
+    let rate ← azRate s.good (TaxKernel.K.«sub».str line)
+    if !azDate (azLineDate line g) || s.amount < 0 || TaxKernel.K.«imported».bool line false then none
     else some (divR .down (s.amount * rate) (10000 + rate))
 
 def azBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && azDate (strField g.raw "date") && (azBasketAmounts g).all (·.isSome)
+  g.year == 2025 && azDate (TaxKernel.K.«date».str g.raw) && (azBasketAmounts g).all (·.isSome)
 
 def azBusinessActive (g : CanonGlobal) : Bool :=
-  strField (g.raw.getObjValD "company") "vatRegime" == "azRegistered2025"
+  TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name) == "azRegistered2025"
 
 def azBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let co := g.raw.getObjValD "company"
-  let raw := arrField co "sales"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let raw := TaxKernel.K.«sales».arr co
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
-    let rate ← azRate s.good (strField line "sub")
+    let rate ← azRate s.good (TaxKernel.K.«sub».str line)
     if s.exported || s.net < 0 || !azDate (azLineDate line g) then none
     else some (divR .down (s.net * rate) 10000)
 
 def azBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && azDate (strField g.raw "date")
-  && boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && azDate (TaxKernel.K.«date».str g.raw)
+  && TaxKernel.K.«vatDomesticResident».bool co false && TaxKernel.K.«vatLiabilityEstablished».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && (azBusinessAmounts g).all (·.isSome)
 
 def azStatute : String := "TaxCode173/164,heldofficial1July2025,qualifieddomesticcategories https://e-qanun.az/framework/46948"
@@ -143,6 +152,7 @@ def consumptionUnsupportedLegacy (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .food || s.good == .education || s.good == .health || s.good == .transport) then
     ["partial VAT exemptions not applied to whole basket classes: bread and wheat flour (164.1.27), pre-school education (164.1.13), metro (164.1.12), teaching-hospital care (164.1.51-1)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard edv.embedded { good := .food, amount := 11800 } == 1800
 #guard edv.embedded { good := .financial, amount := 11800 } == 0
 #guard edv.net { turnover := 200000, sales := [{ good := .other, net := 200000 }] } == 0
@@ -154,7 +164,7 @@ def consumptionUnsupportedLegacy (g : CanonGlobal) : List String :=
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (azBasketActive g && !azBasketReady g) ||
       (azBusinessActive g && !g.company.sales.isEmpty && !azBusinessReady g) then
-    ["5111 incomplete: explicit qualified domestic categories as of 1July2025 and registered liability required; credits/imports/registration timing unpriced"] else []) ++
+    ["5111 grade C: explicit qualified domestic categories as of 1July2025 and registered liability required; credits/imports/registration timing unpriced"] else []) ++
   (consumptionUnsupportedLegacy g).filter (fun n => !(azBasketActive g && azBasketReady g && n.startsWith "partial VAT exemptions"))
 
 end AzGlobal

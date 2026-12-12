@@ -1,5 +1,7 @@
 import RuGlobal.HouseholdConcepts
 import RuGlobal.LossLimit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Code217(17.2),210(6)(8): relief does not extend to the annual base
 «превышающей50миллионов рублей». Both2025/2026; per taxpayer.
@@ -12,7 +14,7 @@ open RuGlobal.HouseholdConcepts
 
 def scope (g : CanonGlobal) : Bool :=
   let h := g.household
-  let hj := g.raw.getObjValD "household"
+  let hj := g.raw.getObjValD TaxKernel.K.«household».name
   g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !g.disposals.isEmpty && g.incomes.isEmpty && g.assets.isEmpty && g.transfers.isEmpty &&
     (h.interest == 0 && h.dividends == 0 && h.capitalGains == 0 && h.rentalIncome == 0 &&
@@ -22,7 +24,7 @@ def scope (g : CanonGlobal) : Bool :=
     ["securitiesTrades", "gambling"].all (RuGlobal.LossLimit.optionalEmpty hj) &&
     ["childInvestmentIncome", "otherIncome", "interest", "dividends", "capitalGains",
       "rentalIncome", "pensionContributions"].all (RuGlobal.LossLimit.optionalZero hj) &&
-    (!has g.raw "company" || g.raw.getObjValD "company" == Json.mkObj []) &&
+    (!TaxKernel.K.«company».has g.raw || g.raw.getObjValD TaxKernel.K.«company».name == Json.mkObj []) &&
     g.disposals.all (fun d => d.kind == .unlistedShares && 60 < d.heldMonths && !d.listed &&
       d.person < h.adults.length && d.gain >= 0 && d.cost >= 0 && d.costs >= 0 && d.indexBp == 10000)
 
@@ -45,7 +47,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 def notes (g : CanonGlobal) : List String :=
   if scope g && (people g).any (fun i => excess g i > 0) then
-    ["1100 Annual share-relief ceiling applied separately per taxpayer to the stated nonnegative long-held unlisted-share gains. Existing relief eligibility below the ceiling is not certified; issuer, property-composition, status and tacking conditions and mixed investment-base reconciliation remain unresolved (incomplete)"]
+    ["1100 Annual share-relief ceiling applied separately per taxpayer to the stated nonnegative long-held unlisted-share gains. Existing relief eligibility below the ceiling is not certified; issuer, property-composition, status and tacking conditions and mixed investment-base reconciliation remain unresolved (grade C)"]
   else []
 
 def family : Family :=

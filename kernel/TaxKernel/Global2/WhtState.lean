@@ -1,9 +1,11 @@
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.WhtState (2.4.0, 2026-11-21): withholding rates that depend on the recipient's state
 
-NL Wet bronbelasting 2021 and NO skatteloven § 10-80 (only to related low-tax states), LV UIN 5. p. (6)
+R1 Europe pass 8: NL Wet bronbelasting 2021 and NO skatteloven § 10-80 (only to related low-tax states), LV UIN 5. p. (6)
 and SI ZDDPO-2 čl. 70 (low-tax lists), CZ § 36 (1) c) and SK § 43 (1) c) (35 % to non-treaty or non-cooperative
 states), FR CGI 182 B III (75 %), ES TRLIRNR art. 25.1 a) (19 % EU/EEA against 24 %), HR čl. 31.
 
@@ -19,7 +21,7 @@ it reads is not given** (`ifUnknown`, no default):
   the payment: the conditional rate was not tested (never a silent conditional rate, never a silent general one);
 * `.presume`: the rule applies, as the statute presumes it until the recipient shows otherwise; the charge's statute
   ends with `presumedNote`;
-* `.gradeC`: no rate; the payment books the 2.0 placeholder, which `computeGlobal` drops and lists as incomplete (2.3.0,
+* `.gradeC`: no rate; the payment books the 2.0 placeholder, which `computeGlobal` drops and lists as grade C (2.3.0,
   `WhtRead`), and `StateWht.notes` names the missing facts.
 A test whose fact is given decides as written; a rule with no tests is unconditional (`StateRule.plain`).
 
@@ -48,23 +50,19 @@ structure PaymentX where
   treaty : Option Bool := none
   deriving Repr, Inhabited, BEq
 
-def optBoolField (j : Json) (k : String) : Option Bool :=
-  match j.getObjVal? k with
-  | .ok (.bool b) => some b
-  | _ => none
-
 def PaymentX.ofJson (j : Json) : PaymentX :=
-  { recipientState := strField j "recipientState", lowTax := optBoolField j "lowTax",
-    nonCooperative := optBoolField j "nonCooperative", euEea := optBoolField j "euEea", treaty := optBoolField j "treaty" }
+  { recipientState := TaxKernel.K.«recipientState».str j, lowTax := TaxKernel.K.«lowTax».optBool j,
+    nonCooperative := TaxKernel.K.«nonCooperative».optBool j, euEea := TaxKernel.K.«euEea».optBool j, treaty := TaxKernel.K.«treaty».optBool j }
 
 /-- The recipient facts of payment `i` (0-based) of the company line. -/
 def paymentXOf (g : CanonGlobal) (i : Nat) : PaymentX :=
-  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Json.null
-  PaymentX.ofJson ((arrField cj "paymentsAbroad").toList.getD i Json.null)
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+  PaymentX.ofJson ((TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Json.null)
 
 /-- Each payment abroad with its recipient facts (the order of `g.company.paymentsAbroad`). -/
 def paymentsX (g : CanonGlobal) : List (Payment × PaymentX) :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) => (p, paymentXOf g i)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem paymentsX_fst (g : CanonGlobal) : (paymentsX g).map Prod.fst = g.company.paymentsAbroad := by
   simp [paymentsX, List.map_map, Function.comp_def]
@@ -104,7 +102,7 @@ inductive StateUnknown where
   | general
   /-- applied, as the statute presumes; the charge's statute says so -/
   | presume
-  /-- no rate: incomplete -/
+  /-- no rate: grade C -/
   | gradeC
   deriving Repr, DecidableEq, Inhabited, BEq
 
@@ -126,6 +124,7 @@ def StateRule.check (r : StateRule) (x : PaymentX) : Option Bool :=
 
 def StateRule.missing (r : StateRule) (x : PaymentX) : List String :=
   ((r.tests.filter fun t => (t.eval x).isNone).map (·.fact)).eraseDups
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem StateRule.check_plain (r : WhtRule) (x : PaymentX) : (StateRule.plain r).check x = some true := by
   simp [StateRule.plain, StateRule.check]
@@ -202,6 +201,7 @@ def family (w : StateWht) (covers : List Oecd := [.cit]) : Family :=
 end StateWht
 
 /-! ## Theorems -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem whtPick_ofWht (p : Payment) (x : PaymentX) (rs : List WhtRule) :
     whtPick p x (rs.map StateRule.plain)
@@ -216,25 +216,30 @@ theorem whtPick_ofWht (p : Payment) (x : PaymentX) (rs : List WhtRule) :
     · simp only [Bool.not_eq_true] at h
       simp [h, ih, List.find?]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A 2.0 `Wht` as plain rules books the same charge for every payment, whatever its recipient facts.** -/
 theorem StateWht.ofWht_chargeOf (w : Wht) (p : Payment) (x : PaymentX) (i : Nat) :
     (StateWht.ofWht w).chargeOf p x i = w.chargeOf p i := by
   simp only [StateWht.chargeOf, StateWht.ofWht, whtPick_ofWht, Wht.chargeOf, Wht.amount, Wht.ruleFor]
   cases w.rules.find? (·.matches p) <;> rfl
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem StateWht.ofWht_charges (w : Wht) (g : CanonGlobal) : (StateWht.ofWht w).charges g = w.charges g.company := by
   simp only [StateWht.charges, Wht.charges]
   apply List.map_congr_left
   intro ⟨p, i⟩ _
   exact StateWht.ofWht_chargeOf w p _ i
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem StateTest.eval_noFacts (t : StateTest) : t.eval {} = none := by cases t <;> rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With no recipient fact given, a conditional rule neither holds nor fails: its `ifUnknown` decides. -/
 theorem StateRule.check_noFacts (r : StateRule) (h : r.tests ≠ []) : r.check {} = none := by
   obtain ⟨t, ts, ht⟩ := List.exists_cons_of_ne_nil h
   simp [StateRule.check, StateTest.eval_noFacts, ht]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No fact given, no silent conditional rate**: for a payment without recipient facts, a rate chosen without the
 `presumedNote` is always that of an unconditional rule. -/
 theorem whtPick_noFacts (p : Payment) (rs : List StateRule) (r : WhtRule) (h : (whtPick p {} rs).1 = .rule r false) :

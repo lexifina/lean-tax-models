@@ -1,7 +1,7 @@
 namespace __NS__
 open TaxKernel TaxKernel.Global Lean
 
-/-! ## DO: Código Tributario (Ley 11-92), Título II (held ``), and Ley 30-26 (`2026-06-18`) -/
+/-! ## DO: Código Tributario (Ley 11-92), Título II (held `ct_titulo2_wb20250404.pdf`), and Ley 30-26 (`2026-06-18`) -/
 
 def rules25 : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",

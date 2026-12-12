@@ -1,4 +1,6 @@
 import PaGlobal.HouseholdConcepts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Country owner: identify inputs whose Panama treatment is not computed.
 The ordinary company education levy uses basic salaries; company payroll does not distinguish them.
@@ -11,7 +13,7 @@ def hasNumeric (j : Lean.Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok (.num _) => true | _ => false
 
 def missingAlcoholFact (g : CanonGlobal) (k : String) : Bool :=
-  let raw := (arrField g.raw "consumption").toList
+  let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   g.consumption.zipIdx.any fun (s, i) =>
     (s.good == .beer || s.good == .wine || s.good == .spirits) &&
       !(hasNumeric (raw.getD i Lean.Json.null) k)

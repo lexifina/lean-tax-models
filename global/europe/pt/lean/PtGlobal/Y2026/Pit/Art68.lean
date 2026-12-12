@@ -1,6 +1,6 @@
 import PtGlobal.Y2026.Pit.Params
 
--- Copied from the vendored 1.x `PTTax/Art68.lean` (namespace PTTax26); only the
+-- Copied from the vendored 1.x `PTTax/Art68.lean` by y2026/tools/pit_copy.py (namespace PTTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # CIRS art. 68 n.º 2 and art. 69: the statute's own construction of the tax
@@ -39,15 +39,18 @@ def art68Coleta (n x : Int) : Int := divR .halfUp (art68Scaled n (pos x)) 100000
 def bandsScaled (n x : Int) : Int := n * 10 * art68Bands.ticks (x / n)
 
 /-! ### The kernel's generic theorems for the band sum -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem art68Bands_progressive : art68Bands.progressive = true := by decide
 
 theorem art68Bands_mono : Monotone' art68Bands.ticks :=
   Schedule.ticks_mono_of_progressive art68Bands art68Bands_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem art68Bands_convex : Convex art68Bands.ticks :=
   Schedule.ticks_convex art68Bands art68Bands_progressive
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The band sum version of the quociente conjugal never costs more than two separate assessments (kernel
 `splitting_le_separate`). The statute's own formula is not convex (see `art68_jump_*`), so this generic theorem
 does not carry over to it exactly. -/
@@ -63,6 +66,7 @@ def art68Err (x : Int) : Int :=
   if x < 1216000 then 0 else if x < 1723300 then -470000 else if x < 2230600 then -519400
   else if x < 2840000 then 628200 else if x < 4162900 then -620000 else if x < 4498700 then 833300
   else if x < 8369600 then -859100 else 1848400
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem art68_minus_bands (x : Int) (hx : 0 ≤ x) :
     art68Scaled 1 x = 10 * art68Bands.ticks x + art68Err x := by
@@ -71,27 +75,36 @@ theorem art68_minus_bands (x : Int) (hx : 0 ≤ x) :
   repeat' split
   all_goals omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The statutory tax is never more than 18,484 cents above, nor 8,591 cents below, the exact band sum. -/
 theorem art68_close (x : Int) (hx : 0 ≤ x) :
     -859100 ≤ art68Scaled 1 x - 10 * art68Bands.ticks x ∧ art68Scaled 1 x - 10 * art68Bands.ticks x ≤ 1848400 := by
   rw [art68_minus_bands x hx]; unfold art68Err
   repeat' split
   all_goals omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: an instance at 28 400 €. -/
+example := art68_close 2840000 (by decide)
 
 /-! ### The tax falls when the income rises by one cent (column B rounded down) -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- At 28 400,00 € the coleta is 12 cents LOWER than at 28 399,99 €: one more cent of income, 12 cents less tax. -/
 theorem art68_jump_28400 : art68Coleta 1 2840000 + 12 = art68Coleta 1 2839999 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Same at 44 987,00 €: 17 cents less tax for one more cent. -/
 theorem art68_jump_44987 : art68Coleta 1 4498700 + 17 = art68Coleta 1 4498699 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- And at 12 160,00 €: 4 cents less. -/
 theorem art68_jump_12160 : art68Coleta 1 1216000 + 4 = art68Coleta 1 1215999 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Joint taxation doubles the effect: at 56 800,00 € of joint rendimento coletável the coleta falls by 25 cents. -/
 theorem art68_jump_joint_56800 : art68Coleta 2 5680000 + 25 = art68Coleta 2 5679999 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Hence the statutory tax is not monotone (a kernel `Schedule` always is): a finding (FINDINGS F3). -/
 theorem art68_not_monotone : ¬ (∀ x y : Int, x ≤ y → art68Coleta 1 x ≤ art68Coleta 1 y) := by
   intro h
@@ -102,6 +115,7 @@ theorem art68_not_monotone : ¬ (∀ x y : Int, x ≤ y → art68Coleta 1 x ≤ 
 /-! ### Art. 68-A taxa adicional de solidariedade (n.º 3: joint = twice the amount on half) -/
 
 def solidarityCents (n x : Int) : Int := divR .halfUp (n * solidarity.ticks (pos x / n)) 10000
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem solidarity_progressive : solidarity.progressive = true := by decide
 
@@ -121,6 +135,7 @@ end PTTax26
 
 namespace PTTax26
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The statute's quociente conjugal (art. 69) can cost more than two separate assessments (same rendimento
 coletável, no other differences): spouses with 83 695,91 € and 83 696,64 € pay 28 cents more jointly, because
 column B jumps at 83 696 €. The kernel's `splitting_le_separate` holds for the band sum

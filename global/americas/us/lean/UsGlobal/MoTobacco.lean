@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Missouri gross tax on other tobacco products, 2025 and 2026
@@ -44,21 +46,21 @@ namespace UsGlobal.MoTobacco
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def eligible (j : Json) : Bool :=
-  strField j "region" == "MO" &&
+  TaxKernel.K.«region».str j == "MO" &&
   (["chewingTobacco", "pipeTobacco", "cigar", "rollYourOwnTobacco", "snuff"].contains
-    (strField j "usMoOtpCategory")) &&
-  boolField j "usMoOtpFirstSaleInState" && boolField j "usMoOtpInvoiceBasisEstablished" &&
-  boolField j "usMoOtpTaxUnpaid" && boolField j "usMoOtpNoReturnsOrCredits" &&
-  boolField j "usMoOtpGrossBeforeRemittanceDiscount" &&
-  intField j "usMoOtpManufacturerInvoicePrice" >= 0
+    (TaxKernel.K.«usMoOtpCategory».str j)) &&
+  TaxKernel.K.«usMoOtpFirstSaleInState».bool j && TaxKernel.K.«usMoOtpInvoiceBasisEstablished».bool j &&
+  TaxKernel.K.«usMoOtpTaxUnpaid».bool j && TaxKernel.K.«usMoOtpNoReturnsOrCredits».bool j &&
+  TaxKernel.K.«usMoOtpGrossBeforeRemittanceDiscount».bool j &&
+  TaxKernel.K.«usMoOtpManufacturerInvoicePrice».int j >= 0
 
 def grossTax : Family :=
   { name := "5121 Missouri gross other tobacco tax", covers := [.excise],
     run := fun _ g _ =>
       if !(g.year == 2025 || g.year == 2026) then [] else
-      let lines := (arrField g.raw "consumption").toList.filter eligible
+      let lines := (TaxKernel.K.«consumption».arr g.raw).toList.filter eligible
       if lines.isEmpty then [] else
-      let base := (lines.map fun j => intField j "usMoOtpManufacturerInvoicePrice").foldl (· + ·) 0
+      let base := (lines.map fun j => TaxKernel.K.«usMoOtpManufacturerInvoicePrice».int j).foldl (· + ·) 0
       [charge .excise "Missouri gross other tobacco excise" base id
         (fun value => divR .down (value * 10) 100)
         (event := "eligible first sales") (level := .state)

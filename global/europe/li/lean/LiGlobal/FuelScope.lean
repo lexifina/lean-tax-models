@@ -1,4 +1,6 @@
 import LiGlobal.F2Excise2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace LiGlobal.FuelScope
 open TaxKernel TaxKernel.Global Lean
@@ -10,7 +12,7 @@ inductive Treatment where
 def classify (spend : Spend) (raw : Json) : Treatment := Id.run do
   if ![Good.petrol, .diesel].contains spend.good || F2Excise2.empty spend then return .ordinary
   let ordinaryFlag := fun key => [Json.null, .bool false].contains (raw.getObjValD key)
-  if raw.getObjValD "exciseExempt" == .bool true || raw.getObjValD "freeport" == .bool true then return .outside
+  if raw.getObjValD TaxKernel.K.«exciseExempt».name == .bool true || raw.getObjValD TaxKernel.K.«freeport».name == .bool true then return .outside
   let headings := if spend.good == .petrol then ["27101211"] else ["27101912", "27101919", "27102010"]
   let codeOK := fun key => match raw.getObjValD key with
     | .null => true
@@ -22,12 +24,12 @@ def classify (spend : Spend) (raw : Json) : Treatment := Id.run do
     | _ => false
   if !codeOK "hs" || !productOK "exciseGood" || !productOK "sub" ||
       !ordinaryFlag "exciseTravellerPersonalUse" || !ordinaryFlag "exciseExempt" || !ordinaryFlag "freeport" ||
-      !ordinaryFlag "exciseRefundClaimed" || ![Json.null, .str "road"].contains (raw.getObjValD "fuelUse") ||
-      ![Json.null, toJson (15 : Int)].contains (raw.getObjValD "volumeTemperatureC") then return .unresolved
+      !ordinaryFlag "exciseRefundClaimed" || ![Json.null, .str "road"].contains (raw.getObjValD TaxKernel.K.«fuelUse».name) ||
+      ![Json.null, toJson (15 : Int)].contains (raw.getObjValD TaxKernel.K.«volumeTemperatureC».name) then return .unresolved
   return .ordinary
 
 def indexed (g : CanonGlobal) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (spend, index) => (spend, index, classify spend (raw[index]?.getD Json.null))
 
 def assessed (g : CanonGlobal) : CanonGlobal :=
@@ -51,7 +53,7 @@ private def heatingDuty (raw : Json) (index : Nat) : Except String (Option Charg
       ![Json.null, .str "heating"].contains (value "fuelUse") ||
       ["freeport", "customsExclusionArea", "exciseExempt", "exciseRefundClaimed", "exciseTravellerPersonalUse", "connectedToEngine"].any (fun key => !neutral key) ||
       ["hs", "tariffCode"].any (fun key => ![Json.null, .str "2710.1992", .str "27101992"].contains (value key)) then throw scope
-  let grade := strField raw "sub"
+  let grade := TaxKernel.K.«sub».str raw
   let statute := "MinöStG Art. 1, 3–4, 12–15, Anhang 1, Zolltarif 2710.1992; MinöStV Art. 16 und 24: zu Feuerungszwecken, Verwendungsvorbehalt; nur Mineralölsteuer, ohne CO₂-Abgabe"
   let event := s!"heatingOil[{index}]"
   let units ← match grade with
@@ -71,10 +73,10 @@ private def heatingDuty (raw : Json) (index : Nat) : Except String (Option Charg
     (event := event) (bearer := .consumer) (statute := statute ++ basis))
 
 private def heatingResults (g : CanonGlobal) : List (Except String (Option Charge)) :=
-  let rows := arrField g.raw "consumption"
+  let rows := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.filterMap fun (item, index) =>
     let raw := rows[index]?.getD .null
-    if item.good != .heatingOil || (F2Excise2.empty item && (raw.getObjValD "massG").getNat?.toOption.getD 0 == 0) then none
+    if item.good != .heatingOil || (F2Excise2.empty item && (raw.getObjValD TaxKernel.K.«massG».name).getNat?.toOption.getD 0 == 0) then none
     else some (heatingDuty raw index)
 
 def wrap (model : GlobalModel) : GlobalModel :=

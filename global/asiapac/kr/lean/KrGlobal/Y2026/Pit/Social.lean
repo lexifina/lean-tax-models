@@ -1,6 +1,6 @@
 import KrGlobal.Y2026.Pit.Basic
 
--- Copied from the vendored 1.x `KrTax/Social.lean` (namespace KrTax26); only the
+-- Copied from the vendored 1.x `KrTax/Social.lean` by y2026/tools/pit_copy.py (namespace KrTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Employee social insurance, 2025 (사업장가입자 / 직장가입자, employee share)
@@ -40,14 +40,14 @@ def pensionEmployee (age : Nat) (wages : Int) (y : Int := 2025) : Int :=
 /-- 2025 월별 보험료액 상한 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제1호·제2호, 2024.12.30 개정, 2025.01.01 시행;
     "1. 직장가입자의 보수월액보험료 : 9,008,340원" [근로자 부담 4,504,170원/월 = 연 54,050,040원],
     "2. 직장가입자의 소득월액 보험료 및 지역가입자의 월별 보험료액 : 4,504,170원" [연 54,050,040원];
-    
+    held `owners/KR/sources/nhis_health_limit_body2025_26.response.gz`,
     sha256 `ab49085eb99c85c04e31187e2cf2206d8f243041a0fa4882982cb8f9492c0a28`). -/
 def healthCapAnnual2025 : Int := 12 * 4504170
 
 /-- Y2026: 2026 월별 보험료액 상한 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2조 제1호·제2호, 2025.12.24 개정, 2026.01.01 시행;
     "1. 직장가입자의 보수월액보험료 : 9,183,480원" [근로자 부담 4,591,740원/월 = 연 55,100,880원],
     "2. 직장가입자의 소득월액 보험료 및 지역가입자의 월별 보험료액 : 4,591,740원" [연 55,100,880원];
-    
+    held `owners/KR/sources/nhis_health_limit_body2026_26.response.gz`,
     sha256 `ef5bec4478001d41fb25dbed3948d398a194f7e01fe7c4f4bf8acff0be679a5c`). -/
 def healthCapAnnual2026 : Int := 12 * 4591740
 
@@ -91,7 +91,7 @@ def healthFloorAnnual2025 : Int := 12 * 19780
 
 /-- Y2026: 2026 지역가입자 월별 보험료액 하한 (국민건강보험법 §69⑥, 시행령 §32, 시행규칙 §44③ 단서 [월 28만원 이하],
     보건복지부고시 제2025-222호 제3조 제2호 [2025.12.24 개정, 2026.01.01 시행]: "2. 지역가입자의 월별 보험료액 : 20,160원"
-    [연 241,920원]; sha256 `ef5bec44...`). -/
+    [연 241,920원]; held `owners/KR/sources/nhis_health_limit_body2026_26.response.gz`, sha256 `ef5bec44...`). -/
 def healthFloorAnnual2026 : Int := 12 * 20160
 
 /-- 2025 지역가입자 건강보험료 + 장기요양보험료 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
@@ -117,11 +117,11 @@ def healthSelf26 (biz : Int) : Int :=
   h + mulDiv h 9448 71900
 
 /-- Y2026: 외국인 지역가입자 평균보험료(장기요양보험료 포함) 하한 (장기체류 재외국민 및 외국인에 대한 건강보험 적용기준
-    [보건복지부고시 제2025-69호, 2025.04.23 시행, sha256 `8e32538a...` &
+    [보건복지부고시 제2025-69호, 2025.04.23 시행, held `owners/KR/sources/nhis_foreign_notice_2025_69_body.html.gz` sha256 `8e32538a...` &
     `nhis_foreign_notice_2025_69_annex2.pdf` sha256 `a843ca68...`] 제6조 제1항 별표 2 제1호–제3호:
     "산정된 보험료[세대주의 체류자격이 영주(F-5) 또는 결혼이민(F-6)인 지역가입자 세대의 보험료는 제외한다]가 평균보험료에 미치지 못하는 경우에는 그 평균보험료를 보험료로 한다";
     2026년도 금액: 국민건강보험공단 공지 `2026년도 보험료율 기준 안내` [2025.12.26, `https://www.nhis.or.kr/nhis/together/wbhaea01000m01.do?mode=view&articleNo=11008009`,
-    sha256 `41cdb80c...`]:
+    held `owners/KR/sources/nhis_notice_2026_11008009.html.gz`, sha256 `41cdb80c...`]:
     "○ 외국인 지역가입자 평균보험료: 158,630원 (전년대비 3.80% 인상)" [연 1,903,560원];
     2025년도 평균보험료는 공단 공식 2025 고시 미확보로 2026에만 적용). -/
 def foreignFloorAnnual2026 : Int := 12 * 158630
@@ -156,7 +156,7 @@ exceeds 1천만원, then in full; 사업소득 in full; 연금 at 100분의 50 (
 def nhiOtherIncome (biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 국민건강보험법 시행령 제9조 제1호 (lsiSeq=289701, sha256 `28937f350331e061`, unchanged 2025 & 2026):
+/-- 국민건강보험법 시행령 제9조 제1호 (lsiSeq=289701, held `owners/KR/sources/nhis_decree_2026_body.html.gz`, sha256 `28937f350331e061`, unchanged 2025 & 2026):
     "1. 비상근 근로자 또는 1개월 동안의 소정(所定)근로시간이 60시간 미만인 단시간근로자" → 직장가입자 제외, 지역가입자 적용.
     최저임금위원회 고시 (`minwage_commission_decision.html.gz`, sha256 `ed6d0a8b77a9825c`): 2025 10,030원×720=7,221,600원; 2026 10,320원×720=7,430,400원. -/
 def isPartTimeUnder60 (y wages : Int) (monthlyHours : Option Int := none) (hasMonthlyPay : Bool := false) : Bool :=
@@ -170,7 +170,7 @@ def isPartTimeUnder60 (y wages : Int) (monthlyHours : Option Int := none) (hasMo
 def nhiRegionalIncome (wages biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + pos wages / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 고용보험법 제10조 제2항 (lsiSeq=286253, sha256 `692bbd76aa460fac`, unchanged 2025 & 2026):
+/-- 고용보험법 제10조 제2항 (lsiSeq=286253, held `owners/KR/sources/ei_act_2026_body.html.gz`, sha256 `692bbd76aa460fac`, unchanged 2025 & 2026):
     65세 이후 고용자(65세 전 계속고용 제외) 제4장 실업급여 면제. -/
 def eiExempt65 (y : Int) (age : Nat) (hiredBefore65 : Bool := false) : Bool :=
   (y = 2025 || y = 2026) && age ≥ 65 && !hiredBefore65

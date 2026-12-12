@@ -1,6 +1,6 @@
 import TaxKernel.World
 
--- Copied from the vendored 1.x `ClTax/Params.lean` (namespace ClTax26); only the
+-- Copied from the vendored 1.x `ClTax/Params.lean` by y2026/tools/pit_copy.py (namespace ClTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Chile 2025 (año comercial 2025, año tributario 2026): parameters with their dated sources
@@ -23,19 +23,19 @@ namespace ClTax26
 open TaxKernel
 
 /-- UTM of each month of 2025 (pesos), SII utm2025.htm: Enero 67.429 … Diciembre 69.542. -/
--- Y2026: SII UTM 2026, January to December (this copy is the 2026 module)
+-- Y2026 (builder 2): SII UTM 2026, January to December (this copy is the 2026 module)
 def utm : List Int := [69751, 69611, 69889, 69889, 70588, 71506, 71649, 71649, 71721, 72151, 72440, 72802]
 
 /-- UTA at the close of 2025 = UTM of December × 12 (SII: "UTA = Unidad Tributaria Anual (UTM x 12)"; LIR art. 47
 and 52 use the December unit): 834.504. -/
--- Y2026: UTA diciembre 2026 873.624
+-- Y2026 (builder 2): UTA diciembre 2026 873.624
 def utaDec : Int := 72802 * 12
 
 /-- UF on the last day of the month before each 2026 contribution-payment month (centavos), 31-12-2025 … 30-11-2026.
 Ley 19.728 art. 6: "unidades de fomento consideradas al último día del mes anterior al pago"; DL 3.500 art. 84:
 "valor de la unidad de fomento al último día del mes anterior al pago de la cotización". Official SII daily tables:
 uf2025.htm and uf2026.htm. -/
--- Y2026 (dates Jan-Dec 2026, in order)
+-- Y2026 (builder 2; dates Jan-Dec 2026, in order)
 def ufPrev : List Int := [3972796, 3970607, 3979063, 3984172, 4012020, 4061069,
   4082031, 4084479, 4087377, 4105720, 4124763, 4143989]
 

@@ -124,22 +124,29 @@ def amtForReturn (f : Filing) (taxableIncome saltDeducted stdDeduction seniorDed
 
 /-! ## Tests: Rev. Proc. 2024-40 §2.11 and the 2025 Instructions for Form 6251 -/
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Rev. Proc. 2024-40 §2.11 "Complete Phaseout Amount": $1,800,700 joint, $978,750 unmarried, $900,350 separate —
 each is threshold + 4 × exemption (25% phase-out). The 2025 Form 6251 Exemption Worksheet repeats them. -/
 theorem zero_points : amtZeroPoint .mfj = 1800700 ∧ amtZeroPoint .single = 978750 ∧ amtZeroPoint .hoh = 978750 ∧
     amtZeroPoint .mfs = 900350 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Form 6251 instructions (2025), line 4: married filing separately with line 4 of $920,350 "becomes $925,350"; at
 $1,174,350 or more the add-back is the full $68,500. -/
 theorem mfs_addback_example : amtiQ .mfs 920350 = 16 * 925350 ∧ amtiQ .mfs 1174350 = 16 * (1174350 + 68500) ∧
     amtiQ .mfs 2000000 = 16 * (2000000 + 68500) := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Form 6251 instructions (2025), line 7: above $239,100 "multiply line 3 by 28% (0.28) and subtract $4,782 ($2,391 if
 married filing separately)". -/
 theorem line7_shortcut (f : Filing) (x : Int) (h : 16 * amtBreak f ≤ x) :
     rate2628 f x = 28 * x - 1600 * (if f = .mfs then 2391 else 4782) := by
   cases f <;> simp only [rate2628, amtBreak, reduceCtorEq, ↓reduceIte] at h ⊢ <;> omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypotheses are met by a concrete return. -/
+example := line7_shortcut .single 4800000 (by decide)
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Exemption Worksheet (2025 Form 6251 instructions): single, AMTI $700,000 → exemption $88,100 − 25% × $73,650 =
 $69,687.50; taxable excess $630,312.50; TMT = 28% × that − $4,782 = $171,705.50 → $171,706. -/
 theorem exemption_worksheet_example :
@@ -151,6 +158,7 @@ theorem exemption_worksheet_example :
 /-- Tentative minimum tax on ordinary AMTI (no capital gain), in 1/1600 dollar. -/
 def tmtOrdQ (f : Filing) (amti : Int) : Int := rate2628 f (taxableExcessQ f amti)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every marginal AMT rate in 2025 is 0%, 26%, 28% or 35%** (416, 448, 560 in 1/1600 dollar per dollar), for every
 filing status and every AMTI. In particular the 2025 phase-out (25%) only ever overlaps the 28% band — the 26% band ends
 ($327,200 single, $376,100 joint, $188,050 separate) long before the phase-out starts — so 26% × 1.25 = 32.5% never
@@ -164,9 +172,11 @@ theorem tmt_marginal (f : Filing) (x : Int) (hx : 0 ≤ x) :
     simp
     omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 35% is reached (single, AMTI $700,000, inside the phase-out). -/
 theorem tmt_35_single : tmtOrdQ .single 700001 - tmtOrdQ .single 700000 = 560 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- …and for married filing separately it continues past the zero point through the add-back (AMTI $1,000,000). -/
 theorem tmt_35_mfs_addback : tmtOrdQ .mfs 1000001 - tmtOrdQ .mfs 1000000 = 560 ∧
     tmtOrdQ .mfs 1174351 - tmtOrdQ .mfs 1174350 = 448 := by decide
@@ -180,6 +190,7 @@ def amtSafeAddBack : Filing → Int
   | .hoh => 38723
   | .mfj | .qss => 46614
   | .mfs => 23307
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem tableTax_nonneg (f : Filing) (ti : Int) : 0 ≤ tableTax f ti := by
   have hok := Sched.dbl_ok _ (sched_ok f)
@@ -189,6 +200,7 @@ theorem tableTax_nonneg (f : Filing) (ti : Int) : 0 ≤ tableTax f ti := by
   unfold tableTax roundDollar
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The exact comparison behind `amt_unreachable`: below the safe add-back, the TMT never exceeds the schedule tax,
 and under $100,000 it is either zero or at least $11 below it. -/
 theorem tmt_le_schedule (f : Filing) (ti A : Int) (ht : 0 ≤ ti) (hA : 0 ≤ A) (hA' : A ≤ amtSafeAddBack f) :
@@ -202,7 +214,9 @@ theorem tmt_le_schedule (f : Filing) (ti A : Int) (ht : 0 ≤ ti) (hA : 0 ≤ A)
     repeat' split
     all_goals omega
 
-/--with no capital gain and SALT + standard + senior add-backs of at most $45,411 (single), $38,723 (head
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **The AMT is mechanically unreachable for the household model's add-backs below the safe amount**: for every
+taxable income, with no capital gain and SALT + standard + senior add-backs of at most $45,411 (single), $38,723 (head
 of household), $46,614 (joint) or $23,307 (separate), the AMT is zero. -/
 theorem amt_unreachable (f : Filing) (ti salt std senior : Int) (ht : 0 ≤ ti) (h1 : 0 ≤ salt) (h2 : 0 ≤ std)
     (h3 : 0 ≤ senior) (hA : salt + std + senior ≤ amtSafeAddBack f) :
@@ -229,28 +243,65 @@ theorem amt_unreachable (f : Filing) (ti salt std senior : Int) (ht : 0 ≤ ti) 
     have := key.1
     omega
 
-/-- **Corollaries.** (i) A non-itemizer's add-back is the standard deduction plus at most $6,000 per spouse of senior
-deduction; that is always below the safe amount (single $15,750 + $6,000 = $21,750; joint $31,500 + $12,000 = $43,500;
-head of household $23,625 + $6,000 = $29,625; separate filers cannot take the senior deduction), so **a household that
-takes the standard deduction and has no other preference never owes AMT**. (ii) An itemizer's SALT deduction is capped
-at $40,000 ($20,000 separate) for 2025 (§164(b)(6)–(7)): below the safe amount for single, joint and
-separate filers. -/
-theorem standard_deduction_no_amt :
-    15750 + 6000 ≤ amtSafeAddBack .single ∧ 31500 + 12000 ≤ amtSafeAddBack .mfj ∧
-      31500 + 12000 ≤ amtSafeAddBack .qss ∧ 23625 + 6000 ≤ amtSafeAddBack .hoh ∧
-      15750 ≤ amtSafeAddBack .mfs ∧
-      40000 ≤ amtSafeAddBack .single ∧ 40000 ≤ amtSafeAddBack .mfj ∧ 20000 ≤ amtSafeAddBack .mfs := by decide
+/-- The 2025 basic standard deduction (§63(c)(2), (7)) by filing status, the most senior deduction (§151(d)(5)(C):
+$6,000 per spouse aged 65+, none on a separate return) and the SALT cap (§164(b)(6)–(7)), as used by the two
+corollaries below (the model's own §63 functions live in `B/Deductions`, which this file does not import). -/
+def basicStd2025 : Filing → Int
+  | .single | .mfs => 15750
+  | .hoh => 23625
+  | .mfj | .qss => 31500
+def seniorMax2025 : Filing → Int
+  | .mfj | .qss => 12000
+  | .mfs => 0
+  | .single | .hoh => 6000
+def saltCap2025 : Filing → Int
+  | .mfs => 20000
+  | _ => 40000
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **Corollary (i) of `amt_unreachable`.** For every filing status and every taxable income, with no capital gain, a
+non-itemizer whose add-back is the 2025 *basic* standard deduction (single and separate $15,750, head of household
+$23,625, joint and surviving spouse $31,500) plus a senior deduction of at most $6,000 per spouse ($12,000 joint or
+surviving spouse, none for separate filers) owes no AMT. Not covered: the additional standard deduction for age or
+blindness (§63(f)); a joint couple both 65+ and blind adds $6,400, and $31,500 + $6,400 + $12,000 = $49,900 is above
+the joint safe amount of $46,614, so this theorem says nothing about them. -/
+theorem standard_deduction_no_amt (f : Filing) (ti senior : Int) (ht : 0 ≤ ti) (hs0 : 0 ≤ senior)
+    (hs : senior ≤ seniorMax2025 f) : amtForReturn f ti 0 (basicStd2025 f) senior 0 = 0 := by
+  refine amt_unreachable f ti 0 _ senior ht (Int.le_refl 0) ?_ hs0 ?_
+  · cases f <;> decide
+  · cases f <;> simp only [amtSafeAddBack, basicStd2025, seniorMax2025] at hs ⊢ <;> omega
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **Corollary (ii) of `amt_unreachable`.** An itemizer's SALT deduction is capped at $40,000 ($20,000 separate)
+for 2025 (§164(b)(6)–(7)); for every filing status except head of household, every taxable income and every SALT
+deduction up to that cap (no other add-back, no capital gain), the AMT is zero. Head of household: see
+`hoh_salt_amt`. -/
+theorem salt_cap_no_amt (f : Filing) (hf : f ≠ .hoh) (ti salt : Int) (ht : 0 ≤ ti) (h0 : 0 ≤ salt)
+    (hc : salt ≤ saltCap2025 f) : amtForReturn f ti salt 0 0 0 = 0 := by
+  refine amt_unreachable f ti salt 0 0 ht h0 (Int.le_refl 0) (Int.le_refl 0) ?_
+  cases f <;> simp only [amtSafeAddBack, saltCap2025] at hc ⊢ <;> first | omega | exact absurd rfl hf
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- The hypotheses of the two corollaries are met by real households (no vacuous antecedent). -/
+example : amtForReturn .mfj 250000 0 (basicStd2025 .mfj) 12000 0 = 0 :=
+  standard_deduction_no_amt .mfj 250000 12000 (by decide) (by decide) (by decide)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+example : amtForReturn .single 300000 40000 0 0 0 = 0 :=
+  salt_cap_no_amt .single (by decide) 300000 40000 (by decide) (by decide) (by decide)
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- **But a head of household who itemizes can owe AMT on the SALT add-back alone**: $40,000 > $38,723. At taxable
 income $197,300 (top of the 24% bracket) with $40,000 of SALT deducted, AMT is $332. -/
 theorem hoh_salt_amt : amtForReturn .hoh 197300 40000 0 0 0 = 332 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The safe amounts are tight (to within rounding): a few dollars more and the AMT appears at the top of the 24%
 bracket. -/
 theorem safe_tight :
     0 < amtForReturn .single 197300 45414 0 0 0 ∧ 0 < amtForReturn .mfj 394600 46617 0 0 0 ∧
       0 < amtForReturn .hoh 197300 38726 0 0 0 ∧ 0 < amtForReturn .mfs 197300 23310 0 0 0 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- A single itemizer aged 65+ can reach the AMT with SALT plus the senior deduction ($40,000 + $6,000 > $45,411) only
 where the senior deduction survives its phase-out (MAGI under $175,000); at taxable income $160,000, AMT is $0, so the
 corner is real but narrow: e.g. at $197,300 with the full $6,000 (not available at that MAGI) it would be $153. -/
@@ -259,25 +310,29 @@ theorem single_senior_corner : amtForReturn .single 160000 40000 0 6000 0 = 0 �
 
 /-! ## Capital gains inside the AMT -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- §55(b)(3) keeps the 0/15/20% rates: with gain, the TMT is never more than without the gain cap. -/
 theorem tmt_capgain_le (f : Filing) (amti ti g : Int) : tmtQ f amti ti g ≤ tmtOrdQ f amti := by
   unfold tmtQ tmtOrdQ
   simp only
   split <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- In the exemption phase-out, a dollar of long-term gain taxed at 20% also removes 25 cents of exemption, taxed at
 28%: the TMT marginal rate on that gain is 27% (single, taxable income $700,000 of which $100,000 gain, $10,000 SALT). -/
 theorem gain_rate_in_phaseout :
     tmtQ .single 710001 700001 100001 - tmtQ .single 710000 700000 100000 = 16 * 27 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- (Review.) **`amt_unreachable` needs its "no capital gain" hypothesis**: a single filer who takes the standard
 deduction, with $197,300 of ordinary taxable income and $1,000,000 of long-term gain, owes $15,194 of AMT (and $11,099
-even with no add-back at all): the gain pushes AMTI past the $978,750 zero point, so the ordinary part loses the whole
+even with a zero add-back): the gain pushes AMTI past the $978,750 zero point, so the ordinary part loses the whole
 exemption and is taxed at 28% instead of the regular 10–24%. -/
 theorem gains_amt_reachable :
     amtForReturn .single 1197300 0 15750 0 1000000 = 15194 ∧ amtForReturn .single 1197300 0 0 0 1000000 = 11099 := by
   decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- (Review.) Gain larger than taxable income: the 0% band in §55(b)(3)(B) is the regular-tax one ($48,350 single),
 not taxable income plus the excess gain. Taxable income $100,000, gain $200,000, AMTI $140,000: taxable excess $51,900,
 of which $48,350 at 0% and $3,550 at 15% = $532.50 (in 1/1600 dollar). -/

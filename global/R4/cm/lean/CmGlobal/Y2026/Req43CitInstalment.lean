@@ -1,4 +1,6 @@
 import CmGlobal.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026: Monthly CIT instalment (`acompte mensuel d'impôt sur les sociétés`) and regulated-margin regimes (CGI arts. 21(1)–(4), 21 bis, 23, 23 bis, C 82, C 83)
@@ -9,7 +11,7 @@ Model fix mfx43 for tax year 2026 only (wired into `CmGlobal.Y2026.plan`).
 * *Code Général des Impôts — Édition 2026* (Direction Générale des Impôts, République du Cameroun,
   French text, updated to 1 January 2026, incorporating Loi de Finances 2026).
   - Official URL: `https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf`
-  - Held copy
+  - Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
   - SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
   - Index date: 2026-11-27.
 * Tax year in force: 2026 (percentage rates; no annual indexation; thresholds in XAF unchanged in 2026 edition).
@@ -174,7 +176,7 @@ def hasKey (j : Lean.Json) (k : String) : Bool :=
   | .error _ => false
 
 def companyJson (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
@@ -278,14 +280,14 @@ def parseInput (j : Lean.Json) (co : Lean.Json) (fallbackTurnover : Int) : Parse
   let rawRegime := (firstStr j ["regime", "citInstalmentRegime"] "").toLower
   let regime :=
     if rawRegime != "" then rawRegime
-    else if hasKey j "nonResidentDigitalRevenue" then "non_resident_digital"
+    else if TaxKernel.K.«nonResidentDigitalRevenue».hasEntry j then "non_resident_digital"
     else "real"
   let sector := firstStr j ["sector", "administeredMarginSector", "regulatedMarginSector"] ""
   let rawActivity := (firstStr j ["activity", "citInstalmentActivity"] "").toLower
   let activity :=
     if rawActivity != "" then rawActivity
-    else if isDistributionRegulatedSector sector && hasKey j "monthlyGrossMargin" then "distribution"
-    else if isDistributionRegulatedSector sector && (hasKey j "annualGrossMargin" || hasKey j "grossMargin" || hasKey co "grossMargin") then "distribution"
+    else if isDistributionRegulatedSector sector && TaxKernel.K.«monthlyGrossMargin».hasEntry j then "distribution"
+    else if isDistributionRegulatedSector sector && (TaxKernel.K.«annualGrossMargin».hasEntry j || TaxKernel.K.«grossMargin».hasEntry j || TaxKernel.K.«grossMargin».hasEntry co) then "distribution"
     else "general"
   let annualTurnoverFromObj :=
     match firstInt? j ["annualTurnover", "annualRevenue"] with
@@ -334,22 +336,22 @@ def parseInput (j : Lean.Json) (co : Lean.Json) (fallbackTurnover : Int) : Parse
     match firstInt? j ["nonResidentDigitalRevenue"] with
     | some m => m * monthsRaw
     | none => turnoverBase
-  let procurementInvoice := pos (intField j "publicProcurementInvoiceAmount" 0)
+  let procurementInvoice := pos (TaxKernel.K.«publicProcurementInvoiceAmount».int j 0)
   let electOrdinary := firstBool j ["electOrdinaryRegime", "ordinaryRegimeOption"] false
   let electedByJan31 := firstBool j ["electedByJan31", "notifiedByJan31"] true
-  let enforceFavorable := boolField j "enforceFavorableCondition" false
-  let literalPlusCac := (strField j "optionRateReading" "cac_inclusive").toLower == "literal_plus_cac"
-  let forestryNoAuth := boolField j "forestryNoAuthorization" false
-  let telecomCashBasis := boolField j "telecomCashBasis" false || isTelecomSector sector || hasCashReceipts
-  let totalCredit := pos (intField j "precompteCredit" 0) + pos (intField j "priorExcessCredit" 0)
-  let cessation := boolField j "cessationOfActivity" false
-  let hasMonthlyTurnover := hasKey j "monthlyTurnover" || hasKey j "monthlyRevenue"
+  let enforceFavorable := TaxKernel.K.«enforceFavorableCondition».bool j false
+  let literalPlusCac := (TaxKernel.K.«optionRateReading».str j "cac_inclusive").toLower == "literal_plus_cac"
+  let forestryNoAuth := TaxKernel.K.«forestryNoAuthorization».bool j false
+  let telecomCashBasis := TaxKernel.K.«telecomCashBasis».bool j false || isTelecomSector sector || hasCashReceipts
+  let totalCredit := pos (TaxKernel.K.«precompteCredit».int j 0) + pos (TaxKernel.K.«priorExcessCredit».int j 0)
+  let cessation := TaxKernel.K.«cessationOfActivity».bool j false
+  let hasMonthlyTurnover := TaxKernel.K.«monthlyTurnover».hasEntry j || TaxKernel.K.«monthlyRevenue».hasEntry j
   let annualTurnoverRef :=
     if hasMonthlyTurnover && monthsRaw > 0 then divR .down (turnoverBase * 12) monthsRaw
     else if annualTurnoverFromObj > 0 then annualTurnoverFromObj
     else if monthsRaw > 0 then divR .down (turnoverBase * 12) monthsRaw
     else 0
-  let liberalProfession := boolField j "liberalProfession" false
+  let liberalProfession := TaxKernel.K.«liberalProfession».bool j false
   let mainKeys : List String :=
     [ "monthlyTurnover", "monthlyRevenue", "annualTurnover", "annualRevenue",
       "monthlyGrossMargin", "annualGrossMargin", "grossMargin",
@@ -586,12 +588,15 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
   evalParsed (parseInput j (Lean.Json.mkObj []) fallbackRev)
 
 -- 1. Art. 21(1)(a) General 2 % + 10 % CAC = 2.2 % (1 month on 50 000 000 F CFA -> 1 000 000 + 100 000 = 1 100 000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [("monthlyTurnover", Lean.toJson (50000000 : Int))]).charges.map (·.due) == [1000000, 100000]
 
 -- 2. Art. 21(1)(a) Full 12 months on 500 000 000 F CFA annual revenue -> 10 000 000 + 1 000 000 = 11 000 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [("months", Lean.toJson (12 : Int))] 500000000).charges.map (·.due) == [10000000, 1000000]
 
 -- 3. Art. 21(1)(b) Production regulated margin (milling, pharmaceuticals, fertilizers): 50 % abatement -> 1 % + 0.1 % = 1.1 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (50000000 : Int)),
   ("activity", Lean.toJson "production"),
@@ -599,6 +604,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [500000, 50000]
 
 -- Non-qualifying production sector falls back to 2.2 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (50000000 : Int)),
   ("activity", Lean.toJson "production"),
@@ -607,6 +613,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 
 -- 4. Art. 21(1)(c) Distribution regulated margin: 14 % + 10 % CAC = 15.4 % of gross margin
 -- 10 % margin (50M margin on 500M turnover): 7 000 000 + 700 000 = 7 700 000 (< 11 000 000 ordinary)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (50000000 : Int)),
@@ -616,6 +623,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [7000000, 700000]
 
 -- Exact break-even (1/7 margin: 100M margin on 700M turnover): 15.4 % of 100M == 2.2 % of 700M == 15 400 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (700000000 : Int)),
   ("annualGrossMargin", Lean.toJson (100000000 : Int)),
@@ -628,6 +636,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 -- Without election: 14 000 000 + 1 400 000 = 15 400 000
 -- With Jan 31 election (cac_inclusive): 10 000 000 + 1 000 000 = 11 000 000
 -- With Jan 31 election (literal_plus_cac): 11 000 000 + 1 100 000 = 12 100 000 (2.42 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (100000000 : Int)),
@@ -638,6 +647,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
   ("electedByJan31", Lean.toJson true)
 ]).charges.map (·.due) == [10000000, 1000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (100000000 : Int)),
@@ -650,6 +660,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [11000000, 1100000]
 
 -- Late election (after 31 Jan): invalidated, stays on 14 % + 10 % CAC = 15 400 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (100000000 : Int)),
@@ -663,6 +674,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 -- Election when ordinary is less favourable (10 % margin: 11M vs 7.7M):
 -- Default (enforceFavorableCondition=false): irrevocable election applies -> 11M
 -- enforceFavorableCondition=true: rejected -> stays on 7.7M
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (50000000 : Int)),
@@ -672,6 +684,7 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
   ("electOrdinaryRegime", Lean.toJson true)
 ]).charges.map (·.due) == [10000000, 1000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("annualTurnover", Lean.toJson (500000000 : Int)),
   ("annualGrossMargin", Lean.toJson (50000000 : Int)),
@@ -683,11 +696,13 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [7000000, 700000]
 
 -- 6. Art. 21(1)(e) Unregistered: 10 % general, 20 % forestry without authorisation (no CAC)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (10000000 : Int)),
   ("regime", Lean.toJson "unregistered")
 ]).charges.map (·.due) == [1000000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (10000000 : Int)),
   ("regime", Lean.toJson "unregistered"),
@@ -695,12 +710,14 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [2000000]
 
 -- 7. Art. 21(1)(f) & art. 23 bis Non-resident digital: 3 % (no CAC)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("nonResidentDigitalRevenue", Lean.toJson (20000000 : Int)),
   ("regime", Lean.toJson "non_resident_digital")
 ]).charges.map (·.due) == [600000]
 
 -- 8. Art. 21 bis Telecom cash-receipts basis: 2 % + 10 % CAC on monthlyCashReceipts (not billed turnover)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (100000000 : Int)),
   ("monthlyCashReceipts", Lean.toJson (60000000 : Int)),
@@ -708,20 +725,24 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [1200000, 120000]
 
 -- 9. Art. 21(2) Public procurement withholding: < 5M -> 5 % + 0.5 % CAC; >= 5M -> 2 % + 0.2 % CAC
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("publicProcurementInvoiceAmount", Lean.toJson (4000000 : Int))
 ]).charges.map (·.due) == [200000, 20000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("publicProcurementInvoiceAmount", Lean.toJson (5000000 : Int))
 ]).charges.map (·.due) == [100000, 10000]
 
 -- 10. Art. 21(3)-(4) Précompte credit reducing principal due (excess noted for carry-forward)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (50000000 : Int)),
   ("precompteCredit", Lean.toJson (400000 : Int))
 ]).charges.map (·.due) == [600000, 100000]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (runCase [
   ("monthlyTurnover", Lean.toJson (50000000 : Int)),
   ("precompteCredit", Lean.toJson (1500000 : Int))

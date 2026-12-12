@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Missouri highway motor fuel refund, fiscal years ending 2025 and 2026
@@ -51,26 +53,26 @@ namespace UsGlobal.MoFuelRefund
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def eligible (year : Nat) (j : Json) : Bool :=
-  let month := intField j "usMoRefundClaimMonth"
-  let day := intField j "usMoRefundClaimDay"
-  let weight := intField j "usMoRefundVehicleGrossWeightPounds"
-  strField j "region" == "MO" &&
-  (["gasoline", "diesel"].contains (strField j "usMoRefundFuelCategory")) &&
-  intField j "usMoRefundClaimYear" == Int.ofNat year &&
-  intField j "usMoRefundFiscalYearEnding" == Int.ofNat year &&
+  let month := TaxKernel.K.«usMoRefundClaimMonth».int j
+  let day := TaxKernel.K.«usMoRefundClaimDay».int j
+  let weight := TaxKernel.K.«usMoRefundVehicleGrossWeightPounds».int j
+  TaxKernel.K.«region».str j == "MO" &&
+  (["gasoline", "diesel"].contains (TaxKernel.K.«usMoRefundFuelCategory».str j)) &&
+  TaxKernel.K.«usMoRefundClaimYear».int j == Int.ofNat year &&
+  TaxKernel.K.«usMoRefundFiscalYearEnding».int j == Int.ofNat year &&
   month >= 7 && month <= 9 && day >= 1 && day <= (if month == 9 then 30 else 31) &&
-  weight > 0 && weight <= 26000 && intField j "usMoRefundGallons" >= 0 &&
-  boolField j "usMoRefundHighwayUse" && boolField j "usMoRefundTaxPaid" &&
-  boolField j "usMoRefundNoPriorRefund" && boolField j "usMoRefundVerifiedClaimAndReceipts" &&
-  boolField j "usMoRefundOriginalClaimant" && boolField j "usMoRefundGrossWeightEstablished"
+  weight > 0 && weight <= 26000 && TaxKernel.K.«usMoRefundGallons».int j >= 0 &&
+  TaxKernel.K.«usMoRefundHighwayUse».bool j && TaxKernel.K.«usMoRefundTaxPaid».bool j &&
+  TaxKernel.K.«usMoRefundNoPriorRefund».bool j && TaxKernel.K.«usMoRefundVerifiedClaimAndReceipts».bool j &&
+  TaxKernel.K.«usMoRefundOriginalClaimant».bool j && TaxKernel.K.«usMoRefundGrossWeightEstablished».bool j
 
 def refund : Family :=
   { name := "5121 Missouri highway motor fuel refund", covers := [.excise],
     run := fun _ g _ =>
       if !(g.year == 2025 || g.year == 2026) then [] else
-      let lines := (arrField g.raw "consumption").toList.filter (eligible g.year)
+      let lines := (TaxKernel.K.«consumption».arr g.raw).toList.filter (eligible g.year)
       if lines.isEmpty then [] else
-      let gallons := (lines.map fun j => intField j "usMoRefundGallons").foldl (· + ·) 0
+      let gallons := (lines.map fun j => TaxKernel.K.«usMoRefundGallons».int j).foldl (· + ·) 0
       let mills : Int := if g.year == 2025 then 100 else 125
       [charge .excise "Missouri highway motor fuel refund" gallons id
         (fun value => -(divR .down (value * mills) 1000))

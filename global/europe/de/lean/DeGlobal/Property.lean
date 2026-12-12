@@ -4,8 +4,8 @@ import DeGlobal.Pit
 # DE 2025: Grundsteuer (4100), Berlin
 
 
-## Grundsteuer, Berlin 2025
-Sources (provenance):
+## Grundsteuer, Berlin 2025 (pass 3)
+Sources (sha256 in `law/SHA256SUMS`, provenance in `law/ARCHIVE_INDEX.tsv`):
 * **GrStG** (gesetze-im-internet.de, fetched 2026-11-21: `grstg___13`, `___25`, `___37`): § 37 (1) "Diese Fassung des
   Gesetzes gilt erstmals für die Grundsteuer des Kalenderjahres 2025"; § 13 Steuermessbetrag = "Anwendung eines
   Promillesatzes (Steuermesszahl) auf den Grundsteuerwert"; § 25 (1) the Gemeinde sets the "Hundertsatz des
@@ -72,11 +72,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["4100 Grundsteuer: realEstate taken as Wohngrundstück (0,31 ‰); Geschäftsgrundstücke (§ 249 (1) Nr. 5-8) bear 0,45 ‰; § 15 (2)-(5) GrStG reductions (Förderzusage, Denkmal) not applied"] else [])
 
 -- the Senatsverwaltung's example: 150 000 x 0,31 per mille = 46,50 EUR Messbetrag; x 470 % = 218,55 EUR
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard messbetragCent .home 150000 == 4650
 #guard grundsteuerBerlin .home 150000 == 218
 #guard grundsteuerBerlin .land 100000 == 211
 #guard grundsteuerBerlin .home 0 == 0
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard grundsteuerBerlin25 .home 150000 == 218
 #guard grundsteuerBerlin25 .home 100000 == 145
 #guard grundsteuerBerlin25 .land 100000 == 211

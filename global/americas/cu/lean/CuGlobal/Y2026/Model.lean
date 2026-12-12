@@ -5,7 +5,8 @@ import TaxKernel.Global2
 /-!
 # Cuba: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `owners/CU/FIXES.md CU-02 through CU-36; owners/CU/generation/cu_maritime_vessels_2026.json; SOURCES.json`. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/cu_maritime_vessels_2026.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -72,13 +73,14 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => (k26.computeWith args c).toJson) pitEvidence26,
     families := familyYear,
-    absent := [{ oecd := .vat, why := "Gazette 2026 resolutions (MFP Res. 160, 161, 172 of 2026, resumen and text read in Chrome) all use the Impuesto sobre las Ventas (no VAT, no input credit)" }],
-    notes := ["Cuba 2026: kernel 2.10.0 dated model; family statuses in CuGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .vat, why := "NEEDS25 (reviewer RC1): Gazette 2026 resolutions (MFP Res. 160, 161, 172 of 2026, resumen and text read in Chrome) all use the Impuesto sobre las Ventas (no VAT, no input credit); (builder X4)" }],
+    notes := ["Cuba 2026: kernel 2.10.0 dated model; family statuses in CuGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => CuGlobal.Transfers.unsupported args g ++ CuGlobal.Social.workforceUnsupported g ++ CuGlobal.Consumption.unsupported args g ++ CuGlobal.Capital.unsupported args g ++ CuGlobal.Corporate.unsupported args g }
 
 def model : GlobalModel := CuGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CuGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -89,14 +91,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Cuba with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end CuGlobal

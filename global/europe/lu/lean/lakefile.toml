@@ -1,6 +1,6 @@
 name = "LuGlobal"
 version = "0.1.0"
-defaultTargets = ["LuGlobal", "luglobal"]
+defaultTargets = ["LuGlobal", "luglobal", "LuTax"]  # LuTax: the 1.x model with its theorems and tests
 
 # kernel-2.0 project (global/DESIGN.md §6); LuTax = the 1.x model, vendored from germanic/lu/lean
 [[require]]

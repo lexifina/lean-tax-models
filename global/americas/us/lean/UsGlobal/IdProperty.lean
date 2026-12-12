@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Idaho property taxes, exemptions and reductions (2026, optional stated inputs)
@@ -49,12 +51,17 @@ def has (j : Json) (k : String) : Bool :=
   | .ok _ => true
   | .error _ => false
 
-def input (g : CanonGlobal) (k : String) : Option Json :=
+def inputByName (g : CanonGlobal) (k : String) : Option Json :=
   if has g.household.raw k then some (g.household.raw.getObjValD k)
   else if has g.raw k then some (g.raw.getObjValD k)
   else
-    let c := g.raw.getObjValD "company"
+    let c := g.raw.getObjValD TaxKernel.K.«company».name
     if has c k then some (c.getObjValD k) else none
+
+/-- `inputByName` on a declared key of kind `object` (kind-checked; `inputByName` is for keys computed at run time). -/
+def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKernel.objKinds := by decide) :
+    Option Json :=
+  inputByName g key.name
 
 def yearOk (g : CanonGlobal) : Bool := g.year == 2026
 
@@ -83,24 +90,24 @@ def ptrBenefit (income : Int) : Int :=
   | none => 0
 
 def hasSeniorAdult (g : CanonGlobal) (o : Json) : Bool :=
-  intField o "age" ≥ 65 || g.household.adults.any (fun a => a.age ≥ 65)
+  TaxKernel.K.«age».int o ≥ 65 || g.household.adults.any (fun a => a.age ≥ 65)
 
 def resCharges (g : CanonGlobal) (o : Json) : List Charge :=
-  if !has o "homeMarketValue" then [] else
-  let homeVal := pos (intField o "homeMarketValue")
-  let extraLand := pos (intField o "landOverOneAcreValue")
-  let hasHo := boolField o "homeownerExemption" || boolField o "primaryResidence"
+  if !TaxKernel.K.«homeMarketValue».has o then [] else
+  let homeVal := pos (TaxKernel.K.«homeMarketValue».int o)
+  let extraLand := pos (TaxKernel.K.«landOverOneAcreValue».int o)
+  let hasHo := TaxKernel.K.«homeownerExemption».bool o || TaxKernel.K.«primaryResidence».bool o
   let hoEx := homeownerExemptionAmt homeVal hasHo
   let taxableHome := pos (homeVal - hoEx)
-  let rateBp := pos (intField o "localRateBp")
+  let rateBp := pos (TaxKernel.K.«localRateBp».int o)
   let grossHomeTax := divR .halfUp (taxableHome * rateBp) BP
   let extraLandTax := divR .halfUp (extraLand * rateBp) BP
-  let hasInc := has o "ptrIncome" || has o "householdIncome"
-  let inc := if has o "ptrIncome" then intField o "ptrIncome" else intField o "householdIncome"
-  let ptrQual := hasHo && !boolField o "exceedsValueLimit" && hasInc &&
-    (boolField o "ptrQualifiedStatus" || hasSeniorAdult g o)
+  let hasInc := TaxKernel.K.«ptrIncome».has o || TaxKernel.K.«householdIncome».has o
+  let inc := if TaxKernel.K.«ptrIncome».has o then TaxKernel.K.«ptrIncome».int o else TaxKernel.K.«householdIncome».int o
+  let ptrQual := hasHo && !TaxKernel.K.«exceedsValueLimit».bool o && hasInc &&
+    (TaxKernel.K.«ptrQualifiedStatus».bool o || hasSeniorAdult g o)
   let ptrCredit := if ptrQual then min grossHomeTax (ptrBenefit inc) else 0
-  let vetQual := hasHo && boolField o "disabledVeteran100"
+  let vetQual := hasHo && TaxKernel.K.«disabledVeteran100».bool o
   let vetCredit := if vetQual then min (pos (grossHomeTax - ptrCredit)) 1500 else 0
   let netTax := pos (grossHomeTax - ptrCredit - vetCredit) + extraLandTax
   [charge .propertyRecurrent "Idaho county real property tax" (taxableHome + extraLand) id
@@ -108,23 +115,23 @@ def resCharges (g : CanonGlobal) (o : Json) : List Charge :=
     (statute := "Idaho Code §§ 63-205(1), 63-602G(1) (2026 HB 843), 63-705A, 63-701 to 63-710; EPB00168_09-22-2026 / EBR00650_09-22-2026; 2026")]
 
 def ppCharges (o : Json) : List Charge :=
-  if !has o "personalPropertyValue" then [] else
-  let rawVal := pos (intField o "personalPropertyValue")
-  let smallEx := pos (intField o "smallItemsValue")
+  if !TaxKernel.K.«personalPropertyValue».has o then [] else
+  let rawVal := pos (TaxKernel.K.«personalPropertyValue».int o)
+  let smallEx := pos (TaxKernel.K.«smallItemsValue».int o)
   let taxable := pos (pos (rawVal - smallEx) - 250000)
-  let rateBp := pos (intField o "localRateBp")
+  let rateBp := pos (TaxKernel.K.«localRateBp».int o)
   let tax := divR .halfUp (taxable * rateBp) BP
   [charge .propertyRecurrent "Idaho county business personal property tax" taxable id
     (fun _ => tax) (level := .local)
     (statute := "Idaho Code §§ 63-205, 63-602KK; IDAPA 35.01.03.626-627; 2026")]
 
 def opCharges (o : Json) : List Charge :=
-  if !has o "operatingSystemValue" then [] else
-  let sysVal := pos (intField o "operatingSystemValue")
-  let allocBp := pos (intField o "idahoAllocationBp" BP)
-  let exemptIntang := pos (intField o "exemptIntangiblesValue")
+  if !TaxKernel.K.«operatingSystemValue».has o then [] else
+  let sysVal := pos (TaxKernel.K.«operatingSystemValue».int o)
+  let allocBp := pos (TaxKernel.K.«idahoAllocationBp».int o BP)
+  let exemptIntang := pos (TaxKernel.K.«exemptIntangiblesValue».int o)
   let taxable := pos (divR .halfUp (sysVal * allocBp) BP - exemptIntang)
-  let rateBp := pos (intField o "localRateBp")
+  let rateBp := pos (TaxKernel.K.«localRateBp».int o)
   let tax := divR .halfUp (taxable * rateBp) BP
   [charge .propertyRecurrent "Idaho centrally assessed operating property tax" taxable id
     (fun _ => tax) (level := .local)
@@ -132,12 +139,12 @@ def opCharges (o : Json) : List Charge :=
 
 def charges (g : CanonGlobal) : List Charge :=
   if !yearOk g then [] else
-  match input g "idProperty" with
+  match input g TaxKernel.K.«idProperty» with
   | some o => resCharges g o ++ ppCharges o ++ opCharges o
   | none =>
     let h := g.household.raw
-    if (strField h "usState").toUpper == "ID" &&
-        (has h "homeMarketValue" || has h "personalPropertyValue" || has h "operatingSystemValue") then
+    if (TaxKernel.K.«usState».str h).toUpper == "ID" &&
+        (TaxKernel.K.«homeMarketValue».has h || TaxKernel.K.«personalPropertyValue».has h || TaxKernel.K.«operatingSystemValue».has h) then
       resCharges g h ++ ppCharges h ++ opCharges h
     else []
 
@@ -149,6 +156,7 @@ def family : Family :=
 def families : List Family := [family]
 
 -- Hand figures verified against statute and official ISTC tables
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard homeownerExemptionAmt 400000 true == 125000
 #guard homeownerExemptionAmt 200000 true == 100000
 #guard homeownerExemptionAmt 400000 false == 0

@@ -1,4 +1,7 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Egypt: tax on the income of natural persons (Income Tax Law 91/2005), 2025
@@ -15,7 +18,7 @@ force for salaries "من أول الشهر التالي لتاريخ نشره" (
   حساب الضريبة لأقرب عشرة جنيهات أقل" (net income rounded down to 10 pounds).
 * Art. 13 (1): "مبلغ 20000 جنيه إعفاء شخصيا سنويا للممول" (20,000 personal exemption).
 Ordinary private building rent is assessed per individual; other letting regimes are not modelled here.
-W5 pattern A (2026-11-20), social insurance:
+W5 pattern A (2026-11-20), social insurance (`eg/law/w5/`):
 * Social Insurance and Pensions Law No. 148 of 2019 (NOSI's copy "كتاب القانون الجديد", nosi.gov.eg library): art. 19
   (1) (b) old-age, disability and death "الحصة التي يلتزم بها المؤمن عليه بواقع (9٪) من أجره شهريًا"; art. 36 (1) the
   end-of-service reward scheme "حصة يلتزم بها المؤمن عليه بواقع (1٪) من أجر الاشتراك شهريًا" (unemployment, art. 86,
@@ -40,6 +43,9 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (40000, 1000), (55000, 1500), (70000, 2000), (200000, 2250), (400000, 2500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
 /-- The schedule that art. 8 applies to a net income `ni` (the column is chosen by the size of the whole income). -/
 def column (ni : Int) : Schedule :=
   if ni ≤ 600000 then sched
@@ -58,6 +64,7 @@ def taxOn (ni : Int) : Int :=
 where rateSchedTax (x : Int) : Int := (column x).tax Rule.unitDown x
 
 /- The notches the table creates: passing 600,000 / 700,000 / 800,000 / 900,000 / 1,200,000 by 10 pounds. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxOn 600000 = 124750 ∧ taxOn 600010 = 128752
 #guard taxOn 1200000 = 290000 ∧ taxOn 1200010 = 300002
 
@@ -68,6 +75,7 @@ def siMonth (m : Int) : Int := if m ≤ 0 then 0 else divR .halfUp (1100 * clamp
 
 def socialInsurance (wages : Int) : Int := perPeriod 12 siMonth (pos wages)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard siMonth 10000 = 1100 ∧ siMonth 20000 = 1595 ∧ siMonth 1000 = 253
 #guard socialInsurance 120000 = 13200 ∧ socialInsurance 600000 = 19140
 
@@ -76,8 +84,8 @@ def socialInsurance (wages : Int) : Int := perPeriod 12 siMonth (pos wages)
 household rent defaults to private building receipts, with no separate property-tax credit claimed. -/
 def privateRentNet (household : Canon) : Option Int :=
   if household.rentalIncome == 0 then some 0 else
-  let owner := (arrField household.raw "adults")[0]?.getD Lean.Json.null
-  let resident := (owner.getObjVal? "resident" >>= Lean.Json.getBool?).toOption
+  let owner := (TaxKernel.K.«adults».arr household.raw)[0]?.getD Lean.Json.null
+  let resident := (owner.getObjVal? TaxKernel.K.«resident».name >>= Lean.Json.getBool?).toOption
   if household.rentalIncome > 0 && household.adults.length == 1 && resident != some false &&
       (household.str? "egRentalRegime").getD "civilCodeBuilding" == "civilCodeBuilding" &&
       (household.int? "egRentalPropertyTaxPaid").getD 0 == 0 then
@@ -103,6 +111,7 @@ def out (c : Canon) : Out :=
       "dividends, interest and capital gains not modelled here; excluded"] ++ privateRentNotes netRent)
 
 def country : Country := { code := "EG", name := "Egypt (Income Tax Law 91/2005 as amended by Law 7/2024)", currency := "EGP", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 

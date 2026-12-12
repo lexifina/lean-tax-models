@@ -1,5 +1,7 @@
 import UsGlobal.Pit
 import Compare.Extra
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # United States: optional disposal attributes of the capital family (both years)
@@ -54,7 +56,7 @@ def keys : List String :=
    "constructiveOwnershipTransaction", "underlyingLongTermGain", "accruedMarketDiscount"]
 
 def rawDisps (g : CanonGlobal) : List Json :=
-  match g.raw.getObjVal? "disposals" with
+  match g.raw.getObjVal? TaxKernel.K.«disposals».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -177,19 +179,19 @@ def parts (year : Nat) (g : CanonGlobal) : List Part :=
   ((g.disposals.zip (rawDisps g)).foldl step ([], [])).1
 
 -- Level: Federal (central) | Years in force: 2025 and 2026
--- Held law: (USCODE-2024 Title 26, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
+-- Held law: exchange/law/US/us_usc61_2024.html (USCODE-2024 Title 26, sha256=cacb490fcdcc1bc7a0679d236431a9af9ebc40da8c40f933e282c2153ee47686):
 --   26 U.S.C. § 61(a)(8): "gross income means all income from whatever source derived, including ... (8) Annuities".
--- Held law: (USCODE-2024 Title 26, sha256=eec9d33e0296f7cce4ae0b344c7817593b118b29c63dc7561a5bfc76bdb5488b):
+-- Held law: exchange/law/US/us_usc2024_72.html (USCODE-2024 Title 26, sha256=eec9d33e0296f7cce4ae0b344c7817593b118b29c63dc7561a5bfc76bdb5488b):
 --   26 U.S.C. § 72(e)(2)(B)(i): "if received before the annuity starting date— (i) shall be included in gross income to the extent allocable to income on the contract".
 -- Conditions: taxable nonqualified annuity earnings in top-level incomes[] [modelled]; basis exclusion ratio [not modelled: taxable income amount read]; § 72(q) penalty before age 59.5 [not modelled on top-level incomes[]].
 def annuityIncomes (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .ok (.arr arr) =>
       arr.foldl (fun acc e => if js e "kind" == "annuity" then acc + pos (ji e "amount") else acc) 0
   | _ => 0
 
 def hasUntaxedIncome (g : CanonGlobal) : Bool :=
-  match g.raw.getObjVal? "incomes" with
+  match g.raw.getObjVal? TaxKernel.K.«incomes».name with
   | .ok (.arr arr) =>
       if arr.isEmpty then
         g.incomes.any fun i => i.kind != .interest && i.kind != .dividend && i.kind != .rent
@@ -213,7 +215,7 @@ records in one place only is computed as before. -/
 /-- What the 1.x line already took from the household's own `incomes` records of a kind (the adapter's `sumIncomes`:
 exact kind, amounts as given). -/
 def lineTaken (g : CanonGlobal) (kind : String) : Int :=
-  (arrField g.household.raw "incomes").foldl (fun acc e => if js e "kind" == kind then acc + ji e "amount" else acc) 0
+  (TaxKernel.K.«incomes».arr g.household.raw).foldl (fun acc e => if js e "kind" == kind then acc + ji e "amount" else acc) 0
 
 /-- The top-level amount of a kind, less what the household's copy already brought into the line. -/
 def once (top taken : Int) : Int := if taken == 0 then top else pos (top - taken)
@@ -256,6 +258,7 @@ def charges (pit : Canon → Int) (g : CanonGlobal) (kvs : List (String × Int))
 def note : String :=
   "disposal attributes: gains and losses of all disposals netted (§§ 1211 (b), 1222); § 1202 limit per taxpayer and issuer (key issuer), the 28 % rate on the non-excluded part of a 50 % or 75 % exclusion and § 57 (a) (7) not applied; § 1260 interest charge and § 453A interest charge not computed; § 1400Z-2 basis increases for 5 and 7 years not applied; ordinary parts (§§ 1245, 1260, 1276) taxed as interest"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard qsbsPct "2015-03-01" 0 120 == 100
 #guard qsbsPct "2009-06-01" 0 120 == 75
 #guard qsbsPct "2015-03-01" 0 50 == 0
@@ -264,18 +267,22 @@ def note : String :=
 #guard qsbsCap "" 2015 3000000 0 == 30000000
 #guard (treat 2025 { kind := .unlistedShares, proceeds := 12000000, cost := 100000, heldMonths := 120 }
   (Json.mkObj [("qualifiedSmallBusinessStock", Json.bool true), ("acquired", Json.str "2015-01-01")])).lt == 1900000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (treat 2025 { kind := .listedShares, proceeds := 1000, cost := 0, heldMonths := 2 }
   (Json.mkObj [("section1256Contract", Json.bool true)])).lt == 600
 #guard (treat 2025 { kind := .realEstate, proceeds := 2000000, cost := 1000000, heldMonths := 120 }
   (Json.mkObj [("likeKindExchange", Json.bool true), ("bootReceived", Json.num 100000)])).lt == 100000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (treat 2025 { kind := .listedShares, proceeds := 50000, cost := 80000, heldMonths := 3 }
   (Json.mkObj [("replacementWithinDays", Json.num 5)])).st == 0
 #guard (treat 2025 { kind := .other, proceeds := 50000, cost := 80000, heldMonths := 3 }
   (Json.mkObj [("replacementWithinDays", Json.num 5), ("assetClass", Json.str "digitalAsset")])).st == -30000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (treat 2025 { kind := .listedShares, proceeds := 900000, cost := 100000, heldMonths := 200 }
   (Json.mkObj [("valueAtDeath", Json.num 900000)])).lt == 0
 #guard (treat 2026 { kind := .listedShares, proceeds := 500000, cost := 100000, heldMonths := 30 }
   (Json.mkObj [("qofReinvested", Json.num 400000)])).lt == 400000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (treat 2025 { kind := .listedShares, proceeds := 500000, cost := 100000, heldMonths := 30 }
   (Json.mkObj [("qofReinvested", Json.num 400000)])).lt == 0
 #guard (treat 2025 { kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 120 }
@@ -285,6 +292,7 @@ private def gfrRec (k : String) (a : Int) : Json := Json.mkObj [("kind", Json.st
 private def gfrLine (inHh : Bool) : CanonGlobal :=
   { id := "g", household := { id := "g", raw := if inHh then Json.mkObj [("incomes", Json.arr #[gfrRec "dividend" 100, gfrRec "rent" 40])] else Json.null },
     incomes := [{ kind := .dividend, amount := 100 }, { kind := .rent, amount := 40 }, { kind := .interest, amount := 7 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (routedOnce (gfrLine true)).dividends == 0 && (routedOnce (gfrLine true)).rentalIncome == 0 && (routedOnce (gfrLine true)).interest == 7
 #guard (routedOnce (gfrLine false)).dividends == 100 && (routedOnce (gfrLine false)).rentalIncome == 40
 

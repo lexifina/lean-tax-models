@@ -1,27 +1,30 @@
 import EsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # ES 2025: transfer duties on purchases (4400); IBI (4100), Madrid
 
-Source: RDLeg 1/1993 (TRLITPAJD), BOE consolidado.
+Source: RDLeg 1/1993 (TRLITPAJD), BOE consolidado (`es/law/itpajd.html`); sha256 in `law/SHA256SUMS`.
 * art. 11.1 a): "Si la Comunidad Autónoma no hubiese aprobado el tipo a que se refiere el párrafo anterior, se aplicará el 6 por 100 a la transmisión de inmuebles"
 
 
-## Impuesto sobre Bienes Inmuebles, Madrid 2025
-Sources:
-* **TRLRHL** (RDLeg 2/2004, BOE consolidated text): art. 65 "La base imponible de este impuesto
+## Impuesto sobre Bienes Inmuebles, Madrid 2025 (pass 3)
+Sources (sha256 in `law/SHA256SUMS`):
+* **TRLRHL** (RDLeg 2/2004, BOE consolidated text, `es/law/trlrhl.html`): art. 65 "La base imponible de este impuesto
   estará constituida por el valor catastral de los bienes inmuebles"; art. 71.1 "La cuota íntegra de este impuesto
   será el resultado de aplicar a la base liquidable el tipo de gravamen".
 * **Ordenanza Fiscal reguladora del Impuesto sobre Bienes Inmuebles (Madrid), de 15 de diciembre de 1989**, as
   amended by the Pleno del Ayuntamiento de Madrid (BOCM núm. 308, 27 de diciembre de 2024, BOCM-20241227-61;
-): art. 8.2 "El tipo de gravamen aplicable a los bienes inmuebles de
+  `es/law/madrid_ibi_bocm20241227_61.pdf`): art. 8.2 "El tipo de gravamen aplicable a los bienes inmuebles de
   naturaleza urbana queda fijado en el 0,428 %, el de los bienes de naturaleza rústica en el 0,567 % y el de los
   bienes inmuebles de características especiales en el 1,141 %"; art. 3.2 "Estarán asimismo exentos, los inmuebles
   de naturaleza rústica o urbana cuya cuota líquida por este impuesto no supere los seis euros"; "La ordenanza
   entrará en vigor el 1 de enero de 2025" (the preamble: "de un tipo de gravamen del 0,442 % al 0,428 %").
 Base: the asset's `assessed` value is the valor catastral; without it the market value stands in. All real estate
 is urban (0,428 %). Not read: the differentiated rates for non-residential uses above a value threshold (art. 8.3,
-which the preamble says exist), the base-liquidable reduction (TRLRHL arts. 66-70) and the bonificaciones.
+which the preamble says exist), the base-liquidable reduction (TRLRHL arts. 66-70) and the bonificaciones: grade B.
 -/
 
 namespace EsGlobal.Property
@@ -29,6 +32,9 @@ open TaxKernel TaxKernel.Global
 
 def d0 : TransferDuty :=
   { name := "Impuesto sobre Transmisiones Patrimoniales Onerosas (inmuebles)",   sched := Schedule.flat 600,   kinds := [.home, .realEstate, .land] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem d0_valid : TaxKernel.Global.TransferDuty.wf d0 = true := by decide
 /-- Ordenanza IBI Madrid art. 8.2 (BOCM 27.12.2024): tipo urbano 0,428 % (thousandths of a percent). -/
 def tipoUrbanoMadrid2025 : Int := 428
 /-- TRLRHL arts. 65, 71.1: cuota = valor catastral x tipo (euros, rounded down); art. 3.2: exempt if not above 6 euros. -/
@@ -113,12 +119,12 @@ siempre que el adquirente sea menor de 35 años, que el inmueble se destine a su
 la misma no sea superior a 150.000 euros». The key purchases[].habitualHome states the use; the buyer is the first
 adult. The 3,5 % cases of letters c) to g) (disability, large family, victims, depopulated areas) need other facts. -/
 def itpChargesAt (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "purchases").toList
+  let js := (TaxKernel.K.«purchases».arr g.raw).toList
   let age : Int := match g.household.adults.head? with
     | some a => (a.age : Int)
     | none => 99
   g.purchases.zipIdx.flatMap fun (p, i) =>
-    let habitual := boolField (js.getD i Lean.Json.null) "habitualHome"
+    let habitual := TaxKernel.K.«habitualHome».bool (js.getD i Lean.Json.null)
     if ["Andalucía", "Andalucia", "AN"].contains p.region && p.kind == .home && habitual && p.price ≤ 150000 then
       let duty : TransferDuty := { d0 with sched := Schedule.flat (if age < 35 then 350 else 600) }
       (duty.charges [p] "Ley 5/2021 de Tributos Cedidos de Andalucía art. 43.1 a) (6 %: vivienda habitual de valor no superior a 150.000 euros), b) (3,5 %: adquirente menor de 35 años)").map
@@ -152,11 +158,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if (g.year == 2025 || g.year == 2026) && g.assets.any (fun a => a.kind == .home && (a.region == "03065" || a.region == "03133")) then ["4100 IBI Elx / Torrevieja: ordinary urban home; assessed value used as base liquidable. Base reductions, bonuses, surcharges and rural assessments are not calculated."] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 IBI: differentiated rates for non-residential uses (ordenanza art. 8.3, not read), recargo on empty dwellings (TRLRHL art. 72.4), bonificaciones and the base-liquidable reduction (arts. 66-70) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard d0.amount { kind := .home, price := 200000 } == 12000
 #guard d0.amount { kind := .home, price := 2000000 } == 120000
 -- valor catastral 200 000 x 0,428 % = 856
 #guard ibiMadrid 200000 == 856
 -- art. 3.2: a cuota of 6 euros or less is exempt (1 400 x 0,428 % = 5,99)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibiMadrid 1400 == 0
 #guard ibiMadrid 1700 == 7
 

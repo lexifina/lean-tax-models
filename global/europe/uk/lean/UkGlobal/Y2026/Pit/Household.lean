@@ -1,6 +1,6 @@
 import UkGlobal.Y2026.Pit.Person
 
--- Copied from the vendored 1.x `UkTax/Household.lean` (namespace UkTax26); only the
+-- Copied from the vendored 1.x `UkTax/Household.lean` by y2026/tools/pit_copy.py (namespace UkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The canonical household (contract `cmp/shared/CONTRACT.md`) under the UK rules
@@ -61,7 +61,7 @@ structure Household where
   pensionContributions : Int := 0
   /-- Extension: the adults are Scottish taxpayers (`"region": "scotland"`). -/
   scottish : Bool := false
-  /-- opusB (30 Nov 2026): child benefit the line states as received in the tax year, pence (household key
+  /-- (30 Nov 2026): child benefit the line states as received in the tax year, pence (household key
   `childBenefit`, pounds; `childBenefitClaimed: false` = 0); −1 = not stated (the model's own amount, booked net in
   `benefits` as before). When stated, the High Income Child Benefit Charge is income tax under ITEPA 2003 s. 681B
   ("a person is liable to a charge to income tax") and is booked under 1100, the child benefit gross in `benefits`. -/
@@ -136,6 +136,7 @@ def hicbcContinuous (p : Params) (a cb : Int) : Int :=
     (2 * cb * num + 100 * gbp p.hicbcStep) / (2 * 100 * gbp p.hicbcStep)
 
 -- 2025-26: two children, 365/7 weeks of £43.30 = £2,257.79 (the statute's 52 Mondays: £2,251.60)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard childBenefitOecd p2025 [6, 11] = 225779 ∧ childBenefit p2025 [6, 11] = 225160
 #guard hicbcContinuous p2025 (gbp 70000) 225779 = 112890 ∧ hicbcContinuous p2025 (gbp 90000) 225779 = 225779
 #guard hicbcContinuous p2025 (gbp 60000) 225779 = 0
@@ -266,6 +267,7 @@ def winterFuelPayment (a : Adult) (other : Option Adult) : Int :=
   | none => if a.age ≥ 80 then gbp 300 else gbp 200
   | some o => if a.age < 80 then gbp 100 else if o.age < 80 then gbp 200 else gbp 150
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard winterFuelPayment { age := 70 } none = 20000
 #guard winterFuelPayment { age := 70 } (some { age := 72 }) = 10000
 #guard winterFuelPayment { age := 82 } (some { age := 72 }) = 20000
@@ -309,7 +311,7 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
   let ras := sumBy rs fun r => ticksToPence r.rasRelief
   let unsupported : List String :=
     (if h.adults.length = 0 || h.adults.length > 2 then ["households of other than one or two adults"] else [])
-    -- Y2026: 2026 is modelled (p2026), Scottish 2026-27 limits included (maintainer 2026-12-01)
+    -- Y2026: 2026 is modelled (p2026), Scottish 2026-27 limits included (reviewer 2026-12-01)
     ++ (if h.year < 2022 || (h.year > 2025 && h.year ≠ 2026) then [s!"tax year {h.year} not modelled; computed with the {p.taxYear} rules"] else [])
     ++ (if h.year ≠ 2025 && h.year ≠ 2026 && h.scottish then ["Scottish rates are modelled for 2025-26 and 2026-27 only; rest-of-UK rates used"] else [])
     ++ (if h.year = 2024 && h.capitalGains > 0 then ["CGT 2024-25: rates changed on 30 October 2024 (10/20 % to 18/24 %); the earlier rates are used"] else [])

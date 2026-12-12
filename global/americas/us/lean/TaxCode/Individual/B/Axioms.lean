@@ -6,6 +6,7 @@ import TaxCode.Individual.B.Forms
 
 namespace TaxCode.Individual.B
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Two seniors on a joint return face 12% combined: at MAGI $200,000 each $6,000 is cut by 6% of $50,000. -/
 theorem senior_two_at_200k :
     seniorDeduction { filing := .mfj, head := { age := 70 }, spouse := some { age := 67 } } 200000 = 6000 := by decide

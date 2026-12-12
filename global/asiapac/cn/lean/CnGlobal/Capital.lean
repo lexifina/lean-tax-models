@@ -1,10 +1,12 @@
 import CnGlobal.Pit
 import CnGlobal.Property
 import TaxKernel.Global2.Attributes
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # China 2025: individual income tax on investment income and gains, stamp duty on share sales (1100, 4400)
-* 个人所得税法 (2018-08-31) art. 3 (3): "利息、股息、红利所得，财产租赁所得，
+* 个人所得税法 (2018-08-31) art. 3 (3) (`world/B02-g20/cn/law/iit_law_2018.txt`): "利息、股息、红利所得，财产租赁所得，
   财产转让所得和偶然所得，适用比例税率，税率为百分之二十". Deposit interest is exempt from 2008-10-09 (财税〔2008〕132号, B) and
   gains on listed A-shares are not taxed (财税字〔1998〕61号, B): modelled 20 % on dividends (not listed) and on gains from
   unlisted shares and real estate.
@@ -30,27 +32,27 @@ structure LotteryPart where
   first : Nat
 
 def lotteryRecords (g : CanonGlobal) : List (Lean.Json × Nat) :=
-  (arrField g.raw "incomes").toList.zipIdx.filter fun (j, _) =>
-    strField j "kind" == "cnLotteryPrize" &&
-      (j.getObjValD "amount").getInt?.toOption != some 0
+  (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.filter fun (j, _) =>
+    TaxKernel.K.«kind».str j == "cnLotteryPrize" &&
+      (j.getObjValD TaxKernel.K.«amount».name).getInt?.toOption != some 0
 
 def lotteryPart (g : CanonGlobal) (j : Lean.Json) (k : Nat) : Option LotteryPart := do
-  let amount ← (j.getObjValD "amount").getInt?.toOption
+  let amount ← (j.getObjValD TaxKernel.K.«amount».name).getInt?.toOption
   if amount <= 0 then none else pure ()
-  let person ← match j.getObjVal? "person" with
+  let person ← match j.getObjVal? TaxKernel.K.«person».name with
     | .error _ => some 0
     | .ok v => v.getInt?.toOption
-  if person < 0 || person >= (arrField g.household.raw "adults").size ||
+  if person < 0 || person >= (TaxKernel.K.«adults».arr g.household.raw).size ||
       person >= g.household.adults.length then none else pure ()
-  match readKey j "foreign" readBoolVal with
+  match TaxKernel.K.«foreign».readFlag j with
   | .absent | .flag false => pure ()
   | _ => none
-  let system := strField j "lotteryType"
-  let mode := strField j "lotteryMode"
+  let system := TaxKernel.K.«lotteryType».str j
+  let mode := TaxKernel.K.«lotteryMode».str j
   if !(["welfare", "sports"].contains system) then none else pure ()
-  let game := if mode == "computerDraw" then strField j "lotteryGame" else ""
-  let issue := if mode == "computerDraw" then strField j "lotteryIssue" else ""
-  let ticket := if mode == "instantTicket" then strField j "lotteryTicket" else ""
+  let game := if mode == "computerDraw" then TaxKernel.K.«lotteryGame».str j else ""
+  let issue := if mode == "computerDraw" then TaxKernel.K.«lotteryIssue».str j else ""
+  let ticket := if mode == "instantTicket" then TaxKernel.K.«lotteryTicket».str j else ""
   let nonblank := fun (s : String) => s.toList.any (fun c => !c.isWhitespace)
   if !((mode == "computerDraw" && nonblank game && nonblank issue) ||
       (mode == "instantTicket" && nonblank ticket)) then none else pure ()
@@ -89,19 +91,19 @@ def lotteryWarnings (g : CanonGlobal) : List String :=
   if lotteryInputReady g then
     ["1100 lottery income: complete gross redeemed prize components and actual recipient/game/draw or physical-ticket identities supplied; components combined before the exemption test; special match/video periods, joint ownership, classified-income charity and withholding credits not computed"]
   else
-    ["1100 incomplete: lottery input set needs positive whole-CNY prize amounts, domestic welfare/sports classification, valid adult recipient indexes and ordinary game/draw or consistent physical-ticket identity; incomplete or unsupported set not computed"]
+    ["1100 grade C: lottery input set needs positive whole-CNY prize amounts, domestic welfare/sports classification, valid adult recipient indexes and ordinary game/draw or consistent physical-ticket identity; incomplete or unsupported set not computed"]
 
 /-- IITLaw2018 art4(2): “国债和国家发行的金融债券利息” exempt.
 2018Reg art9: “中华人民共和国财政部发行的债券”; “经国务院批准发行的金融债券”.
 Actual issuer/issue-authority facts, not payer status. Same2025/2026.
 Full sources and conditions: owners/CN/BOND_INTEREST_REVIEW.md. -/
 def nationalBondClass (it : IncomeItem) : Bool :=
-  (strField it.facts "instrument" == "bond" && strField it.facts "issuer" == "CN_MOF") ||
-  (strField it.facts "instrument" == "financialBond" && strField it.facts "issueApprovalAuthority" == "CN_StateCouncil")
+  (TaxKernel.K.«instrument».str it.facts == "bond" && TaxKernel.K.«issuer».str it.facts == "CN_MOF") ||
+  (TaxKernel.K.«instrument».str it.facts == "financialBond" && TaxKernel.K.«issueApprovalAuthority».str it.facts == "CN_StateCouncil")
 
 def nationalBondExempt (it : IncomeItem) : Bool :=
   nationalBondClass it && !it.foreign &&
-    (match readKey it.facts "foreign" readBoolVal with
+    (match TaxKernel.K.«foreign».readFlag it.facts with
      | .absent | .flag false => true
      | _ => false)
 
@@ -127,15 +129,15 @@ def nationalBondCharges (g : CanonGlobal) : List Charge :=
 def nationalBondWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
   (incomeItems g .interest).filterMap fun it =>
-    if !(["bond", "financialBond"].contains (strField it.facts "instrument")) then none else
+    if !(["bond", "financialBond"].contains (TaxKernel.K.«instrument».str it.facts)) then none else
     if nationalBondExempt it then none else
-      some ("1100 incomplete: " ++ it.event ++ ": national bond-interest exemption needs actual CN_MOF issuer or financial-bond CN_StateCouncil issuance approval and consistent domestic-source facts; other bond preferences/credits not computed, prior ordinary treatment retained")
+      some ("1100 grade C: " ++ it.event ++ ": national bond-interest exemption needs actual CN_MOF issuer or financial-bond CN_StateCouncil issuance approval and consistent domestic-source facts; other bond preferences/credits not computed, prior ordinary treatment retained")
 
 /-- National IIT, 2025 and 2026: ordinary domestic company-paid interest.
 IIT Law (2018-08-31), arts. 2(6), 3(3): "利息、股息、红利所得" / "税率为百分之二十";
 art. 6(6): "以每次收入额为应纳税所得额". Implementing Regulations (2018), art. 3(5):
 "从中国境内企业、事业单位、其他组织以及居民个人取得的利息、股息、红利所得".
-Held NPC sources, full hashes and condition mapping
+Held NPC sources, full hashes and condition mapping: owners/CN/FIXES.md.
 Payer kind and domestic residence are explicit facts. Unclassified receipts, bank deposits,
 government securities, foreign-source receipts and special personal relief are outside this addition. -/
 def companyInterest : IncomeAttrLevy :=
@@ -156,14 +158,14 @@ def institutionalInterest : IncomeAttrLevy :=
 
 def institutionalLoanStatus (g : CanonGlobal) (it : IncomeItem) : PropStatus :=
   if nationalBondExempt it then .skip else
-  if !(["publicInstitution", "otherOrganization"].contains (strField it.facts "payer")) then .skip else
+  if !(["publicInstitution", "otherOrganization"].contains (TaxKernel.K.«payer».str it.facts)) then .skip else
   match institutionalInterest.status g it with
   | .go amount =>
-    match readKey it.facts "foreign" readBoolVal with
+    match TaxKernel.K.«foreign».readFlag it.facts with
     | .flag true => .skip
     | .bad _ => .note "explicit foreign attribute is malformed; domestic source not established"
     | _ =>
-      if strField it.facts "instrument" == "loan" then .go amount else
+      if TaxKernel.K.«instrument».str it.facts == "loan" then .go amount else
         .note "ordinary direct instrument=loan required; securities, deposits and unclassified receipts not computed"
   | s => s
 
@@ -178,7 +180,7 @@ def institutionalLoanCharges (g : CanonGlobal) : List Charge :=
 def institutionalLoanWarnings (g : CanonGlobal) : List String :=
   (incomeItems g .interest).filterMap fun it =>
     match institutionalLoanStatus g it with
-    | .note why => some ("1100 incomplete: " ++ institutionalInterest.tax ++ ": " ++ it.event ++ ": " ++ why)
+    | .note why => some ("1100 grade C: " ++ institutionalInterest.tax ++ ": " ++ it.event ++ ": " ++ why)
     | _ => none
 
 /-- These two legal payer categories are checked by the country selector. They are
@@ -186,7 +188,7 @@ outside the shared parser's closed payer-name list, so unrelated company/individ
 levies must not report them as unread payer spellings. -/
 def nonInstitutionalInterestNotes (l : IncomeAttrLevy) (g : CanonGlobal) : List String :=
   (incomeItems g l.kind).filterMap fun it =>
-    if nationalBondExempt it || ["publicInstitution", "otherOrganization"].contains (strField it.facts "payer") then none else
+    if nationalBondExempt it || ["publicInstitution", "otherOrganization"].contains (TaxKernel.K.«payer».str it.facts) then none else
     match l.status g it with
     | .note why => some (l.oecd.code ++ " " ++ l.tax ++ ": " ++ it.event ++ ": not computed: " ++ why)
     | _ => none
@@ -213,28 +215,28 @@ def foreignCompanyInterest : IncomeAttrLevy :=
     statute := "个人所得税法 (2018) arts. 1, 2(6), 3(3), 6(6): interest from a company outside China received by a resident individual, gross receipt at 20% (2025/2026); art. 7 foreign tax credit not computed here" }
 
 def individualInterestWarnings (g : CanonGlobal) : List String :=
-  let aggregate := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  if strField aggregate "payer" == "individual" ||
-      (arrField g.raw "incomes").toList.any (fun j => strField j "kind" == "interest" && strField j "payer" == "individual") then
+  let aggregate := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
+  if TaxKernel.K.«payer».str aggregate == "individual" ||
+      (TaxKernel.K.«incomes».arr g.raw).toList.any (fun j => TaxKernel.K.«kind».str j == "interest" && TaxKernel.K.«payer».str j == "individual") then
     nonInstitutionalInterestNotes individualInterest g
   else []
 
 /-- 公告2024年第21号 I: “个人领取的个人养老金不并入综合所得，单独按照3%的税率”.
 II names the account bank as withholding agent; both2025/2026. Gross lawful
 distribution from the national personal-pension account is an input classification.
-Original source/remaining conditions-/
+Original source/remaining conditions: owners/CN/PERSONAL_PENSION_DISTRIBUTION_REVIEW.md. -/
 def personalPensionDistributionBase (j : Lean.Json) : Option Int := do
-  let amount ← (j.getObjValD "amount").getInt?.toOption
+  let amount ← (j.getObjValD TaxKernel.K.«amount».name).getInt?.toOption
   if amount < 0 then none else
-  match j.getObjVal? "foreign" with
+  match j.getObjVal? TaxKernel.K.«foreign».name with
   | .error _ => some amount
   | .ok (.bool false) => some amount
   | _ => none
 
 def personalPensionDistributionCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
-  (arrField g.raw "incomes").toList.zipIdx.filterMap fun (j, i) =>
-    if strField j "kind" != "cnPersonalPensionDistribution" then none else
+  (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.filterMap fun (j, i) =>
+    if TaxKernel.K.«kind».str j != "cnPersonalPensionDistribution" then none else
     match personalPensionDistributionBase j with
     | some amount =>
       if amount <= 0 then none else
@@ -245,13 +247,13 @@ def personalPensionDistributionCharges (g : CanonGlobal) : List Charge :=
 
 def personalPensionDistributionWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
-  (arrField g.raw "incomes").toList.zipIdx.flatMap fun (j, i) =>
-    if strField j "kind" != "cnPersonalPensionDistribution" then [] else
+  (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.flatMap fun (j, i) =>
+    if TaxKernel.K.«kind».str j != "cnPersonalPensionDistribution" then [] else
     match personalPensionDistributionBase j with
     | some amount =>
       if amount <= 0 then [] else
       [s!"1100 income {i + 1}: declared lawful national personal-pension gross distribution; account/recipient/withdrawal/year facts supplied, no duplicate wages; separate3%liability, bank withholding credits and withdrawal administration not computed"]
-    | none => [s!"1100 incomplete: personal-pension distribution income {i + 1} needs nonnegative whole-CNY gross amount and foreign absent/false; no amount computed from contradictory or unreadable facts"]
+    | none => [s!"1100 grade C: personal-pension distribution income {i + 1} needs nonnegative whole-CNY gross amount and foreign absent/false; no amount computed from contradictory or unreadable facts"]
 
 /-- 财税〔2015〕101号 I: “超过1年的…暂免”; “1个月以内（含1个月）…全额”;
 “1个月以上至1年（含1年）…50%”; “20%的税率”. 财税〔2012〕85号 I,III,VI(1),VIII
@@ -259,14 +261,14 @@ defines ordinary central-market acquisition, FIFO and natural-calendar holding p
 Both2025/2026. Sources, quotations and narrow completed-lot scope:
 owners/CN/LISTED_DIVIDEND_REVIEW.md. -/
 def listedDividendRate (g : CanonGlobal) (j : Lean.Json) : Option Int := do
-  if g.entity != .household || !( ["SSE", "SZSE"].contains (strField j "cnListedExchange")) ||
-      strField j "cnShareClass" != "A" || strField j "cnShareAcquisition" != "exchangeCentralTrading" then none else pure ()
-  match j.getObjVal? "foreign" with
+  if g.entity != .household || !( ["SSE", "SZSE"].contains (TaxKernel.K.«cnListedExchange».str j)) ||
+      TaxKernel.K.«cnShareClass».str j != "A" || TaxKernel.K.«cnShareAcquisition».str j != "exchangeCentralTrading" then none else pure ()
+  match j.getObjVal? TaxKernel.K.«foreign».name with
   | .ok (.bool false) | .error _ => pure ()
   | _ => none
-  let acquired := strField j "acquired"
-  let recordDate := strField j "cnDividendRecordDate"
-  let settlement := strField j "cnShareSettlementDate"
+  let acquired := TaxKernel.K.«acquired».str j
+  let recordDate := TaxKernel.K.«cnDividendRecordDate».str j
+  let settlement := TaxKernel.K.«cnShareSettlementDate».str j
   if !validDate acquired || !validDate recordDate || !validDate settlement then none else pure ()
   let a ← dateKey? acquired
   let r ← dateKey? recordDate
@@ -283,7 +285,7 @@ def listedDividendRate (g : CanonGlobal) (j : Lean.Json) : Option Int := do
   if s <= monthEnd then some 2000 else if s <= yearEnd then some 1000 else some 0
 
 def dividendCharge (g : CanonGlobal) (i : Income) (k : Nat) : Charge :=
-  let raw := (arrField g.raw "incomes").getD k Lean.Json.null
+  let raw := (TaxKernel.K.«incomes».arr g.raw).getD k Lean.Json.null
   match listedDividendRate g raw with
   | some rate =>
     charge .pit "个人所得税 (上市A股股息)" i.amount pos (fun b => divR .down (rate * b) BP)
@@ -296,11 +298,11 @@ def dividendCharge (g : CanonGlobal) (i : Income) (k : Nat) : Charge :=
 def listedDividendWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household then [] else
   g.incomes.zipIdx.flatMap fun (i, k) =>
-    let raw := (arrField g.raw "incomes").getD k Lean.Json.null
-    if i.kind != .dividend || i.foreign || i.amount <= 0 || strField raw "cnListedExchange" == "" then [] else
+    let raw := (TaxKernel.K.«incomes».arr g.raw).getD k Lean.Json.null
+    if i.kind != .dividend || i.foreign || i.amount <= 0 || TaxKernel.K.«cnListedExchange».str raw == "" then [] else
     match listedDividendRate g raw with
     | some _ => [s!"1100 income {k + 1}: completed ordinary A-share lot holding period read from acquisition/record/settlement dates; FIFO attribution and allocation supplied; withholding collection/credits not computed"]
-    | none => [s!"1100 incomplete: dividend income {k + 1} has incomplete or unsupported listed-share facts; ordinary20% retained, holding-period relief not computed; requires SSE/SZSE A-share central-market lot, valid ordered same-year record/settlement and corresponding calendar anniversaries"]
+    | none => [s!"1100 grade C: dividend income {k + 1} has incomplete or unsupported listed-share facts; ordinary20% retained, holding-period relief not computed; requires SSE/SZSE A-share central-market lot, valid ordered same-year record/settlement and corresponding calendar anniversaries"]
 
 /-- 财税〔2008〕24号 II(1): "对个人出租住房取得的所得减按10％的税率征收个人所得税".
 IITLaw arts3(3),6(1)(4) and Reg14(2) retain the monthly expense base;
@@ -311,17 +313,17 @@ def housingRentRateBase (g : CanonGlobal) (annualRent : Int := g.household.renta
   if g.entity != .household || g.household.adults.length != 1 ||
       !(g.year == 2025 || g.year == 2026) || annualRent <= 0 then none else
   let leases := g.assets.zipIdx.filter fun (_, i) =>
-    CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)
+    CnGlobal.Property.ordinaryPropertyLet ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null)
   match leases with
   | [(a, i)] =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     let place := CnGlobal.Property.propertyPlace g a.region
-    let fullYear := match raw.getObjVal? "months" with
+    let fullYear := match raw.getObjVal? TaxKernel.K.«months».name with
       | .error _ => true
       | .ok v => v.getInt?.toOption == some 12
     if a.kind != .home || a.person != 0 || !fullYear ||
         !(place == "CN" || place.startsWith "CN-") ||
-        intField raw "cnPropertyRentExVat" != annualRent then none
+        TaxKernel.K.«cnPropertyRentExVat».int raw != annualRent then none
     else some annualRent
   | _ => none
 
@@ -332,10 +334,10 @@ def housingRentRateCharges (_ : CanonGlobal) : List Charge := []
 
 def housingRentWarnings (g : CanonGlobal) : List String :=
   if g.entity != .household || !(g.assets.zipIdx.any fun (a, i) =>
-      a.kind == .home && CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)) then [] else
+      a.kind == .home && CnGlobal.Property.ordinaryPropertyLet ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null)) then [] else
   match housingRentRateBase g with
   | some _ => ["1100: dwelling rent rate10% applied to the declared single-individual, single-lease full-year receipts; actual deductible tax/repair payments and uneven monthly receipts not computed"]
-  | none => ["1100 incomplete: dwelling rent rate adjustment needs one individual, one domestic dwelling lease, person0, full-year equal monthly receipts and matching household rentalIncome/asset cnPropertyRentExVat; multiple owners/leases, unlinked amounts, foreign property and part-year periods not computed"]
+  | none => ["1100 grade C: dwelling rent rate adjustment needs one individual, one domestic dwelling lease, person0, full-year equal monthly receipts and matching household rentalIncome/asset cnPropertyRentExVat; multiple owners/leases, unlinked amounts, foreign property and part-year periods not computed"]
 
 
 /-- 国税函〔2009〕639号 III(1), (4): paid rental property tax is deducted before the
@@ -349,18 +351,18 @@ def nonHomeRentalTaxDedBase (g : CanonGlobal) (annualRent : Int := g.household.r
   if g.entity != .household || g.household.adults.length != 1 ||
       !(g.year == 2025 || g.year == 2026) || annualRent <= 0 then none else
   let leases := g.assets.zipIdx.filter fun (_, i) =>
-    CnGlobal.Property.ordinaryPropertyLet ((arrField g.raw "assets").getD i Lean.Json.null)
+    CnGlobal.Property.ordinaryPropertyLet ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null)
   match leases with
   | [(a, i)] =>
-    let raw := (arrField g.raw "assets").getD i Lean.Json.null
-    let fullYear := match raw.getObjVal? "months" with
+    let raw := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
+    let fullYear := match raw.getObjVal? TaxKernel.K.«months».name with
       | .error _ => true
       | .ok v => v.getInt?.toOption == some 12
     if !CnGlobal.Property.prop0.kinds.contains a.kind || a.person != 0 || !fullYear ||
         !CnGlobal.Property.ordinaryRentalPropertyPlace g a raw ||
         CnGlobal.Property.companyHomeArea raw == "rural" ||
         !CnGlobal.Property.companyHomeTaxArea raw ||
-        intField raw "cnPropertyRentExVat" != annualRent then none
+        TaxKernel.K.«cnPropertyRentExVat».int raw != annualRent then none
     else
       let annual := annualRent
       let propDue := CnGlobal.Property.personalRentalPropertyDue g (divR .down (1200 * annual) BP)
@@ -382,16 +384,16 @@ https://www.beijing.gov.cn/zhengce/zhengcefagui/201905/t20190522_57486.html
 This implements the continuing national exception; no municipal tax rate is inferred.
 Sources, versions and conditions: owners/CN/HOME_TRANSFER_REVIEW.md. -/
 def homeSaleRelief (j : Lean.Json) : Bool :=
-  let useMonths := intField j "cnHomeSelfUseMonths"
-  let consistent := match j.getObjVal? "heldMonths" with
+  let useMonths := TaxKernel.K.«cnHomeSelfUseMonths».int j
+  let consistent := match j.getObjVal? TaxKernel.K.«heldMonths».name with
     | .ok v => (v.getInt?.toOption).any (fun n => n >= useMonths)
     | .error _ => true
-  boolField j "cnSoleFamilyHome" && useMonths >= 60 && consistent
+  TaxKernel.K.«cnSoleFamilyHome».bool j && useMonths >= 60 && consistent
 
 def homeSaleBase (j : Lean.Json) (d : Disposal) : Option Int := do
   if homeSaleRelief j then return 0
-  let proceeds ← (j.getObjValD "proceeds").getInt?.toOption
-  let cost ← (j.getObjValD "cost").getInt?.toOption
+  let proceeds ← (j.getObjValD TaxKernel.K.«proceeds».name).getInt?.toOption
+  let cost ← (j.getObjValD TaxKernel.K.«cost».name).getInt?.toOption
   if proceeds < 0 || cost < 0 || d.costs < 0 then none
   else some (pos (proceeds - cost - d.costs))
 
@@ -399,7 +401,7 @@ def homeSaleCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.disposals.zipIdx.filterMap fun (d, i) =>
     if d.kind != .home then none else
-    let j := (arrField g.raw "disposals").getD i Lean.Json.null
+    let j := (TaxKernel.K.«disposals».arr g.raw).getD i Lean.Json.null
     (homeSaleBase j d).map fun b =>
       charge .pit "个人所得税 (住房转让所得)" b id (fun v => divR .down (2000 * v) BP)
         (event := s!"disposal {i + 1}") (level := .central)
@@ -409,9 +411,9 @@ def homeSaleWarnings (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   g.disposals.zipIdx.filterMap fun (d, i) =>
     if d.kind != .home then none else
-    let j := (arrField g.raw "disposals").getD i Lean.Json.null
+    let j := (TaxKernel.K.«disposals».arr g.raw).getD i Lean.Json.null
     if (homeSaleBase j d).isNone then
-      some s!"1100 incomplete: home transfer {i + 1} needs explicit nonnegative proceeds, original tax basis and deductible costs; deemed assessment not computed"
+      some s!"1100 grade C: home transfer {i + 1} needs explicit nonnegative proceeds, original tax basis and deductible costs; deemed assessment not computed"
     else
       some s!"1100 home transfer {i + 1}: domestic individual sale and supplied statutory basis/costs; sole-family exemption needs cnSoleFamilyHome and at least60 cnHomeSelfUseMonths, consistent with any holding period; vouchers, valuation adjustments, special basis rules and later reinvestment refunds not computed"
 
@@ -435,11 +437,12 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.incomes.zipIdx.any (fun (i, k) => i.kind == .dividend && (listedDividendRate g ((arrField g.raw "incomes").getD k Lean.Json.null)).isNone) then ["listed-company dividends (财税〔2015〕101号: exempt after 1 year, 10 % 1 month-1 year) taken as 20 %"] else [])
+  (if g.incomes.zipIdx.any (fun (i, k) => i.kind == .dividend && (listedDividendRate g ((TaxKernel.K.«incomes».arr g.raw).getD k Lean.Json.null)).isNone) then ["listed-company dividends (财税〔2015〕101号: exempt after 1 year, 10 % 1 month-1 year) taken as 20 %"] else [])
   ++ (if g.entity == .company then
       (if g.disposals.any (fun d => d.kind == .home) then ["sale of a home: 20 % of the gain unless the sole home held 5 years (circulars), not modelled"] else [])
     else homeSaleWarnings g)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 10000 }] } []).map (·.due) == [2000]
 #guard (fam2.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 100000, cost := 90000 }] } []).map (·.due) == [50]
 

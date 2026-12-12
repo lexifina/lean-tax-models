@@ -1,4 +1,5 @@
 import BgTax.Social
+import TaxKernel.WellFormed
 
 /-!
 # The personal income tax of one person (ЗДДФЛ), in stotinki
@@ -24,6 +25,9 @@ open TaxKernel
 
 /-- The flat schedule of чл. 48, ал. 1 as a kernel schedule (10 % from the first stotinka). -/
 def pitSchedule : Schedule := Schedule.flat pitRate
+
+-- provenance: property (well-formedness of the parameter record)
+theorem pitSchedule_valid : TaxKernel.Schedule.wf pitSchedule = true := by decide
 
 /-- Tax on a base in stotinki: 10 %, half up to the stotinka. -/
 def pitOn (base : Int) : Int := pitSchedule.tax stRound (pos base)

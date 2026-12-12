@@ -4,10 +4,10 @@ import BdTax.Legacy
 
 The 2025 model is income year 2025-26 (`BdTax.country`, FA 2026 Schedule 2 Part 1 para (ক)); key 2026 is the next
 fiscal year, the one in force on 2026-11-22 (PLAN.md fiscal-year rule). Para (ক) covers "২০২৬-২০২৭ এবং ২০২৭-২০২৮
-করবর্ষ" (pit), so the rates, exempt limits and minimum tax are the 2025 model's. The one change
+করবর্ষ" (research bd.json pit, A), so the rates, exempt limits and minimum tax are the 2025 model's. The one change
 (Finance Act 2026, Act No. 96 of 2026, s. 61, in force 1 July 2026): ITA 2023 s. 78 investment rebate = the least of
 3 % of income, 10 % (was 15 %) of eligible investment and Tk 7.50 lakh (was 10 lakh). The Part 2 surcharge is
-unchanged (FO 2025 per the 1.x note). -/
+unchanged (FO 2025 per the 1.x note). Builder 3. -/
 
 namespace BdGlobal.Y2026.Pit
 open TaxKernel BdTax
@@ -78,18 +78,21 @@ def k26 : Country :=
     computeWith := fun _ c => compute26 c }
 
 def evidence : String :=
-  "income year 2026-27 (key 2026): FA 2026 Schedule 2 Part 1 para (ক) (tax years 2026-27 and 2027-28) as in the 2025 model; ITA 2023 s. 78 rebate as amended by FA 2026 s. 61 from 1 July 2026 (10 % of investment, cap Tk 7.50 lakh); Y2026/Pit.lean"
+  "income year 2026-27 (key 2026): FA 2026 Schedule 2 Part 1 para (ক) (tax years 2026-27 and 2027-28) as in the 2025 model; ITA 2023 s. 78 rebate as amended by FA 2026 s. 61 from 1 July 2026 (10 % of investment, cap Tk 7.50 lakh); Y2026/Pit.lean (builder 3)"
 
 /- Guards. Income 3 000 000 and investment 2 000 000: 2025-26 rebate min (90 000, 300 000, 1 000 000) = 90 000 in both
 years (3 % binds). Investment 500 000: 2025-26 15 % = 75 000, 2026-27 10 % = 50 000. Income 40 000 000 and investment
 10 000 000: 2025-26 min (1 200 000, 1 500 000, 1 000 000) = 1 000 000; 2026-27 min (1 200 000, 1 000 000, 750 000) =
 750 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard rebate 3000000 2000000 = 90000 ∧ rebate26 3000000 2000000 = 90000
 #guard rebate 3000000 500000 = 75000 ∧ rebate26 3000000 500000 = 50000
 #guard rebate 40000000 10000000 = 1000000 ∧ rebate26 40000000 10000000 = 750000
 def h1 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }], pensionContributions := 500000 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = (BdTax.country.computeWith [] h1).incomeTax + 25000
 def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = (BdTax.country.computeWith [] h0).incomeTax
 
 end BdGlobal.Y2026.Pit

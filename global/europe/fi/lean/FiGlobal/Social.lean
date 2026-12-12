@@ -1,4 +1,7 @@
 import FiGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # FI 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -13,8 +16,17 @@ namespace FiGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Työeläkevakuutusmaksu (työnantajan osuus, keskimäärin)", sched := Schedule.flat 1738, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Työnantajan sairausvakuutusmaksu", sched := Schedule.flat 187, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Työttömyysvakuutusmaksu (työnantaja)", sched := Schedule.flat 20, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "TyEL; Eläketurvakeskus 2025: työnantajan osuus keskimäärin 17,38 %"),
@@ -88,11 +100,11 @@ Applicable-legislation determination and other insurance eligibility remain
 input facts. Existing age exclusions still apply in both2025/2026. -/
 def householdForeignInsuranceWages (g : CanonGlobal) (i : Nat) (key : String) : Int :=
   if g.year == 2025 || g.year == 2026 then
-    pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) key)
+    pos (intField (((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD .null) key)
   else 0
 
 def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (wages : Int) : Int :=
-  let adult := ((arrField g.household.raw "adults")[i]?).getD .null
+  let adult := ((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD .null
   -- TyEL72;771/2016 5(1);555/1998 19a: the confirmed common assessment
   -- already establishes the complete insurable wage base, including foreign pay.
   if FiTax.centsField adult "socialContributionAssessmentBase" 0 > 0 then wages else
@@ -108,8 +120,8 @@ Section161: "Vakuutusyhtiö määrää vakuutusmaksun maksuperusteidensa mukaan"
 def accidentCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, i) => 1200 < a.wages &&
-    0 < pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) "fiAccidentInsuranceRateBp"))).map fun (a, i) =>
-    let bp := pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) "fiAccidentInsuranceRateBp")
+    0 < pos (intField (((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD .null) "fiAccidentInsuranceRateBp"))).map fun (a, i) =>
+    let bp := pos (intField (((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD .null) "fiAccidentInsuranceRateBp")
     let c : Contribution := { name := "Työtapaturmavakuutusmaksu (työnantaja)", sched := Schedule.flat bp, ceiling := -1 }
     charge .sscEmployer c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
       (bearer := .employer) (statute := "Työtapaturma- ja ammattitautilaki 459/2015 sections3,161")
@@ -160,8 +172,8 @@ def unemploymentSmallEmployer (g : CanonGlobal) : Bool :=
 
 def unemploymentCalendarWagesNotes (g : CanonGlobal) : List String :=
   if g.entity != .company || !(g.year == 2025 || g.year == 2026) then [] else
-  if !(g.raw.getObjVal? "fiUnemploymentFullYearWagesVerified").toOption.isSome &&
-      !(g.raw.getObjVal? "fiUnemploymentCalendarYearWages").toOption.isSome then [] else
+  if !(g.raw.getObjVal? TaxKernel.K.«fiUnemploymentFullYearWagesVerified».name).toOption.isSome &&
+      !(g.raw.getObjVal? TaxKernel.K.«fiUnemploymentCalendarYearWages».name).toOption.isSome then [] else
   match unemploymentVerifiedCalendarWages g with
   | some wages => if wages <= 1500 then
       ["Employer unemployment: verified whole-employer calendar-year paid wages are within the EUR1500 limit for2025/2026 under555/1998 sections12a(1)(3),12b. Employer unemployment is zero; employee withholding is retained under12a(2). Insurable company.payroll and coverage remain independently established inputs."]
@@ -241,6 +253,7 @@ def yelCharges (g : CanonGlobal) : List Charge :=
       (event := "adult 1") (level := .social)
       (statute := "Yrittäjän eläkelaki1272/2006 sections4,112,114,115; ETK confirmed2025/2026 YEL rates; confirmed annual work income and insurance period")]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard yelAmount 2025 40 15251 12 false == 3675
 #guard yelAmount 2025 56 15251 12 false == 3904
 #guard yelAmount 2026 40 15251 12 false == 3721
@@ -268,7 +281,7 @@ Coverage and comparable insurance salary are independent input facts in
 both2025/2026. Generic foreign earnings alone do not establish them. -/
 def foreignPensionCoverageNotes (g : CanonGlobal) : List String :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
-  if (arrField g.household.raw "adults").any (fun j =>
+  if (TaxKernel.K.«adults».arr g.household.raw).any (fun j =>
       decide (0 < FiTax.centsField j "wagesForWorkAbroad" 0) &&
       decide (FiTax.centsField j "fiForeignPensionInsuranceWages" 0 <= 0) &&
       decide (FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0)) then
@@ -286,6 +299,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ unemploymentCalendarWagesNotes g
   ++ foreignPensionCoverageNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 8690
 #guard c0.amount 200000 == 34760
 #guard c1.amount 50000 == 935

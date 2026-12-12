@@ -8,7 +8,7 @@ import AoGlobal.MF
 def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
-        ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
+        ["1100 grade C: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) }
 
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=

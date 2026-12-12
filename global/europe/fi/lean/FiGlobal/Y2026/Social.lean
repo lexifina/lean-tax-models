@@ -1,12 +1,13 @@
 import FiGlobal.Social
+import TaxKernel.WellFormed
 
 /-!
-# FI 2026: employer contributions (2200) (fi 11 from the ETK page)
+# FI 2026: employer contributions (2200) (builder 5, errata reviewer L fi 12, 13; fi 11 from the ETK page)
 
-* TyEL: Eläketurvakeskus page "Työeläkemaksut" (captured 19.11.2026),
+* TyEL: Eläketurvakeskus page "Työeläkemaksut" (`baltic/fi/refs/etk_tyoelakemaksut.txt`, captured 19.11.2026),
   "Vahvistetut ... työeläkevakuutusmaksuprosentit ... vuodelle 2026": TyEL kokonaismaksukertymä 24,4 % työtulosta,
   työntekijän maksuosuus 7,3 % (2025: 24,85 %; 7,15 % / 8,65 %). Employer average 2026 taken as 24,4 - 7,3 = 17,10 %
-  (derived from an estimated total; the 2025 model used ETK's stated 17,38 %).
+  (grade B: derived from an estimated total; the 2025 model used ETK's stated 17,38 %).
 * Sairausvakuutusmaksu: VNa 1026/2025 3 §: 1,91 % of wages paid in 2026 (2025: 1,87 %) (A).
 * Työttömyysvakuutusmaksu: laki 1111/2025 (555/1998 18 §, from 1.1.2026): 0,31 % to a payroll of 2 509 500 EUR,
   1,23 % above (2025: 0,20 % / 2 455 500 / 0,80 %) (A); company payroll uses the section 18(1)-(4) bands.
@@ -16,8 +17,17 @@ namespace FiGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global FiGlobal.Social
 
 def c0_26 : Contribution := { c0 with sched := Schedule.flat 1710 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_26_valid : TaxKernel.Contribution.wf c0_26 = true := by decide
 def c1_26 : Contribution := { c1 with sched := Schedule.flat 191 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_26_valid : TaxKernel.Contribution.wf c1_26 = true := by decide
 def c2_26 : Contribution := { c2 with sched := Schedule.flat 31 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_26_valid : TaxKernel.Contribution.wf c2_26 = true := by decide
 
 def contribs26 : List (Contribution × Oecd × String) :=
   [(c0_26, .sscEmployer, "TyEL; ETK 2026: kokonaismaksu 24,4 %, työntekijän osuus 7,3 %: työnantajan osuus keskimäärin 17,10 % (derived)"),
@@ -78,6 +88,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ foreignPensionCoverageNotes g
 
 -- 50 000 of wages: TyEL 8 550 (2025: 8 690), health 955 (935), unemployment 155 (100)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0_26.amount 50000 == 8550
 #guard c0.amount 50000 == 8690
 #guard c1_26.amount 50000 == 955

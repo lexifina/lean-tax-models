@@ -1,11 +1,12 @@
 import AzGlobal.Model
 import AzGlobal.Y2026.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Azerbaijan 2026: VAT and excise (5111, 5121), road tax on motor fuel (5200), employer contributions (2200), routed
 capital income (1100)
 
-. Texts as in force in 2026 in azerbaijan-law (HEAD 7a8578b47; e-qanun
+Builder 6 (errata reviewer M2 az 0, 2, 5, 6, 7). Texts as in force in 2026 in azerbaijan-law (HEAD 7a8578b47; e-qanun
 editions to 2026-08-27): Law 297-VIIQD of 9.12.2025 (`qanun/2025/297-VIIQD`), in force 1.1.2026 (art. 19.6).
 * **Tax Code art. 190.3** (297-VIIQD): 190.3.1-190.3.3 spirits 4,8 -> **5,0** manat per litre; 190.3.7-190.3.8 cigars,
   cigarillos and cigarettes 45,5 -> **55,0** manat per 1 000; wine 0,2, beer 0,4 unchanged. **art. 173.1** VAT 18 % and
@@ -25,7 +26,7 @@ editions to 2026-08-27): Law 297-VIIQD of 9.12.2025 (`qanun/2025/297-VIIQD`), in
 namespace AzGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global R5Common
 
-def ev26 : String := "; 2026: unchanged (azerbaijan-law mecelle/2000/46948 as in force in 2026)"
+def ev26 : String := "; 2026: unchanged (azerbaijan-law mecelle/2000/46948 as in force in 2026; reviewer M2, A)"
 
 def aksiz26 : Excise :=
   { rates := [
@@ -33,6 +34,9 @@ def aksiz26 : Excise :=
       perUnit .wine "Aksiz" 2 10 "Tax Code art. 190.3.5 (0,2 manat per litre); 2026: unchanged",
       perUnit .beer "Aksiz" 4 10 "Tax Code art. 190.3.6 (0,4 manat per litre); 2026: unchanged",
       perUnit .cigarettes "Aksiz" 550 10000 "Tax Code art. 190.3.8 as amended by Law 297-VIIQD (55,0 manat per 1 000 from 1.1.2026)"] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem aksiz26_valid : TaxKernel.Global.Excise.wf aksiz26 = true := by decide
 
 def consumption26 : Family :=
   { name := "5111 ƏDV, 5121 aksiz", covers := [.vat, .excise],
@@ -51,6 +55,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
         ["ƏDV registration: POS-card retail turnover counts at 0,5 from 2026 (art. 155.1-1, Law 297-VIIQD); no such input: all turnover counted in full"] else [])
 
 -- 10 litres of spirits: 50 manat in 2026, 48 in 2025; 2 000 cigarettes 110 (91); beer and wine unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard aksiz26.duty { good := .spirits, amount := 0, quantity := 10000 } == 50
 #guard AzGlobal.aksiz.duty { good := .spirits, amount := 0, quantity := 10000 } == 48
 #guard aksiz26.duty { good := .cigarettes, amount := 0, quantity := 2000000 } == 110
@@ -67,11 +72,15 @@ def yolVergisi26 : Excise :=
       perUnit .petrol "Yol vergisi (road tax on motor fuel)" 7 100 "Tax Code art. 209, 210, 211.1.2 as amended by Law 297-VIIQD of 09/12/2025: 0,07 manat per litre from 1.1.2026",
       perUnit .diesel "Yol vergisi (road tax on motor fuel)" 7 100 "Tax Code art. 209, 210, 211.1.2 as amended by Law 297-VIIQD of 09/12/2025: 0,07 manat per litre from 1.1.2026"] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem yolVergisi26_valid : TaxKernel.Global.Excise.wf yolVergisi26 = true := by decide
+
 def vehicles26 : Family :=
   { name := "5200 yol vergisi (road tax)", covers := [.excise],
     run := fun _ g _ => yolVergisi26.charges g.consumption }
 
 -- 1 000 litres of petrol: 70 manat in 2026, 20 in 2025; 500 l of diesel 35 (10)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard yolVergisi26.duty { good := .petrol, amount := 1500, quantity := 1000000 } == 70
 #guard AzGlobal.yolVergisi.duty { good := .petrol, amount := 1500, quantity := 1000000 } == 20
 #guard yolVergisi26.duty { good := .diesel, amount := 600, quantity := 500000 } == 35
@@ -107,6 +116,7 @@ def social26 : Family :=
            (statute := if AzGlobal.oilGasOrState g then "Law 725-IQ art. 15-10.1.2 (2 % to 8000 manat a month, 0,5 % above)" else "Law 725-IQ art. 15-10.1.2-1 (non-oil private sector, from 1.1.2026: 2 % to 2500 manat a month, 0,5 % above)")] }
 
 -- both sides of 8 000 a month (96 000 a year); 2025 15 % above it
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssiEmployer26 false 96000 == 14568
 #guard AzGlobal.ssiEmployer false 96000 == 14568
 #guard ssiEmployer26 false 120000 == 17208
@@ -114,6 +124,7 @@ def social26 : Family :=
 #guard ssiEmployer26 false 12000 == AzGlobal.ssiEmployer false 12000
 #guard ssiEmployer26 true 120000 == 26400
 -- medical: 10 000 a month: 2026 600 + 0.5 % of 90 000 = 1 050; 2025 2 040; at 2 500 a month both 600
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard medEmployer26 false 120000 == 1050
 #guard AzGlobal.medEmployer 120000 == 2040
 #guard medEmployer26 false 30000 == 600

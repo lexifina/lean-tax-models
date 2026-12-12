@@ -1,9 +1,9 @@
 import PaGlobal.Pit
 
 /-!
-# PA 2025: Transfers family — no dated statute text reached (incomplete)
+# PA 2025: Transfers family — no dated statute text reached (grade C)
 
-* Transfer, stamp and recurrent property taxes (Código Fiscal (inmuebles, transferencia 2 %)): tried not read (texts not local); would unlock: the acts and the 2025 municipal rates.
+* Transfer, stamp and recurrent property taxes (Código Fiscal (inmuebles, transferencia 2 %)): tried not read in this pass (texts not local); would unlock: the acts and the 2025 municipal rates.
 -/
 
 namespace PaGlobal.Transfers

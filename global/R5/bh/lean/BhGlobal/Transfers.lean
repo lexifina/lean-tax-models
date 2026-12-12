@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import R5Common
+import TaxKernel.WellFormed
 
 /-!
 # Bahrain property registration fee (family 4400; 2025 and 2026 model keys)
@@ -7,7 +8,7 @@ import R5Common
 Primary official source: Bahrain Law No. 13/2013, art. 50 First, at the LLOC Arabic page
 https://www.lloc.gov.bh/Legislation/HTM/K1313 (fetched 2026-11-26, HTTP 200, SHA-256
 69201d76cc6c2c14a485e7924a08f8b5b28b2c27273f0a6eaa967b4813df5575; held as
-). The current SLRB fees page
+global/R5/bh/law/K1313_LLOC_ar_2026-11-26.html). The current SLRB fees page
 https://www.slrb.gov.bh/ar/services-fees (fetched 2026-11-26, HTTP 200, SHA-256
 e70257e121646a237b06ef6922f28a611f9cd16d9d7eccfe4aeb23c2d0ff0e09) states the current sale fee.
 
@@ -29,6 +30,9 @@ open TaxKernel TaxKernel.Global R5Common
 
 def registration : TransferDuty := { name := "Sale agreement registration fee", sched := Schedule.flat 200, higherOfAssessed := true }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem registration_valid : TaxKernel.Global.TransferDuty.wf registration = true := by decide
+
 def transfers : Family :=
   { name := "4400 property registration fee", covers := [.transactions],
     run := fun _ g _ => registration.charges g.purchases "Property Registration Law (Law 13/2013) arts. 34, 50 First, 53-54; LLOC Arabic art. 50 First: “رسم قيد عقد البيع 2% (اثنان بالمائة) من قيمة العقار، ويخصم 15% من رسم قيد العقد إذا تم القيد خلال 60 يوماً من تاريخ إجراء البيع.” LLOC K1313 fetched 2026-11-26, SHA-256 69201d76cc6c2c14a485e7924a08f8b5b28b2c27273f0a6eaa967b4813df5575; current SLRB fees page (fetched 2026-11-26, SHA-256 e70257e121646a237b06ef6922f28a611f9cd16d9d7eccfe4aeb23c2d0ff0e09): “يحصل رسم وقدرة 2% من قيمة العقار مع التخفيض الى 1.7 % في حال تم تقديم طلب التسجيل خلال ستين يوماً من تاريخ توثيق عقد البيع.” The standard fee is used for both keys; the conditional reduction is not calculated because transaction dates are absent. Full art. 34/59 amendment history is not audited." }
@@ -39,6 +43,7 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
      "registration fee: art. 53 government-property/judicial-sale base and art. 59 transaction exemptions are not tested"] else [])
   ++ (if g.transfers.any (·.kind == .gift) then ["gift registration fee (art. 50 Third: royal, spouse/relative-through-fourth-degree, and property-value categories) not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard registration.amount { kind := .home, price := 100000 } == 2000
 #guard registration.amount { kind := .home, price := 100000, assessed := 120000 } == 2400
 

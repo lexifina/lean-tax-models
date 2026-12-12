@@ -1,11 +1,14 @@
 import PgGlobal.Model
 import PgGlobal.Y2026.Corporate
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Papua New Guinea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-Research: (PG s.25(8), identified goods zero-rated).
+Research: `y2026/research/pg.json` (PG s.25(8), identified goods zero-rated) by builder B8. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/pg_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
@@ -16,21 +19,21 @@ namespace PgGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((PgGlobal.model.families.filter fun f => ["5111 Goods and Services Tax"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Goods and Services Tax" => .replace ((PgGlobal.model.families.filter (·.name == "5111 Goods and Services Tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Goods and Services Tax Act 2003 s.8; s.25(8), 2025 Budget Act s.2 and 2026 Budget Act s.2: listed goods zero-rated 1 June 2025 through 31 December 2026; unclassified food not separated." } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Goods and Services Tax Act 2003 s.8; s.25(8), 2025 Budget Act s.2 and 2026 Budget Act s.2: listed goods zero-rated 1 June 2025 through 31 December 2026; unclassified food not separated. (Reviewer R7; builder B8, B)" } })
   | "1200 corporate income tax and withholding" =>
     .replace PgGlobal.Y2026.Corporate.families
-  | "5121 Excise duty (petroleum) (F1)" => .replace [PgGlobal.F1Excise1.family26]
-  | "1100 Withholding on resident individuals' dividends and interest (Y3)" => .replace [PgGlobal.Y3Income4.family26]
+  | "5121 Excise duty (petroleum) (reviewer F1)" => .replace [PgGlobal.F1Excise1.family26]
+  | "1100 Withholding on resident individuals' dividends and interest (reviewer Y3)" => .replace [PgGlobal.Y3Income4.family26]
   | _ => .unknown
 
 /-- 2026 dependant tax credit (Income Tax Act 2025, No. 11 of 2025, certified 20 October 2025,
@@ -69,31 +72,31 @@ def dependantCreditFor (preTax : Int) (nDep : Nat) : Int :=
     min (min (first + rest) cap) t
 
 def isResidentAdult26 (j : Lean.Json) : Bool :=
-  boolField j "resident" true && boolField j "taxResident" true &&
-    let rc := strField j "residenceCountry"
+  TaxKernel.K.«resident».bool j true && TaxKernel.K.«taxResident».bool j true &&
+    let rc := TaxKernel.K.«residenceCountry».str j
     rc == "" || rc == "PG"
 
 def childJson26 (c : Canon) (i : Nat) : Lean.Json :=
-  (arrField c.raw "children")[i]?.getD Lean.Json.null
+  (TaxKernel.K.«children».arr c.raw)[i]?.getD Lean.Json.null
 
 def qualifyingChildCount26 (c : Canon) : Nat :=
   (c.children.zipIdx.filter fun (ch, i) =>
     let cj := childJson26 c i
-    let chInc := pos (intField cj "income") + pos (intField cj "wages") +
-      pos (intField cj "childInvestmentIncome") + pos (intField cj "investmentIncome")
+    let chInc := pos (TaxKernel.K.«income».int cj) + pos (TaxKernel.K.«wages».int cj) +
+      pos (TaxKernel.K.«childInvestmentIncome».int cj) + pos (TaxKernel.K.«investmentIncome».int cj)
     let qualifiesRel :=
-      (ch.age < 16 && !boolField cj "married" false) ||
+      (ch.age < 16 && !TaxKernel.K.«married».bool cj false) ||
       (16 ≤ ch.age && ch.age < 25 &&
-        (boolField cj "student" false || boolField cj "inEducation" false || boolField cj "fullTimeStudent" false)) ||
+        (TaxKernel.K.«student».bool cj false || TaxKernel.K.«inEducation».bool cj false || TaxKernel.K.«fullTimeStudent».bool cj false)) ||
       (16 ≤ ch.age &&
-        (boolField cj "disabled" false || boolField cj "invalid" false || boolField cj "incapacitated" false))
+        (TaxKernel.K.«disabled».bool cj false || TaxKernel.K.«invalid».bool cj false || TaxKernel.K.«incapacitated».bool cj false))
     qualifiesRel && chInc ≤ 1040).length
 
 /-- Per-adult s.56 dependant tax credits for 2026. Children are claimed by the resident adult with the
 highest positive pre-credit tax liability (tie-broken by first index), avoiding double-counting under s.56(3)(c)
 while preserving spouse-order symmetry and wage monotonicity. -/
 def dependantCredits26 (c : Canon) (preTaxes : List Int) (taxableIncomes : List Int) : List Int :=
-  let adultJs := c.adults.zipIdx.map fun (_, i) => (arrField c.raw "adults")[i]?.getD Lean.Json.null
+  let adultJs := c.adults.zipIdx.map fun (_, i) => (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   let isRes (i : Nat) : Bool := isResidentAdult26 (adultJs[i]?.getD Lean.Json.null)
   let nChildren := qualifyingChildCount26 c
   let childClaimant : Option Nat := Id.run do
@@ -133,6 +136,7 @@ def pit26 (c : Canon) : Out :=
         ["non-salary income: the resident general rates (Income Tax, Dividend (Withholding) Tax and Interest (Withholding) Tax Rates Act, Schedule 1) not read"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exemptions of ITA s. 29 not modelled"] else []))
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dependantCreditFor 0 2 == 0
 #guard dependantCreditFor 9850 0 == 0
 #guard dependantCreditFor 9850 1 == 450
@@ -149,8 +153,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun _ c => (pit26 c).toJson) "Income Tax Act 2025 (No. 11 of 2025, certified 20 October 2025, effective 1 January 2026) ss.11(5)(a),55,56, Sch.1 Part I(1) & Part II(8)-(12), Sch.6 Cl.2(3): resident scale (0% to K20,000; 30% to K33,000; 35% to K70,000; 40% to K250,000; 42% above) less s.56 dependant tax credit (1st dep min(15%, K450), each other min(10%, K300), cap max(35%, K1,050), non-refundable).",
     families := familyYear,
-    absent := [{ oecd := .sscEmployer, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .payroll, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .wealth, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }, { oecd := .estate, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ..." }],
-    notes := ["Papua New Guinea 2026: kernel 2.10.0 dated model; family statuses in PgGlobal/Y2026/Model.lean"],
+    absent := [{ oecd := .sscEmployer, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ... (builder B13)" }, { oecd := .payroll, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ... (builder B12)" }, { oecd := .wealth, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ... (builder B12)" }, { oecd := .estate, why := "PwC WTS Papua New Guinea pages, last reviewed 23 September 2026 (after ITA 2025 took effect 1.1.2026), and the 2026 National Budget Vol. 1 ch. 5, the complete list of 2026 revenue measures (househ ... (builder B12)" }],
+    notes := ["Papua New Guinea 2026: kernel 2.10.0 dated model; family statuses in PgGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => PgGlobal.Y3Income4.notes26 g ++ PgGlobal.F1Excise1.notes26 g ++ (PgGlobal.Consumption.unsupported args g).filter (fun t => !t.startsWith "excise (") ++ droppedNotes args g ++ (PgGlobal.Y2026.Corporate.unsupported26 g) }
 
@@ -167,7 +171,8 @@ def pgStampFirstHome (v : Int) : Int := divR .down (5 * max 0 (v - 700000)) 100
 Commission (irc.gov.pg, Tax information, Stamp duty): «The stamp on the transfer of real property valued at over
 K140,000, is 5% of the value of the property»; 3 % for a value from K35,000 to K70,000 and 4 % from K70,000 to
 K140,000; «Duty is calculated on the market value of the property»; «Duty is payable by the purchaser or the person
-deemed to be the purchaser»., and the Act's schedule was not read. The rate of the band applies to the whole value;
+deemed to be the purchaser». The Commission's page refused direct reading on 2 Dec 2026 (three refusals): the words
+are as that page is indexed, and the Act's schedule was not read. The rate of the band applies to the whole value;
 the base is the price, or the assessed value where higher. A transfer below K35,000 is not computed (its rate is
 not in the text held) and is listed. The 2 % rate for development licences is not applied. -/
 def pgStampRate (v : Int) : Int := if v > 140000 then 5 else if v > 70000 then 4 else if v ≥ 35000 then 3 else 0
@@ -188,9 +193,11 @@ def stampNotes26 (g : CanonGlobal) : List String :=
   if g.purchases.any (fun p => p.kind.isRealEstate && max p.price p.assessed < 35000 && !(p.kind == .home && p.firstHome)) then
     ["4400 Stamp duty on the transfer of real property: a transfer below K35,000 is not computed (rate not in the text held)"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pgStampFirstHome 400000 == 0
 #guard pgStampFirstHome 1000000 == 15000
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 400000 }] } []).map (·.due)) == [20000]
 #guard ((stampTransfer26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 100000 }] } []).map (·.due)) == [4000]
 
@@ -199,6 +206,7 @@ def model : GlobalModel :=
     families := (PgGlobal.model.forYear plan).families ++ [stampTransfer26],
     unsupported := fun args g => (PgGlobal.model.forYear plan).unsupported args g ++ stampNotes26 g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (PgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -209,14 +217,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Papua New Guinea with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end PgGlobal

@@ -1,16 +1,19 @@
 import R4Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Kenya 2025: VAT (5111) and excise duty (5121)
 
 Sources (Kenya Law consolidations at 2025-07-01, archived by the registry):
-* **VAT Act No. 35 of 2013**: s. 5 (2) "The rate of tax shall
+* **VAT Act No. 35 of 2013** (`global/registry/afm_data/fetch/KE/ke_vat2.html.txt`): s. 5 (2) "The rate of tax shall
   be— (a) in the case of a zero-rated supply, zero per cent; … (b) in any other case, sixteen per cent of the taxable
   value". First Schedule (exempt supplies): medicaments (heading 3003-3004), "Supply by way of sale, renting, leasing,
   hiring, letting of land or residential premises", "financial services", "Insurance and reinsurance services",
   "Transportation of passengers by any means of conveyance excluding international air transport", unprocessed milk,
   eggs and vegetables. Second Schedule (zero-rated): "27. Liquefied Petroleum Gas" (Act No. 4 of 2023, s. 38).
-* **Excise Duty Act No. 23 of 2015**, First Schedule: "Beer, Cider, … of alcoholic strength
+* **Excise Duty Act No. 23 of 2015**, First Schedule (`…/KE/ke_exc.html.txt`): "Beer, Cider, … of alcoholic strength
   not exceeding 6% KSh. 22.50 per centilitre of pure alcohol"; "Wines including fortified wines … KSh. 22.50 per
   centilitre of pure alcohol"; "Spirits of undenatured ethyl alcohol; spirits liqueurs and other spirituous beverages of
   alcoholic strength exceeding 6% KSh. 10 per centilitre of pure alcohol" (as printed); "Cigarette with filters …
@@ -30,6 +33,9 @@ def vatK : Vat :=
       | .medicines | .rent | .financial | .insurance | .transport => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatK_valid : TaxKernel.Global.Vat.wf vatK = true := by decide
+
 /-- OfficialKenyaLaw2025consolidation: VAT5/34/36 andFirstSchedulePartII.
 Qualifiedordinarydomesticregisteredprovider16%orlistedexemptservice. Both
 actualandexpected12monthtaxablesuppliesstrictlybelow5m,nopriorliability/no
@@ -46,8 +52,8 @@ def keDate (date : String) : Bool :=
   | _ => false
 
 def keLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def keRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -79,7 +85,7 @@ def keRate (good : Good) (sub : String) : Option Int :=
 def keDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
   if !keDate date || value < 0 then none else
   do
-    let bp ← keRate good (strField raw "sub")
+    let bp ← keRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def keScopedStatute : String := "KenyaVATAct35/2013ss5/34/36,FirstSchedulePartII1/2/3/4/7/8/12/13;qualifieddomestic16percent/exemptservicesandregistration; https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2025-07-01"
@@ -88,13 +94,13 @@ def keBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "ke"
 
 def keBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     keDue s.good line (keLineDate line g) s.amount true
 
 def keBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && keDate (strField g.raw "date")
+  g.year == 2025 && keDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (keBasketAmounts g).all (·.isSome)
 
@@ -107,33 +113,33 @@ def keBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((keBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := keScopedStatute)]
 
-def keRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def keRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def keBusinessActive (g : CanonGlobal) : Bool := (keRegime g).startsWith "ke"
 
 def keBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     keDue s.good line (keLineDate line g) s.net false
 
 def keSmallReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let net := isum (g.company.sales.map (·.net))
-  let total := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  let total := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let expected := TaxKernel.K.«vatNext12MonthTaxableSupplies».int co (-1)
   keRegime g == "keUnregistered2025" && total >= net && total >= 0 && total < 5000000
   && expected >= net && expected >= 0 && expected < 5000000
-  && boolField co "vatOrdinaryCorporation" false
-  && boolField co "vatNoPriorRegistrationLiability" false
-  && boolField co "vatNoVoluntaryRegistration" false
-  && (arrField co "sales").all (fun line => strField line "good" == "other" && strField line "sub" == "keOrdinaryDomestic")
+  && TaxKernel.K.«vatOrdinaryCorporation».bool co false
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+  && TaxKernel.K.«vatNoVoluntaryRegistration».bool co false
+  && (TaxKernel.K.«sales».arr co).all (fun line => TaxKernel.K.«good».str line == "other" && TaxKernel.K.«sub».str line == "keOrdinaryDomestic")
 
 def keBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  g.year == 2025 && keDate (strField g.raw "date")
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  g.year == 2025 && keDate (TaxKernel.K.«date».str g.raw)
   && (keRegime g == "keRegistered2025" || keSmallReady g)
-  && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (keBusinessAmounts g).all (·.isSome)
 
@@ -169,9 +175,9 @@ def excise : Family := R4.exciseFamily "excise duty (Excise Duty Act 2015, First
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   (if g.entity == .company && !g.company.sales.isEmpty && !keBusinessActive g then
-    ["5111 incomplete: Kenya2025 business VAT registration status is absent or unknown; effective registration under VAT Act34/36 must be established before calculating a domestic supply. An unpriced component does not establish exemption."] else []) ++
+    ["5111 grade C: Kenya2025 business VAT registration status is absent or unknown; effective registration under VAT Act34/36 must be established before calculating a domestic supply. An unpriced component does not establish exemption."] else []) ++
   (if (keBasketActive g && !keBasketReady g) || (keBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !keBusinessReady g) then
-    ["5111 incomplete: qualified2025domesticregisteredstatus or actual/expected12monthturnoverbelow5m required; inputcredits,exports,unknownqualificationsandcrossingdates unpriced"] else []) ++
+    ["5111 grade C: qualified2025domesticregisteredstatus or actual/expected12monthturnoverbelow5m required; inputcredits,exports,unknownqualificationsandcrossingdates unpriced"] else []) ++
   (if g.consumption.any (·.good == .food) then
      ["VAT Act First and Second Schedules: unprocessed milk, eggs, vegetables and other listed foods are exempt or zero-rated; the food line is taxed at 16 %"] else [])
   ++ (if !keBasketActive g && g.consumption.any (fun s => s.good == .education || s.good == .health) then
@@ -180,12 +186,34 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ++ (if !g.consumption.isEmpty then ["Railway Development Levy, Import Declaration Fee, Road Maintenance Levy: not modelled"] else [])
 
 -- 1 litre of 5 % beer = 5 cl of pure alcohol: KSh 112.50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges excises [{ good := .beer, amount := 300, quantity := 1000, abvBp := 500 }]).map (·.due) == [112]
 -- 20 cigarettes: KSh 82
 #guard (R4.exciseCharges excises [{ good := .cigarettes, amount := 350, quantity := 20000 }]).map (·.due) == [82]
 -- 1 000 litres of premium petrol: KSh 21 953
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges excises [{ good := .petrol, amount := 0, quantity := 1000000 }]).map (·.due) == [21953]
 #guard vatK.embedded { good := .other, amount := 11600 } == 1600
 #guard vatK.embedded { good := .rent, amount := 11600 } == 0
 
 end KeGlobal
+
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (KeGlobal.keDate "2025-01-31") && !(KeGlobal.keDate "2025-01-32")
+#guard (KeGlobal.keDate "2025-02-28") && !(KeGlobal.keDate "2025-02-29")
+#guard (KeGlobal.keDate "2025-03-31") && !(KeGlobal.keDate "2025-03-32")
+#guard (KeGlobal.keDate "2025-04-30") && !(KeGlobal.keDate "2025-04-31")
+#guard (KeGlobal.keDate "2025-05-31") && !(KeGlobal.keDate "2025-05-32")
+#guard (KeGlobal.keDate "2025-06-30") && !(KeGlobal.keDate "2025-06-31")
+#guard (KeGlobal.keDate "2025-07-31") && !(KeGlobal.keDate "2025-07-32")
+#guard (KeGlobal.keDate "2025-08-31") && !(KeGlobal.keDate "2025-08-32")
+#guard (KeGlobal.keDate "2025-09-30") && !(KeGlobal.keDate "2025-09-31")
+#guard (KeGlobal.keDate "2025-10-31") && !(KeGlobal.keDate "2025-10-32")
+#guard (KeGlobal.keDate "2025-11-30") && !(KeGlobal.keDate "2025-11-31")
+#guard (KeGlobal.keDate "2025-12-31") && !(KeGlobal.keDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(KeGlobal.keDate "2025-13-01") && !(KeGlobal.keDate "2025-01-00")
+-- B1 helper tests: end

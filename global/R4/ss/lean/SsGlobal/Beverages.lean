@@ -3,12 +3,14 @@ import SsGlobal.ExciseEvent
 import TaxKernel.Global2.Customs
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace SsGlobal.Beverages
 open Lean TaxKernel TaxKernel.Global
 
 private def tariff? (line : Json) : Option (String × Int) := do
-  let code ← hsNormalize (strField line "hs")
+  let code ← hsNormalize (TaxKernel.K.«hs».str line)
   let tariffs : List (String × Int) :=
     [("20.09", 5), ("22.01", 15), ("22.02", 5), ("22.03", 50), ("22.04", 50),
      ("22.05", 50), ("22.06", 50), ("22.07", 100), ("22.08", 100), ("27.10", 5)]
@@ -19,10 +21,10 @@ private def alcoholicHeading (heading : String) : Bool :=
 
 private def agreementExcluded (line : Json) (heading : String) : Bool :=
   ["22.03", "22.04", "22.05", "22.06", "22.08"].contains heading ||
-    (heading == "22.07" && ((hsNormalize (strField line "hs")).any (hsCovers "22.07.10.30" ·)))
+    (heading == "22.07" && ((hsNormalize (TaxKernel.K.«hs».str line)).any (hsCovers "22.07.10.30" ·)))
 
 private def assessment (line : Json) (index : Nat) (heading : String) (rate : Int) : Except String Charge := do
-  let good := strField line "good" "other"
+  let good := TaxKernel.K.«good».str line "other"
   let petroleum := heading == "27.10"
   let compatible := if petroleum then good == "petrol" || good == "diesel"
     else if alcoholicHeading heading then
@@ -33,7 +35,7 @@ private def assessment (line : Json) (index : Nat) (heading : String) (rate : In
     else good == "nonAlcoholic" || (good == "water" && heading != "20.09")
   if good != "other" && !compatible then throw "HS heading does not match basket category"
   let value ← ExciseEvent.assessedValue line
-  let exempt ← match propVal line "agreementExempt" with
+  let exempt ← match TaxKernel.K.«agreementExempt».propVal line with
   | none | some (.bool false) => pure false
   | some (.bool true) =>
     if petroleum then pure true
@@ -50,12 +52,12 @@ private def assessment (line : Json) (index : Nat) (heading : String) (rate : In
     (statute := s!"Financial Act 2024/25 ss. 16–18 and Schedule 1 replacement item 7, HS {heading}, {rate}% in January–June 2025; Taxation Act 2009 s. 102(a)–(b){agreementCitation}")
 
 private def assessments (g : CanonGlobal) : List (Nat × String × Except String Charge) :=
-  let lines := (arrField g.raw "consumption").toList
+  let lines := (TaxKernel.K.«consumption».arr g.raw).toList
   (lines.take g.consumption.length).zipIdx.filterMap fun (line, index) =>
     (tariff? line).map fun (heading, rate) => (index + 1, heading, assessment line (index + 1) heading rate)
 
 private def legacyBasket (g : CanonGlobal) : CanonGlobal :=
-  let lines := arrField g.raw "consumption"
+  let lines := TaxKernel.K.«consumption».arr g.raw
   { g with consumption := g.consumption.zipIdx.map fun (item, index) =>
       if (tariff? (lines.getD index Json.null)).isSome then { item with good := .other } else item }
 
@@ -70,7 +72,7 @@ private def withBeverages (model : GlobalModel) : GlobalModel :=
       | .ok _ => none
       | .error reason =>
         let kind := if heading == "27.10" then "Petroleum" else "Beverage"
-        some s!"5121 {kind} excise: consumption item {index}: {reason} (incomplete)" }
+        some s!"5121 {kind} excise: consumption item {index}: {reason} (grade C)" }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withBeverages model.base, years := model.years.map withBeverages }

@@ -1,5 +1,7 @@
 import CmGlobal.Model
 import CmGlobal.Y2026.Lf2026
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cameroon 2026: Special Tax on Income (TSR) — 15 % general, 10 % average, 3 % reduced tiers, exemptions, and base rules (CGI 2026 arts. 225, 225 ter, 227 & Livre II arts. C 82, C 83)
@@ -10,7 +12,7 @@ Model fix mfx39 for tax year 2026 only (wired into `CmGlobal.Y2026.plan`).
 * Code Général des Impôts — Édition Officielle 2026 (Direction Générale des Impôts, French text, updated to 1 January 2026,
   incorporates LF 2026).
   URL: `https://impots.cm/sites/default/files/documents/code%20general%20des%20impots%202026%20site%20dgi%20version%20francaise.pdf`
-  Held copy
+  Held copy: `exchange/law/CM/CM_CGI_2026.pdf`
   SHA-256: `374c1d95ba2843dc0d8288cda11b681aed0ebee00bb1730aa9a7d345026025c5`
 
 ## Verbatim statutory provisions (CGI 2026, French official edition)
@@ -109,15 +111,15 @@ def hasKey (j : Lean.Json) (k : String) : Bool :=
 
 /-- Compute (grossBase, taxableBase, baseStatuteSuffix) under CGI 2026 arts. 227 and 225 ter (2). -/
 def computeBase (p : Payment) (j : Lean.Json) (cat : String) : Int × Int × String :=
-  let bundled := pos (intField j "bundledGoodsValue")
-  let sepDoc := boolField j "hasSeparatedServiceDocumentation"
+  let bundled := pos (TaxKernel.K.«bundledGoodsValue».int j)
+  let sepDoc := TaxKernel.K.«hasSeparatedServiceDocumentation».bool j
   if bundled > 0 && !sepDoc then
     let deemed := divR .down (2500 * bundled) BP
     (bundled, deemed, "; CGI 2026 art. 227 : base forfaitaire de 25 % de la valeur des biens (absence de pièces justificatives isolant la valeur des prestations)")
   else
     let gross := pos p.amount
     if cat == "money_transfer_commissions" then
-      let share := pos (intField j "localPartnerShare")
+      let share := pos (TaxKernel.K.«localPartnerShare».int j)
       let net := pos (gross - share)
       let suffix := if share > 0 then "; déduction faite de la quote-part due aux partenaires locaux (art. 225 ter (2))" else ""
       (gross, net, suffix)
@@ -136,8 +138,8 @@ def cacStatuteFor (rateBp : Int) : String :=
 
 /-- Resolve statutory TSR base, rate (basis points), citation, and any condition/input note for payment `i`. -/
 def evalPayment (i : Nat) (p : Payment) (j : Lean.Json) : TsrEval :=
-  let cat := strField j "tsrCategory"
-  let tier := strField j "tsrTier"
+  let cat := TaxKernel.K.«tsrCategory».str j
+  let tier := TaxKernel.K.«tsrTier».str j
   let (grossBase, taxableBase, baseSuffix) := computeBase p j cat
   let mk (rateBp : Int) (st : String) (note? : Option String := none) : TsrEval :=
     { grossBase, taxableBase, rateBp, statute := st ++ baseSuffix, cacStatute := cacStatuteFor rateBp, note? }
@@ -146,29 +148,29 @@ def evalPayment (i : Nat) (p : Payment) (j : Lean.Json) : TsrEval :=
     | "general" =>
       mk 1500 "CGI 2026 arts. 225 (1), 225 ter (1)-(2) : taux général 15 %"
     | "occasional_material_services" =>
-      let waived := boolField j "waivedDeclarationTaxation"
-      let auth := boolField j "dgiAuthorization"
+      let waived := TaxKernel.K.«waivedDeclarationTaxation».bool j
+      let auth := TaxKernel.K.«dgiAuthorization».bool j
       if waived && auth then
         mk 1000 "CGI 2026 arts. 225 (1), 225 ter (1)-(2) : taux moyen 10 % (prestations matérielles ponctuelles versées aux entreprises non domiciliées ayant renoncé à l'imposition d'après la déclaration art. 18 avec autorisation préalable du DGI)"
       else
         mk 1500 "CGI 2026 arts. 225 (1), 225 ter (1)-(2) : taux général 15 % (conditions du taux moyen 10 % non réunies : renonciation art. 18 et autorisation préalable du DGI requises)"
           (some s!"1200 TSR payment {i + 1} ({p.kind.name}): tsrCategory 'occasional_material_services' fell back to 15 % general rate because waivedDeclarationTaxation and dgiAuthorization (CGI 2026 arts. 18, 225 (1), 225 ter (2)) were not both true")
     | "public_procurement" =>
-      if boolField j "medicinesOrMedicalConsumables" then
+      if TaxKernel.K.«medicinesOrMedicalConsumables».bool j then
         mk 0 "CGI 2026 art. 225 (1) : commande publique relative aux médicaments et consommables médicaux exclue de la TSR (0 %)"
       else
         mk 300 "CGI 2026 arts. 225 (1), 225 ter (1)-(2) : taux réduit 3 % (commande publique dont les adjudicataires ne sont pas domiciliés au Cameroun)"
     | "digital_audiovisual" =>
       mk 300 "CGI 2026 arts. 225 (1), 225 ter (1)-(2) : taux réduit 3 % (fourniture de l'accès aux prestations audiovisuelles à contenu numérique)"
     | "petroleum_rd" =>
-      let atCost := boolField j "atCost"
-      let hasPe := boolField j "hasPermanentEstablishment"
+      let atCost := TaxKernel.K.«atCost».bool j
+      let hasPe := TaxKernel.K.«hasPermanentEstablishment».bool j
       if atCost && !hasPe then
         mk 0 "CGI 2026 art. 225 (2) : exonération TSR (0 %) des prestations de recherche et développement aux compagnies pétrolières fournies à prix coûtant par des prestataires étrangers sans établissement stable au Cameroun"
       else
         mk 300 "CGI 2026 arts. 225 (1), 225 (3), 225 ter (1)-(2) : taux réduit 3 % (prestations de toutes natures fournies aux compagnies pétrolières lors des phases de recherche et de développement)"
     | "maritime_shipping" =>
-      let cmShip := if hasKey j "cameroonianShippingCompany" then boolField j "cameroonianShippingCompany" else true
+      let cmShip := if hasKey j TaxKernel.K.«cameroonianShippingCompany».name then TaxKernel.K.«cameroonianShippingCompany».bool j else true
       if cmShip then
         mk 300 "CGI 2026 art. 225 ter (1)-(2) : taux réduit 3 % (sociétés de transport maritime de droit camerounais : location et affrètement de navires, location d'espaces, commissions d'agents portuaires à l'étranger)"
       else
@@ -198,7 +200,7 @@ def evalPayment (i : Nat) (p : Payment) (j : Lean.Json) : TsrEval :=
 
 def tsrPayments (g : CanonGlobal) : List (Nat × Payment × Lean.Json) :=
   if g.entity != .company then [] else
-  let raws := arrField (CmGlobal.Y2026.Lf2026.cj g) "paymentsAbroad"
+  let raws := TaxKernel.K.«paymentsAbroad».arr (CmGlobal.Y2026.Lf2026.cj g)
   g.company.paymentsAbroad.zipIdx.filterMap fun (p, i) =>
     if p.kind == .royalty || p.kind == .services then
       let j := match raws[i]? with | some x => x | none => Lean.Json.mkObj []
@@ -251,40 +253,48 @@ private def evalPair (p : Payment) (j : Lean.Json) : Int × Int :=
   (pr, cacAmount pr)
 
 -- 1. Plain royalty 100M -> 15 % general = 15,000,000 + 5 % CAC = 750,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .royalty 100000000) (Lean.Json.mkObj []) == (15000000, 750000)
 
 -- 2. Occasional material services with art. 18 waiver + DGI auth -> 10 % average = 10,000,000 + 500,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "occasional_material_services"),
                     ("waivedDeclarationTaxation", Lean.toJson true),
                     ("dgiAuthorization", Lean.toJson true)]) == (10000000, 500000)
 
 -- 3. Occasional material services WITHOUT DGI auth -> falls back to 15 % = 15,000,000 + 750,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "occasional_material_services"),
                     ("waivedDeclarationTaxation", Lean.toJson true),
                     ("dgiAuthorization", Lean.toJson false)]) == (15000000, 750000)
 
 -- 4. Public procurement non-domiciled -> 3 % reduced = 3,000,000 + 150,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "public_procurement")]) == (3000000, 150000)
 
 -- 5. Public procurement of medicines/medical consumables -> 0 % excluded (art. 225 (1))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "public_procurement"),
                     ("medicinesOrMedicalConsumables", Lean.toJson true)]) == (0, 0)
 
 -- 6. Digital audiovisual content -> 3 % reduced = 3,000,000 + 150,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "digital_audiovisual")]) == (3000000, 150000)
 
 -- 7. Petroleum R&D not at cost -> 3 % reduced = 3,000,000 + 150,000; at cost & no PE -> 0 % exempt (art. 225 (2))
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "petroleum_rd"), ("atCost", Lean.toJson false)]) == (3000000, 150000)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "petroleum_rd"), ("atCost", Lean.toJson true)]) == (0, 0)
 
 -- 8. Maritime shipping (Cameroonian shipping company) -> 3 %; non-Cameroonian -> 15 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "maritime_shipping")]) == (3000000, 150000)
 #guard evalPair (sampleP .services 100000000)
@@ -292,16 +302,19 @@ private def evalPair (p : Payment) (j : Lean.Json) : Int × Int :=
                     ("cameroonianShippingCompany", Lean.toJson false)]) == (15000000, 750000)
 
 -- 9. Money transfer commissions 100M less 20M local partner share -> base 80M at 3 % = 2,400,000 + 120,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("tsrCategory", Lean.toJson "money_transfer_commissions"),
                     ("localPartnerShare", Lean.toJson (20000000 : Int))]) == (2400000, 120000)
 
 -- 10. Art. 227 bundled goods 100M without separated service docs -> 25 % deemed base = 25M -> 15 % = 3,750,000 + 187,500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .services 100000000)
   (Lean.Json.mkObj [("bundledGoodsValue", Lean.toJson (100000000 : Int)),
                     ("hasSeparatedServiceDocumentation", Lean.toJson false)]) == (3750000, 187500)
 
 -- 11. Backwards-compatible tsrTier ("average" -> 10 %, "reduced" -> 3 %)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard evalPair (sampleP .royalty 100000000)
   (Lean.Json.mkObj [("tsrTier", Lean.toJson "average")]) == (10000000, 500000)
 #guard evalPair (sampleP .royalty 100000000)

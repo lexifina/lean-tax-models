@@ -14,10 +14,10 @@ namespace MkTax
 open TaxKernel
 
 /-- OWN4 2026-11-29 (LR5 REVIEW bd2a45aacf9e). Закон за придонеси од задолжително социјално осигурување член 16 (1)
-(UJP consolidated text 07/2026, sha256 b71840feddfc4865...):
+(UJP consolidated text 07/2026, held exchange/law/MK/adj39_mk_9596_social26.pdf, sha256 b71840feddfc4865...):
 «Највисока месечна основица за пресметување и уплата на придонесите за примањата од работен однос од еден обврзник за
 пресметка и уплата на придонеси е износот од шеснаесет просечни плати». UJP notice of 22.01.2025
-(ujp.gov.mk/mk/javnost/soopstenija/pogledni/1090, sha256
+(ujp.gov.mk/mk/javnost/soopstenija/pogledni/1090, held exchange/law/MK/MK_UJP_2025_bases.html, sha256
 acb2bd2d340bf5a7...): «Највисока основица за пресметка на придонесите за 2025 година за примањата од работен однос ...
 изнесува 1.010.464,00 денари (16 x 63.154,00)», for the pay of January to December 2025. The year's pay is taken as
 earned evenly over the months (as the 2026 key does), so the yearly cap is 12 x 1.010.464. Conditions: employment

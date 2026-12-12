@@ -1,23 +1,25 @@
 import RoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# RO 2025: Property family not reached (incomplete)
+# RO 2025: Property family not reached (grade C)
 
-* 4400 Real-estate transfer and stamp duties (taxe notariale / impozit pe transferul proprietăților (Codul fiscal art. 111: 1 %/3 % on the seller)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (Codul fiscal Titlul IX (impozitul pe clădiri, București)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
+* 4400 Real-estate transfer and stamp duties (taxe notariale / impozit pe transferul proprietăților (Codul fiscal art. 111: 1 %/3 % on the seller)): tried not read in the P5 pass; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
+* 4100 Recurrent property tax (Codul fiscal Titlul IX (impozitul pe clădiri, București)): tried not read in the P5 pass; would unlock: the act and the reference municipality's 2025 rate (registry choice)
 
-* **4400 not levied (cited)**: PwC Worldwide Tax Summaries, Romania, Corporate - Other taxes, accessed 2025-06-17 (archived copy): property transfer tax: none; notary fees only (PwC WWTS Corporate - Other taxes, 2025-06-17 (archived copy))
+* **4400 not levied (cited, pass 6, grade B)**: PwC Worldwide Tax Summaries, Romania, Corporate - Other taxes, accessed 2025-06-17 (an archived copy; `law/pwc_corpother_wb2025.txt`): property transfer tax: none; notary fees only (PwC WWTS Corporate - Other taxes, 2025-06-17 (an archived copy))
 
-* **4100 Recurrent property tax (incomplete)**: Codul fiscal Titlul IX (impozitul pe clădiri, București): impozit pe clădiri / teren set by the local council (Codul fiscal art. 457-465 ranges); București rates not read ((PwC WWTS 2025 captures on disk))
+* **4100 Recurrent property tax (pass 6 note, grade C)**: Codul fiscal Titlul IX (impozitul pe clădiri, București): impozit pe clădiri / teren set by the local council (Codul fiscal art. 457-465 ranges); București rates not read (pass 6 note (PwC WWTS 2025 captures on disk))
 
 
-## 4100 Impozit pe clădiri rezidențiale, persoane fizice (rate as input) (incomplete)
+## 4100 Impozit pe clădiri rezidențiale, persoane fizice (rate as input) (gap pass, grade C)
 Source: Codul fiscal (Legea 227/2015) art. 457 (0,08-0,2 % of the taxable value of residential buildings of individuals).
-* rate as input: localRates.propertyTax {rate, source, date, municipality}; no rate given: incomplete note per item
+* rate as input: localRates.propertyTax {rate, source, date, municipality}; no rate given: grade C note per item
 
 
-## 4100 Impozit pe clădiri rezidențiale (local-tax framework pass, framework (local rate input))
+## 4100 Impozit pe clădiri rezidențiale (local-tax framework pass, grade B, framework (local rate input))
 Source: EC Taxes in Europe Database (TEDB), tax 497, situation 01/01/2025 (rest-api/tax/rate and legalBase, harvested 2026-11-21).
 * rate: 'For residential buildings: 0.08-0.2% from the taxable value of the building. For non-residential buildings: from 0.2% to 1.3%'
 * worked case: home with taxable value 250 000 RON, example rate 0,1 %: 250 RON
@@ -36,9 +38,9 @@ def lfwG (s : String) : CanonGlobal :=
 def lfw4100P0 : LocalTax :=
   { key := "propertyTax",   name := "Impozit pe clădiri rezidențiale",   base := .assets [.home, .realEstate],   unit := .percent,   minNum := 8,   minDen := 100,   maxNum := 2,   maxDen := 10,   statute := "Codul fiscal art. 457 alin. (1) (0,08-0,2 % of the taxable value of residential buildings)" }
 
-/-- 2025 fix (FIXES_2025 ro /): impozitul special pe bunurile imobile și mobile de valoare
+/-- 2025 fix (builder 5, FIXES_2025 ro / research reviewer G): impozitul special pe bunurile imobile și mobile de valoare
 mare, Codul fiscal Titlul X^1 (Legea 296/2023 art. III pct. 65, from 1.1.2024; OUG 43/2024), in force in 2025
-(Codul fiscal captures 2.5.2025 and 25.11.2025). Art. 500^1 (1) a), art. 500^2 a): natural
+(Codul fiscal captures 2.5.2025 and 25.11.2025, `ro/law/cf_wb2025*.txt`). Art. 500^1 (1) a), art. 500^2 a): natural
 persons owning on 31 December of the previous year a residential building whose art. 457 taxable value exceeds
 2 500 000 lei: 0,3 % of the excess; (1) b), art. 500^2 b): natural and legal persons owning a car registered in
 Romania whose acquisition value exceeds 375 000 lei: 0,3 % of the excess, for 5 years from the fiscal year of handover.
@@ -53,11 +55,11 @@ def hvCar (v : Int) : Int := divR .down (3 * pos (v - 375000)) 1000
 "la data de 31 decembrie a anului fiscal anterior"; (b):
 "autoturisme înmatriculate/înregistrate în România".
 Official year versions, hashes and remaining scope limitations:
--/
+global/owners/RO/HIGH_VALUE_SCOPE_REVIEW.md. -/
 def hvHomeInScope (g : CanonGlobal) (i : Nat) : Bool :=
   let j := assetJson g i
-  let country := (strField j "country").toUpper
-  let prior := match j.getObjVal? "roOwnedPreviousDec31" with
+  let country := (TaxKernel.K.«country».str j).toUpper
+  let prior := match j.getObjVal? TaxKernel.K.«roOwnedPreviousDec31».name with
     | .ok (.bool b) => b
     | .ok _ => false
     | .error _ => true
@@ -67,11 +69,11 @@ def hvHomeInScope (g : CanonGlobal) (i : Nat) : Bool :=
 def hvVehicleInputs (g : CanonGlobal) : List Lean.Json :=
   (g.assets.zipIdx.filterMap fun (a, i) =>
     if a.kind == .vehicle then some (assetJson g i) else none)
-  ++ (if g.entity == .company then (arrField (g.raw.getObjValD "company") "vehicles").toList else [])
+  ++ (if g.entity == .company then (TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList else [])
 
 def hvCarInScope (g : CanonGlobal) (i : Nat) : Bool :=
   let j := ((hvVehicleInputs g)[i]?).getD Lean.Json.null
-  let country := (strField j "registrationCountry").toUpper
+  let country := (TaxKernel.K.«registrationCountry».str j).toUpper
   country == "" || country == "RO"
 
 /- Code 500^1–500^3, official 2025/2026 editions: the building base is the
@@ -89,13 +91,13 @@ def hvVehicleInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
 
 /-- Ordinary full ownership unless a different ownership share is stated. -/
 def hvWholeOwnership (j : Lean.Json) : Bool :=
-  match j.getObjVal? "roOwnershipSharePct" with
+  match j.getObjVal? TaxKernel.K.«roOwnershipSharePct».name with
   | .error _ => true
   | .ok _ => hvNat? j "roOwnershipSharePct" == some 100
 
 /- OPANAF3738/2024 as amended by917/2026, official D216 validation and
 assistance fields: ROUND per property, Math.round for nonnegative amounts.
-Year branches and original scripts-/
+Year branches and original scripts: owners/RO/HIGH_VALUE_ROUNDING_REVIEW.md. -/
 def hvExactAmount (year : Nat) (rate threshold value : Int) : Except String (Int × Int) :=
   let numerator := rate * pos (value - threshold)
   if year == 2025 || year == 2026 then .ok (value, (numerator + 500) / 1000)
@@ -111,7 +113,7 @@ def hvBuildingAllocated (g : CanonGlobal) (j : Lean.Json) (value : Int) : Except
   if g.year != 2025 && g.year != 2026 then
     if hvWholeOwnership j then return excess
     else throw "joint or partial ownership: allocation is not computed"
-  let (num, den) ← match j.getObjVal? "roOwnershipSharePct" with
+  let (num, den) ← match j.getObjVal? TaxKernel.K.«roOwnershipSharePct».name with
     | .error _ => .ok (100, 1)
     | .ok (.num n) =>
       let den := (10 : Int) ^ n.exponent
@@ -127,20 +129,20 @@ def hvBuildingAllocated (g : CanonGlobal) (j : Lean.Json) (value : Int) : Except
 
 /- Code500^1(1)(a) refers to residential buildings as defined by453(f),
 not an asset-label-only classification. Both-year source/conditions:
--/
+owners/RO/HIGH_VALUE_CLASSIFICATION_REVIEW.md. -/
 def hvBuildingRecord (g : CanonGlobal) (a : Asset) : Bool :=
   a.kind == .home || ((g.year == 2025 || g.year == 2026) && a.kind == .realEstate)
 
 def hvResidential (g : CanonGlobal) (j : Lean.Json) : Except String Bool := do
   if g.year != 2025 && g.year != 2026 then return true
-  match j.getObjVal? "roMixedUse" with
+  match j.getObjVal? TaxKernel.K.«roMixedUse».name with
   | .error _ => pure ()
   | .ok (.bool false) => pure ()
   | .ok (.bool true) => throw "mixed-use building classification/apportionment is not computed"
   | .ok _ => throw "roMixedUse must be a boolean classification fact"
-  match j.getObjVal? "roResidential" with
+  match j.getObjVal? TaxKernel.K.«roResidential».name with
   | .error _ =>
-    if strField j "kind" == "home" then return true
+    if TaxKernel.K.«kind».str j == "home" then return true
     else throw "realEstate requires an explicit roResidential classification fact"
   | .ok (.bool b) => return b
   | .ok _ => throw "roResidential must be a boolean classification fact"
@@ -216,7 +218,7 @@ def hvNotes (g : CanonGlobal) : List String :=
     | .error why => some s!"High-value car {i + 1}: {why} (not computed)")
 
 /- Code455(1),457(1)/(2),461(1), both official editions; 2026 also457(1^1).
-Original words, dates, hashes and conditions
+Original words, dates, hashes and conditions: owners/RO/RESIDENTIAL_PROPERTY_REVIEW.md.
 The municipal assessment and local rates are case facts, never market-value proxies. -/
 /- HG1/2016, TitleIX point11(n), both2025/2026: "prin majorare când fracțiunile în bani sunt de 50 de bani sau mai mari".
 Local budget principal only; full source/version/conditions: owners/RO/LOCAL_ROUNDING_REVIEW.md. -/
@@ -250,7 +252,7 @@ def residentialCouncilRateValid (r : LocalRateDecl) : Bool :=
 def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
   let j := it.record
   let municipal := residentialBucharest g it
-  let country := (strField j "country").toUpper
+  let country := (TaxKernel.K.«country».str j).toUpper
   if country != "" && country != "RO" then return none
   if municipal then
     for key in ["roFinancialLeasing", "roPublicPropertyUse", "roPropertySpecialRelief", "roUnfinishedConstruction", "roMixedUse"] do
@@ -259,20 +261,20 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
         | .ok (.bool b) => .ok b
         | .ok _ => .error s!"{key} must be a boolean for the ordinary municipal route"
       if special then throw "special tenure, relief, mixed use or construction status: ordinary municipal rate is not computed"
-  if boolField j "roFinancialLeasing" || boolField j "roPublicPropertyUse" ||
-      boolField j "roPropertySpecialRelief" || boolField j "roUnfinishedConstruction" then
+  if TaxKernel.K.«roFinancialLeasing».bool j || TaxKernel.K.«roPublicPropertyUse».bool j ||
+      TaxKernel.K.«roPropertySpecialRelief».bool j || TaxKernel.K.«roUnfinishedConstruction».bool j then
     throw "special tenure, relief or construction-status case: ordinary residential ownership is not computed"
-  let owned ← match j.getObjVal? "roOwnedPreviousDec31" with
+  let owned ← match j.getObjVal? TaxKernel.K.«roOwnedPreviousDec31».name with
     | .error _ => .ok true
     | .ok (.bool b) => .ok b
     | .ok _ => .error "roOwnedPreviousDec31 must be a boolean dated ownership fact"
   if !owned then return none
   if g.entity == .company then throw "art.457 is the natural-person residential route; company buildings need a separate rule"
-  let residential ← match j.getObjVal? "roResidential" with
-    | .error _ => .ok (strField j "kind" == "home")
+  let residential ← match j.getObjVal? TaxKernel.K.«roResidential».name with
+    | .error _ => .ok (TaxKernel.K.«kind».str j == "home")
     | .ok (.bool b) => .ok b
     | .ok _ => .error "roResidential must be a boolean classification fact"
-  if !residential || boolField j "roMixedUse" then
+  if !residential || TaxKernel.K.«roMixedUse».bool j then
     throw "residential classification not established; mixed/nonresidential property is not computed by art.457"
   if !hvWholeOwnership j then throw "joint or partial ownership: statutory allocation is not computed"
   let value ← match hvNat? j "assessed" with
@@ -309,11 +311,11 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
 Full source/version/hash and flag conditions: owners/RO/COMPANY_RESIDENTIAL_REVIEW.md. -/
 def companyResidentialSelected (g : CanonGlobal) (it : LocalItem) : Bool :=
   g.entity == .company && (g.year == 2025 || g.year == 2026) &&
-    boolField it.record "roCompanyBuildingValuationCurrent"
+    TaxKernel.K.«roCompanyBuildingValuationCurrent».bool it.record
 
 def companyResidentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
   let j := it.record
-  let country := (strField j "country").toUpper
+  let country := (TaxKernel.K.«country».str j).toUpper
   if country != "" && country != "RO" then return none
   if !residentialBucharest g it then
     throw "company residential rate requires explicit Bucharest asset region; other municipal decisions are not computed"
@@ -323,13 +325,13 @@ def companyResidentialCalculation (g : CanonGlobal) (it : LocalItem) : Except St
       | .ok (.bool b) => .ok b
       | .ok _ => .error s!"{key} must be a boolean for the ordinary company residential route"
     if special then throw "special tenure, relief, mixed use or construction status: ordinary company residential tax is not computed"
-  let owned ← match j.getObjVal? "roOwnedPreviousDec31" with
+  let owned ← match j.getObjVal? TaxKernel.K.«roOwnedPreviousDec31».name with
     | .error _ => .ok true
     | .ok (.bool b) => .ok b
     | .ok _ => .error "roOwnedPreviousDec31 must be a boolean dated ownership fact"
   if !owned then return none
-  let residential ← match j.getObjVal? "roResidential" with
-    | .error _ => .ok (strField j "kind" == "home")
+  let residential ← match j.getObjVal? TaxKernel.K.«roResidential».name with
+    | .error _ => .ok (TaxKernel.K.«kind».str j == "home")
     | .ok (.bool b) => .ok b
     | .ok _ => .error "roResidential must be a boolean classification fact"
   if !residential then throw "company residential classification is not established; other building classes are not computed"
@@ -377,7 +379,7 @@ def residentialNotes (g : CanonGlobal) : List String :=
   ++ (lfw4100P0.items g).filterMap (fun it =>
     match residentialResult g it with
     | .ok _ => none
-    | .error why => some s!"4100 residential {it.event}: {why} (not computed; incomplete)")
+    | .error why => some s!"4100 residential {it.event}: {why} (not computed; grade C)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -396,11 +398,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   hvNotes g ++
   residentialNotes g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.1,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).map (·.due)) == [250]
 #guard (lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.5,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).isEmpty && (lfw4100P0.unknown (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.5,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).length == 1
 #guard (lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}]}")).isEmpty
 
--- 2025 fix guards: 0,3 % above 2 500 000 lei and 375 000 lei
+-- 2025 fix guards (builder 5): 0,3 % above 2 500 000 lei and 375 000 lei
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard hvBuilding 3000000 == 1500
 #guard hvBuilding 2500000 == 0
 #guard hvCar 500000 == 375

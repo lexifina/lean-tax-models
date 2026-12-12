@@ -3,6 +3,8 @@ import JoGlobal.Y2026.Model
 import JoGlobal.HouseholdConcepts
 import TaxKernel.Global2
 import JoGlobal.InterestPayer
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # JO: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -10,7 +12,7 @@ import JoGlobal.InterestPayer
 JO: domestic incomes[] interest/rent records are added to the household aggregates used by native PIT. Explicitly foreign records require a separate qualifying net-income class; they are uncomputed and listed in unsupported rather than assigned domestic aggregate treatment.
 
 Jordan owner ownjo: domestic incomes[] pension records are assigned to each stated adult and passed through the year's existing pension exemption and PIT calculation. The additional 1100 charge is the native PIT plus national-contribution difference; the legacy pit JSON remains the aggregate-only calculation, as in the MF family convention. The monthly pension exemption is not multiplied per record: all records and an existing adult pension share one allowance. Foreign pension, non-resident recipients, invalid person indices and refund records are not extended by this rule. Annual inputs use the existing twelve-month aggregation convention; nonuniform or partial-year pension payments are not certified.
-Income Tax Law34/2014 amended38/2018 arts3(a),3(a)(15),4(a)(14): "أول (2500) دينار من اجمالي الراتب التقاعدي الشهري بما فيه المعلولية". Both2025/2026 native PIT share this continuing provision; arts9/11 personal relief, annual marginal bands, dinar rounding and national contribution are applied by each year's own PIT. Held official Arabic page1 https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل, captured2026-11-20, footer2026-11-16, SHA256087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. Owner generator input:; wrapper uses the unmodified shared MF6 generator in check-only mode.
+Income Tax Law34/2014 amended38/2018 arts3(a),3(a)(15),4(a)(14): "أول (2500) دينار من اجمالي الراتب التقاعدي الشهري بما فيه المعلولية". Both2025/2026 native PIT share this continuing provision; arts9/11 personal relief, annual marginal bands, dinar rounding and national contribution are applied by each year's own PIT. Held official Arabic page1 https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل, captured2026-11-20, footer2026-11-16, SHA256087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. Owner generator input: owners/JO/generator/MF6/work/cfg/jo.json; wrapper jobs/ownjo/generate_pension.py uses the unmodified shared MF6 generator in check-only mode.
 
 Jordan owner ownjo foreign-record source policy, both2025/2026: IncomeTaxLaw34/2014 amended38/2018 arts3(c)(1)-(3),4(f),6(a). الدخل الصافي الذي يتحقق للشخص المقيم من أي مصدر خارج المملكة شريطة ان يكون قد نشأ عن اموال او ودائع من المملكة.
 Officialsource https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل;heldcapture2026-11-20/footer2026-11-16,SHA087138529bea8edacb2d02ab109f2477a4d7129717be57c748d03e685f92eac4. Source foreign=true is an existing fact,not an election. Origin/netbasis/branch/auditedstatement and treaty/NCrelief facts are not complete,so no foreign tax computed and no exemption asserted. Domesticrecords and aggregate-only inputs retain existingconventions; pension incrementalcalculation uses the same domesticinterest/rent subset. SharedMF6generator unchanged;owned source-policy generator reproduces thisinput.
@@ -27,14 +29,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -54,9 +56,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -111,8 +113,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 def foreignRecordNotes (g : CanonGlobal) : List String :=
   if g.companyOnly || !(g.incomes.any fun r =>

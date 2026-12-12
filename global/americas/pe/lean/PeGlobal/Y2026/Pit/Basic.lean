@@ -1,6 +1,7 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `PeTax/Basic.lean` (namespace PeTax26); only the
+-- Copied from the vendored 1.x `PeTax/Basic.lean` by y2026/tools/pit_copy.py (namespace PeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Peru 2025: Impuesto a la Renta of a domiciled individual (rentas del trabajo + rentas del capital)
@@ -22,13 +23,16 @@ namespace PeTax26
 open TaxKernel
 
 /-- D.S. 260-2024-EF art. 1: UIT 2025 = S/ 5 350. -/
--- Y2026: UIT 2026 S/ 5 500 (this copy is the 2026 module)
+-- Y2026 (builder 2): UIT 2026 S/ 5 500 (this copy is the 2026 module)
 def uit : Int := 5500
 
 /-- LIR art. 53 (Ley 30296, from 2015): "Hasta 5 UIT 8% / Más de 5 UIT hasta 20 UIT 14% / Más de 20 UIT hasta 35 UIT 17%
 / Más de 35 UIT hasta 45 UIT 20% / Más de 45 UIT 30%" on the sum of the renta neta del trabajo and foreign income. -/
 def art53Units : List (Int × Int) := [(0, 800), (5, 1400), (20, 1700), (35, 2000), (45, 3000)]
 def art53 : Schedule := Schedule.ofUnits art53Units .halfUp 1 uit
+
+-- provenance: property (well-formedness of the parameter record)
+theorem art53_valid : TaxKernel.Schedule.wf art53 = true := by decide
 
 /-- LIR art. 46 first paragraph: "un monto fijo equivalente a siete (7) Unidades Impositivas Tributarias". -/
 def fixedDeductionUIT : Int := 7
@@ -88,8 +92,8 @@ def out (c : Canon) : Out :=
   let div := sumInts (ps.map (·.dividendTax))
   let afp := c.str? "pePension" == some "afp"
   let unsup :=
-    -- Y2026
-    ["2026: UIT S/ 5 500 applied to the art. 53 scale and the 7 UIT / 3 UIT deductions (LIR text not re-read for 2026)"] ++
+    -- Y2026 (builder 2)
+    ["2026: UIT S/ 5 500 applied to the art. 53 scale and the 7 UIT / 3 UIT deductions (LIR text not re-read for 2026: grade B)"] ++
     ["SNP 13 % applied to all wages: Ley 30334 (gratificaciones not subject to contributions) and the SNP floor/AFP premium and commission not reached"] ++
     (if afp then ["pePension=afp: AFP contribution not modelled (TUO SPP art. 30 not reached); employeeSocial = 0"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: LIR arts. 2, 21, 52-A (6,25 %) and the 5 UIT exemption for listed securities not modelled; ignored"] else []) ++
@@ -110,10 +114,12 @@ def country : Country :=
     compute := out }
 
 /- Statute-visible checks (LIR art. 53 bands at UIT 5 350). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art53.ticks (5 * uit) == 5 * uit * 800
--- Y2026: 5 UIT x 8 % + 15 UIT x 14 % = 2 200 + 11 550 (UIT 5 500)
+-- Y2026 (builder 2): 5 UIT x 8 % + 15 UIT x 14 % = 2 200 + 11 550 (UIT 5 500)
 #guard art53.tax { mode := .halfUp, step := 1 } (20 * uit) == 2200 + 11550
--- Y2026: 7 UIT = 38 500
+-- Y2026 (builder 2): 7 UIT = 38 500
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 100000 0 0 0 0 0).netWork == 100000 - 38500
 
 end PeTax26

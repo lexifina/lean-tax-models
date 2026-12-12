@@ -1,15 +1,16 @@
 import ArGlobal.Capital
 import ArGlobal.Y2026.PitLine
 import TaxKernel.Global2
+import TaxKernel.Keys
 
 /-!
-# Argentina 2026: capital income stacked on the 2026 PIT
+# Argentina 2026: capital income stacked on the 2026 PIT, builder B16 (research ar 0, reviewer R1, A)
 
 The 2025 family (`ArGlobal.Capital.capF`, AmerCommon `stackFamily`) routes a line's additional interest, dividends, rent
 and long-held listed-share gains into the 1.x household and charges the 1.x income tax on them (`stackedTax`). The 1.x
 model taxes only rent (art. 94 scale); interest, dividends and gains are excluded by it in both years.
 
-Ley 27.802 (B.O. 6.3.2026; sha256 0757bbc5...):
+Ley 27.802 (B.O. 6.3.2026; y2026/research/src/ar/r1/ley27802.htm, sha256 0757bbc5...):
 * art. 192 substitutes LIG (t.o. 2019) art. 26 n): "con efectos para los ejercicios o años fiscales que se inicien a
   partir del 1° de enero de 2026, las ganancias derivadas del alquiler de inmuebles con destino a casa habitación" are
   exempt. Whether the let property is a dwelling is read from the line's `"property"."use"` (kernel 2.15.0, API.md
@@ -27,15 +28,16 @@ open TaxKernel TaxKernel.Global AmerCommon ArGlobal
 /-- The line with the key that makes the copy tax the household's rentalIncome (stacking only: the PIT line itself leaves rent out, art. 26 n)). -/
 def flagRent (j : Lean.Json) : Lean.Json :=
   match j with
-  | .obj _ => j.setObjVal! "arRentStacked" (Lean.Json.bool true)
+  | .obj _ => j.setObjVal! TaxKernel.K.«arRentStacked».name (Lean.Json.bool true)
   | _ => j
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard flagRent Lean.Json.null == Lean.Json.null
 
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (ArGlobal.Y2026.pitLine26 args (flagRent c.raw))
 
 /-- The household without its own rentalIncome (that rent is stacked, when it is taxed at all). -/
 def noRent (c : Canon) : Canon :=
-  { c with rentalIncome := 0, raw := match c.raw with | .obj _ => c.raw.setObjVal! "rentalIncome" (Lean.toJson (0 : Int)) | _ => c.raw }
+  { c with rentalIncome := 0, raw := match c.raw with | .obj _ => c.raw.setObjVal! TaxKernel.K.«rentalIncome».name (Lean.toJson (0 : Int)) | _ => c.raw }
 
 /-- The use of the let property as the line gives it: `some true` a dwelling (residential), `some false` another use,
 `none` absent or unreadable. -/
@@ -52,7 +54,7 @@ def routed26 (g : CanonGlobal) : HouseholdAdd :=
   { a with rentalIncome := if rentResidential g == some false then a.rentalIncome + g.household.rentalIncome else 0 }
 
 def st26 : String :=
-  "LIG (t.o. 2019) art. 94 scale on the 2026 PIT line (pitLine26: Ley 20.628 art. 30 amounts for 2026, stackedTax); art. 26 n) as substituted by Ley 27.802 art. 192 (B.O. 6.3.2026): rent of property let as casa habitación exempt for fiscal years from 1.1.2026, so rent is stacked only when \"property\".\"use\" is not residential; art. 26 h) (Ley 27.802 art. 191): interest on any plazo fijo exempt (the 1.x line taxes no interest in either year) (A)"
+  "LIG (t.o. 2019) art. 94 scale on the 2026 PIT line (pitLine26: Ley 20.628 art. 30 amounts for 2026, stackedTax); art. 26 n) as substituted by Ley 27.802 art. 192 (B.O. 6.3.2026): rent of property let as casa habitación exempt for fiscal years from 1.1.2026, so rent is stacked only when \"property\".\"use\" is not residential; art. 26 h) (Ley 27.802 art. 191): interest on any plazo fijo exempt (the 1.x line taxes no interest in either year) (research ar 0, reviewer R1, A; builder B16)"
 
 def capF26 : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
@@ -86,24 +88,28 @@ def hhR (w r : Int) (use : String) : CanonGlobal :=
 def dues (fs : List Family) (g : CanonGlobal) : List Int := (fs.flatMap fun f => f.run [] g []).map (·.due)
 
 -- Commercial rent on wages: employee contributions use the same ceiling for all three components.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues families (hhR 60000000 12000000 "commercial") == [2445546]
 #guard dues ArGlobal.Capital.families (hhR 60000000 12000000 "commercial") == [3298071]
 -- on wages of 30 000 000: 212 854 in 2026 (the 2026 deductions), 982 326 in 2025
 #guard dues families (hhR 30000000 12000000 "commercial") == [212854]
 #guard dues ArGlobal.Capital.families (hhR 30000000 12000000 "commercial") == [982326]
 -- the same rent from a dwelling: exempt from 2026 (art. 26 n)), taxed in 2025
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues families (hhR 60000000 12000000 "residential") == []
 #guard dues ArGlobal.Capital.families (hhR 60000000 12000000 "residential") == [3298071]
 #guard (notes26 (hhR 60000000 12000000 "residential")).length == 1
 -- the use not given: nothing charged, listed not computed; an unreadable use: listed with its value
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues families (hhR 60000000 12000000 "") == []
 #guard (notes26 (hhR 60000000 12000000 "")).all (·.startsWith "1100 rent: not computed: input absent")
 #guard (notes26 (hhR 60000000 12000000 "castle")).all (·.startsWith "1100 rent: not computed: input unreadable")
 #guard notes26 (hhR 60000000 12000000 "commercial") == []
--- the household's own rentalIncome: the PIT line leaves it out; the stacked family taxes it only for a property that is not a dwelling
+-- the household's own rentalIncome (builder B17): the PIT line leaves it out; the stacked family taxes it only for a property that is not a dwelling
 def hhOwn (w r : Int) (use : String) : CanonGlobal :=
   gl ("{\"id\":\"r\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"r\",\"year\":2026,\"rentalIncome\":" ++ toString r ++ ",\"adults\":[{\"age\":40,\"wages\":" ++ toString w ++
       "}]}" ++ (if use == "" then "" else ",\"property\":{\"use\":\"" ++ use ++ "\"}") ++ "}")
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues families (hhOwn 60000000 12000000 "commercial") == [2445546]
 #guard dues families (hhOwn 60000000 12000000 "residential") == []
 #guard dues families (hhOwn 60000000 12000000 "") == []
@@ -111,6 +117,7 @@ def hhOwn (w r : Int) (use : String) : CanonGlobal :=
 #guard jsonIncomeTax (ArGlobal.Y2026.pitLine26 [] (hhOwn 60000000 12000000 "commercial").household.raw) == jsonIncomeTax (ArGlobal.Y2026.pitLine26 [] (hhOwn 60000000 0 "commercial").household.raw)
 
 -- a company line: nothing
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF26.run [] { id := "k", household := { id := "k" }, entity := .company } []).length == 0
 
 end ArGlobal.Y2026.Capital

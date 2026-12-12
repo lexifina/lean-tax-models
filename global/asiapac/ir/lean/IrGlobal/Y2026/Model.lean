@@ -37,6 +37,7 @@ def businessFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .central)
           (statute := "Direct Taxes Act arts. 93, 94, 101, 131 (amendment of 31.4.1394); Budget Law 1404 Part One Note 1(ث) (exemption 2,000,000,000 rials)")) }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 2553750000 == 85750000
 #guard businessTax 2000000000 == 0
 
@@ -45,6 +46,7 @@ def model : GlobalModel :=
     families := (baseline.forYear plan).families ++ [businessFamily26],
     unsupported := fun args g => ((baseline.forYear plan).unsupported args g).filter
       (· != "business income (DTA art. 131 rates; art. 101 exemption 2,000,000,000 rials by Note 1(ث)): not modelled") }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).map (·.name) == []
 end IrGlobal.Y2026
@@ -52,9 +54,11 @@ end IrGlobal.Y2026
 namespace IrGlobal
 open TaxKernel TaxKernel.Global
 def dated : DatedModel := { base := Y2026.baseline, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dated_base : dated.base = Y2026.baseline := rfl
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 Y2026.baseline args line :=
   DatedModel.line_2025 dated args line h
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 end IrGlobal

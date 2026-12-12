@@ -9,29 +9,30 @@ import TrGlobal.Y2026.Consumption
 /-!
 # Türkiye: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
+Research: `y2026/research/tr.json` (GVGT 332, AÜTK 2025/1, Kanun 7566) and RESEARCH_ERRATA 2026-11-22 (tr 3, pit). Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/tr_cfg.json`.
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed: hand-written 2026 PIT (Y2026/Pit.lean: GVGT 332 tariffs, minimum wage 33 030, ceiling 9 x, rent exemption 58 000) | `Y2026.Pit` |
+| PIT (1.x) | changed (builder 3): hand-written 2026 PIT (Y2026/Pit.lean: GVGT 332 tariffs, minimum wage 33 030, ceiling 9 x, rent exemption 58 000) | `Y2026.Pit` |
 | 2200 SGK işveren | changed: MYÖ employer 12 %, ceiling 9 x (Kanun 7566) | `Y2026.Social` |
 | every other family | unknown (research unknown, or tables not read: VİV tariff, MTV tariff) |
-| 4300 VİV + 4100 değerli konut | changed: VİVGT 57 exemptions 2.907.136 / 5.817.845 / 66.935, bands 3 / 10 / 25 / 55 M; EVGT 88 threshold 17.711.000, bands 26.567.000 / 35.425.000 | `Y2026.Wealth` |
-| 5200 MTV | changed: 2025 tables x 1,1895, fractions dropped (CK 10783, MTVGT 58) | `Y2026.Vehicles` |
-| 3000 çalışma izni harcı | changed: TL 12.574,90 (HKGT 98) | `Y2026.Payroll` |
-| 5111 KDV, 5121 ÖTV | KDV same (H4); ÖTV changed B (tr 10, 11): alcohol CK 10799 and the 3/7/2026 revaluation, cigarettes CK 11489, fuels CK 10799 / 11606 / 11822 (sliding scale 4/3-30/9/2026 C) | `Y2026.Consumption` |
-| 4400 tapu harcı | unchanged A (H4): kept by the grade filter |
+| 4300 VİV + 4100 değerli konut | changed (A): VİVGT 57 exemptions 2.907.136 / 5.817.845 / 66.935, bands 3 / 10 / 25 / 55 M; EVGT 88 threshold 17.711.000, bands 26.567.000 / 35.425.000 | `Y2026.Wealth` |
+| 5200 MTV | changed (A): 2025 tables x 1,1895, fractions dropped (CK 10783, MTVGT 58) | `Y2026.Vehicles` |
+| 3000 çalışma izni harcı | changed (builder 6): TL 12.574,90 (HKGT 98) | `Y2026.Payroll` |
+| 5111 KDV, 5121 ÖTV | KDV same (builder 6, H4); ÖTV changed B (builder 6, research H5 tr 10, 11): alcohol CK 10799 and the 3/7/2026 revaluation, cigarettes CK 11489, fuels CK 10799 / 11606 / 11822 (sliding scale 4/3-30/9/2026 C) | `Y2026.Consumption` |
+| 4400 tapu harcı | unchanged A (builder 6, H4): kept by the grade filter |
 -/
 
 namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
   (((TrGlobal.model.families.filter fun f => ["4400 tapu harcı, 4100 emlak vergisi", "1200 kurumlar vergisi", "2200 SGK işveren primleri", "4300 veraset ve intikal vergisi, 4100 değerli konut vergisi", "5200 motorlu taşıtlar vergisi", "3000 çalışma izni harcı"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def y26StaticRaw (j : Lean.Json) : Lean.Json :=
@@ -49,9 +50,9 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 motorlu taşıtlar vergisi" => .replace ((TrGlobal.Y2026.vehicleFamilies26).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t) })
   | "3000 çalışma izni harcı" => .replace (([TrGlobal.Y2026.payroll26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t) })
   | "4400 tapu harcı, 4100 emlak vergisi" => .replace ((TrGlobal.model.families.filter (·.name == "4400 tapu harcı, 4100 emlak vergisi")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Tapu harcı" then "; 2026: Harçlar Kanunu tariff (4) 20 a) binde 20 for each of transferor and transferee kept by the 2026 tariff (HKGT Seri No 98 annex, in force 1.1.2026)" else "; 2026: EVK 8 binde 1 / 2 (x 2 büyükşehir) unchanged in the turkey-law text of 2026-10-28; Law 7566 (4.12.2025) changes the revaluation of the tax values (an input)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Tapu harcı" then "; 2026: Harçlar Kanunu tariff (4) 20 a) binde 20 for each of transferor and transferee kept by the 2026 tariff (HKGT Seri No 98 annex, in force 1.1.2026; errata reviewer H4, A)" else "; 2026: EVK 8 binde 1 / 2 (x 2 büyükşehir) unchanged in the turkey-law text of 2026-10-28 (research reviewer H errata, A); Law 7566 (4.12.2025) changes the revaluation of the tax values (an input)" } })
   | "1200 kurumlar vergisi" => .replace ((TrGlobal.model.families.filter (·.name == "1200 kurumlar vergisi")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: KVK 32 (1) %25, 32/C (1) %10 (non-resident withholding), md. 30 without a 2025-26 note in the turkey-law texts of 2026-10-28 (A)" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (applied tariff, WTO IDB 2025)", "Özel Tüketim Vergisi (I) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste", "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: KVK 32 (1) %25, 32/C (1) %10 (non-resident withholding), md. 30 without a 2025-26 note in the turkey-law texts of 2026-10-28 (research reviewer H errata, A; builder 4)" } })
   | "5111 KDV, 5121 ÖTV" => .replace [TrGlobal.Y2026.consumption26]
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((TrGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
@@ -64,12 +65,13 @@ def plan : YearPlan :=
     pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
     families := familyYear,
     absent := [],
-    notes := ["Türkiye 2026: kernel 2.10.0 dated model; family statuses in TrGlobal/Y2026/Model.lean"],
+    notes := ["Türkiye 2026: kernel 2.10.0 dated model; family statuses in TrGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => (if g.entity == .company then ["1200 KVK 32 (8) (Law 7582, 21.5.2026): %12,5 on production income applies to earnings of 2027 and later (Law 7582 md. 14 (c)); 2026 keeps the 1-point reduction (24 %), not modelled"] else []) ++ TrGlobal.Y2026.payrollUnsupported26 g ++ TrGlobal.Y2026.wealthNotes26 g ++ TrGlobal.Y2026.vehiclesNotes26 g ++ (if g.entity == .company || g.household.adults.any (·.wages > 0) then ["SGK employer: Treasury incentives, special-sector premiums and eligibility exceptions uncomputed; sgkFullYear declares360insured days; company payroll assumes equal insured earnings"] else []) ++ TrGlobal.Y2026.consumptionUnsupported26 g ++ droppedNotes args g }
 
 def model : GlobalModel := TrGlobal.model.forYear plan
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -80,14 +82,17 @@ open TaxKernel TaxKernel.Global
 
 /-- Türkiye with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end TrGlobal

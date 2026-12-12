@@ -82,6 +82,7 @@ def wrap (m : GlobalModel) (ps : List Group) : GlobalModel :=
   { m with
     families := m.families ++ [extra]
     unsupported := fun args g => m.unsupported args g ++ (evaluate m ps args g).2 }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wrap_empty (m : GlobalModel) : wrap m [] = m := by simp [wrap]
 

@@ -1,9 +1,10 @@
 import SlGlobal.Consumption
+import TaxKernel.WellFormed
 
 /-!
-# Sierra Leone 2026: GST (5111) and excise (5121) after the Finance Act 2026
+# Sierra Leone 2026: GST (5111) and excise (5121) after the Finance Act 2026 (builder B15)
 
-1 of 2026, in operation
+Research `y2026/research/sl.json` entries 0 and 1 (reviewer R17, grade A): Finance Act 2026 (Act No. 1 of 2026, in operation
 1 January 2026), read in full; the NRA Tax Laws page lists only the Finance Acts 2025 and 2026 for 2025-26.
 * GST Act 2009 s. 14 (3) (b) 15 % not amended. FA 2026 s. 25 amends the Second Schedule (exempt supplies): (a) item 4
   water: supply of water including sachet water, excluding bottled or distilled water and industrial, commercial and
@@ -24,8 +25,12 @@ def vatX26 : Vat :=
       | .water | .education | .health | .medicines | .transport | .petrol | .diesel | .financial => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vatX26_valid : TaxKernel.Global.Vat.wf vatX26 = true := by decide
+
 def vat26 : Family := R4.vatFamily vatX26 "Goods and Services Tax Act 2009 s. 14 (3) (b) (15 %), Second Schedule items 4-10 as amended by the Finance Act 2026 s. 25 (books and newspapers no longer exempt from 1.1.2026; water item 4 replaced)"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatX26.embedded { good := .books, amount := 11500 } == 1500
 #guard vatX26.embedded { good := .newspapers, amount := 11500 } == 1500
 #guard SlGlobal.vatX.embedded { good := .books, amount := 11500 } == 0
@@ -44,6 +49,7 @@ def excise26 : Family := R4.exciseFamily "Excise duty" accises26
 
 def ex (xs : List R4.Exc) (s : Spend) : List Int := (R4.exciseCharges xs [s] []).map (·.due)
 -- every changed value: 10 l of petrol NLe 50 (2025: 28); 10 l of diesel NLe 50 (2025: 24); 20 cigarettes NLe 3 (2025: 2)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ex accises26 { good := .petrol, amount := 1000000, quantity := 10000 } == [50]
 #guard ex SlGlobal.accises { good := .petrol, amount := 1000000, quantity := 10000 } == [28]
 #guard ex accises26 { good := .diesel, amount := 1000000, quantity := 10000 } == [50]
@@ -51,6 +57,7 @@ def ex (xs : List R4.Exc) (s : Spend) : List Int := (R4.exciseCharges xs [s] [])
 #guard ex accises26 { good := .cigarettes, amount := 1000000, quantity := 20000 } == [3]
 #guard ex SlGlobal.accises { good := .cigarettes, amount := 1000000, quantity := 20000 } == [2]
 -- wine unchanged
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ex accises26 { good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 } == ex SlGlobal.accises { good := .wine, amount := 10000, quantity := 1000, abvBp := 1200 }
 
 def consumptionNotes26 (g : CanonGlobal) : List String :=

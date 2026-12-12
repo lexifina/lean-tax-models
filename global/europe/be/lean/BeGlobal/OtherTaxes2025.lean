@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /- Read official dated Flemish Tax Code2025July1:
 https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-07-01&geannoteerd=false&print=false
@@ -19,65 +21,65 @@ namespace BeGlobal.OtherTaxes2025
 open Lean TaxKernel TaxKernel.Global
 
 def common (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .household && strField g.raw "date" == "2025-07-01" &&
-    strField g.raw "region" == "Flanders" && g.disposals.isEmpty &&
-    boolField g.raw "beOtherTaxCompleteFacts" && boolField g.raw "beOtherTaxRules2025Confirmed"
+  g.year == 2025 && g.entity == .household && TaxKernel.K.«date».str g.raw == "2025-07-01" &&
+    TaxKernel.K.«region».str g.raw == "Flanders" && g.disposals.isEmpty &&
+    TaxKernel.K.«beOtherTaxCompleteFacts».bool g.raw && TaxKernel.K.«beOtherTaxRules2025Confirmed».bool g.raw
 
 def locationSpecified (g : CanonGlobal) : Bool :=
-  match g.raw.getObjValD "bePurchaseHigherThresholdLocationConfirmed" with | .bool _ => true | _ => false
+  match g.raw.getObjValD TaxKernel.K.«bePurchaseHigherThresholdLocationConfirmed».name with | .bool _ => true | _ => false
 
 def purchaseEnabled (g : CanonGlobal) : Bool :=
-  let cl := strField g.raw "bePurchaseClassConfirmed"
+  let cl := TaxKernel.K.«bePurchaseClassConfirmed».str g.raw
   common g && g.purchases.length == 1 && g.assets.isEmpty && g.transfers.isEmpty &&
-    boolField g.raw "bePurchaseFullInterestAndFlemishLocationConfirmed" &&
-    boolField g.raw "bePurchaseOutsideVATConfirmed" &&
-    boolField g.raw "bePurchasePureSaleFresh2025AgreementAndDeedConfirmed" &&
-    boolField g.raw "bePurchaseNoSuspensiveConditionsConfirmed" &&
-    boolField g.raw "bePurchaseNoOtherRatesPortabilityOrReliefsConfirmed" &&
-    0 <= intField g.raw "bePurchaseStatutoryMarketValueConfirmed" (-1) &&
-    0 <= intField g.raw "bePurchasePriceAndChargesConfirmed" (-1) &&
-    g.purchases.all (fun p => p.price == intField g.raw "bePurchasePriceAndChargesConfirmed" &&
+    TaxKernel.K.«bePurchaseFullInterestAndFlemishLocationConfirmed».bool g.raw &&
+    TaxKernel.K.«bePurchaseOutsideVATConfirmed».bool g.raw &&
+    TaxKernel.K.«bePurchasePureSaleFresh2025AgreementAndDeedConfirmed».bool g.raw &&
+    TaxKernel.K.«bePurchaseNoSuspensiveConditionsConfirmed».bool g.raw &&
+    TaxKernel.K.«bePurchaseNoOtherRatesPortabilityOrReliefsConfirmed».bool g.raw &&
+    0 <= TaxKernel.K.«bePurchaseStatutoryMarketValueConfirmed».int g.raw (-1) &&
+    0 <= TaxKernel.K.«bePurchasePriceAndChargesConfirmed».int g.raw (-1) &&
+    g.purchases.all (fun p => p.price == TaxKernel.K.«bePurchasePriceAndChargesConfirmed».int g.raw &&
       ((cl == "ordinary" && [AssetKind.home, .realEstate, .land].contains p.kind) ||
         (cl == "sole_home" && p.kind == .home && locationSpecified g &&
-          boolField g.raw "bePurchaseNoOtherWholeHomeOrBuildingLandConfirmed" &&
-          boolField g.raw "bePurchaseThreeYearResidenceUndertakingConfirmed" &&
-          boolField g.raw "bePurchaseArticle312301StatementConfirmed" &&
-          boolField g.raw "bePurchaseAllNaturalBuyersJointWholeOwnershipConfirmed")))
+          TaxKernel.K.«bePurchaseNoOtherWholeHomeOrBuildingLandConfirmed».bool g.raw &&
+          TaxKernel.K.«bePurchaseThreeYearResidenceUndertakingConfirmed».bool g.raw &&
+          TaxKernel.K.«bePurchaseArticle312301StatementConfirmed».bool g.raw &&
+          TaxKernel.K.«bePurchaseAllNaturalBuyersJointWholeOwnershipConfirmed».bool g.raw)))
 
 def purchaseValue (g : CanonGlobal) : Int :=
-  max (intField g.raw "bePurchasePriceAndChargesConfirmed") (intField g.raw "bePurchaseStatutoryMarketValueConfirmed")
+  max (TaxKernel.K.«bePurchasePriceAndChargesConfirmed».int g.raw) (TaxKernel.K.«bePurchaseStatutoryMarketValueConfirmed».int g.raw)
 
 def purchaseCharge (g : CanonGlobal) : Charge :=
-  let reduced := strField g.raw "bePurchaseClassConfirmed" == "sole_home"
+  let reduced := TaxKernel.K.«bePurchaseClassConfirmed».str g.raw == "sole_home"
   let base := purchaseValue g
   let c := charge .transactions "Verkooprecht (Vlaanderen)" base id
     (fun v => v * (if reduced then 200 else 1200) / BP) (event := "purchase 1") (level := .state)
     (statute := "VCF2.9.3.0.1/2.9.4.1.1/2.9.4.2.11/2.9.5.0.5;2025July1confirmed12percent/qualified2percent/1867credit; https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-07-01")
-  let limit := if boolField g.raw "bePurchaseHigherThresholdLocationConfirmed" then 240000 else 220000
+  let limit := if TaxKernel.K.«bePurchaseHigherThresholdLocationConfirmed».bool g.raw then 240000 else 220000
   let credit := if reduced && base <= limit then min c.gross 1867 else 0
   { c with credit := credit, due := pos (c.gross - credit) }
 
 def giftEnabled (g : CanonGlobal) : Bool :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   common g && g.transfers.length == 1 && g.assets.isEmpty && g.purchases.isEmpty &&
-    boolField g.raw "beGiftRegisteredDeedAndFlemishFiveYearLocationConfirmed" &&
-    boolField g.raw "beGiftFullOwnershipMarketValueConfirmed" &&
-    boolField g.raw "beGiftOneDonorOneRecipientOnlyConfirmed" &&
-    boolField g.raw "beGiftNoPriorThreeYearAcquisitionsConfirmed" &&
-    boolField g.raw "beGiftNoConditionsLegaciesOrThirdPartyChargesConfirmed" &&
-    boolField g.raw "beGiftNoDisabilityChildrenBusinessMonumentNatureOrOtherReliefsConfirmed" &&
-    boolField g.raw "beGiftLegalRelationshipClassConfirmed" &&
+    TaxKernel.K.«beGiftRegisteredDeedAndFlemishFiveYearLocationConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftFullOwnershipMarketValueConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftOneDonorOneRecipientOnlyConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftNoPriorThreeYearAcquisitionsConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftNoConditionsLegaciesOrThirdPartyChargesConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftNoDisabilityChildrenBusinessMonumentNatureOrOtherReliefsConfirmed».bool g.raw &&
+    TaxKernel.K.«beGiftLegalRelationshipClassConfirmed».bool g.raw &&
     g.transfers.zipIdx.all (fun (t,i) => t.kind == .gift && t.prior.isEmpty &&
       0 <= t.statutoryValue && t.businessValue == 0 &&
       [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew, .unrelated].contains t.relation &&
-      boolField (js.getD i Json.null) "registered" &&
-      (strField (js.getD i Json.null) "assetKind" == "cash" ||
+      TaxKernel.K.«registered».bool (js.getD i Json.null) &&
+      (TaxKernel.K.«assetKind».str (js.getD i Json.null) == "cash" ||
         [some AssetKind.home, some .realEstate, some .land].contains ((TransferX.ofJson (js.getD i Json.null)).assetKind)))
 
 def giftSchedule (g : CanonGlobal) (t : Transfer) : Schedule :=
   let lineal := [Relation.spouse, .child, .grandchild, .parent].contains t.relation
-  let j := (arrField g.raw "transfers").getD 0 Json.null
-  if strField j "assetKind" == "cash" then Schedule.flat (if lineal then 300 else 700)
+  let j := (TaxKernel.K.«transfers».arr g.raw).getD 0 Json.null
+  if TaxKernel.K.«assetKind».str j == "cash" then Schedule.flat (if lineal then 300 else 700)
   else if lineal then Schedule.ofList [(0,300),(150000,900),(250000,1800),(450000,2700)]
   else Schedule.ofList [(0,1000),(150000,2000),(250000,3000),(450000,4000)]
 
@@ -88,21 +90,21 @@ def giftCharges (g : CanonGlobal) : List Charge :=
 
 def propertyEnabled (g : CanonGlobal) : Bool :=
   common g && g.assets.length == 1 && g.transfers.isEmpty && g.purchases.isEmpty &&
-    boolField g.raw "bePropertyStatutoryTaxableCadastralIncomeConfirmed" &&
-    boolField g.raw "bePropertyJanuary1OwnerFullYearFullInterestConfirmed" &&
-    boolField g.raw "bePropertyOrdinaryNoExemptionsOrReductionsConfirmed" &&
-    boolField g.raw "bePropertyAllLocalSurchargesLegallyApplicableConfirmed" &&
-    0 <= intField g.raw "bePropertyProvincialCentimesConfirmed" (-1) &&
-    0 <= intField g.raw "bePropertyMunicipalCentimesConfirmed" (-1) &&
-    0 <= intField g.raw "bePropertyAgglomerationCentimesConfirmed" (-1) &&
+    TaxKernel.K.«bePropertyStatutoryTaxableCadastralIncomeConfirmed».bool g.raw &&
+    TaxKernel.K.«bePropertyJanuary1OwnerFullYearFullInterestConfirmed».bool g.raw &&
+    TaxKernel.K.«bePropertyOrdinaryNoExemptionsOrReductionsConfirmed».bool g.raw &&
+    TaxKernel.K.«bePropertyAllLocalSurchargesLegallyApplicableConfirmed».bool g.raw &&
+    0 <= TaxKernel.K.«bePropertyProvincialCentimesConfirmed».int g.raw (-1) &&
+    0 <= TaxKernel.K.«bePropertyMunicipalCentimesConfirmed».int g.raw (-1) &&
+    0 <= TaxKernel.K.«bePropertyAgglomerationCentimesConfirmed».int g.raw (-1) &&
     g.assets.all (fun a => a.kind.isRealEstate && 0 <= a.assessed)
 
 def propertyValue (g : CanonGlobal) : Int :=
   match g.assets.head? with | none => 0 | some a => a.assessed
 
 def propertyAmount (g : CanonGlobal) : Int :=
-  let centimes := intField g.raw "bePropertyProvincialCentimesConfirmed" +
-    intField g.raw "bePropertyMunicipalCentimesConfirmed" + intField g.raw "bePropertyAgglomerationCentimesConfirmed"
+  let centimes := TaxKernel.K.«bePropertyProvincialCentimesConfirmed».int g.raw +
+    TaxKernel.K.«bePropertyMunicipalCentimesConfirmed».int g.raw + TaxKernel.K.«bePropertyAgglomerationCentimesConfirmed».int g.raw
   propertyValue g * 397 * (100 + centimes) / (BP * 100)
 
 def propertyFamily : Family :=

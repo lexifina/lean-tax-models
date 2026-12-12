@@ -2,9 +2,9 @@ import TaxKernel.Global2
 
 /-! # PA: impuesto de transferencia de bienes inmuebles (2 %), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research PA 18). Source (secondary): PwC Worldwide Tax Summaries,
+Kernel maintainer K2b, 2026-11-23 (research PA 18, reviewer R12; grade B). Source (secondary): PwC Worldwide Tax Summaries,
 Panama, Corporate - Other taxes, reviewed 4.8.2026 (Law 526/2026 applies from fiscal year 2027 only)
-"In case of transfer of real estate property, a 2% real
+(y2026/research/src/pa/r10/pwc_corporate_other-taxes.txt): "In case of transfer of real estate property, a 2% real
 estate transfer tax plus a 3% income tax advance payment must be remitted (calculated over the gross transaction amount
 or the cadastral value, whichever is greater)"; "When transferring new housing real estate, the real estate transfer tax
 (2%) does not apply if the transfer occurs within the next two years after an Occupancy Permit is issued." The Código
@@ -44,6 +44,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- a sale at 200 000, cadastral value 150 000 (or 250 000): 2 % of the greater
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":150000,\"transfers\":[{\"price\":200000,\"newBuild\":false,\"role\":\"seller\",\"date\":\"2025-08-01\"}]}") == [4000]
 #guard dues (hh 2026 "{\"cadastralValue\":250000,\"transfers\":[{\"price\":200000,\"newBuild\":false,\"role\":\"seller\"}]}") == [5000]
 -- new housing: exempt; a new commercial building: taxed; a purchase: the transferor's tax, nothing here

@@ -1,5 +1,7 @@
 import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # TaxKernel.Global2.Stack (2.5.0, 2026-11-21; 2.6.0, 2.7.0, 2.8.0): income stacked on the 1.x income tax (R4-13-1)
@@ -39,7 +41,7 @@ The amount is added both to the `Canon` field and to the household's input line 
 `jsonNumAdd_int`), so a model wrapped by `ofCountry` (it reads the structure) and one wrapped by `ofLine` (it re-reads
 the line: the exe-level models) price the same household.
 
-**Never guessed** (`stackUnknown`, `"1100 <name>: … (incomplete)"` in `unsupported`; no charge for the rule): an item of
+**Never guessed** (`stackUnknown`, `"1100 <name>: … (grade C)"` in `unsupported`; no charge for the rule): an item of
 a person who is not an adult of the household (per-person rules); a 1.x line with an `"error"`; a household whose input
 line cannot carry the amount (`stackRawAgrees` fails) while the 1.x line does not move; and every later rule of the
 entity (it would be stacked on a slice that was not priced). Company entities: no stacking.
@@ -51,10 +53,10 @@ entity (it would be stacked on a slice that was not priced). Company entities: n
       exclusion := { amount := 40000 }, inclusionBp := 4000, into := .selfEmployment }
     def model : GlobalModel := ({ (GlobalModel.ofCountry ZaTax.country) with families := … }).withStack [zaCgt]
 
-`withStack` adds the family (last) and appends the incomplete lines to `unsupported`; call it on the final model (it
+`withStack` adds the family (last) and appends the grade-C lines to `unsupported`; call it on the final model (it
 captures `pit` and `route`).
 
-**2.6.0: a share of the charge, or the global (average) rate.** Two last fields of `StackRule`,
+**2.6.0 (R1 Europe pass 10): a share of the charge, or the global (average) rate.** Two last fields of `StackRule`,
 both defaulting to 2.5.0 (`StackSlice.due_default`):
 * `shareBp` (10000): the charge is that share of what `mode` gives (LU's alternative reading
   "(PIT(income + gain) − PIT(income)) × ½" is `shareBp := 5000` with `.marginal`);
@@ -64,7 +66,7 @@ both defaulting to 2.5.0 (`StackSlice.due_default`):
   adjusted taxable income, art. 132 (2)): `{ …, into := .rentalIncome, mode := .averageRate "taxableIncome",
   shareBp := 5000 }`. The 1.x line (the ordinary income at the tariff, art. 131 (1) a) is unchanged. A 1.x line with
   the amount that gives no positive taxable income under the key, or a negative income tax, prices nothing: no charge,
-  incomplete (`StackSlice.rated`; never a rate guessed). The central and local parts are each rounded down.
+  grade C (`StackSlice.rated`; never a rate guessed). The central and local parts are each rounded down.
 
 **2.7.0 (R4-18-3): an elective flat rate.** `electFlatBp` (−1: none): the charge is the lower of the stacked charge and
 `electFlatBp` × the included amount (GH Act 896 First Schedule para 1 (3) as substituted by Act 1094: a gain on an
@@ -73,12 +75,12 @@ ends with "; elective flat rate 2500 bp taken (lower than the stacked tax)" and 
 the taxpayer's, presumed taken when it is lower; a later rule still stacks on the line with the amount
 (`StackSlice.due_noElect`, `dueTotal_le_core`; `due_default` now also names `electFlatBp < 0`).
 
-**2.7.0 (FT 7; IMPROVE_FT R5-6): a date window, and one global rate for the whole stack.** Three last fields
+**2.7.0 (FT reviewer 7; IMPROVE_FT R5-6): a date window, and one global rate for the whole stack.** Three last fields
 of `StackRule`, defaults = 2.6.0 (`StackRule.wItems_noWindow`, `undated_noWindow`, `shareStackRate_none`):
 * `dateFrom` / `dateTo` (ISO, inclusive, `""` open): the rule takes only the disposals and income items whose record's
   `"date"` (`"YYYY-MM-DD"`) lies in the window (`AdvanceRate` semantics; a bound that is not a date takes nothing). **An
   item of the rule's kinds without a date, when the rule has a window, is never guessed**: the rule is not priced (no
-  charge, `"1100 <name>: disposal 2 (realEstate) has no date (the rule takes items dated …) (incomplete)"`), nor are the
+  charge, `"1100 <name>: disposal 2 (realEstate) has no date (the rule takes items dated …) (grade C)"`), nor are the
   later rules (they would stack on an unpriced slice). LU art. 99ter, 2025: a quarter of the global rate for sales to
   30 September 2025 (Loi du 22 mai 2024 art. 14 as extended by the laws of 4 April and 27 June 2025), half from
   1 October (art. 131 (1) c): two rules with `dateTo := "2025-09-30"` / `dateFrom := "2025-10-01"` and `shareBp`
@@ -86,11 +88,11 @@ of `StackRule`, defaults = 2.6.0 (`StackRule.wItems_noWindow`, `undated_noWindow
   same kind of windows.
 * `rateFromStack` (`false`): for `.averageRate`, take the global rate from the 1.x line with the amounts of **every** rule
   of the stack (the adjusted taxable income including every stacked amount), not only of this rule and the earlier
-  ones; LU's two windows then share one rate. It needs every rule of the stack priced (else incomplete). `.marginal` rules
+  ones; LU's two windows then share one rate. It needs every rule of the stack priced (else grade C). `.marginal` rules
   ignore it.
 
-**2.8.0: an undated item the rule taxes at 0 does not block a window.** `undatedIfTaxable` (`false`,
-the 2.7.0 behaviour): an item of the rule's kinds without a date is undecided (incomplete) only when its amount under the rule
+**2.8.0 (R1 Europe pass 17): an undated item the rule taxes at 0 does not block a window.** `undatedIfTaxable` (`false`,
+the 2.7.0 behaviour): an item of the rule's kinds without a date is undecided (grade C) only when its amount under the rule
 (`gainRule.taxable` of a disposal, the amount of an income item) is not 0; an undated sale of a main home that `gainRule`
 exempts whatever the date (LU art. 99bis / 99ter, `mainHomeExempt`) then leaves the rule priced. A loss is still
 undecided. `StackRule.undated_v27` (the option off: the 2.7.0 list), `undated_taxable` (with it every undecided item has a
@@ -114,6 +116,7 @@ open Lean TaxKernel
 def jsonNumAdd (n : JsonNumber) (d : Int) : JsonNumber :=
   ⟨n.mantissa + d * (10 : Int) ^ n.exponent, n.exponent⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The kernel reads `n + d` as `n` read, plus `d` (so an `ofLine` model sees exactly the amount added). -/
 theorem jsonNumAdd_int (n : JsonNumber) (d : Int) : numToInt (jsonNumAdd n d) = numToInt n + d := by
   unfold numToInt jsonNumAdd
@@ -138,10 +141,11 @@ def jsonAddField (j : Json) (k : String) (d : Int) : Json :=
 def jsonAddAdult (j : Json) (i : Nat) (k : String) (d : Int) : Json :=
   if d = 0 then j else
   match j with
-  | .obj _ => match j.getObjVal? "adults" with
-    | .ok (.arr a) => if i < a.size then j.setObjVal! "adults" (.arr (a.modify i (jsonAddField · k d))) else j
+  | .obj _ => match j.getObjVal? TaxKernel.K.«adults».name with
+    | .ok (.arr a) => if i < a.size then j.setObjVal! TaxKernel.K.«adults».name (.arr (a.modify i (jsonAddField · k d))) else j
     | _ => j
   | _ => j
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem jsonAddField_zero (j : Json) (k : String) : jsonAddField j k 0 = j := by simp [jsonAddField]
 theorem jsonAddAdult_zero (j : Json) (i : Nat) (k : String) : jsonAddAdult j i k 0 = j := by simp [jsonAddAdult]
@@ -151,11 +155,13 @@ def stackModifyNth {α : Type} (f : α → α) : List α → Nat → List α
   | [], _ => []
   | x :: xs, 0 => f x :: xs
   | x :: xs, n + 1 => x :: stackModifyNth f xs n
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackModifyNth_id {α : Type} (f : α → α) (hf : ∀ a, f a = a) : ∀ (l : List α) (i : Nat), stackModifyNth f l i = l
   | [], _ => rfl
   | x :: xs, 0 => by simp [stackModifyNth, hf]
   | x :: xs, n + 1 => by simp [stackModifyNth, stackModifyNth_id f hf xs n]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackModifyNth_length {α : Type} (f : α → α) : ∀ (l : List α) (i : Nat), (stackModifyNth f l i).length = l.length
   | [], _ => rfl
@@ -197,14 +203,17 @@ def addTo (f : StackField) (c : Canon) (i : Nat) (d : Int) : Canon :=
 /-- Add every `(person, amount)` in turn. -/
 def addAll (f : StackField) (c : Canon) (xs : List (Nat × Int)) : Canon :=
   xs.foldl (fun c x => f.addTo c x.1 x.2) c
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem addTo_zero (f : StackField) (c : Canon) (i : Nat) : f.addTo c i 0 = c := by
   cases c
   cases f <;> simp [addTo, jsonAddField_zero, jsonAddAdult_zero] <;>
     exact stackModifyNth_id _ (fun a => by cases a; simp) _ _
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem addTo_length (f : StackField) (c : Canon) (i : Nat) (d : Int) : (f.addTo c i d).adults.length = c.adults.length := by
   cases f <;> simp [addTo, stackModifyNth_length]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem addAll_zero (f : StackField) : ∀ (c : Canon) (xs : List (Nat × Int)), (∀ x ∈ xs, x.2 = 0) → f.addAll c xs = c
   | _, [], _ => rfl
@@ -212,6 +221,7 @@ theorem addAll_zero (f : StackField) : ∀ (c : Canon) (xs : List (Nat × Int)),
     simp only [addAll, List.foldl_cons]
     rw [h x (by simp), addTo_zero]
     exact addAll_zero f c xs (fun y hy => h y (by simp [hy]))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem addAll_length (f : StackField) : ∀ (c : Canon) (xs : List (Nat × Int)), (f.addAll c xs).adults.length = c.adults.length
   | _, [] => rfl
@@ -241,6 +251,7 @@ inductive StackPool where
 /-- Every asset kind (a rule on every disposal). -/
 def AssetKind.every : List AssetKind :=
   [.home, .realEstate, .land, .listedShares, .unlistedShares, .bonds, .deposits, .business, .pensionFund, .vehicle, .other]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem AssetKind.mem_every (k : AssetKind) : k ∈ AssetKind.every := by cases k <;> simp [AssetKind.every]
 
@@ -302,7 +313,7 @@ structure StackRule where
   /-- 2.7.0 (R4-18-3): an elective flat rate, bp (−1: none): the charge is the lower of the stacked charge and this rate
   × the included amount (GH Act 896 First Schedule para 1 (3): 25 %, 2500) -/
   electFlatBp : Int := -1
-  /-- 2.8.0: an undated item counts as undecided only when its amount under the rule is not 0 -/
+  /-- 2.8.0 (R1 Europe pass 17): an undated item counts as undecided only when its amount under the rule is not 0 -/
   undatedIfTaxable : Bool := false
   deriving Repr, Inhabited
 
@@ -324,16 +335,17 @@ def items (r : StackRule) (g : CanonGlobal) : List (Nat × Int × String) :=
 def hasWindow (r : StackRule) : Bool := r.dateFrom != "" || r.dateTo != ""
 
 /-- 2.7.0: the day (`dayOrd`) of a record's `"date"`; `none` when it gives no calendar date. -/
-def recordDay (j : Json) : Option Nat := (isoYmd? (strField j "date")).map fun (y, m, d) => dayOrd y m d
+def recordDay (j : Json) : Option Nat := (isoYmd? (TaxKernel.K.«date».str j)).map fun (y, m, d) => dayOrd y m d
 
 /-- 2.7.0: the items with the day of their record's `"date"`, in the order of `items`. -/
 def itemDays (r : StackRule) (g : CanonGlobal) : List ((Nat × Int × String) × Option Nat) :=
   ((g.disposals.zipIdx.filter fun (d, _) => r.gainKinds.contains d.kind).map fun (d, i) =>
       ((d.person, r.gainOf d, s!"disposal {i + 1} ({d.kind.name})"),
-        recordDay ((arrField g.raw "disposals").toList.getD i Json.null)))
+        recordDay ((TaxKernel.K.«disposals».arr g.raw).toList.getD i Json.null)))
   ++ ((g.incomes.zipIdx.filter fun (x, _) => r.takesIncome x).map fun (x, i) =>
       ((x.person, x.amount, s!"income {i + 1} ({x.kind.name})"),
-        recordDay ((arrField g.raw "incomes").toList.getD i Json.null)))
+        recordDay ((TaxKernel.K.«incomes».arr g.raw).toList.getD i Json.null)))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem itemDays_fst (r : StackRule) (g : CanonGlobal) : (r.itemDays g).map Prod.fst = r.items g := by
   simp [itemDays, items, List.map_map, Function.comp_def]
@@ -354,16 +366,18 @@ def inWindow? (r : StackRule) (day : Option Nat) : Option Bool :=
 def wItems (r : StackRule) (g : CanonGlobal) : List (Nat × Int × String) :=
   if !r.hasWindow then r.items g else ((r.itemDays g).filter fun x => r.inWindow? x.2 == some true).map (·.1)
 
-/-- 2.7.0: items of the rule's kinds whose date the window needs and the record does not give (incomplete). -/
+/-- 2.7.0: items of the rule's kinds whose date the window needs and the record does not give (grade C). -/
 def undated (r : StackRule) (g : CanonGlobal) : List (Nat × Int × String) :=
   if !r.hasWindow then [] else
     ((r.itemDays g).filter fun x => (r.inWindow? x.2).isNone && (!r.undatedIfTaxable || x.1.2.1 != 0)).map (·.1)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.8.0: without `undatedIfTaxable` the undecided items are those of 2.7.0. -/
 theorem undated_v27 (r : StackRule) (g : CanonGlobal) (h : r.undatedIfTaxable = false) :
     r.undated g = if !r.hasWindow then [] else ((r.itemDays g).filter fun x => (r.inWindow? x.2).isNone).map (·.1) := by
   simp [undated, h]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.8.0: with `undatedIfTaxable` an undecided item has a non-zero amount under the rule. -/
 theorem undated_taxable (r : StackRule) (g : CanonGlobal) (h : r.undatedIfTaxable = true) :
     ∀ it ∈ r.undated g, it.2.1 ≠ 0 := by
@@ -375,9 +389,11 @@ theorem undated_taxable (r : StackRule) (g : CanonGlobal) (h : r.undatedIfTaxabl
       ne_eq] at hit
     obtain ⟨x, ⟨_, _, hx⟩, rfl⟩ := hit
     exact hx
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wItems_noWindow (r : StackRule) (g : CanonGlobal) (h : r.hasWindow = false) : r.wItems g = r.items g := by
   simp [wItems, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem undated_noWindow (r : StackRule) (g : CanonGlobal) (h : r.hasWindow = false) : r.undated g = [] := by
   simp [undated, h]
@@ -410,6 +426,7 @@ def base (r : StackRule) (g : CanonGlobal) : Int := isum ((r.wItems g).map (·.2
 
 def eventOf (r : StackRule) (g : CanonGlobal) : String :=
   if r.event.isEmpty then ", ".intercalate ((r.wItems g).map (·.2.2)) else r.event
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem included_nonneg (r : StackRule) (h : 0 ≤ r.inclusionBp) (net : Int) : 0 ≤ r.included net := by
   unfold included
@@ -417,6 +434,7 @@ theorem included_nonneg (r : StackRule) (h : 0 ≤ r.inclusionBp) (net : Int) : 
   · exact AnnualExempt.apply_nonneg _ _
   · simp only [divR]
     exact Int.ediv_nonneg (Int.mul_nonneg h (AnnualExempt.apply_nonneg _ _)) (by decide)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem amounts_nonneg (r : StackRule) (h : 0 ≤ r.inclusionBp) (n : Nat) (g : CanonGlobal) :
     ∀ x ∈ r.amounts n g, 0 ≤ x.2 := by
@@ -429,6 +447,7 @@ theorem amounts_nonneg (r : StackRule) (h : 0 ≤ r.inclusionBp) (n : Nat) (g : 
     subst hx
     exact included_nonneg r h _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household has nothing to stack. -/
 theorem items_ofCanon (r : StackRule) (c : Canon) : r.items (CanonGlobal.ofCanon c) = [] := by
   simp [items, CanonGlobal.ofCanon]
@@ -438,10 +457,10 @@ end StackRule
 /-! ## Slices: one rule priced on top of the earlier ones -/
 
 /-- The local income tax of a 1.x line (the `.local` 1100 line of `legacyCharges`). -/
-def jsonLocalIncomeTax (j : Json) : Int := jInt j "localIncomeTax"
+def jsonLocalIncomeTax (j : Json) : Int := jInt j TaxKernel.K.«localIncomeTax».name
 
 /-- The 1.x line is an error line. -/
-def stackErrorLine (j : Json) : Bool := match j.getObjVal? "error" with | .ok _ => true | .error _ => false
+def stackErrorLine (j : Json) : Bool := match j.getObjVal? TaxKernel.K.«error».name with | .ok _ => true | .error _ => false
 
 /-- One rule priced on top of the earlier ones: the 1.x lines without (`before`) and with (`after`) its amount. -/
 structure StackSlice where
@@ -451,7 +470,7 @@ structure StackSlice where
   before : Json
   after : Json
   event : String
-  /-- priced; otherwise `why` says why not (incomplete) -/
+  /-- priced; otherwise `why` says why not (grade C) -/
   ok : Bool
   why : String := ""
   /-- 2.7.0: the 1.x line the global rate is read from (`none`: `after`; `rateFromStack`: the whole stack's line) -/
@@ -476,7 +495,7 @@ def stackAtRate (x share tax taxable : Int) : Int :=
 def stackLineInt? (j : Json) (k : String) : Option Int :=
   match j.getObjVal? k with
   | .ok (.num n) => some (numToInt n)
-  | _ => match j.getObjVal? "detail" with
+  | _ => match j.getObjVal? TaxKernel.K.«detail».name with
     | .ok d => match d.getObjVal? k with
       | .ok (.num n) => some (numToInt n)
       | _ => none
@@ -540,10 +559,11 @@ def charges (s : StackSlice) : List Charge :=
   else []
 
 def unknown (s : StackSlice) : List String :=
-  if !s.ok then [s!"1100 {s.rule.name}: {s.why} (incomplete)"]
+  if !s.ok then [s!"1100 {s.rule.name}: {s.why} (grade C)"]
   else if !s.rated then
-    [s!"1100 {s.rule.name}: no global rate: the 1.x line with {s.included} added gives no usable {match s.rule.mode with | .averageRate k => k | .marginal => ""} (absent, or not positive while income tax is due) or a negative income tax (incomplete)"]
+    [s!"1100 {s.rule.name}: no global rate: the 1.x line with {s.included} added gives no usable {match s.rule.mode with | .averageRate k => k | .marginal => ""} (absent, or not positive while income tax is due) or a negative income tax (grade C)"]
   else []
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackShare_default (x : Int) : stackShare BP x = x := by simp [stackShare]
 
@@ -551,9 +571,11 @@ theorem stackShare_nonneg (share x : Int) (h : 0 ≤ x) : 0 ≤ stackShare share
   unfold stackShare; split
   · exact h
   · simp only [divR]; exact Int.ediv_nonneg (Int.mul_nonneg h (pos_nonneg _)) (by decide)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackShare_zero (share : Int) : stackShare share 0 = 0 := by
   unfold stackShare; split <;> simp [divR]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackAtRate_nonneg (x share tax taxable : Int) : 0 ≤ stackAtRate x share tax taxable := by
   unfold stackAtRate; split
@@ -561,12 +583,14 @@ theorem stackAtRate_nonneg (x share tax taxable : Int) : 0 ≤ stackAtRate x sha
   · simp only [divR]
     exact Int.ediv_nonneg (Int.mul_nonneg (Int.mul_nonneg (pos_nonneg _) (pos_nonneg _)) (pos_nonneg _))
       (Int.mul_nonneg (by omega) (by decide))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stackAtRate_zero (share tax taxable : Int) : stackAtRate 0 share tax taxable = 0 := by
   unfold stackAtRate; split
   · rfl
   · simp [divR, pos]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The 2.5.0 charge**: a marginal rule with the whole share books PIT with − PIT without, central and local. -/
 theorem due_default (s : StackSlice) (hm : s.rule.mode = .marginal) (hs : s.rule.shareBp = BP)
     (he : s.rule.electFlatBp < 0) :
@@ -574,11 +598,13 @@ theorem due_default (s : StackSlice) (hm : s.rule.mode = .marginal) (hs : s.rule
   have hel : s.elects = false := by simp [elects]; omega
   simp [dueTotal, dueLocal, hel, coreTotal, coreLocal, rated, hm, hs, stackShare_default]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.7.0: without an elective rate the charge is the 2.6.0 charge. -/
 theorem due_noElect (s : StackSlice) (he : s.rule.electFlatBp < 0) : s.dueTotal = s.coreTotal ∧ s.dueLocal = s.coreLocal := by
   have hel : s.elects = false := by simp [elects]; omega
   simp [dueTotal, dueLocal, hel]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.7.0: an elective flat rate never raises the charge. -/
 theorem dueTotal_le_core (s : StackSlice) : s.dueTotal ≤ s.coreTotal := by
   unfold dueTotal
@@ -586,6 +612,7 @@ theorem dueTotal_le_core (s : StackSlice) : s.dueTotal ≤ s.coreTotal := by
   · rename_i h; simp only [elects, Bool.and_eq_true, decide_eq_true_eq] at h; omega
   · exact Int.le_refl _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A marginal rule (whatever its share) books no less than 0 when PIT with ≥ PIT without. -/
 theorem dueTotal_nonneg (s : StackSlice) (h : 0 ≤ s.total) : 0 ≤ s.dueTotal := by
   unfold dueTotal
@@ -598,6 +625,7 @@ theorem dueTotal_nonneg (s : StackSlice) (h : 0 ≤ s.total) : 0 ≤ s.dueTotal 
     · unfold coreLocal; rename_i k hk; simp only [hk]
       exact Int.add_nonneg (stackAtRate_nonneg _ _ _ _) (stackAtRate_nonneg _ _ _ _)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Nothing included and the 1.x line unchanged: nothing due. -/
 theorem dues_zero (s : StackSlice) (hi : s.included = 0) (ha : s.after = s.before) :
     s.dueTotal = 0 ∧ s.dueLocal = 0 := by
@@ -610,6 +638,7 @@ theorem dues_zero (s : StackSlice) (hi : s.included = 0) (ha : s.after = s.befor
   unfold dueTotal dueLocal
   split <;> simp [hf, hc.1, hc.2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A priced rule's charges add up to its due** (`dueTotal`; for a 2.5.0 rule PIT(with) − PIT(without),
 `due_default`). -/
 theorem charges_sum (s : StackSlice) (h : s.ok = true) (hr : s.rated = true) :
@@ -620,6 +649,7 @@ theorem charges_sum (s : StackSlice) (h : s.ok = true) (hr : s.rated = true) :
   have h1 := pos_nonneg (s.dueTotal - s.dueLocal)
   have h2 := pos_nonneg s.dueLocal
   split <;> simp [charge, appliedCredit, isum, h0] <;> omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem charges_notOk (s : StackSlice) (h : s.ok = false) : s.charges = [] := by simp [charges, h]
 
@@ -662,6 +692,7 @@ def stackSlices (pit : Canon → Json) (g : CanonGlobal) : List StackRule → Ca
           { rule := r, base := r.base g, included := inc, before := j, after := j', event := r.eventOf g, ok := true }
             :: stackSlices pit g rs c' j' true
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The shape of every slice**: it belongs to a rule of the list, and its 1.x lines are those of a household `c₀`
 (the household with the earlier rules' amounts) and either the same line (not priced, or nothing included) or the line
 of `c₀` plus the rule's amounts, `included` being their sum (2.6.0 added what `included` is). -/
@@ -726,6 +757,7 @@ def shareStackRate (ss : List StackSlice) : List StackSlice :=
        else { s with ok := false, why := "the global rate of the whole stack needs every rule of the stack priced" })
     else s
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Without `rateFromStack` the slices are unchanged. -/
 theorem shareStackRate_none (ss : List StackSlice) (h : ∀ s ∈ ss, s.rule.rateFromStack = false) :
     shareStackRate ss = ss := by
@@ -733,6 +765,7 @@ theorem shareStackRate_none (ss : List StackSlice) (h : ∀ s ∈ ss, s.rule.rat
     simp only [List.any_eq_false]; intro s hs; simp [h s hs]
   simp [shareStackRate, this]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A shared-rate slice is a slice of the stack with only its rate line (or its `ok`) changed. -/
 theorem shareStackRate_mem (ss : List StackSlice) (s : StackSlice) (hs : s ∈ shareStackRate ss) :
     ∃ s0 ∈ ss, s.rule = s0.rule ∧ s.before = s0.before ∧ s.after = s0.after ∧ s.included = s0.included
@@ -774,6 +807,7 @@ def GlobalModel.withStack (m : GlobalModel) (rules : List StackRule)
 /-- The assumption of `stackCharges_nonneg`: the 1.x income tax does not fall when field `f` rises. -/
 def StackMono (pit : Canon → Json) (f : StackField) : Prop :=
   ∀ (c : Canon) (i : Nat) (d : Int), 0 ≤ d → jsonIncomeTax (pit c) ≤ jsonIncomeTax (pit (f.addTo c i d))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem StackMono.addAll {pit : Canon → Json} {f : StackField} (hm : StackMono pit f) :
     ∀ (c : Canon) (xs : List (Nat × Int)), (∀ x ∈ xs, 0 ≤ x.2) →
@@ -783,12 +817,14 @@ theorem StackMono.addAll {pit : Canon → Json} {f : StackField} (hm : StackMono
     simp only [StackField.addAll, List.foldl_cons]
     exact Int.le_trans (hm c x.1 x.2 (h x (by simp)))
       (StackMono.addAll hm _ xs (fun y hy => h y (by simp [hy])))
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem isum_flatMap_due {α : Type} (l : List α) (f : α → List Charge) :
     isum ((l.flatMap f).map (·.due)) = isum (l.map fun a => isum ((f a).map (·.due))) := by
   induction l with
   | nil => rfl
   | cons a l ih => simp [List.flatMap_cons, isum_append, isum, ih]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem stack_isum_zero (l : List (Nat × Int)) (h : ∀ x ∈ l, x.2 = 0) : isum (l.map (·.2)) = 0 := by
   induction l with
@@ -798,6 +834,7 @@ theorem stack_isum_zero (l : List (Nat × Int)) (h : ∀ x ∈ l, x.2 = 0) : isu
     rw [h a (by simp), ih (fun x hx => h x (by simp [hx]))]
     rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **The stacked charge is never negative when the 1.x income tax does not fall as the stacked field rises**
 (`StackMono`, an assumption on the country's 1.x model; and inclusion rates ≥ 0). -/
 theorem stackCharges_nonneg (pit : List String → Canon → Json) (route : CanonGlobal → Canon) (rules : List StackRule)
@@ -829,6 +866,7 @@ theorem stackCharges_nonneg (pit : List String → Canon → Json) (route : Cano
     · simp at hok
       simp [StackSlice.charges_notOk s hok, isum]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An included amount of 0 gives a stacked charge of 0** (every charge booked is 0). -/
 theorem stackCharges_zero (pit : List String → Canon → Json) (route : CanonGlobal → Canon) (rules : List StackRule)
     (args : List String) (g : CanonGlobal)
@@ -866,6 +904,7 @@ theorem stackCharges_zero (pit : List String → Canon → Json) (route : CanonG
       simp [charge, appliedCredit, h0]
     · simp at hc
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- An entity with no item for any rule gets no stacked charge and no grade-C line. -/
 theorem stackCharges_noItems (pit : List String → Canon → Json) (route : CanonGlobal → Canon) (rules : List StackRule)
     (args : List String) (g : CanonGlobal) (h : ∀ r ∈ rules, r.items g = []) :
@@ -876,16 +915,19 @@ theorem stackCharges_noItems (pit : List String → Canon → Json) (route : Can
 
 /-! ## The model: the 1.x line is unchanged -/
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Stacking never changes the 1.x line** (`rfl`). -/
 theorem withStack_pit (m : GlobalModel) (rules : List StackRule) (n : String) (args : List String) (g : CanonGlobal) :
     ((m.withStack rules n).computeGlobal args g).pit = (m.computeGlobal args g).pit := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The model's charges are those before, then the stacked ones. -/
 theorem withStack_rawCharges (m : GlobalModel) (rules : List StackRule) (n : String) (args : List String)
     (g : CanonGlobal) :
     (m.withStack rules n).rawCharges args g = m.rawCharges args g ++ stackCharges m.pit m.route rules args g := by
   simp [GlobalModel.rawCharges, GlobalModel.withStack, runFamilies_append, GlobalModel.pitChargesFor, stackRuleFamily]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **An entity without stacked items gets exactly the output of the model without stacking.** -/
 theorem withStack_noItems (m : GlobalModel) (rules : List StackRule) (n : String) (args : List String)
     (g : CanonGlobal) (h : ∀ r ∈ rules, r.items g = []) :
@@ -894,6 +936,7 @@ theorem withStack_noItems (m : GlobalModel) (rules : List StackRule) (n : String
   simp [GlobalModel.computeGlobal, GlobalModel.withStack, runFamilies_append, GlobalModel.pitChargesFor,
     stackRuleFamily, h1, h2]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x household (in particular every line of the 1.x grid read in global mode) is unchanged. -/
 theorem withStack_ofCanon (m : GlobalModel) (rules : List StackRule) (n : String) (args : List String) (c : Canon) :
     (m.withStack rules n).computeGlobal args (CanonGlobal.ofCanon c) = m.computeGlobal args (CanonGlobal.ofCanon c) :=

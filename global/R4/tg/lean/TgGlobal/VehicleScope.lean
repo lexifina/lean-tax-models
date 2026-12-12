@@ -1,15 +1,17 @@
 import TgGlobal.Other
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 namespace TgGlobal.VehicleScope
 open TaxKernel TaxKernel.Global Lean
 
 def vehicleKind (company : Bool) (record : Json) : String :=
-  strField record "vehicleKind" (if company then strField record "kind" "car" else "car")
+  TaxKernel.K.«vehicleKind».str record (if company then TaxKernel.K.«kind».str record "car" else "car")
 
 def passenger (kind : String) : Bool := ["car", "bus"].contains kind
 
-def vehicleAsset (record : Json) : Bool := strField record "kind" == "vehicle"
+def vehicleAsset (record : Json) : Bool := TaxKernel.K.«kind».str record == "vehicle"
 
 def passengerInput (canon : CanonGlobal) : CanonGlobal :=
   let company := canon.entity == .company
@@ -18,12 +20,12 @@ def passengerInput (canon : CanonGlobal) : CanonGlobal :=
     let companyRecord := R4.companyJson canon
     let records := R4.arrOf companyRecord "vehicles"
     if records.all selected then canon.raw else
-      canon.raw.setObjVal! "company" (companyRecord.setObjVal! "vehicles" (.arr (records.filter selected).toArray))
+      canon.raw.setObjVal! TaxKernel.K.«company».name (companyRecord.setObjVal! TaxKernel.K.«vehicles».name (.arr (records.filter selected).toArray))
   else
     let records := R4.arrOf canon.raw "assets"
     let keep := fun record => !vehicleAsset record || selected record
     if records.all keep then canon.raw else
-      canon.raw.setObjVal! "assets" (.arr (records.filter keep).toArray)
+      canon.raw.setObjVal! TaxKernel.K.«assets».name (.arr (records.filter keep).toArray)
   { canon with raw }
 
 def scopeNotes (canon : CanonGlobal) : List String :=

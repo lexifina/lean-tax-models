@@ -1,17 +1,20 @@
 import AdGlobal.Model
 import AdGlobal.Y2026.Consumption
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # AD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
-
-Employer contribution evidence refreshed.
+Research: y2026/research/ad.json. Ledger rows: `y2026/ledger/CHANGES.jsonl`. Written by `y2026/build/b1/mkmodel.py`
+from `y2026/build/b1/ad_cfg.json`.
+Employer contribution evidence refreshed from `owners/AD/ad_cfg.json` by `owners/AD/update_cass.py`.
 
 | 2025 family | 2026 |
 |---|---|
-| IGI, IRNR, IS, CASS employer | unchanged | same |
-| PIT | unchanged | |
+| IGI, IRNR, IS, CASS employer | unchanged (A) | same |
+| PIT | unchanged (A) | |
 | others | unknown | |
 -/
 
@@ -19,21 +22,21 @@ namespace AdGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
-/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
 def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  (((AdGlobal.model.families.filter fun f => ["5111 Impost general indirecte (9)", "1200 Impost sobre la renda dels no-residents fiscals (retenció) (9)", "1200 Impost sobre societats (9)", "2200 employer contributions (gap)"].contains f.name).flatMap fun f => f.run args g []).filter
+  (((AdGlobal.model.families.filter fun f => ["5111 Impost general indirecte (pass 9)", "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)", "1200 Impost sobre societats (pass 9)", "2200 employer contributions (gap pass)"].contains f.name).flatMap fun f => f.run args g []).filter
     fun ch => ["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (incomplete)"
+    fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Impost general indirecte (9)" => .replace AdGlobal.Y2026.Consumption.families
-  | "1200 Impost sobre la renda dels no-residents fiscals (retenció) (9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre la renda dels no-residents fiscals (retenció) (9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRNR withholding rates (Llei 94/2010 art. 15) unchanged for 2026:, BOPA enactment list 2025-26 read" } })
-  | "1200 Impost sobre societats (9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre societats (9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IS 10 % and 30 % minimum (Llei 95/2010 art. 41.1, 43.2) unchanged for 2026: Llei 1/2026 amends only art. 8 (exemptions)" } })
-  | "2200 employer contributions (gap)" => .replace ((AdGlobal.model.families.filter (·.name == "2200 employer contributions (gap)")).map fun f =>
+  | "5111 Impost general indirecte (pass 9)" => .replace AdGlobal.Y2026.Consumption.families
+  | "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRNR withholding rates (Llei 94/2010 art. 15) unchanged for 2026: research ad.json, BOPA enactment list 2025-26 read (A)" } })
+  | "1200 Impost sobre societats (pass 9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre societats (pass 9)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IS 10 % and 30 % minimum (Llei 95/2010 art. 41.1, 43.2) unchanged for 2026: Llei 1/2026 amends only art. 8 (exemptions) (research ad.json, A)" } })
+  | "2200 employer contributions (gap pass)" => .replace ((AdGlobal.model.families.filter (·.name == "2200 employer contributions (gap pass)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CASS2026 employer: ordinary7% general+8.5% retirement; eligible working retirement beneficiaries7% general only. Llei17/2008 arts100,103,205(3); no2025/2026 rate amendment; owners/AD/RETIREE_REVIEW.md" } })
   | _ => .unknown
 
@@ -42,8 +45,8 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .same "IRPF2025/2026: owner source corrections in AdTax/Basic.lean; CASS ordinary employee6.5%, eligible working retirement beneficiary3% (Llei17/2008 arts100,103,205); owners/AD/FIXES.md",
     families := familyYear,
-    absent := [] ++ [{ oecd := .estate, why := "4300: no inheritance or gift tax in 2026: Deloitte Andorra Highlights 2026 (updated February 2026), the same wording; no Llei 1-22 of 2026 (BOPA to 28.10.2026) creates one (R19)" }] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Andorra Highlights 2025 (updated April 2025) and 2026 (updated February 2026), Other taxes, identical wording in both; consistent with R19 andorra-law laws.csv screen (no Llei of 2025 or 2026 creates such a tax)." }] ++ [{ oecd := .other, why := "6000: not levied in 2025 and 2026: Not levied as a separate residual tax in 2025 and 2026: the Deloitte Andorra Highlights 2025 (April 2025) and 2026 (February 2026) list of other taxes names only social contributions (employer 14.5 %), the local real property tax (4100) and the real-estate transfer tax (4400), with no capital, stamp, wealth or inheritance tax; no Llei of 2025-26 creates a tax (laws.csv screen of every Llei 2025: 1-30 and 2026: 1-22). The registry row names no statute." }],
-    notes := ["AD 2026: kernel 2.10.0 dated model; family statuses in AdGlobal/Y2026/Model.lean"],
+    absent := [] ++ [{ oecd := .estate, why := "4300: no inheritance or gift tax in 2026: Deloitte Andorra Highlights 2026 (updated February 2026), the same wording; no Llei 1-22 of 2026 (BOPA to 28.10.2026) creates one (agents R22, R19, B) (reviewer F1)" }] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: NEEDS25 (reviewer R22): Not levied in 2025 and 2026: Deloitte Andorra Highlights 2025 (updated April 2025) and 2026 (updated February 2026), Other taxes, identical wording in both; consistent with R19 andorra-law laws.csv screen (no Llei of 2025 or 2026 creates such a tax). (reviewer F1)" }] ++ [{ oecd := .other, why := "6000: not levied in 2025 and 2026: reviewer RW1 2026-11-23: Not levied as a separate residual tax in 2025 and 2026: the Deloitte Andorra Highlights 2025 (April 2025) and 2026 (February 2026) list of other taxes names only social contributions (employer 14.5 %), the local real property tax (4100) and the real-estate transfer tax (4400), with no capital, stamp, wealth or inheritance tax; no Llei of 2025-26 creates a tax (laws.csv screen of every Llei 2025: 1-30 and 2026: 1-22). The registry row names no statute. (reviewer Y1)" }],
+    notes := ["AD 2026: kernel 2.10.0 dated model; family statuses in AdGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => AdGlobal.Y2026.Consumption.unsupported g }
 
@@ -61,7 +64,7 @@ area is the asset's `areaM2` (without it nothing is booked and the line is liste
 street of index 2. The capital parish's ordinance is used when the asset names no parish; an asset whose `region`
 names another parish is not computed (its ordinance is not held). The 40 % weighting of terraces, parking spaces
 and storerooms is not applied. -/
-def adAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (arrField g.raw "assets").toList.getD i Lean.Json.null
+def adAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
 def adCapital (a : Asset) : Bool := ["", "Andorra la Vella", "andorra-la-vella", "andorra la vella"].contains a.region
 
@@ -77,9 +80,9 @@ def propietatImmobiliaria26 : Family :=
       g.assets.zipIdx.filterMap fun (a, i) =>
         if !(a.kind == .home || a.kind == .realEstate) || !adCapital a then none else
         let j := adAssetJson g i
-        let area := intField j "areaM2"
+        let area := TaxKernel.K.«areaM2».int j
         if area ≤ 0 then none else
-        let idx : Int := if intField j "adLocationIndex" == 2 then 2 else 1
+        let idx : Int := if TaxKernel.K.«adLocationIndex».int j == 2 then 2 else 1
         let mainSole := g.entity != .company && a.kind == .home && nReal == 1
         let due := max 4 (divR .halfUp (adPropertyRate area mainSole * area * idx) 1000)
         some (flatCharge .propertyRecurrent (if mainSole then "Impost sobre la propietat immobiliària (residència habitual, única propietat)" else "Impost sobre la propietat immobiliària") due
@@ -87,12 +90,13 @@ def propietatImmobiliaria26 : Family :=
           (statute := "Comú d'Andorra la Vella, Ordinació tributària comunal 2026 art. 49: euros per built square metre by band (0,629 / 1,011 / 1,269 / 1,514; habitual residence and only property 0,381 to 100 m², 0,505 to 250 m²) times the location index")) }
 
 def propietatNotes26 (g : CanonGlobal) : List String :=
-  let js := (arrField g.raw "assets").toList
-  (if (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && adCapital a && intField (js.getD i Lean.Json.null) "areaM2" ≤ 0) then
+  let js := (TaxKernel.K.«assets».arr g.raw).toList
+  (if (g.assets.zipIdx.any fun (a, i) => (a.kind == .home || a.kind == .realEstate) && adCapital a && TaxKernel.K.«areaM2».int (js.getD i Lean.Json.null) ≤ 0) then
     ["4100 Impost sobre la propietat immobiliària: an asset without areaM2 (built area) is not computed"] else []) ++
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && !adCapital a) then
     ["4100 Impost sobre la propietat immobiliària: a property outside the parish of Andorra la Vella is not computed (the ordinance of its parish is not held)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":100}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 300000 }] } []).map (·.due)) == [38]
 
 /-- CASS self-employed contributions (2026): Llei 17/2008 arts. 101(2)(g), 101(6), 101(7), 101(8), 104(1)-(2),
@@ -128,6 +132,7 @@ def cassSelfEmployed26 : Family :=
             (statute := "Llei 17/2008 art. 104(1)-(2), 205(3) i Decret 28/2026 (BOPA 8, 28-1-2026): base per defecte 100 % del salari global mensual mitjà (2.672,52 €/mes = 32.070,24 €/any), tipus branca jubilació 12 % (exempt per a persones beneficiàries de pensió de jubilació); 2026")
         [generalCharge, retirementCharge] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cassSelfEmployed26.run [] { id := "se", household := { id := "se", year := 2026, adults := [{ age := 40, selfEmployment := 30000 }] } } []).map (·.due)) == [3207, 3848]
 #guard ((cassSelfEmployed26.run [] { id := "se_ret", household := { id := "se_ret", year := 2026, adults := [{ age := 67, selfEmployment := 30000 }], raw := (Lean.Json.parse "{\"adults\":[{\"age\":67,\"selfEmployment\":30000,\"adCassRetirementBeneficiary\":true}]}").toOption.getD Lean.Json.null } } []).map (·.due)) == [3207]
 #guard ((cassSelfEmployed26.run [] { id := "w", household := { id := "w", year := 2026, adults := [{ age := 45, wages := 40000 }] } } []).map (·.due)) == []
@@ -137,6 +142,7 @@ def model : GlobalModel :=
     families := (AdGlobal.model.forYear plan).families ++ [propietatImmobiliaria26, cassSelfEmployed26],
     unsupported := fun args g => (AdGlobal.model.forYear plan).unsupported args g ++ propietatNotes26 g }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (AdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
 
@@ -147,14 +153,17 @@ open TaxKernel TaxKernel.Global
 
 /-- AD with its tax years: 2025 (the released model, unchanged) and 2026. -/
 def dated : DatedModel := { base := model, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem dated_base : dated.base = model := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end AdGlobal

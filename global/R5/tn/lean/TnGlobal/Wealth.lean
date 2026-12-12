@@ -6,7 +6,7 @@ import R5Common
 
 Décret-loi n° 2022-79 du 22 décembre 2022 portant loi de finances pour 2023, art. 23, as printed in the DGELF
 "Recueil des textes relatifs aux droits et taxes non incorporés dans les codes fiscaux" (édition 2023, section 33;
-1.x); the LF 2025 (1.x) does not amend it (no reference to art. 23 or to
+1.x `law/recueil2023.txt`); the LF 2025 (1.x `law/LF2025.txt`) does not amend it (no reference to art. 23 or to
 "الثروة"); the LF 2024 was not checked.
 * 1): due on 1 January on the real property of each natural person "dont la valeur vénale est égale ou supérieure à
   3 millions de dinars", including that of minor children;
@@ -45,6 +45,7 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
   if g.assets.any (fun a => a.kind.isRealEstate) then
     ["IFI: minor children's property and civil real-estate company shares not added; main home = the person's first home asset"] else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ifiTax 2999999 == 0
 #guard ifiTax 3000000 == 15000
 #guard ifiBase [{ kind := .home, value := 900000 }, { kind := .realEstate, value := 3500000, debt := 400000 }] == 3100000

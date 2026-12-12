@@ -4,7 +4,7 @@ import R5Common
 /-!
 # Bahrain 2025: employer social insurance contributions (2200)
 
-LLOC consolidated texts:
+LLOC consolidated texts (`law/`):
 * Social Insurance Law, DL 24/1976: art. 17 maximum contribution wage "(4000 دينار)" a month; art. 33(1) as
   substituted by Law 14/2022: employer share for old age, disability and death "(17%)"; Law 14/2022 art. 4
   (transitional): "(11%) … عند نفاذ أحكام هذا القانون، وتزاد سنوياً بمعدل (1%) حتى تصل للحصة المحددة" (in force
@@ -40,6 +40,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer: unemployment 1 % (DL 78/2006 art. 6(2)) borne by the Labour Fund, not charged; art. 48 injury-rate reductions and art. 49 increases not applied; expatriates' old-age branch not applied"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard oldAgeEmployer 2022 == 1100 && oldAgeEmployer 2025 == 1400 && oldAgeEmployer 2030 == 1700
 #guard bhCap == 48000
 

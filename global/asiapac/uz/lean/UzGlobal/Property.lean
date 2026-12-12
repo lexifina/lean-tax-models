@@ -1,9 +1,11 @@
 import UzGlobal.Pit
+import TaxKernel.WellFormed
 
 /-!
 # Uzbekistan 2025: property tax of individuals (4100)
 
-Source: Tax Code of 30 December 2019 No. ZRU-599, lex.uz Russian text as on 1 January 2025, ch. 60.
+Source: Tax Code of 30 December 2019 No. ZRU-599, lex.uz Russian text as on 1 January 2025, copied by the 1.x UZ
+builder (`world/B05-former-ussr/uz/law/lex_tc_ru_on20250101.txt`, sha256 in `uz/law/SOURCES.tsv`), ch. 60.
 * **art. 419**: dwellings, flats, dacha buildings; non-residential property for business or income; unfinished
   non-residential construction; parking places and other structures.
 * **art. 420**: base = the cadastral value set by the registration authority (the asset's assessed value, else its market
@@ -22,6 +24,9 @@ open TaxKernel TaxKernel.Global
 def prop0 : PropertyTax :=
   { name := "Property tax of individuals (Tax Code art. 422)", sched := Schedule.flat 150, homeSched := some (Schedule.flat 34), ratioNum := 1, ratioDen := 1, exempt := 0, kinds := [.home, .realEstate] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
+
 def fam0 : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
     run := fun _ g _ => 
@@ -39,6 +44,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["other real estate taken as non-residential or let property at 1.5 % (art. 422 item 4)"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then ["land tax (Tax Code ch. 61) not modelled"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 100000000 }] } []).map (·.due) == [340000]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .realEstate, value := 100000000 }] } []).map (·.due) == [1500000]
 

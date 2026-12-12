@@ -12,7 +12,7 @@ unchanged, so every 2025 result is the same as before. Sources of the earlier ye
   1,9379; § 3 al. 1, 2°: 1,7085), 748975ad-ce7a-4873-a552-1e6a2a199eda (revenus 2023: 2,1238; 1,8724),
   15618a3b-1ef1-4baa-a454-bdc34e1c5586 (revenus 2024: 2,2099; 1,9484): `indexation_ai2023.txt`, `indexation_ai2024.txt`,
   `fisconet_indexation_ai2025.txt`. Each table row is "montant de base | montant indexé".
-* **Art. 289ter/1 CIR 92** (fiscal work bonus), dated versions:
+* **Art. 289ter/1 CIR 92** (fiscal work bonus), dated versions in `germanic/be/law/cir92/fisconet_art289ter_1.txt`:
   AI 2023: "33,14 % de la réduction ... ne peut excéder ... 540 euros (montant de base)" (L 21.12.2022 art. 31, applicable
   from AI 2023; it replaced L 05.07.2022's 530 and L 12.12.2021's 515); AI 2024: 33,14 %, 550 euros (L 31.07.2023
   art. 32, 2°); AI 2025: 710 euros (Lprog 22.12.2023 art. 19, 2°), and for reductions granted from 01.04.2024 "33,14 %
@@ -21,21 +21,21 @@ unchanged, so every 2025 result is the same as before. Sources of the earlier ye
   1.029,82 -> 1.030; 710 × 1,9484 = 1.383,36 -> 1.380 (= IDX AI 2025). The IDX tables of AI 2023 and AI 2024 still
   print 515 -> 880 and 540 -> 1.010: they predate the later laws (weak point of those two tables, noted in the log).
 * **Social work bonus** (loi 20.12.1999 art. 2): ONSS administrative instructions 2022/1-2024/4, "Bonus à l'emploi",
-  (https://www.socialsecurity.be/employer/instructions/dmfa/fr/<quarter>/instructions/
+  `onss/workbonus_<quarter>.txt` (https://www.socialsecurity.be/employer/instructions/dmfa/fr/<quarter>/instructions/
   deductions/workers_reductions/workbonus.html), employees (100 %): the tables "applicables à partir du" 1.1.2022,
   1.3.2022, 1.4.2022, 1.5.2022, 1.8.2022, 1.11.2022, 1.12.2022, 1.7.2023, 1.11.2023, "pour avril 2024" and 1.5.2024.
 * **CSSS** (loi 30.03.1994 art. 108): the scale in `Params.lean` applies to all four years: L 28.03.2022 art. 5 ("L'article
   3 est applicable aux cotisations spéciales dues sur les revenus recueillis à partir du 1er janvier 2022", copy
   `L_2022-03-28.u.txt`) and L 20.11.2022 art. 54 (threshold 40 997,26, "En vigueur : 01-01-2022"); no later change of
   art. 108 before L 15.07.2026 (Justel modification list).
-* **Famiris** barèmes (ordonnance 25.04.2019), from https://famiris.brussels/wp-content/uploads/...:
+* **Famiris** barèmes (ordonnance 25.04.2019), `famiris/<date>.txt` from https://famiris.brussels/wp-content/uploads/...:
   in force from 1.1.2022, 1.3.2022, 1.5.2022, 1.8.2022, 1.11.2022, 1.12.2022, 1.1.2023, 1.7.2023, 1.11.2023, 1.5.2024
   (parsed by `famiris/parse_famiris.py`; the parser reproduces the 2025 barèmes already in `Params.lean` exactly).
 * **Municipal tax**, City of Brussels: 6 % for AI 2024 and AI 2025 (SPF Finances `taux-taxe-communale-2024.xlsx`,
   `-2025.xlsx`, row "Bruxelles"). AI 2023: the list was not reachable (fin.belgium.be no longer serves it); 6 % is
   carried back from AI 2024 and the output says so (weak).
 * Unchanged in all four years: ONSS 13,07 %, art. 51 rate 30 %, art. 87-88 30 %, the LSF autonomy factor 24,957 % and
-  the Brussels centimes 32,591 %, art. 131-134 structure (dated versions).
+  the Brussels centimes 32,591 %, art. 131-134 structure (dated versions in `law/cir92/`).
 -/
 
 namespace BETax
@@ -90,6 +90,7 @@ def wb2311 : WbOld := { thr := 205401, max := 26742, coef1 := 2579, mid := 26230
 156,30; − 0,2699 × (S − 2.090,78) up to 2.669,96. -/
 def wb2404 : WorkBonus := { thrA := 266996, maxA := 11591, coefA := 2443, endA := 314445,
                             thrB := 209078, maxB := 15630, coefB := 2699 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- "à partir du 1er mai 2024" (instructions 2024/2-2024/4): the table `wbJan` (the same table applies in January
 2025). -/
 theorem wb2405_eq_wbJan : wbJan = { thrA := 272336, maxA := 11822, coefA := 2442, endA := 320740,
@@ -270,6 +271,7 @@ def yearP (y : Nat) : YearP :=
   if y ≤ 2022 then p2022 else if y = 2023 then p2023 else if y = 2024 then p2024 else p2025
 
 def supportedYear (y : Nat) : Bool := 2022 ≤ y && y ≤ 2025
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem months_twelve :
     p2022.wbMonths.length = 12 ∧ p2023.wbMonths.length = 12 ∧ p2024.wbMonths.length = 12 ∧

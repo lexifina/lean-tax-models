@@ -3,23 +3,23 @@ import TwGlobal.Pit
 /-!
 # Taiwan 2025: house tax and deed tax (4100, 4400); land value tax not computed
 
-Sources (session 10, law.moj.gov.tw): 房屋稅條例 (G0340102, last amended 2024-01-03), 契稅條例 (G0340105,
+Sources (session 10, law.moj.gov.tw, `tw/law/moj/`): 房屋稅條例 (G0340102, last amended 2024-01-03), 契稅條例 (G0340105,
 last amended 2010-05-05), 土地稅法 (G0340096, last amended 2025-01-24).
 * **房屋稅條例 art. 3, 5 (1) 1 (1)**: house tax on the house's current value (房屋現值); a residential house used as the
   owner's own home: 1.2 % (1 % for the only house nationwide of the owner, spouse and minor children below a local value:
   the local threshold is not read, so 1.2 % is used and the case is flagged). Other residential houses: local rates within
   1.5-2.4 % (rented at the standard rent), 2-3.6 % (builders' unsold stock), 2-4.8 % (others), set by each city by the
-  number of houses held nationwide (art. 5 (2)): not read. **art. 5 (1) 2**: business use 3-5 % (local; the
+  number of houses held nationwide (art. 5 (2)): not read (C). **art. 5 (1) 2**: business use 3-5 % (local; the
   statutory minimum 3 % is used, flagged). Base: the asset's `assessed` value read as the house's current value
-  (房屋現值, buildings only); an asset without it is not computed.
+  (房屋現值, buildings only); an asset without it is not computed (C).
 * **契稅條例 art. 2, 3 (1), 13**: deed tax on a purchase of a building, 6 % of the 契價 = the standard value set by the local
   real estate valuation committee (評定標準價格); land in areas where land value increment tax is levied is exempt (art.
   2). Base: the purchase's `assessed` value read as the building's standard value; without it (a price including land)
-  not computed.
+  not computed (C).
 * **土地稅法 art. 16-17**: 地價稅 10 per mille up to the local progressive start value (the average value of 7 ares of land
   of the city or county), 15-55 per mille above it; self-use residential land 2 per mille (art. 17, urban land up to 3
   ares, one site per owner, spouse and dependent minors). The land value and the local start value are not in the entity:
-  not computed.
+  not computed (C).
 -/
 
 namespace TwGlobal.Property
@@ -66,12 +66,13 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if twHouseUnread g > 0 then ["房屋稅: homes after the first (local rates 1.5-4.8 % by houses held nationwide, art. 5 (2)) and buildings without an assessed current value (房屋現值) not computed: incomplete"] else [])
+  (if twHouseUnread g > 0 then ["房屋稅: homes after the first (local rates 1.5-4.8 % by houses held nationwide, art. 5 (2)) and buildings without an assessed current value (房屋現值) not computed: grade C"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home) then ["房屋稅: the first home is taken as the owner's own home at 1.2 % (the 1 % rate for a single nationwide home below the local value threshold not applied); 地價稅 (土地稅法 art. 16-17) needs the land value and the local progressive start value: not computed"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["房屋稅 on business-use buildings at the statutory minimum 3 % (local rate 3-5 %)"] else [])
-  ++ (if g.purchases.any (fun p => (p.kind == .home || p.kind == .realEstate) && p.assessed < 0) then ["契稅: a purchase without the building's standard value (assessed) not computed (the price includes land, which is exempt under art. 2): incomplete"] else [])
+  ++ (if g.purchases.any (fun p => (p.kind == .home || p.kind == .realEstate) && p.assessed < 0) then ["契稅: a purchase without the building's standard value (assessed) not computed (the price includes land, which is exempt under art. 2): grade C"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then ["地價稅 on land (土地稅法 art. 16: 10-55 per mille by the local progressive start value) not computed"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (twHouseTax { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 9000000, assessed := 1000000 }] }).map (·.due) == [12000]
 #guard (twHouseTax { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 9000000, assessed := 1000000 }, { kind := .home, value := 5000000, assessed := 500000 }] }).map (·.due) == [12000]
 #guard (twDeedTax { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 12000000, assessed := 1000000 }] }).map (·.due) == [60000]

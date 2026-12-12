@@ -1,10 +1,14 @@
 import TjGlobal.Pit
 import TaxKernel.Global2.Vehicle
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Tajikistan 2025: VAT (5111); excises (5121) not modelled (rates set by the Government)
 
-Source: Tax Code of the Republic of Tajikistan (2021) as amended to 14.05.2025, `tc_tj_20250514.txt`).
+Source: Tax Code of the Republic of Tajikistan (2021) as amended to 14.05.2025, official English and Tajik texts on
+the build server (`world/B05-former-ussr/tj/law/tc_en_20250514.txt`, `tc_tj_20250514.txt`; sha256 in `law/SOURCES.tsv`).
 * **art. 264 (1)**: "1) standard rate - 15 percent; 2) reduced rate … construction works, hotel services and catering
   services - 7 percent and sale of agricultural products of domestic production …, training services and … medical
   services in sanatoriums and resorts … - 5 percent; 3) zero rate".
@@ -32,35 +36,38 @@ private def vat : Vat :=
       | .rent | .financial => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+private theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "Tax Code art. 264 (1), art. 397 (4) (14 % in 2024-2026; 7 % hotels and catering), art. 245 (1) (1.0 million somoni), art. 251 (2) 1), 2), 5), 6)"
 
 private def registered (g : CanonGlobal) : Bool :=
-  let company := g.raw.getObjValD "company"
-  boolField company "vatRegistered" || company.getObjValD "consumptionTaxRegistered" == .bool true
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  TaxKernel.K.«vatRegistered».bool company || company.getObjValD TaxKernel.K.«consumptionTaxRegistered».name == .bool true
 
 private def unclassified (good : Good) : Bool := good == .health || good == .education
 
 private def serviceRecord (raw : Lean.Json) (withCategory : Bool) : Bool :=
-  ["health", "education"].contains (strField raw "good") ||
-    (withCategory && ["healthService", "educationService"].contains (strField raw "supplyCategory"))
+  ["health", "education"].contains (TaxKernel.K.«good».str raw) ||
+    (withCategory && ["healthService", "educationService"].contains (TaxKernel.K.«supplyCategory».str raw))
 
 private def zeroAmount (raw : Lean.Json) (key : String) : Bool :=
   (raw.getObjValD key).getNum?.toOption.any (fun value => value.mantissa == 0)
 
 private def unresolvedService (raw : Lean.Json) (key : String) (withCategory : Bool) : Bool :=
   serviceRecord raw withCategory && (!zeroAmount raw key ||
-    (withCategory && (raw.getObjVal? "consumptionTaxBase").isOk && !zeroAmount raw "consumptionTaxBase"))
+    (withCategory && (raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).isOk && !zeroAmount raw "consumptionTaxBase"))
 
 private def vatIncomplete (g : CanonGlobal) : Bool :=
-  let company := g.raw.getObjValD "company"
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
   g.consumption.any (fun line => line.amount > 0 && unclassified line.good) ||
-    (arrField g.raw "consumption").any (fun raw => unresolvedService raw "amount" true) ||
+    (TaxKernel.K.«consumption».arr g.raw).any (fun raw => unresolvedService raw "amount" true) ||
     (g.entity == .company && !g.company.sales.isEmpty &&
       (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0)) &&
       (g.company.sales.any (fun line => line.net != 0 && unclassified line.good) ||
        g.company.inputs.any (fun line => line.net != 0 && unclassified line.good) ||
-       (arrField company "sales").any (fun raw => unresolvedService raw "net" true) ||
-       (arrField company "inputs").any (fun raw => unresolvedService raw "net" false)))
+       (TaxKernel.K.«sales».arr company).any (fun raw => unresolvedService raw "net" true) ||
+       (TaxKernel.K.«inputs».arr company).any (fun raw => unresolvedService raw "net" false)))
 
 private def supplyCharge (g : CanonGlobal) : Charge :=
   if registered g && g.company.turnover >= 0 && g.company.turnover <= vat.threshold then
@@ -72,51 +79,51 @@ private def zeroLine (raw : Lean.Json) (permitted : List String) : Bool :=
   match raw.getObj? with
   | .error _ => false
   | .ok fields => fields.isEmpty ||
-      (((raw.getObjVal? "net" >>= Lean.Json.getNum?).toOption.map (·.mantissa)) == some 0 &&
+      (((raw.getObjVal? TaxKernel.K.«net».name >>= Lean.Json.getNum?).toOption.map (·.mantissa)) == some 0 &&
        fields.toList.all (fun field => permitted.contains field.1))
 
 private def cateringLine (raw : Lean.Json) : Bool :=
-  strField raw "supplyCategory" == "catering" &&
-    ["other", "food", "restaurants"].contains (strField raw "good" "other")
+  TaxKernel.K.«supplyCategory».str raw == "catering" &&
+    ["other", "food", "restaurants"].contains (TaxKernel.K.«good».str raw "other")
 
 private def ordinaryBaseLine (raw : Lean.Json) : Bool :=
-  ["other", "clothing"].contains (strField raw "good") && !(raw.getObjVal? "supplyCategory").isOk &&
-    (raw.getObjVal? "consumptionTaxBase").isOk && raw.getObjValD "export" != .bool true
+  ["other", "clothing"].contains (TaxKernel.K.«good».str raw) && !(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk &&
+    (raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).isOk && raw.getObjValD TaxKernel.K.«export».name != .bool true
 
 private def serviceDateKnown (g : CanonGlobal) (raw : Lean.Json) : Bool := Id.run do
-  let some date := ((raw.getObjVal? "date").toOption.getD (g.raw.getObjValD "date")).getStr?.toOption | return false
+  let some date := ((raw.getObjVal? TaxKernel.K.«date».name).toOption.getD (g.raw.getObjValD TaxKernel.K.«date».name)).getStr?.toOption | return false
   let some (year, month, day) := isoYmd? date | return false
-  return (date.splitOn "-").map String.length == [4, 2, 2] && year == (g.raw.getObjValD "year").getNat?.toOption.getD g.year && dayOrd year month day >= 20250514
+  return (date.splitOn "-").map String.length == [4, 2, 2] && year == (g.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption.getD g.year && dayOrd year month day >= 20250514
 
 private def domesticOrAbsent (raw : Lean.Json) : Bool :=
-  (raw.getObjVal? "export").toOption.all (· == .bool false)
+  (raw.getObjVal? TaxKernel.K.«export».name).toOption.all (· == .bool false)
 
 private def noServiceCredit (g : CanonGlobal) : Bool := Id.run do
   if !g.company.inputs.all (fun line => line.net == 0) then return false
-  let .ok entries := (g.raw.getObjValD "company").getObjVal? "inputs" | return true
+  let .ok entries := (g.raw.getObjValD TaxKernel.K.«company».name).getObjVal? TaxKernel.K.«inputs».name | return true
   let .ok rows := entries.getArr? | return false
   return rows.all fun raw => zeroLine raw ["net", "good", "date", "export"] && domesticOrAbsent raw &&
-    (raw.getObjVal? "good").toOption.all (fun good => good == .str "other" || good == .str "clothing") &&
-    (!(raw.getObjVal? "date").isOk || serviceDateKnown g raw)
+    (raw.getObjVal? TaxKernel.K.«good».name).toOption.all (fun good => good == .str "other" || good == .str "clothing") &&
+    (!(raw.getObjVal? TaxKernel.K.«date».name).isOk || serviceDateKnown g raw)
 
 private def knownZeroServiceSale (g : CanonGlobal) (raw : Lean.Json) : Bool := Id.run do
   if !serviceRecord raw true || !zeroAmount raw "net" || !zeroAmount raw "consumptionTaxBase" then return false
   if !noServiceCredit g || !domesticOrAbsent raw || !(raw.getObj?.toOption.any (fun fields => fields.toList.all fun field =>
       ["good", "net", "supplyCategory", "consumptionTaxBase", "date", "export"].contains field.1)) then return false
-  let category := strField raw "supplyCategory"
-  let good := strField raw "good" "other"
+  let category := TaxKernel.K.«supplyCategory».str raw
+  let good := TaxKernel.K.«good».str raw "other"
   if !((category == "healthService" && (good == "health" || good == "other")) ||
        (category == "educationService" && (good == "education" || good == "other")) ||
-       (!(raw.getObjVal? "supplyCategory").isOk && (good == "health" || good == "education"))) then return false
+       (!(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk && (good == "health" || good == "education"))) then return false
   return serviceDateKnown g raw
 
 private def missingSaleValue (g : CanonGlobal) : Bool :=
   (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0)) &&
-    (g.company.sales.zip (arrField (g.raw.getObjValD "company") "sales").toList).any (fun (line, raw) =>
-      line.net == 0 && !((raw.getObjValD "net").getNum?.toOption.any (fun number => number.mantissa != 0)) &&
+    (g.company.sales.zip (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList).any (fun (line, raw) =>
+      line.net == 0 && !((raw.getObjValD TaxKernel.K.«net».name).getNum?.toOption.any (fun number => number.mantissa != 0)) &&
       !line.exported && vat.rateOf line.good != 0 && !zeroLine raw ["net"] && !knownZeroServiceSale g raw &&
       !(((line.good == .restaurants && cateringLine raw) || ordinaryBaseLine raw) &&
-        (raw.getObjValD "consumptionTaxBase").getInt?.toOption == some 0))
+        (raw.getObjValD TaxKernel.K.«consumptionTaxBase».name).getInt?.toOption == some 0))
 
 private def monthlyOutput? (stamped : List ((Nat × Int) × Int)) (scale : Int) : Option Int := do
   let groups := (stamped.map Prod.fst).eraseDups
@@ -126,14 +133,14 @@ private def monthlyOutput? (stamped : List ((Nat × Int) × Int)) (scale : Int) 
   return isum (scaled.map (fun value => value / divisor))
 
 private def saleDate? (g : CanonGlobal) (raw : Lean.Json) : Option String :=
-  match raw.getObjVal? "date" with
+  match raw.getObjVal? TaxKernel.K.«date».name with
   | .ok value => value.getStr?.toOption
-  | .error _ => (g.raw.getObjValD "date").getStr?.toOption
+  | .error _ => (g.raw.getObjValD TaxKernel.K.«date».name).getStr?.toOption
 
 private def exactSalesTax? (g : CanonGlobal) : Option Int := do
   guard (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0))
   guard (g.company.sales.length > 1 && g.company.sales.all (fun line => line.net >= 0))
-  let rawSales := (arrField (g.raw.getObjValD "company") "sales").toList
+  let rawSales := (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList
   guard (rawSales.length == g.company.sales.length)
   let pairs := g.company.sales.zip rawSales
   let stamped ← (pairs.filter (fun row => row.1.net > 0)).mapM fun (line, raw) => do
@@ -145,7 +152,7 @@ private def exactSalesTax? (g : CanonGlobal) : Option Int := do
   monthlyOutput? stamped 1
 
 private def fractionalNet (raw : Lean.Json) : Bool :=
-  (raw.getObjValD "net").getNum?.toOption.any (fun value => value.exponent > 0 && value.mantissa % (10 : Int)^value.exponent != 0)
+  (raw.getObjValD TaxKernel.K.«net».name).getNum?.toOption.any (fun value => value.exponent > 0 && value.mantissa % (10 : Int)^value.exponent != 0)
 
 private def fractionalSales? (g : CanonGlobal) (rawSales : List Lean.Json) : Option (Int × Int) := do
   guard (rawSales.length == g.company.sales.length)
@@ -154,20 +161,20 @@ private def fractionalSales? (g : CanonGlobal) (rawSales : List Lean.Json) : Opt
     if zeroLine raw ["net"] then continue
     let fields ← raw.getObj?.toOption
     guard (fields.toList.all fun field => ["net", "good", "date", "export", "consumptionTaxTreatment"].contains field.1)
-    let kind := strField raw "good" "other"
+    let kind := TaxKernel.K.«good».str raw "other"
     guard (["other", "clothing", "restaurants", "hotels"].contains kind && line.good == Good.ofString kind)
-    if let .ok good := raw.getObjVal? "good" then guard (good.getStr?.isOk)
-    if let .ok exported := raw.getObjVal? "export" then guard (exported == .bool false)
+    if let .ok good := raw.getObjVal? TaxKernel.K.«good».name then guard (good.getStr?.isOk)
+    if let .ok exported := raw.getObjVal? TaxKernel.K.«export».name then guard (exported == .bool false)
     let rate := vat.rateOf line.good
-    if let .ok treatment := raw.getObjVal? "consumptionTaxTreatment" then
+    if let .ok treatment := raw.getObjVal? TaxKernel.K.«consumptionTaxTreatment».name then
       guard (treatment == .str (if rate == vat.standard then "standard" else "lower1"))
-    let cash ← (raw.getObjValD "net").getNum?.toOption
+    let cash ← (raw.getObjValD TaxKernel.K.«net».name).getNum?.toOption
     let divisor := (10 : Int)^cash.exponent
     let scaled := cash.mantissa * 100
     guard (scaled > 0 && scaled % divisor == 0)
     let date ← saleDate? g raw
     let (year, month, day) ← isoYmd? date
-    let selected := (g.raw.getObjValD "year").getNat?.toOption.getD g.year
+    let selected := (g.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption.getD g.year
     guard ((date.splitOn "-").map String.length == [4, 2, 2] && year == selected && dayOrd year month day >= 20250514)
     stamped := ((month, rate), scaled / divisor) :: stamped
   let total := isum (stamped.map Prod.snd)
@@ -175,32 +182,32 @@ private def fractionalSales? (g : CanonGlobal) (rawSales : List Lean.Json) : Opt
   let output ← monthlyOutput? stamped 100
   return (total / 100, output)
 
-private def producerRecord (raw : Lean.Json) : Bool := strField raw "supplyCategory" == "producerFarmProduce"
+private def producerRecord (raw : Lean.Json) : Bool := TaxKernel.K.«supplyCategory».str raw == "producerFarmProduce"
 
 private def classifiedExemptGoods (raw : Lean.Json) : Bool :=
-  ["clothing", "other"].contains (strField raw "good") && !(raw.getObjVal? "supplyCategory").isOk &&
-    raw.getObjValD "consumptionTaxTreatment" == .str "exempt"
+  ["clothing", "other"].contains (TaxKernel.K.«good».str raw) && !(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk &&
+    raw.getObjValD TaxKernel.K.«consumptionTaxTreatment».name == .str "exempt"
 
 private def exemptDateKnown (g : CanonGlobal) (raw : Lean.Json) : Bool := Id.run do
-  let year := (g.raw.getObjValD "year").getNat?.toOption.getD g.year
+  let year := (g.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption.getD g.year
   if year != 2025 && year != 2026 then return false
-  if (raw.getObjVal? "date").isOk || (g.raw.getObjVal? "date").isOk then
-    return serviceDateKnown g raw && (!(g.raw.getObjVal? "date").isOk || serviceDateKnown g (.mkObj []))
+  if (raw.getObjVal? TaxKernel.K.«date».name).isOk || (g.raw.getObjVal? TaxKernel.K.«date».name).isOk then
+    return serviceDateKnown g raw && (!(g.raw.getObjVal? TaxKernel.K.«date».name).isOk || serviceDateKnown g (.mkObj []))
   return year == 2026
 
 private def exemptReceiptKnown (g : CanonGlobal) (raw : Lean.Json) (amount : Int) : Bool :=
-  exemptDateKnown g raw && amount >= 0 && (raw.getObjValD "amount").getInt?.toOption == some amount &&
-    (!(raw.getObjVal? "consumptionTaxBase").isOk || zeroAmount raw "consumptionTaxBase") &&
-    (raw.getObjVal? "imported").toOption.all (fun value => value.getBool?.isOk) &&
-    (raw.getObjVal? "customsValue").toOption.all (fun value => raw.getObjValD "imported" == .bool true &&
+  exemptDateKnown g raw && amount >= 0 && (raw.getObjValD TaxKernel.K.«amount».name).getInt?.toOption == some amount &&
+    (!(raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).isOk || zeroAmount raw "consumptionTaxBase") &&
+    (raw.getObjVal? TaxKernel.K.«imported».name).toOption.all (fun value => value.getBool?.isOk) &&
+    (raw.getObjVal? TaxKernel.K.«customsValue».name).toOption.all (fun value => raw.getObjValD TaxKernel.K.«imported».name == .bool true &&
       value.getNum?.toOption.any (fun number => number.mantissa >= 0)) &&
-    (raw.getObjVal? "origin").toOption.all (fun value => value.getStr?.toOption.any (fun name => !name.isEmpty)) &&
+    (raw.getObjVal? TaxKernel.K.«origin».name).toOption.all (fun value => value.getStr?.toOption.any (fun name => !name.isEmpty)) &&
     raw.getObj?.toOption.any (fun fields => fields.toList.all (fun field =>
       ["good", "amount", "date", "origin", "imported", "customsValue", "consumptionTaxTreatment", "consumptionTaxBase"].contains field.1))
 
 private def retailBasket? (g : CanonGlobal) : Option (List Charge) := do
   if g.consumption.isEmpty then return []
-  let rawBasket := (arrField g.raw "consumption").toList
+  let rawBasket := (TaxKernel.K.«consumption».arr g.raw).toList
   let producer := rawBasket.any producerRecord
   let exempt := rawBasket.any classifiedExemptGoods
   if !producer && !exempt then
@@ -213,18 +220,18 @@ private def retailBasket? (g : CanonGlobal) : Option (List Charge) := do
     if !producerRecord raw then return vat.embedded line
     let fields ← raw.getObj?.toOption
     guard (fields.toList.all fun field => ["good", "amount", "date", "supplyCategory", "origin", "imported", "consumptionTaxTreatment", "consumptionTaxBase"].contains field.1)
-    if line.amount == 0 && (raw.getObjValD "amount").getInt?.toOption == some 0 && strField raw "good" == "food" &&
+    if line.amount == 0 && (raw.getObjValD TaxKernel.K.«amount».name).getInt?.toOption == some 0 && TaxKernel.K.«good».str raw == "food" &&
         fields.toList.all (fun field => ["good", "amount", "supplyCategory"].contains field.1) then return 0
-    guard (strField raw "good" == "food" && line.good == .food && line.amount >= 0 &&
-      (raw.getObjValD "amount").getInt?.toOption == some line.amount && ["TJ", "domestic"].contains (strField raw "origin"))
-    if let .ok imported := raw.getObjVal? "imported" then guard (imported == .bool false)
+    guard (TaxKernel.K.«good».str raw == "food" && line.good == .food && line.amount >= 0 &&
+      (raw.getObjValD TaxKernel.K.«amount».name).getInt?.toOption == some line.amount && ["TJ", "domestic"].contains (TaxKernel.K.«origin».str raw))
+    if let .ok imported := raw.getObjVal? TaxKernel.K.«imported».name then guard (imported == .bool false)
     let date ← saleDate? g raw
     let (year, month, day) ← isoYmd? date
-    guard ((date.splitOn "-").map String.length == [4, 2, 2] && year == (g.raw.getObjValD "year").getNat?.toOption.getD g.year && dayOrd year month day >= 20250514)
-    let treatment := strField raw "consumptionTaxTreatment"
+    guard ((date.splitOn "-").map String.length == [4, 2, 2] && year == (g.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption.getD g.year && dayOrd year month day >= 20250514)
+    let treatment := TaxKernel.K.«consumptionTaxTreatment».str raw
     guard (treatment == "lower2" || treatment == "exempt")
     let rate := if treatment == "lower2" then vat.reduced2 else 0
-    if let .ok base := raw.getObjVal? "consumptionTaxBase" then
+    if let .ok base := raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name then
       let taxable ← base.getInt?.toOption
       guard (if rate == 0 then taxable == 0 else taxable >= 0 && line.amount * BP == taxable * (BP + rate))
     guard (line.amount * rate % (BP + rate) == 0)
@@ -238,20 +245,20 @@ private def pricedVatResult (g : CanonGlobal) : List Charge × List String :=
     ([], ["5111 VAT total not computed: health or education category does not identify provider and service type (Tax Code arts. 251(2)(5)-(6), 264(1)(2), 266)"])
   else
     let classified := retailBasket? g
-    if classified.isNone && (arrField g.raw "consumption").any classifiedExemptGoods then
+    if classified.isNone && (TaxKernel.K.«consumption».arr g.raw).any classifiedExemptGoods then
       ([], ["5111 VAT basket not computed: establish the exempt transaction, purchase value, date and consistency with the stated tax base; other classified receipts may require additional facts (Tax Code arts. 248, 251, 264)"]) else
     if classified.isNone then ([], ["5111 VAT total not computed: establish the origin of the producer's food, domestic sale rather than import, applicable supplier regime and treatment, and the inclusive receipt value (Tax Code arts. 248, 264(1)(2), 382-383)"]) else
     let basket := classified.getD []
     if g.entity != .company || g.company.sales.isEmpty then (basket, []) else
     if ((registered g && g.company.turnover >= 0) || g.company.turnover > vat.threshold) &&
-        (arrField (g.raw.getObjValD "company") "sales").any (fun raw => producerRecord raw && raw.getObjValD "export" != .bool true) then
+        (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).any (fun raw => producerRecord raw && raw.getObjValD TaxKernel.K.«export».name != .bool true) then
       ([], ["5111 VAT total not computed: a producer sale requires domestic production, the supplier's agricultural or general regime and any import or processing treatment (Tax Code arts. 264(1)(2), 382-383)"]) else
     let balance := supplyCharge g
-    let hasInputs := !(arrField (g.raw.getObjValD "company") "inputs").all
+    let hasInputs := !(TaxKernel.K.«inputs».arr (g.raw.getObjValD TaxKernel.K.«company».name)).all
       (fun raw => zeroLine raw ["net", "good", "date", "export"])
-    let potentialCredit := (g.company.inputs.zip (arrField (g.raw.getObjValD "company") "inputs").toList).any (fun (line, raw) =>
+    let potentialCredit := (g.company.inputs.zip (TaxKernel.K.«inputs».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList).any (fun (line, raw) =>
       !(zeroLine raw ["net", "good", "date", "export", "supplyCategory"]) &&
-      !(line.net > 0 && line.good == .rent && strField raw "supplyCategory" == "residentialLease"))
+      !(line.net > 0 && line.good == .rent && TaxKernel.K.«supplyCategory».str raw == "residentialLease"))
     if potentialCredit && (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0)) &&
         g.company.sales.any (fun line => line.net > 0 && !line.exported && line.good == .financial) &&
         g.company.sales.any (fun line => line.net > 0 && (line.exported || vat.rateOf line.good != 0)) then
@@ -259,21 +266,21 @@ private def pricedVatResult (g : CanonGlobal) : List Charge × List String :=
       -- credits input VAT by the proportional method, by the share of taxable operations in all operations of the
       -- period. `company.vatUniformMonthlyShares` true states that the yearly sales and inputs of the line fall in
       -- every reporting month in the same proportions, so the yearly share is each month's share.
-      (if boolField (g.raw.getObjValD "company") "vatUniformMonthlyShares" then
+      (if TaxKernel.K.«vatUniformMonthlyShares».bool (g.raw.getObjValD TaxKernel.K.«company».name) then
         (basket ++ [({ vat with attributeInputs := false, threshold := -1 } : Vat).businessCharge g.company
           (vatStatute ++ "; arts. 266 (7), 268 (2)-(3): input VAT credited by the share of taxable operations in all operations (the same share stated for every reporting month)")], [])
       else
         ([], ["5111 VAT total not computed: for financial and other supplies, establish which operations are exempt and the eligible invoice VAT received in each reporting month. The taxable share of that month's operations determines the credit, not an annual rounded percentage (Tax Code arts. 251(2)(2), 265, 266(3)-(7), 268, 273)"]))
     else
     let exact := exactSalesTax? g
-    let rawSales := (arrField (g.raw.getObjValD "company") "sales").toList
+    let rawSales := (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList
     let fractional := rawSales.any fractionalNet
     if missingSaleValue g then
       let subtotal := if fractional then none else exact.map (fun amount => s!"output VAT on the priced sales is {amount} TJS; ")
       ([], ["5111 VAT total not computed: " ++ subtotal.getD "" ++ "a zero-priced or unspecified sale needs its taxable value, and any input credit is separate (Tax Code arts. 248, 264-266)"])
     else if (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0)) &&
-        rawSales.any (fun raw => fractionalNet raw && !boolField raw "export" &&
-          ["other", "clothing", "restaurants", "hotels"].contains (strField raw "good" "other")) then
+        rawSales.any (fun raw => fractionalNet raw && !TaxKernel.K.«export».bool raw &&
+          ["other", "clothing", "restaurants", "hotels"].contains (TaxKernel.K.«good».str raw "other")) then
       match fractionalSales? g rawSales with
       | none => ([], ["5111 VAT total not computed: fractional consideration requires identified domestic sales and exact monthly amounts by rate, representable in whole somoni without an assumed rounding convention (Tax Code arts. 248, 264(6)-(7), 273)"])
       | some (base, amount) =>
@@ -304,7 +311,7 @@ private def pricedVatResult (g : CanonGlobal) : List Charge × List String :=
       (basket ++ [payable], [s!"5111: excess input VAT {-balance.due} TJS for the represented period; subsequent offsets and any cash refund are not computed (Tax Code arts. 273-274)"])
 
 private def policyRecord (raw : Lean.Json) : Bool :=
-  strField raw "good" == "insurance" || strField raw "supplyCategory" == "healthInsurance"
+  TaxKernel.K.«good».str raw == "insurance" || TaxKernel.K.«supplyCategory».str raw == "healthInsurance"
 
 private def policyGood? (g : CanonGlobal) (raw : Lean.Json) (good : Good) (amount : Int) (key : String) : Option Good := do
   if !policyRecord raw then return good
@@ -312,27 +319,27 @@ private def policyGood? (g : CanonGlobal) (raw : Lean.Json) (good : Good) (amoun
   guard (good == .insurance || good == .other)
   let fields ← raw.getObj?.toOption
   guard (fields.toList.all fun field => [key, "good", "date", "supplyCategory", "consumptionTaxTreatment", "consumptionTaxBase", "export"].contains field.1)
-  if let .ok category := raw.getObjVal? "supplyCategory" then
+  if let .ok category := raw.getObjVal? TaxKernel.K.«supplyCategory».name then
     guard (category == .str "healthInsurance" || category == .str "financialService")
-  if let .ok exported := raw.getObjVal? "export" then guard (exported == .bool false)
-  if let .ok stamp := raw.getObjVal? "date" then
+  if let .ok exported := raw.getObjVal? TaxKernel.K.«export».name then guard (exported == .bool false)
+  if let .ok stamp := raw.getObjVal? TaxKernel.K.«date».name then
     let date ← stamp.getStr?.toOption
     let (year, _, _) ← isoYmd? date
-    let selected := ((g.raw.getObjValD "year").getNat?.toOption).getD g.year
+    let selected := ((g.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption).getD g.year
     guard (date.length == 10 && year == selected)
-  let treatment := strField raw "consumptionTaxTreatment"
-  if amount == 0 && !(raw.getObjVal? "consumptionTaxBase").isOk then return good
+  let treatment := TaxKernel.K.«consumptionTaxTreatment».str raw
+  if amount == 0 && !(raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).isOk then return good
   guard (treatment == "standard" || treatment == "exempt")
-  if let .ok base := raw.getObjVal? "consumptionTaxBase" then
+  if let .ok base := raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name then
     let taxable ← base.getInt?.toOption
     guard (if treatment == "exempt" then taxable == 0 else if key == "net" then taxable == amount else taxable * (BP + vat.standard) == amount * BP)
   return if treatment == "exempt" then .financial else .other
 
 private def policyVat? (g : CanonGlobal) : Option (List Charge × List String) := do
-  let rawBasket := (arrField g.raw "consumption").toList
-  let company := g.raw.getObjValD "company"
-  let rawSales := (arrField company "sales").toList
-  let rawInputs := (arrField company "inputs").toList
+  let rawBasket := (TaxKernel.K.«consumption».arr g.raw).toList
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let rawSales := (TaxKernel.K.«sales».arr company).toList
+  let rawInputs := (TaxKernel.K.«inputs».arr company).toList
   let active := g.entity == .company && !g.company.sales.isEmpty &&
     (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0))
   let policyBusiness := active && (rawSales.any policyRecord || (!g.company.inputs.isEmpty && rawInputs.any policyRecord))
@@ -356,36 +363,36 @@ private def classifiedVatResult (g : CanonGlobal) : List Charge × List String :
   (policyVat? g).getD ([], ["5111 VAT total not computed: establish the treatment of the particular domestic insurance operation or other service, its supplier and taxable base, and any eligible input VAT. Neither a policy document nor the supplier's sector establishes these facts (Tax Code arts. 2(28), 248, 251(2)(2), 264-266, 397(4))"])
 
 private def leaseRecord (raw : Lean.Json) : Bool :=
-  strField raw "good" == "rent" || ["commercialLease", "commercialLeaseOpted", "residentialLease"].contains (strField raw "supplyCategory")
+  TaxKernel.K.«good».str raw == "rent" || ["commercialLease", "commercialLeaseOpted", "residentialLease"].contains (TaxKernel.K.«supplyCategory».str raw)
 
 private def leaseGood? (g : CanonGlobal) (raw : Lean.Json) (good : Good) (amount : Int) (key : String) : Option Good := do
   if !leaseRecord raw then return good
   guard ((raw.getObjVal? key >>= Lean.Json.getInt?).toOption == some amount)
   let fields ← raw.getObj?.toOption
   guard (fields.toList.all fun field => [key, "good", "date", "supplyCategory", "export", "goingConcern", "consumptionTaxTreatment", "consumptionTaxBase", "premisesOccupancy"].contains field.1)
-  if amount == 0 && strField raw "supplyCategory" != "commercialLease" then return good
+  if amount == 0 && TaxKernel.K.«supplyCategory».str raw != "commercialLease" then return good
   guard (amount > 0)
-  if let .ok kind := raw.getObjVal? "good" then
+  if let .ok kind := raw.getObjVal? TaxKernel.K.«good».name then
     guard (kind.getStr?.toOption == some "rent" || kind.getStr?.toOption == some "other")
-  let category := strField raw "supplyCategory"
+  let category := TaxKernel.K.«supplyCategory».str raw
   guard (category == "commercialLease" || category == "residentialLease")
   let commercial := category == "commercialLease"
   if commercial then
-    let base ← (raw.getObjVal? "consumptionTaxBase" >>= Lean.Json.getInt?).toOption
+    let base ← (raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name >>= Lean.Json.getInt?).toOption
     guard (base > 0 && (if key == "net" then base >= amount && base * vat.standard % BP == 0 else base * (BP + vat.standard) == amount * BP))
-  else if let .ok base := raw.getObjVal? "consumptionTaxBase" then guard (base.getInt?.toOption == some 0)
-  if let .ok treatment := raw.getObjVal? "consumptionTaxTreatment" then
+  else if let .ok base := raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name then guard (base.getInt?.toOption == some 0)
+  if let .ok treatment := raw.getObjVal? TaxKernel.K.«consumptionTaxTreatment».name then
     guard (treatment.getStr?.toOption == some (if commercial then "standard" else "exempt"))
   guard (["export", "goingConcern"].all fun flag => !(raw.getObjVal? flag).isOk || (raw.getObjVal? flag >>= Lean.Json.getBool?).toOption == some false)
-  if let .ok premises := raw.getObjVal? "premisesOccupancy" then
+  if let .ok premises := raw.getObjVal? TaxKernel.K.«premisesOccupancy».name then
     let facts ← premises.getObj?.toOption
     guard (facts.toList.all fun fact => fact.1 == "situs" || fact.1 == "individualResides")
-    if let .ok situs := premises.getObjVal? "situs" then guard (situs.getStr?.toOption == some "TJ")
-    if let .ok use := premises.getObjVal? "individualResides" then guard (use.getBool?.toOption == some (!commercial))
-  if let some rawDate := (raw.getObjVal? "date").toOption.orElse (fun _ => (g.raw.getObjVal? "date").toOption) then
+    if let .ok situs := premises.getObjVal? TaxKernel.K.«situs».name then guard (situs.getStr?.toOption == some "TJ")
+    if let .ok use := premises.getObjVal? TaxKernel.K.«individualResides».name then guard (use.getBool?.toOption == some (!commercial))
+  if let some rawDate := (raw.getObjVal? TaxKernel.K.«date».name).toOption.orElse (fun _ => (g.raw.getObjVal? TaxKernel.K.«date».name).toOption) then
     let date ← rawDate.getStr?.toOption
     let (year, month, day) ← isoYmd? date
-    let eventYear ← match g.raw.getObjVal? "date" with
+    let eventYear ← match g.raw.getObjVal? TaxKernel.K.«date».name with
       | .error _ => some g.year
       | .ok event => do
         let stamp ← event.getStr?.toOption
@@ -396,12 +403,12 @@ private def leaseGood? (g : CanonGlobal) (raw : Lean.Json) (good : Good) (amount
   return if commercial then .other else .rent
 
 private def leaseVat? (g : CanonGlobal) : Option (List Charge × List String) := do
-  let rawBasket := (arrField g.raw "consumption").toList
-  let company := g.raw.getObjValD "company"
+  let rawBasket := (TaxKernel.K.«consumption».arr g.raw).toList
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
   let active := g.entity == .company && !g.company.sales.isEmpty &&
     (g.company.turnover > vat.threshold || (registered g && g.company.turnover >= 0))
-  let sales := g.company.sales.zip (arrField company "sales").toList
-  let inputs := g.company.inputs.zip (arrField company "inputs").toList
+  let sales := g.company.sales.zip (TaxKernel.K.«sales».arr company).toList
+  let inputs := g.company.inputs.zip (TaxKernel.K.«inputs».arr company).toList
   let leaseBusiness := active && (sales ++ inputs).any (fun (_, raw) => leaseRecord raw)
   if !leaseBusiness && !rawBasket.any leaseRecord then return classifiedVatResult g
   guard (g.consumption.length == rawBasket.length)
@@ -415,8 +422,8 @@ private def leaseVat? (g : CanonGlobal) : Option (List Charge × List String) :=
     return { line with good }
   let supplied ← sales.mapM fun (line, raw) => do
     let supply ← classify line raw
-    if strField raw "supplyCategory" == "commercialLease" then
-      return { supply with net := (raw.getObjValD "consumptionTaxBase").getInt?.toOption.getD supply.net }
+    if TaxKernel.K.«supplyCategory».str raw == "commercialLease" then
+      return { supply with net := (raw.getObjValD TaxKernel.K.«consumptionTaxBase».name).getInt?.toOption.getD supply.net }
     return supply
   let bought ← inputs.mapM fun (line, raw) => classify line raw
   let material := (sales ++ inputs).any (fun (line, raw) => leaseRecord raw && line.net != 0)
@@ -424,13 +431,13 @@ private def leaseVat? (g : CanonGlobal) : Option (List Charge × List String) :=
     guard ((sales ++ inputs).all fun (line, _) => line.net >= 0)
     guard (sales.all fun (line, raw) => line.net > 0 || zeroLine raw ["net", "date", "good", "supplyCategory", "export"])
     let onlyResidential := sales.any (fun (line, _) => line.net > 0) && sales.all (fun (line, raw) =>
-      (line.net > 0 && strField raw "supplyCategory" == "residentialLease") || zeroLine raw ["net", "date", "good", "supplyCategory"])
+      (line.net > 0 && TaxKernel.K.«supplyCategory».str raw == "residentialLease") || zeroLine raw ["net", "date", "good", "supplyCategory"])
     let noCredit := inputs.all (fun (line, raw) =>
-      (line.net > 0 && strField raw "supplyCategory" == "residentialLease") || zeroLine raw ["net", "date", "good", "export", "supplyCategory"])
+      (line.net > 0 && TaxKernel.K.«supplyCategory».str raw == "residentialLease") || zeroLine raw ["net", "date", "good", "export", "supplyCategory"])
     let policySales := sales.any (fun (line, raw) => line.net > 0 && policyRecord raw)
     let domesticRents := inputs.any (fun (line, _) => line.net > 0) && inputs.all (fun (line, raw) =>
-      (line.net > 0 && ["residentialLease", "commercialLease"].contains (strField raw "supplyCategory") &&
-       strField (raw.getObjValD "premisesOccupancy") "situs" == "TJ") || zeroLine raw ["net", "date", "good", "export", "supplyCategory"])
+      (line.net > 0 && ["residentialLease", "commercialLease"].contains (TaxKernel.K.«supplyCategory».str raw) &&
+       TaxKernel.K.«situs».str (raw.getObjValD TaxKernel.K.«premisesOccupancy».name) == "TJ") || zeroLine raw ["net", "date", "good", "export", "supplyCategory"])
     if policySales && domesticRents then
       let simple := company.getObj?.toOption.any (fun fields => fields.toList.all fun field =>
         ["turnover", "profit", "sales", "inputs", "vatRegistered", "resident", "sector"].contains field.1 ||
@@ -456,10 +463,10 @@ private def supplyValue? (entity : CanonGlobal) (raw : Lean.Json) (good : Good) 
   guard (value >= 0 && (raw.getObjValD key).getInt?.toOption == some value)
   let fields ← raw.getObj?.toOption
   guard (fields.toList.all fun field => [key, "good", "date", "export", "supplyCategory", "consumptionTaxTreatment", "consumptionTaxBase"].contains field.1)
-  if let .ok declared := raw.getObjVal? "good" then guard (declared.getStr?.isOk)
-  if let .ok exported := raw.getObjVal? "export" then guard (exported == .bool false)
-  if let .ok treatment := raw.getObjVal? "consumptionTaxTreatment" then guard (treatment == .str (if catering then "lower1" else "standard"))
-  let effective ← match (raw.getObjVal? "consumptionTaxBase").toOption with
+  if let .ok declared := raw.getObjVal? TaxKernel.K.«good».name then guard (declared.getStr?.isOk)
+  if let .ok exported := raw.getObjVal? TaxKernel.K.«export».name then guard (exported == .bool false)
+  if let .ok treatment := raw.getObjVal? TaxKernel.K.«consumptionTaxTreatment».name then guard (treatment == .str (if catering then "lower1" else "standard"))
+  let effective ← match (raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).toOption with
     | some base => do
       let amount ← base.getInt?.toOption
       if key == "net" then
@@ -471,16 +478,16 @@ private def supplyValue? (entity : CanonGlobal) (raw : Lean.Json) (good : Good) 
     | none => do
       guard (key != "net" || value > 0)
       pure value
-  for stamp in [(entity.raw.getObjVal? "date").toOption, (raw.getObjVal? "date").toOption].filterMap id do
+  for stamp in [(entity.raw.getObjVal? TaxKernel.K.«date».name).toOption, (raw.getObjVal? TaxKernel.K.«date».name).toOption].filterMap id do
     let date ← stamp.getStr?.toOption
     let (year, month, day) ← isoYmd? date
-    guard ((date.splitOn "-").map String.length == [4, 2, 2] && year == (entity.raw.getObjValD "year").getNat?.toOption.getD entity.year && dayOrd year month day >= 20250514)
+    guard ((date.splitOn "-").map String.length == [4, 2, 2] && year == (entity.raw.getObjValD TaxKernel.K.«year».name).getNat?.toOption.getD entity.year && dayOrd year month day >= 20250514)
   return (if catering then .restaurants else good, effective)
 
 private def valuedEntity? (entity : CanonGlobal) : Option CanonGlobal := do
-  let rawBasket := (arrField entity.raw "consumption").toList
-  let rawCompany := entity.raw.getObjValD "company"
-  let rawSales := (arrField rawCompany "sales").toList
+  let rawBasket := (TaxKernel.K.«consumption».arr entity.raw).toList
+  let rawCompany := entity.raw.getObjValD TaxKernel.K.«company».name
+  let rawSales := (TaxKernel.K.«sales».arr rawCompany).toList
   let active := entity.entity == .company && (entity.company.turnover > vat.threshold || (registered entity && entity.company.turnover >= 0))
   let business := active && rawSales.any (fun raw => cateringLine raw || ordinaryBaseLine raw)
   if !business && !rawBasket.any cateringLine then return entity
@@ -489,7 +496,7 @@ private def valuedEntity? (entity : CanonGlobal) : Option CanonGlobal := do
     let (good, amount) ← supplyValue? entity raw line.good line.amount "amount"
     return { line with good, amount }
   if !business then return { entity with consumption := basket }
-  guard (rawSales.length == entity.company.sales.length && (arrField rawCompany "inputs").all (fun raw => zeroLine raw ["net", "good", "date", "export"]))
+  guard (rawSales.length == entity.company.sales.length && (TaxKernel.K.«inputs».arr rawCompany).all (fun raw => zeroLine raw ["net", "good", "date", "export"]))
   let sales ← (entity.company.sales.zip rawSales).mapM fun (line, raw) => do
     let (good, net) ← supplyValue? entity raw line.good line.net "net"
     return { line with good, net }
@@ -497,20 +504,20 @@ private def valuedEntity? (entity : CanonGlobal) : Option CanonGlobal := do
 
 private def domesticVatResult (g : CanonGlobal) : List Charge × List String :=
   match valuedEntity? g with
-  | none => if (arrField (g.raw.getObjValD "company") "sales").any ordinaryBaseLine then
+  | none => if (TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)).any ordinaryBaseLine then
       ([], ["5111 VAT total not computed: establish domestic supply classification, consideration, statutory taxable value and any eligible invoice credit (Tax Code arts. 246, 248-249, 251, 264-266, 397(4))"])
     else ([], ["5111 VAT total not computed: establish domestic catering service, applicable treatment, net or inclusive consideration and any separately eligible input tax (Tax Code arts. 248, 258, 264(1)(2), 266)"])
   | some entity => (leaseVat? entity).getD ([], ["5111 VAT total not computed: establish domestic premises, private residential or business use, ordinary lease rather than a transfer, and the statutory rental base including any minimum, date and treatment (Tax Code arts. 21(12), 245, 247-248, 251(2)(1), 264, 397(4))"])
 
-private def exportedService (raw : Lean.Json) : Bool := strField raw "supplyCategory" == "exportedService"
+private def exportedService (raw : Lean.Json) : Bool := TaxKernel.K.«supplyCategory».str raw == "exportedService"
 
 private def goodsExport (raw : Lean.Json) : Bool :=
-  strField raw "supplyCategory" == "exportedGoods" ||
-    (!(raw.getObjVal? "supplyCategory").isOk && raw.getObjValD "export" == .bool true && raw.getObjValD "good" == .str "clothing")
+  TaxKernel.K.«supplyCategory».str raw == "exportedGoods" ||
+    (!(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk && raw.getObjValD TaxKernel.K.«export».name == .bool true && raw.getObjValD TaxKernel.K.«good».name == .str "clothing")
 
 private def unidentifiedExport (raw : Lean.Json) : Bool :=
-  !(raw.getObjVal? "supplyCategory").isOk && raw.getObjValD "export" == .bool true &&
-    ((raw.getObjVal? "good").toOption.all (· == .str "other"))
+  !(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk && raw.getObjValD TaxKernel.K.«export».name == .bool true &&
+    ((raw.getObjVal? TaxKernel.K.«good».name).toOption.all (· == .str "other"))
 
 private def outboundBase? (g : CanonGlobal) (raw : Lean.Json) : Option ((Nat × Int) × Int) := do
   let fields ← raw.getObj?.toOption
@@ -518,27 +525,27 @@ private def outboundBase? (g : CanonGlobal) (raw : Lean.Json) : Option ((Nat × 
   let unknown := unidentifiedExport raw
   guard (fields.toList.all fun field => ["net", "good", "date", "export", "supplyCategory", "consumptionTaxTreatment", "consumptionTaxBase"].contains field.1 ||
     (goods && field == ("goodsReimported", .bool false)))
-  guard (serviceDateKnown g raw && (!(g.raw.getObjVal? "date").isOk || serviceDateKnown g (.mkObj [])))
+  guard (serviceDateKnown g raw && (!(g.raw.getObjVal? TaxKernel.K.«date».name).isOk || serviceDateKnown g (.mkObj [])))
   let date ← saleDate? g raw
   let (_, month, _) ← isoYmd? date
   let service := exportedService raw
   if service || goods || unknown then
-    guard ((raw.getObjVal? "export").toOption.all (· == .bool true))
+    guard ((raw.getObjVal? TaxKernel.K.«export».name).toOption.all (· == .bool true))
   else
-    guard (!(raw.getObjVal? "supplyCategory").isOk && domesticOrAbsent raw)
-  if let .ok good := raw.getObjVal? "good" then
+    guard (!(raw.getObjVal? TaxKernel.K.«supplyCategory».name).isOk && domesticOrAbsent raw)
+  if let .ok good := raw.getObjVal? TaxKernel.K.«good».name then
     guard (good == .str "other" || good == .str (if service then "transport" else "clothing"))
-  let price ← (raw.getObjValD "net").getInt?.toOption
+  let price ← (raw.getObjValD TaxKernel.K.«net».name).getInt?.toOption
   guard (price >= 0)
-  let stated := (raw.getObjVal? "consumptionTaxBase").toOption
-  let treatment ← match raw.getObjVal? "consumptionTaxTreatment" with
+  let stated := (raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).toOption
+  let treatment ← match raw.getObjVal? TaxKernel.K.«consumptionTaxTreatment».name with
     | .ok value => value.getStr?.toOption
     | .error _ => if service then none else if goods || unknown then some "" else some "standard"
-  if (goods || unknown) && treatment == "" && !(raw.getObjVal? "consumptionTaxTreatment").isOk && price == 0 && zeroAmount raw "consumptionTaxBase" then
+  if (goods || unknown) && treatment == "" && !(raw.getObjVal? TaxKernel.K.«consumptionTaxTreatment».name).isOk && price == 0 && zeroAmount raw "consumptionTaxBase" then
     return ((month, 0), 0)
   if treatment == "standard" || (goods && treatment == "zero") then
     guard (price > 0 || stated.isSome)
-    let taxable ← (stated.getD (raw.getObjValD "net")).getInt?.toOption
+    let taxable ← (stated.getD (raw.getObjValD TaxKernel.K.«net».name)).getInt?.toOption
     guard (taxable >= 0)
     return ((month, if treatment == "zero" then 0 else vat.standard), taxable)
   guard ((service && (treatment == "outside" || treatment == "exempt")) || (goods && treatment == "exempt"))
@@ -546,12 +553,12 @@ private def outboundBase? (g : CanonGlobal) (raw : Lean.Json) : Option ((Nat × 
   return ((month, 0), 0)
 
 private def domesticExemptSale (raw : Lean.Json) : Bool :=
-  classifiedExemptGoods raw && raw.getObjValD "export" != .bool true
+  classifiedExemptGoods raw && raw.getObjValD TaxKernel.K.«export».name != .bool true
 
 private def exemptSaleKnown (g : CanonGlobal) (raw : Lean.Json) : Bool :=
   exemptDateKnown g raw && domesticOrAbsent raw &&
-    (raw.getObjVal? "net").toOption.all (fun price => price.getNum?.toOption.any (fun number => number.mantissa >= 0)) &&
-    (!(raw.getObjVal? "consumptionTaxBase").isOk || zeroAmount raw "consumptionTaxBase") &&
+    (raw.getObjVal? TaxKernel.K.«net».name).toOption.all (fun price => price.getNum?.toOption.any (fun number => number.mantissa >= 0)) &&
+    (!(raw.getObjVal? TaxKernel.K.«consumptionTaxBase».name).isOk || zeroAmount raw "consumptionTaxBase") &&
     raw.getObj?.toOption.any (fun fields => fields.toList.all (fun field =>
       ["good", "net", "date", "export", "consumptionTaxTreatment", "consumptionTaxBase"].contains field.1))
 
@@ -568,10 +575,10 @@ private def periodSaleCharge? (g : CanonGlobal) (sales : List Lean.Json) (hasGoo
     (statute := balance.statute ++ provision ++ (if excluded.isEmpty then "" else "; Tax Code arts. 251(1), 264, 265-266, 268 and 273: exclude the exempt domestic supply from taxable turnover; separately account for ordinary taxable supplies and input VAT"))
 
 private def vatResult (g : CanonGlobal) : List Charge × List String := Id.run do
-  let company := g.raw.getObjValD "company"
-  let sales := (arrField company "sales").toList
+  let company := g.raw.getObjValD TaxKernel.K.«company».name
+  let sales := (TaxKernel.K.«sales».arr company).toList
   if g.entity == .company && !sales.isEmpty && g.company.turnover >= 0 && g.company.turnover <= vat.threshold &&
-      company.getObjValD "consumptionTaxRegistered" == .bool true && company.getObjValD "vatRegistered" == .bool false then
+      company.getObjValD TaxKernel.K.«consumptionTaxRegistered».name == .bool true && company.getObjValD TaxKernel.K.«vatRegistered».name == .bool false then
     return ([], ["5111 VAT total not computed: the supplier's registration declarations disagree; establish whether the certificate was effective for these supplies (Tax Code art. 245(3)-(6),(8))"])
   let hasGoodsOrUnknown := sales.any fun raw => goodsExport raw || unidentifiedExport raw
   let domesticExemption := sales.any domesticExemptSale
@@ -582,7 +589,7 @@ private def vatResult (g : CanonGlobal) : List Charge × List String := Id.run d
     else if hasGoodsOrUnknown then
     "5111 VAT total not computed: establish goods or service, applicable treatment, dated taxable value and invoice credit. Goods require product eligibility and customs confirmation; a later refund is separate (Tax Code arts. 248, 251, 254-255, 258, 264-266)"
     else "5111 VAT total not computed: establish the service place and treatment, dated taxable value, other supplies and eligible invoice credit; an exported service is not an export of goods (Tax Code arts. 246, 248, 252, 254-255, 258, 264-266, 273)"])
-  let (basket, notes) := domesticVatResult { g with company := { g.company with sales := [], inputs := [] }, raw := g.raw.setObjVal! "company" (.mkObj []) }
+  let (basket, notes) := domesticVatResult { g with company := { g.company with sales := [], inputs := [] }, raw := g.raw.setObjVal! TaxKernel.K.«company».name (.mkObj []) }
   if !notes.isEmpty then return ([], notes)
   return (basket ++ [due], [])
 
@@ -602,6 +609,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vatCoverage g
 
 -- art. 397 (4): 14 % from 2024-01-01 to 2026-12-31
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .food, amount := 11400 } == 1400
 #guard vat.embedded { good := .restaurants, amount := 10700 } == 700
 #guard vat.net { turnover := 1000000, sales := [{ good := .other, net := 1000000 }] } == 0

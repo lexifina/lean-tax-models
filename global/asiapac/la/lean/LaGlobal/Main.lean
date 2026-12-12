@@ -1,6 +1,7 @@
 import LaGlobal.Model
 import LaGlobal.Y2026.Model
 import LaGlobal.HouseholdConcepts
+import TaxKernel.Keys
 
 namespace LaGlobal
 open TaxKernel.Global
@@ -19,11 +20,11 @@ def salaryScopeNote (g : CanonGlobal) : List String :=
 
 /-- Correct the asserted authority for an unverified social contribution ceiling. -/
 def socialNotice (j : Lean.Json) : Lean.Json :=
-  match j.getObjVal? "unsupported" with
+  match j.getObjVal? TaxKernel.K.«unsupported».name with
   | .ok (.arr xs) =>
     let old := Lean.Json.str "social security: the insured-wage ceiling of LAK 4,500,000 a month is PwC's (2026); the government decision of SSL art. 77 itself was not read"
     let updated := Lean.Json.str "social security: the model uses an unverified monthly insured-wage ceiling; employment scheme and insured pay are not established"
-    j.setObjVal! "unsupported" (.arr (xs.map fun x => if x == old then updated else x))
+    j.setObjVal! TaxKernel.K.«unsupported».name (.arr (xs.map fun x => if x == old then updated else x))
   | _ => j
 
 def socialNoticeModel (m : GlobalModel) : GlobalModel :=

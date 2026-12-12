@@ -1,7 +1,7 @@
 import JpGlobal.Y2026.Pit.Local
 import JpGlobal.Y2026.Pit.Social
 
--- Copied from the vendored 1.x `JpTax/Person.lean` (namespace JpTax26); only the
+-- Copied from the vendored 1.x `JpTax/Person.lean` by y2026/tools/pit_copy.py (namespace JpTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # The income tax and the 住民税 of one person (所得税法第21条, the order of the computation)
@@ -72,8 +72,11 @@ structure PersonOut where
   deriving Repr, Inhabited
 
 /-- The 総所得金額 and its parts. -/
-def incomeParts (p : PersonIn) : Int × Int × Int × Int :=
+-- `forLocal`: the 住民税 computation, which for 2026 takes the 給与所得 of 所得税法第28条 without 措置法第29条の4
+-- (`kyuyoShotokuLocal2026`; 地方税法第32条第2項, 第313条第2項).
+def incomeParts (p : PersonIn) (forLocal : Bool := false) : Int × Int × Int × Int :=
   let k := if p.oecdKyuyo then (if p.year = 2026 then kyuyoFormula2026 p.wages else if 2020 ≤ p.year ∧ p.year ≤ 2024 then kyuyoFormula2024 p.wages else kyuyoFormula p.wages)
+    else if forLocal && decide (p.year = 2026) then kyuyoShotokuLocal2026 p.wages
     else kyuyoShotokuY p.year p.wages
   let a1 := adjust1 p.wages p.childUnder23
   -- 公的年金等控除: "公的年金等に係る雑所得以外の合計所得金額", computed without the pension (and so without 第2項)
@@ -126,6 +129,9 @@ def gokei (p : PersonIn) (sogo : Int) : Int := sogo + pos p.declDividends + pos 
 
 def person (p : PersonIn) : PersonOut :=
   let (k, adj, n, sogo) := incomeParts p
+  -- 住民税 (地方税法第32条第2項, 第313条第2項): the 2026 給与所得 without 措置法第29条の4 (A5, 11 Dec 2026)
+  let sogoL := (incomeParts p true).2.2.2
+  let gL := gokei p sogoL
   let g := gokei p sogo
   let spouseOld := match p.spouse with | some s => decide (s.age ≥ 70) | none => false
   let sIncome := match p.spouse with | some s => some s.income | none => none
@@ -165,18 +171,18 @@ def person (p : PersonIn) : PersonOut :=
   let kijunZei := kijun + dN + gN
   let minT := minimumTax (g + pos p.sepDividends + pos p.sepGains) (kijunZei + fukko kijunZei)
   -- 住民税
-  let dHaiL := match sIncome with | some s => haigushaLocal g s spouseOld lim | none => 0
-  let dTokL := match sIncome with | some s => tokubetsuLocal g s lim | none => 0
-  let personalL := hitorioyaLocal p.singleParent g + dHaiL + dTokL + sumBy p.dependants fuyoLocal +
+  let dHaiL := match sIncome with | some s => haigushaLocal gL s spouseOld lim | none => 0
+  let dTokL := match sIncome with | some s => tokubetsuLocal gL s lim | none => 0
+  let personalL := hitorioyaLocal p.singleParent gL + dHaiL + dTokL + sumBy p.dependants fuyoLocal +
     (if p.year ≤ 2024 then 0 else sumBy p.dependants tokuteiShinzokuLocal)
   let nCount : Int :=
     (match p.spouse with | some s => if s.income ≤ lim then 1 else 0 | none => 0) +
     ((p.dependants.filter (·.kojoTaisho)).length : Int) +
     (p.localMinorCount.getD ((p.dependants.filter (fun relative => relative.fuyo && decide (relative.age < 16))).length) : Int)
   let li : LocalIn :=
-    { sogo := sogo, social := p.socialIns, ideco := p.ideco, personal := personalL,
-      chosei := choseiFacts p g, n := nCount,
-      exempt295 := p.singleParent && decide (g ≤ 1350000), haito := p.dividends,
+    { sogo := sogoL, social := p.socialIns, ideco := p.ideco, personal := personalL,
+      chosei := choseiFacts p gL, n := nCount,
+      exempt295 := p.singleParent && decide (gL ≤ 1350000), haito := p.dividends,
       declDividends := p.declDividends, declGains := p.declGains }
   { kyuyo := k, adjust := adj, nenkin := n, sogo := sogo,
     dSocial := p.socialIns, dIdeco := p.ideco, dKifukin := dKifu, dHitorioya := dHitori,
@@ -188,7 +194,7 @@ def person (p : PersonIn) : PersonOut :=
     sepLocal := pos p.sepInterest * 5 / 100 + pos p.sepDividends * 5 / 100 + pos p.sepGains * 5 / 100,
     loc := let lo := localTax li
       let persons : Int := 1 + (if dHaigusha > 0 then 1 else 0) + ((p.dependants.filter (·.fuyo)).length : Int)
-      -- 地方税法附則第5条の8 (令和6年度分 only): 10,000 yen for the taxpayer "に当該控除対象配偶者
+      -- 地方税法附則第5条の8 (令和6年度分 only; `law/chihozeiho_2024-04-01.xml`): 10,000 yen for the taxpayer "に当該控除対象配偶者
       -- 等一人につき一万円を加算した金額", at most the 所得割, 合計所得金額 ≤ 18,050,000. The 令和6年度 住民税 is the tax on 2023
       -- income, so the statute applies it to `year = 2023` (round 6), split between 道府県民税 and 市町村民税 in proportion
       -- (第2項: the prefectural part rounded up). `--oecd` books it to 2024 income instead (round 4), never to 2023.
@@ -196,7 +202,7 @@ def person (p : PersonIn) : PersonOut :=
       let prefCut : Int := if lo.pref + lo.muni > 0 then (stat23 * lo.pref + lo.pref + lo.muni - 1) / (lo.pref + lo.muni) else 0
       let tl : Int := if p.oecdKyuyo ∧ p.year = 2024 ∧ g ≤ 18050000 then min (10000 * persons) lo.oecdShotokuwari else 0
       -- 令和5年度 (2022 income): 均等割 1,000 + 500 and 3,000 + 500 (東日本大震災 復興 地方税臨時特例法 第2条: "平成二十六年度から
-      -- 平成三十五年度までの各年度分 … 五百円を加算"); no 森林環境税 before 令和6年度
+      -- 平成三十五年度までの各年度分 … 五百円を加算", `law/fukko_chiho_2023-04-01.xml`); no 森林環境税 before 令和6年度
       let kintoOn := lo.kintoPref > 0
       { lo with oecdShotokuwari := lo.oecdShotokuwari - tl,
                 pref := lo.pref - prefCut, muni := lo.muni - (stat23 - prefCut),

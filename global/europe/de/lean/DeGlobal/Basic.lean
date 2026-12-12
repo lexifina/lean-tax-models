@@ -8,6 +8,9 @@ import DeGlobal.EstateExtended
 import DeGlobal.ForeignEstate
 import DeTax.Legacy
 import TaxKernel.Global
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Germany 2025 on kernel 2.0 (pilot)
@@ -16,8 +19,8 @@ The 1.x model (`DeTax`, vendored from `cmp/de/lean`, sha256 in `VENDORED_FROM_cm
 `DeTax/Legacy.lean` with `main` renamed `legacyMain`, nothing else changed) stays the PIT, through its own per-line
 function `runHousehold` (`GlobalModel.ofLine`): legacy lines through this exe are byte-identical to `detax`.
 
-Sources: www.gesetze-im-internet.de as archived in 2025 (archived copies of the official pages, timestamps and
-the 2026 current texts are saved beside them).
+Sources: www.gesetze-im-internet.de as archived in 2025 (Internet Archive copies of the official pages, timestamps and
+sha256 in `global/pilots/de/law/archived2025/ARCHIVE_INDEX.tsv`; the 2026 current texts are saved beside them).
 Read against 2025:
 * **KStG § 23 (1)**: "Veranlagungszeiträume bis 2027 15 Prozent". **§ 8b (1), (4), (5)**: dividends "bleiben … außer
   Ansatz" unless "die Beteiligung zu Beginn des Kalenderjahres unmittelbar weniger als 10 Prozent" (abs. 4); "5 Prozent
@@ -78,7 +81,10 @@ def kst : CorpRegime :=
   { name := "Körperschaftsteuer", sched := Schedule.flat 1500, lossFull := 1000000, lossExcessBp := 7000,
     participationBp := 9500, participationMinBp := 1000 }
 
-def hebesatzPct (g : CanonGlobal) : Int := intField g.raw "deHebesatz" 200
+-- provenance: property (well-formedness of the parameter record)
+theorem kst_valid : TaxKernel.Global.CorpRegime.wf kst = true := by decide
+
+def hebesatzPct (g : CanonGlobal) : Int := TaxKernel.K.«deHebesatz».int g.raw 200
 
 /-- Gewerbeertrag before rounding: the KSt income before losses + § 8 Nr. 1 (a quarter of interest above 200 000 €)
 + § 8 Nr. 5 (the exempt dividends back when the holding is below 15 %). -/
@@ -94,7 +100,7 @@ def gewerbesteuer (hebesatz : Int) (co : Company) : Int :=
 /-- Amount removed only from the local-business-tax base after the applicable statute's activity and purity tests.
 Absent or zero is neutral and does not alter corporation tax. -/
 def localBusinessTaxDeduction (g : CanonGlobal) : Int :=
-  pos (intField (g.raw.getObjValD "company") "localBusinessTaxDeduction")
+  pos (TaxKernel.K.«localBusinessTaxDeduction».int (g.raw.getObjValD TaxKernel.K.«company».name))
 
 def gewerbesteuerBase (hebesatz tradeIncome : Int) : Int :=
   -- GewStG §11(1) Sätze2–3,(2), §16(1): "auf volle 100 Euro nach unten abzurunden", then "3,5 Prozent".
@@ -110,12 +116,12 @@ def gewerbesteuerBase (hebesatz tradeIncome : Int) : Int :=
   this "ist unwiderlegbar zu vermuten". `demergerHiddenReserves` (common value less book value of the assets split
   off) is added to the transferring company's income when `demergedSharesSoldBp` is above 2000. -/
 def hiddenDistributionAddBack (g : CanonGlobal) : Int :=
-  let c := g.raw.getObjValD "company"
-  let rent := pos (intField c "relatedRentPaid" 0)
-  let vga : Int := match c.getObjVal? "marketRent" with
-    | .ok _ => pos (rent - pos (intField c "marketRent" 0))
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  let rent := pos (TaxKernel.K.«relatedRentPaid».int c 0)
+  let vga : Int := match c.getObjVal? TaxKernel.K.«marketRent».name with
+    | .ok _ => pos (rent - pos (TaxKernel.K.«marketRent».int c 0))
     | _ => 0
-  let dem : Int := if intField c "demergedSharesSoldBp" 0 > 2000 then pos (intField c "demergerHiddenReserves" 0) else 0
+  let dem : Int := if TaxKernel.K.«demergedSharesSoldBp».int c 0 > 2000 then pos (TaxKernel.K.«demergerHiddenReserves».int c 0) else 0
   vga + dem
 
 def corporate : Family :=
@@ -124,10 +130,10 @@ def corporate : Family :=
       if g0.entity != .company then [] else
       let g : CanonGlobal := if hiddenDistributionAddBack g0 == 0 then g0
         else { g0 with company := { g0.company with addBacks := g0.company.addBacks + hiddenDistributionAddBack g0 } }
-      -- f29 correction (2026-11-26): KStG § 8b (1) Satz 2: "Satz 1
+      -- f29 correction (2026-11-26): KStG § 8b (1) Satz 2 (held europe/de/law/archived2025/kstg_1977___8b.txt): "Satz 1
       -- gilt nur, soweit die Bezüge das Einkommen der leistenden Körperschaft nicht gemindert haben": the part of the
       -- dividends the payer deducted (`dividendsDeductibleAtSource`) is outside the 95 % exemption and stays in income.
-      let ded := min (pos (intField (g.raw.getObjValD "company") "dividendsDeductibleAtSource" 0)) (pos g.company.dividendsReceived)
+      let ded := min (pos (TaxKernel.K.«dividendsDeductibleAtSource».int (g.raw.getObjValD TaxKernel.K.«company».name) 0)) (pos g.company.dividendsReceived)
       let co := if ded == 0 then g.company else { g.company with dividendsReceived := g.company.dividendsReceived - ded }
       let k := kst.citTax co
       let ge := gewerbeertrag co
@@ -180,20 +186,23 @@ def ust : Vat :=
       | .rent | .health | .education | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem ust_valid : TaxKernel.Global.Vat.wf ust = true := by decide
+
 /-- UStG § 19 (1)-(3), in force from 2025: distinct prior/current received turnover and a valid waiver.
 Source: https://www.gesetze-im-internet.de/ustg_1980/__19.html, read 2026-11-26;
 EC Germany SME rules (2025 calendar): prior threshold 25 000 EUR; current limit 100 000 EUR.
 Absent optional facts retain the existing steady-turnover interpretation. -/
 def ustHasFacts (g : CanonGlobal) : Bool :=
-  let j := g.raw.getObjValD "company"
-  (j.getObjVal? "vatPreviousYearTurnover").isOk || boolField j "vatExemptionWaived" false
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
+  (j.getObjVal? TaxKernel.K.«vatPreviousYearTurnover».name).isOk || TaxKernel.K.«vatExemptionWaived».bool j false
 
 /-- A current-year crossing requires transaction timing; an annual aggregate cannot allocate it. -/
 def ustNeedsDatedSales (g : CanonGlobal) : Bool :=
-  let j := g.raw.getObjValD "company"
-  g.entity == .company && (j.getObjVal? "vatPreviousYearTurnover").isOk
-    && !boolField j "vatExemptionWaived" false
-    && decide (intField j "vatPreviousYearTurnover" g.company.turnover ≤ 25000)
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
+  g.entity == .company && (j.getObjVal? TaxKernel.K.«vatPreviousYearTurnover».name).isOk
+    && !TaxKernel.K.«vatExemptionWaived».bool j false
+    && decide (TaxKernel.K.«vatPreviousYearTurnover».int j g.company.turnover ≤ 25000)
     && decide (g.company.turnover > 100000)
 
 /-- f29 correction (2026-11-26): UStG § 19 (1) Satz 1 (gesetze-im-internet.de, fetched 2026-11-26) exempts a supply
@@ -214,9 +223,9 @@ def ustBusinessCharge (v : Vat) (g : CanonGlobal) (st : String) : Charge :=
     ({ v with threshold := -1 }).businessCharge (ustAfterCrossing g.company)
       (st ++ "; UStG § 19 (1) Satz 1: prior year at most 25 000 EUR, current year over 100 000 EUR: ordinary VAT from the crossing supply, taken as the turnover above 100 000 EUR (annual total; inputs in the same share)")
   else
-  let j := g.raw.getObjValD "company"
-  let prior := intField j "vatPreviousYearTurnover" g.company.turnover
-  let exempt := !boolField j "vatExemptionWaived" false && decide (prior ≤ 25000)
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
+  let prior := TaxKernel.K.«vatPreviousYearTurnover».int j g.company.turnover
+  let exempt := !TaxKernel.K.«vatExemptionWaived».bool j false && decide (prior ≤ 25000)
     && decide (g.company.turnover ≤ 100000)
   let applied := { v with threshold := if exempt then g.company.turnover else -1 }
   applied.businessCharge g.company (st ++ "; UStG § 19 (1)-(3): prior-year/current-year turnover and waiver stated separately")
@@ -226,10 +235,13 @@ def energie : Excise :=
                 statute := "EnergieStG § 2 (1) Nr. 1 b): 654,50 EUR / 1 000 l" },
               { good := .diesel, name := "Energiesteuer (Diesel)", perUnitNum := 47040, perUnitDen := 100000,
                 statute := "EnergieStG § 2 (1) Nr. 4 b): 470,40 EUR / 1 000 l" },
-              -- FT review (2026-11-21): EnergieStG § 2 (3) Nr. 1 b) "für 1 000 l ordnungsgemäß
+              -- FT review (2026-11-21, second pass): EnergieStG § 2 (3) Nr. 1 b) "für 1 000 l ordnungsgemäß
               -- gekennzeichnete Gasöle ... mit einem Schwefelgehalt von höchstens 50 mg/kg 61,35 EUR" (heating oil)
               { good := .heatingOil, name := "Energiesteuer (Heizöl, gekennzeichnetes Gasöl)", perUnitNum := 6135, perUnitDen := 100000,
                 statute := "EnergieStG § 2 (3) Nr. 1 b): 61,35 EUR / 1 000 l (gekennzeichnete Gasöle, höchstens 50 mg/kg Schwefel)" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem energie_valid : TaxKernel.Global.Excise.wf energie = true := by decide
 
 /-- Complete dates for the2025 qualified-product input boundary. -/
 def productDate2025 (date : String) : Bool :=
@@ -336,20 +348,20 @@ https://www.gesetze-im-internet.de/erbstg_1974/__10.html
 https://www.gesetze-im-internet.de/erbstg_1974/__17.html
 Only complete domestic cash acquisitions without prior transfers or exempt assets use these facts. -/
 def statedErbstReady25 (t : Transfer) (raw : Lean.Json) : Bool :=
-  boolField raw "deCompleteAcquisitionFacts" && t.prior.isEmpty &&
+  TaxKernel.K.«deCompleteAcquisitionFacts».bool raw && t.prior.isEmpty &&
     t.homeValue == 0 && t.businessValue == 0 &&
-    intField raw "deEstateExpenses" (-1) >= 0 &&
-    intField raw "deSurvivorBenefitsCapitalValue" (-1) >= 0
+    TaxKernel.K.«deEstateExpenses».int raw (-1) >= 0 &&
+    TaxKernel.K.«deSurvivorBenefitsCapitalValue».int raw (-1) >= 0
 
 def statedErbst25 (t : Transfer) (raw : Lean.Json) : InheritanceTax :=
   { (erbst (t.kind == .gift)) with
     extraAllowance := fun a => if a.kind == .gift then 0 else
-      pos (versorgung a - intField raw "deSurvivorBenefitsCapitalValue" 0) }
+      pos (versorgung a - TaxKernel.K.«deSurvivorBenefitsCapitalValue».int raw 0) }
 
 def statedErbstValue25 (t : Transfer) (raw : Lean.Json) : Int :=
   let value := pos (t.statutoryValue -
-    (if t.kind == .inheritance then intField raw "deEstateExpenses" 0 else 0))
-  if boolField raw "deTaxPaidByOther" then
+    (if t.kind == .inheritance then TaxKernel.K.«deEstateExpenses».int raw 0 else 0))
+  if TaxKernel.K.«deTaxPaidByOther».bool raw then
     value + (statedErbst25 t raw).taxOn t value else value
 
 /-- ErbStG14(1)3: a higher actual tax on prior acquisitions replaces the hypothetical
@@ -362,14 +374,14 @@ is resolved here. It therefore also dominates any hypothetical credit reduced by
 Smaller actual credits need historical consumed-allowance and relief facts; they retain the
 existing route. Published prior value may be net enrichment after statutory asset relief. -/
 def statedPriorPaid25 (t : Transfer) (raw : Lean.Json) : Option Int :=
-  let records := (arrField raw "prior").toList
+  let records := (TaxKernel.K.«prior».arr raw).toList
   if t.prior.isEmpty || records.length != t.prior.length ||
       t.homeValue != 0 || t.businessValue != 0 ||
-      !records.all (fun r => intField r "taxPaid" (-1) >= 0 &&
-        intField r "yearsAgo" (-1) >= 0) then none else
+      !records.all (fun r => TaxKernel.K.«taxPaid».int r (-1) >= 0 &&
+        TaxKernel.K.«yearsAgo».int r (-1) >= 0) then none else
   let it := erbst (t.kind == .gift)
-  let paid := isum ((records.filter (fun r => intField r "yearsAgo" 10 < 10)).map
-    (fun r => intField r "taxPaid" 0))
+  let paid := isum ((records.filter (fun r => TaxKernel.K.«yearsAgo».int r 10 < 10)).map
+    (fun r => TaxKernel.K.«taxPaid».int r 0))
   let unrestricted := { (it.classFor t) with allowance := 0 }
   let upper := unrestricted.tax (unrestricted.baseRound.apply (pos (it.priorWithin t)))
   if paid >= upper then some paid else none
@@ -393,19 +405,19 @@ Sources/hashes: jobs/owndeb/X-1b0c5fbf-law.json. -/
 def ordinaryDatedCashGift (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && t.kind == .gift && t.prior.isEmpty &&
   t.homeValue == 0 && t.businessValue == 0 && t.statutoryValue > 0 &&
-  strField r "assetKind" "cash" == "cash" &&
-  strField r "donorId" != "" && strField r "recipientId" != "" &&
-  (dateKey? (strField r "date")).isSome && dateYear? (strField r "date") == some g.year &&
-  !boolField r "deTaxPaidByOther" && !boolField r "deCompleteAcquisitionFacts"
+  TaxKernel.K.«assetKind».str r "cash" == "cash" &&
+  TaxKernel.K.«donorId».str r != "" && TaxKernel.K.«recipientId».str r != "" &&
+  (dateKey? (TaxKernel.K.«date».str r)).isSome && dateYear? (TaxKernel.K.«date».str r) == some g.year &&
+  !TaxKernel.K.«deTaxPaidByOther».bool r && !TaxKernel.K.«deCompleteAcquisitionFacts».bool r
 
 def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfer :=
   if !ordinaryDatedCashGift g t r then t else
   let earlier := g.transfers.zipIdx.filterMap fun (p, i) =>
-    let q := (arrField g.raw "transfers").getD i Lean.Json.null
+    let q := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
     if ordinaryDatedCashGift g p q && p.relation == t.relation &&
-        p.person == t.person && strField q "donorId" == strField r "donorId" &&
-        strField q "recipientId" == strField r "recipientId" &&
-        decide (strField q "date" < strField r "date") then
+        p.person == t.person && TaxKernel.K.«donorId».str q == TaxKernel.K.«donorId».str r &&
+        TaxKernel.K.«recipientId».str q == TaxKernel.K.«recipientId».str r &&
+        decide (TaxKernel.K.«date».str q < TaxKernel.K.«date».str r) then
       some (p.statutoryValue, (0 : Nat)) else none
   { t with prior := earlier }
 
@@ -413,54 +425,54 @@ def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfe
 determinate total without a determinate order. Do not assign a fictitious date,
 a paid-tax assumption beyond the two ordinary assessments, or separate allowances. -/
 def unorderedCashGiftPair (g : CanonGlobal) (conditional : Bool := false) : Option (List Charge) := do
-  if (g.year != 2025 && g.year != 2026) || intField g.raw "year" != (g.year : Int) then none else
+  if (g.year != 2025 && g.year != 2026) || TaxKernel.K.«year».int g.raw != (g.year : Int) then none else
   let [first, second] := g.transfers | none
-  let [left, right] := (arrField g.raw "transfers").toList | none
+  let [left, right] := (TaxKernel.K.«transfers».arr g.raw).toList | none
   -- ErbStG §14(1): the explicitly indexed sole recipient ("person" or "recipient" index 0) needs no second name; never infer donor identity.
   let soleRecipient0 (raw : Json) : Bool :=
-    match (raw.getObjVal? "person").toOption, (raw.getObjVal? "recipient").toOption with
+    match (raw.getObjVal? TaxKernel.K.«person».name).toOption, (raw.getObjVal? TaxKernel.K.«recipient».name).toOption with
     | some p, some r => p == toJson (0 : Nat) && r == toJson (0 : Nat)
     | some p, none => p == toJson (0 : Nat)
     | none, some r => r == toJson (0 : Nat)
     | none, none => false
   let recipientIdx (gift : Transfer) (raw : Json) : Nat :=
-    match (raw.getObjVal? "recipient").toOption.bind (fun v => v.getNat?.toOption) with
+    match (raw.getObjVal? TaxKernel.K.«recipient».name).toOption.bind (fun v => v.getNat?.toOption) with
     | some n => n
     | none => gift.person
   let records := [left, right]
-  let indexed := g.entity == .household && (arrField g.household.raw "adults").size == 1 &&
+  let indexed := g.entity == .household && (TaxKernel.K.«adults».arr g.household.raw).size == 1 &&
     first.statutoryValue == second.statutoryValue && records.all (fun raw =>
-      soleRecipient0 raw && (raw.getObjVal? "recipientId").toOption.isNone)
-  if conditional && !(records.all (fun raw => (raw.getObjVal? "donorId").toOption.isNone)) then none else
+      soleRecipient0 raw && (raw.getObjVal? TaxKernel.K.«recipientId».name).toOption.isNone)
+  if conditional && !(records.all (fun raw => (raw.getObjVal? TaxKernel.K.«donorId».name).toOption.isNone)) then none else
   let simple (gift : Transfer) (raw : Json) : Bool :=
     let ordinaryKeys := match raw with
       | .obj fields => fields.toList.all (fun item =>
           ["id", "kind", "value", "relation", "assetKind", "person", "recipient", "donorId", "recipientId", "date", "year", "prior"].contains item.1)
       | _ => false
-    let recipientOK := match (raw.getObjVal? "person").toOption, (raw.getObjVal? "recipient").toOption with
+    let recipientOK := match (raw.getObjVal? TaxKernel.K.«person».name).toOption, (raw.getObjVal? TaxKernel.K.«recipient».name).toOption with
       | some p, some r => p == r && r.getNat?.toOption.isSome
       | none, some r => r.getNat?.toOption.isSome
       | _, none => true
-    let dateOK := match raw.getObjVal? "date" with
+    let dateOK := match raw.getObjVal? TaxKernel.K.«date».name with
       | .error _ => true
       | .ok (.str date) => (dateKey? date).isSome && dateYear? date == some g.year
       | _ => false
-    let yearOK := match raw.getObjVal? "year" with
+    let yearOK := match raw.getObjVal? TaxKernel.K.«year».name with
       | .error _ => true
       | .ok value => value == toJson g.year
-    let noPrior := match raw.getObjVal? "prior" with
+    let noPrior := match raw.getObjVal? TaxKernel.K.«prior».name with
       | .error _ => true
       | .ok value => value == Json.arr #[]
     ordinaryKeys && recipientOK && dateOK && yearOK && noPrior && gift.prior.isEmpty && gift.kind == .gift &&
-      strField raw "kind" == "gift" && strField raw "relation" == "unrelated" &&
-      strField raw "assetKind" "cash" == "cash" && (conditional || strField raw "donorId" != "") &&
-      (indexed || (strField raw "recipientId" != "" && strField raw "donorId" != strField raw "recipientId")) &&
-      gift.statutoryValue == intField raw "value" && gift.statutoryValue > 0
+      TaxKernel.K.«kind».str raw == "gift" && TaxKernel.K.«relation».str raw == "unrelated" &&
+      TaxKernel.K.«assetKind».str raw "cash" == "cash" && (conditional || TaxKernel.K.«donorId».str raw != "") &&
+      (indexed || (TaxKernel.K.«recipientId».str raw != "" && TaxKernel.K.«donorId».str raw != TaxKernel.K.«recipientId».str raw)) &&
+      gift.statutoryValue == TaxKernel.K.«value».int raw && gift.statutoryValue > 0
   if !simple first left || !simple second right || first.person != second.person ||
       recipientIdx first left != recipientIdx second right ||
-      strField left "donorId" != strField right "donorId" || strField left "recipientId" != strField right "recipientId" then none else
-  let leftDate := strField left "date"
-  let rightDate := strField right "date"
+      TaxKernel.K.«donorId».str left != TaxKernel.K.«donorId».str right || TaxKernel.K.«recipientId».str left != TaxKernel.K.«recipientId».str right then none else
+  let leftDate := TaxKernel.K.«date».str left
+  let rightDate := TaxKernel.K.«date».str right
   -- ErbStG §14(1): "Mehrere innerhalb von zehn Jahren von derselben Person anfallende Vermögensvorteile werden zusammengerechnet"; different dates do not prevent aggregation when donorId matches.
   if false then none else
   let tariff := erbst true
@@ -487,15 +499,15 @@ def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
     let linked := possible.foldl (fun total item => total + item.due) (0 : Int)
     let unlinked := g.transfers.foldl (fun total item => total + erbstTax item) (0 : Int)
     [s!"ErbStG §14: donor identity undetermined. If the two gifts share a donor: EUR {linked}; if donors are distinct: EUR {unlinked}. The ledger shows the separate-donor scenario, not an established assessment."] else
-  let records := (arrField g.raw "transfers").toList
+  let records := (TaxKernel.K.«transfers».arr g.raw).toList
   let sameDate := records.zipIdx.any (fun (r, idx) => records.zipIdx.any (fun (other, otherIdx) =>
-    idx < otherIdx && strField r "kind" == "gift" && strField other "kind" == "gift" &&
-    strField r "date" != "" && strField r "date" == strField other "date" &&
-    strField r "donorId" != "" && strField r "donorId" == strField other "donorId" &&
-    strField r "recipientId" != "" && strField r "recipientId" == strField other "recipientId"))
+    idx < otherIdx && TaxKernel.K.«kind».str r == "gift" && TaxKernel.K.«kind».str other == "gift" &&
+    TaxKernel.K.«date».str r != "" && TaxKernel.K.«date».str r == TaxKernel.K.«date».str other &&
+    TaxKernel.K.«donorId».str r != "" && TaxKernel.K.«donorId».str r == TaxKernel.K.«donorId».str other &&
+    TaxKernel.K.«recipientId».str r != "" && TaxKernel.K.«recipientId».str r == TaxKernel.K.«recipientId».str other))
   if sameDate then ["ErbStG §14: same-day transfer order, prior tax or special acquisition facts not determined"] else
   if g.transfers.zipIdx.any (fun (t, i) =>
-      let r := (arrField g.raw "transfers").getD i Lean.Json.null
+      let r := (TaxKernel.K.«transfers».arr g.raw).getD i Lean.Json.null
       t.kind == .gift && t.prior.isEmpty && !ordinaryDatedCashGift g t r) then
     ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else []
 
@@ -505,7 +517,7 @@ def ordinaryErbschaft : Family :=
       if let some grouped := unorderedCashGiftPair g then grouped else
       let indexed := g.transfers.zipIdx.filter (fun (t, _) => t.relation != .charity)
       indexed.zipIdx.map fun ((t, rawIndex), i) =>
-        let raw := (arrField g.raw "transfers").getD rawIndex Lean.Json.null
+        let raw := (TaxKernel.K.«transfers».arr g.raw).getD rawIndex Lean.Json.null
         let t := sameYearGiftPrior g t raw -- ErbStG §14(1), same donor and recipient
         -- f29 parity correction (2026-11-26): these stated-fact rules (ot3) were on the 2025 key only. ErbStG § 14 (1)
         -- ("Mehrere innerhalb von zehn Jahren von derselben Person anfallende Vermögensvorteile werden in der Weise
@@ -537,17 +549,17 @@ def erbschaft : Family :=
 /-! ## 4400 Grunderwerbsteuer -/
 
 def grest (g : CanonGlobal) : TransferDuty :=
-  { name := "Grunderwerbsteuer", sched := Schedule.flat (intField g.raw "deGrEStRateBp" 350) }
+  { name := "Grunderwerbsteuer", sched := Schedule.flat (TaxKernel.K.«deGrEStRateBp».int g.raw 350) }
 
 def grunderwerb : Family :=
   { name := "4400 GrESt", covers := [.transactions],
-    run := fun _ g _ => (grest g).charges g.purchases s!"GrEStG § 11 ({intField g.raw "deGrEStRateBp" 350} bp; Land rate by input), rounded down" (level := .state) }
+    run := fun _ g _ => (grest g).charges g.purchases s!"GrEStG § 11 ({TaxKernel.K.«deGrEStRateBp».int g.raw 350} bp; Land rate by input), rounded down" (level := .state) }
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if ForeignEstate.enabled g then ["foreign inheritance credit at separately assessed stage: statutory foreign/total asset allocation supplied; valuation, exemptions, debt allocation, prior gifts, currency conversion and treaty calculations require further facts"] else []) ++
-  (if qualifiedProductRoute g && !qualifiedProductsReady g then ["5111 incomplete: qualified2025 domestic solar product facts and valid date required; imports and unknown classifications unpriced"] else []) ++
+  (if qualifiedProductRoute g && !qualifiedProductsReady g then ["5111 grade C: qualified2025 domestic solar product facts and valid date required; imports and unknown classifications unpriced"] else []) ++
   (if g.company.lossesForward ≠ 0 then ["Gewerbesteuer: loss carry-forward (GewStG § 10a) not read; trade tax computed without it"] else [])
-  ++ (if g.entity == .company && (intField g.raw "deHebesatz" 0) == 0 then ["Gewerbesteuer at the 2025 statutory minimum Hebesatz (200 %): give deHebesatz for the municipality"] else [])
+  ++ (if g.entity == .company && (TaxKernel.K.«deHebesatz».int g.raw 0) == 0 then ["Gewerbesteuer at the 2025 statutory minimum Hebesatz (200 %): give deHebesatz for the municipality"] else [])
 
   ++ sameYearGiftUnsupported g
   ++ (if g.transfers.any (·.relation == .charity) then ["ErbStG § 13 exemptions for charities not modelled"] else [])
@@ -560,6 +572,7 @@ def model : GlobalModel :=
     families := [corporate, capitalGains, consumption, erbschaft, grunderwerb], unsupported,
     notes := ["Germany 2025 kernel-2.0 pilot (global/pilots/de): statutes as archived in 2025"] }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output is unchanged: the PIT is the 1.x line function on the household's own line. -/
 theorem model_pit (args : List String) (c : Canon) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = _root_.runHousehold (deOpts args) c.raw := rfl
@@ -567,25 +580,30 @@ theorem model_pit (args : List String) (c : Canon) :
 /-! ## Checks against the statute's own arithmetic -/
 
 -- KSt: 2 Mio profit, 5 Mio losses: 1 Mio + 70 % of 1 Mio offset, 15 % of 300 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kst.citTax { profit := 2000000, lossesForward := 5000000 } == 45000
 -- § 8b: dividends from a 10 % holding 95 % exempt; from 9,99 % taxable
 #guard kst.citTax { profit := 1000000, dividendsReceived := 1000000, participationBp := 1000 } == 7500
 #guard kst.citTax { profit := 1000000, dividendsReceived := 1000000, participationBp := 999 } == 150000
 -- GewSt: 1 Mio trade income, 400 % Hebesatz: 3,5 % × 1 Mio × 4 = 140 000; interest 600 000: + ¼ × 400 000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gewerbesteuer 400 { profit := 1000000 } == 140000
 #guard gewerbesteuer 400 { profit := 1000000, interestExpense := 600000 } == 140000 + 14000
 -- § 8 Nr. 5: a 10 % holding's dividends come back into trade income, a 15 % holding's do not
 #guard gewerbeertrag { profit := 1000000, dividendsReceived := 1000000, participationBp := 1000 } == 1000000
 #guard gewerbeertrag { profit := 1000000, dividendsReceived := 1000000, participationBp := 1500 } == 50000
 -- ErbSt: child inherits 475 000 at 30: 75 000 taxable at 7 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard erbstTax { kind := .inheritance, value := 475000, relation := .child, recipientAge := 30 } == 5250
 -- § 19 (3): 75 100 taxable: 11 % would be 8 261; relief: 5 250 + half of 100
 #guard erbstTax { kind := .inheritance, value := 475100, relation := .child, recipientAge := 30 } == 5300
 -- § 17: a 4-year-old child: 52 000 more
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard erbstTax { kind := .inheritance, value := 475000, relation := .child, recipientAge := 4 } == 1610
 -- § 14: second gift of 300 000 to a child after 300 000 four years before: tax on 600 000 less tax on 300 000
 #guard erbstTax { kind := .gift, value := 300000, relation := .child, prior := [(300000, 4)] } == 22000
 -- class III: 100 000 to an unrelated person: 80 000 at 30 %
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard erbstTax { kind := .inheritance, value := 100000, relation := .unrelated } == 24000
 -- § 23 (3) S. 5: 999 € of private sale gains is exempt, 1 000 € is taxed in full
 #guard s23Gain [{ kind := .realEstate, proceeds := 100999, cost := 100000, heldMonths := 24 }] == 0

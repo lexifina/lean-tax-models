@@ -1,13 +1,14 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Mauritania 2025: corporate income tax (1200) and withholding (generated from `R4/specs/mr.json`)
 
-Sources: CGI 2023 French.
+Sources: CGI 2023 French (`world/B06-mena/mr/law/cgi2023fr.txt`).
 
 art. 51 1): the IS due is 25 % of the net taxable profit or 2 % of the taxable products of art. 8 (excluding transfers and write-backs of charges) if higher; minimum collection 100 000 MRU (bénéfice réel normal). Turnover stands for the art. 8 products. CGI art. 7(3) : « le bénéfice net imposable ou le produit imposable, est arrondi à la dizaine d’Ouguiya inférieure » (2025 et 2026).
 
-art. 132 1): "une retenue à la source est opérée sur les sommes que les personnes physiques ou morales non-résidentes en Mauritanie et n'y disposant pas d'un établissement stable perçoivent en rémunération de prestations de toute nature fournies ou utilisées en Mauritanie"; art. 133 1): "Le taux de la retenue à la source est fixé à 15 % du montant des sommes dues aux personnes non-résidentes". Art. 126: "le taux de l'impôt est fixé à : 20 % pour les plus-values de cession de valeurs mobilières si le cédant est établi dans un État à fiscalité privilégiée ... ; 10 % dans tous les autres cas" (IRCM on distributed income, art. 120, and on interest from claims, art. 121). (kernel 2.3.0 incomplete withholding): royalty 15 %: CGI version officielle janvier 2023 art. 132 1) ('prestations de toute nature fournies ou utilisées en Mauritanie') read with art. 210 4) j) (TVA: 'les cessions et concessions d'exploitation de brevet, de droits ou de marque' are prestations de services) and art. 214 1° (non-residents' services 'soumises à la retenue à la source prévue à l'article 132'); art. 133 1): 15 %
+art. 132 1): "une retenue à la source est opérée sur les sommes que les personnes physiques ou morales non-résidentes en Mauritanie et n'y disposant pas d'un établissement stable perçoivent en rémunération de prestations de toute nature fournies ou utilisées en Mauritanie"; art. 133 1): "Le taux de la retenue à la source est fixé à 15 % du montant des sommes dues aux personnes non-résidentes". Art. 126: "le taux de l'impôt est fixé à : 20 % pour les plus-values de cession de valeurs mobilières si le cédant est établi dans un État à fiscalité privilégiée ... ; 10 % dans tous les autres cas" (IRCM on distributed income, art. 120, and on interest from claims, art. 121). Thirteenth pass (kernel 2.3.0 grade-C withholding): royalty 15 %: CGI version officielle janvier 2023 art. 132 1) ('prestations de toute nature fournies ou utilisées en Mauritanie') read with art. 210 4) j) (TVA: 'les cessions et concessions d'exploitation de brevet, de droits ou de marque' are prestations de services) and art. 214 1° (non-residents' services 'soumises à la retenue à la source prévue à l'article 132'); art. 133 1): 15 %
 -/
 
 namespace MrGlobal
@@ -16,7 +17,11 @@ open TaxKernel TaxKernel.Global
 def citR : CorpRegime :=
   { name := "Impôt sur les sociétés", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
+
 def minT : R4.MinTax := { bp := 200, fixed := 0, floor := 100000, cap := -1, onAssets := false }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax citR minT { profit := 10000999, turnover := 100000000, lossesForward := 0 } 10 == 2500247
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 10 == 20000000
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 10 == 400000
@@ -27,6 +32,10 @@ def whtR : Wht :=
               { kind := .dividend, rateBp := 1000, statute := "CGI art. 120, 126 (IRCM 10 %)" },
               { kind := .interest, rateBp := 1000, statute := "CGI art. 121, 126 (IRCM 10 %)" },
               { kind := .royalty, rateBp := 1500, statute := "CGI version officielle janvier 2023 art. 132 1) ('prestations de toute nature fournies ou utilisées en Mauritanie') read with art. 210 4) j) (TVA: 'les cessions et concessions d'exploitation de brevet, de droits ou de marque' are prestations de services) and art. 214 1° (non-residents' services 'soumises à la retenue à la source prévue à l'article 132'); art. 133 1): 15 %" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 100000
@@ -37,6 +46,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["royalties are prestations de services under the code's own definition (art. 210 4) j)): 15 % (art. 133)"]
+  ["thirteenth pass: royalties are prestations de services under the code's own definition (art. 210 4) j)): 15 % (art. 133)"]
 
 end MrGlobal

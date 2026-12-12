@@ -94,7 +94,7 @@ funds, not the ordinary pension/disability contribution. Annual wages are treate
 as a uniform full-year ordinary base unless contrary facts are given; fractional
 monthly amounts do not remove the ordinary contribution. Special FEP/PPK/refund,
 foreign/nonordinary remuneration and multiple-base profiles remain unread.
-Sources, operative words, years and conditions: and
+Sources, operative words, years and conditions: owners/PL/AUDIT_C5_REVIEW.md and
 work/auditC5_law_manifest.json. This module changes only 2022–2024; both modern
 year keys are compared unchanged against the actual pre-change executable.
 Whole-unit annual rounding uses the existing kernel convention; monthly
@@ -659,16 +659,16 @@ def family (y : Nat) : Family :=
 
 def profileNotes (g : CanonGlobal) : List String :=
   if outsideProfile g then
-    ["2200/3000 employer contributions: explicit nonordinary/foreign/multiple-base/FEP/PPK/refund profile or company payroll remains unread (incomplete)"]
+    ["2200/3000 employer contributions: explicit nonordinary/foreign/multiple-base/FEP/PPK/refund profile or company payroll remains unread (grade C)"]
   else
     ["Historical employer contributions: ordinary domestic final wage base, uniform full-year remuneration and covered employment assumed unless contrary facts are stated; male fund age if sex absent; monthly settlement and special profiles not modelled"] ++
-    (if fact g "plEmployerFepEligible" then ["FEP qualifying special work: its additional contribution and actual work periods/monthly bases are not computed (incomplete); ordinary employer pension/disability and represented accident/employment funds remain active."] else []) ++
+    (if fact g "plEmployerFepEligible" then ["FEP qualifying special work: its additional contribution and actual work periods/monthly bases are not computed (grade C); ordinary employer pension/disability and represented accident/employment funds remain active."] else []) ++
     (if (g.raw.getObjValAs? Nat "plAccidentInsuredCount").toOption.isNone &&
         (g.raw.getObjValAs? Int "plAssessedAccidentRateBp").toOption.isNone &&
         !(fact g "plAccidentRegonExempt") then
       ["Accident insurance: payer facts absent; historical small-payer 1.67% flat rate assumed"] else []) ++
     (if (accidentRate g).isNone then
-      ["Accident insurance only: known large payer without assessed rate, or invalid assessment; amount unread (incomplete); ordinary pension/disability and relevant funds remain computed"] else [])
+      ["Accident insurance only: known large payer without assessed rate, or invalid assessment; amount unread (grade C); ordinary pension/disability and relevant funds remain computed"] else [])
 
 def plan (y : Nat) : YearPlan :=
   { year := y,

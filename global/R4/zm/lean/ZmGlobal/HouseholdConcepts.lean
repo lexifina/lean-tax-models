@@ -1,5 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -106,7 +108,7 @@ def hhJ (g : CanonGlobal) : Json := g.household.raw
 
 def withHh (g : CanonGlobal) (h : Json) : CanonGlobal :=
   match parseCanon h with
-  | .ok c => { g with household := c, raw := if has g.raw "household" then g.raw.setObjVal! "household" h else h }
+  | .ok c => { g with household := c, raw := if TaxKernel.K.«household».has g.raw then g.raw.setObjVal! TaxKernel.K.«household».name h else h }
   | .error _ => g
 
 def chargesOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge := (m.computeGlobal args g).charges
@@ -128,10 +130,10 @@ def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Head
 
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
-  let w := min x (pos (num a "wages"))
-  let s := min (x - w) (pos (num a "selfEmployment"))
-  let p := min (x - w - s) (pos (num a "pension"))
-  addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
+  let w := min x (pos (TaxKernel.K.«wages».int a))
+  let s := min (x - w) (pos (TaxKernel.K.«selfEmployment».int a))
+  let p := min (x - w - s) (pos (TaxKernel.K.«pension».int a))
+  addI (addI (TaxKernel.K.«wages».addInt a (-w)) "selfEmployment" (-s)) "pension" (-p)
 
 def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
 
@@ -158,7 +160,7 @@ def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int)
       "documents", "securitiesTrades", "gambling", "company", "incomePayers", "netWealth"].foldl
       (fun acc k => if has acc k then acc.setObjVal! k Json.null else acc) g.raw
     { g with household := c, incomes := [], assets := [], disposals := [], transfers := [], purchases := [],
-             consumption := [], raw := if has g.raw "household" then raw.setObjVal! "household" hc else hc }
+             consumption := [], raw := if TaxKernel.K.«household».has g.raw then raw.setObjVal! TaxKernel.K.«household».name hc else hc }
   | .error _ => g
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
@@ -188,12 +190,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
     if c == 0 then st else { st with out := st.out ++ [flatCharge .pit name (-c) (statute := r.statute) (base := x)] }
   | .own field =>
-    let gc := childLine g i (num person "age") field x
+    let gc := childLine g i (TaxKernel.K.«age».int person) field x
     let cs := (chargesOf m args gc).filter (Heads.income.sel)
     let cs := (cs.filter (fun c => c.due != 0)).map (fun c => { c with tax := s!"{r.name}: {c.tax}", event := s!"child {i + 1}" })
     { st with out := st.out ++ cs }
   | .ownPit field =>
-    let gc := childLine g i (num person "age") field x
+    let gc := childLine g i (TaxKernel.K.«age».int person) field x
     let cs := (chargesOf m args gc).filter (Heads.pit.sel)
     let cs := (cs.filter (fun c => c.due != 0)).map (fun c => { c with tax := s!"{r.name}: {c.tax}", event := s!"child {i + 1}" })
     { st with out := st.out ++ cs }
@@ -207,8 +209,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
-    let a0 := (arr h "adults").getD ai Json.null
-    let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
+    let a0 := ((TaxKernel.K.«adults».arr h).toList).getD ai Json.null
+    let inc := pos (TaxKernel.K.«wages».int a0 + TaxKernel.K.«selfEmployment».int a0 + TaxKernel.K.«pension».int a0)
     let t := if inc == 0 then 0 else x * pos (pitOf (chargesOf m args g)) / inc
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
@@ -217,8 +219,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
 
 def people (r : Rule) (h : Json) : List (Nat × Json) :=
   match r.who with
-  | .adult => (arr h "adults").zipIdx.map (fun (a, i) => (i, a))
-  | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
+  | .adult => ((TaxKernel.K.«adults».arr h).toList).zipIdx.map (fun (a, i) => (i, a))
+  | .child => ((TaxKernel.K.«children».arr h).toList).zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
@@ -227,7 +229,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     let x := r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
-def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
+def dispOf (g : CanonGlobal) : List Json := (TaxKernel.K.«disposals».arr g.raw).toList
 
 /-- One disposal through every rule whose key it gives, in order (`none`: no disposal any more). -/
 def dispOne (ds : List DispRule) (d : Json) : Option Json × Int :=
@@ -244,8 +246,8 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   let rs := xs.map (dispOne ds)
   let ys := rs.filterMap (·.1)
   let chr := isum (rs.map (·.2))
-  let g1 := { g with disposals := ys.map parseDisposal, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
-  let g' := if chr == 0 then g1 else withHh g1 (addI (hhJ g1) "charitable" chr)
+  let g1 := { g with disposals := ys.map parseDisposal, raw := g.raw.setObjVal! TaxKernel.K.«disposals».name (Json.arr ys.toArray) }
+  let g' := if chr == 0 then g1 else withHh g1 (TaxKernel.K.«charitable».addInt (hhJ g1) chr)
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
 
@@ -261,6 +263,7 @@ def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := "household concepts (optional inputs)", covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else runAll m rs ds args g }
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A line without the concept keys: the family books nothing. -/
 theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal)
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
@@ -279,36 +282,36 @@ def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) :
 /-- A disposal to a connected person: market value always (`belowBp` 0), only when the price is below `belowBp` of
 it (> 0), or never (< 0); `lossOut`: a loss on it is not allowed. -/
 def connectedRw (belowBp : Int) (lossOut : Bool) (d : Json) : Option Json × Int :=
-  if !flag d "buyerConnected" || !has d "marketValueAtDisposal" then (some d, 0) else
-  let mv := num d "marketValueAtDisposal"
-  let p := num d "proceeds"
+  if !TaxKernel.K.«buyerConnected».bool d || !TaxKernel.K.«marketValueAtDisposal».has d then (some d, 0) else
+  let mv := TaxKernel.K.«marketValueAtDisposal».int d
+  let p := TaxKernel.K.«proceeds».int d
   let p' := if belowBp < 0 then p else if belowBp == 0 || p < bp mv belowBp then mv else p
-  let p' := if lossOut && p' < num d "cost" + num d "costs" then num d "cost" + num d "costs" else p'
-  (some (setI d "proceeds" p'), 0)
+  let p' := if lossOut && p' < TaxKernel.K.«cost».int d + TaxKernel.K.«costs».int d then TaxKernel.K.«cost».int d + TaxKernel.K.«costs».int d else p'
+  (some (TaxKernel.K.«proceeds».setInt d p'), 0)
 
 /-- The cost of an asset received by gift or on death: its value then (`mv`) or the transferor's cost (`carry`). -/
 def basisRw (gift inh spouse : Bool) (d : Json) : Option Json × Int :=
-  let k := str d "acquiredBy"
+  let k := TaxKernel.K.«acquiredBy».str d
   let carry := (k == "gift" && !gift) || (k == "inheritance" && !inh) || (k == "spouseGift" && !spouse)
   let mvB := (k == "gift" && gift) || (k == "inheritance" && inh) || (k == "spouseGift" && spouse)
-  if carry && has d "priorOwnerCost" then (some (setI d "cost" (num d "priorOwnerCost")), 0)
-  else if mvB && has d "valueWhenAcquired" then (some (setI d "cost" (num d "valueWhenAcquired")), 0)
+  if carry && TaxKernel.K.«priorOwnerCost».has d then (some (TaxKernel.K.«cost».setInt d (TaxKernel.K.«priorOwnerCost».int d)), 0)
+  else if mvB && TaxKernel.K.«valueWhenAcquired».has d then (some (TaxKernel.K.«cost».setInt d (TaxKernel.K.«valueWhenAcquired».int d)), 0)
   else (some d, 0)
 
 /-- A gift to a charity: no disposal when `noGain`; `deductMv`: its value is a gift to charity (`charitable`). -/
 def charityRw (noGain deductMv : Bool) (d : Json) : Option Json × Int :=
-  if !flag d "donatedToCharity" then (some d, 0) else
-  let v := num d "proceeds"
-  ((if noGain then none else some d), if deductMv then v else min v (num d "cost"))
+  if !TaxKernel.K.«donatedToCharity».bool d then (some d, 0) else
+  let v := TaxKernel.K.«proceeds».int d
+  ((if noGain then none else some d), if deductMv then v else min v (TaxKernel.K.«cost».int d))
 
 /-- The disposal flag the model already reads for the same fact (`k`), set to true. -/
 def flagRw (k : String) (d : Json) : Option Json × Int := (some (d.setObjVal! k (Json.bool true)), 0)
 
 /-- A gift to a charity: no disposal when `noGain`; deduction `mode` 0 none, 1 the lower of cost and value, 2 value. -/
 def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
-  if !flag d "donatedToCharity" then (some d, 0) else
-  let v := num d "proceeds"
-  ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (num d "cost") else 0)
+  if !TaxKernel.K.«donatedToCharity».bool d then (some d, 0) else
+  let v := TaxKernel.K.«proceeds».int d
+  ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (TaxKernel.K.«cost».int d) else 0)
 
 end ZmGlobal.HouseholdConcepts
 
@@ -318,50 +321,50 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## ZM: Income Tax Act, Cap. 323
 * Small-business Turnover Tax (ITA Cap. 323 s. 64A & Ninth Schedule Part II) when `adult.simplifiedRegime = true`
   and `0 ≤ businessRevenue ≤ 5,000,000`:
-  - 2025: Income Tax (Amendment) Act No. 22 of 2024 ss. 8 & 14 (b) (in operation 1 Jan 2025
+  - 2025: Income Tax (Amendment) Act No. 22 of 2024 ss. 8 & 14 (b) (in operation 1 Jan 2025; held `R4/fetch/zm9/zm_act_12097.txt`
     lines 266-270): 0 % on first K12,000, 5 % on excess up to K5,000,000.
   - 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 ss. 7 (b) & 16 (b) (in operation 1 Jan 2026; held
-    lines 228-232; corroborated by ZRA June 2026 `Turnover-Tax.pdf` p. 3 worked example):
+    `R4/zm/law/zm_ita17_2025.pdf.txt` lines 228-232; corroborated by ZRA June 2026 `Turnover-Tax.pdf` p. 3 worked example):
     0 % on first K30,000, 5 % on excess up to K5,000,000.
 * Otherwise (`simplifiedRegime` absent/false, or `businessRevenue > 5,000,000`): net business profit `pos (businessRevenue - businessCosts)`
   is taxed as self-employment income under ITA Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1). -/
 
 def zmArtisanalMining (asmCap : Int) (a : Json) : Bool :=
   -- ITA Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) [2025: <= K800,000]; Act No. 17 of 2025 s. 7 (c) [2026: <= K5,000,000])
-  let act := str a "businessActivity"
-  (act == "artisanalMining" || act == "smallScaleMining") && 0 < num a "businessRevenue" && num a "businessRevenue" ≤ asmCap
+  let act := TaxKernel.K.«businessActivity».str a
+  (act == "artisanalMining" || act == "smallScaleMining") && 0 < TaxKernel.K.«businessRevenue».int a && TaxKernel.K.«businessRevenue».int a ≤ asmCap
 
 def zmTot (a : Json) : Bool :=
-  let act := str a "businessActivity"
-  flag a "simplifiedRegime" && 0 ≤ num a "businessRevenue" && num a "businessRevenue" ≤ 5000000
+  let act := TaxKernel.K.«businessActivity».str a
+  TaxKernel.K.«simplifiedRegime».bool a && 0 ≤ TaxKernel.K.«businessRevenue».int a && TaxKernel.K.«businessRevenue».int a ≤ 5000000
     && act != "profession" && act != "consultancy" && act != "mining" && act != "artisanalMining" && act != "smallScaleMining" -- ITA Cap. 323 s. 64A (2) (Act 1/2005; Act 22/2024 s. 8 (a); Act 17/2025 s. 7 (b)): excludes consultancy services and mining operations
 
 def rulesFor (totExempt : Int) (totStatute : String) (asmCap : Int) (asmStatute : String) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Income tax on net business income",
     statute := "Income Tax Act, Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1) (net business profit taxed at progressive individual bands)",
-    taxable := fun a _ => if zmTot a || zmArtisanalMining asmCap a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    taxable := fun a _ => if zmTot a || zmArtisanalMining asmCap a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
     acts := [.add "selfEmployment" .pit] },
   { key := "businessRevenue", who := .adult, name := "Turnover Tax (5 % above exempt band, up to K5 000 000)",
     statute := totStatute,
-    taxable := fun a _ => if zmTot a then pos (num a "businessRevenue" - totExempt) else 0,
+    taxable := fun a _ => if zmTot a then pos (TaxKernel.K.«businessRevenue».int a - totExempt) else 0,
     acts := [.flat "Turnover Tax (5 % on gross turnover above exempt band, up to K5 000 000)" 500] },
   { key := "businessRevenue", who := .adult, name := "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of turnover less mineral royalty paid)",
     statute := asmStatute,
-    taxable := fun a _ => if zmArtisanalMining asmCap a then pos (num a "businessRevenue" - pos (num a "mineralRoyaltyPaid")) else 0,
+    taxable := fun a _ => if zmArtisanalMining asmCap a then pos (TaxKernel.K.«businessRevenue».int a - pos (TaxKernel.K.«mineralRoyaltyPaid».int a)) else 0,
     acts := [.flat "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of gross turnover less mineral royalty paid)" 400] },
   { key := "childInvestmentIncome", who := .child, name := "Parental attribution of unmarried minor child's settled investment income",
-    statute := "Income Tax Act, Cap. 323 s. 19 (1) & (7) (sha256 ee9fc06f...; unchanged 2025 & 2026 across Acts 2009-2025): income under a settlement (including transfer of assets or income) for the benefit of an unmarried child of the settlor under age 21 is deemed income of the settlor and not of any other person (preserves household incomePayers.interest.payer WHT rules under s. 82A & Charging Schedule para 7)",
-    taxable := fun c _ => if num c "age" < 21 then pos (num c "childInvestmentIncome") else 0,
+    statute := "Income Tax Act, Cap. 323 s. 19 (1) & (7) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...; unchanged 2025 & 2026 across Acts 2009-2025): income under a settlement (including transfer of assets or income) for the benefit of an unmarried child of the settlor under age 21 is deemed income of the settlor and not of any other person (preserves household incomePayers.interest.payer WHT rules under s. 82A & Charging Schedule para 7)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 21 then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0,
     acts := [.add "interest" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Adult child's own tax on investment income (age 21 or over)",
-    statute := "Income Tax Act, Cap. 323 ss. 14 (1) & 19 (1) (sha256 ee9fc06f...): s. 19 (1) parental attribution ceases once the child has attained age 21; taxed in the child's own right",
-    taxable := fun c _ => if 21 ≤ num c "age" then pos (num c "childInvestmentIncome") else 0,
+    statute := "Income Tax Act, Cap. 323 ss. 14 (1) & 19 (1) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...): s. 19 (1) parental attribution ceases once the child has attained age 21; taxed in the child's own right",
+    taxable := fun c _ => if 21 ≤ TaxKernel.K.«age».int c then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0,
     acts := [.own "interest"] },
   { key := "farmIncome", who := .adult, name := "Farming income tax (10 % maximum rate above K61 200 zero band)",
     statute := "Income Tax Act, Cap. 323 Charging Schedule para 5 (b) as amended by Income Tax (Amendment) Act No. 27 of 2011 (held zm_node3420_ita27_2011.pdf, p. 9: 'fifteen' -> 'ten') and Act No. 10 of 2012 (held zm_node3182_ita_2012.pdf, p. 6: farming and agro-processing) & s. 2 (1) (Act 15/2019 s. 2 (a)); unchanged 2025 & 2026: 10 % maximum rate on net farming income above unused K61 200 zero band",
     taxable := fun a _ =>
-      let f := pos (num a "farmIncome")
-      let otherInc := pos (num a "wages" + num a "selfEmployment")
+      let f := pos (TaxKernel.K.«farmIncome».int a)
+      let otherInc := pos (TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a)
       let remZero := pos (61200 - otherInc)
       pos (f - remZero),
     acts := [.flat "Income tax on farming income (10 % maximum rate)" 1000] },
@@ -375,44 +378,44 @@ def rulesFor (totExempt : Int) (totStatute : String) (asmCap : Int) (asmStatute 
     statute := "Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 and ITA Cap. 323 Second Schedule Part IV para 7 (b) & (q) (Act 43/2021 s. 11 (c); confirmed in ZRA Pay-As-You-Earn-2025.pdf §7: pension and refund/withdrawal of employee/employer pension contributions exempt)",
     taxable := fun _ _ => 0, acts := [] },
   { key := "employeeShareBenefit", who := .adult, name := "Income tax on employee share and share-option benefits",
-    statute := "Income Tax Act, Cap. 323 ss. 5 (1) & 17 (b) (sha256 ee9fc06f...: income received 'in money or money's worth, or in the form of any advantage' and 'emoluments'; corroborated in ZRA Income-Tax.pdf, sha256 4cb77e8b...: proceeds from shares/options under a share option scheme net of amount paid for acquisition or exercise; unchanged 2025 & 2026 under Acts 22/2024 & 17/2025; no statutory approved-scheme exemption)",
-    taxable := fun a _ => pos (num a "employeeShareBenefit"),
+    statute := "Income Tax Act, Cap. 323 ss. 5 (1) & 17 (b) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: income received 'in money or money's worth, or in the form of any advantage' and 'emoluments'; corroborated in ZRA Income-Tax.pdf, sha256 4cb77e8b...: proceeds from shares/options under a share option scheme net of amount paid for acquisition or exercise; unchanged 2025 & 2026 under Acts 22/2024 & 17/2025; no statutory approved-scheme exemption)",
+    taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a),
     acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contribution to approved pension fund (not taxable to employee)",
-    statute := "Income Tax Act, Cap. 323 s. 37 (1) as substituted by Act No. 16 of 2017 s. 5 & Act No. 22 of 2024 s. 4 (sha256 9f0b2709...: 'A deduction shall be allowed in ascertaining the gains or profits of an employer for a charge year of any amount paid during the charge year by the employer by way of contribution to an approved fund'; unchanged 2026 per Act 17/2025; not taxable emolument of employee under s. 17 (b))",
+    statute := "Income Tax Act, Cap. 323 s. 37 (1) as substituted by Act No. 16 of 2017 s. 5 & Act No. 22 of 2024 s. 4 (held R4/fetch/zm9/zm_act_12097.pdf, sha256 9f0b2709...: 'A deduction shall be allowed in ascertaining the gains or profits of an employer for a charge year of any amount paid during the charge year by the employer by way of contribution to an approved fund'; unchanged 2026 per Act 17/2025; not taxable emolument of employee under s. 17 (b))",
     taxable := fun _ _ => 0, acts := [] },
   { key := "tuitionPaid", who := .household, name := "Personal/family tuition fees (non-deductible domestic or personal expense)",
-    statute := "Income Tax Act, Cap. 323 s. 44 (a) (sha256 ee9fc06f...: 'No deduction is made in respect of ... the cost incurred by an individual in the maintenance of himself, his family or establishment, or which is a domestic or personal expense'; unchanged 2025 & 2026)",
+    statute := "Income Tax Act, Cap. 323 s. 44 (a) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... the cost incurred by an individual in the maintenance of himself, his family or establishment, or which is a domestic or personal expense'; unchanged 2025 & 2026)",
     taxable := fun _ _ => 0, acts := [] },
   { key := "companyCarListPrice", who := .adult, name := "Personal-to-holder employer motor vehicle (non-cash benefit not taxable to employee)",
-    statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return)",
+    statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, held owners/ZM/law/zm_zra_tax_info_20261023.html, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return)",
     taxable := fun _ _ => 0, acts := [] },
   -- ITA Cap. 323 ss. 5 (1), 17 (b) & 44 (l): employer-provided non-cash residential housing exempt from PAYE (2025 & 2026)
   { key := "employerHousingValue", who := .adult, name := "Employer-provided residential housing (non-cash benefit not taxable to employee)",
-    statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return; cash housing allowances or employer payment of an employee's own rent liability remain taxable emoluments under s. 17 (b))",
+    statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, held owners/ZM/law/zm_zra_tax_info_20261023.html, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return; cash housing allowances or employer payment of an employee's own rent liability remain taxable emoluments under s. 17 (b))",
     taxable := fun _ _ => 0, acts := [] },
   { key := "investmentLoanInterest", who := .household, name := "Investment loan interest (non-deductible against final-WHT dividends/interest and gross Rental Income Turnover Tax)",
-    statute := "Income Tax Act, Cap. 323 ss. 63 (1) (i) (sha256 ee9fc06f...: dividends subject to s. 81 WHT excluded from assessment), 64A (3A) & Charging Schedule para 5 (e) (Act 43/2021 s. 9, Act 22/2024 s. 15 (a) (ii), gross turnover tax on letting of property with no expense deductions), and 82A (final WHT on individual bank/bond interest, confirmed in ZRA Turnover-Tax.pdf §5); unchanged 2025 & 2026",
+    statute := "Income Tax Act, Cap. 323 ss. 63 (1) (i) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: dividends subject to s. 81 WHT excluded from assessment), 64A (3A) & Charging Schedule para 5 (e) (Act 43/2021 s. 9, held R4/fetch/zm9/zm_act_9980.pdf; Act 22/2024 s. 15 (a) (ii), held R4/fetch/zm9/zm_act_12097.pdf: gross turnover tax on letting of property with no expense deductions), and 82A (final WHT on individual bank/bond interest, confirmed in ZRA Turnover-Tax.pdf §5); unchanged 2025 & 2026",
     taxable := fun _ _ => 0, acts := [] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act, Cap. 323 (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
   { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
-    statute := "Income Tax Act, Cap. 323 s. 29 (1) (a) (sha256 ee9fc06f...: 'in ascertaining business gains or profits in any charge year, there shall be deducted the losses and expenditure, other than of a capital nature, incurred in that year wholly and exclusively for the purposes of the business'; unchanged 2025 & 2026)",
-    taxable := fun c _ => if flag c "childEmployedByParent" then pos (num c "childEarnings") else 0,
+    statute := "Income Tax Act, Cap. 323 s. 29 (1) (a) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'in ascertaining business gains or profits in any charge year, there shall be deducted the losses and expenditure, other than of a capital nature, incurred in that year wholly and exclusively for the purposes of the business'; unchanged 2025 & 2026)",
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then pos (TaxKernel.K.«childEarnings».int c) else 0,
     acts := [.sub "selfEmployment" .pit] } ]
 
 def rules25 : List Rule :=
   rulesFor 12000
     "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"
     800000
-    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b), unchanged for 2025): 4 % on gross turnover less mineral royalty paid up to K800 000"
+    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b), held R4/fetch/zm9/zm_act_10830.pdf; unchanged for 2025): 4 % on gross turnover less mineral royalty paid up to K800 000"
 
 def rules26 : List Rule :=
   rulesFor 30000
     "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)"
     5000000
-    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) as amended by Act No. 17 of 2025 s. 7 (c), in operation 1 Jan 2026): 4 % on gross turnover less mineral royalty paid up to K5 000 000"
+    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) as amended by Act No. 17 of 2025 s. 7 (c), held R4/zm/law/zm_ita17_2025.pdf, in operation 1 Jan 2026): 4 % on gross turnover less mineral royalty paid up to K5 000 000"
 def disp25 : List DispRule := [
   { key := "buyerConnected", name := "Open market value on transfer to a connected person (PTT)",
     statute := "Property Transfer Tax Act Cap. 340 s. 5 (1)-(2) (held zm_ptt_cap340.pdf: realised value of land or shares is open market value as determined by the Commissioner-General; s. 5 (4) immediate-family actual-price exception not separately flagged)",
@@ -430,4 +433,25 @@ open TaxKernel TaxKernel.Global Lean
 def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
 def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- L005 witness: the hypothesis `present rs ds g = false` of `family_none` holds for the rules `rules25` and
+`disp25` and a household line without the concept keys, so `family_none` is not vacuous. -/
+example : present rules25 disp25 { id := "w", household := { id := "w" } } = false := by decide
+
 end ZmGlobal.HouseholdConcepts
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : ZmGlobal.HouseholdConcepts.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : ZmGlobal.HouseholdConcepts.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : ZmGlobal.HouseholdConcepts.bp 10000 1 = 1 := by decide
+-- provenance: property (independent expected value: hand calculation for marginal bands (lower bound, bp): 10 % of the first 10,000 + 20 % of the next 15,000 = 1,000 + 3,000)
+example : ZmGlobal.HouseholdConcepts.bandTax [(0, 1000), (10000, 2000)] 25000 = 4000 := by decide
+-- provenance: property (independent expected value: an amount inside the first band pays only that band's rate, 10 % of 8,000)
+example : ZmGlobal.HouseholdConcepts.bandTax [(0, 1000), (10000, 2000)] 8000 = 800 := by decide
+-- provenance: property (independent expected value: a zero-rate first band up to 10,000, then 20 % of 5,000 = 1,000)
+example : ZmGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 1000 := by decide
+-- B1 helper tests: end

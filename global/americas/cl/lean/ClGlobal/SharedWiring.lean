@@ -2,11 +2,13 @@ import ClGlobal.MF
 import ClGlobal.Shared.LegalFacts
 import ClGlobal.Shared.StatutoryOps
 import ClGlobal.Y2026.Capital
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Chile: Régimen Pro Pyme turnover-history, passive-income & related-entity reader (`ClGlobal.SharedWiring`)
 
-Implements Ley sobre Impuesto a la Renta (DL 824) art. 14 letra D) N° 1 letras (a), (b),
+Implements Ley sobre Impuesto a la Renta (DL 824, `cl/law/lir_2025-07-01.txt`) art. 14 letra D) N° 1 letras (a), (b),
 (c) y N° 3, together with Ley 21.755 art. 25 (12.5 % Impuesto de Primera Categoría for exercises 2025, 2026 and 2027):
 * Initial effective capital `<= 85,000 UF` (`initialCapitalPesos`);
 * Average annual gross giro receipts over the 3 preceding exercises (or actual preceding exercises since start)
@@ -19,7 +21,7 @@ Implements Ley sobre Impuesto a la Renta (DL 824) art. 14 letra D) N° 1 letras 
 namespace ClGlobal.SharedWiring
 open Lean TaxKernel TaxKernel.Global SharedFacts ClGlobal
 
-def coJson (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».name
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 
@@ -59,36 +61,36 @@ inductive ClProPymeOutcome where
 def evaluateCl (g : CanonGlobal) : ClProPymeOutcome :=
   if g.entity != .company then .inactive else
   let co := coJson g
-  let hasP := hasField co "businessPeriods" && co.getObjValD "businessPeriods" != .arr #[]
+  let hasP := hasField co "businessPeriods" && co.getObjValD TaxKernel.K.«businessPeriods».name != .arr #[]
   let hasS := hasField co "businessStartedOn"
   let hasI := hasField co "businessInterests"
   if !hasP && !hasS && !hasI then .inactive
   else if !hasP || !hasS || !hasI || !hasField co "initialCapitalPesos" then
     .invalidOrUnknown "Pro Pyme (LIR art. 14 D) requires businessPeriods, businessStartedOn, businessInterests and initialCapitalPesos together"
   else
-  let vp := validateRecord (.array periodShape 1 48 (some "periodStart")) (co.getObjValD "businessPeriods") (Int.ofNat g.year) "company.businessPeriods"
-  let vs := validateRecord .date (co.getObjValD "businessStartedOn") (Int.ofNat g.year) "company.businessStartedOn"
-  let vi := validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests"
-  let vc := validateRecord (.integer (some 0) none) (co.getObjValD "initialCapitalPesos") (Int.ofNat g.year) "company.initialCapitalPesos"
+  let vp := validateRecord (.array periodShape 1 48 (some "periodStart")) (co.getObjValD TaxKernel.K.«businessPeriods».name) (Int.ofNat g.year) "company.businessPeriods"
+  let vs := validateRecord .date (co.getObjValD TaxKernel.K.«businessStartedOn».name) (Int.ofNat g.year) "company.businessStartedOn"
+  let vi := validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD TaxKernel.K.«businessInterests».name) (Int.ofNat g.year) "company.businessInterests"
+  let vc := validateRecord (.integer (some 0) none) (co.getObjValD TaxKernel.K.«initialCapitalPesos».name) (Int.ofNat g.year) "company.initialCapitalPesos"
   let issues := vp.issues ++ vs.issues ++ vi.issues ++ vc.issues
   if !issues.isEmpty then
     .invalidOrUnknown (String.intercalate "; " (issues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
   else
-  let startY := (parseYear (strField co "businessStartedOn")).getD g.year
+  let startY := (parseYear (TaxKernel.K.«businessStartedOn».str co)).getD g.year
   if startY > g.year then .invalidOrUnknown "businessStartedOn is after the assessment year" else
   let uf75k := ufForYear g.year 75000
   let uf85k := ufForYear g.year 85000
-  if pos (intField co "initialCapitalPesos") > uf85k then .disqualified else
-  let periods := (arrField co "businessPeriods").toList
-  let interests := (arrField co "businessInterests").toList
+  if pos (TaxKernel.K.«initialCapitalPesos».int co) > uf85k then .disqualified else
+  let periods := (TaxKernel.K.«businessPeriods».arr co).toList
+  let interests := (TaxKernel.K.«businessInterests».arr co).toList
   let relatedAdd := interests.foldl (fun acc i =>
-    let r := pos (intField i "entityAnnualReceipts")
-    if strField i "relationKind" == "controllerOrCommonControl" then acc + r
-    else acc + divR .down (r * pos (intField i "participationBp")) 10000) 0
+    let r := pos (TaxKernel.K.«entityAnnualReceipts».int i)
+    if TaxKernel.K.«relationKind».str i == "controllerOrCommonControl" then acc + r
+    else acc + divR .down (r * pos (TaxKernel.K.«participationBp».int i)) 10000) 0
   let sumForYear (y : Nat) : Int × Int × Int × Bool :=
     periods.foldl (fun (gr, pa, cd, seen) p =>
-      if (parseYear (strField p "periodStart")).getD 0 == y then
-        (gr + pos (intField p "grossGiroReceipts"), pa + pos (intField p "passiveReceipts"), cd + pos (intField p "cashDeductions"), true)
+      if (parseYear (TaxKernel.K.«periodStart».str p)).getD 0 == y then
+        (gr + pos (TaxKernel.K.«grossGiroReceipts».int p), pa + pos (TaxKernel.K.«passiveReceipts».int p), cd + pos (TaxKernel.K.«cashDeductions».int p), true)
       else (gr, pa, cd, seen)) (0, 0, 0, false)
   let (curGiro, curPassive, curDed, hasCur) := sumForYear g.year
   if !hasCur then .invalidOrUnknown "businessPeriods must include the current assessment year" else
@@ -133,7 +135,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let base := m.unsupported args g
       match evaluateCl g with
-      | .invalidOrUnknown msg => base ++ ["1200 Pro Pyme (LIR art. 14 D) facts not modelled (incomplete): " ++ msg]
+      | .invalidOrUnknown msg => base ++ ["1200 Pro Pyme (LIR art. 14 D) facts not modelled (grade C): " ++ msg]
       | _ => base }
 
 def dated (d : DatedModel) : DatedModel :=

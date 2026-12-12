@@ -179,16 +179,18 @@ def monthlyBonusIncomeMin : Int := minWage / 2
 zaokrouhlení na celé pětisetkoruny směrem dolů" = 11 639,25 → 11 500 Kč (2025). ZDP § 6 odst. 4 písm. a): below it the
 income is a samostatný základ daně taxed by final withholding. -/
 def dppLimit : Int := 11500
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem threshold23_val : threshold23 = 1676052 := by decide
 theorem socialCeiling_val : socialCeiling = 2234736 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem bonusIncomeMin_val : bonusIncomeMin = 124800 := by decide
 theorem pensionExempt_val : pensionExempt = 748800 := by decide
 
 /-! ## Tax years 2022–2024 (tests round 2, `improve-emerging/IMPROVE.md`)
 
 The parameters an employee household needs, each from the version of the text in force in that year (e-Sbírka API,
-copies, fetched 2026-11-19):
+copies in `refs/esb/<name>/text.txt`, fetched 2026-11-19 by `tools/fetch_years.sh`):
 
 * průměrná mzda (ZDP § 21g odst. 2 → ZPSZ: VVZ × koeficient, rounded up): 2022 = NV 356/2021 Sb. § 1 "36 119 Kč",
   "1,0773" → 38 911; 2023 = NV 290/2022 Sb. § 1 "38 294 Kč", "1,0530" → 40 324; 2024 = NV 286/2023 Sb. § 1
@@ -270,12 +272,15 @@ def zmP (y : Int) (month : Nat) : ZmP :=
   else ⟨zmSingle, zmFirst, zmAdult, zmChild 15, zmChild 6, zmChild 0⟩
 
 def ZmP.child (z : ZmP) (age : Int) : Int := if age < 6 then z.c0 else if age < 15 then z.c6 else z.c15
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem yearP_2025_same : (yearP 2025).threshold23 = threshold23 ∧ (yearP 2025).socialCeiling = socialCeiling ∧
     (yearP 2025).bonusIncomeMin = bonusIncomeMin ∧ (yearP 2025).pensionExempt = pensionExempt := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- VVZ × koeficient rounded up to the crown gives the průměrná mzda used above for each year. -/
 theorem avgWage_years : cdiv (36119 * 10773) 10000 = (yearP 2022).avgWage ∧ cdiv (38294 * 10530) 10000 = (yearP 2023).avgWage ∧
     cdiv (40638 * 10819) 10000 = (yearP 2024).avgWage := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem threshold_2022 : (yearP 2022).threshold23 = 1867728 ∧ (yearP 2023).threshold23 = 1935552 ∧
     (yearP 2024).threshold23 = 1582812 := by decide
 

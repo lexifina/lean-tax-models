@@ -1,5 +1,8 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Egypt 2025: value added tax (5111) and table tax on cigarettes and soft drinks (5121)
@@ -7,9 +10,9 @@ import R5Common
 Law No 67 of 2016 (قانون الضريبة على القيمة المضافة), Official Gazette 35 bis (ج) of 7/9/2016, with the amending laws
 the Egyptian Tax Authority lists for it: Law 13/2020, Law 3/2022 (OG 3 bis (هـ) of 27/1/2022), Law 177/2023 (OG 44 bis
 (أ) of 4/11/2023), Law 157/2025 (OG 29 (cont.) of 17/7/2025, in force 18/7/2025). Gazette scans from eta.gov.eg
-(copy of 2024-10-15 and
+(`sites/default/files/2024-03/vat-law_no.*.pdf`, `2025-07/vat-law_no.157.of_.2025.pdf`, an archived copy 2024-10-15 and
 2025-12-12), read by Arabic OCR (tesseract `ara`, user install) with the key digits checked on the page images
-
+(`law/eg_vat-law_no.*.ocr.txt`):
 * art. 2: VAT on goods and services incl. those in the annexed Table, at every stage, "إلا ما استثنى بنص خاص".
 * art. 3: "يكون السعر العام للضريبة على السلع والخدمات (13%) عن العام المالى 2016/2017 و(14%) اعتباراً من العام
   المالى 2017/2018"; machinery and equipment for production 5 % (not in the household basket); exports 0 %.
@@ -30,9 +33,9 @@ the Egyptian Tax Authority lists for it: Law 13/2020, Law 3/2022 (OG 3 bis (هـ
   private-car hire (40), non-tourist water and air passenger transport (41), medicines (55(a), Law 3/2022).
 Basket classes: food, water, electricity, gas, rent, financial, insurance, education, health, transport, medicines,
 books, newspapers exempt; petrol, diesel, heating oil, cigarettes, other tobacco outside VAT (table tax only); every
-other good 14 %. (Gazette text read, amendment chain from the ETA's list of VAT laws).
+other good 14 %. **Grade A** (Gazette text read, amendment chain from the ETA's list of VAT laws).
 
-## Table tax (5121)
+## Table tax (5121), pass 3h
 * Cigarettes, Table أولاً item 1/ب/3 (per 20 cigarettes and other packs pro rata), page images checked:
   - Law 177/2023 art. 1 (to 17/7/2025): "(50%) من سعر بيع المستهلك النهائى بالإضافة إلى": 450 piastres a pack (local
     factories, consumer price ≤ EGP 31); 700 pt (local over 31 to 45, or imported ≤ 45); 750 pt (local or imported over
@@ -64,6 +67,9 @@ def vat : Vat :=
       | .petrol | .diesel | .heatingOil | .cigarettes | .tobaccoOther => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 /-! Law 67/2016 art. 16 and Law 3/2022 art. 3, exempt-list item 17:
 “مبلغ خمسمائة ألف جنيه” is the ordinary registration boundary; a below-boundary
 person can register voluntarily (art. 18). Water treatment/distribution is exempt
@@ -77,13 +83,13 @@ def vatBasketLines (g : CanonGlobal) : List Spend :=
     if s.good == .water && x.sub == "egBottledStillWater" then { s with good := .other } else s
 
 def vatCompanyRaw (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.null
 
 def vatTaggedSupplies (ss : List Supply) (raws : List Lean.Json) : List Supply :=
   ss.zipIdx.map fun (s, i) =>
-    if s.good == .water && strField (raws.getD i Lean.Json.null) "sub" == "egBottledStillWater"
+    if s.good == .water && TaxKernel.K.«sub».str (raws.getD i Lean.Json.null) == "egBottledStillWater"
     then { s with good := .other } else s
 
 /-- VAT Law 67/2016 art. 10 (2): the taxable value includes "(أ) المبالغ التي يتم تحصيلها من المشترى أو متلقى الخدمة تحت
@@ -94,21 +100,21 @@ services is part of the value of its taxable supplies (standard rate); the premi
 def egIncidentalInsurance (ss : List Supply) (raws : List Lean.Json) : List Supply :=
   let sellsOther := ss.any (fun s => s.good != .insurance)
   ss.zipIdx.map fun (s, i) =>
-    if sellsOther && s.good == .insurance && !boolField (raws.getD i Lean.Json.null) "egInsurerPremium"
+    if sellsOther && s.good == .insurance && !TaxKernel.K.«egInsurerPremium».bool (raws.getD i Lean.Json.null)
     then { s with good := .other } else s
 
 def vatBusinessCompany (g : CanonGlobal) : Company :=
   let j := vatCompanyRaw g
   { g.company with
-    sales := egIncidentalInsurance (vatTaggedSupplies g.company.sales (arrField j "sales").toList) (arrField j "sales").toList,
-    inputs := vatTaggedSupplies g.company.inputs (arrField j "inputs").toList }
+    sales := egIncidentalInsurance (vatTaggedSupplies g.company.sales (TaxKernel.K.«sales».arr j).toList) (TaxKernel.K.«sales».arr j).toList,
+    inputs := vatTaggedSupplies g.company.inputs (TaxKernel.K.«inputs».arr j).toList }
 
 def vatBelowRegistration (g : CanonGlobal) : Bool :=
   let j := vatCompanyRaw g
-  let sales := intField j "vatFiscalYearSalesEnd" (-1)
-  boolField j "vatOrdinaryDomesticEligible" &&
-    boolField j "vatNoPriorRegistrationLiability" &&
-    !(boolField j "vatPriorOrVoluntaryRegistration") &&
+  let sales := TaxKernel.K.«vatFiscalYearSalesEnd».int j (-1)
+  TaxKernel.K.«vatOrdinaryDomesticEligible».bool j &&
+    TaxKernel.K.«vatNoPriorRegistrationLiability».bool j &&
+    !(TaxKernel.K.«vatPriorOrVoluntaryRegistration».bool j) &&
     decide (0 ≤ sales ∧ sales < 500000)
 
 def vatCompanyCharge (g : CanonGlobal) (statute : String) : Charge :=
@@ -195,16 +201,19 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["soft-drinks table tax (8 %) only on lines with sub softDrinks"] else [])
   ++ (if g.entity == .company then ["VAT registration threshold (art. 16) not applied"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 11400 } == 1400
 #guard vat.embedded { good := .food, amount := 5000 } == 0
 #guard vat.embedded { good := .petrol, amount := 5000 } == 0
 #guard vat.embedded { good := .communication, amount := 1140 } == 140
 -- 10 packs at EGP 40 (local): 2023 table middle band 7.00, 2025 table lower band 5.00
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigTax 400 200000 false (some 10) == 200 + 70
 #guard cigTax 400 200000 false (some 200) == 200 + 50
 -- undated: (700 × 198 + 500 × 110 + 500 × 57) / 365 = 608.4 pt a pack → 10 packs EGP 60
 #guard cigTax 400 200000 false none == 260
 -- 10 imported packs at EGP 60: 2023 upper band 7.50, 2025 middle band 7.50
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cigTax 600 200000 true (some 250) == 300 + 75
 
 end EgGlobal

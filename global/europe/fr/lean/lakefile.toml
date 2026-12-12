@@ -1,6 +1,6 @@
 name = "FrGlobal"
 version = "0.1.0"
-defaultTargets = ["FrGlobal", "frglobal"]
+defaultTargets = ["FrGlobal", "frglobal", "FrProofs"]
 
 # kernel-2.0 project (global/DESIGN.md §6). The French 1.x model is `cmptax fr` of the Compare project
 # (cmp/compare/lean, not built on the kernel): FrTax, TaxCode and Compare vendored unchanged; Compare/Main.lean is
@@ -20,6 +20,10 @@ name = "Compare"
 
 [[lean_lib]]
 name = "FrGlobal"
+
+# The proof and test layer (FrProofs.lean imports it), built by default.
+[[lean_lib]]
+name = "FrProofs"
 
 [[lean_exe]]
 name = "frglobal"

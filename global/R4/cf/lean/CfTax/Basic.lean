@@ -1,8 +1,11 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Central African Republic: IRPP on wages, Code général des impôts 2017 "Edition officielle mise à jour 2023/DGID"
-(finances.gouv.cf), tax year 2025
+(finances.gouv.cf, `cf/law/cgi2023.pdf`), tax year 2025
 
 * art. 36: base = "montant net des traitements, indemnités et émoluments, salaires, pensions et rentes viagères ainsi que
   de tous les avantages en argent et en nature".
@@ -35,10 +38,10 @@ continue prior taxes subject to their provisions; further amendments remain unve
 https://finances.gouv.cf/sites/default/files/2023-05/CGI%20RCA%202017%20mise%20%C3%A0%20jour%202023.pdf
 SHA-256 9a31a1c421ae4d66a4052333dcc2fae8d328dc468fb816ad9326c983b7a22331. -/
 def pensionMode (j : Lean.Json) : String :=
-  let typ := match j.getObjVal? "pensionType" with
+  let typ := match j.getObjVal? TaxKernel.K.«pensionType».name with
     | .ok (.str s) => s
     | _ => ""
-  let payer := match j.getObjVal? "pensionPayer" with
+  let payer := match j.getObjVal? TaxKernel.K.«pensionPayer».name with
     | .ok (.str s) => s
     | _ => ""
   if typ == "retirement" && (payer == "cfTreasury" || payer == "cfSocialSecurity") then "exempt"
@@ -50,6 +53,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 86. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (378000, 800), (1680000, 1500), (3360000, 2800), (5040000, 4000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def fraisRate : Int := 3000   -- art. 38
 def rcmRate : Int := 1500     -- art. 84
 
@@ -76,12 +82,13 @@ def businessTax (profit rev : Int) : Int :=
   let tk := toMultiple .down 1000 t
   if t ≤ 30000000 then (if t ≤ 10000000 then tk * 8 / 100 else tk * 10 / 100)
   else max (pos profit * 30 / 100) (max (tk * 185 / 10000) 1850000)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 12600000 40000000 = 3780000 ∧ businessTax 4620000 40000000 = 1850000 ∧ businessTax 7166250 0 = 573280
 
 def out (c : Canon) : Out :=
   let soc := (c.int? "cnssEmployee").getD 0
   let n := c.adults.length
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -90,7 +97,7 @@ def out (c : Canon) : Out :=
     if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
     else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
   let share (i : Nat) : Int := socBy soc i
-  let adultInputs := (arrField c.raw "adults").toList
+  let adultInputs := (TaxKernel.K.«adults».arr c.raw).toList
   let mode (i : Nat) := pensionMode (adultInputs.getD i Lean.Json.null)
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     person a.wages (if mode i == "general" then a.pension else 0) (share i)
@@ -100,7 +107,7 @@ def out (c : Canon) : Out :=
   /- CGI 2023 art. 53: "les intérêts de compte d’épargne logement pour les sommes inscrites
      sur les comptes concernés" are exempt. The input identifies the account category; the 2025
      and 2026 finance laws continue earlier taxes subject to amendments, not all verified. -/
-  let housingSavings := match c.raw.getObjVal? "interestType" with
+  let housingSavings := match c.raw.getObjVal? TaxKernel.K.«interestType».name with
     | .ok (.str s) => s == "housingSavings"
     | _ => false
   let rcm := pct rcmRate (pos c.dividends + (if housingSavings then 0 else pos c.interest))
@@ -111,7 +118,7 @@ def out (c : Canon) : Out :=
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
     (if soc = 0 then ["employee CNSS contributions not modelled (rates outside the CGI, not reached): give cnssEmployee to deduct them (art. 39)"] else [])
   let bus := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
-    businessTax a.selfEmployment (intField (adultInputs.getD i Lean.Json.null) "businessRevenue"))
+    businessTax a.selfEmployment (TaxKernel.K.«businessRevenue».int (adultInputs.getD i Lean.Json.null)))
   Out.make c "CF" "XAF" (wageTax + rcm + bus) (employeeSocial := soc)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "irppWages" wageTax, Out.d "ircm" rcm,
       Out.dStr "note" "IRPP on wages: gross less 30 % frais (art. 38) and CNSS (art. 39), rounded down to 1 000 (art. 80), art. 86 bands 0/8/15/28/40 %; RCM 15 % (art. 84); individual assessment"])
@@ -120,10 +127,12 @@ def out (c : Canon) : Out :=
       ["2024 finance law partly reviewed; other amending instruments remain unverified"])
 
 def country : Country := { code := "CF", name := "Central African Republic (IRPP)", currency := "XAF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: gross 2 400 000: frais 720 000; taxable 1 680 000; 8 % x 1 302 000 = 104 160. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 2400000 0 0).tax = 104160
 /- gross 10 000 000: taxable 7 000 000: 104 160 + 252 000 + 470 400 + 40 % x 1 960 000 = 1 610 560. -/
 #guard (person 10000000 0 0).tax = 1610560

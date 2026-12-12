@@ -1,6 +1,7 @@
 import PlGlobal.Y2026.Pit.Kernel
+import TaxKernel.WellFormed
 
--- Copied from the vendored 1.x `PlTax/Params.lean` (namespace PlTax26); only the
+-- Copied from the vendored 1.x `PlTax/Params.lean` by y2026/tools/pit_copy.py (namespace PlTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Parameters for 2025 (amounts in grosze unless the name ends in `Zl`; rates in basis points)
@@ -132,6 +133,7 @@ above); Dobry start unchanged. Not re-parametrised for 2024 (the output says so)
 and health amounts, the liniowy health cap (2024: 11 600 zł, M.P. 2023 poz. 1456), the ryczałt health bands. -/
 
 def ceilingY (y : Int) : Int := if y = 2024 then 23472000 else ceiling
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ceilingY_2025 : ceilingY 2025 = ceiling := rfl
 
@@ -191,6 +193,7 @@ def seBasePreferentialM (y : Int) (m : Nat) : Int :=
 2022 3 010 zł; 2023 3 490 / 3 600 zł; 2024 4 242 / 4 300 zł; 2025 4 666 zł (Dz.U. 2024 poz. 1362 § 1). -/
 def minWageM (y : Int) (m : Nat) : Int := seBasePreferentialM y m * 10 / 3
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard minWageM 2025 1 = 466600 ∧ minWageM 2023 7 = 360000 ∧ minWageM 2024 1 = 424200 ∧ minWageM 2022 3 = 301000
 
 def healthMinMonthlyY (y : Int) : Int :=
@@ -211,6 +214,7 @@ def ryczHealthY (y : Int) (band : Nat) : Int :=
 def liniowyHealthCapY (y : Int) : Int :=
   -- Y2026: M.P. 2025 poz. 1274: "w roku 2026 nie może przekroczyć 14 100 zł"
   if y = 2026 then 1410000 else if y = 2022 then 870000 else if y = 2023 then 1020000 else if y = 2024 then 1160000 else liniowyHealthCap
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ryczHealth_2022 : ryczHealthY 2022 1 = 33594 ∧ ryczHealthY 2022 2 = 55989 ∧ ryczHealthY 2022 3 = 100781 := by decide
 theorem ryczHealth_2025_same : ryczHealthY 2025 1 = ryczHealth1 := rfl

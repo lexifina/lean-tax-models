@@ -56,6 +56,7 @@ def class1Period (p : Params) (rnd : Int → Int) (f : PayFreq) (cat : Char) (pa
   let (pt, uel) := periodLimits p f
   let (r1, r2) := categoryRates cat
   rnd (r1 * overlap 0 pay pt uel) + rnd (r2 * above 0 pay uel)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem period_limits_2025 :
     periodLimits p2025 .twoWeekly = (48400, 193400) ∧ periodLimits p2025 .fourWeekly = (96700, 386700) := by decide

@@ -1,9 +1,9 @@
 import UaGlobal.Pit
 
 /-!
-# UA 2025: Capital family not reached (incomplete)
+# UA 2025: Capital family not reached (grade C)
 
-* 1100 Gains of individuals on shares and property (disposals) (Податковий кодекс п. 170.2, 172): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
+* 1100 Gains of individuals on shares and property (disposals) (Податковий кодекс п. 170.2, 172): tried the gains provisions were not read in the P3 pass (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
 -/
 
 namespace UaGlobal.Capital

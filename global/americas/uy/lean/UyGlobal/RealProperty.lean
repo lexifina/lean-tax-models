@@ -2,9 +2,9 @@ import TaxKernel.Global2
 
 /-! # UY: Impuesto a las Trasmisiones Patrimoniales (ITP, 2 % each party), kernel 2.15.0 property facts
 
-Kernel maintainer K2b, 2026-11-23 (research UY 17). Source (secondary): PwC Worldwide Tax Summaries,
+Kernel maintainer K2b, 2026-11-23 (research UY 17, reviewer R12; grade B). Source (secondary): PwC Worldwide Tax Summaries,
 Uruguay, Corporate - Other taxes, reviewed 2.9.2026; the Budget Law 20.446 tax chapter does not touch the ITP
-"Both parties to the transfer contract are subject to this
+(y2026/research/src/uy/r10/pwc_corporate_other-taxes.txt): "Both parties to the transfer contract are subject to this
 tax at a rate of 2% on the property's tax value (according to a National Register, a value generally lower than market
 value). When the property is transferred without payment, the beneficiary pays tax at a rate of 4% ... direct heirs or
 legatees ... 3%." T.O. Título 16 was not read: the same rule in 2025 and 2026.
@@ -41,6 +41,7 @@ def hh (y : Nat) (prop : String) : CanonGlobal :=
      (if prop == "" then "" else ",\"property\":" ++ prop) ++ "}")
 def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- 2 % of a tax value of 3 000 000 for the buyer and for the seller; no tax value: not computed
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":3000000,\"transfers\":[{\"price\":5000000,\"date\":\"2025-10-01\"}]}") == [60000]
 #guard dues (hh 2026 "{\"cadastralValue\":3000000,\"transfers\":[{\"price\":5000000,\"role\":\"seller\"}]}") == [60000]
 #guard dues (hh 2025 "{\"transfers\":[{\"price\":5000000}]}") == []

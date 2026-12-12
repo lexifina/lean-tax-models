@@ -4,6 +4,7 @@ import AgTax.Basic
 
 namespace AgTax
 open TaxKernel
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
 
@@ -12,9 +13,11 @@ theorem ss_above_ceiling {x : Int} (h : 78000 ≤ x) : ssPrivate.ticks x = 700 *
     (by simp [ssPrivate, Contribution.flatCapped, ceiling]; omega)
   rw [this]; decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Below the ceiling an employee under 60 pays 10.5 % (7 % social security + 3.5 % medical benefits). -/
 theorem combined_below_ceiling : ssPrivate.amount 60000 + mbUnder60.amount 60000 = 6300 := by decide
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssPrivate.amount 100000 = 5460
 #guard mbUnder60.amount 100000 = 3500
 

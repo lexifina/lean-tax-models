@@ -1,13 +1,16 @@
 import RoGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Romania 2025: taxa pe valoarea adăugată (5111) in two rate periods; excises not reached (5121)
 
 Sources: Codul fiscal (Legea nr. 227/2015), legislatie.just.ro `Public/DetaliiDocument/171282`, the consolidated
-text as captured by copy of 2025-05-02 (in force before 1 August 2025)
-and on 2025-11-25 (art. 291 marked "(la 01-08-2025" as amended by Legea nr. 141 din
-25 iulie 2025, art. II pct. 42, MO nr. 699 din 25 iulie 2025).
+text as captured by the Internet Archive on 2025-05-02 (`ro/law/cf_wb20250502.html`, in force before 1 August 2025)
+and on 2025-11-25 (`ro/law/cf_wb20251125.html`, art. 291 marked "(la 01-08-2025" as amended by Legea nr. 141 din
+25 iulie 2025, art. II pct. 42, MO nr. 699 din 25 iulie 2025); sha256 in `law/SHA256SUMS`.
 * **Art. 291 (1)** to 31 July 2025: "b) 19% începând cu data de 1 ianuarie 2017"; **(2)** "Cota redusă de 9%":
   c) "livrarea de medicamente de uz uman și veterinar"; e) "alimente, inclusiv băuturi, destinate consumului uman ...
   cu excepția: 1. băuturilor alcoolice; 2. băuturilor nealcoolice care se încadrează la codul NC 2202; 3. alimentelor
@@ -34,6 +37,9 @@ def vat1 : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat1_valid : TaxKernel.Global.Vat.wf vat1 = true := by decide
+
 /-- Codul fiscal art. 291 from 1 August 2025 (Legea 141/2025 art. II pct. 42): 21 %, 11 %. -/
 def vat2 : Vat :=
   { proRataStepBp := 100,  -- Codul fiscal art. 300 alin. (8): "Pro rata definitivă se determină procentual și se rotunjește până la cifra unităților imediat următoare." (roVat26 uses vat2) (OWN1, 2026-11-29)
@@ -42,6 +48,9 @@ def vat2 : Vat :=
       | .food | .water | .medicines | .hotels | .restaurants | .books | .newspapers => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat2_valid : TaxKernel.Global.Vat.wf vat2 = true := by decide
 
 def roVat : DatedVat :=
   { periods := [{ vat := vat1, statute := "Codul fiscal art. 291 (1) b) 19 %, (2) 9 %, (3) 5 % (to 31.7.2025)" },
@@ -52,11 +61,11 @@ def roVat : DatedVat :=
 The caller establishes registration/election, domestic establishment and eligibility; absent/false retains
 ordinary VAT treatment. It is not inferred from turnover alone. -/
 def smallEnterprise (g : CanonGlobal) : Bool :=
-  g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
+  g.entity == .company && TaxKernel.K.«vatSmallEnterprise».bool (g.raw.getObjValD TaxKernel.K.«company».name) false
 
 /-- Art. 310: <300000 RON before 1 September 2025; <=395000 thereafter (OG 22/2025 art. I(11)).
-Official texts: legislatie.just.ro/Public/DetaliiDocument/171282, and
-Registration/cancellation timing is a supplied status; crossing periods are unresolved. -/
+Official texts: legislatie.just.ro/Public/DetaliiDocument/171282, held law/cf_wb20250502.txt and
+law/cf_wb20251125.txt. Registration/cancellation timing is a supplied status; crossing periods are unresolved. -/
 def smallEnterpriseNeedsFacts (g : CanonGlobal) : Bool :=
   if !smallEnterprise g then false else
   let dated := g.str? "date"
@@ -75,9 +84,9 @@ def smallEnterpriseLimit (g : CanonGlobal) : Int :=
   | none => 300000
 
 /-- f29 correction (2026-11-26): over the ceiling the special scheme ends; it never leaves the company without VAT.
-Codul fiscal art. 310 (6) as in force from 1.9.2025: "Regimul normal de taxare se
+Codul fiscal art. 310 (6) as in force from 1.9.2025 (held `ro/law/cf_wb20251125.txt`): "Regimul normal de taxare se
 aplică din data depășirii plafonului prevăzut la alin. (1), începând cu tranzacția care conduce la depășirea
-plafonului." Before 1.9.2025 (held ``): registration is due within 10 days of "prima zi a lunii
+plafonului." Before 1.9.2025 (held `cf_wb20250502.txt`): registration is due within 10 days of "prima zi a lunii
 calendaristice următoare celei în care plafonul a fost atins ori depășit" and "Regimul special de scutire se aplică
 până la data înregistrării în scopuri de TVA". With an annual total only, the supplies under ordinary VAT are taken
 as the turnover above the ceiling (supplies and inputs scaled by that share): from 1.9.2025 a lower bound by at most
@@ -100,12 +109,12 @@ def businessVatCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
   exempt.businessCharges g
 
 set_option linter.unusedVariables false in
-/-- 2025 fix (entry 2): accize armonizate, Codul fiscal art. 342 (1)
+/-- 2025 fix (builder 5, research reviewer I2 c2025/ro.json entry 2): accize armonizate, Codul fiscal art. 342 (1)
 (romania-law lege/2015/227/art-342.md): the levels in lei of the MF table 1 for 1.1.2025 and (art. 342 as amended in
-2025) from 1.8.2025: beer 4,82 -> 5,30 lei/hl/grad Plato, still wine 0 -> 10 lei/hl (2025 fix,: the MF table 1.8.2025), ethyl alcohol 4 833,46 -> 5 316,81 lei/hl pure
+2025) from 1.8.2025: beer 4,82 -> 5,30 lei/hl/grad Plato, still wine 0 -> 10 lei/hl (2025 fix, builder 5, errata reviewer L2 ro 2: the MF table 1.8.2025), ethyl alcohol 4 833,46 -> 5 316,81 lei/hl pure
 alcohol, unleaded petrol 2 528,76 -> 2 781,64 and diesel 2 317,59 -> 2 549,35 lei/1 000 l (A to 31.7, B from 1.8).
 Dated rules (validTo exclusive); beer by the line's platoBp. Ordinary cigarettes use the three 2025 periods below (art. 343; MF Orders 265/2024 and 485/2025;
-Law 141/2025 art. V(2)). Other tobacco, sparkling wine, intermediates, small producers and heating fuels remain incomplete. -/
+Law 141/2025 art. V(2)). Other tobacco, sparkling wine, intermediates, small producers and heating fuels remain grade C. -/
 def acc25 : List ExciseRule :=
   -- Ordinary duty-paid cigarettes, Codul fiscal art. 343(2), (4)-(6), Annex 1 item 6.
   -- Official text: https://legislatie.just.ro/Public/DetaliiDocument/171282
@@ -130,12 +139,13 @@ def acc25 : List ExciseRule :=
    { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 252876, perUnitDen := 100000, validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 6: 2528,76 lei/1 000 l (MF tabel 1, 1.1.2025)" },
    { good := .diesel, name := "Acciza (motorină)", perUnitNum := 231759, perUnitDen := 100000, validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 7: 2317,59 lei/1 000 l (MF tabel 1, 1.1.2025)" }] ++
   [{ good := .beer, name := "Acciza (bere)", perPlatoNum := 530, perPlatoDen := 10000, validFrom := "2025-08-01", minAbvBp := 50, statute := "Codul fiscal art. 342 (1), anexa 1 pct. 1: 5,30 lei/hl/grad Plato (MF tabel 1, from 1.8.2025)" },
-   { good := .wine, name := "Acciza (vinuri liniștite)", perUnitNum := 10, perUnitDen := 100, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 10 lei/hl (MF tabel 1, from 1.8.2025; 2025 fix)" },
+   { good := .wine, name := "Acciza (vinuri liniștite)", perUnitNum := 10, perUnitDen := 100, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 10 lei/hl (MF tabel 1, from 1.8.2025; 2025 fix, errata reviewer L2 ro 2)" },
    { good := .spirits, name := "Acciza (alcool etilic)", perUnitNum := 531681, perUnitDen := 10000, onPureAlcohol := true, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 5: 5316,81 lei/hl alcool pur (MF tabel 1, from 1.8.2025)" },
    { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 278164, perUnitDen := 100000, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 6: 2781,64 lei/1 000 l (MF tabel 1, from 1.8.2025)" },
    { good := .diesel, name := "Acciza (motorină)", perUnitNum := 254935, perUnitDen := 100000, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 7: 2549,35 lei/1 000 l (MF tabel 1, from 1.8.2025)" }]
 
 -- 2025 fix: 100 l of still wine, 10 lei/hl from 1.8.2025, 0 before
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (acc25.filter (fun r => r.good == .wine)).map (·.dutyOn { good := .wine, amount := 0, quantity := 100000, abvBp := 1200 } {}) == [0, 10]
 
 /-- Codul fiscal343(2),(4)-(6),Annex1item6; MFOrders265/2024 and485/2025,
@@ -184,8 +194,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .food) then ["food with added sugar of at least 10 g/100 g is excluded from the reduced rate: food taken wholly at 9 % / 11 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .recreation) then ["access to museums and monuments (9 % / 5 % / 11 %) not separated from recreation (standard)"] else [])
   ++ (if !g.consumption.isEmpty then ["undated basket lines split by days between the 19 % and 21 % periods"] else [])
-  ++ (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: beer (by platoBp), still wine, ethyl alcohol, petrol, diesel and ordinary cigarettes modelled; other tobacco, sparkling wine, intermediates and heating fuels not modelled (incomplete)"] else [])
+  ++ (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: beer (by platoBp), still wine, ethyl alcohol, petrol, diesel and ordinary cigarettes modelled; other tobacco, sparkling wine, intermediates and heating fuels not modelled (grade C)"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat1.embedded { good := .clothing, amount := 119 } == 19
 #guard vat1.embedded { good := .food, amount := 109 } == 9
 #guard vat1.embedded { good := .books, amount := 105 } == 5
@@ -194,8 +205,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat2.embedded { good := .books, amount := 111 } == 11
 #guard vat2.embedded { good := .health, amount := 100 } == 0
 
--- 2025 fix guards: 100 l of 12 degree Plato beer 57,84 -> 57 (to 31.7) / 63,60 -> 63 (from 1.8); 1 l spirits at
+-- 2025 fix guards (builder 5): 100 l of 12 degree Plato beer 57,84 -> 57 (to 31.7) / 63,60 -> 63 (from 1.8); 1 l spirits at
 -- 40 %: 19,33 / 21,26; 100 l petrol 252 / 278; 100 l diesel 231 / 254
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-07-31", platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-07-31", platoBp := 1200 }) == [57]
 #guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-08-01", platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-08-01", platoBp := 1200 }) == [63]
 #guard (acc25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-03-01" })).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-03-01" }) == [19]

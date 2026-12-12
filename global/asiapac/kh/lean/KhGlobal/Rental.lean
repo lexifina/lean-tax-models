@@ -1,4 +1,6 @@
 import KhGlobal.BankInterest
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Cambodia: private rental income, 2025 and 2026
@@ -18,13 +20,13 @@ namespace KhGlobal.Rental
 open TaxKernel TaxKernel.Global Lean
 
 def rawIncome (g : CanonGlobal) (k : Nat) : Json :=
-  (arrField g.raw "incomes").toList.getD k Json.null
+  (TaxKernel.K.«incomes».arr g.raw).toList.getD k Json.null
 
 def refundable (g : CanonGlobal) (k : Nat) : Bool :=
-  boolField (rawIncome g k) "refundableSecurityDeposit"
+  TaxKernel.K.«refundableSecurityDeposit».bool (rawIncome g k)
 
 def monthly (g : CanonGlobal) (i : Income) (k : Nat) : Except String (List Int) := do
-  let a := arrField (rawIncome g k) "monthlyGross"
+  let a := TaxKernel.K.«monthlyGross».arr (rawIncome g k)
   if a.size != 12 then throw "monthlyGross must contain twelve monthly gross amounts for every domestic immovable lease"
   let xs ← a.toList.mapM fun j => do
     match j with
@@ -41,7 +43,7 @@ def totals (g : CanonGlobal) (person : Nat) : Except String (List Int) := do
   let leases ← g.incomes.zipIdx.mapM fun (i,k) => do
     if i.kind != .rent || i.amount == 0 || i.person != person || i.foreign || refundable g k then
       return List.replicate 12 (0 : Int)
-    let asset := strField (rawIncome g k) "rentalAsset"
+    let asset := TaxKernel.K.«rentalAsset».str (rawIncome g k)
     if asset == "movable" then return List.replicate 12 (0 : Int)
     if asset != "immovable" then throw "all domestic rents need an asset classification for the monthly aggregate"
     monthly g i k
@@ -53,17 +55,17 @@ def applicable (g : CanonGlobal) (i : Income) : Bool :=
 def amount (g : CanonGlobal) (i : Income) (k : Nat) : Except String Int := do
   if i.person ≥ g.household.adults.length then throw "recipient index has no household adult"
   let adult := g.household.adults.getD i.person {}
-  let aj := (arrField g.household.raw "adults").toList.getD i.person Json.null
-  if !boolField aj "taxResident" true then throw "nonresident rental income and treaty treatment are not computed"
-  if boolField aj "selfAssessmentTaxpayer" false || adult.selfEmployment != 0 then
+  let aj := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i.person Json.null
+  if !TaxKernel.K.«taxResident».bool aj true then throw "nonresident rental income and treaty treatment are not computed"
+  if TaxKernel.K.«selfAssessmentTaxpayer».bool aj false || adult.selfEmployment != 0 then
     throw "self-assessment/business rental income requires annual tax and credit treatment"
   if i.foreign then throw "foreign-property rental income is not computed"
   if i.amount < 0 then throw "negative gross rent is outside the input contract"
   if refundable g k then return 0
   let raw := rawIncome g k
-  let asset := strField raw "rentalAsset"
+  let asset := TaxKernel.K.«rentalAsset».str raw
   if asset != "immovable" && asset != "movable" then throw "rentalAsset immovable/movable is required"
-  let payer := strField raw "payer"
+  let payer := TaxKernel.K.«payer».str raw
   if payer == "residentSelfAssessment" then
     if i.amount % 10 != 0 then throw "fractional KHR rental withholding: rounding precision has not been established"
     let tax := i.amount / 10
@@ -89,7 +91,7 @@ def family : Family :=
       | .error _ => []
       | .ok tax =>
         if tax == 0 then [] else
-        let withheld := strField (rawIncome g k) "payer" == "residentSelfAssessment"
+        let withheld := TaxKernel.K.«payer».str (rawIncome g k) == "residentSelfAssessment"
         let label := if withheld then "Final tax on rental income" else "Tax on immovable-property rent"
         let citation := if withheld then
           "Law on Taxation 2023 arts 25(1)(b),27,143(5); Prakas 578/2024 arts 43,44(2),46,47,67; Prakas 169/2024 arts 6(5),9(2); 10% gross final withholding, recorded in full; no second immovable rental charge"

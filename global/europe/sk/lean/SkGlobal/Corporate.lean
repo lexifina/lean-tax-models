@@ -1,40 +1,42 @@
 import SkGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # SK 2025: Daň z príjmov právnickej osoby (1200) and withholding on payments abroad
 
-Source: Slov-Lex (official) static consolidation in force from 1 January 2025 of zákon 595/2003 Z. z. o dani z príjmov.
+Source: Slov-Lex (official) static consolidation in force from 1 January 2025 of zákon 595/2003 Z. z. o dani z príjmov (`sk/law/dp_20250101.html`); sha256 in `law/SHA256SUMS`.
 * § 15 písm. b): "1a. 10 % pre daňovníka, ktorý dosiahol za zdaňovacie obdobie zdaniteľné príjmy (výnosy) neprevyšujúce sumu 100 000 eur, 1b. 21 % pre daňovníka neuvedeného v bode 1a. alebo bode 1c., 1c. 24 % pre daňovníka, ktorý dosiahol ... prevyšujúce sumu 5 000 000 eur"
 
-## FT review (2026-11-21): the 24 % band
-Same consolidation, **§ 15 písm. b) bod 1c.**: "24 % pre daňovníka, ktorý dosiahol za
+## FT review (2026-11-21, third pass): the 24 % band
+Same consolidation (`sk/law/dp_20250101.txt`), **§ 15 písm. b) bod 1c.**: "24 % pre daňovníka, ktorý dosiahol za
 zdaňovacie obdobie zdaniteľné príjmy (výnosy) prevyšujúce sumu 5 000 000 eur". The model cited 1c but applied 21 %
 (1b) to every taxpayer above the 1a threshold. Taxable revenues are read as the company's turnover, as for 1a.
 
 
-## 1200 Daň vyberaná zrážkou (úroky, licenčné poplatky): dividend, interest, royalty
-Source: Zákon o dani z príjmov 595/2003 Z.z., Slov-Lex znenie od 1.1.2025.
+## 1200 Daň vyberaná zrážkou (úroky, licenčné poplatky): dividend, interest, royalty (pass 8, grade A)
+Source: Zákon o dani z príjmov 595/2003 Z.z., Slov-Lex znenie od 1.1.2025 (`sk/law/dp_20250101.txt`).
 * § 43 (1): "Daň sa vyberá zrážkou vo výške a) 7 % z príjmov podľa odseku 3 písm. r) a s) ..., b) 19 % z príjmov podľa odsekov 2 a 3 ..., c) 35 %" to non-cooperative states
 * § 43 (2): withheld on income of non-residents under § 16 (1) c) to e) items 1, 2, 4, 10, 12 and on interest from loans and credits
 
 
-## 1200 Daň vyberaná zrážkou (služby, dividendy právnickým osobám): dividend, services
-Source: Zákon o dani z príjmov 595/2003 Z.z., Slov-Lex znenie od 1.1.2025.
+## 1200 Daň vyberaná zrážkou (služby, dividendy právnickým osobám): dividend, services (pass 9, grade A)
+Source: Zákon o dani z príjmov 595/2003 Z.z., Slov-Lex znenie od 1.1.2025 (`sk/law/dp_20250101.txt`).
 * § 16 ods. 1 písm. c): Slovak-source income of non-residents includes services, among them commercial, technical or other advisory, management and intermediation, provided in the territory of the Slovak Republic, even without a permanent establishment
 * § 43 ods. 2: the tax on income under § 16 ods. 1 písm. c) to e) items 1, 2, 4, 10 and 12 is collected by withholding; § 43 ods. 1 písm. b): "19 % z príjmov podľa odsekov 2 a 3"
 * § 12 ods. 7 písm. c): "Predmetom dane nie je ... podiel na zisku (dividenda)" of a company, except where paid to or from a taxpayer of a non-cooperative state
 
 
-## 1200 withholding by the recipient's state (kernel 2.4.0 StateWht: p8wht -> p10skSw)
-Source: Zákon o dani z príjmov 595/2003 Z. z., Slov-Lex.
+## 1200 withholding by the recipient's state (pass 10, kernel 2.4.0 StateWht: p8wht -> p10skSw)
+Source: Zákon o dani z príjmov 595/2003 Z. z., Slov-Lex (`sk/law/dp_20250101.txt`).
 * § 43 ods. 1 písm. c): "35 % z príjmov podľa odsekov 2 a 3, ak sú tieto príjmy vyplatené, poukázané alebo pripísané daňovníkovi nespolupracujúceho štátu podľa § 2 písm. x)"
 * the nonCooperative flag of the payment is read as a non-cooperative state of § 2 písm. x)
 * an absent recipient fact books the general rate and lists the payment as unsupported (ifUnknown := .general); never a silent conditional rate
 
 
-## 1200 withholding by the recipient's state (kernel 2.4.0 StateWht: p9wht2 -> p10skSw2)
-Source: ZDP SK.
+## 1200 withholding by the recipient's state (pass 10, kernel 2.4.0 StateWht: p9wht2 -> p10skSw2)
+Source: ZDP SK (`sk/law/dp_20250101.txt`).
 * § 12 ods. 7 písm. c): a dividend paid to a legal entity is not subject unless paid to a taxpayer of a non-cooperative state, where § 43 ods. 1 písm. c) takes 35 %
 * an absent recipient fact books the general rate and lists the payment as unsupported (ifUnknown := .general); never a silent conditional rate
 -/
@@ -45,21 +47,33 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Daň z príjmov právnickej osoby",   sched := Schedule.flat 2100,   smallTurnover := 100000,   smallSched := Schedule.flat 1000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
+
 def citStatute : String := "zákon 595/2003 Z. z. § 15 písm. b) bod 1a (10 %), 1b (21 %), 1c (24 %)"
 
-/-- § 15 písm. b) bod 1c.: 24 % where taxable revenues exceed 5 000 000 eur (FT review) -/
+/-- § 15 písm. b) bod 1c.: 24 % where taxable revenues exceed 5 000 000 eur (FT review, third pass) -/
 def citLarge : CorpRegime :=
   { name := "Daň z príjmov právnickej osoby",   sched := Schedule.flat 2400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem citLarge_valid : TaxKernel.Global.CorpRegime.wf citLarge = true := by decide
 
 /-- zákon 595/2003 Z.z. § 16 ods. 1 písm. e), § 43 ods. 1-3 -/
 def p8wht : Wht :=
   { name := "Daň vyberaná zrážkou (úroky, licenčné poplatky)", rules := [
     { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1900, statute := "zákon 595/2003 § 43 ods. 1 písm. b), ods. 2: 19 % on interest on loans and credits" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 1900, statute := "zákon 595/2003 § 16 ods. 1 písm. e) body 1-2, § 43 ods. 1 písm. b), ods. 2: 19 % on royalties" },   { kind := .dividend, toCompany := some false, minStakeBp := 0, rateBp := 700, statute := "zákon 595/2003 § 43 ods. 1 písm. a), ods. 3 písm. r): 7 % on dividends paid to individuals" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
+
 /-- zákon 595/2003 Z.z. § 12 ods. 7 písm. c), § 16 ods. 1 písm. c), § 43 ods. 1-2 -/
 def p9wht2 : Wht :=
   { name := "Daň vyberaná zrážkou (služby, dividendy právnickým osobám)", rules := [
     { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 1900, statute := "zákon 595/2003 § 16 ods. 1 písm. c), § 43 ods. 1 písm. b), ods. 2: 19 % on services provided in Slovakia" },   { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 0, statute := "zákon 595/2003 § 12 ods. 7 písm. c): a profit share paid to a legal entity is not subject to tax (except to non-cooperative states): none" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem p9wht2_valid : TaxKernel.Global.Wht.wf p9wht2 = true := by decide
 
 /-- p8wht with the recipient-state rules (kernel 2.4.0 StateWht; an absent fact books the general rate) -/
 def p10skSw : StateWht :=
@@ -97,14 +111,14 @@ unless taxable revenue already rules it out; `skLossDeductionTerminated` states 
 or bankruptcy (§30(2)). The ordinary profile is a continuing company, with no successor transfer.
 Empty or incomplete records leave the existing aggregate-balance route and its disclosed limitations. -/
 def lossPeriodsOf (j : Lean.Json) : Option (List LossPeriod) := do
-  let ps ← match j.getObjVal? "skLossPeriods" with
+  let ps ← match j.getObjVal? TaxKernel.K.«skLossPeriods».name with
     | .ok (.arr a) => some a.toList
     | _ => none
   if ps.isEmpty then none else ps.mapM fun p => do
-    let amount ← match p.getObjVal? "amount" with
+    let amount ← match p.getObjVal? TaxKernel.K.«amount».name with
       | .ok (.num n) => some (numToInt n)
       | _ => none
-    let elapsed ← match p.getObjVal? "periodsElapsed" with
+    let elapsed ← match p.getObjVal? TaxKernel.K.«periodsElapsed».name with
       | .ok (.num n) => some (numToInt n)
       | _ => none
     return { balance := pos amount, periodsElapsed := elapsed }
@@ -134,7 +148,7 @@ def lossStatute (g : CanonGlobal) : String :=
 are absent. With actual period records, apply §30 separately to each period; the resulting
 eligible balance can then use the kernel's full-balance offset without another aggregate cap. -/
 def citWithLossPeriods (g : CanonGlobal) (r : CorpRegime) : Charge :=
-  let j := match g.raw.getObjVal? "company" with | .ok c => c | _ => Lean.Json.null
+  let j := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | _ => Lean.Json.null
   let micro := if g.company.turnover > 60000 then some false else lossBool? j "skMicrotaxpayer"
   match lossPeriodsOf j, micro with
   | some ps, some m =>
@@ -152,17 +166,17 @@ def families : List Family :=
   [{ name := "1200 Daň z príjmov právnickej osoby", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [citWithLossPeriods g (if g.company.turnover > 5000000 then citLarge else cit)] else []) },
-   { name := "1200 Daň vyberaná zrážkou (úroky, licenčné poplatky) (8)", covers := [.cit],
+   { name := "1200 Daň vyberaná zrážkou (úroky, licenčné poplatky) (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10skSw.charges g else []) },
-   { name := "1200 Daň vyberaná zrážkou (služby, dividendy právnickým osobám) (9)", covers := [.cit],
+   { name := "1200 Daň vyberaná zrážkou (služby, dividendy právnickým osobám) (pass 9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10skSw2.charges g else []) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["SK 1200: Slov-Lex znenie od 1. 1. 2025", "SK 1200 withholding (dividend, interest, royalty): znenie od 1.1.2025", "SK 1200 withholding (dividend, services; companies): znenie od 1.1.2025", "SK 1200 withholding by recipient state (p8wht -> p10skSw): Slov-Lex, znenie od 1. 1. 2025", "SK 1200 withholding by recipient state (p9wht2 -> p10skSw2): Slov-Lex, znenie od 1. 1. 2025"]
+def notes : List String := ["SK 1200: Slov-Lex znenie od 1. 1. 2025", "SK 1200 withholding pass 8 (dividend, interest, royalty): znenie od 1.1.2025 (`sk/law/dp_20250101.txt`) (grade A)", "SK 1200 withholding pass 9 (dividend, services; companies): znenie od 1.1.2025 (`sk/law/dp_20250101.txt`) (grade A)", "SK 1200 withholding by recipient state pass 10 (p8wht -> p10skSw): Slov-Lex, znenie od 1. 1. 2025 (`sk/law/dp_20250101.txt`)", "SK 1200 withholding by recipient state pass 10 (p9wht2 -> p10skSw2): Slov-Lex, znenie od 1. 1. 2025 (`sk/law/dp_20250101.txt`)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -174,6 +188,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !(p10skSw.notes g).isEmpty then ["1200 withholding: the 35 % of § 43 ods. 1 písm. c) (non-cooperative state) was not tested because nonCooperative is not given: the general rate is booked"] else [])
   ++ (if !(p10skSw2.notes g).isEmpty then ["1200 withholding: the 35 % on services and dividends to a non-cooperative state (§ 12 ods. 7 písm. c), § 43 ods. 1 písm. c)) was not tested because nonCooperative is not given: the general rate is booked"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 21000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 210000
 #guard cit.citTax { profit := 100000, turnover := 100000 } == 10000

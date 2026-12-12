@@ -1,11 +1,14 @@
 import CaGlobal.Pit
 import CaGlobal.CigaretteDuty
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Canada 2025 (Ontario): GST/HST (5111) and fuel and tobacco taxes (5121)
 
-Sources: Justice Laws consolidations "current to 2026-10-29" of the **Excise Tax Act** (E-15) and the
+Sources (`ca/law/`): Justice Laws consolidations "current to 2026-10-29" of the **Excise Tax Act** (E-15) and the
 **Excise Act, 2001** (E-14.1), read with their previous-version links (s. 165's only earlier version ended in 2007);
 Ontario e-Laws API consolidations of the **Gasoline Tax Act** (dateFrom 2025-07-01, "2025, c. 10, Sched. 7"), **Fuel
 Tax Act** (dateFrom 2025-07-01) and **Tobacco Tax Act** (dateFrom 2025-06-05).
@@ -19,7 +22,7 @@ Tax Act** (dateFrom 2025-07-01) and **Tobacco Tax Act** (dateFrom 2025-06-05).
 * Federal tobacco and alcohol duties (Excise Act, 2001 Schedules 1, 4, 6, beer Schedule) are base amounts "or … the
   adjusted rate" (indexed every 1 April; 2025 amounts in CRA notices, not read): unsupported.
 
-**Customs (kernel 2.8.0 `TariffRule`)**: Customs Tariff Schedule as published by the CBSA for 2025 (official tariff table). MFN lines for the representative goods; each preferential treatment (CUSMA UST/MXT, CETA, CPTPP, UK, Commonwealth Caribbean, the bilateral FTAs) as a `TariffPreference` with the lines on which the Schedule lists it Free (CPTPT 3 % on cigarettes, AUT/NZT 8.5 % and 11 % where listed). The GST/HST is charged on the duty-paid value (Excise Tax Act s. 215), so the duty is in the VAT base.
+**Customs (gap pass, kernel 2.8.0 `TariffRule`)**: Customs Tariff Schedule as published by the CBSA for 2025 (official tariff table, grade B). MFN lines for the representative goods; each preferential treatment (CUSMA UST/MXT, CETA, CPTPP, UK, Commonwealth Caribbean, the bilateral FTAs) as a `TariffPreference` with the lines on which the Schedule lists it Free (CPTPT 3 % on cigarettes, AUT/NZT 8.5 % and 11 % where listed). The GST/HST is charged on the duty-paid value (Excise Tax Act s. 215), so the duty is in the VAT base.
 -/
 
 namespace CaGlobal.Consumption
@@ -31,6 +34,9 @@ def vat : Vat :=
       | .food | .medicines => .zero
       | .rent | .health | .education | .water | .financial | .insurance => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Excise Tax Act s. 165 (1) 5 %, (2) and Sched. VIII Ontario 8 %, (3); Sched. V Parts I-III, VI, VII; Sched. VI Parts I, III"
 
@@ -53,7 +59,7 @@ https://laws-lois.justice.gc.ca/eng/regulations/SOR-2010-117/FullText.html
 The CRA historical table and calculator supply the gross-price composition including separate
 PST/QST: https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate/calculator.html . -/
 def provinceCode (g : CanonGlobal) : String :=
-  (strField (g.raw.getObjValD "household") "province" "").toUpper
+  (TaxKernel.K.«province».str (g.raw.getObjValD TaxKernel.K.«household».name) "").toUpper
 
 def provinceRoute (g : CanonGlobal) : Bool :=
   g.entity != .company && !g.consumption.isEmpty && provinceCode g != "" && provinceCode g != "ON"
@@ -83,9 +89,9 @@ def provinceGstCharge (g : CanonGlobal) : Charge :=
 
 def provinceNotes (g : CanonGlobal) : List String :=
   if !provinceRoute g then [] else
-  if !provinceReady g then ["5111 incomplete: explicit province GST/HST requires validated 2025 ordinary domestic goods (other), known province and a valid transaction date for Nova Scotia; other provincial product classifications and imports require separate facts"] else
-  (if provinceCode g == "SK" then ["5112 incomplete: Saskatchewan retail sales tax is in the gross-price composition; primary charging text not yet read"] else []) ++
-  (if provinceCode g == "QC" then ["5111 incomplete: separate Quebec sales tax is in the gross-price composition but is not a computed charge; the GST/HST charge is federal GST only"] else [])
+  if !provinceReady g then ["5111 grade C: explicit province GST/HST requires validated 2025 ordinary domestic goods (other), known province and a valid transaction date for Nova Scotia; other provincial product classifications and imports require separate facts"] else
+  (if provinceCode g == "SK" then ["5112 grade C: Saskatchewan retail sales tax is in the gross-price composition; primary charging text not yet read"] else []) ++
+  (if provinceCode g == "QC" then ["5111 grade C: separate Quebec sales tax is in the gross-price composition but is not a computed charge; the GST/HST charge is federal GST only"] else [])
 
 /-- BC Provincial Sales Tax Act ss34(1),37(1); Manitoba Retail Sales Tax Act s2(1),
 definition of general sales tax rate (7% after 2019-06-30). Ordinary domestic tangible
@@ -109,14 +115,14 @@ mixed places, exports, imports and product exemptions require additional facts.
 https://laws-lois.justice.gc.ca/eng/acts/E-15/FullText.html
 https://laws-lois.justice.gc.ca/eng/regulations/SOR-2010-117/FullText.html -/
 def companyProvince (g : CanonGlobal) : String :=
-  (strField (g.raw.getObjValD "company") "province" "").toUpper
+  (TaxKernel.K.«province».str (g.raw.getObjValD TaxKernel.K.«company».name) "").toUpper
 
 def companyProvinceRoute (g : CanonGlobal) : Bool :=
   g.entity == .company && !g.company.sales.isEmpty && companyProvince g != "" && companyProvince g != "ON"
 
 def companyProvinceReady (g : CanonGlobal) : Bool :=
   let p := companyProvince g
-  let date := strField g.raw "date" ""
+  let date := TaxKernel.K.«date».str g.raw ""
   g.year == 2025 && ["AB", "BC", "MB", "NB", "NL", "NT", "NS", "NU", "PE", "QC", "SK", "YT"].contains p
   && g.company.inputs.isEmpty
   && g.company.sales.all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
@@ -125,7 +131,7 @@ def companyProvinceReady (g : CanonGlobal) : Bool :=
 
 def companyProvinceCharge (g : CanonGlobal) : Charge :=
   let p := companyProvince g
-  let r := provinceGstRate p (strField g.raw "date" "")
+  let r := provinceGstRate p (TaxKernel.K.«date».str g.raw "")
   let due := isum (g.company.sales.map fun s => divR .down (pos s.net * r) 100000)
   charge .vat s!"GST/HST ({p})" (isum (g.company.sales.map (·.net))) id (fun _ => due)
     (event := "supplies") (bearer := .consumer)
@@ -134,7 +140,7 @@ def companyProvinceCharge (g : CanonGlobal) : Charge :=
 def companyProvinceNotes (g : CanonGlobal) : List String :=
   if !companyProvinceRoute g then [] else
   if !companyProvinceReady g then
-    ["5111 incomplete: explicit company province requires2025 ordinary domestic taxable supplies, known place and valid NovaScotia date; input-credit allocation, exports and product-specific treatment unpriced"]
+    ["5111 grade C: explicit company province requires2025 ordinary domestic taxable supplies, known place and valid NovaScotia date; input-credit allocation, exports and product-specific treatment unpriced"]
   else if ["BC", "MB", "SK", "QC"].contains (companyProvince g) then
     ["Separate provincial business sales taxes are not computed; this charge is national GST only"] else []
 
@@ -166,6 +172,7 @@ def vatF : Family :=
         { ch with statute := ch.statute ++ bakeryNote g } }
 
 -- tab vatclass: five doughnuts taxable, six zero-rated
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fewerThanSix { good := .food, amount := 10, quantity := 5000 } { sub := "singleServingBakery" } == true
 #guard fewerThanSix { good := .food, amount := 10, quantity := 6000 } { sub := "singleServingBakery" } == false
 #guard fewerThanSix { good := .food, amount := 10 } { sub := "singleServingBakery" } == false
@@ -201,7 +208,7 @@ def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
     run := fun _ g _ => exciseCharges lines g.consumption ++ fuelChargeCharges g }
 
-/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`;-11-21) -/
+/-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
   { name := "customs duty", country := "CA", vatOf := some vat,
@@ -249,15 +256,15 @@ def tariff : TariffRule :=
 
 def customsF : Family := customsFamily [tariff] "5123 customs import duties (Customs Tariff)"
 
-/-- Imported lines whose duty this model cannot settle (incomplete lines; the MFN or preferential duty is still shown). -/
+/-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
     let hs := (hsNormalize c.hsRaw).getD ""
     if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
     let o := if c.origin == "" then "not given" else c.origin
     let pre := s!"5120 customs duty: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if c.origin == "US" then [pre ++ "United States Surtax Order (2025): a 25 % surtax on listed US goods from 4 March 2025 (most removed from 1 September 2025); the list and the entry date are not read, not computed (incomplete)"] else []) ++
-    (if c.origin == "CN" && (hs.startsWith "870380" || hs.startsWith "870340" || hs.startsWith "870360" || hs.startsWith "870370") then [pre ++ "China Surtax Order (2024): 100 % surtax on Chinese electric vehicles from 1 October 2024, not computed (incomplete)"] else [])
+    (if c.origin == "US" then [pre ++ "United States Surtax Order (2025): a 25 % surtax on listed US goods from 4 March 2025 (most removed from 1 September 2025); the list and the entry date are not read, not computed (grade C)"] else []) ++
+    (if c.origin == "CN" && (hs.startsWith "870380" || hs.startsWith "870340" || hs.startsWith "870360" || hs.startsWith "870370") then [pre ++ "China Surtax Order (2024): 100 % surtax on Chinese electric vehicles from 1 October 2024, not computed (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g
 
@@ -267,11 +274,11 @@ def custLine (lines : String) : CanonGlobal :=
   | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
   | .error _ => default
 
-/-- 2025 fix (I entry 4): federal tobacco and alcohol duties, indexed every
+/-- 2025 fix (builder 5, research reviewer I c2025/ca.json entry 4): federal tobacco and alcohol duties, indexed every
 1 April. Excise Act, 2001 Sched. 1 (cigarettes, per 5), Sched. 4 (spirits above 7 % vol, per litre of absolute ethyl
 alcohol), Sched. 6 (wine above 7 %, per litre), Excise Act (R.S.C. 1985, c. E-14) Schedule (beer above 2.5 %, per
 hectolitre); the indexed amounts as the CRA's 'Excise duty rates' tables give them for 1.4.2024-31.3.2025 and
-1.4.2025-31.3.2026 (official secondary, archived copies). Lower-strength
+1.4.2025-31.3.2026 (official secondary, grade B; Internet Archive captures in y2026/c2025/src/ca/). Lower-strength
 products, tobacco other than cigarettes and the Ontario beer and wine taxes are not charged. -/
 def dutyRules : List ExciseRule :=
   let cig := "Excise Act, 2001 s. 42, Sched. 1 s. 1 (indexed; CRA excise duty rates)"
@@ -292,7 +299,7 @@ def dutyF : Family :=
     run := fun _ g _ => CaGlobal.CigaretteDuty.charges dutyRules g }
 
 def dutyNotes (g : CanonGlobal) : List String :=
-  when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "federal duties by the purchase date (rates change every 1 April; an undated purchase takes the line's event date); beer up to 2.5 %, wine and spirits up to 7 %, tobacco other than cigarettes, and the Ontario beer and wine taxes not charged (CRA rate tables)" ++ CaGlobal.CigaretteDuty.notes g
+  when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) "federal duties by the purchase date (rates change every 1 April; an undated purchase takes the line's event date); beer up to 2.5 %, wine and spirits up to 7 %, tobacco other than cigarettes, and the Ontario beer and wine taxes not charged (grade B: CRA rate tables)" ++ CaGlobal.CigaretteDuty.notes g
 
 def families : List Family := [vatF, exciseF, customsF, dutyF]
 
@@ -302,28 +309,32 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=  (if (consumptionX g).any (fun (s,x) => x.sub == "fuelChargeTaxableDelivery" && !fuelChargeReady g s x) then
-    ["5121 incomplete: federalfuelcharge needs2025 taxpoint, Ontario delivery, gasolineorlightfueloil andpositive statutorychargeablevolume; otherprovinces/fuels/reliefs andOBPS unpriced"] else []) ++
+    ["5121 grade C: federalfuelcharge needs2025 taxpoint, Ontario delivery, gasolineorlightfueloil andpositive statutorychargeablevolume; otherprovinces/fuels/reliefs andOBPS unpriced"] else []) ++
  companyProvinceNotes g ++ provinceNotes g ++ (dutyNotes g ++ when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel || s.good == .gas || s.good == .heatingOil) "federal fuel charge: only explicit2025 Ontario taxablegasoline/lightfueloildeliveries priced; statutoryquantity at15C andvaliddate required; otherfuels/provinces/reliefs/OBPS unpriced" ++ when (g.consumption.any fun s => s.good == .books || s.good == .clothing || s.good == .restaurants || s.good == .transport) "Ontario point-of-sale rebates of the 8 % component (books, children's clothing, meals ≤ $4) and the municipal transit exemption not modelled; the GST/HST holiday (14 Dec 2024 - 15 Feb 2025) not modelled" ++ when (g.consumption.any (·.good == .food)) "food read as basic groceries (zero-rated); prepared and snack foods are taxable") ++ customsUnknown g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 1130 } == 130
 #guard vat.embedded { good := .food, amount := 1130 } == 0
 #guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 1500, quantity := 1000000 } == 190
 #guard (lines.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 15, quantity := 20000 } == 2
 -- cotton T-shirts from China (MFN 18 %): 11 300 / 1,13 = 10 000; / 1,18 = 8 474; 18 % = 1 525
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":11300,\"hs\":\"6109.10\",\"origin\":\"CN\"}")).map (·.due) == [1525]
 -- the same from the United States (UST Free): 0
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":11300,\"hs\":\"6109.10\",\"origin\":\"US\"}")).map (·.due) == [0]
 -- from Australia: CPTPT Free comes first (AUT 11 % not lower)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (tariff.charges (custLine "{\"good\":\"clothing\",\"amount\":11300,\"hs\":\"6109.10\",\"origin\":\"AU\"}")).map (·.due) == [0]
 -- US origin: surtax flag
 #guard (customsUnknown (custLine "{\"good\":\"clothing\",\"amount\":11300,\"hs\":\"6109.10\",\"origin\":\"US\"}")).length == 1
 
--- 2025 fix guards: 200 cigarettes; 100 l (quantity in ml) of spirits at 40 %, wine at 12 %, beer at 5 %, either side of 1.4.2025
+-- 2025 fix guards (builder 5): 200 cigarettes; 100 l (quantity in ml) of spirits at 40 %, wine at 12 %, beer at 5 %, either side of 1.4.2025
 def dutyG (good : String) (q abv : Int) (date : String) : CanonGlobal :=
   match parseGlobal ((Lean.Json.parse s!"\{\"id\":\"d\",\"schema\":\"global/2.0\",\"year\":{date.take 4},\"household\":\{\"id\":\"d\",\"year\":{date.take 4},\"adults\":[\{\"age\":40}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":100000,\"quantity\":{q},\"abvBp\":{abv},\"date\":\"{date}\"}]}").toOption.getD Lean.Json.null) with
   | .ok g => g | .error _ => default
 def dutyDue (fs : List Family) (g : CanonGlobal) : Int := ((fs.flatMap fun f => f.run [] g []).map (·.due)).foldl (· + ·) 0
 -- 200 x 0.92883 / 5 = 37.15; x 0.95391 / 5 = 38.16 (the kernel rounds down)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dutyDue [dutyF] (dutyG "cigarettes" 200000 0 "2025-03-31") == 37
 #guard dutyDue [dutyF] (dutyG "cigarettes" 200000 0 "2025-04-01") == 38
 -- spirits: 0.4 l of absolute alcohol x 13.569 = 5.43, x 13.84 = 5.54 (whole dollars, down)

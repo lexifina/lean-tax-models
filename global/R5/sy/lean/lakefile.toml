@@ -1,8 +1,8 @@
 name = "SyGlobal"
 version = "0.1.0"
-defaultTargets = ["SyGlobal", "syglobal"]
+defaultTargets = ["SyGlobal", "syglobal", "SyTax"]  # SyTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); SyTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); SyTax = the 1.x model, vendored from world/B06-mena/sy/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

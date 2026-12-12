@@ -1,10 +1,13 @@
 import PkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Pakistan, tax year 2026 (1 July 2025 - 30 June 2026): company income tax, super tax, dividend tax (1200)
 
 Source: Income Tax Ordinance 2001, FBR Income Tax Manual Part I "AMENDED UPTO 31st JULY, 2025"
-(the 1.x PK model uses the same tax year, 2026).
+(`world/B11-south-asia/pk/law/ito25.txt`; the 1.x PK model uses the same tax year, 2026).
 * **First Schedule Part I Division II** (Table substituted by the Income Tax (Amendment) Act 2025): banking company "Tax Year
   2025 44% / Tax Year 2026 43% / 2027 and onwards 42%"; "Small Company 20%"; "Any other company 29%" (flags `bank`,
   `smallCompany`; the s. 2 (59A) small-company test is the company's flag).
@@ -67,10 +70,10 @@ shown on invoices"; excludes receipts assessed as final discharge. company.turno
 is the declared statutory business turnover unless the listed amounts are included.
 An explicit s113Turnover gives the complete statutory aggregate, including AOP shares. -/
 def minimum113Company (g : CanonGlobal) : Company :=
-  let raw := (g.raw.getObjVal? "company").toOption.getD g.raw
-  let net := g.company.turnover - pos (intField raw "salesTaxInTurnover")
-    - pos (intField raw "federalExciseInTurnover") - pos (intField raw "invoiceDiscountsInTurnover")
-    - pos (intField raw "finalAssessedReceiptsInTurnover")
+  let raw := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD g.raw
+  let net := g.company.turnover - pos (TaxKernel.K.«salesTaxInTurnover».int raw)
+    - pos (TaxKernel.K.«federalExciseInTurnover».int raw) - pos (TaxKernel.K.«invoiceDiscountsInTurnover».int raw)
+    - pos (TaxKernel.K.«finalAssessedReceiptsInTurnover».int raw)
   { g.company with turnover := pos ((raw.getObjValAs? Int "s113Turnover").toOption.getD net) }
 
 /-- s.113(2)(b): current payment is max(ordinary, minimum), independent of s.4C;
@@ -104,6 +107,7 @@ def minimum113CreditExample : Charge :=
       gross := 290000
       credit := 290000
       due := 0 }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard minimum113CreditExample.due = 512500
 #guard minimum113CreditExample.due == minimum113CreditExample.gross - minimum113CreditExample.credit
 
@@ -125,6 +129,9 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 1500, statute := "ITO 2001 s. 6, s. 152 (1), First Schedule Part I Division IV (15 %, Finance Act 2022)" },
       { kind := .services, rateBp := 1500, statute := "ITO 2001 s. 6, s. 152 (1): fees for technical services, First Schedule Part I Division IV (15 %)" },
       { kind := .interest, rateBp := 1000, statute := "ITO 2001 s. 152 (2), Second Schedule Part II clause (5A): non-resident profit on debt, no permanent establishment, 10 % gross; exempt account categories not computed" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- s. 4C super tax on high earning persons (First Schedule Part I Division IIB as substituted by the Finance Act 2025,
 column for tax year 2026): the 1.x model's own function `superTax` (a rate of the whole income by band), on the company's
@@ -153,6 +160,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if !g.company.paymentsAbroad.isEmpty then ["Non-resident debt interest assumes no Pakistan permanent establishment and no exempt account under Second Schedule Part I clauses (78)/(79); account-specific exemptions, tax-status adjustments and sukuk returns are not separately computed" ] else [])
   ++ (if g.company.dividendsReceived > 0 && g.company.participationBp ≥ 10000 then ["Inter-corporate dividend exemption (ITO 2001 Second Schedule Part I clause (103A), s. 59AA) assumes locally incorporated companies in a 100% owned group that irrevocably opted for group taxation, hold SECP group designation, and filed the group return"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 290000
 #guard (cit { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 } == 1160000
 #guard (cit { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 } == 1450000
@@ -164,6 +172,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (superTaxCharge { profit := 160000000 }).due == 1600000
 #guard (superTaxCharge { profit := 150000000 }).due == 0
 -- Division IIB, TY2026: "7.5% of the income" where income exceeds400million but does not exceed500million.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (superTaxCharge { profit := 450000000 }).due == 33750000
 #guard (superTaxCharge { profit := 600000000 }).due == 60000000
 

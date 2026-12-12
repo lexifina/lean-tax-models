@@ -1,9 +1,9 @@
 import McGlobal.Pit
 
 /-!
-# MC 2025: Wealth family not reached (incomplete)
+# MC 2025: Wealth family not reached (grade C)
 
-* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4200 Net wealth tax (none recorded): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 -/
 
 namespace McGlobal.Wealth

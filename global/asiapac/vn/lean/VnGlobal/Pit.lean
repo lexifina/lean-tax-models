@@ -57,6 +57,7 @@ def base : GlobalModel := GlobalModel.ofCountry country25
 def g954a : Canon := { id := "g", adults := [{ age := 40, wages := 240000000 }] }
 def g954b : Canon := { id := "g", adults := [{ age := 40, wages := 240000000 }], children := [{ age := 5 }] }
 def g954c : Canon := { g954b with raw := Json.mkObj [("vnSelfDeductionMonthly", toJson (9000000 : Int)), ("vnDependantDeductionMonthly", toJson (3600000 : Int))] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.compute g954a).incomeTax == (VnTax.country.compute g954a).incomeTax
 #guard (country25.compute g954b).incomeTax == (VnTax.country.compute g954b).incomeTax
 #guard (country25.compute g954b).incomeTax < (country25.compute g954a).incomeTax

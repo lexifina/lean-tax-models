@@ -42,7 +42,7 @@ def irfYear (rent : Int) : Int :=
 
 /-! Ordinary IBICA: CGI 2026 arts. 1, 2 and 13, national Burkina Faso.
 Official October 2026 v2: https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
-Held, SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
+Held owners/BF/bf-cgi2026.pdf, SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
 Input bfIbicaTaxableProfit is the verified ordinary IBICA taxable profit after income,
 territorial, person, regime and exemption qualification; generic selfEmployment is not
 such a qualification. Gross annual IBICA only: credits, MFP settlement and special reductions
@@ -59,6 +59,7 @@ def ibicaYear (profit : Int) : Int :=
      min (pos (base - 500000)) 500000 * 2000 + -- "de 501.000 à 1.000.000 ... : 20 %".
      pos (base - 1000000) * 2750) BP -- "plus de 1.000.000 ... : 27,5 %".
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ibicaYear 1816406 == 374400 -- Sent ordinary taxable-profit case; CGI art. 13.
 
 private def ibicaPerson (a : Lean.Json) : Int :=
@@ -97,7 +98,7 @@ def out (c : Canon) : Out :=
     ["IUTS/IRF: CGI 2024/2026 arts. 111-113, 122(4), 125-126 read; LF 2025/LFR 2025 tax-amendment sections reviewed; other regimes and exceptions remain incomplete",
      "employeeSocial: CNSS 5,5 % (décret 2023-0129 art. 3), ceiling 800 000 F per insured per month (arrêté 2022-067 art. 2); later revisions for 2025/2026 not verified",
      -- Décret 2024-0345 du 3 avril 2024 art. 5: «cinq pour cent (5 %) dont deux virgule cinq pour cent (2,5%) à la charge de l’employeur privé et deux virgule cinq pour cent (2,5%) à la charge du travailleur salarié».
-     -- Held official PDF:; SHA256 41c89528c6f2e92570afcf6be6098b3c457cc9d4ab8914d198637eefcbbb3c75.
+     -- Held official PDF: owners/BF/bf-ramu2024-0345.pdf; SHA256 41c89528c6f2e92570afcf6be6098b3c457cc9d4ab8914d198637eefcbbb3c75.
      -- https://legiburkina.gov.bf/documents/9c8f3ba2-d13f-4854-a4d3-5f4eccbe067c/visualiser
      -- National salaried-worker RAMU, art. 4: gross remuneration excluding expense reimbursements; target-year commencement and insured scope unread for 2025/2026, so no charge is wired.
      "employeeSocial: RAMU employee component not modelled; décret 2024-0345 art. 5 allocates 2,5 % to the employee and 2,5 % to the employer; commencement, collection and insured scope for 2025/2026 not verified"] ++

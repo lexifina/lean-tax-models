@@ -51,6 +51,7 @@ def regionInput (y r : Nat) : CanonGlobal :=
     raw := Json.mkObj [("vnEmployerRegion", toJson r)] }
 
 -- Decree74/2024 art3(1): “Vùng IV 3.450.000” dong/month in2025; art58(2) uses20 times this.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((route (regionInput 2025 4) { id := "r" }).int? "vnUiBaseCapMonthly") == some 69000000
 -- Decree293/2025 art3(1): “Vùng IV 3.700.000” dong/month in2026; Law74/2025 art34(2) uses20 times this.
 #guard ((route (regionInput 2026 4) { id := "r" }).int? "vnUiBaseCapMonthly") == some 74000000

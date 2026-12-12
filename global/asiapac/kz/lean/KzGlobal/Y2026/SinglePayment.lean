@@ -1,9 +1,11 @@
 import KzGlobal.Y2026.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Kazakhstan 2026: the single payment of small businesses (Tax Code 2025 arts. 820-823) and OSMS
 
-Held Russian text (Adilet, Налоговый кодекс РК 2025, in force 2026):
+Held Russian text global/y2026/workB/fetch/kz/tc2025.html.txt (Adilet, Налоговый кодекс РК 2025, in force 2026):
 * ст. 820 п. 2: tax agents for this chapter are individual entrepreneurs and legal persons "являющиеся субъектами микро- и
   малого, среднего предпринимательства, которые выбрали исполнение обязательств по исчислению, удержанию и перечислению
   индивидуального подоходного налога в составе единого платежа" if they apply the special regimes of chapters 78 and 79,
@@ -25,17 +27,17 @@ namespace KzGlobal.Y2026.SinglePayment
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 def elected (g : CanonGlobal) : Bool :=
-  g.entity == .company && (boolField (cj g) "kzSinglePayment" || g.company.flags.contains "kzSinglePayment")
+  g.entity == .company && (TaxKernel.K.«kzSinglePayment».bool (cj g) || g.company.flags.contains "kzSinglePayment")
 
 /-- ст. 820 п. 2. -/
 def eligible (g : CanonGlobal) : Bool :=
-  let b := strField (cj g) "kzSinglePaymentBasis" "specialRegime"
-  boolField (cj g) "kzSme" true && (b == "specialRegime" || b == "agriculture" || b == "agriCooperative")
+  let b := TaxKernel.K.«kzSinglePaymentBasis».str (cj g) "specialRegime"
+  TaxKernel.K.«kzSme».bool (cj g) true && (b == "specialRegime" || b == "agriculture" || b == "agriCooperative")
 
 def on (g : CanonGlobal) : Bool := elected g && eligible g
 
@@ -69,6 +71,7 @@ def unsupported (g : CanonGlobal) : List String :=
   else []
 
 -- payroll 36 000 000: 8 928 000, of which IIT 651 744
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard divR .halfUp (248 * 36000000) 1000 == 8928000
 #guard divR .halfUp (73 * 8928000) 1000 == 651744
 

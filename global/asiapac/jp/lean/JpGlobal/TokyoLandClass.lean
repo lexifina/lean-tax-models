@@ -1,4 +1,6 @@
 import JpGlobal.Property
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Tokyo recurrent land classification, FY2025 and FY2026
@@ -24,38 +26,38 @@ namespace JpGlobal.TokyoLandClass
 open TaxKernel TaxKernel.Global Lean
 
 def fieldsSupplied (j : Json) : Bool :=
-  match j.getObjVal? "jpRecurrentLandClass", j.getObjVal? "jpAgriculturalStatus" with
+  match j.getObjVal? TaxKernel.K.«jpRecurrentLandClass».name, j.getObjVal? TaxKernel.K.«jpAgriculturalStatus».name with
   | .error _, .error _ => false
   | _, _ => true
 
 def granted (j : Json) : Bool :=
-  match j.getObjVal? "smallNonResidentialRelief" with
+  match j.getObjVal? TaxKernel.K.«smallNonResidentialRelief».name with
   | .ok (.bool true) => true
   | _ => false
 
 def explicitCommercial (j : Json) : Bool :=
-  !(boolField j "residential") &&
-    ["nonResidentialBuildingLand", "buildingComparableLand"].contains (strField j "jpRecurrentLandClass") &&
+  !(TaxKernel.K.«residential».bool j) &&
+    ["nonResidentialBuildingLand", "buildingComparableLand"].contains (TaxKernel.K.«jpRecurrentLandClass».str j) &&
     ["notPaddyOrField", "conversionPermitted", "conversionPermissionExemptPrescribed"].contains
-      (strField j "jpAgriculturalStatus")
+      (TaxKernel.K.«jpAgriculturalStatus».str j)
 
 def grantConflict (year : Int) (j : Json) : Bool :=
   year == 2026 && granted j &&
-    (boolField j "residential" ||
-      (fieldsSupplied j && (!(explicitCommercial j) || strField j "jpRecurrentLandClass" != "nonResidentialBuildingLand")))
+    (TaxKernel.K.«residential».bool j ||
+      (fieldsSupplied j && (!(explicitCommercial j) || TaxKernel.K.«jpRecurrentLandClass».str j != "nonResidentialBuildingLand")))
 
 def commercial (year : Int) (j : Json) : Bool :=
-  !(boolField j "residential") && !(grantConflict year j) &&
+  !(TaxKernel.K.«residential».bool j) && !(grantConflict year j) &&
     (explicitCommercial j || (year == 2026 && granted j && !(fieldsSupplied j)))
 
 def blocked (year : Int) (a : Asset) (j : Json) : Bool :=
-  a.kind == .land && strField j "region" == "Tokyo" &&
+  a.kind == .land && TaxKernel.K.«region».str j == "Tokyo" &&
     (grantConflict year j ||
-      ((!(boolField j "residential") || fieldsSupplied j) && !(commercial year j)))
+      ((!(TaxKernel.K.«residential».bool j) || fieldsSupplied j) && !(commercial year j)))
 
 def unknown (g : CanonGlobal) : List String :=
-  let raw := arrField g.raw "assets"
+  let raw := TaxKernel.K.«assets».arr g.raw
   (g.assets.zipIdx.filter fun (a, i) => blocked g.year a (raw[i]?.getD Json.null)).map fun (_, i) =>
-    s!"4100 Tokyo asset {i + 1}: recurrent land tax uncomputed; supplementary17(1)(1)-(4) and FY2026 remission section1 require consistent statutory classification; agricultural, other, missing or contradictory facts (incomplete)"
+    s!"4100 Tokyo asset {i + 1}: recurrent land tax uncomputed; supplementary17(1)(1)-(4) and FY2026 remission section1 require consistent statutory classification; agricultural, other, missing or contradictory facts (grade C)"
 
 end JpGlobal.TokyoLandClass

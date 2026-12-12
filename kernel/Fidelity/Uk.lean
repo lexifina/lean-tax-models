@@ -36,6 +36,7 @@ def class1 : Contribution := { name := "class1", sched := Schedule.ofList [(0, 0
 def hicbcKept : Taper := { full := 100, start := 60000, num := 1, den := 200 }
 /-- ITA 2007 s. 55B(5): 10 % of the personal allowance rounded up to a multiple of £10. -/
 def maAmount : Int := Rule.apply (Rule.upTo 10) (12570 / 10)
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem rates_progressive : rates.progressive = true := by decide
 theorem maAmount_eq : maAmount = 1260 := by decide

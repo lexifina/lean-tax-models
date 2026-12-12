@@ -1,4 +1,5 @@
 import NLTax.Withholding
+import TaxKernel.WellFormed
 
 /-!
 # NLTax.Theorems: properties of the 2025 statute, for all incomes (no `sorry`)
@@ -30,16 +31,22 @@ namespace NLTax
 open TaxKernel
 
 /-! ## 1. Kernel band schedules -/
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem t210_bands_progressive : t210.bands.progressive = true := by decide
 theorem t210_bands_mono : Monotone' t210.bands.ticks :=
   Schedule.ticks_mono_of_progressive _ t210_bands_progressive
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem t210_bands_convex : Convex t210.bands.ticks := Schedule.ticks_convex _ t210_bands_progressive
 theorem t210_bands_lipschitz {x y : Int} (h : x ≤ y) :
     0 ≤ t210.bands.ticks y - t210.bands.ticks x ∧ t210.bands.ticks y - t210.bands.ticks x ≤ t210.bands.maxRate * (y - x) :=
   Schedule.ticks_lipschitz_of_progressive _ t210_bands_progressive h
 
 def box2Bands : Schedule := Schedule.ofList [(0, box2R1), (box2B1, box2R2)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem box2Bands_valid : TaxKernel.Schedule.wf box2Bands = true := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem box2_bands_progressive : box2Bands.progressive = true := by decide
 /-- Box-2 income is a joint item of partners (art. 2.17 lid 5 b): splitting it between them never costs more than
 booking it on one (kernel `splitting_le_separate` on the band schedule). -/
@@ -48,44 +55,54 @@ theorem box2_split_le (a b : Int) : splitting box2Bands.ticks a b ≤ separate b
     (Schedule.ticks_mono_of_progressive _ box2_bands_progressive) a b
 
 /-! ## 2. The statute's table -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem t210_bands_gap (x : Int) :
     0 ≤ t210.bands.ticks x - t210.ticks x ∧ t210.bands.ticks x - t210.ticks x ≤ 954500 := by
   dsimp only [Table3.bands, Table3.ticks, t210, Schedule.ticks, Schedule.ofList, List.map, bandsTicks, TaxKernel.pos, p0]
   split <;> (try split) <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- € 38.441,00 → € 38.441,01: the statutory tax falls by € 0,63 (62,6 cents). -/
 theorem t210_drop : t210.ticks 3844101 < t210.ticks 3844100 := by decide
 /-- In whole euros (box 1 is computed on a whole-euro income in practice): € 38.441 → € 38.442 lowers the tax part
 from € 3.140,63 to € 3.140,37, and the premie stops at € 38.441 (Wfsv art. 8 lid 3), so IB + premie fall too. -/
 theorem t210_drop_euro : t210.ticks 3844200 < t210.ticks 3844100 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem levy_drop_euro :
     t210.ticks 3844200 + 2765 * min 3844200 3844100 < t210.ticks 3844100 + 2765 * min 3844100 3844100 := by decide
 theorem t210_drop_top : t210.ticks 7681701 < t210.ticks 7681700 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem t210_not_monotone : ¬ Monotone' t210.ticks := fun h => by
   have := h 3844100 3844101 (by decide); have := t210_drop; omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem t210_not_convex : ¬ Convex t210.ticks := fun h => by
   have h1 := h 3844099
   have : t210.ticks (3844099 + 1) - t210.ticks 3844099 = 817 := by decide
   have : t210.ticks (3844099 + 2) - t210.ticks (3844099 + 1) < 0 := by decide
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem box2_drop : box2Ticks 6780401 < box2Ticks 6780400 := by decide
 
 /-! ## 3. Kortingen -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ahk_step (x : Int) (h1 : ahkStart ≤ x) (h2 : x + 1 ≤ 7682000) : ahkNum x - ahkNum (x + 1) = ahkRate := by
   dsimp only [ahkNum, y2025, ahkMax, ahkRate, ahkStart, eur, p0] at *; omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem ahk_alive_at_top : 0 < ahkNum t210.b2 := by decide
 theorem ahk_zero_after (x : Int) (h : 7682008 ≤ x) : ahkNum x = 0 := by
   dsimp only [ahkNum, y2025, ahkMax, ahkRate, ahkStart, eur, p0]; omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ak_step (x : Int) (h1 : 4307300 ≤ x) (h2 : x + 1 ≤ 12907700) : akNum x - akNum (x + 1) = akRateD := by
   dsimp only [akNum, y2025, akRateA, akCapA, akRateB, akStartB, akCapB, akRateC, akStartC, akCapC, akRateD, akStartD, eur,
     p0] at *
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ak_lipschitz (x : Int) : -akRateD ≤ akNum (x + 1) - akNum x ∧ akNum (x + 1) - akNum x ≤ akRateA + akRateB + akRateC := by
   dsimp only [akNum, y2025, akRateA, akCapA, akRateB, akStartB, akCapB, akRateC, akStartC, akCapC, akRateD, akStartD, eur, p0]
@@ -97,6 +114,7 @@ theorem ak_lipschitz (x : Int) : -akRateD ≤ akNum (x + 1) - akNum x ∧ akNum 
 `x` is both box-1 income and arbeidsinkomen, before the art. 8.8 cap (which does not bind here). -/
 def levyNum (x : Int) : Int :=
   10 * t210.ticks x + 10 * ((pAOW + pAnw + pWlz) * min (p0 x) t210.b1) - ahkNum x - akNum x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem levy_step_middle (x : Int) (h1 : 4307300 ≤ x) (h2 : x + 1 ≤ t210.b2) :
     levyNum (x + 1) - levyNum x = 37480 + ahkRate + akRateD := by
@@ -104,6 +122,7 @@ theorem levy_step_middle (x : Int) (h1 : 4307300 ≤ x) (h2 : x + 1 ≤ t210.b2)
     akRateB, akStartB, akCapB, akRateC, akStartC, akCapC, akRateD, akStartD, eur, p0] at *
   split <;> split <;> (try split) <;> (try split) <;> omega
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- 50,327 % > 49,50 %: the middle band's combined rate exceeds the top rate. -/
 theorem middle_exceeds_top : 37480 + ahkRate + akRateD > 10 * t210.r3 := by decide
 
@@ -121,6 +140,7 @@ down to the cent, set off against each other, floored at 0). -/
 def statuteEmployee (w : Int) : Int :=
   let x := 100 * w
   max 0 (t210.ticks x / 10000 + (pAOW + pAnw + pWlz) * min (p0 x) t210.b1 / 10000 - ahkNum x / 100000 - akNum x / 100000)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lb_vs_statute (L : Int) (h0 : 0 ≤ L) (h1 : L ≤ lbLmax) :
     statuteEmployee L - 305 ≤ 100 * lbX L ∧ 100 * lbX L ≤ statuteEmployee L + 30 := by
@@ -132,16 +152,19 @@ theorem lb_vs_statute (L : Int) (h0 : 0 ≤ L) (h1 : L ≤ lbLmax) :
 end NLTax
 
 namespace NLTax
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The arbeidskorting never reaches the € 5.599 of art. 8.11 lid 2 c: the 2,258 % build-up from € 26.288 reaches
 € 5.599 only at € 43.072,77, but the 6,51 % afbouw starts at € 43.071, so the maximum is € 5.598,96 (at € 43.071).
 The three amounts were indexed and rounded separately (art. 10.1). -/
 theorem ak_below_cap (x : Int) : akNum x < akCapC * 100000 := by
   dsimp only [akNum, y2025, akRateA, akCapA, akRateB, akStartB, akCapB, akRateC, akStartC, akCapC, akRateD, akStartD, eur, p0]
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem ak_max_value : akNum akStartD = 55989601400 := by decide
 end NLTax
 
 namespace NLTax
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A parent with a child under 12 whose arbeidsinkomen is the lower one (or who has no partner) pays no income
 tax and no premies volksverzekeringen on a wage up to € 30.000**: the algemene heffingskorting, arbeidskorting and
 IACK together are at least the tax part plus premies (35,82 % of the wage), so art. 8.8 caps them at the levy and the
@@ -151,6 +174,7 @@ theorem parent_no_levy (x : Int) (h0 : 0 ≤ x) (h1 : x ≤ 3000000) :
   dsimp only [ahkNum, y2025, akNum, iackNum, ahkMax, ahkRate, ahkStart, akRateA, akCapA, akRateB, akStartB, akCapB, akRateC,
     akStartC, akCapC, akRateD, akStartD, iackRate, iackStart, iackMax, pAOW, pAnw, pWlz, eur, p0]
   omega
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Without the IACK the same wage is levied from € 11.049 (the algemene heffingskorting and arbeidskorting
 are used up there; 27 767 x = 3 068 × 10⁷): at € 11.100 the levy exceeds them. -/
 theorem no_iack_levy_at_11100 : 10 * (817 + pAOW + pAnw + pWlz) * 1110000 > ahkNum 1110000 + akNum 1110000 := by decide

@@ -4,7 +4,7 @@ import R5Common
 /-!
 # Egypt 2025: employer social insurance contributions (2200)
 
-Social Insurance and Pensions Law No. 148 of 2019, NOSI's copy (1.x), for employees of
+Social Insurance and Pensions Law No. 148 of 2019, NOSI's copy (1.x `law/w5/eg_law148_2019.pdf`), for employees of
 private employers (art. 2 first, items 3-5):
 * art. 19(1)(a): old age, disability and death, employer "(12٪) من أجر المؤمن عليهم" (the 1 % step every seven years
   first applies after 2025);
@@ -26,7 +26,7 @@ def egCap : Int := 14500 * 12
 /-- Law 148/2019 arts. 1(8), 19, 36, 46, 70, 86 and 115.
 NOSI's 30 November 2025 notice states the prior monthly limits, EGP 2,300/14,500:
 https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx
-Held primary text
+Held primary text: world/B02-g20/eg/law/w5/eg_law148_2019.pdf.
 The profile is a private employee with ordinary Law 148 coverage, outside the
 comprehensive health system, at the minimum injury cash rate. Annual wages mean
 twelve equal contribution wages, with the January amount unchanged throughout.
@@ -71,6 +71,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   else if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer social insurance: contribution-wage floor not applied; injury cash rate at the 0.5 % minimum; government employers (items 1-2) not distinguished"]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard egCap == 174000
 
 end EgGlobal

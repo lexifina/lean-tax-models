@@ -1,8 +1,8 @@
 name = "ToGlobal"
 version = "0.1.0"
-defaultTargets = ["ToGlobal", "toglobal"]
+defaultTargets = ["ToGlobal", "toglobal", "ToTax"]  # ToTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); ToTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); ToTax = the 1.x model, vendored from world/B14-pacific/to/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

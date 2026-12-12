@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /- Read held official LandTaxAct2025Jan24 articles9/14/15/16/17/41,
 HouseTaxAct2024Jan3 articles3/5/15. URLs:
@@ -29,33 +31,33 @@ namespace TwGlobal.Property2025
 open Lean TaxKernel TaxKernel.Global
 
 def common (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .household && strField g.raw "date" == "2025-07-01" &&
+  g.year == 2025 && g.entity == .household && TaxKernel.K.«date».str g.raw == "2025-07-01" &&
     g.assets.length == 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
-    boolField g.raw "twOtherTaxCompleteFacts" && boolField g.raw "twOtherTaxRules2025Confirmed" &&
-    boolField g.raw "twPropertyFullYearAndInterestConfirmed" && boolField g.raw "twPropertyNoOtherReliefsConfirmed"
+    TaxKernel.K.«twOtherTaxCompleteFacts».bool g.raw && TaxKernel.K.«twOtherTaxRules2025Confirmed».bool g.raw &&
+    TaxKernel.K.«twPropertyFullYearAndInterestConfirmed».bool g.raw && TaxKernel.K.«twPropertyNoOtherReliefsConfirmed».bool g.raw
 
 def urbanSpecified (g : CanonGlobal) : Bool :=
-  match g.raw.getObjValD "twLandUrbanConfirmed" with | .bool _ => true | _ => false
+  match g.raw.getObjValD TaxKernel.K.«twLandUrbanConfirmed».name with | .bool _ => true | _ => false
 
 def landEnabled (g : CanonGlobal) : Bool :=
-  let cl := strField g.raw "twLandClassConfirmed"
-  common g && boolField g.raw "twLandOnlyDeclaredTaxableValueConfirmed" &&
-    boolField g.raw "twLandAllOwnerLandInOneCityConfirmed" && boolField g.raw "twLandNoExcludedFarmIndustrialExemptLandConfirmed" &&
-    0 < intField g.raw "twLandProgressiveStartValueConfirmed" &&
+  let cl := TaxKernel.K.«twLandClassConfirmed».str g.raw
+  common g && TaxKernel.K.«twLandOnlyDeclaredTaxableValueConfirmed».bool g.raw &&
+    TaxKernel.K.«twLandAllOwnerLandInOneCityConfirmed».bool g.raw && TaxKernel.K.«twLandNoExcludedFarmIndustrialExemptLandConfirmed».bool g.raw &&
+    0 < TaxKernel.K.«twLandProgressiveStartValueConfirmed».int g.raw &&
     g.assets.all (fun a => a.kind == .land && 0 <= a.assessed &&
-      a.assessed == intField g.raw "twLandDeclaredAggregateValueConfirmed" &&
+      a.assessed == TaxKernel.K.«twLandDeclaredAggregateValueConfirmed».int g.raw &&
       (cl == "general" || (cl == "self_use" && urbanSpecified g &&
-        boolField g.raw "twLandArticle9ResidenceNoRentalBusinessConfirmed" &&
-        boolField g.raw "twLandArticle17OneSiteOwnerSpouseMinorsConfirmed" &&
-        boolField g.raw "twLandArticle41ApplicationEffectiveConfirmed" &&
-        0 < (assetAreaM2 g 0) && (assetAreaM2 g 0) <= if boolField g.raw "twLandUrbanConfirmed" then 300 else 700)))
+        TaxKernel.K.«twLandArticle9ResidenceNoRentalBusinessConfirmed».bool g.raw &&
+        TaxKernel.K.«twLandArticle17OneSiteOwnerSpouseMinorsConfirmed».bool g.raw &&
+        TaxKernel.K.«twLandArticle41ApplicationEffectiveConfirmed».bool g.raw &&
+        0 < (assetAreaM2 g 0) && (assetAreaM2 g 0) <= if TaxKernel.K.«twLandUrbanConfirmed».bool g.raw then 300 else 700)))
 
-def landValue (g : CanonGlobal) : Int := pos (intField g.raw "twLandDeclaredAggregateValueConfirmed")
+def landValue (g : CanonGlobal) : Int := pos (TaxKernel.K.«twLandDeclaredAggregateValueConfirmed».int g.raw)
 
 def landAmount (g : CanonGlobal) : Int :=
   let v := landValue g
-  if strField g.raw "twLandClassConfirmed" == "self_use" then v * 2 / 1000 else
-  let s := intField g.raw "twLandProgressiveStartValueConfirmed"
+  if TaxKernel.K.«twLandClassConfirmed».str g.raw == "self_use" then v * 2 / 1000 else
+  let s := TaxKernel.K.«twLandProgressiveStartValueConfirmed».int g.raw
   let x := pos (v - s)
   (min v s * 10 + min x (5 * s) * 15 + min (pos (x - 5 * s)) (5 * s) * 25 +
     min (pos (x - 10 * s)) (5 * s) * 35 + min (pos (x - 15 * s)) (5 * s) * 45 +
@@ -63,26 +65,26 @@ def landAmount (g : CanonGlobal) : Int :=
 
 def houseCommon (g : CanonGlobal) : Bool :=
   common g ||
-    (g.year == 2026 && g.entity == .household && strField g.raw "date" == "2026-07-01" &&
+    (g.year == 2026 && g.entity == .household && TaxKernel.K.«date».str g.raw == "2026-07-01" &&
       g.assets.length == 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
-      boolField g.raw "twOtherTaxCompleteFacts" &&
-      boolField g.raw "twPropertyFullYearAndInterestConfirmed" &&
-      boolField g.raw "twPropertyNoOtherReliefsConfirmed")
+      TaxKernel.K.«twOtherTaxCompleteFacts».bool g.raw &&
+      TaxKernel.K.«twPropertyFullYearAndInterestConfirmed».bool g.raw &&
+      TaxKernel.K.«twPropertyNoOtherReliefsConfirmed».bool g.raw)
 
 /- Ordinary residential use: 房屋稅條例5(1)(1)(4),5(2),6,25.
 「其他住家用房屋」 is distinct from 「非住家用房屋」 under5(1)(2).
 Local source URLs/version dates/SHA256 and conditions:
-residential_house_inputs/sources_taoyuan.json.
+owners/TW/RESIDENTIAL_HOUSE_REVIEW.md, residential_house_inputs/sources_taoyuan.json.
 Schedules read for both2025-07-01 and2026-07-01. Tainan effective2025-07-01;
 other retained municipal schedules effective2024-07-01. Earlier Tainan rate not extended.
-Generated
+Generated via owners/TW/tools/generate_taoyuan_house.py.
 -/
 def residentialAt (g : CanonGlobal) (i : Nat) : Bool :=
-  let raws := (g.raw.getObjValD "assets").getArr?.toOption.getD #[]
+  let raws := (g.raw.getObjValD TaxKernel.K.«assets».name).getArr?.toOption.getD #[]
   match raws[i]? with
   | none => false
-  | some j => strField j "twUseCategory" == "3.其他非自住住家用房屋" ||
-      strField j "twUseCategory" == "other_residential"
+  | some j => TaxKernel.K.«twUseCategory».str j == "3.其他非自住住家用房屋" ||
+      TaxKernel.K.«twUseCategory».str j == "other_residential"
 
 def hasResidential (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
@@ -91,8 +93,8 @@ def hasResidential (g : CanonGlobal) : Bool :=
 /-- Complete-facts one-asset input declares one nationwide ordinary taxable unit.
 An explicit legal nationwide count takes precedence; zero/malformed is unsupported. -/
 def residentialCount (g : CanonGlobal) : Int :=
-  match g.raw.getObjVal? "twHouseNationwideOtherResidentialCount" with
-  | .error _ => if boolField g.raw "twOtherTaxCompleteFacts" && g.assets.length == 1 then 1 else 0
+  match g.raw.getObjVal? TaxKernel.K.«twHouseNationwideOtherResidentialCount».name with
+  | .error _ => if TaxKernel.K.«twOtherTaxCompleteFacts».bool g.raw && g.assets.length == 1 then 1 else 0
   | .ok j => j.getInt?.toOption.getD 0
 
 /-- Enacted whole-count rates; source words are beside each representation. -/
@@ -153,9 +155,9 @@ def residentialRate (region : String) (n : Int) : Option (Int × String) :=
 
 def residentialReady (g : CanonGlobal) : Bool :=
   houseCommon g && residentialAt g 0 &&
-    boolField g.raw "twHouseCurrentBuildingValueConfirmed" &&
-    !boolField g.raw "twHouseArticle5SelfUseConditionsConfirmed" &&
-    !boolField g.raw "twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed" &&
+    TaxKernel.K.«twHouseCurrentBuildingValueConfirmed».bool g.raw &&
+    !TaxKernel.K.«twHouseArticle5SelfUseConditionsConfirmed».bool g.raw &&
+    !TaxKernel.K.«twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed».bool g.raw &&
     g.assets.all (fun a => a.kind == .realEstate && 0 <= a.assessed &&
       (residentialRate a.region (residentialCount g)).isSome)
 
@@ -177,12 +179,12 @@ def residentialNotes (g : CanonGlobal) : List String :=
     ["房屋稅 unsupported: other residential use under 房屋稅條例5(1)1(4); local ordinance or complete nationwide-count/current-value/full-year/classification facts not established. No business-use rate applied."]
 
 def houseEnabled (g : CanonGlobal) : Bool :=
-  houseCommon g && boolField g.raw "twHouseCurrentBuildingValueConfirmed" &&
-    boolField g.raw "twHouseArticle5SelfUseConditionsConfirmed" &&
-    boolField g.raw "twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed" &&
-    boolField g.raw "twHouseLocalThresholdLegallyApplicableConfirmed" &&
+  houseCommon g && TaxKernel.K.«twHouseCurrentBuildingValueConfirmed».bool g.raw &&
+    TaxKernel.K.«twHouseArticle5SelfUseConditionsConfirmed».bool g.raw &&
+    TaxKernel.K.«twHouseSingleNationwideOwnerSpouseMinorChildrenConfirmed».bool g.raw &&
+    TaxKernel.K.«twHouseLocalThresholdLegallyApplicableConfirmed».bool g.raw &&
     g.assets.all (fun a => a.kind == .home && 0 <= a.assessed &&
-      a.assessed <= intField g.raw "twHouseLocalOnePercentThresholdConfirmed" (-1))
+      a.assessed <= TaxKernel.K.«twHouseLocalOnePercentThresholdConfirmed».int g.raw (-1))
 
 def houseAmount (g : CanonGlobal) : Int :=
   match g.assets.head? with | none => 0 | some a => pos a.assessed / 100

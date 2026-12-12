@@ -1,8 +1,10 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Madagascar: impôt sur les revenus salariaux et assimilés (IRSA), Code des impôts "mis à jour suivant la LFI 2025"
-(impots.mg, Codes et Manuels, "CDI _ LFI 2025.pdf"2026-11-20),
+(impots.mg, Codes et Manuels, "CDI _ LFI 2025.pdf", fetched from the laptop 2026-11-20; `mg/law/cdi_lfi2025.pdf`),
 tax year 2025
 
 * art. 01.03.09: deductions: "1° Les retenues ... en vue de la constitution de pensions ou de retraite, dans la limite
@@ -22,8 +24,8 @@ The CDI "LFI 2026" (same folder) adds a 25 % band above Ar 4 000 000 from 2026: 
 before it. CNaPS / health-organisation employee contributions: rates not reached (cnaps.mg gives none); optional input
 `cnapsEmployee` (annual household total, deducted within the 10 % limit), 0 by default.
 W5 pattern A (2026-11-20): CNaPS worker contribution 1 % of remuneration up to the art. 37 ceiling. Ceiling: **Code de
-prévoyance sociale** (as published by the CNaPS, cnaps.mg document "cps", copy of 2023-01-24;
-) art. 37: "Le montant des rémunérations à prendre pour base de calcul des cotisations ne peut être
+prévoyance sociale** (as published by the CNaPS, cnaps.mg document "cps", Internet Archive capture 2023-01-24;
+`mg/law/w5/`) art. 37: "Le montant des rémunérations à prendre pour base de calcul des cotisations ne peut être
 inférieur au montant des salaires minima réglementaires. Les rémunérations dépassant huit fois la valeur du Salaire
 Minimum d'Embauche de la Catégorie M1 du Code du Travail ne sont retenues que pour ce montant." Rate: the CNaPS page
 "Taux des cotisations" (capture 2011-05-25): "REGIME EMPLOYEUR TRAVAILLEUR Général 13% 1%" (official secondary: the
@@ -43,6 +45,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 01.03.16 A (monthly). -/
 def sched : Schedule := Schedule.ofList [(0, 0), (350000, 500), (400000, 1000), (500000, 1500), (600000, 2000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def minimum : Int := 3000        -- art. 01.03.16
 def perDependant : Int := 2000   -- art. 01.03.19
 def depThreshold : Int := 350000 -- art. 01.03.19
@@ -60,6 +65,7 @@ def cnapsWorker (w : Int) : Int :=
   -- CPS art. 37, 1st paragraph: the base « ne peut être inférieur au montant des salaires minima réglementaires »
   -- (12 full months of work assumed, as the 2026 key does)
   if w ≤ 0 then 0 else divR .down (max (12 * sme2025) (min w (12 * cnapsCeilingMonth)) * cnapsWorkerBp) 10000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnapsCeilingMonth = 2101440
 #guard cnapsWorker 12000000 = 120000 ∧ cnapsWorker 100000000 = 252172
 
@@ -76,7 +82,7 @@ def person (w soc : Int) (deps : Nat) : Int :=
   perPeriod 12 (fun m => irsaMonth m deps) (w - socAllowed)
 
 def familyAllowanceRecipient (household : Canon) : Option Nat :=
-  match household.raw.getObjVal? "mgFamilyAllowanceRecipient" >>= Lean.Json.getNat? with
+  match household.raw.getObjVal? TaxKernel.K.«mgFamilyAllowanceRecipient».name >>= Lean.Json.getNat? with
   | .ok 1 => some 0
   | .ok 2 => some 1
   | _ => none
@@ -94,7 +100,7 @@ def out (c : Canon) : Out :=
   let stat : List Int := c.adults.map (fun a => cnapsWorker a.wages)
   let soc := if useStat then sumInts stat else socIn
   let n := c.adults.length
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -122,18 +128,22 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["wages paid evenly over 12 months (IRSA is monthly)", "dependants: children under 21 only (students to 25 and ascendants not counted)"])
 
 def country : Country := { code := "MG", name := "Madagascar (IRSA)", currency := "MGA", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: 1 000 000 a month: 2 500 + 10 000 + 15 000 + 80 000 = 107 500; with 2 dependants 103 500. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard irsaMonth 1000000 0 = 107500 ∧ irsaMonth 1000000 2 = 103500
 /- The minimum: no tax on 300 000 a month, but Ar 3 000 is due. -/
 #guard irsaMonth 300000 0 = 3000
 /- At 350 100 the dependants' reduction starts and is floored by the minimum: 5 + 0 -> 3 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard irsaMonth 350100 1 = 3000
 
 /- The Ar 3 000 minimum swallows the dependants' reduction at low pay: 400 000 a month pays 3 000 with or without
    two children (2 500 - 4 000 < 3 000). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard irsaMonth 400000 2 = 3000 ∧ irsaMonth 400000 0 = 3000
 
 end MgTax

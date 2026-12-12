@@ -1,15 +1,16 @@
 import R4Common
+import TaxKernel.WellFormed
 
 /-!
 # Mauritius 2025: VAT (5111) and excise duty (5121)
 
-Sources (MRA consolidated texts, registry fetch; the Excise Act endnotes run to
+Sources (MRA consolidated texts, registry fetch `global/registry/afm_data/fetch/MU/`; the Excise Act endnotes run to
 the Finance Act 2025):
 * **VAT Act 1998**, Fourth Schedule (section 10): "Rate of VAT … 15 per cent". The First (exempt) and Fifth
   (zero-rated) Schedules list medical, hospital and dental services, educational services, pharmaceutical products of
   headings 30.01-30.06, water supplied by the Central Water Authority and electricity supplied by the CEB, but the
   extracted text does not show which of the two schedules each item sits in: every basket line is at 15 % here
-  (listed in `unsupported`).
+  (grade B; listed in `unsupported`).
 * **Excise Act 1994**, First Schedule: "22.03 Beer made from malt: Of an alcoholic strength not exceeding 9 degrees:
   … 2203.00.19 Other … Rs 58.10 per litre" (cans: plus Rs 2 per can); "Of an alcoholic strength … other … Rs 80.65";
   whiskies and other spirits "2208.30.90 … Rs 2,705.70 per litre absolute alcohol"; "2402.20.00 Cigarettes
@@ -21,6 +22,9 @@ namespace MuGlobal
 open TaxKernel TaxKernel.Global
 
 def vatM : Vat := { name := "Value Added Tax", standard := 1500 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vatM_valid : TaxKernel.Global.Vat.wf vatM = true := by decide
 
 def vat : Family := R4.vatFamily vatM "VAT Act 1998 s. 10 and Fourth Schedule (15 %)"
 
@@ -48,6 +52,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .petrol) then ["Excise Act 2710.19.19 Mogas: Rs 9.87 per litre charged; petroleum levies outside the Excise Act (the Part II MID levy table) not modelled"] else [])
 
 -- a litre of 5 % beer: Rs 58.10; a litre of 40 % whisky: 0,4 l absolute alcohol × Rs 2 705.70 = 1 082.28
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges excises [{ good := .beer, amount := 200, quantity := 1000, abvBp := 500 }]).map (·.due) == [58]
 #guard (R4.exciseCharges excises [{ good := .spirits, amount := 2000, quantity := 1000, abvBp := 4000 }]).map (·.due) == [1082]
 -- ten litres of petrol: Rs 98,70

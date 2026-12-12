@@ -27,6 +27,7 @@ def pct (p x : Int) : Int := rnd (p * x) 10000
 
 /-- The positive part, `max 0 x`. -/
 def pos (x : Int) : Int := max 0 x
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rnd_exact (k d : Int) (hd : 0 < d) : rnd (k * d) d = k := by
   unfold rnd
@@ -35,10 +36,12 @@ theorem rnd_exact (k d : Int) (hd : 0 < d) : rnd (k * d) d = k := by
   rw [h, Int.add_comm, Int.add_mul_ediv_left _ _ (by omega)]
   have : d / (2 * d) = 0 := Int.ediv_eq_zero_of_lt (by omega) (by omega)
   omega
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rnd_mono {a b d : Int} (hd : 0 < d) (h : a ≤ b) : rnd a d ≤ rnd b d := by
   unfold rnd
   exact Int.ediv_le_ediv (by omega) (by omega)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem rnd_nonneg {a d : Int} (hd : 0 < d) (h : 0 ≤ a) : 0 ≤ rnd a d := by
   unfold rnd

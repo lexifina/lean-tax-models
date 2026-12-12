@@ -1,4 +1,6 @@
 import CnhkGlobal.Corporate
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Hong Kong 2026/27: qualifying debt instruments in the profits tax (1200), IRO (Cap. 112) ss. 14A and 26A
@@ -26,25 +28,25 @@ namespace CnhkGlobal.Y2026.Qdi
 open TaxKernel TaxKernel.Global
 
 def cj (g : CanonGlobal) : Lean.Json :=
-  match g.raw.getObjVal? "company" with
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
   | .ok j => j
   | .error _ => Lean.Json.mkObj []
 
 def items (g : CanonGlobal) : List Lean.Json :=
-  if g.entity != .company then [] else (arrField (cj g) "qdiIncome").toList
+  if g.entity != .company then [] else (TaxKernel.K.«qdiIncome».arr (cj g)).toList
 
 /-- 0 = not chargeable (s. 14A (1B) or s. 26A (1) (h)-(i)), 1 = half rate (s. 14A (1)), 2 = ordinary. -/
 def treat (j : Lean.Json) : Nat :=
-  let d := strField j "issueDate" "2018-04-01"
-  let a := boolField j "associate"
-  let t := strField j "term" "medium"
+  let d := TaxKernel.K.«issueDate».str j "2018-04-01"
+  let a := TaxKernel.K.«associate».bool j
+  let t := TaxKernel.K.«term».str j "medium"
   if !(d < "2018-04-01") then (if a then 2 else 0)
   else if t == "long" then (if a && !(d < "2011-03-25") then 2 else if d < "2003-03-05" then 1 else 0)
   else if t == "short" then (if a || d < "2011-03-25" then 2 else 1)
   else (if a && !(d < "2011-03-25") then 2 else 1)
 
 def sumOf (g : CanonGlobal) (k : Nat) : Int :=
-  ((items g).filter (fun j => treat j == k)).foldl (fun s j => s + pos (intField j "amount")) 0
+  ((items g).filter (fun j => treat j == k)).foldl (fun s j => s + pos (TaxKernel.K.«amount».int j)) 0
 
 def note (e h : Int) : String :=
   s!"; IRO s. 14A (1B), s. 26A (1) (h)-(i): qualifying debt instrument interest and gains {e} not chargeable; s. 14A (1): {h} charged at one-half of the Sch. 8 rate (separate charge), outside the Sch. 8B section 14 assessable profits"
@@ -71,6 +73,7 @@ private def q (d t : String) (a : Bool) : Lean.Json :=
   Lean.Json.mkObj [("amount", Lean.toJson (400000 : Int)), ("issueDate", Lean.toJson d), ("term", Lean.toJson t),
     ("associate", Lean.toJson a)]
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard treat (q "2020-06-01" "medium" false) == 0
 #guard treat (q "2020-06-01" "medium" true) == 2
 #guard treat (q "2015-01-01" "medium" false) == 1
@@ -80,6 +83,7 @@ private def q (d t : String) (a : Bool) : Lean.Json :=
 #guard treat (q "2012-01-01" "long" false) == 0
 #guard (halfCharge 400000).due == 33000
 -- profit 3,000,000 with 400,000 half-rate QDI profits: 2,600,000 two-tier = 165,000 + 99,000; 400,000 x 8.25 % = 33,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard Corporate.cit.citTax { profit := 3000000, exemptIncome := 400000 } == 264000
 
 end CnhkGlobal.Y2026.Qdi

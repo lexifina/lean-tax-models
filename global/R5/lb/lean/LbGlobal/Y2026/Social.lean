@@ -2,7 +2,7 @@ import LbGlobal.Social
 
 /-! # Lebanon 2026: NSSF employee & employer contributions with the 2026 ceilings (2100 & 2200)
 
-(PwC Lebanon reviewed 1.7.2026): the monthly ceiling of the sickness and
+Research `y2026/research/lb.json` entry 2 (reviewer RC1, PwC Lebanon reviewed 1.7.2026, B): the monthly ceiling of the sickness and
 maternity branch is LBP 120,000,000 from August 2025 (Decree 887 of 14/08/2025, memo 805) and the family allowance ceiling LBP
 18,000,000 from 1 July 2025 (Decree 422 of 10/06/2025, memo 793); both hold for all of 2026, so the yearly caps of an even monthly
 wage are 12 x 120 m and 12 x 18 m (2025: 7 x 90 m + 5 x 120 m and 6 x 12 m + 6 x 18 m). The rates are those of the 2025 model
@@ -38,6 +38,7 @@ def social26 : Family :=
 
 def notes26 (g : CanonGlobal) : List String := socialUnsupported g
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sickCap26 == 1440000000
 #guard famCap26 == 296000000
 -- the 2026 caps are above the 2025 yearly caps (1,230 m and 180 m)

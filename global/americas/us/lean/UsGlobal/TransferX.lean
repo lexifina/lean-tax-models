@@ -1,5 +1,6 @@
 import UsGlobal.Pit
 import Compare.Extra
+import TaxKernel.Keys
 
 /-!
 # United States: valuation of gifts by rule and the generation-skipping transfer tax (both years)
@@ -29,7 +30,7 @@ def keys : List String :=
    "gstExemptionAllocated", "generationSkipping"]
 
 def rawTransfers (g : CanonGlobal) : List Json :=
-  match g.raw.getObjVal? "transfers" with
+  match g.raw.getObjVal? TaxKernel.K.«transfers».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
@@ -63,7 +64,7 @@ def gstExemption (year : Nat) : Int := if year ≥ 2026 then 15000000 else 13990
 
 def gstCharges (g : CanonGlobal) : List Charge :=
   (g.transfers.zip (rawTransfers g)).zipIdx.filterMap fun ((t, j), i) =>
-    if (j.getObjVal? "gstExemptionAllocated").toOption.isNone then none else
+    if (j.getObjVal? TaxKernel.K.«gstExemptionAllocated».name).toOption.isNone then none else
     if !(t.relation == .grandchild || Compare.Extra.gb j "generationSkipping") then none else
     let base := xValue t j
     let alloc := min (pos (ji j "gstExemptionAllocated")) (gstExemption g.year)

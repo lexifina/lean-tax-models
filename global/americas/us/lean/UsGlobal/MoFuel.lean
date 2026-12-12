@@ -1,4 +1,6 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Missouri state motor fuel tax, consumer quantities, 2025 and 2026
@@ -46,31 +48,31 @@ namespace UsGlobal.MoFuel
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 def rate (g : CanonGlobal) (j : Json) : Option Int :=
-  let month := natField j "usMoTaxPeriodMonth"
+  let month := TaxKernel.K.«usMoTaxPeriodMonth».nat j
   if !(g.year == 2025 || g.year == 2026) || month < 1 || month > 12 ||
-      strField j "region" != "MO" ||
-      !(boolField j "usMoTaxUnpaid") ||
-      !(boolField j "usMoTaxableUseEstablished") ||
-      !(boolField j "usMoNoExemptionOrRefund") ||
-      !(boolField j "usMoDedicatedMotorFuelUse") ||
-      intField j "usMoTaxableGallonsEquivalent" < 0 then none
+      TaxKernel.K.«region».str j != "MO" ||
+      !(TaxKernel.K.«usMoTaxUnpaid».bool j) ||
+      !(TaxKernel.K.«usMoTaxableUseEstablished».bool j) ||
+      !(TaxKernel.K.«usMoNoExemptionOrRefund».bool j) ||
+      !(TaxKernel.K.«usMoDedicatedMotorFuelUse».bool j) ||
+      TaxKernel.K.«usMoTaxableGallonsEquivalent».int j < 0 then none
   else
-    match strField j "usMoFuelCategory" with
+    match TaxKernel.K.«usMoFuelCategory».str j with
     | "gasoline" | "diesel" | "kerosene" | "blended" =>
       some (if g.year == 2025 && month <= 6 then 270 else 295)
     | "CNG" | "LNG" | "propane" =>
-      if boolField j "usMoNoAlternativeFuelDecal" then some 170 else none
+      if TaxKernel.K.«usMoNoAlternativeFuelDecal».bool j then some 170 else none
     | "aviationGasoline" =>
-      if boolField j "usMoReciprocatingAircraft" then some 90 else none
+      if TaxKernel.K.«usMoReciprocatingAircraft».bool j then some 90 else none
     | _ => none
 
 def fuel : Family :=
   { name := "5121 Missouri consumer motor fuel tax", covers := [.excise],
-    run := fun _ g _ => (arrField g.raw "consumption").toList.zipIdx.flatMap fun (j,i) =>
+    run := fun _ g _ => (TaxKernel.K.«consumption».arr g.raw).toList.zipIdx.flatMap fun (j,i) =>
       match rate g j with
       | none => []
       | some mills => [charge .excise "Missouri state motor fuel excise"
-          (intField j "usMoTaxableGallonsEquivalent") id
+          (TaxKernel.K.«usMoTaxableGallonsEquivalent».int j) id
           (fun qty => divR .down (qty * mills) 1000)
           (event := s!"consumption {i+1}") (level := .state)
           (statute := "RSMo 142.800(3),(37), 142.803(1)-(3), 142.822; effective 2017/2021 texts read on official Missouri Revisor; gross unpaid consumer fuel tax, supplied taxable gallons/equivalents and conditions; refunds/penalties/interest excluded")] }

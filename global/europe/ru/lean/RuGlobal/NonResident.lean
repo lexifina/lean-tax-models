@@ -1,10 +1,12 @@
 import TaxKernel.World
 import RuTax.Basic
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Russia: НДФЛ of individuals who are not tax residents (gfr1, 2026-11-30)
 
-НК РФ ст. 224 п. 3 (text as in force from 1 January 2025, 425-ФЗ of
+НК РФ ст. 224 п. 3 (text as in force from 1 January 2025, `ru/law/nkrf224_legalacts_wb20250219.txt`; 425-ФЗ of
 28.11.2025 changes no rate for 2026): "Налоговая ставка устанавливается в размере 30 процентов в отношении всех
 доходов, получаемых физическими лицами, не являющимися налоговыми резидентами Российской Федерации, за исключением
 доходов, получаемых: в виде дивидендов от долевого участия в деятельности российских организаций ... в отношении
@@ -27,11 +29,17 @@ def adultNonresident (a : Json) : Bool :=
 
 /-- ст. 224 п. 3: 30 %. -/
 def flat30 : Schedule := Schedule.ofList [(0, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem flat30_valid : TaxKernel.Schedule.wf flat30 = true := by decide
 /-- ст. 224 п. 3, second paragraph: 15 % on dividends from Russian organisations. -/
 def flat15 : Schedule := Schedule.ofList [(0, 1500)]
 
+-- provenance: property (well-formedness of the parameter record)
+theorem flat15_valid : TaxKernel.Schedule.wf flat15 = true := by decide
+
 def out? (c : Canon) : Option Out :=
-  let adults := ((c.raw.getObjValD "adults").getArr?.toOption.getD #[]).toList
+  let adults := ((c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   if adults.isEmpty || !adults.all adultNonresident then none else
   let main := RuTax.taxOn flat30 (sumInts (c.adults.map fun a => a.wages + pos a.selfEmployment) + c.rentalIncome)
   let div := RuTax.taxOn flat15 c.dividends

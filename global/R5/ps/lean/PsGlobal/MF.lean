@@ -4,6 +4,8 @@ import PsGlobal.Y2026.Model
 import PsGlobal.HouseholdConcepts
 import PsGlobal.CxeConcepts
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # PS: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -22,14 +24,14 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
 def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
 def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+           raw := let as := TaxKernel.K.«adults».arr c.raw
+                  if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
 
 /-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
@@ -49,9 +51,9 @@ def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map 
 /-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
 "" when not given). -/
 def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
+  match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | .ok f => (match f.getObjVal? TaxKernel.K.«payer».name with | .ok (.str s) => s | _ => "")
       | _ => "")
   | _ => ""
 
@@ -91,8 +93,8 @@ def family (m : GlobalModel) : Family :=
     Official WAFA ITL 8/2011 art. 14 and existing Income.person contract;
     source/conditions: owners/PS/INCOME_PERSON_SCOPE_REVIEW.md. No tariff. -/
 def incomePersonIssue (g : CanonGlobal) (r : Income) (i : Nat) : String :=
-  let raw := (arrField g.raw "incomes").toList.getD i Json.null
-  match raw.getObjVal? "person" with
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList.getD i Json.null
+  match raw.getObjVal? TaxKernel.K.«person».name with
   | .error _ =>
     if r.person ≥ g.household.adults.length then "person does not identify a household adult" else ""
   | .ok _ =>
@@ -118,11 +120,11 @@ def rentalRecordIssue (r : Income) : String :=
     Official ITL 8/2011 arts. 7(15), 31(10)-(11) and existing Income contract;
     conditions/current-year limits: owners/PS/RENT_FIELD_VALIDATION_REVIEW.md. -/
 def rentalFieldIssue (g : CanonGlobal) (i : Nat) : String :=
-  let raw := (arrField g.raw "incomes").toList.getD i Json.null
-  let foreignBad := match raw.getObjVal? "foreign" with
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList.getD i Json.null
+  let foreignBad := match raw.getObjVal? TaxKernel.K.«foreign».name with
     | .error _ | .ok .null | .ok (.bool _) => false
     | _ => true
-  let withheldBad := match raw.getObjVal? "withheld" with
+  let withheldBad := match raw.getObjVal? TaxKernel.K.«withheld».name with
     | .error _ | .ok .null | .ok (.num _) => false
     | _ => true
   if foreignBad && withheldBad then "foreign is not a Boolean and withheld is not a numeric amount"
@@ -135,8 +137,8 @@ def rentalFieldIssue (g : CanonGlobal) (i : Nat) : String :=
     resident-payer rule in ITL art. 31(2). No credit or exemption is inferred.
     Official words/current-year limits: owners/PS/DIVIDEND_SOURCE_REVIEW.md. -/
 def dividendSourceIssue (g : CanonGlobal) (r : Income) (i : Nat) : String :=
-  let raw := (arrField g.raw "incomes").toList.getD i Json.null
-  let malformed := match raw.getObjVal? "foreign" with
+  let raw := (TaxKernel.K.«incomes».arr g.raw).toList.getD i Json.null
+  let malformed := match raw.getObjVal? TaxKernel.K.«foreign».name with
     | .error _ | .ok .null | .ok (.bool _) => false
     | _ => true
   if malformed then "foreign is not a Boolean; dividend source qualification is unreadable"
@@ -173,8 +175,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let r := s .rent
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+           raw := ((c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (c.interest + i))).setObjVal! TaxKernel.K.«dividends».name
+             (toJson (c.dividends + d))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + r)) }
 
 /-- Official MOLG consolidated General Pension Law 7/2005, arts. 1, 2, 8, 9, 16-18;
     owner source/conditions: owners/PS/PENSION_REVIEW.md, PDF SHA256
@@ -219,10 +221,10 @@ def wageRecordIssue (g : CanonGlobal) (r : Income) (i : Nat) : String :=
     if PsTax.explicitNonresident g.household r.person then
       "nonresident wage treatment is not modelled"
     else
-      let raw := (arrField g.raw "incomes").toList.getD i Json.null
-      let date := strField raw "date" (attrLineDate g)
+      let raw := (TaxKernel.K.«incomes».arr g.raw).toList.getD i Json.null
+      let date := TaxKernel.K.«date».str raw (attrLineDate g)
       -- The event-year pass retains the declared annual year in raw.
-      let annualYear := natField g.raw "year" g.year
+      let annualYear := TaxKernel.K.«year».nat g.raw g.year
       if date == "" then "" else
       match date.splitOn "-" with
       | [ys, ms, ds] =>
@@ -343,7 +345,7 @@ def assignedRent (g : CanonGlobal) : List Int :=
 /-- Internal route data, recomputed from incomes[]; no public input flag. -/
 def withRentAllocation (g : CanonGlobal) (c : Canon) : Canon :=
   if g.companyOnly || c.adults.isEmpty then c else
-  { c with raw := c.raw.setObjVal! "__psAssignedRentalIncome" (toJson (assignedRent g)) }
+  { c with raw := c.raw.setObjVal! TaxKernel.K.«__psAssignedRentalIncome».name (toJson (assignedRent g)) }
 
 /-- Both current PS year plans use the same native PIT; their pitCharges retain
     the plan's year citations. No assigned rent delegates to the original PIT. -/

@@ -1,4 +1,5 @@
 import UsGlobal.Y2026.Pit.TaxCode.Individual.D.Basic
+import UsGlobal.Y2026.Pit.TaxCode.Individual.D.PtcTable2Data
 
 /-!
 # §36B Premium tax credit, tax year 2025 (and the 2026 rule)
@@ -73,42 +74,8 @@ nearest whole dollar"; credit = smaller of the premium and benchmark minus contr
 def ptcForm2025 (F B P h : Int) : Int :=
   if h < F then 0 else min P (pos (B - roundDollar (h * ptcFigure (ptcLine5 F h)) 10000))
 
-/-- Form 8962 (2025), Table 2, transcribed from the instructions: pairs "line 5 percentage, applicable figure ×
-10000". -/
-def ptcTable2Text : String := "
-150 0  151 4  152 8  153 12  154 16  155 20  156 24  157 28  158 32  159 36
-160 40  161 44  162 48  163 52  164 56  165 60  166 64  167 68  168 72  169 76
-170 80  171 84  172 88  173 92  174 96  175 100  176 104  177 108  178 112  179 116
-180 120  181 124  182 128  183 132  184 136  185 140  186 144  187 148  188 152  189 156
-190 160  191 164  192 168  193 172  194 176  195 180  196 184  197 188  198 192  199 196
-200 200  201 204  202 208  203 212  204 216  205 220  206 224  207 228  208 232  209 236
-210 240  211 244  212 248  213 252  214 256  215 260  216 264  217 268  218 272  219 276
-220 280  221 284  222 288  223 292  224 296  225 300  226 304  227 308  228 312  229 316
-230 320  231 324  232 328  233 332  234 336  235 340  236 344  237 348  238 352  239 356
-240 360  241 364  242 368  243 372  244 376  245 380  246 384  247 388  248 392  249 396
-250 400  251 404  252 408  253 412  254 416  255 420  256 424  257 428  258 432  259 436
-260 440  261 444  262 448  263 452  264 456  265 460  266 464  267 468  268 472  269 476
-270 480  271 484  272 488  273 492  274 496  275 500  276 504  277 508  278 512  279 516
-280 520  281 524  282 528  283 532  284 536  285 540  286 544  287 548  288 552  289 556
-290 560  291 564  292 568  293 572  294 576  295 580  296 584  297 588  298 592  299 596
-300 600  301 603  302 605  303 608  304 610  305 613  306 615  307 618  308 620  309 623
-310 625  311 628  312 630  313 633  314 635  315 638  316 640  317 643  318 645  319 648
-320 650  321 653  322 655  323 658  324 660  325 663  326 665  327 668  328 670  329 673
-330 675  331 678  332 680  333 683  334 685  335 688  336 690  337 693  338 695  339 698
-340 700  341 703  342 705  343 708  344 710  345 713  346 715  347 718  348 720  349 723
-350 725  351 728  352 730  353 733  354 735  355 738  356 740  357 743  358 745  359 748
-360 750  361 753  362 755  363 758  364 760  365 763  366 765  367 768  368 770  369 773
-370 775  371 778  372 780  373 783  374 785  375 788  376 790  377 793  378 795  379 798
-380 800  381 803  382 805  383 808  384 810  385 813  386 815  387 818  388 820  389 823
-390 825  391 828  392 830  393 833  394 835  395 838  396 840  397 843  398 845  399 848
-400 850"
-
-def pairUp : List Int → List (Int × Int)
-  | a :: b :: rest => (a, b) :: pairUp rest
-  | _ => []
-
-def ptcTable2 : List (Int × Int) :=
-  pairUp (((ptcTable2Text.splitOn "\n").flatMap (·.splitOn " ")).filterMap String.toInt?)
+-- The 2025 Table 2 transcription (`ptcTable2Text`) is checked in the 2025 model (TaxCode/Individual/D/PremiumTaxCredit.lean);
+-- this 2026 copy checks the 2026 Table 2 instead (`ptcTable2_2026_from_formula` below).
 
 /-! ## 2025: reconciliation -/
 
@@ -145,6 +112,28 @@ def ptcRate2026 (F h : Int) : Int :=
 /-- The 2026 credit: §36B(c)(1)(A) applicable taxpayer 100%–400% ("does not exceed 400 percent"). -/
 def ptc2026 (F B P h : Int) : Int :=
   if h < F ∨ 4 * F < h then 0 else min P (pos (B - roundDollar (h * ptcRate2026 F h) (8500000 * F)))
+
+/-- Form 8962 (2026) Table 2's applicable figure for a whole line-5 percentage `p`: the 2026 applicable percentage
+`ptcRate2026` at `p`, rounded to the nearest basis point (half up). -/
+def ptcFigure2026 (p : Int) : Int := (2 * ptcRate2026 100 p + 85000) / 170000
+
+-- source: official-example (published table: IRS, Instructions for Form 8962 (2026), draft of 5 Nov 2026, Table 2,
+-- law/i8962_2026dft_20261211.pdf, sha256 06eb732540186302b2146e0ac61d86e39e4c9d28dc8b05969043e940797459fe, parsed by
+-- the build tools)
+-- provenance: statute (official table vs the statutory formula, 26 U.S.C. §36B(b)(3)(A) with Rev. Proc. 2025-25 §3.01; table: IRS Instructions for Form 8962 (2026, draft 5 Nov 2026) Table 2, law/i8962_2026dft_20261211.pdf, sha256 06eb732540186302b2146e0ac61d86e39e4c9d28dc8b05969043e940797459fe, parser the build tools)
+/-- Every row of the IRS's 2026 Table 2 (line 5 = 133 ... 299, and the open rows "less than 133" and "300 thru 400")
+equals the Rev. Proc. 2025-25 §3.01 applicable percentage of `ptcRate2026` at that whole percentage, rounded to the
+nearest basis point. A wrong initial/final percentage or tier edge in `ptcRate2026`, or a wrong cell, breaks the build.
+No row differs. (The model's `ptc2026` applies `ptcRate2026` to the exact ratio, not to Table 2's truncated line 5 and
+rounded figure; that reading is not what this theorem checks.) -/
+theorem ptcTable2_2026_from_formula :
+    ptcTable2y2026.length = 167 ∧ ptcTable2y2026.all (fun (p, v) => ptcFigure2026 p == v) = true ∧
+    ptcTable2y2026Open.length = 2 ∧
+    ptcTable2y2026Open.all (fun (k, a, b, v) =>
+      if k == "lt" then ptcFigure2026 100 == v && ptcFigure2026 (a - 1) == v
+      else if k == "thru" then ptcFigure2026 a == v && ptcFigure2026 b == v && ptcFigure2026 ((a + b) / 2) == v
+      else false) = true := by
+  decide +kernel
 
 /-! ## Tests -/
 

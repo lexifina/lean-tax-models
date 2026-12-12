@@ -38,14 +38,15 @@ def savingsMin : Int := 3000
 
 /-- Llei 17/2008 art. 100.1, general branch, as replaced by Llei 2/2016, del 10 de març, del pressupost per a l'exercici
 del 2016, disposició final sisena §1 (BOPA 20/2016 of 2016-03-30, in force 2016-03-31; it rewrites art. 100 of the
-consolidated text of 16 September 2015): "Part empresarial | 7%", "Part assalariada | 3%" (W5,
-2026-11-20; Global law `andorra/national/acts/lleis/2016-002`, copy). Llei 18/2014 art. 26 had set
+consolidated text of 16 September 2015): "Part empresarial | 7%", "Part assalariada | 3%" (W5 review pass 4,
+2026-11-20; Global law `andorra/national/acts/lleis/2016-002`, copy in `ad/law/w5/`). Llei 18/2014 art. 26 had set
 6 % / 2 % ("Part assalariada | 2%"); its art. 100.3 lets the budget law change the rate. No later text in the corpus
 replaces art. 100 (searched to the 2026 budget law). Art. 103.2 (Llei 18/2014 art. 29): retirement branch, "Part
 assalariada 3,5%". The input `adCassGeneral2014: true` applies the Llei 18/2014 rate (the model's pre-W5 output). -/
 def cassGeneral : Int := 300
 def cassGeneral2014 : Int := 200
 def cassRetirement : Int := 350
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cassGeneral + cassRetirement = 650 ∧ cassGeneral2014 + cassRetirement = 550
 
 end AdTax

@@ -1,25 +1,28 @@
 import ThGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Thailand 2025: value added tax (5111); excise (5121)
 
 Source: Revenue Code, Chapter 4 ss. 80-82 as published by the Revenue Department (rd.go.th/5206.html, current text
-with its amendment notes).
+with its amendment notes; `th/law/rd/rd_5206.html`, sha256 in `SHA256SUMS`).
 * **s. 80**: "ให้ใช้อัตราภาษีร้อยละ 10.0 … อัตราภาษีตามวรรคหนึ่งให้ลดลงได้โดยตราเป็นพระราชกฤษฎีกา"; the reduction to 7 % for 2025 is
   by Royal Decree: **พระราชกฤษฎีกา ... ว่าด้วยการลดอัตราภาษีมูลค่าเพิ่ม (ฉบับที่ 790) พ.ศ. 2567** (ราชกิจจานุเบกษา เล่ม 141
   ตอนที่ 57 ก, 20 Sep 2024; in force 1 Oct 2024) replaces มาตรา 4 of decree No. 646: "ร้อยละหกจุดสาม" (6.3 %) for liabilities
   from 1 Oct 2017 to 30 Sep 2025; **ฉบับที่ 799 พ.ศ. 2568** (เล่ม 142 ตอนที่ 59 ก, 14 Sep 2025; in force 1 Oct 2025) the same
-  6.3 % to 30 Sep 2026 (rd.go.th, `dc799.pdf`, read on the page images;
-  `rd_dc799.pdf`). So 6.3 % all of 2025 (no split); with the local-government VAT of one ninth
-  (6.3 % x 1/9 = 0.7 %, not read: registry) the 7 % charged. (the local share and s. 81/1 decree not read).
+  6.3 % to 30 Sep 2026 (rd.go.th `fileadmin/user_upload/kormor/newlaw/dc790.pdf`, `dc799.pdf`, read on the page images;
+  `th/law/rd/rd_dc790.pdf`, `rd_dc799.pdf`). So 6.3 % all of 2025 (no split); with the local-government VAT of one ninth
+  (6.3 % x 1/9 = 0.7 %, not read: registry) the 7 % charged. Grade B (the local share and s. 81/1 decree not read).
 * **s. 81 (1)** exempt: (ก)/(ข) unprocessed agricultural and animal products; (ฉ) newspapers, magazines, textbooks;
   (ช) education by schools; (ญ) medical care by hospitals; (ณ) domestic transport; (ต) letting of immovable property.
 * **s. 81/1**: small businesses below the Royal Decree amount (at least 600 000 baht a year) are exempt; the decree's
   1 800 000 baht is used (flagged).
 Financial services are under the specific business tax (Chapter 5), not VAT: exempt here.
 
-**ภาษีสรรพสามิต (session 8)**: พ.ร.บ.ภาษีสรรพสามิต พ.ศ. 2560 มาตรา 5 (rates by ministerial regulation within the
+**ภาษีสรรพสามิต (session 8, grade A)**: พ.ร.บ.ภาษีสรรพสามิต พ.ศ. 2560 มาตรา 5 (rates by ministerial regulation within the
 Act's schedule) and **มาตรา 17 (1)**: the ad valorem part is levied on the suggested retail price **excluding VAT**
 (`valueBase := .netOfVat`, VAT 7 %); rates from กฎกระทรวงกำหนดพิกัดอัตราภาษีสรรพสามิต พ.ศ. 2560 as amended, read in the
 Excise Department's law database (consolidated schedule and the texts of each amending regulation):
@@ -37,7 +40,7 @@ Not modelled: the surcharge for local government (มาตรา 150: rate by R
 read) and the earmarked levies on alcohol and tobacco (health promotion, broadcasting, sports, elderly funds: their Acts
 not read).
 
-**Annual vehicle tax (5200, session 10)**: Motor Vehicle Act B.E. 2522 annual tax as set out by the Department of
+**Annual vehicle tax (5200, session 10, grade B)**: Motor Vehicle Act B.E. 2522 annual tax as set out by the Department of
 Land Transport ("annual tax payment" page, dated 9 June 2016): private passenger cars of up to 7 seats by engine capacity,
 0.50 baht per cc for the first 600 cc, 1.50 baht per cc from 601 to 1,800 cc, 4.00 baht per cc above 1,800 cc; twice that
 for a car of a juristic person other than a hire-purchase lessor; a car registered for 5 years gets 10 % off in its 6th
@@ -55,6 +58,9 @@ def vat : Vat :=
       | .food | .newspapers | .books | .education | .health | .transport | .rent | .financial | .insurance => .exempt
       | _ => .standard }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
+
 def vatStatute : String := "ประมวลรัษฎากร มาตรา 80 (10 %; 6.3 % by พ.ร.ฎ. ฉบับที่ 790 (to 30 Sep 2025) and 799 (1 Oct 2025 - 30 Sep 2026)) + local VAT 1/9 = 7 %, มาตรา 81 (1), มาตรา 81/1"
 
 /-- RevenueCode81(1)(a)/(f),81/1,81/3; RoyalDecree432/2548arts4/5.
@@ -68,7 +74,7 @@ provision remains unread. No input credits, imports or intra-period crossing all
 /- Both2025/2026 qualified domestic baskets and actual registered supplies.
 RevenueCode80,81(1)(a)/(f),81/3 and decrees790/799/807; same existing combined rate.
 Registered supplies stay taxable below/above the small-enterprise limit. Qualified small
-status applies in both years; crossing timing remains unpriced. -/
+status applies in both years; crossing timing remains unpriced. owners/TH/TH26_SOURCE_REVIEW.md. -/
 def thDate (date : String) (year : Nat := 2025) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
@@ -94,12 +100,12 @@ def thBasketActive (g : CanonGlobal) : Bool :=
 
 /-- Use the explicit transaction year for VAT and its status notes; annual PIT may use another year. -/
 def thVatYear (g : CanonGlobal) : Nat :=
-  match (strField g.raw "date").splitOn "-" with
+  match (TaxKernel.K.«date».str g.raw).splitOn "-" with
   | [ys, _, _] => ys.toNat?.getD g.year
   | _ => g.year
 
 def thBasketReady (g : CanonGlobal) : Bool :=
-  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (strField g.raw "date") (thVatYear g)
+  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (TaxKernel.K.«date».str g.raw) (thVatYear g)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
     && (x.date == "" || thDate x.date (thVatYear g)) && (thRate s.good x.sub).isSome)
 
@@ -113,7 +119,7 @@ def thBasket (g : CanonGlobal) : List Charge :=
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
     (event := "basket") (bearer := .consumer) (statute := thScopedStatute)]
 
-def thRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def thRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def thBusinessActive (g : CanonGlobal) : Bool := (thRegime g).startsWith "th"
 
 /-- Code81/1 and Decree432 arts4-5: the existing qualified status is dated by its event year. -/
@@ -121,19 +127,19 @@ def thSmallStatus (g : CanonGlobal) : Bool :=
   thRegime g == s!"thSmallExempt{thVatYear g}"
 
 def thRates (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) => thRate s.good (strField ((raw[i]?).getD Lean.Json.null) "sub")
 
 def thBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let annual := intField co "vatAnnualTaxableBase" (-1)
-  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (strField g.raw "date") (thVatYear g)
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let annual := TaxKernel.K.«vatAnnualTaxableBase».int co (-1)
+  (thVatYear g == 2025 || thVatYear g == 2026) && thDate (TaxKernel.K.«date».str g.raw) (thVatYear g)
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (thRates g).all (·.isSome)
   && (if thSmallStatus g then
       annual >= 0 && annual <= 1800000 && annual >= isum (g.company.sales.map (·.net))
-      && boolField co "vatNoPriorRegistrationLiability" false
+      && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
       && (thRates g).all (· == some 700)
     else thRegime g == s!"thRegistered{thVatYear g}")
 
@@ -227,13 +233,13 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["TH 5111: Revenue Code ss. 80-81/1 (rd.go.th); 7 % by Royal Decree", "TH 5121: Excise Act 2560 s. 17 (1); กฎกระทรวงกำหนดพิกัดอัตราภาษีสรรพสามิต 2560 as amended (ฉบับที่ 17, 36, 38, 39, 41, 42), Excise Department law database", "TH 5200: annual vehicle tax (Motor Vehicle Act B.E. 2522) by cc via kernel VehicleTax (DLT rate page)"]
+def notes : List String := ["TH 5111: Revenue Code ss. 80-81/1 (rd.go.th); 7 % by Royal Decree", "TH 5121: Excise Act 2560 s. 17 (1); กฎกระทรวงกำหนดพิกัดอัตราภาษีสรรพสามิต 2560 as amended (ฉบับที่ 17, 36, 38, 39, 41, 42), Excise Department law database", "TH 5200: annual vehicle tax (Motor Vehicle Act B.E. 2522) by cc via kernel VehicleTax (DLT rate page, B)"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if thBasketActive g && !g.consumption.isEmpty && !thBasketReady g then
-    [if thVatYear g == 2026 then "5111 incomplete: explicit2026domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced" else "5111 incomplete: explicit2025domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced"] else []) ++
+    [if thVatYear g == 2026 then "5111 grade C: explicit2026domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced" else "5111 grade C: explicit2025domestic product qualification/noelection and valid date required; unknown or mixed unqualified basket unpriced"] else []) ++
   (if thBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !thBusinessReady g then
-    [if thVatYear g == 2026 then "5111 incomplete: established2026registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced" else "5111 incomplete: established2025registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced"] else []) ++
+    [if thVatYear g == 2026 then "5111 grade C: established2026registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced" else "5111 grade C: established2025registered status or eligible annual taxablebase/no earlier registration liability required; inputs,exports,unknown status and invalid date unpriced"] else []) ++
   (if g.consumption.any (fun s => s.good == .financial || s.good == .insurance) then ["specific business tax (Revenue Code Chapter 5) on banking and finance not modelled"] else [])
   ++ (if !thBasketActive g && g.consumption.any (fun s => s.good == .food) then ["food taken as unprocessed agricultural and animal products (exempt); processed food is taxable"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer || s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel) then ["the surcharge for local government (Excise Act 2560 s. 150, Royal Decree rate up to 10 % of the excise) and the earmarked health, broadcasting, sports and elderly-fund levies on alcohol and tobacco are not modelled"] else [])
@@ -244,6 +250,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ vehicleTaxUnmatched "annual vehicle tax" (thVeh g) g
   ++ (if g.vehicles.isEmpty then [] else ["annual vehicle tax: a car is read as a private passenger car of up to 7 seats; cars of more than 7 seats, pickups and trucks (by weight) and electric vehicles (by weight, temporary reductions) not modelled"])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10700 } == 700
 #guard vat.embedded { good := .rent, amount := 10700 } == 0
 #guard vat.net { turnover := 1800000, sales := [{ good := .other, net := 1800000 }] } == 0
@@ -256,3 +263,22 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((thCarTax false).parts.map (fun (_, t) => t.amount 2400)) == [4500]
 
 end ThGlobal.Consumption
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: Gregorian calendar, 2025 is not a leap year; month lengths 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31; dates are YYYY-MM-DD as the input schema documents)
+#guard (ThGlobal.Consumption.thDate "2025-01-31") && !(ThGlobal.Consumption.thDate "2025-01-32")
+#guard (ThGlobal.Consumption.thDate "2025-02-28") && !(ThGlobal.Consumption.thDate "2025-02-29")
+#guard (ThGlobal.Consumption.thDate "2025-03-31") && !(ThGlobal.Consumption.thDate "2025-03-32")
+#guard (ThGlobal.Consumption.thDate "2025-04-30") && !(ThGlobal.Consumption.thDate "2025-04-31")
+#guard (ThGlobal.Consumption.thDate "2025-05-31") && !(ThGlobal.Consumption.thDate "2025-05-32")
+#guard (ThGlobal.Consumption.thDate "2025-06-30") && !(ThGlobal.Consumption.thDate "2025-06-31")
+#guard (ThGlobal.Consumption.thDate "2025-07-31") && !(ThGlobal.Consumption.thDate "2025-07-32")
+#guard (ThGlobal.Consumption.thDate "2025-08-31") && !(ThGlobal.Consumption.thDate "2025-08-32")
+#guard (ThGlobal.Consumption.thDate "2025-09-30") && !(ThGlobal.Consumption.thDate "2025-09-31")
+#guard (ThGlobal.Consumption.thDate "2025-10-31") && !(ThGlobal.Consumption.thDate "2025-10-32")
+#guard (ThGlobal.Consumption.thDate "2025-11-30") && !(ThGlobal.Consumption.thDate "2025-11-31")
+#guard (ThGlobal.Consumption.thDate "2025-12-31") && !(ThGlobal.Consumption.thDate "2025-12-32")
+-- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
+#guard !(ThGlobal.Consumption.thDate "2025-13-01") && !(ThGlobal.Consumption.thDate "2025-01-00")
+-- B1 helper tests: end

@@ -1,18 +1,21 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # United States 2025: federal corporate income tax and withholding on foreign persons (1200)
 
-Source: 26 U.S.C. (Cornell LII, current Code; `usc26_881.txt`, `usc26_1442.txt`).
+Source: 26 U.S.C. (Cornell LII, current Code; `us/law/usc26_11.txt`, `usc26_881.txt`, `usc26_1442.txt`).
 * **§ 11 (b)**: "The amount of the tax imposed by subsection (a) shall be 21 percent of taxable income."
 * **§ 881 (a)**: "a tax of 30 percent of the amount received from sources within the United States by a foreign
   corporation" as interest, dividends, rents, royalties and other FDAP income; § 1442 makes the payer withhold it.
   Portfolio interest (§ 881 (c)) is exempt: flagged. California franchise tax (R&TC § 23151) not read.
 
-**Revision of 2026-11-21, withholding on payments abroad:** services: a payment abroad for services is taken as for services performed outside the US: § 862 (a) (3) makes it foreign-source and § 881 (a) / § 1442 reach only US-source amounts: a cited 0 (services performed in the US: 30 %, flagged).
+**Pass 7 (2026-11-21), withholding on payments abroad:** services: a payment abroad for services is taken as for services performed outside the US: § 862 (a) (3) makes it foreign-source and § 881 (a) / § 1442 reach only US-source amounts: a cited 0 (services performed in the US: 30 %, flagged).
 
-**FT review (2026-11-21): net operating losses.** 26 U.S.C. § 172 (Cornell LII, fetched 2026-11-21,
-) (a) (2): for a taxable year beginning after December 31, 2020 the deduction is "(A) the
+**FT review (2026-11-21, third pass): net operating losses.** 26 U.S.C. § 172 (Cornell LII, fetched 2026-11-21,
+`us/law/usc26_172.txt`) (a) (2): for a taxable year beginning after December 31, 2020 the deduction is "(A) the
 aggregate amount of net operating losses arising in taxable years beginning before January 1, 2018 ... plus (B) the
 lesser of— (i) the aggregate amount of net operating losses arising in taxable years beginning after December 31, 2017
 ... or (ii) 80 percent of the excess (if any) of— (I) taxable income computed without regard to the deductions under
@@ -26,16 +29,19 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 def regime : CorpRegime :=
   { name := "Federal corporate income tax", sched := Schedule.flat 2100, lossFull := 0, lossExcessBp := 8000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
+
 /-- 26 U.S.C. §§ 163 (j) (3), 448 (c): small-business gross receipts threshold ($31,000,000 for 2025, Rev. Proc. 2024-40 § 3.31; $32,000,000 for 2026, Rev. Proc. 2025-32 § 4.30). -/
 def grossReceiptsLimit (year : Nat) : Int :=
   if year ≥ 2026 then 32000000 else 31000000
 
 /-- 26 U.S.C. § 163 (j) (1), (3): paragraph (1) limits business interest generally unless the taxpayer (other than a § 448 (a) (3) tax shelter) establishes gross receipts meeting § 448 (c) (explicit numeric `turnover` at or below `grossReceiptsLimit year`). -/
 def hasTurnover (co : Company) (coRaw : Lean.Json) : Bool :=
-  co.turnover > 0 || match coRaw.getObjVal? "turnover" with | .ok (.num _) => true | _ => false
+  co.turnover > 0 || match coRaw.getObjVal? TaxKernel.K.«turnover».name with | .ok (.num _) => true | _ => false
 
 def subjectTo163j (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : Bool :=
-  boolField coRaw "taxShelter" || !hasTurnover co coRaw || co.turnover > grossReceiptsLimit year
+  TaxKernel.K.«taxShelter».bool coRaw || !hasTurnover co coRaw || co.turnover > grossReceiptsLimit year
 
 /-- 26 U.S.C. § 163 (j) (1) (B), (8) (A) (v) (as amended by Pub. L. 119-21 § 70303 (a) for taxable years beginning after Dec. 31, 2024): business interest deduction capped at 30 % of EBITDA when subject to § 163 (j). -/
 def regimeFor (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : CorpRegime :=
@@ -43,7 +49,7 @@ def regimeFor (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) 
 
 /-- 26 U.S.C. § 163 (j) (2): disallowed business interest carried forward is treated as business interest paid or accrued in the succeeding taxable year. -/
 def applyCarryforward163j (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : Company :=
-  let bf := pos (intField coRaw "interestCarriedForward")
+  let bf := pos (TaxKernel.K.«interestCarriedForward».int coRaw)
   if bf == 0 then co else
   let eb := CorpRegime.ebitdaOf co
   let ded := if subjectTo163j year co coRaw then
@@ -58,7 +64,10 @@ def citStatute : String := "26 U.S.C. § 11 (b): 21 %; § 163 (j) (1)-(3), (8) (
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 %" }, { kind := .royalty, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 %" }, { kind := .interest, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 % (portfolio interest exempt, § 881 (c): not modelled)" }, { kind := .services, rateBp := 0, statute := "26 U.S.C. § 862 (a) (3): compensation for services performed without the United States is foreign-source; § 881 (a) taxes US-source amounts only: none withheld" }] }
 
-/-- 2025 fix (I entry 7): California corporation franchise tax.
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
+/-- 2025 fix (builder 5, research reviewer I c2025/us.json entry 7): California corporation franchise tax.
 Cal. R&TC § 23151 (f) (2): 8.84 percent upon the basis of the net income; § 23153 (d) (1): minimum franchise tax of
 $800 (the higher is due). § 24416.24 (a), (c): no net operating loss deduction for taxable years beginning in
 2024-2026 for a taxpayer with income subject to tax of $1,000,000 or more (below it, § 24416 / IRC § 172 as
@@ -76,12 +85,12 @@ def federalCompany (co : Company) : Company :=
   if inCalifornia co then { co with profit := co.profit - (caRegime co).citTax co } else co
 
 def runCitF (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
-  let j := g.raw.getObjValD "company"
+  let j := g.raw.getObjValD TaxKernel.K.«company».name
   let f := corpFamily "1200 Federal corporate income tax" (fun co => regimeFor g.year co j)
     (fun _ => citStatute ++ "; 26 U.S.C. § 164 (a) (3): modeled California income tax deducted") wht (fun _ => [])
-  let co0 := match j.getObjVal? "federalDividendStateTax" with
+  let co0 := match j.getObjVal? TaxKernel.K.«federalDividendStateTax».name with
     | .ok _ => if inCalifornia g.company then
-        { g.company with profit := g.company.profit - intField j "federalDividendStateTax" }
+        { g.company with profit := g.company.profit - TaxKernel.K.«federalDividendStateTax».int j }
       else g.company
     | _ => federalCompany g.company
   let co := applyCarryforward163j g.year co0 j
@@ -117,6 +126,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "services performed in the United States by the foreign recipient (30 %, §§ 881 (a), 1442) not distinguished: payments abroad for services taken as performed abroad"
   ++ when (g.entity == .company && g.company.lossesForward > 0) "losses brought forward read as post-2017 NOLs (§ 172 (a) (2) (B): 80 % limit); pre-2018 NOLs (unlimited) not separated"
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regime.citTax { profit := 1000000 } == 210000
 -- 26 U.S.C. § 163 (j) (1)-(3), (8) (A) (v) (Pub. L. 119-21 § 70303; Rev. Proc. 2024-40 § 3.31; Rev. Proc. 2025-32 § 4.30)
 #guard (regimeFor 2025 { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 50000000 }).interestDisallowed { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 50000000 } == 1000000
@@ -132,7 +142,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 0
 #guard regime.citTax { profit := 1000000, lossesForward := 5000000 } == 42000
 #guard regime.citTax { profit := 1000000, lossesForward := 500000 } == 105000
--- 2025 fix guards: 8.84 %, $800 minimum, § 24416.24 NOL suspension at $1,000,000
+-- 2025 fix guards (builder 5): 8.84 %, $800 minimum, § 24416.24 NOL suspension at $1,000,000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (caRegime { profit := 1000000 }).citTax { profit := 1000000 } == 88400
 #guard (caRegime { profit := 5000 }).citTax { profit := 5000 } == 800
 #guard (caRegime { profit := -20000 }).citTax { profit := -20000 } == 800

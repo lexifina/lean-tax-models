@@ -1,11 +1,14 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Burundi: impôt sur le revenu d'emploi (IRE), Loi n° 1/14 du 24 décembre 2020 portant modification de la loi
 n° 1/02 du 24 janvier 2013 relative aux impôts sur les revenus, calendar year 2025
 
-Source: obr.bi (Office Burundais des Recettes; the site now fails with an application error), archived copy
-of "Loi_Impôt_sur_le_revenu__24_décembre.pdf" (2025-05-20; scanned; the numbers below
+Source: obr.bi (Office Burundais des Recettes; the site now fails with an application error), Internet Archive copy
+of "Loi_Impôt_sur_le_revenu__24_décembre.pdf" (2025-05-20; scanned; OCR `bi/law/loi_ir_2020.ocr.txt`, the numbers below
 checked on the page images).
 * art. 21: "le montant des revenus imposables appartenant aux revenus d'emploi et aux revenus locatifs est arrondi au
   millier de francs burundais le plus proche et imposé par tranches selon le tableau suivant : 0 - 1.800.000 : 0% ;
@@ -33,6 +36,9 @@ def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- art. 21. -/
 def sched : Schedule := Schedule.ofList [(0, 0), (1800000, 2000), (3600000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def withholdingRate : Int := 1500   -- art. 122 as amended by LF 2025/2026 art. 139
 
 def ire (taxable : Int) : Int := sched.tax Rule.unitDown (toMultiple .halfUp 1000 (pos taxable))
@@ -45,7 +51,7 @@ def person (w soc allow : Int) : Int := ire (pos w - soc - allowedAllowances w a
 
 def out (c : Canon) : Out :=
   /- Loi n° 1/011 du 29 novembre 2002 arts. 7-9 and INSS, Calcul des cotisations (inss.gov.bi, page of 13.4.2026, held
-): « La cotisation de la branche des pensions est répartie entre le
+  owners/BI/sources/inss_calcul_metadata.json): « La cotisation de la branche des pensions est répartie entre le
   travailleur (4 %) et son employeur (6 %) », « dans les limites d'un plafond de 450.000 FBU ... (par mois et par
   travailleur) »: 4 % of the wages up to 5 400 000 a year, unless `inssEmployee` states the amount withheld. -/
   let socGiven := c.int? "inssEmployee"
@@ -57,7 +63,7 @@ def out (c : Canon) : Out :=
   let allow := (c.int? "allowances").getD 0
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n ≤ 1 then x else if i = 0 then half1 x else half2 x
-  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
   proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
   gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -68,14 +74,14 @@ def out (c : Canon) : Out :=
   let tax := sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
     person a.wages ((match socGiven with | some x => socBy x i | none => ownSoc a) + min (socBy pc i) (pct 2000 (pos a.wages))) (share allow i))
   let wh := pct withholdingRate (pos c.interest + pos c.dividends)
-  /- Loi n° 1/14 du 24 décembre 2020 art. 21 (scan read by OCR): « les personnes physiques
+  /- Loi n° 1/14 du 24 décembre 2020 art. 21 (scan read by OCR, bi/law/loi_ir_2020.ocr.txt): « les personnes physiques
   exerçant des activités d'affaires sont imposées au taux unique de trente pour cent (30%) »; « L'impôt minimal est
   fixé à 1% du chiffre d'affaires. Il est établi lorsque les revenus nets imposables sont inférieurs au quotient obtenu
   en divisant le chiffre d'affaires par 30 ». Each adult's `selfEmployment` is the net business income; the minimum
   is applied when the adult states `businessRevenue`. -/
-  let rawsA := (arrField c.raw "adults").toList
+  let rawsA := (TaxKernel.K.«adults».arr c.raw).toList
   let bus := sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let rev := pos (intField (rawsA.getD i Lean.Json.null) "businessRevenue")
+    let rev := pos (TaxKernel.K.«businessRevenue».int (rawsA.getD i Lean.Json.null))
     if rev > 0 && pos a.selfEmployment * 30 < rev then pct 100 rev else pct 3000 (pos a.selfEmployment))
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income: 30 % of the net income (art. 21), minimum 1 % of businessRevenue when stated; losses carried forward and the quarterly regime not modelled"] else []) ++
@@ -89,15 +95,18 @@ def out (c : Canon) : Out :=
     (unsupported := unsup ++ ["the 15 % withholding on interest and dividends is taken as final", "the January-June 2025 finance law (2024/2025) was not reached"])
 
 def country : Country := { code := "BI", name := "Burundi (impôt sur le revenu d'emploi)", currency := "BIF", year := "2025", compute := out }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
 /- Hand-computed: 6 000 000 a year: 20 % x 1 800 000 + 30 % x 2 400 000 = 1 080 000. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard person 6000000 0 0 = 1080000
 /- The same 6 000 000 paid as a base salary of 3 428 572 plus 2 571 428 of housing and transport allowances (75 % of
    the base): taxable 3 428 572 -> 3 429 000: 20 % x 1 629 000 = 325 800. -/
 #guard person 6000000 0 2571428 = 325800
 /- Rounding to the nearest thousand: 1 800 499 rounds down to 1 800 000 (no tax), 1 800 500 up to 1 801 000 (200). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ire 1800499 = 0 ∧ ire 1800500 = 200
 
 end BiTax

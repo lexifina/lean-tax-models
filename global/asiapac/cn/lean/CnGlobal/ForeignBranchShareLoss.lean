@@ -1,6 +1,8 @@
 import CnGlobal.Corporate
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global.LineGuard
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 China, national, Enterprise Income Tax Law (2018-12-29) arts3,5,8,16,17,53,56.
@@ -49,13 +51,13 @@ def emptyField (j : Json) (k : String) : Bool :=
   | _ => false
 
 def matchingKind (j : Json) : Bool :=
-  match j.getObjVal? "entityKind" with
+  match j.getObjVal? TaxKernel.K.«entityKind».name with
   | .error _ => true
   | .ok (.str "company") => true
   | _ => false
 
 def matchingDate (j : Json) (date : String) : Bool :=
-  match j.getObjVal? "date" with
+  match j.getObjVal? TaxKernel.K.«date».name with
   | .error _ => true
   | .ok (.str d) => d == date
   | _ => false
@@ -76,25 +78,25 @@ def facts : List String :=
 def addLoss (g : CanonGlobal) (amount : Int) : CanonGlobal :=
   if amount == 0 then g else
   let addBacks := g.company.addBacks + amount
-  let co := (g.raw.getObjValD "company").setObjVal! "addBacks" (toJson addBacks)
-  { g with company := { g.company with addBacks }, raw := g.raw.setObjVal! "company" co }
+  let co := (g.raw.getObjValD TaxKernel.K.«company».name).setObjVal! TaxKernel.K.«addBacks».name (toJson addBacks)
+  { g with company := { g.company with addBacks }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def loss (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
-  let t := co.getObjValD "foreignBranchShareLoss"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let t := co.getObjValD TaxKernel.K.«foreignBranchShareLoss».name
   let y := (integer g.raw "year" none).getD 0
   let amount := (integer t "annualNetLoss" none).getD 0
   let domestic := (integer t "domesticProfitBeforeCombinedLoss" none).getD 0
-  let place := strField t "branchCountry"
-  let date := strField t "saleDate"
+  let place := TaxKernel.K.«branchCountry».str t
+  let date := TaxKernel.K.«saleDate».str t
   if g.entity != .company || !g.companyOnly || !matchingKind g.raw ||
       (y != 2025 && y != 2026) || y != g.year || integer t "taxYear" none != some y ||
-      strField t "annualFrom" != toString y ++ "-01-01" ||
-      strField t "annualTo" != toString y ++ "-12-31" ||
+      TaxKernel.K.«annualFrom».str t != toString y ++ "-01-01" ||
+      TaxKernel.K.«annualTo».str t != toString y ++ "-12-31" ||
       date != toString y ++ "-06-30" || !validDate date || !matchingDate g.raw date ||
-      !foreignPlace place || strField t "issuerCountry" != place ||
-      strField t "branchLegalType" != "sameEnterpriseBranch" ||
-      strField t "instrument" != "ordinaryCompanyShare" ||
+      !foreignPlace place || TaxKernel.K.«issuerCountry».str t != place ||
+      TaxKernel.K.«branchLegalType».str t != "sameEnterpriseBranch" ||
+      TaxKernel.K.«instrument».str t != "ordinaryCompanyShare" ||
       amount <= 0 || domestic <= 0 ||
       integer co "shareGain" none != some (-amount) ||
       integer co "profit" none != some (domestic - amount) ||

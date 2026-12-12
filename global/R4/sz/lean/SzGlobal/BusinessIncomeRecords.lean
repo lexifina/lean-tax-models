@@ -16,7 +16,7 @@ def addRecords (entity : CanonGlobal) (household : Canon) : Canon :=
 private def notes (entity : CanonGlobal) : List String :=
   if entity.entity == .household && entity.incomes.any (fun income =>
       income.kind == .selfEmployment && income.amount != 0 && !hasDomesticRecipient entity.household income) then
-    ["1100 Separate business-income records with a foreign source or no matching household adult are not modelled (incomplete)"]
+    ["1100 Separate business-income records with a foreign source or no matching household adult are not modelled (grade C)"]
   else []
 
 def dated (model : DatedModel) : DatedModel :=

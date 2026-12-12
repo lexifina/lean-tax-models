@@ -1,4 +1,6 @@
 import FrGlobal.Other
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # FR 2026: CIBS Chapter 471 — Taxes sur les produits de l'industrie et de l'artisanat & art. A. 471 exclusions
@@ -7,7 +9,7 @@ import FrGlobal.Other
 - Code des impositions sur les biens et services (CIBS), Livre IV, Titre VII, Chapitre Ier
   (`L. 471-1` à `L. 471-58`, `D. 471-4` à `D. 471-109`, `A. 471-1` à `A. 471-105`),
   Légifrance consolidated text (`https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000044595989/`),
-  copy,
+  held copy `global/gitlaw/text/france-law/codes/code-des-impositions-sur-les-biens-et-services/@HEAD.txt`,
   SHA-256 `6fec66a4d2190e08863b516f6b427c0f33fe1579dace2a2874d5a2d2d1b8847e`.
 - Year in force: **2026**. `L. 471-39` is in force since 1 July 2025 (Loi n° 2025-127 art. 75 I 45°).
   `L. 471-45-1` (Ordonnance n° 2026-671 art. 17) enters into force on 1 January 2027 and does not apply in 2026.
@@ -368,7 +370,7 @@ def family : Family :=
     covers := [.excise],
     run := fun _ g _ =>
       if g.entity != .company || g.year != 2026 then [] else
-      let co := g.raw.getObjValD "company"
+      let co := g.raw.getObjValD TaxKernel.K.«company».name
       let secStr := strField2 co g.raw "cibs471Sector"
       let cpf := strField2 co g.raw "cibs471Cpf"
       let secOpt :=
@@ -380,10 +382,10 @@ def family : Family :=
       | none => []
       | some sector =>
         let base :=
-          if hasKey co "cibs471Base" then intField co "cibs471Base"
-          else if hasKey g.raw "cibs471Base" then intField g.raw "cibs471Base"
-          else if hasKey co "revenue" then intField co "revenue"
-          else intField co "turnover"
+          if TaxKernel.K.«cibs471Base».has co then TaxKernel.K.«cibs471Base».int co
+          else if TaxKernel.K.«cibs471Base».has g.raw then TaxKernel.K.«cibs471Base».int g.raw
+          else if TaxKernel.K.«revenue».has co then TaxKernel.K.«revenue».int co
+          else TaxKernel.K.«turnover».int co
         let inp : Cibs471Input :=
           { sector := sector,
             base := base,
@@ -404,6 +406,7 @@ def family : Family :=
 /-! ### Statutory verification guards (2026 CIBS Chapter 471 rates, reliefs, thresholds & A. 471-96 exclusions) -/
 
 -- Example base (5,000,000 EUR): primary sectoral levies
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sectorDue { sector := .constructionMetallique, base := 5000000 } == 14000
 #guard sectorDue { sector := .mecanique, base := 5000000 } == 4500
 #guard sectorDue { sector := .aeraulique, base := 5000000 } == 6750
@@ -426,12 +429,14 @@ def family : Family :=
 #guard sectorDue { sector := .corpsGras, base := 0, tonnes := 10000 } == 3500
 
 -- Plasturgie progressive annual brackets (L. 471-43, A. 471-66)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sectorDue { sector := .plasturgie, base := 5000000 } == 1650
 #guard sectorDue { sector := .plasturgie, base := 100000000 } == 33000
 #guard sectorDue { sector := .plasturgie, base := 200000000 } == 46000
 #guard sectorDue { sector := .plasturgie, base := 300000000 } == 53000
 
 -- Mechanical & welding reliefs (L. 471-44, L. 471-45)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sectorDue { sector := .mecanique, base := 5000000, employees := 10 } == 0
 #guard sectorDue { sector := .mecanique, base := 5000000, employees := 11 } == 4500
 #guard sectorDue { sector := .mecanique, base := 5000000, employees := 10, isImport := true } == 4500
@@ -440,6 +445,7 @@ def family : Family :=
 #guard sectorDue { sector := .soudure, base := 5000000, metalSharePct := 50 } == 2700
 
 -- L. 471-53 non-collection thresholds (non-imports vs imports)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sectorDue { sector := .mecanique, base := 88000 } == 0     -- 79 EUR <= 80 EUR (40 EUR * 2 semestres)
 #guard sectorDue { sector := .mecanique, base := 90000 } == 81    -- 81 EUR > 80 EUR
 #guard sectorDue { sector := .mecanique, base := 88000, isImport := true } == 79
@@ -447,6 +453,7 @@ def family : Family :=
 #guard sectorDue { sector := .fonderie, base := 1001000 } == 1001
 
 -- L. 471-18 statutory exclusion vs literal A. 471-96 cross-reference mismatch on affected CPF codes
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sectorDue { sector := .mecanique, base := 5000000, cpf := "30.11.40", excludedBy := some .constructionMetallique, applyLiteralA471 := false } == 0
 #guard sectorDue { sector := .mecanique, base := 5000000, cpf := "30.11.40", excludedBy := some .constructionMetallique, applyLiteralA471 := true } == 4500
 #guard sectorDue { sector := .mecanique, base := 5000000, cpf := "30.11.50(p)", excludedBy := some .constructionMetallique, applyLiteralA471 := true } == 4500
@@ -458,6 +465,7 @@ def family : Family :=
 
 -- Combined charge count & totals on primary overlapping sector (`construction_metallique`, CPF 30.11.40, 5M EUR):
 -- statutory L. 471-18: [14,000]; literal A. 471-96: [14,000, 4,500] (total 18,500)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (computeCharges { sector := .constructionMetallique, base := 5000000, cpf := "30.11.40", applyLiteralA471 := false }).map (·.due) == [14000]
 #guard (computeCharges { sector := .constructionMetallique, base := 5000000, cpf := "30.11.40", applyLiteralA471 := true }).map (·.due) == [14000, 4500]
 

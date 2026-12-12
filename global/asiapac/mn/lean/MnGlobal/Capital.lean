@@ -1,13 +1,15 @@
 import MnGlobal.Pit
 import TaxKernel.Global2.Records
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Mongolia 2025 & 2026: personal income tax on capital income, disposals and lottery winnings (1100)
 
-. Official sources:
+Grade A. Official sources:
 * Хувь хүний орлогын албан татварын тухай хууль (Law on Personal Income Tax, 2019-03-22,
   https://legalinfo.mn/mn/detail?lawId=14410), read in `mongolia-law.git` commit
-  `fde23fa3066192315c2731e3d7d18e811278688c` (`10.md`, `11.md`, `12.md`,
+  `fde23fa3066192315c2731e3d7d18e811278688c` (`law/2019/14410/zuil-6.md`, `10.md`, `11.md`, `12.md`,
   `16.md`, `17.md`, `18.md`, `19.md`, `21.md`, `22.md`, `23.md`, `24.md`, current consolidation to
   2026-10-28) and archived official snapshots `wb_14410_20250625081427.html` (SHA-256
   `7e1a7c25a13ae98efedd632f6d74221a5dc616bfb191d7e3c2bd36918fdccf80`) and
@@ -15,7 +17,7 @@ import TaxKernel.Global2.Records
   `ff11fb9d3163ead0a5ceca7aeb81e6de6448164f6b19befa72cc7be1cc20a905`).
 * Аж ахуйн нэгжийн орлогын албан татварын тухай хууль (Corporate Income Tax Law, 2019-03-22,
   https://legalinfo.mn/mn/detail?lawId=14407), art. 23 (incorporated by PIT Law art. 24.3), read in
-  `mongolia-law.git` commit `fde23fa3066192315c2731e3d7d18e811278688c` and
+  `mongolia-law.git` commit `fde23fa3066192315c2731e3d7d18e811278688c` (`law/2019/14407/zuil-23.md`) and
   archived official snapshot 2026-05-18 (SHA-256 `961c73e31e84c975ef603da765beb115bd18a17409a490cf9e09aae427714094`).
 
 All provisions below apply identically in 2025 and 2026 (the 2026-06-26 amendments to arts. 21.1 and
@@ -63,7 +65,7 @@ def fam0 : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend).flatMap fun (i, k) =>
         -- PIT 21.5/25.1.7: "НЭЭЛТТЭЙ АРИЛЖААЛАГДАХ ... НОГДОЛ АШГИЙН ОРЛОГОД 5 ХУВИАР".
-        let raw := (arrField g.raw "incomes").getD k Lean.Json.null
+        let raw := (TaxKernel.K.«incomes».arr g.raw).getD k Lean.Json.null
         let qualifies := (g.year == 2025 || g.year == 2026) && MnTax.qualifyingPublicDividend raw
         if qualifies then
           capItem "ХХОАТ нээлттэй арилжаалах хувьцааны ногдол ашиг (5 %)" "ХХОАТ нээлттэй арилжаалах хувьцааны ногдол ашиг (5 %)"
@@ -102,8 +104,8 @@ def otherDispF : Family :=
         charge .pit "ХХОАТ хөдлөх болон биет бус хөрөнгө борлуулсан (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (statute := "PIT law (2019) arts. 10.1.2, 10.1.3, 17.1.2, 21.2.4 (10 % of net gain)") }
 
 def isPlayerLottery (r : Lean.Json) : Bool :=
-  let kindOk := match readKey r "kind" (readKindVal .gambling) with | .text "lottery" => true | _ => false
-  let roleOk := match readKey r "role" readStrVal with | .absent | .text "player" => true | _ => false
+  let kindOk := match readKey r TaxKernel.K.«kind».name (readKindVal .gambling) with | .text "lottery" => true | _ => false
+  let roleOk := match TaxKernel.K.«role».readText r with | .absent | .text "player" => true | _ => false
   kindOk && roleOk
 
 def lotteryCharges (g : CanonGlobal) : List Charge :=
@@ -111,7 +113,7 @@ def lotteryCharges (g : CanonGlobal) : List Charge :=
   match readRecs g.raw .gambling with
   | .list items => items.zipIdx.filterMap fun (r, idx) =>
       if !isPlayerLottery r then none else
-      match readKey r "winnings" readNumVal with
+      match TaxKernel.K.«winnings».readNum r with
       | .num w => if w > 0 then some (charge .pit "ХХОАТ хонжворт сугалааны орлого (40 %)" w pos
           (fun b => divR .down (4000 * b) BP) (event := s!"gambling {idx + 1}") (level := .central)
           (statute := "PIT law (2019) arts. 12.1.2, 19.1.2, 21.2.3 (40 % of gross lottery winnings)")) else none
@@ -130,10 +132,10 @@ def absent : List Absent :=
 def notes : List String := []
 
 def hasAdultPos (g : CanonGlobal) (k : String) : Bool :=
-  ((arrField g.household.raw "adults").toList).any fun a => intField a k > 0
+  ((TaxKernel.K.«adults».arr g.household.raw).toList).any fun a => intField a k > 0
 
 def hasAdultFlag (g : CanonGlobal) (k : String) : Bool :=
-  ((arrField g.household.raw "adults").toList).any fun a => boolField a k
+  ((TaxKernel.K.«adults».arr g.household.raw).toList).any fun a => boolField a k
 
 def hasEmployerHousing (g : CanonGlobal) : Bool := hasAdultPos g "employerHousingValue" 
 
@@ -161,22 +163,22 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["termination payment (terminationPayment): Labor Law (2021) art. 82.1 statutory redundancy floor (1/2/3/4 months base salary by serviceYears) is exempted under PIT law art. 22.1.1 when serviceYears and wages are given, and any excess is taxed at stacked 10/15/20 % PIT under arts. 7.1.2, 21.1 (no SI/HI under SIGL art. 19.1.1); contractual severance outside Labor Law arts. 65.4.2, 80.1.1-80.1.3 is fully taxable under art. 7.1.2"] else [])
   ++ (if hasAdultPos g "retirementLumpSum" then
     ["retirement lump sum (retirementLumpSum): statutory pensions and statutory one-time retirement allowances paid under Mongolian law (e.g. Social Insurance or Civil Service Law) are exempt under PIT law art. 22.1.1 (0 tax booked); non-statutory private retirement fund lump sums are not exempt under art. 22.1.1"] else [])
-  ++ (if ((arrField g.household.raw "children").toList).any (fun c => boolField c "childEmployedByParent" && intField c "childEarnings" > 0) then
+  ++ (if ((TaxKernel.K.«children».arr g.household.raw).toList).any (fun c => TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«childEarnings».int c > 0) then
     ["family-member wages deduction (childEmployedByParent, PIT law art. 15.5): child wages up to the annual SI ceiling (95,040,000 MNT) deducted from adult 1 business income assuming compulsory SI contributions are paid on those wages"] else [])
-  ++ (if ((arrField g.raw "disposals").toList).any (fun d => boolField d "donatedToCharity") then
+  ++ (if ((TaxKernel.K.«disposals».arr g.raw).toList).any (fun d => TaxKernel.K.«donatedToCharity».bool d) then
     ["asset donated to charity (donatedToCharity, PIT law arts. 10.1, 17.1, 23.8): removed from taxable sales with no general charitable PIT credit; only documented donations for cultural heritage preservation/restoration qualify for a credit under art. 23.8"] else [])
-  ++ (if intField g.household.raw "homeLoanInterest" > 0 then
+  ++ (if TaxKernel.K.«homeLoanInterest».int g.household.raw > 0 then
     ["mortgage interest (homeLoanInterest, PIT law arts. 23.3, 23.13): Mongolia has no general mortgage interest deduction; art. 23.3 grants a credit only for the interest-rate spread between the Government maximum mortgage rate and the subsidized mortgage rate on a citizen's first home (mutually exclusive with art. 23.4 6m MNT credit), which requires the rate-spread fact not carried on homeLoanInterest"] else [])
-  ++ (if intField g.household.raw "investmentLoanInterest" > 0 then
+  ++ (if TaxKernel.K.«investmentLoanInterest».int g.household.raw > 0 then
     ["investment loan interest (investmentLoanInterest, PIT law art. 16.1): dividends, interest and royalties are taxed gross (arts. 16.1.2-16.1.4) with no interest deduction; documented rental expenses are deductible only against rental income (art. 16.1.1)"] else [])
-  ++ (let rawIncs := (arrField g.raw "incomes").toList
-      (if rawIncs.any (fun j => strField j "kind" == "other" && intField j "amount" > 0) then
-        ["other income (incomes kind=other, PIT law arts. 6.3, 7.1.5, 12.1.1-12.1.3, 21.1, 21.2.2-21.2.3, 21.4): Mongolia has a schedular PIT with no generic residual rate (art. 12.1.1 sports/artistic prizes 5 %, art. 12.1.2 lottery 40 %, art. 12.1.3 micro-trade patent set by local Khural, art. 7.1.5 awards/bonuses 10/15/20 %); unclassified other income requires category facts (incomplete)"] else [])
-      ++ (if rawIncs.any (fun j => strField j "kind" == "alimony" && intField j "amount" > 0) then
+  ++ (let rawIncs := (TaxKernel.K.«incomes».arr g.raw).toList
+      (if rawIncs.any (fun j => TaxKernel.K.«kind».str j == "other" && TaxKernel.K.«amount».int j > 0) then
+        ["other income (incomes kind=other, PIT law arts. 6.3, 7.1.5, 12.1.1-12.1.3, 21.1, 21.2.2-21.2.3, 21.4): Mongolia has a schedular PIT with no generic residual rate (art. 12.1.1 sports/artistic prizes 5 %, art. 12.1.2 lottery 40 %, art. 12.1.3 micro-trade patent set by local Khural, art. 7.1.5 awards/bonuses 10/15/20 %); unclassified other income requires category facts (grade C)"] else [])
+      ++ (if rawIncs.any (fun j => TaxKernel.K.«kind».str j == "alimony" && TaxKernel.K.«amount».int j > 0) then
         ["alimony (incomes kind=alimony): family maintenance is outside the 6 taxable income heads of PIT law art. 6.3 (0 tax booked)"] else [])
       ++ (if g.incomes.any (fun i => i.kind == .pension && i.foreign && i.amount > 0) then
-        ["foreign pension (incomes kind=pension, foreign=true): PIT law art. 22.1.1 exempts pensions paid under Mongolian law; non-statutory or foreign pension taxability depends on statutory/treaty classification (0 booked, incomplete)"] else []))
-    ++ (if intField g.household.raw "tuitionPaid" > 0 then
+        ["foreign pension (incomes kind=pension, foreign=true): PIT law art. 22.1.1 exempts pensions paid under Mongolian law; non-statutory or foreign pension taxability depends on statutory/treaty classification (0 booked, grade C)"] else []))
+    ++ (if TaxKernel.K.«tuitionPaid».int g.household.raw > 0 then
     ["tuition tax credit (tuitionPaid, PIT law arts. 23.5, 23.6, 23.14, 28.1): 10 % non-refundable credit capped at household PIT due applied; Mongolian citizenship, first bachelor/diploma/TVET degree eligibility, receipt documentation, and interaction with >120m progressive brackets are not checked"] else [])
   ++ (match readRecs g.raw .gambling with
       | .absent => []
@@ -186,6 +188,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
             ["non-lottery gambling/betting or operator records not taxed: amending law of 2025-05-30 repealed betting/gambling excises (Excise Law arts. 6.4-6.5) and restricted PIT arts. 12.1.2, 19.1.2, 21.2.3 (40 %) to cash/in-kind lottery winnings (эд мөнгөний хонжворт сугалаа)"]
           else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 100000 }] } []).map (·.due) == [10000]
 #guard (fam0.run [] { id := "t", year := 2025, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 4752000 }], raw := (Lean.Json.parse "{\"incomes\":[{\"listed\":true,\"issuerResident\":true}]}").toOption.getD Lean.Json.null } []).map (·.due) == [237600]
 #guard (fam0.run [] { id := "t", year := 2026, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 23760000 }], raw := (Lean.Json.parse "{\"incomes\":[{\"listed\":true,\"issuerResident\":true}]}").toOption.getD Lean.Json.null } []).map (·.due) == [1188000]

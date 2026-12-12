@@ -1,12 +1,13 @@
 import TaxKernel.World
+import TaxKernel.WellFormed
 
 /-!
 # Mali 2025: parameters, each with its dated source (whole francs CFA)
 
 Source: "CODE GÉNÉRAL DES IMPÔTS DU MALI", the DGI's online code (https://www.dgi.gouv.ml/CGI/, fetched 2026-11-20; copy
-text `CGI.txt`). The DGI still serves it as its current code, but the document's own metadata is
+`../src/CGI.html`, text `CGI.txt`). The DGI still serves it as its current code, but the document's own metadata is
 dated 2017-08-23 and its latest amendment notes are Loi n° 2016-10 and the LF 2012/2013: the lois de finances 2018-2025
-were NOT reached (the DGI site posts only summaries of the 2019 and 2020 annexes). Every
+were NOT reached (the DGI site posts only summaries of the 2019 and 2020 annexes; sgg-mali.ml does not answer). Every
 amount below is the 2017 consolidation's, carried to 2025 (access B, flagged in `unsupported`).
 -/
 
@@ -19,6 +20,9 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (330000, 500), (578400, 1200), (1176400, 1800), (1789733, 2600), (2384195, 3100),
     (3494130, 3700)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 /-- Art. 7 a): pension retentions deductible "dans la limite de 4 % des salaires bruts" (INPS employee rate not read:
 not taken). -/
@@ -39,6 +43,25 @@ def childAgeLimit : Nat := 18
 art. 12-B: the annual tax is the liquidated amount times "le taux réel amputé de la réduction de deux points".
 Reading: the tax is reduced by 2 % of the taxable income (the average rate falls by two points), floored at 0. -/
 def twoPoints : Int := 200
+
+/-- Art. 12-A "l'impôt calculé est réduit de deux points de pourcentage" can be read two ways (readings.json ML-1):
+* `effectiveRate` (default): art. 12-B's "taux réel amputé de la réduction de deux points" — the average rate falls
+  by two points, so the tax falls by 2 % of the whole taxable income;
+* `bandRates`: each rate of the art. 10 barème is lowered by two points; the 0 % band cannot fall, so the tax falls by
+  2 % of the income above the zero band only (`zeroBand`).
+("Points de pourcentage" excludes a 2 % cut of the tax itself.) No DGI guidance or worked example settling the point
+was found (search 2026-12-11): open. -/
+inductive Art12AReading where
+  | effectiveRate
+  | bandRates
+  deriving Repr, DecidableEq
+
+/-- Art. 10: the top of the 0 % band (the second band's threshold in `sched`). -/
+def zeroBand : Int := 330000
+
+-- provenance: property (the constant is the schedule's own threshold, not a second copy)
+theorem zeroBand_sched : (sched.bands.map (·.lo))[1]? = some zeroBand ∧ (sched.bands.map (·.rate))[0]? = some 0 := by
+  decide
 
 /-- Art. 22 (L.F. 2012): IRF "12 % pour les immeubles en dur et semi dur" on gross rent (art. 19: "aucune
 réfaction"), "La base taxable est arrondie aux mille francs inférieurs". -/

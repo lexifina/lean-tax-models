@@ -1,8 +1,8 @@
 name = "CvGlobal"
 version = "0.1.0"
-defaultTargets = ["CvGlobal", "cvglobal"]
+defaultTargets = ["CvGlobal", "cvglobal", "CvTax"]  # CvTax: the 1.x model with its theorems and tests
 
-# kernel-2.0 project (global/DESIGN.md §6); CvTax = the 1.x model, vendored
+# kernel-2.0 project (global/DESIGN.md §6); CvTax = the 1.x model, vendored from world/B07-west-africa-fr-pt/cv/lean
 [[require]]
 name = "TaxKernel"
 path = "../../../../kernel"

@@ -1,19 +1,22 @@
 import TaxKernel.Global2
 import R5Common
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Oman 2025: VAT (5111); excise not computed (5121)
 
-Source: VAT Law, Royal Decree 121/2020 (qanoon.om/p/2020/rd2020121/, as published):
+Source: VAT Law, Royal Decree 121/2020 (qanoon.om/p/2020/rd2020121/, as published; `law/om_vat.html`):
 * art. 36: "تفرض الضريبة على استيراد وتوريد السلع أو الخدمات الخاضعة للضريبة بواقع (٥%) خمسة بالمائة".
 * art. 47 exempt: 1 financial services; 2 health care and related goods and services; 3 education; 4 bare land;
   5 resale of residential property; 6 local passenger transport; 7 residential leases.
 * art. 51 zero rate: 1 foodstuffs "التي يصدر بتحديدها قرار من الرئيس" (the decision was not read: all food zero-rated
   and flagged); 2 medicines and medical equipment; 7 crude oil, oil derivatives and natural gas.
 * the mandatory registration threshold is defined (art. 1) but its amount is set by the Executive Regulation (not read).
-The qanoon.om page is the act as published (Official Gazette); amendments after 2020, if any, are not shown.
+The qanoon.om page is the act as published (Official Gazette); amendments after 2020, if any, are not shown: grade B.
 Excise: Excise Tax Law (RD 23/2019; art. on rates: "يكون تحديد أو تعديل قيمة وأنواع السلع الانتقائية … وفئة الضريبة" by
-decision; Qanoon.om archived 2025-06-20); Ministerial Decision 112/2019 art. 2
+decision; Qanoon.om archived 2025-06-20, `law/qanoon_rd2019023_20250620.html`); Ministerial Decision 112/2019 art. 2
 table (archived 2025-03-27): tobacco 100, pork 100, alcoholic drinks 100, energy drinks 100, carbonated drinks 50;
 Tax Authority Decision 34/2020 art. 3 (from 1 Oct 2020, archived 2025-07-20): sweetened drinks 50. MD 112/2019 art. 5:
 value = retail price (or the standard list price, if higher) excluding the excise and VAT (beforeTax; list floor not
@@ -29,6 +32,9 @@ def vat : Vat :=
       | .food | .medicines | .petrol | .diesel | .gas => .zero
       | .financial | .health | .education | .transport | .rent => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def exciseOf (good : Good) (sub : String) (bp : Int) (what : String) : ExciseRule :=
   { good, sub, name := "الضريبة الانتقائية", adValoremBp := bp, valueBase := .beforeTax, vatBp := 500,
@@ -76,8 +82,8 @@ def omDateInYear (year : Nat) (date : String) : Bool :=
 def omDate (date : String) : Bool := omDateInYear 2025 date
 
 def omLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
-  let date := strField raw "date"
-  if date == "" then strField g.raw "date" else date
+  let date := TaxKernel.K.«date».str raw
+  if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def omRate (good : Good) (sub : String) : Option Int :=
   match good, sub with
@@ -107,7 +113,7 @@ def omRate (good : Good) (sub : String) : Option Int :=
 def omDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) (year : Nat := 2025) : Option Int :=
   if !omDateInYear year date || value < 0 then none else
   do
-    let bp ← omRate good (strField raw "sub")
+    let bp ← omRate good (TaxKernel.K.«sub».str raw)
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
 def omScopedStatute : String := "OmanRD121/2020arts1/36/47/55/56/61/66Arabic55read;Reg53/2021arts79-85as456/2022and110;Decision1/2021threshold38500/19250;officialTaxAuthority2025lawlist https://tms.taxoman.gov.om/portal/web/taxportal/vat-law-regulations"
@@ -116,13 +122,13 @@ def omBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "om"
 
 def omBasketAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField g.raw "consumption"
+  let raw := TaxKernel.K.«consumption».arr g.raw
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     omDue s.good line (omLineDate line g) s.amount true
 
 def omBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && omDate (strField g.raw "date")
+  g.year == 2025 && omDate (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (omBasketAmounts g).all (·.isSome)
 
@@ -141,7 +147,7 @@ Decision1/2021art1: «(٣٨,٥٠٠) ثمانية وثلاثين ألفا وخم�
 Current official TaxAuthority law list read26November2026; no annual indexing.
 Only ordinary domestic business supplies are extended;2026zero-list categories are outside this profile. -/
 def omVatRegime (g : CanonGlobal) : String :=
-  let value := strField (g.raw.getObjValD "company") "vatRegime"
+  let value := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
   if g.year != 2026 then value else
   match value with
   | "omRegistered2026" => "omRegistered2025"
@@ -151,22 +157,22 @@ def omVatRegime (g : CanonGlobal) : String :=
 def omBusinessActive (g : CanonGlobal) : Bool := (omVatRegime g).startsWith "om"
 
 def omBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
     omDue s.good line (omLineDate line g) s.net false g.year
 
 def omSmallReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
   let net := isum (g.company.sales.map (·.net))
-  let total := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
-  omVatRegime g == "omUnregistered2025" && strField co "vatMandatoryRegistrationEffectiveDate" == "" && total >= net && total >= 0 && total <= 38500
+  let total := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let expected := TaxKernel.K.«vatNext12MonthTaxableSupplies».int co (-1)
+  omVatRegime g == "omUnregistered2025" && TaxKernel.K.«vatMandatoryRegistrationEffectiveDate».str co == "" && total >= net && total >= 0 && total <= 38500
   && expected >= net && expected >= 0 && expected <= 38500
-  && boolField co "vatOrdinaryCorporation" false
-  && boolField co "vatNoPriorRegistrationLiability" false
-  && boolField co "vatNoVoluntaryRegistration" false
-  && (arrField co "sales").all (fun line => strField line "good" == "other" && strField line "sub" == "omOrdinaryDomestic")
+  && TaxKernel.K.«vatOrdinaryCorporation».bool co false
+  && TaxKernel.K.«vatNoPriorRegistrationLiability».bool co false
+  && TaxKernel.K.«vatNoVoluntaryRegistration».bool co false
+  && (TaxKernel.K.«sales».arr co).all (fun line => TaxKernel.K.«good».str line == "other" && TaxKernel.K.«sub».str line == "omOrdinaryDomestic")
 
 /-- RD121/2020 arts1/55 and Reg53/2021 art110: the compulsory date is
 the first day following the assessment month, unless the authority specifies
@@ -191,31 +197,31 @@ def omSupplyMonth (date : String) : Nat :=
   | _ => 0
 
 def omRequiredReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  let effective := strField co "vatMandatoryRegistrationEffectiveDate"
-  let actual := intField co "vatPrevious12MonthTaxableSupplies" (-1)
-  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  let effective := TaxKernel.K.«vatMandatoryRegistrationEffectiveDate».str co
+  let actual := TaxKernel.K.«vatPrevious12MonthTaxableSupplies».int co (-1)
+  let expected := TaxKernel.K.«vatNext12MonthTaxableSupplies».int co (-1)
   (omVatRegime g == "omUnregistered2025" || omVatRegime g == "omRequired2025")
-  && boolField co "vatOrdinaryCorporation" false
+  && TaxKernel.K.«vatOrdinaryCorporation».bool co false
   && (if effective != "" then
-    (omDate effective || omDateInYear g.year effective) && (arrField co "sales").all (fun line =>
+    (omDate effective || omDateInYear g.year effective) && (TaxKernel.K.«sales».arr co).all (fun line =>
       omDateInYear g.year (omLineDate line g) && effective <= omLineDate line g)
-  else match omAssessmentStartMonth (strField co "vatRegistrationAssessmentDate") with
+  else match omAssessmentStartMonth (TaxKernel.K.«vatRegistrationAssessmentDate».str co) with
     | none => false
     | some firstMonth =>
       actual >= 0 && expected >= 0 && (actual > 38500 || expected > 38500)
-      && boolField co "vatNoRegistrationDateOverride" false
-      && (arrField co "sales").all (fun line =>
+      && TaxKernel.K.«vatNoRegistrationDateOverride».bool co false
+      && (TaxKernel.K.«sales».arr co).all (fun line =>
         omDateInYear g.year (omLineDate line g) && omSupplyMonth (omLineDate line g) >= firstMonth))
 
 def omBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  (g.year == 2025 || g.year == 2026) && omDateInYear g.year (strField g.raw "date")
-  && (g.year == 2025 || (arrField co "sales").all (fun line =>
-    strField line "good" == "other" && strField line "sub" == "omOrdinaryDomestic"))
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  (g.year == 2025 || g.year == 2026) && omDateInYear g.year (TaxKernel.K.«date».str g.raw)
+  && (g.year == 2025 || (TaxKernel.K.«sales».arr co).all (fun line =>
+    TaxKernel.K.«good».str line == "other" && TaxKernel.K.«sub».str line == "omOrdinaryDomestic"))
   && (omVatRegime g == "omRegistered2025" || omRequiredReady g || omSmallReady g)
-  && boolField co "vatDomesticResident" false
-  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && TaxKernel.K.«vatDomesticResident».bool co false
+  && g.company.inputs.isEmpty && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (omBusinessAmounts g).all (·.isSome)
 
@@ -238,7 +244,7 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (omBasketActive g && !omBasketReady g) || (omBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !omBusinessReady g) then
-    ["5111 incomplete: qualified2025residentdomesticsupplies andestablishedregistrationstatus required; inputcredits,nonresidents,groups,zones,undatedmandatoryliabilityandbaisaprecisionrequireadditionalfacts; missingVATchargeisnotanexemptiondetermination"] else []) ++
+    ["5111 grade C: qualified2025residentdomesticsupplies andestablishedregistrationstatus required; inputcredits,nonresidents,groups,zones,undatedmandatoryliabilityandbaisaprecisionrequireadditionalfacts; missingVATchargeisnotanexemptiondetermination"] else []) ++
   (if !omBasketActive g && g.consumption.any (·.good == .food) then ["VAT: zero rate only for the foods named by decision (art. 51(1)), not read: all food zero-rated"] else [])
   ++ (if !omBusinessActive g && g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
@@ -258,10 +264,12 @@ def businessVat2026Notes (g : CanonGlobal) : List String :=
     ["5111 Oman 2026 domestic supplies uncomputed: the present route requires applicable registration status and effective date, resident ordinary-supply facts and supported inputs. Undated mandatory liability, unsupported supply classes, input credits or other missing facts require separate treatment. A missing VAT charge is not an exemption or a zero liability. Decision53/2021 article110 distinguishes the effective registration date from the application deadline and retains the authority certificate override; the complete 2026 amendment chain remains unverified."]
   else []
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10500 } == 500
 #guard vat.embedded { good := .rent, amount := 10500 } == 0
 
 -- 100 % on the price before excise and VAT: 210 = 100 + 100 + 5 % VAT
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 210 } { sub := "energyDrinks" } == 100
 #guard (excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 1575 } { sub := "sweetenedDrinks" } == 500
 

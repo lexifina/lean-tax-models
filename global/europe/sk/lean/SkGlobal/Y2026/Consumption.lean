@@ -1,8 +1,11 @@
 import SkGlobal.Consumption
 import TaxKernel.Global2.Dated
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
-# SK 2026: DPH (5111), spotrebné dane (5121) (y2026 S3)
+# SK 2026: DPH (5111), spotrebné dane (5121) (builder 2, y2026 S3)
 
 * **DPH**: official MinistryofFinance Act222/2004 consolidation effective1January2026,
   §§27/29/31 and Annex7/7a read. Standard23%, point1 goods19%, point2/3 goods5%.
@@ -11,12 +14,12 @@ import TaxKernel.Global2.Dated
   Ordinary CN4902press5% has no frequency restriction; advertising above50% or erotic content above10% remains23%.
   Electricity and non-alcoholic restaurant beverages19%. Imported/unknown qualifications
   remain outside the implemented product/provider interface.
-* **Cigarettes** (zákon 106/2004 § 7; research entry 4): from 1. 2. 2026 102,5 EUR per 1 000 + 25,0 % of the retail
+* **Cigarettes** (zákon 106/2004 § 7; research entry 4, B): from 1. 2. 2026 102,5 EUR per 1 000 + 25,0 % of the retail
   price, at least 166,2 EUR per 1 000 (TEDB SK record 4149, situation 1. 7. 2026, read in
-  "102.5 EUR", "25.0 %", "166.2 EUR"; the next step is
+  `y2026/research/src/tedb/SK/rate_4149_1782856800.json`: "102.5 EUR", "25.0 %", "166.2 EUR"; the next step is
   1. 2. 2028). January 2026 keeps the 2025 rule (91,3 EUR + 25 %, minimum 148 EUR).
 * **Mineral oil** (zákon 98/2004 § 7 (1) a), d)): TEDB record 4148 situation 1. 7. 2026: petrol 514, gas oil 368 EUR per
-  1 000 l, as 2025 (secondary): the 2025 rates are reused.
+  1 000 l, as 2025 (secondary, B): the 2025 rates are reused.
 * **Beer, wine, spirits**: not read for 2026: carried forward, 2026 unverified.
 -/
 
@@ -29,15 +32,21 @@ def isOil (r : ExciseRate) : Bool := r.good == .petrol || r.good == .diesel || r
 def cig26 : ExciseRate :=
   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 41, perUnitDen := 400, adValoremBp := 2500,
     minNum := 831, minDen := 5000,
-    statute := "zákon 106/2004 Z. z. § 7 from 1. 2. 2026: 102,5 EUR per 1 000 cigarettes + 25,0 % of the retail price, at least 166,2 EUR per 1 000 (TEDB SK 4149, situation 1. 7. 2026)" }
+    statute := "zákon 106/2004 Z. z. § 7 from 1. 2. 2026: 102,5 EUR per 1 000 cigarettes + 25,0 % of the retail price, at least 166,2 EUR per 1 000 (TEDB SK 4149, situation 1. 7. 2026, B)" }
 
 /-- 1. 1. - 31. 1. 2026: mineral oil and the 2025 cigarette rule. -/
 def carriedDrinkRates : List ExciseRate :=
   (excise.rates.filter (fun r => r.good == .beer || r.good == .wine || r.good == .spirits)).map fun r => { r with statute := r.statute ++ "; carried forward, 2026 unverified" }
 
 def exciseJan : Excise := { rates := excise.rates.filter (fun r => isOil r || r.good == .cigarettes) ++ carriedDrinkRates }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem exciseJan_valid : TaxKernel.Global.Excise.wf exciseJan = true := by decide
 /-- From 1. 2. 2026: mineral oil and the 2026 cigarette rule. -/
 def exciseFeb : Excise := { rates := excise.rates.filter isOil ++ [cig26] ++ carriedDrinkRates }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem exciseFeb_valid : TaxKernel.Global.Excise.wf exciseFeb = true := by decide
 
 def vatStatute26 : String := "Act222/2004§27, Annex7/7a; MinistryofFinance consolidation effective1January2026, §§29/31 provider exemptions; https://www.mfsr.sk/files/archiv/21/222_2004from01012026-1.pdf"
 
@@ -58,7 +67,7 @@ def productRoute26 (g : CanonGlobal) : Bool :=
 /-- Sales/input classifications preserve the existing VAT turnover and pro-rata rules. -/
 def supplyBp26 (s : Supply) (j : Lean.Json) : Option Int :=
   if s.good == .newspapers then
-    if boolField j "imported" false then none else pressBp26 (strField j "sub")
+    if TaxKernel.K.«imported».bool j false then none else pressBp26 (TaxKernel.K.«sub».str j)
   else some (vat.rateOf s.good)
 
 def companyPressRoute26 (g : CanonGlobal) : Bool :=
@@ -67,9 +76,9 @@ def companyPressRoute26 (g : CanonGlobal) : Bool :=
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   if !companyPressRoute26 g then [vat.businessCharge g.company vatStatute26] else
-  let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let sales := g.company.sales.zip (arrField cj "sales").toList
-  let inputs := g.company.inputs.zip (arrField cj "inputs").toList
+  let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Lean.Json.null
+  let sales := g.company.sales.zip (TaxKernel.K.«sales».arr cj).toList
+  let inputs := g.company.inputs.zip (TaxKernel.K.«inputs».arr cj).toList
   if !(sales ++ inputs).all (fun (s,j) => (supplyBp26 s j).isSome) then [] else
   let output := isum (sales.map fun (s,j) =>
     if s.exported then 0 else divR .down ((supplyBp26 s j).getD 0 * s.net) BP)
@@ -126,6 +135,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 SK: excise on electricity, natural gas and tobacco other than cigarettes not modelled"] else [])
 
 -- 1 000 cigarettes at 5 000 EUR retail: 102,5 + 25 % x 5 000 = 1 352,5 from February 2026; 2025 and January 2026: 1 341,3
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exciseFeb.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1352
 #guard exciseJan.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1341 && excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1341
 -- minimum: 1 000 at 200 EUR: 102,5 + 50 = 152,5 < 166,2; 2025: 91,3 + 50 = 141,3 < 148
@@ -133,6 +143,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .cigarettes, amount := 200, quantity := 1000000 } == 148
 #guard exciseFeb.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 514 && exciseFeb.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 368
 -- beer not in the 2026 family (C)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard exciseFeb.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 17 && excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 17
 
 end SkGlobal.Y2026.Consumption

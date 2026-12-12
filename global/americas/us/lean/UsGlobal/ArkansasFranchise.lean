@@ -1,10 +1,12 @@
 import UsGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# Arkansas corporation franchise tax, 2026 (Ark. Code § 26-54-104)
+# Arkansas corporation franchise tax, 2026 (Ark. Code § 26-54-104) 
 
 Official text read: Arkansas Secretary of State, "Annual Corporation Franchise Tax Report 2026" with instructions
-(sos.arkansas.gov/uploads/bcs/Corp1_FT_2026.pdf, sha256 7bb8edbb54ce8041, read 4 Dec 2026):
+(sos.arkansas.gov/uploads/bcs/Corp1_FT_2026.pdf, sha256 7bb8edbb54ce8041, read 4 Dec 2026 from the laptop route):
 "8. Assets and Tax Calculation (A.C.A. § 26-54-104(6)(A)) ... b) Tax Calculation: The minimum tax due is $150.
 Corporations without authorized stock pay $300. c) Tax Calculation Formula: Step #1: (ARKANSAS ASSETS) / (TOTAL ASSETS)
 = (PERCENTAGE) Step #2: (PERCENTAGE) X (AMOUNT FROM LINE 7d) = (ARKANSAS CAPITAL STOCK) Step #3: (ARKANSAS CAPITAL
@@ -29,6 +31,7 @@ def taxCents (stock arAssets totAssets : Int) (noStock : Bool) : Int :=
   let arStock := if totAssets > 0 then divR .halfUp (pos stock * min (pos arAssets) totAssets) totAssets else pos stock
   max 15000 (divR .halfUp (arStock * 3) 10)
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard taxCents 100000 0 0 false == 30000
 #guard taxCents 20000 0 0 false == 15000
 #guard taxCents 1000000 500000 1000000 false == 150000
@@ -36,20 +39,20 @@ def taxCents (stock arAssets totAssets : Int) (noStock : Bool) : Int :=
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.year != 2026 then [] else
-  let c := g.raw.getObjValD "company"
-  if strField c "usState" != "AR" || !(has c "capitalStock" || boolField c "noAuthorizedStock" false) then [] else
-  let et := (strField c "entityType").toLower
+  let c := g.raw.getObjValD TaxKernel.K.«company».name
+  if TaxKernel.K.«usState».str c != "AR" || !(TaxKernel.K.«capitalStock».has c || TaxKernel.K.«noAuthorizedStock».bool c false) then [] else
+  let et := (TaxKernel.K.«entityType».str c).toLower
   if et == "llc" || et == "partnership" || et == "lp" || et == "llp" then [] else
-  let stock := pos (intField c "capitalStock")
-  let ar := if has c "arkansasAssets" then pos (intField c "arkansasAssets") else 0
-  let tot := if has c "totalAssets" then pos (intField c "totalAssets") else 0
-  let noStock := boolField c "noAuthorizedStock" false
+  let stock := pos (TaxKernel.K.«capitalStock».int c)
+  let ar := if TaxKernel.K.«arkansasAssets».has c then pos (TaxKernel.K.«arkansasAssets».int c) else 0
+  let tot := if TaxKernel.K.«totalAssets».has c then pos (TaxKernel.K.«totalAssets».int c) else 0
+  let noStock := TaxKernel.K.«noAuthorizedStock».bool c false
   let cents := taxCents stock ar tot noStock
   [charge .cit "Arkansas corporation franchise tax" stock id (fun _ => divR .halfUp cents 100) (level := .state)
     (statute := s!"Ark. Code § 26-54-104(6)(A); SOS Annual Corporation Franchise Tax Report 2026: {if noStock then "no authorized stock: $300" else s!"capital stock {stock} x Arkansas assets {ar} / total assets {tot} x .003, minimum $150"} = {cents} cents")]
 
 def family : Family :=
-  { name := "1340 Arkansas corporation franchise tax 2026 (us1)",
+  { name := "1340 Arkansas corporation franchise tax 2026",
     covers := [],
     run := fun _ g _ => charges g }
 

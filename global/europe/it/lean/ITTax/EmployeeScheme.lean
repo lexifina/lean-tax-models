@@ -1,4 +1,6 @@
 import TaxKernel
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ordinary employee CIGS coverage and base, 2025 and 2026.
 D.Lgs. 148/2015 art. 23(1)-(1-bis), effective 1 January 2022:
@@ -46,11 +48,11 @@ def adjustCigs (y : Nat) (j : Json) (wages ceiling gross : Int) (comparison : Bo
 
 def notes (y : Nat) (j : Json) (comparison : Bool := false) : List String :=
   if 2022 ≤ y && y ≤ 2024 && comparison then []
-  else if y == 2022 && (cigsCovered y j).isNone && (arrField j "adults").any (fun a => intField a "wages" > 0) then
+  else if y == 2022 && (cigsCovered y j).isNone && (TaxKernel.K.«adults».arr j).any (fun a => TaxKernel.K.«wages».int a > 0) then
     ["2022 employee CIGS: annual wages do not identify an employer's pre-existing ordinary coverage or the temporary L. 234/2021 art. 1(220) funding terms. The retained schedule is an estimate, not a resolved CIGS assessment. itCigsScope=article23_1 declares continuing ordinary art. 23(1) coverage; solidarityFund declares exclusion. Other historic fund contributions are not assessed."]
   else if (cigsCovered y j).isSome then
     ["Employee CIGS: declared final scope applies uniformly to the represented workers throughout the year; prior-six-month mean in thousandths. The 0.30% employee share is uncapped when covered. Existing IVS profile and annual rounding remain. Alternative solidarity-fund charges, sector-specific IVS, monthly scope transitions and contribution exemptions are not inferred."]
-  else if (2023 ≤ y && y ≤ 2026) && (arrField j "adults").any (fun a => intField a "wages" > 0) then
+  else if (2023 ≤ y && y ≤ 2026) && (TaxKernel.K.«adults».arr j).any (fun a => TaxKernel.K.«wages».int a > 0) then
     ["Employee INPS default profile: CIGS-covered ordinary worker with capped IVS (first insured after 1995 or contributory pension option). CIGS is uncapped. Declared final scheme facts override CIGS coverage; other sector-specific IVS, fund charges and monthly status changes are not modelled."]
   else []
 

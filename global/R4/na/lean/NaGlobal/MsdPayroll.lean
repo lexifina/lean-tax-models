@@ -1,4 +1,5 @@
 import NaGlobal.Social
+import TaxKernel.Keys
 
 namespace NaGlobal.MsdPayroll
 open Lean TaxKernel TaxKernel.Global
@@ -39,7 +40,7 @@ def sameWages (first second : Array Json) : Bool :=
     | _, _ => false
 
 def registrationDate (entry : Json) : Except String (Option (Nat × Nat)) := do
-  let .ok value := entry.getObjVal? "msdRegistrationDate" | return none
+  let .ok value := entry.getObjVal? TaxKernel.K.«msdRegistrationDate».name | return none
   let .ok date := value.getStr? | throw "expected the effective employee registration date"
   if (date.splitOn "-").map String.length != [4, 2, 2] then throw "expected an ISO employee registration date"
   let some (registered, month, _) := isoYmd? date | throw "invalid employee registration date"
@@ -52,7 +53,7 @@ def registrationMonth (year : Nat) (entry : Json) : Except String Nat := do
   return if registered == year then month else 0
 
 def registeredTotals (entry : Json) (registration : Nat) : Except String (Option (Array Rat)) := do
-  let .ok raw := entry.getObjVal? "allRegisteredEmployerBasicWagesByMonth" | return none
+  let .ok raw := entry.getObjVal? TaxKernel.K.«allRegisteredEmployerBasicWagesByMonth».name | return none
   let .arr values := raw | throw "combined registered-employer basic wages must be an array"
   if values.size != 12 then throw "combined registered-employer basic wages must cover January through December"
   let mut totals := #[]
@@ -67,10 +68,10 @@ def registeredTotals (entry : Json) (registration : Nat) : Except String (Option
 def sharingBasis := "GN 198/1995 reg. 5(5)(a): contribution for an employee registered with multiple employers allocated by each employer's share of qualifying monthly remuneration"
 
 def workerInPeriod (bands : Bands) (entry : Json) (startMonth : Except String Nat) (period : String) : Except String (Rat × Rat × Int) := do
-  let some age ← field entry "age" | throw "each worker needs an age"
+  let some age ← field entry TaxKernel.K.«age».name | throw "each worker needs an age"
   let annual ← wageField entry "annualBasicWage"
   let registration ← startMonth
-  let seasonal ← match entry.getObjVal? "msdWorkPattern" with
+  let seasonal ← match entry.getObjVal? TaxKernel.K.«msdWorkPattern».name with
     | .error _ => pure false
     | .ok value => match value.getStr? with
       | .ok "ordinary" => pure false
@@ -79,7 +80,7 @@ def workerInPeriod (bands : Bands) (entry : Json) (startMonth : Except String Na
   if seasonal && registration > 0 then throw "recurring seasonal work with first registration during the year needs an individual determination"
   let combined ← registeredTotals entry registration
   if combined.isSome && seasonal then throw "combined employment with seasonal work needs the applicable membership history"
-  let (basic, ticks) ← match entry.getObjVal? "basicWagesByMonth" with
+  let (basic, ticks) ← match entry.getObjVal? TaxKernel.K.«basicWagesByMonth».name with
     | .ok data => do
       let .arr months := data | throw "monthly basic wages must be an array"
       if months.size != 12 then throw ("monthly basic wages must cover " ++ period)
@@ -118,26 +119,26 @@ def worker (year : Nat) (bands : Bands) (entry : Json) : Except String (Rat × R
   workerInPeriod bands entry (registrationMonth year entry) "January through December"
 
 def calculate (bands : Bands) (input : CanonGlobal) : Except String (Rat × List String) := do
-  let company := input.raw.getObjValD "company"
+  let company := input.raw.getObjValD TaxKernel.K.«company».name
   let payroll ← wageField company "payroll"
-  let count ← field company "employees"
-  if let .ok stated := company.getObjVal? "msdPayrollRegister" then
+  let count ← field company TaxKernel.K.«employees».name
+  if let .ok stated := company.getObjVal? TaxKernel.K.«msdPayrollRegister».name then
     let .arr rows := stated | throw "payroll register must be an array"
     if count.isSome && count != some (Int.ofNat rows.size) then throw "headcount does not reconcile to the payroll register"
     let entries ← rows.toList.mapM (worker input.year bands)
     let gross := (entries.map (·.1)).sum
     if payroll.isSome && payroll != some gross then throw "total payroll does not reconcile to the register"
     if let [entry] := entries then
-      let age ← field company "singleEmployeeAge"
+      let age ← field company TaxKernel.K.«singleEmployeeAge».name
       if age.isSome && age != some entry.2.2 then throw "single employee age conflicts with the register"
-    let shared := rows.any fun row => (row.getObjVal? "allRegisteredEmployerBasicWagesByMonth").isOk
+    let shared := rows.any fun row => (row.getObjVal? TaxKernel.K.«allRegisteredEmployerBasicWagesByMonth».name).isOk
     return ((entries.map (·.2.1)).sum, if shared then [sharingBasis] else [])
   let pay := payroll.getD 0
   if pay == 0 then return (0, [])
   let employees := count.getD 0
   if employees == 0 then throw "positive payroll without an employee count or wage register"
   if employees == 1 then
-    return (if (← field company "singleEmployeeAge").getD 40 < 65 then twelfths bands pay else 0, [])
+    return (if (← field company TaxKernel.K.«singleEmployeeAge».name).getD 40 < 65 then twelfths bands pay else 0, [])
   return (twelfths bands pay employees, ["2200 MSD employer: no individual wage register; estimate assumes equal basic wages throughout the calendar year for working-age employees. Monthly bands apply to each employee (GN 198/1995 regs. 1, 5, 8)"])
 
 def notes (bands : Bands) (input : CanonGlobal) : List String :=

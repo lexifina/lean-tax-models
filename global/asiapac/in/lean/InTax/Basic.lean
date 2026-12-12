@@ -1,10 +1,13 @@
 import TaxKernel.World
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # India: income tax of a resident individual, financial year 2025-26 (assessment year 2026-27)
 
 Access tier B. The Income-tax Act, 1961 governs FY 2025-26 (Global law holds only the new Income-tax Act, 2025, in force
-from 2026-04-01, which does not apply to this year). Read, all with sha256:
+from 2026-04-01, which does not apply to this year). Read, all saved in `in/law/` with sha256:
 * Finance Bill 2025 (indiabudget.gov.in/budget2025-26/doc/Finance_Bill.pdf, sha256 78458589…), cl. 24: s. 115BAC (1A)
   new clause (iii) "for any previous year relevant to the assessment year beginning on or after the 1st April, 2026 …
   Upto Rs. 4,00,000 Nil; … 4,00,001 to 8,00,000 5 per cent … Above Rs. 24,00,000 30 per cent", and clause (ii) "or
@@ -22,12 +25,12 @@ from 2026-04-01, which does not apply to this year). Read, all with sha256:
 The enacted Finance Act, 2025 text was not reached (egazette / indiacode are script-only); the Bill clauses agree
 with the Department's published AY 2026-27 slabs.
 
-* Rounding (W5, 2026-11-20): Income-tax Act 1961 s. 288A (Act 19 of 1968, w.e.f. 1.4.1969) "The amount of
+* Rounding (W5 review pass 2, 2026-11-20): Income-tax Act 1961 s. 288A (Act 19 of 1968, w.e.f. 1.4.1969) "The amount of
   total income ... shall be rounded off to the nearest multiple of ten rupees ... if the last figure in that amount is
   five or more, the amount shall be increased to the next higher amount which is a multiple of ten and if the last figure
   is less than five, the amount shall be reduced ..."; s. 288B (Act 29 of 2006, w.e.f. 13.7.2006) "Any amount payable,
   and the amount of refund due, under the provisions of this Act shall be rounded off to the nearest multiple of ten
-  rupees" (same rule). Bare-Act text from courtbook.,
+  rupees" (same rule). Bare-Act text from courtbook.in (incometaxindia.gov.in refused automated fetches), `in/law/w5/`,
   sha256 f76f2e1f… (288A), 964be79e… (288B). The rounding of s. 288B applies to the total payable (income tax +
   surcharge + cess of the person); the difference is booked on `incomeTax`.
 
@@ -43,15 +46,28 @@ open TaxKernel
 /-- s. 115BAC (1A) (iii) (Finance Bill 2025 cl. 24). -/
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (400000, 500), (800000, 1000), (1200000, 1500), (1600000, 2000), (2000000, 2500), (2400000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- Old regime (Department's AY 2026-27 table): under 60, 60-79, 80+. -/
 def oldUnder60 : Schedule := Schedule.ofList [(0, 0), (250000, 500), (500000, 2000), (1000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem oldUnder60_valid : TaxKernel.Schedule.wf oldUnder60 = true := by decide
 def old60 : Schedule := Schedule.ofList [(0, 0), (300000, 500), (500000, 2000), (1000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem old60_valid : TaxKernel.Schedule.wf old60 = true := by decide
 def old80 : Schedule := Schedule.ofList [(0, 0), (500000, 2000), (1000000, 3000)]
+
+-- provenance: property (well-formedness of the parameter record)
+theorem old80_valid : TaxKernel.Schedule.wf old80 = true := by decide
 def oldSched (age : Nat) : Schedule := if age ≥ 80 then old80 else if age ≥ 60 then old60 else oldUnder60
 
 /-- The Department's printed cumulative amounts ("₹ 20,000 + 10% above ₹ 8,00,000", "₹ 1,12,500 + 30% above
 ₹ 10,00,000", …) equal the band sums. -/
 def cumAt (s : Schedule) (x : Int) : Int := s.ticks x / BP
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cumAt sched 800000 = 20000 ∧ cumAt sched 1200000 = 60000 ∧ cumAt sched 1600000 = 120000 ∧ cumAt sched 2000000 = 200000 ∧
   cumAt sched 2400000 = 300000
 #guard cumAt oldUnder60 1000000 = 112500 ∧ cumAt old60 1000000 = 110000 ∧ cumAt old80 1000000 = 100000
@@ -105,6 +121,7 @@ def regimeTax (newRegime : Bool) (age : Nat) (ti : Int) (ag : Int := 0) : Int ×
 
 /-- s. 288A / 288B: nearest multiple of ten, a last figure of five or more rounds up (amounts are whole rupees here). -/
 def round10 (x : Int) : Int := 10 * ((x + 5) / 10)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard round10 1234 = 1230 ∧ round10 1235 = 1240 ∧ round10 0 = 0 ∧ round10 1239 = 1240
 
 structure PersonIn where
@@ -298,6 +315,7 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
   some (true, ti, it, sc, ce)
 
 /- X-9217bcf9's independently supplied gain-tax figure, before surcharge/cess, under s198(2)(a). -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (listedTaxParts2026 { age := 40, salary := 0, business := 0, other := 600000, c80 := 0 }
   12000000).2.2 = 1484375 * (BP * BP)
 
@@ -336,25 +354,25 @@ def compute (literal : Bool) (c : Canon) : Out :=
   Only one assessed adult with nonnegative property income is supported in both years.
   Prior-period instalments, self-occupied property and property losses remain outside this route. -/
   let propertyBeforeInterest := if c.year == 2025 || c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
-  let interestSupplied := match c.raw.getObjVal? "inLetPropertyBorrowingInterest" with
+  let interestSupplied := match c.raw.getObjVal? TaxKernel.K.«inLetPropertyBorrowingInterest».name with
     | .ok (.num _) => true | _ => false
   -- Act2025s22(1)(b): qualifying interest is deductible without an extra taxpayer election.
-  let interestConfirmed := boolField c.raw "inLetPropertyInterestConfirmed" true
-  let interestAmount := intField c.raw "inLetPropertyBorrowingInterest"
+  let interestConfirmed := TaxKernel.K.«inLetPropertyInterestConfirmed».bool c.raw true
+  let interestAmount := TaxKernel.K.«inLetPropertyBorrowingInterest».int c.raw
   -- FY2025-26 s24(b); FY2026-27 s22(1)(b): qualifying let-property borrowing interest.
   let interestYear := c.year == 2025 || c.year == 2026
   let interestRequested := interestYear &&
-    (interestSupplied || boolField c.raw "inLetPropertyInterestConfirmed")
+    (interestSupplied || TaxKernel.K.«inLetPropertyInterestConfirmed».bool c.raw)
   let interestValid := interestYear && n == 1 && interestSupplied && interestConfirmed &&
     interestAmount >= 0 && interestAmount <= propertyBeforeInterest
   let letInterest := if interestValid then interestAmount else 0
   let propertyIncome := propertyBeforeInterest - letInterest
   -- Income-tax Act2025 s92(2)(m)(i): confirmed cash receipts belong to their recipient.
   -- Cover supplies the per-adult amounts after the statutory annual threshold and exclusions.
-  let receipts := arrField c.raw "inReceiptIncomeByAdult"
+  let receipts := TaxKernel.K.«inReceiptIncomeByAdult».arr c.raw
   let receiptIncome (i : Nat) : Int :=
     if c.year == 2026 && receipts.size == n then
-      pos (intField (receipts.getD i Lean.Json.null) "amount") else 0
+      pos (TaxKernel.K.«amount».int (receipts.getD i Lean.Json.null)) else 0
   /- Act2025 ss20-25,92(2)(a),96-99, effective1April2026.
   Gazette21August2025 https://egazette.gov.in/WriteReadData/2025/265620.pdf
   SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
@@ -365,8 +383,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
   Those facts are input attestations; the model does not infer an asset transfer
   from marriage or household membership. Property column is statutory annual value;
   s22(1)(a) "30% of the annual value as determined under section21" applies per owner. -/
-  let investments := arrField c.raw "inInvestmentIncomeByAdult"
-  let allocationFlag := match c.raw.getObjVal? "inInvestmentIncomeByAdultConfirmed" with
+  let investments := TaxKernel.K.«inInvestmentIncomeByAdult».arr c.raw
+  let allocationFlag := match c.raw.getObjVal? TaxKernel.K.«inInvestmentIncomeByAdultConfirmed».name with
     | .ok (.bool true) => true | _ => false
   let total (k : String) : Int := sumInts (investments.toList.map fun a => intField a k)
   /- FY2025-26 individual assessment, Income-taxAct1961s56(1),s115BAC(1A):
@@ -381,17 +399,17 @@ def compute (literal : Bool) (c : Canon) : Out :=
   must already be reflected in the confirmed final amounts; they are not derived here. -/
   let interestAllocation2025 := c.year == 2025 && c.dividends == 0 && c.rentalIncome == 0 &&
     -- Keep legacy optional-source deltas outside this final ordinary-interest route.
-    !boolField c.raw "inInterestAllocationOtherSources" && c.capitalGains == 0 && (arrField c.raw "adults").all (fun a =>
-      intField a "agriculturalIncome" == 0 && intField a "farmIncome" == 0 &&
-      intField a "selfEmployment" >= 0)
+    !TaxKernel.K.«inInterestAllocationOtherSources».bool c.raw && c.capitalGains == 0 && (TaxKernel.K.«adults».arr c.raw).all (fun a =>
+      TaxKernel.K.«agriculturalIncome».int a == 0 && TaxKernel.K.«farmIncome».int a == 0 &&
+      TaxKernel.K.«selfEmployment».int a >= 0)
   let allocated := (c.year == 2026 || interestAllocation2025) && allocationFlag && n > 0 && investments.size == n &&
-    investments.toList.all (fun a => intField a "interest" ≥ 0 && intField a "dividends" ≥ 0 && intField a "rentalIncome" ≥ 0) &&
+    investments.toList.all (fun a => TaxKernel.K.«interest».int a ≥ 0 && TaxKernel.K.«dividends».int a ≥ 0 && TaxKernel.K.«rentalIncome».int a ≥ 0) &&
     total "interest" == c.interest && total "dividends" == c.dividends && total "rentalIncome" == c.rentalIncome
-  let sharedOther := if c.year == 2026 then pos (intField c.raw "inSharedOtherIncome") else 0
+  let sharedOther := if c.year == 2026 then pos (TaxKernel.K.«inSharedOtherIncome».int c.raw) else 0
   let investmentIncome (i : Nat) : Int :=
     if allocated then
       let a := investments.getD i Lean.Json.null
-      intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP -
+      TaxKernel.K.«interest».int a + TaxKernel.K.«dividends».int a + 7000 * TaxKernel.K.«rentalIncome».int a / BP -
         (if n == 1 && i == 0 then letInterest else 0) + share sharedOther i
     -- FY2026-27, Act2025 ss20(1),24(1),92(2)(a): "owned by the assessee", "as per their respective share", "any dividend".
     -- Scalar rent and dividends belong to the first adult; other owners supply confirmed income allocations.
@@ -415,20 +433,20 @@ def compute (literal : Bool) (c : Canon) : Out :=
   https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf
   SHA25625ef127233492a8821e20c8e9b1cb9ef95a879ecbf2b2b367cb7bf2681064d48. -/
   let assessedHousing (i : Nat) : Int :=
-    let a := (arrField c.raw "adults").getD i Lean.Json.null
-    let supplied := match a.getObjVal? "inAssessedHousingPerquisite" with
+    let a := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
+    let supplied := match a.getObjVal? TaxKernel.K.«inAssessedHousingPerquisite».name with
       | .ok (.num _) => true | _ => false
     if (c.year == 2025 || c.year == 2026) && supplied &&
       -- FY2025 FormITR-3 AY2026-27 S1b (r12): assessed s17(2) perquisite is gross salary.
       -- FY2026 Act2025ss16(e),17(1)(a): assessed perquisite is salary without an election.
-      boolField a "inAssessedHousingPerquisiteConfirmed" true &&
-      intField a "inAssessedHousingPerquisite" >= 0 then
-      intField a "inAssessedHousingPerquisite" else 0
+      TaxKernel.K.«inAssessedHousingPerquisiteConfirmed».bool a true &&
+      TaxKernel.K.«inAssessedHousingPerquisite».int a >= 0 then
+      TaxKernel.K.«inAssessedHousingPerquisite».int a else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension + assessedHousing i, business := a.selfEmployment,
        other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0,
        don := if i = 0 && (c.year == 2026 || c.year == 2027) then max 0 c.charitable else 0,
-       donFull := c.raw.getObjValD "inDonationFullyDeductible" == Lean.Json.bool true } : PersonIn)
+       donFull := c.raw.getObjValD TaxKernel.K.«inDonationFullyDeductible».name == Lean.Json.bool true } : PersonIn)
   /- Income-tax Act2025 s198(1)(b)-(c),(2),(3),(7), effective 1 April 2026:
   "securities transaction tax ... been paid on acquisition and transfer";
   "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%".
@@ -450,7 +468,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
   transfer/clubbing conditions. Adding a person with no income does not assign that person a gain
   or another share of the owner's annual threshold. The2025key remains unchanged. -/
   let gainOwnerOpt : Option Nat :=
-    match c.raw.getObjVal? "inCapitalGainsOwner" with
+    match c.raw.getObjVal? TaxKernel.K.«inCapitalGainsOwner».name with
     | .error _ => some 0
     | .ok _ => match c.raw.getObjValAs? Nat "inCapitalGainsOwner" with
       | .ok i => some i
@@ -469,22 +487,22 @@ def compute (literal : Bool) (c : Canon) : Out :=
   https://egazette.gov.in/WriteReadData/2025/265620.pdf
   SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c. -/
   let capitalAllocationRequested := c.year == 2026 && investments.any (fun a =>
-    match a.getObjVal? "capitalGains" with | .ok _ => true | _ => false)
-  let explicitGainOwner := match c.raw.getObjVal? "inCapitalGainsOwner" with
+    match a.getObjVal? TaxKernel.K.«capitalGains».name with | .ok _ => true | _ => false)
+  let explicitGainOwner := match c.raw.getObjVal? TaxKernel.K.«inCapitalGainsOwner».name with
     | .ok _ => true | _ => false
   let capitalAllocated := capitalAllocationRequested && allocated &&
     investments.all (fun a =>
       match a.getObjValAs? Int "capitalGains" with | .ok x => x >= 0 | _ => false) &&
     total "capitalGains" == c.capitalGains &&
     (!explicitGainOwner || (gainOwnerOpt.isSome && gainOwner < n &&
-      investments.toList.zipIdx.all (fun (a, i) => i == gainOwner || intField a "capitalGains" == 0)))
+      investments.toList.zipIdx.all (fun (a, i) => i == gainOwner || TaxKernel.K.«capitalGains».int a == 0)))
   let capitalOwnerValid := if capitalAllocationRequested then capitalAllocated
     else gainOwnerOpt.isSome && gainOwner < n
   let assignedGain (i : Nat) : Int := if capitalAllocated then
-      intField (investments.getD i Lean.Json.null) "capitalGains"
+      TaxKernel.K.«capitalGains».int (investments.getD i Lean.Json.null)
     else if i == gainOwner then c.capitalGains else 0
   let capitalOwnersResident := (List.range n).all (fun i => assignedGain i == 0 ||
-    boolField ((arrField c.raw "adults").getD i Lean.Json.null) "resident" true)
+    boolField ((TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null) "resident" true)
   /- FY2025 (AY2026-27) listed-equity LTCG u/s 112A under default regime s.115BAC(1A) (national India):
   - Rate 12.5% above Rs 1,25,000: CBDT Notified ITR-3 G.S.R. 228(E), 30 March 2026, Schedule SI
     "Long Term Capital Gain chargeable @ 12.5% u/s 112A"
@@ -503,17 +521,17 @@ def compute (literal : Bool) (c : Canon) : Out :=
   Conditions: year in {2025, 2026} (modelled; --sd-literal stays on old path), resident owner (input flag),
   long-term >12 months listed equity with STT paid on acquisition and transfer (input flags/defaults). -/
   let listedConfirmed := (c.year == 2026 || (c.year == 2025 && !literal)) && capitalOwnerValid && c.capitalGains > 0 &&
-    boolField c.raw "inListedShareLongTermCompleteFacts" true &&
+    TaxKernel.K.«inListedShareLongTermCompleteFacts».bool c.raw true &&
     -- Accept both canonical listed equity asset tags ("listedShares", "listedEquity"):
     -- Act 2025 s.198(1)(b) "an equity share in a company"; 1961 Act s.112A (ITR-3 G.S.R. 228(E) Schedule SI).
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "listedShares" || k == "listedEquity" | .error _ => true) &&
     -- Act2025 s2(67),(101)(b): listed securities substitute "twelve months"; long-term exceeds it.
     -- 13 is only a representative default for the canonical long-held input.
-    intField c.raw "capitalGainsHeldMonths" 13 > 12 &&
-    boolField c.raw "capitalGainsSttAcquisition" true &&
-    boolField c.raw "capitalGainsSttTransfer" true &&
-    boolField c.raw "resident" true && capitalOwnersResident
+    TaxKernel.K.«capitalGainsHeldMonths».int c.raw 13 > 12 &&
+    TaxKernel.K.«capitalGainsSttAcquisition».bool c.raw true &&
+    TaxKernel.K.«capitalGainsSttTransfer».bool c.raw true &&
+    TaxKernel.K.«resident».bool c.raw true && capitalOwnersResident
   -- Act2025s197(1)(b): long-term gain tax "at the rate of 12.5%"; s197(2) unused basic exemption.
   -- s2(101)(a): short-term means held "not more than twenty-four months"; the input period
   -- includes statutory acquisition-history adjustments. No s198 ₹125000 threshold for these shares.
@@ -525,16 +543,16 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let unlistedConfirmed := c.year == 2026 && !capitalAllocationRequested && capitalOwnerValid && c.capitalGains > 0 &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "unlistedShares" | .error _ => false) &&
-    intField c.raw "capitalGainsHeldMonths" > 24 &&
-    boolField c.raw "resident" true &&
-    boolField ((arrField c.raw "adults").getD gainOwner Lean.Json.null) "resident" true &&
+    TaxKernel.K.«capitalGainsHeldMonths».int c.raw > 24 &&
+    TaxKernel.K.«resident».bool c.raw true &&
+    boolField ((TaxKernel.K.«adults».arr c.raw).getD gainOwner Lean.Json.null) "resident" true &&
     ps.all (fun p => p.salary >= 0 && p.business >= 0 && p.other >= 0 && p.c80 == 0) &&
-    (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" <= 5000 && intField a "farmIncome" <= 5000)
+    (TaxKernel.K.«adults».arr c.raw).all (fun a => TaxKernel.K.«agriculturalIncome».int a <= 5000 && TaxKernel.K.«farmIncome».int a <= 5000)
   let annualGainExemption := if unlistedConfirmed then 0 else 125000
   -- Act2025s92(2)(a); FA2026s3(4)(b)Table10(iii)-(v): "excluding dividend income".
   -- Confirmed amounts take precedence; match the scalar recipient used by investmentIncome.
   let dividendIncome (i : Nat) : Int := if allocated then
-      pos (intField (investments.getD i Lean.Json.null) "dividends")
+      pos (TaxKernel.K.«dividends».int (investments.getD i Lean.Json.null))
     else if c.year == 2026 then (if i == 0 then pos c.dividends else 0)
     else pos (share c.dividends i)
   let capitalConfirmed := listedConfirmed || unlistedConfirmed
@@ -542,13 +560,13 @@ def compute (literal : Bool) (c : Canon) : Out :=
     ps.zipIdx.all (fun (p, i) => assignedGain i == 0 ||
       (personListedNew2026 p (assignedGain i) annualGainExemption (dividendIncome i)).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
-    let aj := (arrField c.raw "adults").getD i Lean.Json.null
+    let aj := (TaxKernel.K.«adults».arr c.raw).getD i Lean.Json.null
     -- FinanceAct2026s2(2)/s3(2): assessed net agriculture affects the ordinary-income rate.
     -- The 2025 route covers one taxpayer without capital gains; other combinations remain outside it.
     let ag := if (c.year == 2026 || (c.year == 2025 && n == 1 && c.capitalGains == 0)) && assignedGain i == 0 then
-      pos (match aj.getObjVal? "agriculturalIncome" with
-        | .ok _ => intField aj "agriculturalIncome"
-        | _ => intField aj "farmIncome") else 0
+      pos (match aj.getObjVal? TaxKernel.K.«agriculturalIncome».name with
+        | .ok _ => TaxKernel.K.«agriculturalIncome».int aj
+        | _ => TaxKernel.K.«farmIncome».int aj) else 0
     -- FY2025 r12 FormITR-3 AY2026-27 CYLA3ii; FY2026 Act2025s109(1)(a).
     let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p ag (c.year == 2025)
     -- Act2025s92(2)(a): "any dividend"; FA2026s3(4)(b)Table10(iv)-(v):
@@ -557,7 +575,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
     -- Act2025s202(2)(a)(xii): "Chapter VIII other than" ss124(1)-(2),125(2),146;
     -- personal payments under ss123/124(3) do not change this selected default-regime base.
     let ordinary := if c.year == 2026 && ordinary.1 && assignedGain i == 0 && dividends > 20000000 &&
-        boolField c.raw "resident" true && boolField aj "resident" true &&
+        TaxKernel.K.«resident».bool c.raw true && TaxKernel.K.«resident».bool aj true &&
         p.salary == 0 && p.business == 0 && p.other == dividends && ag == 0 then
       (personListedNew2026 p 0 annualGainExemption dividends).getD ordinary
       else ordinary
@@ -571,15 +589,15 @@ def compute (literal : Bool) (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")] ++
-      (if c.year == 2026 && boolField c.raw "inListedDisposalsInCore" then
+      (if c.year == 2026 && TaxKernel.K.«inListedDisposalsInCore».bool c.raw then
         [Out.dStr "listedGainsInPersonalTax" (if capitalHandled then "true" else "false")]
        else []))
     (unsupported := (if interestRequested && !interestValid then
         ["Income-taxAct1961s24(b) for2025 / Income-taxAct2025s22(1)(b) for2026: let-property borrowing interest requires qualifying current-year acquisition/construction facts, one assessed adult and a nonnegative resulting property base; property losses and multiple-owner borrowing are not computed"] else []) ++
-      (if (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any (fun a =>
-        (match a.getObjVal? "inAssessedHousingPerquisite" with
-         | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" true ||
-             intField a "inAssessedHousingPerquisite" < 0
+      (if (c.year == 2025 || c.year == 2026) && (TaxKernel.K.«adults».arr c.raw).any (fun a =>
+        (match a.getObjVal? TaxKernel.K.«inAssessedHousingPerquisite».name with
+         | .ok _ => !TaxKernel.K.«inAssessedHousingPerquisiteConfirmed».bool a true ||
+             TaxKernel.K.«inAssessedHousingPerquisite».int a < 0
          | _ => false)) then
         ["FY2025 FormITR-3 AY2026-27 S1b / FY2026 Act2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
@@ -589,10 +607,10 @@ def compute (literal : Bool) (c : Canon) : Out :=
       (if c.year == 2026 && capitalConfirmed && ps.any (fun p => p.business < 0 && p.other != 0) then
         ["Income-taxAct2025s109(1): business-loss allocation between ordinary other income and capital gains is not resolved; this combination retains the ordinary-income treatment"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
-        (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
+        (TaxKernel.K.«adults».arr c.raw).any (fun a => TaxKernel.K.«agriculturalIncome».int a > 5000 || TaxKernel.K.«farmIncome».int a > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
       (if c.year == 2025 && (n != 1 || c.capitalGains != 0) &&
-        (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
+        (TaxKernel.K.«adults».arr c.raw).any (fun a => TaxKernel.K.«agriculturalIncome».int a > 5000 || TaxKernel.K.«farmIncome».int a > 5000) then
         ["FinanceAct2026s2(2): 2025 agricultural rate integration is computed only for one adult without capital gains"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else if c.year == 2025 then "House-property input supplies final net annual value before Income-taxAct1961s24(a) 30% deduction; qualifying current-year s24(b) let-property borrowing interest is supported for one adult with nonnegative property income; ownership, valuation, vacancy and paid local taxes are input facts; prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !capitalHandled then
@@ -607,6 +625,7 @@ def out (c : Canon) : Out := compute false c
 def country : Country :=
   { code := "IN", name := "India (FY 2025-26, new and old regime)", currency := "INR", year := "2025-26", compute := out,
     computeWith := fun args c => compute (args.contains "--sd-literal") c }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
 
@@ -614,6 +633,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- s. 288A / 288B: salary 13,05,433 (new regime): total income 12,30,433 -> 12,30,430; tax 60,000 + 15 % x 30,430
 = 64,564.5 -> 64,564 (unit down); 87A marginal relief: rebate 64,564 - 30,430 = 34,134, tax 30,430; cess 1,217;
 payable 31,647 -> 31,650. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard let r := personBest false { age := 40, salary := 1305433, business := 0, other := 0, c80 := 0 }
   r.2.1 = 1230430 ∧ r.2.2.1 + r.2.2.2.1 + r.2.2.2.2 = 31650
 #guard (List.range 20).all fun k => let ti := 1200000 + 5000 * (k : Int)

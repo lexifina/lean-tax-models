@@ -1,4 +1,5 @@
 import ITTax.Irpef
+import TaxKernel.WellFormed
 
 /-!
 # Addizionali: regionale (D.Lgs. 446/1997 art. 50, Lazio 2025) and comunale (D.Lgs. 360/1998 art. 1, Roma 2025)
@@ -21,6 +22,9 @@ def lazio (base : Int) : Int :=
 
 /-- Roma Capitale 2025: an exemption threshold ("esenzione per redditi imponibili fino a"), not an allowance. -/
 def romaSurcharge : Surcharge := { rate := romaRate, exempt := romaExempt, round := Rule.unitHalfUp }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem romaSurcharge_valid : TaxKernel.Surcharge.wf romaSurcharge = true := by decide
 def roma (base : Int) : Int := romaSurcharge.amount base
 
 /-- Roma Capitale by year (`Params.romaExemptY`). -/
@@ -40,6 +44,7 @@ def lazioY (y : Nat) (oecd : Bool) (base : Int) : Int :=
     (if base ≤ lazioNoMagg then lazioLow.tax Rule.unitHalfUp base
      else pos (lazioHigh.tax Rule.unitHalfUp base - (if base ≤ lazioDetrHi then lazioDetr else 0)))
   else lazio base
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem lazioY_2025 (base : Int) : lazioY 2025 false base = lazio base := by
   unfold lazioY lazio; split <;> simp_all

@@ -1,10 +1,13 @@
 import TaxKernel.Global2
 import TwGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Taiwan 2025: business tax (VAT, 5111), tobacco and alcohol tax and commodity tax on fuel (5121)
 
-Sources: law.moj.gov.tw (全國法規資料庫) current texts,:
+Sources: law.moj.gov.tw (全國法規資料庫) current texts, saved in `tw/law/moj/` (sha256 in `SHA256SUMS`):
 * **加值型及非加值型營業稅法** (G0340080, 修正 民國114年05月28日): **第10條** "營業稅稅率…最低不得少於百分之五，最高不得超過百分之十；其
   徵收率，由行政院定之" (the rate in force, 5 %, is the Executive Yuan's: not read here, value flagged B). **第8條** exempt
   三、medical services and drugs of hospitals and clinics; 五、education by schools; 九、newspapers and publications of
@@ -24,6 +27,9 @@ def vat : Vat :=
     classOf := fun gd => match gd with
       | .health | .medicines | .education | .newspapers | .books | .financial | .insurance => .exempt
       | _ => .standard }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "加值型及非加值型營業稅法 第10條 (行政院 5 %), 第8條 三、五、九; 第11條"
 
@@ -62,7 +68,7 @@ SHA256 cc5316f378e634ea56f846e259ea6d89f79fe8ce63e6050d31ccf98de5faeb60.
 Art13 「百分之一」 / 「百分之零點一」; art25 「進項稅額百分之十」.
 Art14 「尾數不滿通用貨幣一元者，按四捨五入計算」.
 Original qualification facts above remain required; no turnover-based inference.
-Generated -/
+Generated through owners/TW/tools/generate_vat26.py. -/
 def twDateFor (g : CanonGlobal) (date : String) : Bool :=
   (g.year == 2025 || g.year == 2026) && date.startsWith s!"{g.year}-" && twDate date
 
@@ -103,12 +109,12 @@ def twBasket (g : CanonGlobal) : List Charge :=
     (event := "basket") (bearer := .consumer)
     (statute := twVatEvidence g "BusinessTaxAct8(1)(3)/(6)/(9)/(19)/(21),10/14; explicit domestic product/supplier qualification and nearestNTD; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
 
-def twRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def twRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def twGeneral (g : CanonGlobal) : Bool := twRegime g == s!"twGeneral{g.year}"
 def twBusinessActive (g : CanonGlobal) : Bool := (twRegime g).startsWith "tw"
-def twFact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD "company") key (-1)
+def twFact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD TaxKernel.K.«company».name) key (-1)
 def twSalesRates (g : CanonGlobal) : List (Option Int) :=
-  let raw := arrField (g.raw.getObjValD "company") "sales"
+  let raw := TaxKernel.K.«sales».arr (g.raw.getObjValD TaxKernel.K.«company».name)
   g.company.sales.zipIdx.map fun (s,i) =>
     twRate s.good (strField ((raw[i]?).getD Lean.Json.null) "sub")
 
@@ -118,12 +124,12 @@ def twAssessedBp (g : CanonGlobal) : Option Int :=
   else none
 
 def twBusinessReady (g : CanonGlobal) : Bool :=
-  let co := g.raw.getObjValD "company"
-  twDateFor g (strField g.raw "date") && g.company.inputs.isEmpty
-  && intField co "inputVat" 0 == 0
+  let co := g.raw.getObjValD TaxKernel.K.«company».name
+  twDateFor g (TaxKernel.K.«date».str g.raw) && g.company.inputs.isEmpty
+  && TaxKernel.K.«inputVat».int co 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (if twGeneral g then (twSalesRates g).all (·.isSome)
-      else (twAssessedBp g).isSome && boolField co "vatAssessmentAboveMinimum" false
+      else (twAssessedBp g).isSome && TaxKernel.K.«vatAssessmentAboveMinimum».bool co false
         && twFact g "vatAssessedSales" >= 0 && twFact g "vatAssessedEligibleInputTax" >= 0
         && g.company.sales.all (fun s => s.good == .other)
         && isum (g.company.sales.map (·.net)) <= twFact g "vatAssessedSales"
@@ -155,6 +161,9 @@ def excise : Excise :=
       { good := .petrol, name := "貨物稅 (汽油)", perUnitNum := 6830, perUnitDen := 1000, statute := "貨物稅條例 第10條 一 (每公秉6 830元)" },
       { good := .diesel, name := "貨物稅 (柴油)", perUnitNum := 3990, perUnitDen := 1000, statute := "貨物稅條例 第10條 二 (每公秉3 990元)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
+
 /-- TobaccoAlcoholTaxAct8(1)(2): other fermented wine7NTD per litre per degree.
 TobaccoHazardsPreventionAct4(1)(1),6 and TobaccoAlcoholTaxAct22:
 health and welfare surcharge1000NTD/1000cigarettes, collected with tobacco tax.
@@ -167,6 +176,9 @@ def additional2025 : Excise :=
         statute := "菸酒稅法 第2條三、第8條一（二）:other fermented wine7NTD/L/degree; alcohol over0.5%; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0330010" },
       { good := .cigarettes, name := "菸品健康福利捐 (紙菸)", perUnitNum := 1000, perUnitDen := 1000,
         statute := "菸害防制法 第4條一、第6條; 菸酒稅法第22條:1000NTD/1000cigarettes, additional to tobacco tax; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070021" }] }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem additional2025_valid : TaxKernel.Global.Excise.wf additional2025 = true := by decide
 
 def families : List Family :=
   [{ name := "5111 營業稅, 5121 菸酒稅・貨物稅 (油氣類)", covers := [.vat, .excise],
@@ -186,8 +198,8 @@ def vatUnsupported (g : CanonGlobal) : List String :=
     (if twBasketActive g && !twBasketReady g then ["5111: qualified domestic VAT needs valid matching2026 invoice dates and product/supplier facts; imports and unknown classes require separate assessment."] else []) ++
     (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111: explicit2026 general invoices or established assessed eligibility/sales/documented input tax required; unknown qualification, imports, exports, general input claims and fractional assessments require separate assessment."] else [])
   else
-    (if twBasketActive g && !twBasketReady g then ["5111 incomplete: explicit June-December2025 domestic product/supplier facts and valid invoice date required; unknown sub/imports unpriced"] else []) ++
-    (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111 incomplete: valid June-December2025 general invoices or established assessed status, assessed sales and eligible documented input tax required; threshold eligibility, fractional assessments, exports and ordinary input claims unpriced"] else [])
+    (if twBasketActive g && !twBasketReady g then ["5111 grade C: explicit June-December2025 domestic product/supplier facts and valid invoice date required; unknown sub/imports unpriced"] else []) ++
+    (if g.entity == .company && twBusinessActive g && !g.company.sales.isEmpty && !twBusinessReady g then ["5111 grade C: valid June-December2025 general invoices or established assessed status, assessed sales and eligible documented input tax required; threshold eligibility, fractional assessments, exports and ordinary input claims unpriced"] else [])
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   vatUnsupported g ++
@@ -196,6 +208,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .rent) then ["house rent from individual landlords bears no business tax (not a business): the basket's rent is taken at 5 % only if the landlord is a business"] else [])
   ++ (if !twBasketActive g && g.consumption.any (fun s => s.good == .food) then ["unprocessed agricultural products (第8條) taken at the standard rate"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vat.embedded { good := .clothing, amount := 10500 } == 500
 #guard excise.duty { good := .cigarettes, amount := 125, quantity := 20000 } == 31
 #guard excise.duty { good := .spirits, amount := 1000, quantity := 1000, abvBp := 4000 } == 100

@@ -1,12 +1,15 @@
 import DeGlobal.Social
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # Germany 2026: 2200/3000 employer contributions
 
-Sources: and the germany-law texts it cites.
+Sources: `y2026/research/de.json` and the germany-law texts it cites.
 * **Beitragsbemessungsgrenzen 2026**, SvBezGrV 2026 § 4 (1) Nr. 1: RV 101 400 € (AV and Insolvenzgeldumlage follow
   the RV Arbeitsentgelt); § 2 (2) / SGB V § 6 (7): KV and PV 69 750 €.
-* **RV Beitragssatz 18,6 %** (builder top-up): SGB VI § 158 (1) changes the rate only when the reserve leaves
+* **RV Beitragssatz 18,6 %** (builder top-up, grade B): SGB VI § 158 (1) changes the rate only when the reserve leaves
   its corridor, and if it is not changed the BMAS announces "das Weitergelten der Beitragssätze"; § 287 (1) S. 3 set
   18,6 % (2019), and germany-law bund/gesetze (2026-11) holds no Beitragssatzverordnung after bsv_2018, so 18,6 %
   continues (the 2026 Weitergeltungs-Bekanntmachung itself was not read).
@@ -21,14 +24,29 @@ open TaxKernel TaxKernel.Global DeGlobal.Social
 
 -- Y2026: ceilings 101 400 € (RV, AV, Umlage) and 69 750 € (KV, PV), SvBezGrV 2026
 def c0 : Contribution := { DeGlobal.Social.c0 with ceiling := 101400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 -- f29 correction (2026-11-26): the 2025 fix (ot2) added half the average Zusatzbeitrag to the 2025 key only. 2026:
 -- SGB V § 242a (2), BMG-Bekanntmachung of 7.11.2025 (BAnz AT 10.11.2025 B7): durchschnittlicher Zusatzbeitragssatz
 -- 2,9 % (the figure this model's 2026 employee side already uses, Y2026/Pit/Years.lean); § 249 (1): half each.
 -- Employer share 7,3 % + 1,45 % = 8,75 %.
 def c1 : Contribution := { DeGlobal.Social.c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 875, ceiling := 69750 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { DeGlobal.Social.c2 with ceiling := 69750 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { DeGlobal.Social.c3 with ceiling := 101400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 def c4 : Contribution := { DeGlobal.Social.c4 with ceiling := 101400 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "SGB VI § 158 (18,6 %, weitergeltend; no Beitragssatzverordnung after 2018), § 168 (1) Nr. 1; SvBezGrV 2026 § 4 (1) Nr. 1: 101 400 Euro"),
@@ -45,11 +63,14 @@ Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26, SHA256 e52aeda34043bfa1
 "01.01.2026 ... U1 ... 0,8 Prozent". U2 unchanged at 0,22 %. -/
 def mU1_26 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2026)", sched := Schedule.flat 80 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem mU1_26_valid : TaxKernel.Contribution.wf mU1_26 = true := by decide
+
 def minijob26 : List (Contribution × String) :=
   [(m0, "SGB VI § 168 (1) Nr. 1b, § 172 (3): 15 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1; 603 Euro monatlich 2026)"),
    (m1, "SGB V § 249b Satz 1: 13 vom Hundert des Arbeitsentgelts (Minijob; 603 Euro monatlich 2026)"),
    -- f29 parity correction (2026-11-26): the levy is on the 2025 minijob list and was missing here. SGB III § 358 (2),
-   -- § 360 "Der Umlagesatz beträgt 0,15 Prozent" (fetched 2026-11-21: no later Verordnung).
+   -- § 360 "Der Umlagesatz beträgt 0,15 Prozent" (held de/law/sgb3_360.html, fetched 2026-11-21: no later Verordnung).
    (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)"),
    -- U1/U2 (2026): AAG § 7 (1)+(2); rates from Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26, SHA256 e52aeda3).
    (mU1_26, "AAG § 7 (1)+(2), § 1 (1), § 3 (1): Umlage U1 0,8 Prozent (2026; Minijob-Zentrale Abgabenentwicklung)"),
@@ -105,9 +126,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     -- SGB V §5(5), SGB XI §20: the same confirmed principal status
     -- controls employer KV/PV; income equality alone does not decide it.
     let incomeEstimate : Bool := a.selfEmployment > a.wages && a.pension ≤ 0
-    let person := (arrField g.household.raw "adults").getD i Lean.Json.null
+    let person := (TaxKernel.K.«adults».arr g.household.raw).getD i Lean.Json.null
     let principal := if g.year != 2025 && g.year != 2026 then incomeEstimate else
-      match person.getObjVal? "voluntaryGkvMainSelfEmployment" with
+      match person.getObjVal? TaxKernel.K.«voluntaryGkvMainSelfEmployment».name with
       | .ok (.bool b) => b && a.pension ≤ 0
       | _ => incomeEstimate
     (contribs.filter (fun (c, _, _) => !principal ||
@@ -135,15 +156,18 @@ def families : List Family :=
      run := fun _ g _ => householdCharges g ++ accidentCharges g ++ companyCharges g }]
 
 -- 2026 values and the boundary: wages 120 000 €: RV 9,3 % × 101 400 = 9 430,20 (2025: × 96 600 = 8 983,80)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 120000 == 9430
 #guard DeGlobal.Social.c0.amount 120000 == 8983
 -- KV 7,3 % × 69 750 = 5 091,75 (2025: × 66 150 = 4 828,95)
 -- 69 750 x 8,75 % = 6 103,13 (the employee half in Y2026/Model.lean: KV 6103.13)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c1.amount 120000 == 6103
 #guard DeGlobal.Social.c1.amount 120000 == 4828
 -- below both ceilings: unchanged
 #guard c0.amount 50000 == DeGlobal.Social.c0.amount 50000
 -- minijob: 7 000 € a year is a minijob in 2026 (≤ 7 236), not in 2025 (> 6 672)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard decide (7000 ≤ minijobAnnual) && !decide (7000 ≤ DeGlobal.Social.minijobAnnual)
 
 end DeGlobal.Y2026.Social

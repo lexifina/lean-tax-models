@@ -87,10 +87,10 @@ def healthRateY (y : Int) (month : Nat) (kaigo : Bool) : Int :=
 /-- 雇用保険 employee share by month (徴収法 第31条第1項: half of the rate less the 二事業 part, 3.5/1000): 2022 January–March
 (令和3年度: 令和三年厚生労働省告示第四十号 (令和三年二月十二日), "令和三年四月一日から令和四年三月三十一日までの雇用保険率は、
 千分の九", made under 第十二条第八項 (and 第五項・第十項, 附則第十一条第二項); with the rate changed under 第八項, 第十二条第十項 reads
-the 二事業率 of 第六項 as "千分の三" (徴収法 as of 2022-01-01), so (9 − 3)/2 =) 3/1000; the 告示
-from the 厚生労働省 法令等データベース, dataId 00012190, round 8);
+the 二事業率 of 第六項 as "千分の三" (徴収法 as of 2022-01-01, `law/choshuho_2022-01-01.xml`), so (9 − 3)/2 =) 3/1000; the 告示
+from the 厚生労働省 法令等データベース, `law/mhlw/koyo_r3_kokuji40.txt`, dataId 00012190, round 8);
 April–September 2022 附則第11条第3項 "千分の九・五" → 3/1000; October 2022 – March 2023 附則第11条第1項 "千分の十三・五" → 5/1000;
-from April 2023 第12条第4項 "千分の十五・五" → 6/1000 (`_2022-10-01`, `_2023-04-01`). -/
+from April 2023 第12条第4項 "千分の十五・五" → 6/1000 (`law/choshuho_2022-04-01.xml`, `_2022-10-01`, `_2023-04-01`). -/
 def koyoRateY (y : Int) (month : Nat) : Int :=
   if y = 2024 then 600
   else if y = 2022 then (if month ≤ 9 then 300 else 500)
@@ -99,7 +99,7 @@ def koyoRateY (y : Int) (month : Nat) : Int :=
 
 /-- Final statutory business class; official FY2024/25/26 employee special-rate increment.
     General-rate exceptions are classified as general by the supplied final facts.
-    Owner generator input-/
+    Owner generator input: owners/JP/employee_business_patch.json. -/
 def koyoBusinessRateY (y : Int) (month : Nat) (businessClass : String) : Int :=
   koyoRateY y month +
     (if (y == 2025 || y == 2026) &&

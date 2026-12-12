@@ -36,6 +36,7 @@ def plan : YearPlan :=
       SyGlobal.consumptionUnsupported g ++ SyGlobal.corporateUnsupported g ++
       SyGlobal.capitalUnsupported g ++ SyGlobal.socialUnsupported2026 g ++ SyGlobal.payrollUnsupported g }
 def model : GlobalModel := baseline.forYear plan
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard model.year == "2026"
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end SyGlobal.Y2026
@@ -43,9 +44,11 @@ end SyGlobal.Y2026
 namespace SyGlobal
 open TaxKernel TaxKernel.Global
 def dated : DatedModel := { base := Y2026.baseline, years := [Y2026.model] }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dated_base : dated.base = Y2026.baseline := rfl
 theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
     yearsLine dated.base dated.forYear args none line = globalLineV29 Y2026.baseline args line :=
   DatedModel.line_2025 dated args line h
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
 end SyGlobal

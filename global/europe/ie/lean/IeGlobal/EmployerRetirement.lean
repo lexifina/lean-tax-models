@@ -1,5 +1,7 @@
 import IeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-! Ireland, national, 2026: separately reported ordinary employer retirement
 contributions under Act No. 20 of 2024 ss. 47, 57-59 and 61. Official enacted
@@ -46,8 +48,8 @@ def exactEuro (numerator : Int) : Json :=
   Json.num { mantissa := numerator, exponent := 6 }
 
 def identity (j : Json) : List (String × Json) :=
-  [("person", j.getObjValD "person"), ("employer", j.getObjValD "employer"),
-   ("date", j.getObjValD "date"), ("currency", toJson ("EUR" : String))]
+  [("person", j.getObjValD TaxKernel.K.«person».name), ("employer", j.getObjValD TaxKernel.K.«employer».name),
+   ("date", j.getObjValD TaxKernel.K.«date».name), ("currency", toJson ("EUR" : String))]
 
 def unknown (j : Json) (reason : String) : Option Int × Json :=
   (none, Json.mkObj (identity j ++ [("status", toJson ("unsupported" : String)),
@@ -60,26 +62,26 @@ def known (j : Json) (base numerator : Int) (status : String) : Option Int × Js
 
 def validDate (year : Nat) (j : Json) : Bool :=
   -- Act20/2024 s.2: financial year is "co-extensive with a calendar year".
-  (str j "date").length == 10 && (str j "date").startsWith (toString year ++ "-") && (dayOfYear? year (str j "date")).isSome
+  (TaxKernel.K.«date».str j).length == 10 && (TaxKernel.K.«date».str j).startsWith (toString year ++ "-") && (dayOfYear? year (TaxKernel.K.«date».str j)).isSome
 
 /-- A supplied cap history cannot omit earlier nonexempt payments in these
 same records. History can also include payments outside this input list. -/
 def recordedGrossBefore (year : Nat) (xs : Array Json) (j : Json) : Int :=
   isum ((xs.toList.filter fun q => int? q "person" == int? j "person" &&
     bool? q "exemptEmployment" == some false && validDate year q &&
-    str q "date" < str j "date").map fun q => pos ((int? q "grossPayCents").getD 0))
+    TaxKernel.K.«date».str q < TaxKernel.K.«date».str j).map fun q => pos ((int? q "grossPayCents").getD 0))
 
 def assess (c : Canon) (xs : Array Json) (j : Json) : Option Int × Json :=
   if !validDate c.year j then unknown j "A valid payment date in the represented calendar year is required."
   else if c.year == 2025 then known j 0 0 "notInForce"
   else if c.year != 2026 then unknown j "Contribution rates outside 2026 are not read by this layer."
-  else if str j "employer" == "" then unknown j "The employment's employer identifier is required."
+  else if str j TaxKernel.K.«employer».name == "" then unknown j "The employment's employer identifier is required."
   else if bool? j "payrollNotificationReceived" != some true ||
       bool? j "grossPayNotified" != some true || bool? j "ordinaryPayment" != some true ||
       bool? j "onlyPaymentForPersonOnDate" != some true then
     unknown j "Actual payroll notification, notified gross, ordinary payment facts and one payment per person/date are required."
   else if (xs.toList.filter fun q => int? q "person" == int? j "person" &&
-      str q "date" == str j "date").length != 1 then
+      TaxKernel.K.«date».str q == TaxKernel.K.«date».str j).length != 1 then
     unknown j "Multiple payments for one person on the same date require additional notification facts."
   else match int? j "person", int? j "grossPayCents", int? j "allEmploymentGrossBeforeDateCents",
       bool? j "contributingParticipant", bool? j "exemptEmployment" with
@@ -104,10 +106,10 @@ def result (c : Canon) (xs : Array Json) : Json :=
     ++ if complete then [("totalExact", exactEuro subtotal)] else [])
 
 def enrich (c : Canon) (j : Json) : Json :=
-  match (c.raw.getObjVal? "employerRetirementPayments").toOption with
+  match (c.raw.getObjVal? TaxKernel.K.«employerRetirementPayments».name).toOption with
   | none => j
-  | some (.arr xs) => j.setObjVal! "employerRetirementPayments" (result c xs)
-  | some _ => j.setObjVal! "employerRetirementPayments"
+  | some (.arr xs) => j.setObjVal! TaxKernel.K.«employerRetirementPayments».name (result c xs)
+  | some _ => j.setObjVal! TaxKernel.K.«employerRetirementPayments».name
       (Json.mkObj [("complete", toJson false),
         ("reason", toJson ("employerRetirementPayments must be an array of actual payment records." : String))])
 
@@ -119,6 +121,7 @@ def dated (d : DatedModel) : DatedModel :=
 
 -- Act20/2024 s.58(3): preserve the ordinary base below the limit and only
 -- exclude the excess; prior nonexempt gross applies across employments.
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard paymentBaseCents 7999999 0 == 7999999
 #guard paymentBaseCents 8000001 0 == 8000000
 #guard paymentBaseCents 200000 7900000 == 100000

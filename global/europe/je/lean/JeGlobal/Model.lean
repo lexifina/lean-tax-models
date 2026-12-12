@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-! # Jersey: personal income tax (the 1.x line) and company income tax, 2025 and 2026 (written by WA, cover)
 
@@ -75,14 +77,14 @@ def out26 (c : Canon) : Out :=
   let ps := people26 c
   Out.make c "JE" "GBP" (isum (ps.map (·.2))) (employeeSocial := isum (ps.map fun (x, t) => ltc26 x t))
     (detail := [Out.d "taxYear" 2026, Out.d "income" (isum (ps.map (·.1)))])
-    (unsupported := ["Class 2 social security contributions (self-employed and non-employed) not modelled (incomplete); Class 1 primary and secondary contributions and the long-term care contribution are modelled",
+    (unsupported := ["Class 2 social security contributions (self-employed and non-employed) not modelled (grade C); Class 1 primary and secondary contributions and the long-term care contribution are modelled",
       "capital gains: no capital gains tax (not income)"])
 
 def out (y : Nat) (c : Canon) : Out :=
   if y ≥ 2026 then out26 c else
   let t := taxOf y c
   Out.make c "JE" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
-    (unsupported := ["social security contributions not modelled (incomplete)", "capital gains: no capital gains tax (not income)"]
+    (unsupported := ["social security contributions not modelled (grade C)", "capital gains: no capital gains tax (not income)"]
       ++ (if c.children.isEmpty then [] else ["child and other personal reliefs not modelled"]))
 
 def country : Country := { code := "JE", name := "Jersey", currency := "GBP", year := "2025", compute := out 2025 }
@@ -99,11 +101,14 @@ def citRate (co : Company) : Int :=
 
 def wht : Wht := { name := "Withholding tax", rules := Wht.zeroOn [.dividend, .interest] "Income Tax (Jersey) Law 1961: no tax withheld on dividends or interest paid to non-residents" }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
+
 def citF (y : Nat) : Family :=
   { name := "1200 company income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let land := pos (intField (g.raw.getObjValD "company") "propertyIncome")
+      let land := pos (intField (g.raw.getObjValD TaxKernel.K.«company».name) TaxKernel.K.«propertyIncome».name)
       let rest := pos (g.company.profit + g.company.addBacks - g.company.exemptIncome - land)
       [charge .cit "Income tax (companies)" (rest + land) id (fun _ => bp rest (citRate g.company) + bp land 2000)
         (statute := "Income Tax (Jersey) Law 1961 Part 9A: 0 % general rate, 10 % financial services companies, 20 % utility companies, large corporate retailers and income from Jersey land" ++ s!" (tax year {y})")] ++ wht.charges g.company }
@@ -183,10 +188,12 @@ def model26 : GlobalModel := model.forYear plan
 
 def dated : DatedModel := { base := model, years := [model26] }
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard unitTax 2025 false 30000 == 2418
 #guard unitTax 2025 false 100000 == 20000
 #guard unitTax 2026 false 30000 == 2275
 -- the calculator's cases (JE_xhowtaxwork P02): a lone parent of one child aged 8
+-- provenance: official-example (cited, unverified)
 #guard unitTax26 (threshold26 1 true) 91138 == 15609 && ltc26 91138 15609 == 1170
 #guard unitTax26 (threshold26 1 true) 50000 == 4914 && ltc26 50000 4914 == 368
 #guard taxOf 2025 { id := "m", adults := [{ age := 40, wages := 30000 }, { age := 40, wages := 10000 }], married := true } == 1768
@@ -203,3 +210,13 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard class1Primary26 { age := 40, selfEmployment := 38000 } == 0 && class1Secondary26 { age := 40, selfEmployment := 38000 } == 0
 
 end JeGlobal
+
+
+-- B1 helper tests: begin (behavioural tests of the shared helpers in this file; expected values fixed outside the model)
+-- provenance: property (independent expected value: 10000 bp = 100 %, so 2,000 bp of 250,000 is 50,000)
+example : JeGlobal.bp 250000 2000 = 50000 := by decide
+-- provenance: property (independent expected value: 10000 bp = 100 % leaves the amount unchanged)
+example : JeGlobal.bp 12345 10000 = 12345 := by decide
+-- provenance: property (independent expected value: 1 bp of 10,000 is 1)
+example : JeGlobal.bp 10000 1 = 1 := by decide
+-- B1 helper tests: end

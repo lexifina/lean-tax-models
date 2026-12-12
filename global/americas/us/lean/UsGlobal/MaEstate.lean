@@ -1,6 +1,8 @@
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Massachusetts estate tax, deaths in 2025 and 2026
@@ -31,20 +33,20 @@ taxable estate is $2,000,000 or less. Nonresidents: before 1 August 2025 the sha
 and tangible property bears to the federal gross estate; from 1 August 2025 (St. 2025, c. 9, § 35) the credit computed on a
 gross estate equal to that property. -/
 def charges (g : CanonGlobal) : List Charge :=
-  let ts : List Json := match g.raw.getObjValD "transfers" with | .arr a => a.toList | _ => []
+  let ts : List Json := match g.raw.getObjValD TaxKernel.K.«transfers».name with | .arr a => a.toList | _ => []
   ts.zipIdx.filterMap fun (t, i) =>
-    match t.getObjVal? "maTaxableEstate" with
+    match t.getObjVal? TaxKernel.K.«maTaxableEstate».name with
     | .ok (.num _) =>
-      let te := pos (intField t "maTaxableEstate")
-      let resident := boolField t "maResident" true
-      let date := strField t "deathDate" s!"{g.year}-07-01"
-      let fedTaxable := intField t "federalTaxableEstate" te
-      let prop := pos (intField t "maProperty")
+      let te := pos (TaxKernel.K.«maTaxableEstate».int t)
+      let resident := TaxKernel.K.«maResident».bool t true
+      let date := TaxKernel.K.«deathDate».str t s!"{g.year}-07-01"
+      let fedTaxable := TaxKernel.K.«federalTaxableEstate».int t te
+      let prop := pos (TaxKernel.K.«maProperty».int t)
       let c : Int :=
         if resident then credit2011 te
         else if decide (date ≥ "2025-08-01") then credit2011 prop
         else
-          let fge := pos (intField t "federalGrossEstate")
+          let fge := pos (TaxKernel.K.«federalGrossEstate».int t)
           if fge == 0 then 0 else divR .down (credit2011 fedTaxable * min prop fge) fge
       let exempt := (if resident then te else fedTaxable) ≤ 2000000
       let tax := if exempt then 0 else pos (c - 99600)
@@ -59,12 +61,12 @@ exempt (`category` "food"), (k) clothing and footwear exempt up to $175 of the s
 general local sales tax on goods in c. 64H; the local meals and room excises (c. 64L, 64G) are not modelled; the
 § 6A holiday is not modelled. Kept in this MA file to avoid another shared module (usb1). -/
 def salesCharges (g : CanonGlobal) : List Charge :=
-  let ps : List Json := match g.raw.getObjValD "purchases" with | .arr a => a.toList | _ => []
+  let ps : List Json := match g.raw.getObjValD TaxKernel.K.«purchases».name with | .arr a => a.toList | _ => []
   ps.zipIdx.filterMap fun (p, i) =>
-    if strField p "salesTaxState" != "MA" then none else
-    let cat := strField p "category"
-    let price := pos (intField p "price")
-    let n : Int := max 1 (intField p "items" 1)
+    if TaxKernel.K.«salesTaxState».str p != "MA" then none else
+    let cat := TaxKernel.K.«category».str p
+    let price := pos (TaxKernel.K.«price».int p)
+    let n : Int := max 1 (TaxKernel.K.«items@count».int p 1)
     let base : Int :=
       if cat == "food" || cat == "prescription" then 0
       else if cat == "clothing" then n * pos (price - 175)

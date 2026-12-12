@@ -1,9 +1,12 @@
 import CgGlobal.Y2026.Model
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 CG2025 fixed-income withholding instrument scope. Law23-2020 art36,
 CGI185terA(2)(c): «à l'exclusion des revenus des obligations».
-Original source, year and conditions
+Original source, year and conditions: owners/CG/INTEREST_INSTRUMENT_SCOPE.md.
 Explicit obligation income is uncomputed here, not a tax exemption.
 CGI185terC(3), LF2023 art42 item14: actual audiovisual royalty class10%
 for2025; separate2026 CGI86D20% is unchanged. SourceROYALTY_CLASS_SCOPE.md.
@@ -12,8 +15,8 @@ namespace CgGlobal.WithholdingScope
 open TaxKernel TaxKernel.Global Lean
 
 def rawPayments (g : CanonGlobal) : List Json :=
-  match g.raw.getObjVal? "company" with
-  | .ok j => (arrField j "paymentsAbroad").toList
+  match g.raw.getObjVal? TaxKernel.K.«company».name with
+  | .ok j => (TaxKernel.K.«paymentsAbroad».arr j).toList
   | _ => []
 
 def instrument (g : CanonGlobal) (i : Nat) : String :=
@@ -39,6 +42,9 @@ def audiovisualWht : Wht :=
       { r with
         rateBp := 1000
         statute := "CGI185terB,C(1),(3), LF2023 art42 item14:10%gross excludingVAT on actual television/radio/digital audiovisual royalty class; owners/CG/ROYALTY_CLASS_SCOPE.md" } }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem audiovisualWht_valid : TaxKernel.Global.Wht.wf audiovisualWht = true := by decide
 
 def charges25 (g : CanonGlobal) : List Charge :=
   CgGlobal.citSecCharges g ++ g.company.paymentsAbroad.zipIdx.filterMap fun (p,i) =>

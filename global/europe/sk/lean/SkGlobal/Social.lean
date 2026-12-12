@@ -1,9 +1,12 @@
 import SkGlobal.Pit
+import TaxKernel.Keys
+import TaxKernel.KeyRead
+import TaxKernel.WellFormed
 
 /-!
 # SK 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: Slov-Lex (official), versions effective 2025-01-01: zákon 461/2003 Z. z. o sociálnom poistení, zákon 580/2004 Z. z. o zdravotnom poistení.
+Source: Slov-Lex (official), versions effective 2025-01-01: zákon 461/2003 Z. z. o sociálnom poistení (`sk/law/z461_2003_20250101.html`), zákon 580/2004 Z. z. o zdravotnom poistení (`sk/law/z580_2004_20250101.html`).
 * § 130: "Sadzba poistného na nemocenské poistenie je pre ... b) zamestnávateľa 1,4 % z vymeriavacieho základu"; § 131 (1): "b) zamestnávateľa za zamestnanca 14 %"; § 132: "b) zamestnávateľa 3 %"
 * § 133: "Sadzba poistného na úrazové poistenie pre zamestnávateľa je 0,8 %"; § 135: garančné "0,25 %"; § 136 b) 1.: zamestnávateľ, ktorý platí poistné na financovanie podpory, "0,5 %"; § 136a: "0,5 %"; § 137 a): "zamestnávateľa 4,75 %"
 * zákon 580/2004 § 38ezg ods. 4 písm. c) overrides § 12 ods. 1 písm. d) in 2025:
@@ -16,14 +19,41 @@ namespace SkGlobal.Social
 open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Nemocenské poistenie (zamestnávateľ)", sched := Schedule.flat 140, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 def c1 : Contribution := { name := "Starobné poistenie (zamestnávateľ)", sched := Schedule.flat 1400, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 def c2 : Contribution := { name := "Invalidné poistenie (zamestnávateľ)", sched := Schedule.flat 300, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 def c3 : Contribution := { name := "Úrazové poistenie", sched := Schedule.flat 80, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 def c4 : Contribution := { name := "Garančné poistenie", sched := Schedule.flat 25, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
 def c5 : Contribution := { name := "Poistenie v nezamestnanosti (zamestnávateľ)", sched := Schedule.flat 50, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
 def c6 : Contribution := { name := "Poistné na financovanie podpory", sched := Schedule.flat 50, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c6_valid : TaxKernel.Contribution.wf c6 = true := by decide
 def c7 : Contribution := { name := "Rezervný fond solidarity (zamestnávateľ)", sched := Schedule.flat 475, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c7_valid : TaxKernel.Contribution.wf c7 = true := by decide
 def c8 : Contribution := { name := "Zdravotné poistenie (zamestnávateľ)", sched := Schedule.flat 1100, ceiling := -1 }
+
+-- provenance: property (well-formedness of the parameter record)
+theorem c8_valid : TaxKernel.Contribution.wf c8 = true := by decide
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "zákon 461/2003 Z. z. § 130 písm. b): 1,4 %"),
@@ -48,8 +78,8 @@ days, special insurance class, retrospective adjustment or exempt compensation. 
 need their actual insured-class/day/base facts; annual wages alone do not establish twelve months. -/
 def employerMonthlyBases (g : CanonGlobal) (i : Nat) (wages : Int) : Option (List Int) := do
   -- ZSP461/2003§138(11)2025/§138(10)2026: use actual per-adult monthly bases from the canonical household.
-  let a ← ((arrField g.household.raw "adults").toList)[i]?
-  let values ← match a.getObjVal? "skEmployerMonthlyBases" with
+  let a ← ((TaxKernel.K.«adults».arr g.household.raw).toList)[i]?
+  let values ← match a.getObjVal? TaxKernel.K.«skEmployerMonthlyBases».name with
     | .ok (.arr ds) => some ds.toList
     | _ => none
   let bases ← values.mapM fun v => match v with
@@ -69,8 +99,8 @@ social2026 832f78ea2a48a62cc92cc06faec53d0d1c82c7485644e92bdfbd154e40036f8d;
 health2025 773ac81d2c59a7ec2e8596141e437945b244edecd7a67b0d5b8e3b17551f6821,
 health2026 eab1c41eac892a6cf1d0d838afdee01d3d625145558ef874d18f13fdc99ce9d0. -/
 def employerMonthlyBasesCents (g : CanonGlobal) (i : Nat) (wages : Int) : Option (List Int) := do
-  let a ← ((arrField g.household.raw "adults").toList)[i]?
-  match a.getObjVal? "skEmployerMonthlyBasesCents" with
+  let a ← ((TaxKernel.K.«adults».arr g.household.raw).toList)[i]?
+  match a.getObjVal? TaxKernel.K.«skEmployerMonthlyBasesCents».name with
   | .ok (.arr ds) =>
     let bases ← ds.toList.mapM fun v => match v with
       | .num n => if v == Lean.toJson (numToInt n) then some (numToInt n) else none
@@ -122,7 +152,7 @@ ZSP§128(4)2025/§128(3)2026 exempts employer disability; §19(3)(b) excludes un
 §128(1)(g),§136a retain support financing for ordinary private regular employment.
 Zero the two schedules in place: accident/health indices and monthly-cap handling stay intact. -/
 def employerOldAgeAtYearStart (g : CanonGlobal) (i : Nat) : Bool :=
-  match ((arrField g.household.raw "adults").toList)[i]? with
+  match ((TaxKernel.K.«adults».arr g.household.raw).toList)[i]? with
   | some a => (g.year == 2025 || g.year == 2026) && SkTax.statutoryOldAgeAtYearStart a
   | none => false
 
@@ -193,6 +223,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezg ods. 4 písm. c)) and cross-border insurance status not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees as an annual estimate; actual monthly employee bases and ceilings require further facts"] else [])
 
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard c0.amount 50000 == 700
 #guard c0.amount 200000 == 2800
 #guard c1.amount 50000 == 7000

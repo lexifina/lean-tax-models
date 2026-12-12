@@ -7,7 +7,7 @@ import DeTax.Params
 with `let P := ypFor yr` reads the year's amount wherever it wrote `P.x`. 2025 is `Params.lean` unchanged.
 
 VZ 2024, each amount with its dated source (copies in `cmp/de/refs/bmf/`, `cmp/de/refs/bmfde/`,
-):
+`cmp/de/law/hist/`):
 * § 32a (1) tariff 2024 as amended by the Gesetz zur Fortentwicklung des Steuerrechts und zur Anpassung des
   Einkommensteuertarifs (Steuerfortentwicklungsgesetz, BGBl. 2024 I Nr. 449, retroactive for VZ 2024): BMF
   "Tarifhistorie" (bmf-steuerrechner.de, 2025-10-14), "32. Einkommensteuertarif 2024": "a) bis 11.784 €
@@ -154,9 +154,11 @@ def y2024 : YP :=
     pvFull100 := 34000
     pvEmp100 := 17000
     kgRank := kg250 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2024_ok : y2024.hb10_3 = cdiv (2470 * 111600) 10000 := by decide
 theorem minijob_2024_ok : y2024.minijobMonat = cdiv (1241 * 130) 300 := by decide
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem faktorF_2024_ok : y2024.faktorF = rndHalf (280 * 10000) (186 + 34 + 26 + 146 + 17) := by decide
 
 /-! ## VZ 2023 (round 4)
@@ -167,7 +169,7 @@ theorem faktorF_2024_ok : y2024.faktorF = rndHalf (280 * 10000) (186 + 34 + 26 +
 * BMF Datensammlung 2026 Tab. 2.10 / 2.8.1 / 2.11 (column 2023): Arbeitnehmerpauschbetrag 1.230, Sparer-Pauschbetrag
   1.000, § 24b 4.260, Kinderfreibetrag 3.012 (x 2 = 6.024) + BEA 1.464, Kindergeld 250 a month, § 10 (3) Höchstbetrag
   26.528 (= 24,7 % x 107 400, SVBezGrV 2023 § 4 (1) Nr. 2), SolZ Freigrenze 17.543 / 35.086.
-* SVBezGrV 2023 (BGBl. I 2022 S. 2128; gesetze-im-internet.de/svbezgrv_2023): § 1 (1)
+* SVBezGrV 2023 (BGBl. I 2022 S. 2128; gesetze-im-internet.de/svbezgrv_2023, saved in cmp/de/law/hist/): § 1 (1)
   Bezugsgröße 3 395 Euro a month, § 2 (2) 59 850 Euro (KV/PV BBG), § 4 (1) Nr. 1 87 600 Euro (RV BBG).
 * KV 14,6 % + average Zusatzbeitrag 1,6 % (BMG Bekanntmachung for 2023); AV 2,6 % (SGB III § 341 (2), from 2023);
   RV 18,6 %; Geringfügigkeitsgrenze 520 Euro (Mindestlohn 12 Euro x 130 / 3); Übergangsbereich to 2 000 Euro
@@ -221,6 +223,7 @@ def y2023 : YP :=
     pvKl100 := 4750
     pvAb100 := 1250
     kgRank := kg250 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2023_ok : y2023.hb10_3 = cdiv (2470 * 107400) 10000 := by decide
 theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decide
@@ -237,7 +240,7 @@ theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decid
   Freigrenze 16.956 / 33.912.
 * § 66 (1) Satz 2 as inserted by the Steuerentlastungsgesetz 2022 (BGBl. I 2022 S. 749): a one-off 100 Euro for each
   child with a Kindergeld claim for July 2022 (Kinderbonus), part of the Kindergeld for § 31.
-* SVBezGrV 2022 (BGBl. I 2021 S. 5044): § 2 (1) Bezugsgröße 3 290 Euro a month,
+* SVBezGrV 2022 (BGBl. I 2021 S. 5044; cmp/de/law/hist/svbezgrv_2022): § 2 (1) Bezugsgröße 3 290 Euro a month,
   § 3 (1) RV ceiling 84 600 (knappschaftlich 103 800), § 4 (2) 58 050 Euro (KV/PV ceiling). KV 14,6 % + average
   Zusatzbeitrag 1,3 %; PV 3,05 % (employee 1,525), childless + 0,35 (SGB XI § 55 (3) from 1.1.2022), no per-child
   Abschlag; AV 2,4 %; RV 18,6 %.
@@ -247,7 +250,7 @@ theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decid
   Before October the employee pays the rounded total on the reduced base less the employer share on actual
   wages (BVV§2(2), SGBVI§168(1)Nr1d; official2019circular§5.3.3.1 and DRV GRA§163/168 historical2022 passages).
   Social.lean uses that monthly method in the first period; F remains0,7509 (January-September) and0,7009
-  (October-December, =28/39,95). Sources/conditions
+  (October-December, =28/39,95). Sources/conditions: owners/DE/TRANSITION22_ROUND28_LAW_READY.json.
 * Energiepreispauschale 2022 (§§ 112-122 EStG): 300 Euro for each employee with a (non-Minijob) wage, paid with the
   wage, taxable as Arbeitslohn (not a contribution base) and reported in `benefits` (cash) and detail. Not modelled:
   the EPP of the self-employed and the pensioners' EPP of December 2022 (flagged in `unsupported`).
@@ -306,6 +309,7 @@ def y2022a : YP :=
 
 /-- October-December 2022. -/
 def y2022b : YP := { y2022a with minijobMonat := 520, uebergangOG := 1600, faktorF := 7009 }
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem hb10_3_2022_ok : y2022a.hb10_3 = cdiv (2470 * 103800) 10000 := by decide
 

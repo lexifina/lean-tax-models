@@ -1,6 +1,6 @@
 import SkGlobal.Y2026.Pit.Tax
 
--- Copied from the vendored 1.x `SkTax/Household.lean` (namespace SkTax26); only the
+-- Copied from the vendored 1.x `SkTax/Household.lean` by y2026/tools/pit_copy.py (namespace SkTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # A household: individual assessment of each adult, the spouse allowance, the bonus claimant, prídavok

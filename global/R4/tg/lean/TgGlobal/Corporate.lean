@@ -1,10 +1,12 @@
 import R4Common
 import R4Common.K21
+import TaxKernel.Keys
+import TaxKernel.WellFormed
 
 /-!
 # Togo 2025: corporate income tax (1200) and withholding on payments abroad
 
-Source: CGI et LPF édition 2025.
+Source: CGI et LPF édition 2025 (`world/B07-west-africa-fr-pt/tg/law/rescue2/otr_cgi_lpf_2025.txt`).
 
 * **IS** art. 113: "toute fraction du bénéfice imposable inférieure à mille (1 000) francs CFA est négligée. Le taux
   de l'impôt sur les sociétés est fixé à 27 % du bénéfice imposable."
@@ -25,6 +27,9 @@ open TaxKernel TaxKernel.Global
 
 def is : CorpRegime := { name := "Impôt sur les sociétés", sched := Schedule.flat 2700, lossFull := 0, lossExcessBp := 5000 }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem is_valid : TaxKernel.Global.CorpRegime.wf is = true := by decide
+
 def mfp : R4.MinTax := { bp := 100, floor := 20000 }
 
 def retenues : Wht :=
@@ -35,8 +40,11 @@ def retenues : Wht :=
               { kind := .royalty, rateBp := 2000, statute := "LPF art. 98 (20 % of the gross)" },
               { kind := .services, rateBp := 2000, statute := "LPF art. 98 (20 % of the gross)" }] }
 
+-- provenance: property (well-formedness of the parameter record)
+theorem retenues_valid : TaxKernel.Global.Wht.wf retenues = true := by decide
+
 private def isCooperative (g : CanonGlobal) : Bool :=
-  (g.raw.getObjVal? "entityKind").toOption == some (Lean.Json.str "cooperative")
+  (g.raw.getObjVal? TaxKernel.K.«entityKind».name).toOption == some (Lean.Json.str "cooperative")
 
 def corporate : Family :=
   let ordinary := (R4.corpRule is mfp 1000).family "impôt sur les sociétés" "CGI art. 101 (losses: 50 % of the profit, no time limit), art. 113 (27 %), art. 120 (minimum 1 % of turnover, at least 20 000 F)" retenues
@@ -59,15 +67,18 @@ def withCorporateNotes2026 (dated : DatedModel) : DatedModel :=
       else model }
 
 -- art. 101: 10 M profit, 30 M losses: half the profit offset, IS 27 % of 5 M
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax is mfp { profit := 10000000, lossesForward := 30000000, turnover := 50000000 } 1000 == 1350000
 -- loss year: 1 % of 400 M
 #guard R4.corpTax is mfp { profit := -1, turnover := 400000000 } 1000 == 4000000
 -- the floor: 20 000 F
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard R4.corpTax is mfp { profit := 0, turnover := 1000000 } 1000 == 20000
 #guard retenues.amount { kind := .interest, amount := 1000000, toCompany := false } == 130000
 
 
 -- kernel 2.1 `CorpRule` (OHADA minimum, step 1 000) gives the R4 figures
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [(10000999, 100000000, 0), (-5000000, 2000000000, 0), (1000000, 400000000, 0), (10000000, 50000000, 30000000), (0, 1000000, 0)].all fun (p, t, l) => (R4.corpRule is mfp 1000).tax 10000 { profit := p, turnover := t, lossesForward := l } == R4.corpTax is mfp { profit := p, turnover := t, lossesForward := l } 1000
 
 end TgGlobal

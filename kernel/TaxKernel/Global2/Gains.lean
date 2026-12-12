@@ -1,4 +1,5 @@
 import TaxKernel.Global2.Events
+import TaxKernel.Keys
 
 /-!
 # TaxKernel.Global2.Gains (2.13.1, 2026-11-22): gains taxed in an annual income-tax year follow that year
@@ -10,11 +11,11 @@ gain that is taxed as part of an **annual** income-tax year (stacked or scale ga
 amount, income-year inclusion): AU's 2025-08-15 disposal belongs to income year 2025-26 (key 2026), UK's 2025-03-15
 disposal to tax year 2024-25 (key 2024).
 
-From 2.13.1 a model may list such families (`gains : List HeadingSel`, maintainer 2026-11-22; generated in
+From 2.13.1 a model may list such families (`gains : List HeadingSel`, reviewer 2026-11-22; generated in
 `<Ns>/Periods.lean` by `global/kcheck2131/gen2131.py`, Main `gainsMain`). A disposal charge of a listed family
 (`annualGainSel`) is answered by **its heading key** (`annualGainKey` = 2.12 `headingKey` over the family's periods: the
 key's annual period unless the summary gives the family its own) on a line with disposals, priced with that key's model run as that key
-(`keyOut`); no key, or no model of it: incomplete (`"<oecd> <tax>: <key or date> not modelled (incomplete)"`). Every other
+(`keyOut`); no key, or no model of it: grade C (`"<oecd> <tax>: <key or date> not modelled (grade C)"`). Every other
 charge is the 2.13.0 answer (`headingsOut`).
 
 Guarantees: no gains listed = 2.13.0 (`annualGainsLine_nil`); when every listed family's key is the event key and the
@@ -46,7 +47,7 @@ def annualGainPart (gs : List HeadingSel) (o : Option OutGlobal) (s : HeadingSel
 def HeadingSel.hitsLine (s : HeadingSel) (u : String) : Bool :=
   u.startsWith (s.oecd ++ " " ++ s.family.getD "")
 
-/-- The incomplete lines of family `s` at a key no model answers (named from the base model). -/
+/-- The grade-C lines of family `s` at a key no model answers (named from the base model). -/
 def annualGainMissing (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal)
     (gs : List HeadingSel) (y : Option Nat) (label : String) (s : HeadingSel) : List String :=
   if (keyModel ms y).isSome then [] else
@@ -54,7 +55,7 @@ def annualGainMissing (base : GlobalModel) (ms : YearModels) (args : List String
     (notModelledAt · label)).eraseDups
 
 /-- **The answer with listed gain families**: the 2.13.0 answer (`headingsOut`) without the listed gains, plus each
-family's gains from its own key's model (run as that key); a family without a model: incomplete. -/
+family's gains from its own key's model (run as that key); a family without a model: grade C. -/
 def annualGainsOut (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (gs : List HeadingSel) (dk : HeadingSel → Option Nat) (g : CanonGlobal)
     (k : KeyWhen) : OutGlobal :=
@@ -79,7 +80,7 @@ def annualGainsJson (o : OutGlobal) (k : KeyWhen) (ss : List HeadingSel) (hk : H
   let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd)] ++
     (match s.family with | some f => [("family", Json.str f)] | none => []) ++
     [("taxYear", match dk s with | some y => toJson y | none => Json.null), ("rules", st (dk s))])
-  (headingsJson o k ss hk ms).setObjVal! "rulesOfGains"
+  (headingsJson o k ss hk ms).setObjVal! TaxKernel.K.«rulesOfGains».name
     (Json.arr ((gs.filter (fun s => dk s != some k.w.eventYear)).map row).toArray)
 
 /-- The 2.13.1 answer to an entity: the 2.13.0 answer when every listed family's key is the event key and the event
@@ -100,6 +101,7 @@ def annualGainsLine (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : 
     (gs : List HeadingSel) (args : List String) (lawDate : Option String) (line : String) : String :=
   gLine (annualGainsBody base ms ps hs gs args lawDate) line
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **No listed gain families: the 2.13.0 line**, byte for byte. -/
 theorem annualGainsLine_nil (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (args : List String) (lawDate : Option String) (line : String) :
@@ -109,6 +111,7 @@ theorem annualGainsLine_nil (base : GlobalModel) (ms : YearModels) (ps : Periods
   funext g
   simp [annualGainsBody]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every listed family keyed by the event key and the event date's calendar year: the 2.13.0 answer.** -/
 theorem annualGainsBody_agree (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (gs : List HeadingSel) (args : List String) (lawDate : Option String) (g : CanonGlobal)
@@ -121,12 +124,14 @@ theorem annualGainsBody_agree (base : GlobalModel) (ms : YearModels) (ps : Perio
     exact h
   simp only [annualGainsBody, hall, Bool.or_true, ite_true]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A line without disposals is the 2.13.0 line** (only disposals give gains). -/
 theorem annualGainsBody_nodisp (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (gs : List HeadingSel) (args : List String) (lawDate : Option String) (g : CanonGlobal)
     (h : g.disposals = []) :
     annualGainsBody base ms ps hs gs args lawDate g = headingsBody base ms ps hs args lawDate g := by
   simp only [annualGainsBody, h, List.isEmpty_nil, Bool.true_or, ite_true]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem annualGainPart_sel (gs : List HeadingSel) (o : Option OutGlobal) (s : HeadingSel) (c : Charge)
     (hc : c ∈ annualGainPart gs o s) : ∃ x, o = some x ∧ c ∈ x.charges ∧ annualGainSel gs c = some s := by
@@ -137,6 +142,7 @@ theorem annualGainPart_sel (gs : List HeadingSel) (o : Option OutGlobal) (s : He
     simp only [List.mem_filter, decide_eq_true_eq] at hc
     exact ⟨x, rfl, hc.1, hc.2⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **A listed gain is charged only from its own key's model**, run as that key. -/
 theorem annualGainsOut_mem (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (gs : List HeadingSel) (dk : HeadingSel → Option Nat) (g : CanonGlobal)
@@ -150,12 +156,14 @@ theorem annualGainsOut_mem (base : GlobalModel) (ms : YearModels) (args : List S
     cases hsel
     exact ⟨x, hx, hcx⟩
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The model of a key run as that key: `keyOut` gives the entity the key's year. -/
 theorem keyOut_year (k : KeyWhen) (y : Nat) (g : CanonGlobal) :
     ((({ k with annual := some y } : KeyWhen)).apply g).year = y := by
   simp only [KeyWhen.apply, apply_year, Option.getD_some]
 
-/-- **A listed family without a key books no gain** (it is incomplete). -/
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- **A listed family without a key books no gain** (it is grade C). -/
 theorem annualGainsOut_gap (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (gs : List HeadingSel) (dk : HeadingSel → Option Nat) (g : CanonGlobal)
     (k : KeyWhen) (s : HeadingSel) (h : dk s = none) (c : Charge)
@@ -164,6 +172,7 @@ theorem annualGainsOut_gap (base : GlobalModel) (ms : YearModels) (args : List S
   obtain ⟨x, hx, _⟩ := annualGainsOut_mem base ms args ss hk gs dk g k c s hc hs
   simp [keyOut, keyModel, h] at hx
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every other charge is the 2.13.0 answer's.** -/
 theorem annualGainsOut_other (base : GlobalModel) (ms : YearModels) (args : List String) (ss : List HeadingSel)
     (hk : HeadingSel → Option Nat) (gs : List HeadingSel) (dk : HeadingSel → Option Nat) (g : CanonGlobal)
@@ -187,14 +196,10 @@ def kernelVersionGains : String := "TaxKernel 2.13.1 (2026-11-22)"
 def HeadingSel.toJson (s : HeadingSel) : Json :=
   Json.mkObj ([("oecd", Json.str s.oecd)] ++ (match s.family with | some f => [("family", Json.str f)] | none => []))
 
-partial def annualGainsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
+/-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
+def annualGainsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
     (gs : List HeadingSel) (args : List String) (lawDate : Option String) (h o : IO.FS.Stream) : IO Unit := do
-  let line ← h.getLine
-  if line.isEmpty then return
-  let t := line.trimAscii.toString
-  if !t.isEmpty then
-    o.putStrLn (guardLine lawDate (annualGainsLine base ms ps hs gs args lawDate) (← inputUseLine t))  -- 2.13.2: LineGuard; 2.22.0: input use switch
-  annualGainsLoop base ms ps hs gs args lawDate h o
+  lineLoop (← CrossBorder.switchIO) lawDate (annualGainsLine base ms ps hs gs args lawDate) h o loopFuel
 
 /-- `headingsRun` with listed gain families; `--years` also prints them. -/
 def annualGainsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
@@ -222,6 +227,7 @@ def annualGainsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : H
 def gainsMain (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (hs : HeadingPeriods)
     (gs : List HeadingSel) (args : List String) : IO UInt32 :=
   if args.contains "--global" then annualGainsRun dm.base dm.forYear ps hs gs args else legacy args
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem gainsMain_legacy (legacy : List String → IO UInt32) (dm : DatedModel) (ps : Periods) (hs : HeadingPeriods)
     (gs : List HeadingSel) (args : List String) (h : args.contains "--global" = false) :

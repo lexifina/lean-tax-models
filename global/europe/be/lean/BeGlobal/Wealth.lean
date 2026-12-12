@@ -1,11 +1,13 @@
 import BeGlobal.Pit
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
-# BE 2025: Wealth family not reached (incomplete)
+# BE 2025: Wealth family not reached (grade C)
 
-* 4300 Inheritance and gift tax (Code des droits de succession (Région de Bruxelles-Capitale)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (taxe annuelle sur les comptes-titres (CDTD art. 151 ff.)): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+* 4300 Inheritance and gift tax (Code des droits de succession (Région de Bruxelles-Capitale)): tried not read in the P6 pass; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (taxe annuelle sur les comptes-titres (CDTD art. 151 ff.)): tried not read in the P6 pass; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
 -/
 
 namespace BeGlobal.Wealth
@@ -19,11 +21,11 @@ https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-12-31&geann
 def registeredGift25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift &&
   -- VCF art. 2.8.4.1.1 § 2, 2°: «7% voor een verkrijging door alle andere personen».
-  t.prior.isEmpty && t.relation != .charity && strField g.raw "region" == "Flanders" &&
-  boolField j "registered" && (TransferX.ofJson j).assetKind == some .listedShares
+  t.prior.isEmpty && t.relation != .charity && TaxKernel.K.«region».str g.raw == "Flanders" &&
+  TaxKernel.K.«registered».bool j && (TransferX.ofJson j).assetKind == some .listedShares
 
 def giftCharges25 (g : CanonGlobal) : List Charge :=
-  let js := (arrField g.raw "transfers").toList
+  let js := (TaxKernel.K.«transfers».arr g.raw).toList
   g.transfers.zipIdx.filterMap fun (t, i) =>
     if registeredGift25 g t (js.getD i Lean.Json.null) then
       let rate := if [Relation.spouse, .child, .grandchild, .parent].contains t.relation then 300 else 700
@@ -40,19 +42,19 @@ https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-12-31&geann
 Complete ordinary adult inheritance shares, statutory net values supplied.
 Partner, disability, minority, business, foreign and other reliefs excluded. -/
 def ordinaryEstate25 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (strField g.raw "eventDate").startsWith "2025" &&
-  (strField g.raw "deathDate").startsWith "2025" &&
-  strField g.raw "region" == "Flanders" && !g.transfers.isEmpty &&
+  g.year == 2025 && (TaxKernel.K.«eventDate».str g.raw).startsWith "2025" &&
+  (TaxKernel.K.«deathDate».str g.raw).startsWith "2025" &&
+  TaxKernel.K.«region».str g.raw == "Flanders" && !g.transfers.isEmpty &&
   g.assets.isEmpty && g.purchases.isEmpty &&
-  boolField g.raw "beEstateCompleteFacts" &&
-  boolField g.raw "beOneResidentDecedentWholeNetEstateShares" &&
-  boolField g.raw "beAllNetMovableAndImmovableValuesConfirmed" &&
-  boolField g.raw "beFlemishFiveYearLocationConfirmed" &&
-  boolField g.raw "beLegalRelationshipClassConfirmed" &&
-  boolField g.raw "beNoPartnerDisabilityMinorityOrOtherRelief" &&
-  boolField g.raw "beNoHistoryForeignCreditsBusinessOrSpecialAssets" &&
-  boolField g.raw "beAllHeirsAndPersonsComplete" &&
-  boolField g.raw "beImmovableValueIsNotExemptFamilyHome" &&
+  TaxKernel.K.«beEstateCompleteFacts».bool g.raw &&
+  TaxKernel.K.«beOneResidentDecedentWholeNetEstateShares».bool g.raw &&
+  TaxKernel.K.«beAllNetMovableAndImmovableValuesConfirmed».bool g.raw &&
+  TaxKernel.K.«beFlemishFiveYearLocationConfirmed».bool g.raw &&
+  TaxKernel.K.«beLegalRelationshipClassConfirmed».bool g.raw &&
+  TaxKernel.K.«beNoPartnerDisabilityMinorityOrOtherRelief».bool g.raw &&
+  TaxKernel.K.«beNoHistoryForeignCreditsBusinessOrSpecialAssets».bool g.raw &&
+  TaxKernel.K.«beAllHeirsAndPersonsComplete».bool g.raw &&
+  TaxKernel.K.«beImmovableValueIsNotExemptFamilyHome».bool g.raw &&
   g.transfers.all (fun t => t.kind == .inheritance && t.prior.isEmpty &&
     t.businessValue == 0 && t.statutoryValue > 0 && t.homeValue >= 0 &&
     t.homeValue <= t.statutoryValue &&
@@ -113,8 +115,8 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty && (giftCharges25 g).isEmpty && (estateCharges25 g).isEmpty then ["4300 inheritance/gift: region, registration, valuation or relief facts outside Flanders2025/2026 registered financial gifts (incomplete)"] else if g.transfers.isEmpty && !g.assets.isEmpty then ["4300 Inheritance and gift tax: not modelled (incomplete: not read)"] else [])
-  ++ (if !g.transfers.isEmpty || !g.assets.isEmpty then ["4200 Net wealth tax: not modelled (incomplete: not read)"] else [])
+  (if !g.transfers.isEmpty && (giftCharges25 g).isEmpty && (estateCharges25 g).isEmpty then ["4300 inheritance/gift: region, registration, valuation or relief facts outside Flanders2025/2026 registered financial gifts (grade C)"] else if g.transfers.isEmpty && !g.assets.isEmpty then ["4300 Inheritance and gift tax: not modelled (grade C: not read in the P6 pass)"] else [])
+  ++ (if !g.transfers.isEmpty || !g.assets.isEmpty then ["4200 Net wealth tax: not modelled (grade C: not read in the P6 pass)"] else [])
 
 
 end BeGlobal.Wealth

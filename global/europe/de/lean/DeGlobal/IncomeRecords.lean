@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Keys
+import TaxKernel.KeyRead
 
 /-!
 # Separately stated capital-income records in the annual assessment
@@ -46,8 +48,8 @@ def eraseKey (j : Json) (key : String) : Json :=
   | _ => j
 
 def baselineEntity (g : CanonGlobal) : CanonGlobal :=
-  let raw := g.raw.setObjVal! "incomes" (Json.arr
-    (((arrField g.raw "incomes").toList.filter (fun j => !included (parseIncome j).kind)).toArray))
+  let raw := g.raw.setObjVal! TaxKernel.K.«incomes».name (Json.arr
+    (((TaxKernel.K.«incomes».arr g.raw).toList.filter (fun j => !included (parseIncome j).kind)).toArray))
   { g with incomes := g.incomes.filter (fun i => !included i.kind), raw := raw }
 
 def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
@@ -68,9 +70,9 @@ def pit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
 
 /-- Keep the decimal amounts supplied by the unchanged annual assessment. -/
 def pitNumbers (j : Json) : Option (List JsonNumber) := do
-  let .ok (.num income) := j.getObjVal? "incomeTax" | none
-  let .ok (.num municipal) := j.getObjVal? "localIncomeTax" | none
-  let .ok (.obj surtaxes) := j.getObjVal? "surtaxes" | none
+  let .ok (.num income) := j.getObjVal? TaxKernel.K.«incomeTax».name | none
+  let .ok (.num municipal) := j.getObjVal? TaxKernel.K.«localIncomeTax».name | none
+  let .ok (.obj surtaxes) := j.getObjVal? TaxKernel.K.«surtaxes».name | none
   let surts ← surtaxes.toList.mapM fun (_, v) =>
     match v with
     | .num n => some n
