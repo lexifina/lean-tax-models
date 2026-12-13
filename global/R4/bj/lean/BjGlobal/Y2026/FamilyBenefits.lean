@@ -199,7 +199,7 @@ def rule : BenefitRule :=
 /-! ## Statutory boundary checks -/
 
 private def mkHH (wages : List Int) (children : List Child) (raw : Json := Json.null) : CanonGlobal :=
-  let hh : Canon := { id := "t", year := 2026, adults := wages.map (fun w => { wages := w }), children := children, raw := raw }
+  let hh : HouseholdLine := { id := "t", year := 2026, adults := wages.map (fun w => { wages := w }), children := children, raw := raw }
   { id := "t", year := 2026, household := hh, raw := raw }
 
 -- 0 children: rule absent (output byte-for-byte unchanged)

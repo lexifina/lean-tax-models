@@ -40,7 +40,7 @@ private def charges (g : CanonGlobal) (booked : List Charge) : List Charge := Id
     let [adult] := g.household.adults | return []
     let rent := g.household.rentalIncome + ((g.incomes.filter (·.kind == .rent)).map (·.amount)).sum
     let previous := WsTax.person adult rent
-    if !(booked.any fun item => item.oecd == .pit && item.tax == "incomeTax" && item.due == previous.wageTax + previous.otherTax) then return []
+    if !(booked.any fun item => item.oecd == .pit && item.isId legacyIncomeTaxId && item.due == previous.wageTax + previous.otherTax) then return []
     let difference := (WsTax.person adult (rent - unmatched)).otherTax - previous.otherTax
     if difference == 0 then return []
     return [flatCharge .pit "Rental income attributable to the stated adult" difference
@@ -50,7 +50,7 @@ private def charges (g : CanonGlobal) (booked : List Charge) : List Charge := Id
   let total := first + second
   let legacy := WsTax.persons { g.household with rentalIncome := total }
   let previous := (legacy.map fun person => person.wageTax + person.otherTax).sum
-  if !(booked.any fun item => item.oecd == .pit && item.tax == "incomeTax" && item.due == previous) then return []
+  if !(booked.any fun item => item.oecd == .pit && item.isId legacyIncomeTaxId && item.due == previous) then return []
   let assessed := (WsTax.person owner first).otherTax + (WsTax.person other second).otherTax
   let difference := assessed - (legacy.map (·.otherTax)).sum
   if difference == 0 then return []

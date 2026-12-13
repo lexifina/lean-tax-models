@@ -120,3 +120,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["Act 896 with Act 1094 (2023), which restates para 3 (1) at 25 % (OCR of the gazette copy); other later rate changes not checked", "the Growth and Sustainability Levy (Act 1095, 2023) on company profits is booked by its own entry (category C rate), not here", "First Schedule by company.sector: 'hotel' 22 % (para 3 (2)); 'petroleumOperations' (upstream petroleum operations) 35 % (para 5); 'mining' (mineral operations) 35 % (para 6); another sector or none given: 25 % (declared); non-traditional exports 8 %, manufacturing by location (75 % / 50 % of the rate), lottery operations (para 7A) and free-zone rates are not applied"] ++ citSec.notes "Income tax (companies)" g ++ citSec.unknown "Income tax (companies)" g
 
 end GhGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/gh_gra_cit_page_2026-11-26.html: "essment notice issued by the Authority must be honoured within the period specified in such notice. Tax Rate The general Corporate Income Tax rate is 25%. However, there are contemporary rat", quoted): 25 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 250,000 / 2,500,000
+#guard GhGlobal.citR.citTax { profit := 1000000, turnover := 0 } == 250000
+#guard GhGlobal.citR.citTax { profit := 10000000, turnover := 0 } == 2500000
+-- B3 statute tests: end

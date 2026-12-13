@@ -1,3 +1,4 @@
+import BfGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import TaxKernel.WellFormed
@@ -43,7 +44,7 @@ def accises : List R4.Exc :=
 /-- DGI CGIarts358/364/365 andLF2024art29/CGI359: domesticlegalturnover/factorysellingpriceexcludingVAT, beerbelow8percent30percent otherwise40percent; wine70percent; otheralcoholbelow35percent50percent otherwise70percent. Cigarettes55percent with300FCFAper20stickbasefloor. LF2025andLFR2025ordinarydomesticcases, noexportorfruitrelief. https://www.dgi.bf/ Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
-  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if x.imported || BfGlobal.BfSub.ofText x.sub != BfGlobal.BfSub.«statutoryExciseValue» then none else
   if s.good == .beer && s.abvBp > 50 then
     some (divR .down (s.amount * (if s.abvBp < 800 then 30 else 40)) 100)
   else if s.good == .wine then some (divR .down (s.amount * 70) 100)
@@ -97,3 +98,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard !(consumptionNotes { id := "h", household := { id := "h" }, consumption := [{ good := .food, amount := 1000 }] }).contains airTransportNote
 
 end BfGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/bf_cgi2026_dgi.txt: "e. Chapitre 4 - Taux Art.317.- (Loi n°042-2024/ALT du 23 • pour les transports aériens décembre 2024 art. 31) Le taux de la nationaux. TVA est fixé à 18 %. Lorsque la liquidation fait appara", quoted): standard rate 18 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 180,000, and a tax-inclusive price of 1,180,000 holds 180,000
+#guard BfGlobal.vatX.outputTax [{ good := .other, net := 1000000 }] == 180000
+#guard BfGlobal.vatX.embedded { good := .other, amount := 1180000 } == 180000
+-- B3 statute tests: end

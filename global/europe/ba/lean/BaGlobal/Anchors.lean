@@ -1,5 +1,6 @@
 import BaGlobal.Consumption
 import BaGlobal.Corporate
+import BaGlobal.F1Excise2
 import BaGlobal.Y2026.Social
 
 /-!
@@ -22,6 +23,11 @@ theorem anchor_BaGlobal_Consumption_vat : BaGlobal.Consumption.vat.standard = 17
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/fmf_102394_zakon_o_porezu_na_dobit_fbih.txt (sha256 4185db669a50e894, offset 37572), in force: Zakon o porezu na dobit FBiH (SN FBiH 15/16 i 15/20, FMF consolidated text, listed in the FMF catalogue 26.11.2026) čl. 38 (7): withholding 10 %, dividends 5 %; points 1 000 000: "(7) Porez po odbitku plaća se po stopi 10%, a na dividende po stopi 5%.". Reviewed. -/
 theorem anchor_BaGlobal_Corporate_wht : BaGlobal.Corporate.wht.amount { kind := .dividend, amount := 1000000 } = 5 * 1000000 / 100 ∧ BaGlobal.Corporate.wht.amount { kind := .interest, amount := 1000000 } = 10 * 1000000 / 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/uio_odluka_sg79-25_cigarete_2026.md (sha256 ae0dbb4989d84f4a, offset 1797), in force: Odluka Upravnog odbora UIO o utvrđivanju specifične i minimalne akcize na cigarete i iznosa akcize na duhan za pušenje za 2026. godinu, Službeni glasnik BiH 79/25 (decided 29.12.2025), in force 1.1.2026 (čl. 1, 3(5)); mirror bosnia-and-herzegovina-law commit ecd61321, listed on uino.gov.ba propisi/porezi. čl. 2(1): 42 % + 82,50 KM per 1.000 komada; čl. 3(3): minimum 188,50 KM per 1.000 komada; čl. 3(6): minimum paid when higher. Conditions: cigarettes: modelled; pro rata for other pack sizes: modelled (per stick); smoking tobacco čl. 4: not modelled.: "utvrđuje se minimalna akciza u iznosu od 188,50 KM za 1.000 komada, odnosno 3,77 KM za pakovanje cigareta od 2". Reviewed.B. -/
+-- provenance: statute (Odluka UIO SG BiH 79/25 čl. 2(1) « po stopi od 42% », « 82,50 KM za 1.000 komada »; čl. 3(3) « 188,50 KM za 1.000 komada »; per stick 82.5/1000 = 33/400, 188.5/1000 = 377/2000)
+theorem anchor_BaGlobal_F1Excise2_rules26_o5b : BaGlobal.F1Excise2.rules26.map (fun r => (r.perUnitNum, r.perUnitDen, r.adValoremBp, r.minNum, r.minDen)) = [(33, 400, 4200, 377, 2000)] := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/uino_vat_law_amendment_80_23.txt (sha256 63e4973ae7ad3178, offset 2288), in force: Zakon o izmjeni Zakona o PDV (SG BiH 80/23, in force the eighth day after publication 24.11.2023) čl. 1: registration threshold of čl. 57 (1) 100.000 KM: "u članu 57. u stavu 1. riječi: "50.000 KM" zamjenjuju se riječima: "100.000 KM".". Reviewed. -/

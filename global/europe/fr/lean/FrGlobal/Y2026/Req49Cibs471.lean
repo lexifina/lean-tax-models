@@ -469,4 +469,27 @@ def family : Family :=
 #guard (computeCharges { sector := .constructionMetallique, base := 5000000, cpf := "30.11.40", applyLiteralA471 := false }).map (·.due) == [14000]
 #guard (computeCharges { sector := .constructionMetallique, base := 5000000, cpf := "30.11.40", applyLiteralA471 := true }).map (·.due) == [14000, 4500]
 
+/-! Pins for the plasturgie bands and the L. 471-53 thresholds (hand arithmetic). -/
+-- provenance: statute (CIBS L. 471-43 bands 100 M€ / 200 M€; A. 471-66 rates 0,033 % / 0,013 % / 0,007 %; tax rounded to the euro, half up)
+-- 250 000 000: 100 M x 0,033 % = 33 000; 100 M x 0,013 % = 13 000; 50 M x 0,007 % = 3 500; total 49 500.
+#guard plasturgieGross 250000000 == 49500
+-- 100 003 845: 33 000 + 3 845 x 0,013 % = 33 000,49985 -> 33 000.
+#guard plasturgieGross 100003845 == 33000
+-- 100 003 847: 33 000 + 3 847 x 0,013 % = 33 000,50011 -> 33 001.
+#guard plasturgieGross 100003847 == 33001
+-- 200 007 143: 33 000 + 13 000 + 7 143 x 0,007 % = 46 000,50001 -> 46 001.
+#guard plasturgieGross 200007143 == 46001
+-- 200 007 141: 46 000 + 7 141 x 0,007 % = 46 000,49987 -> 46 000.
+#guard plasturgieGross 200007141 == 46000
+-- provenance: statute (CIBS L. 471-53: "ne sont pas acquittées ... pour lesquelles le montant n'excède pas" 20 € per year horlogerie, 75 € per year roches, 40 € per semester plasturgie, 500 € per semester fonderie)
+-- horlogerie 11 000 x 0,19 % = 20,90 -> 21 > 20, due 21.
+#guard sectorDue { sector := .horlogerie, base := 11000 } == 21
+-- roches 37 500 x 0,20 % = 75, not above 75: 0; 37 750 x 0,20 % = 75,50 -> 76 > 75: 76.
+#guard sectorDue { sector := .roches, base := 37500 } == 0
+#guard sectorDue { sector := .roches, base := 37750 } == 76
+-- plasturgie 245 455 x 0,033 % = 81,00 -> 81 > 2 x 40 = 80: 81.
+#guard sectorDue { sector := .plasturgie, base := 245455 } == 81
+-- fonderie 1 001 000 x 0,10 % = 1 001 > 2 x 500 = 1 000: 1 001.
+#guard sectorDue { sector := .fonderie, base := 1001000 } == 1001
+
 end FrGlobal.Y2026.Req49Cibs471

@@ -27,9 +27,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   let hh := _root_.parseHousehold j
   _root_.outputJson hh (UkTax.householdCalc (UkTax.paramsFor hh.year) (readingOf args) hh)
 
-def base : GlobalModel := GlobalModel.ofLine "UK" "United Kingdom" "GBP" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "UK" "United Kingdom" "GBP" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end UkGlobal

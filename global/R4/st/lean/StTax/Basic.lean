@@ -116,7 +116,17 @@ def inssWorker (w : Int) : Int := pos w * inssWorkerBp / 10000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inssWorkerBp + 600 = 1000 ∧ inssWorker 120000 = 4800
 
-def out (c : Canon) : Out :=
+/-- CIRS (Lei 17/2008) art. 69(1): "Estão sujeitos a retenção na fonte, a título definitivo, à taxa de 15%" (rendimentos de
+capitais, art. 69(1)(a)); law/st_cirs_lei17_2008_art69.md; art. 69 not amended by Lei 11/2009 nor by Lei 3/2026 art. 8 -> in force 2026.
+Conditions: capital income obtained in STP, not Category B: modelled as the dividends/interest inputs; payer is an art. 88 entity: not modelled. -/
+def taxaLiberatoriaPct : Int := 15
+/-- art. 69(1),(3): flat 15 % on gross (ilíquido) capital income. -/
+def taxaLiberatoria (x : Int) : Int := pos x * taxaLiberatoriaPct / 100
+-- provenance: statute (CIRS art. 69(1) 'à taxa de 15%'; 69(3) 'incide sobre os rendimentos ilíquidos')
+-- 1.234.567 x 15 = 18.518.505; / 100 = 185.185 (floor of 185.185,05).
+#guard taxaLiberatoria 1234567 = 185185
+
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let inssOf (a : Adult) : Int := if w5 then inssWorker a.wages else 0
   let per := c.adults.map fun a =>
@@ -126,7 +136,7 @@ def out (c : Canon) : Out :=
   let irs := sumInts (per.map Prod.fst)
   let ie := sumInts (per.map Prod.snd)
   let irs24 := sumInts (c.adults.map fun a => irsOn rows2024 (pos a.wages - inssOf a + pensionPart a.pension + pos a.selfEmployment))
-  let cap := pos c.dividends * 15 / 100 + pos c.interest * 15 / 100
+  let cap := taxaLiberatoria c.dividends + taxaLiberatoria c.interest
   Out.make c "ST" "STN" (irs + cap) (surtaxes := [("IERS", ie)])
     (employeeSocial := sumInts (c.adults.map inssOf))
     (detail := [Out.d "irsEnglobamento" irs, Out.d "taxaLiberatoria" cap, Out.d "iers" ie, Out.d "irsWith2024Band" irs24,

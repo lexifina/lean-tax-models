@@ -30,11 +30,11 @@ def levies : List PropertyLevy := []
 
 def transfers : List TransferLevy :=
   [{ tax := stTax, base := .priceOr [.assessedValue], conds := [.prop (.zone ["CABA"]), .firstHome false],
-     defaultZone := some "CABA", validTo := "2026-01-01", level := .state,
+     defaultZone := some "CABA", validTo := some ⟨2026, 1, 1, by decide⟩, level := .state,
      rate := { bands := [{ rateNum := 35 }], rateDen := 1000 },
      statute := "Ley 6.806 (Ley Tarifaria 2025) Anexo art. 35: 3,50 % (Código Fiscal arts. 323-325, 332, not read) on the higher of the price and the Valuación Fiscal Homogénea; booked to the buyer" },
    { tax := stTax, base := .priceOr [.assessedValue], conds := [.prop (.zone ["CABA"]), .firstHome false],
-     defaultZone := some "CABA", validFrom := "2026-01-01", level := .state,
+     defaultZone := some "CABA", validFrom := some ⟨2026, 1, 1, by decide⟩, level := .state,
      rate := { bands := [{ upTo := 226100000, rateNum := 27 }, { rateNum := 35 }], rateDen := 1000, whole := true },
      statute := "Ley 6.927 (Ley Tarifaria 2026) Anexo art. 34: 3,50 %, 2,70 % when the higher of the price, the Valuación Fiscal Homogénea and the valor inmobiliario de referencia (not an input) is at most $226.100.000 (Código Fiscal arts. 330-332, not read); booked to the buyer" },
    { tax := stTax, conds := [.prop (.zone ["CABA"]), .firstHome true], defaultZone := some "CABA", level := .state,

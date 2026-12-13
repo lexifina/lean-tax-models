@@ -8,6 +8,7 @@ import KrGlobal.Y2026.WageWithholding
 import KrGlobal.Y2026.AssetExchange
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KrGlobal.FamilyIds
 
 /-!
 # Korea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -193,8 +194,15 @@ def model : GlobalModel := { (KrGlobal.model.forYear plan) with families := (KrG
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard KrGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard KrGlobal.model.families.all fun f => (f.name == "4300 상속세·증여세") == (f.id == some KrGlobal.FamilyIds.fam4300)
+#guard model.families.all fun f => (f.name == "4300 상속세·증여세") == (f.id == some KrGlobal.FamilyIds.fam4300)
+#guard KrGlobal.model.families.all fun f => (f.name == "4400 취득세") == (f.id == some KrGlobal.FamilyIds.fam4400)
+#guard model.families.all fun f => (f.name == "4400 취득세") == (f.id == some KrGlobal.FamilyIds.fam4400)
 end KrGlobal.Y2026
 
 namespace KrGlobal

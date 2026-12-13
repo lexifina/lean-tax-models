@@ -7,6 +7,7 @@ import IeGlobal.Y2026.Property
 import IeGlobal.Y2026.Excise
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IeGlobal.FamilyIds
 
 /-!
 # Ireland: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -19,6 +20,10 @@ from `y2026/build/b1/ie_cfg.json`.
 | PIT | changed (1.x copy, yp2026): USC 2 % band 16 688, PRSI A1 4,2 / 4,35 % | Revenue / DSP |
 | employer PRSI | changed (Y2026/Social.lean): threshold 552, +0,15 from 1.10.2026 | DSP advance notice |
 | every other family | unknown (ie.json: not researched) | |
+
+L057 (reviewer D12 2026-12-12): in 1 `.replace` arm(s) of year families the tax-prefix drop was vacuous and is gone (1 generated wrapper(s) now `.replace (LIST)`): each dropped tax is made only in defs those families do not reach (agentD12/vac4.py), so the filter kept every charge.
+L057 (reviewer D17 2026-12-12): the remaining "5111 VAT" arm drop is gone; `l057D17_dropVacuous` proves for all inputs that it kept every charge
+(fuel26 and Excise.rules names, cigarette name, the two VAT period names via the basket fold and business charges).
 -/
 
 namespace IeGlobal.Y2026
@@ -42,15 +47,19 @@ def carriedExcise : Family := IeGlobal.Y2026.Excise.family
 
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "2200/3000 employer contributions" => .replace ((IeGlobal.Y2026.Social.families).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Capital gains tax (securities)", "Withholding on payments abroad (DWT, interest, patent royalties)", "Corporation tax", "Capital acquisitions tax", "Stamp duty on conveyances (non-residential property)", "Stamp duty on conveyances (residential property)", "Motor tax"].any fun t => ch.tax.startsWith t) })
+  | "2200/3000 employer contributions" => .replace (IeGlobal.Y2026.Social.families)
   | "5111 VAT" =>
-    .replace ((IeGlobal.Y2026.Consumption.families ++ IeGlobal.Y2026.Vat.families ++ [carriedExcise]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Capital gains tax (securities)", "Withholding on payments abroad (DWT, interest, patent royalties)", "Corporation tax", "Capital acquisitions tax", "Stamp duty on conveyances (non-residential property)", "Stamp duty on conveyances (residential property)", "Motor tax"].any fun t => ch.tax.startsWith t) })
+    -- L057 (reviewer D17): the tax-prefix drop once applied here is vacuous for all inputs (theorem `l057D17_dropVacuous` below)
+    .replace (IeGlobal.Y2026.Consumption.families ++ IeGlobal.Y2026.Vat.families ++ [carriedExcise])
   | "1200 Corporation tax" =>
     .same "the 2025-26 Irish finance acts were read at their arrangement of sections: Finance Act 2025 (No. 18 of 2025) and Finance Act 2026 (No. 24 of 2026: ss. 1-4 mineral oil, natural gas and solid fuel only). Neither amends TCA 1997 s. 21 (12,5 %) or s. 21A (25 %). The 2025 text therefore stands for 2026. (Reviewer H2; bulk builder, B)"
   | "1200 Withholding on payments abroad (DWT, interest, patent royalties) (pass 8)" =>
     .same "Neither amends TCA 1997 ss. 172B, 238, 246 (FA 2025 s. 39 only adds a DWT exemption for certain investment limited partnerships). The 2025 text therefore stands for 2026. (Reviewer H2; bulk builder, B)"
   | "1100 Capital gains tax" =>
-    .same "Neither amends TCA 1997 s. 28 (33 %) or s. 601 (annual exemption EUR 1 270). The 2025 text therefore stands for 2026. (Reviewer H2; bulk builder, B)"
+    -- MQ3 (12 Dec 2026, law fix): Finance Act 2026 (No. 24) does not amend s. 28 or s. 601, but Financial Resolution No. 3
+    -- (Dáil Éireann, 6 Oct 2026; Provisional Collection of Taxes Act 1927) substitutes "31 per cent" for "33 per cent" in
+    -- TCA 1997 s. 28(3) for disposals made on or after 7 October 2026 (Finance (No. 2) Bill 2026 s. 41): split by sale date.
+    .replace IeGlobal.Capital.families2026
   | "4400 Stamp duty on conveyances (residential property)" =>
     .same "Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026.; Neither amends SDCA 1999 Schedule 1 (FA 2025 Part 4 amends ss. 81C, 83D and Part 7 reliefs only). The 2025 text therefore stands for 2026. (Reviewer H2; bulk builder, B)"
   | "4400 Stamp duty on conveyances (residential property): linked transactions" =>
@@ -114,11 +123,156 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => IeGlobal.Y2026.Consumption.unsupported args g ++ IeGlobal.Consumption.unsupported args g ++ IeGlobal.Corporate.unsupported args g ++ IeGlobal.Capital.unsupported args g ++ IeGlobal.Y2026.Social.unsupported args g ++ ((IeGlobal.Property.unsupported args g).filter fun s => !s.startsWith "4100 local property tax: 2026 rates") ++ IeGlobal.Y2026.Property.notes g ++ IeGlobal.Y2026.Excise.notes g ++ IeGlobal.Wealth.unsupported args g ++ IeGlobal.Other.unsupported args g ++ droppedNotes args g }
 
-def model : GlobalModel := IeGlobal.model.forYear plan
+/-- MQ3 (12 Dec 2026): the household the 2026 PIT line reads carries the line's `"date"` when it has none of its own (a
+nested-household line is dated at the top level), so the household's aggregate `capitalGains` take the TCA 1997 s. 28(3)
+rate of the line's date (`IeTax26.cgtRateOn`: 31 % for disposals on or after 7 October 2026, Financial Resolution No. 3
+of 6 October 2026). A household that is not a JSON object, an undated line, or a household with its own date: unchanged. -/
+def routeDated (r : CanonGlobal → HouseholdLine) (g : CanonGlobal) : HouseholdLine :=
+  let h := r g
+  let d := TaxKernel.K.«date».str g.raw
+  match h.raw with
+  | .obj _ =>
+    if decide (10 ≤ d.length) && (TaxKernel.K.«date».str h.raw).isEmpty then
+      { h with raw := h.raw.setObjVal! TaxKernel.K.«date».name (Lean.Json.str d) }
+    else h
+  | _ => h
+
+def model : GlobalModel := let m := IeGlobal.model.forYear plan; { m with route := routeDated m.route }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (IeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard IeGlobal.model.families.all fun f => (f.name == "1200 Corporation tax") == (f.id == some IeGlobal.FamilyIds.fam1200CorporationTax)
+#guard model.families.all fun f => (f.name == "1200 Corporation tax") == (f.id == some IeGlobal.FamilyIds.fam1200CorporationTax)
+section L057D17
+open TaxKernel TaxKernel.Global
+
+def l057D17_VN (c : Charge) : Prop := c.tax = "Value-added tax" ∨ c.tax = "Value-added tax (from 1 July 2026)"
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_vatWith_names (thr : Int) : ∀ p ∈ (IeGlobal.Y2026.Vat.vat26With thr).periods, p.vat.name = "Value-added tax" ∨ p.vat.name = "Value-added tax (from 1 July 2026)" := by
+  intro p hp
+  simp [IeGlobal.Y2026.Vat.vat26With] at hp
+  rcases hp with rfl | rfl
+  · left; rfl
+  · right; rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_dvBusiness (thr : Int) (g : CanonGlobal) : ∀ c ∈ (IeGlobal.Y2026.Vat.vat26With thr).businessCharges g, l057D17_VN c := by
+  intro c hc
+  have hn := l057D17_vatWith_names thr
+  unfold DatedVat.businessCharges at hc
+  dsimp only at hc
+  repeat' (split at hc)
+  all_goals first
+    | (simp at hc; done)
+    | (simp only [List.mem_singleton] at hc; subst hc
+       first
+         | exact hn _ (List.mem_of_getElem? (by assumption))
+         | exact hn _ (List.mem_of_getLast? (by assumption)))
+    | (simp only [List.mem_filterMap] at hc
+       obtain ⟨⟨p, i⟩, hpi, h⟩ := hc
+       split at h
+       · cases h
+       · cases h
+         obtain ⟨hlt, heq⟩ := List.mem_zipIdx' hpi
+         exact hn p (heq ▸ List.getElem_mem hlt))
+
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_foldl_inv {α β γ : Type} (P : γ → Prop) : ∀ (l : List α) (f : β × List γ → α → β × List γ) (init : β × List γ),
+    (∀ st, ∀ a ∈ l, (∀ c ∈ st.2, P c) → ∀ c ∈ (f st a).2, P c) → (∀ c ∈ init.2, P c) →
+    ∀ c ∈ (l.foldl f init).2, P c
+  | [], _, _, _, hi => hi
+  | a :: l, f, init, h, hi => by
+    simp only [List.foldl_cons]
+    exact l057D17_foldl_inv P l f (f init a) (fun st b hb => h st b (List.mem_cons_of_mem _ hb)) (h init a (List.mem_cons_self) hi)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_basket_vn (thr : Int) (g : CanonGlobal) : ∀ c ∈ IeGlobal.Y2026.Vat.basketCharges (IeGlobal.Y2026.Vat.vat26With thr) g, l057D17_VN c := by
+  have hn := l057D17_vatWith_names thr
+  unfold IeGlobal.Y2026.Vat.basketCharges
+  dsimp only
+  split
+  · simp
+  · apply l057D17_foldl_inv l057D17_VN
+    · intro st a ha hst c hc
+      obtain ⟨p, i⟩ := a
+      dsimp only at hc
+      split at hc
+      · exact hst c hc
+      · simp only [List.mem_append, List.mem_singleton] at hc
+        rcases hc with hc | rfl
+        · exact hst c hc
+        · obtain ⟨hlt, heq⟩ := List.mem_zipIdx' ha
+          exact hn p (heq ▸ List.getElem_mem hlt)
+    · simp
+
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_bw_vn (v : Vat) (g : CanonGlobal) (hv : v.name = "Value-added tax" ∨ v.name = "Value-added tax (from 1 July 2026)") :
+    ∀ c ∈ IeGlobal.Consumption.businessChargesWith v g, l057D17_VN c := by
+  intro c hc
+  unfold IeGlobal.Consumption.businessChargesWith at hc
+  dsimp only at hc
+  repeat' (split at hc)
+  all_goals (try simp at hc)
+  all_goals (try (subst hc; exact hv))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_vatOn_name (y : Nat) (d : String) (v : Vat) (h : IeGlobal.Y2026.Vat.vat26.vatOn y d = some v) :
+    v.name = "Value-added tax" ∨ v.name = "Value-added tax (from 1 July 2026)" := by
+  unfold DatedVat.vatOn at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨p, hp, rfl⟩ := h
+  exact l057D17_vatWith_names 85000 p (List.mem_of_getElem? hp)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem l057D17_biz_vn (g : CanonGlobal) : ∀ c ∈ IeGlobal.Y2026.Vat.businessCharges g, l057D17_VN c := by
+  intro c hc
+  unfold IeGlobal.Y2026.Vat.businessCharges at hc
+  dsimp only at hc
+  split at hc
+  · simp at hc
+  split at hc
+  · exact l057D17_dvBusiness _ g c hc
+  split at hc
+  · simp at hc
+  split at hc
+  · rename_i heq; exact l057D17_bw_vn _ g (l057D17_vatOn_name _ _ _ heq) c hc
+  split at hc
+  · simp at hc; subst hc; left; rfl
+  · exact l057D17_dvBusiness 0 _ c hc
+
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D17): no tax name these families give starts with a tax the "5111 VAT" arm once dropped by text prefix. -/
+theorem l057D17_name_ok : ∀ s ∈ ["Value-added tax", "Value-added tax (from 1 July 2026)", "Excise duty on cigarettes"] ++ (IeGlobal.Y2026.Consumption.fuel26 ++ IeGlobal.Y2026.Excise.rules).map (·.name), (["Capital gains tax (securities)", "Withholding on payments abroad (DWT, interest, patent royalties)", "Corporation tax", "Capital acquisitions tax", "Stamp duty on conveyances (non-residential property)", "Stamp duty on conveyances (residential property)", "Motor tax"].any fun t => s.startsWith t) = false := by decide +kernel
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D17): the tax-prefix drop the "5111 VAT" arm made is vacuous for all inputs. -/
+theorem l057D17_dropVacuous : ∀ f ∈ (IeGlobal.Y2026.Consumption.families ++ IeGlobal.Y2026.Vat.families ++ [IeGlobal.Y2026.carriedExcise]), ∀ a g p, ((f.run a g p).filter fun ch => !(["Capital gains tax (securities)", "Withholding on payments abroad (DWT, interest, patent royalties)", "Corporation tax", "Capital acquisitions tax", "Stamp duty on conveyances (non-residential property)", "Stamp duty on conveyances (residential property)", "Motor tax"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  have hn : ∀ s ∈ ["Value-added tax", "Value-added tax (from 1 July 2026)", "Excise duty on cigarettes"] ++ (IeGlobal.Y2026.Consumption.fuel26 ++ IeGlobal.Y2026.Excise.rules).map (·.name), _ := l057D17_name_ok
+  simp only [IeGlobal.Y2026.Consumption.families, IeGlobal.Y2026.Vat.families, IeGlobal.Y2026.carriedExcise,
+    IeGlobal.Y2026.Excise.family, List.cons_append, List.nil_append, List.forall_mem_cons, List.not_mem_nil,
+    false_implies, implies_true, and_true]
+  refine ⟨?_, ?_, ?_⟩ <;> intro a g p <;> apply List.filter_taxPrefix_vacuous <;> intro c hc
+  · obtain ⟨r, hr, h⟩ := exciseRuleCharges_tax _ g false c hc
+    rw [h]; exact hn _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_append_left _ hr)))
+  · simp only [List.mem_append] at hc
+    rcases (hc.elim (l057D17_basket_vn 85000 g c) (l057D17_biz_vn g c)) with h | h <;> rw [h] <;> exact hn _ (by simp only [List.mem_append, List.mem_cons, true_or, or_true])
+  · simp only [List.mem_append] at hc
+    rcases hc with hc | hc
+    · simp only [IeGlobal.Y2026.Excise.cigaretteCharges2026, List.mem_map] at hc
+      obtain ⟨_, _, rfl⟩ := hc
+      rw [charge_tax]
+      exact hn _ (by simp only [List.mem_append, List.mem_cons, true_or, or_true])
+    · obtain ⟨r, hr, h⟩ := exciseRuleCharges_tax _ g false c hc
+      rw [h]; exact hn _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_append_right _ hr)))
+
+end L057D17
 
 end IeGlobal.Y2026
 

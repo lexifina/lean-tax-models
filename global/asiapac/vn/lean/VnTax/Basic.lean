@@ -112,7 +112,7 @@ def luongCoSo : Int := 2340000
 /-- Consolidated PIT Law103/2025 art21(1): deduct contributions borne on the insured cash wage.
 Law41/2024 art31(1)(b) defines contractual regular pay. A separate employer-paid
 third-party housing benefit is added only to PIT income, retaining this wage base. -/
-def contributoryWages (c : Canon) (i : Nat) (w : Int) : Int :=
+def contributoryWages (c : HouseholdLine) (i : Nat) (w : Int) : Int :=
   let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := (adults[i]?).getD Lean.Json.null
   let base := (a.getObjValAs? Int "vnContributoryWages").toOption.getD w
@@ -127,7 +127,7 @@ hiểm xã hội, trợ cấp hàng tháng mà đang giao kết hợp đồng la
 tham gia bảo hiểm xã hội bắt buộc", Jan-Jun 2025); Law 41/2024/QH15 art. 2(7)(a) (from 1 Jul 2025).
 UI exclusion: Employment Law 38/2013/QH13 art. 43(2) ("đang hưởng lương hưu ... thì không phải
 tham gia bảo hiểm thất nghiệp", 2025); Employment Law 74/2025/QH15 art. 31(2) (from 1 Jan 2026). -/
-def statutoryOldAgePensionAllYear (c : Canon) (i : Nat) : Bool :=
+def statutoryOldAgePensionAllYear (c : HouseholdLine) (i : Nat) : Bool :=
   let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := (adults[i]?).getD Lean.Json.null
   (c.year == 2025 || c.year == 2026) &&
@@ -135,10 +135,10 @@ def statutoryOldAgePensionAllYear (c : Canon) (i : Nat) : Bool :=
     | some b => b
     | none => match c.adults[i]? with | some ad => decide (ad.pension > 0) | none => false
 
-def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def siForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else siWith p w
 
-def uiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def uiForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else uiWith p w
 
 /-- Health Law46/2014 art1(6)-(7), arts12(1)(a),13(2): ordinary employee
@@ -149,7 +149,7 @@ def firstHalfWages (w : Int) : Int :=
   let w := pos w
   6 * (w / 12) + min (w % 12) 6
 
-def hiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def hiForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then
     let firstHalf := firstHalfWages w
     match p.siCapMonthly with
@@ -159,10 +159,10 @@ def hiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
 
 -- PIT Law103 art21(1), Law109 art8(2): deduct contributions assessed
 -- in the declared participation profile; Fund-paid coverage is not a payroll deduction.
-def insForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def insForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   siForAdult c i p w + hiForAdult c i p w + uiForAdult c i p w
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let idx := List.range c.adults.length
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -203,7 +203,7 @@ def country : Country := { code := "VN", name := "Viet Nam", currency := "VND", 
 theorem sched_progressive : sched.progressive = true := by decide
 
 -- Pensioner with wages in 2025: SI=0, UI=0, HI=506,250 (Jan-Jun 2025 only)
-private def pensioner25 : Canon :=
+private def pensioner25 : HouseholdLine :=
   { id := "t25", year := 2025, adults := [{ age := 40, wages := 67500000, pension := 202500000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard statutoryOldAgePensionAllYear pensioner25 0 == true

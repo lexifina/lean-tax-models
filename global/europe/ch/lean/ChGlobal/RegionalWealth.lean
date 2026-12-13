@@ -1,6 +1,9 @@
+import ChGlobal.Place
 import ChGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ChGlobal.TableAnchorsWealth
+import ChGlobal.TableAnchorsWealth2
 
 /-!
 Nominal 2025 wealth tariffs on an expressly stated taxable wealth base.
@@ -29,14 +32,21 @@ Ordinary tariff amounts are priced before Art.60 income-dependent limitation.
 Final limited assessments require separately supplied income, net wealth yield
 and Swiss domicile facts; ordinary output is not a final limited assessment.
 The 2026 regulation is not used for 2025 limits. -/
+/-- RCEPF D 3 08.05 Art. 18 al. 1 (version of 11 Dec 2024, in force 1.1.2025): (lower bound, rate, cumulative tax of
+the bands below), lifted unchanged (A17); proved in `nominalTicks_tariffs_match_source4`. -/
+def geBaseRows : List (Int × Int × Int) := [(0,1490,0),(118399,1910,176400000),(236796,2340,402550000),(355194,2550,679600000),(473592,2760,981500000),(710388,2980,1635050000),(947183,3190,2340700000),(1183978,3400,3096100000),(1420774,3610,3901200000),(1775967,3830,5183450000)]
+
 def geBaseTicks (x : Int) : Int :=
-  ([(0,1490,0),(118399,1910,176400000),(236796,2340,402550000),(355194,2550,679600000),(473592,2760,981500000),(710388,2980,1635050000),(947183,3190,2340700000),(1183978,3400,3096100000),(1420774,3610,3901200000),(1775967,3830,5183450000)] : List (Int × Int × Int)).foldl
+  geBaseRows.foldl
     (fun total (b,q,t) => if x >= b then t+(x-b)*q else total) 0
 
-def geAdditionalTicks (x : Int) : Int :=
-  (Schedule.ofList [(0,0),(118399,956),(236796,1169),(355194,2550),
+/-- RCEPF Art. 18 al. 2 (2025 version): (lower bound, rate in 1/10,000,000), lifted unchanged (A17). -/
+def geAddTarif : List (Int × Int) := [(0,0),(118399,956),(236796,1169),(355194,2550),
     (473592,2763),(710388,4463),(947183,4781),(1183978,6800),
-    (1420774,7225),(1775967,9563),(3551933,11475)]).ticks x / 10
+    (1420774,7225),(1775967,9563),(3551933,11475)]
+
+def geAdditionalTicks (x : Int) : Int :=
+  (Schedule.ofList geAddTarif).ticks x / 10
 
 /- RCEPF D3 08.05, 8 October2025, effective1January2026, Art.18(1).
 Original "Tranches / Taux de la tranche / Impôt total":
@@ -53,12 +63,15 @@ Original "Tranches / Taux de la tranche / Impôt total":
 Official https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08p05.htm,
 held othertax/wo1/sources/ch_statutes/GE/published_indexation.gz,
 raw SHA2563177d51c6bd07d6ed5810282158e1df2554b587220c0b3e7bb02ead620e5ff22. -/
-def geBaseTicks26 (x : Int) : Int :=
-  ([(0,1490,0),(118723,1910,176900000),(237444,2340,403650000),
+def geBaseRows26 : List (Int × Int × Int) :=
+  [(0,1490,0),(118723,1910,176900000),(237444,2340,403650000),
     (356166,2550,681450000),(474887,2760,984200000),
     (712331,2980,1639550000),(949773,3190,2347150000),
     (1187216,3400,3104600000),(1424659,3610,3911900000),
-    (1780824,3830,5197650000)] : List (Int × Int × Int)).foldl
+    (1780824,3830,5197650000)]
+
+def geBaseTicks26 (x : Int) : Int :=
+  geBaseRows26.foldl
     (fun total (b,q,t) => if x >= b then t+(x-b)*q else total) 0
 
 /- Same official2026 RCEPF Art.18(2), "Tranches / Taux de la tranche / Impôt total":
@@ -75,12 +88,15 @@ def geBaseTicks26 (x : Int) : Int :=
 "plus de 3 561 646 fr. / 1,1475 ‰".
 LIPP Art.59(2): "Il n'est perçu aucun centime additionnel sur cet impôt
 supplémentaire sur la fortune." Prefixes use the separately published cumulative amounts. -/
-def geAdditionalTicks26 (x : Int) : Int :=
-  ([(0,0,0),(118723,956,0),(237444,1169,11350000),
+def geAddRows26 : List (Int × Int × Int) :=
+  [(0,0,0),(118723,956,0),(237444,1169,11350000),
     (356166,2550,25250000),(474887,2763,55500000),
     (712331,4463,121100000),(949773,4781,227050000),
     (1187216,6800,340550000),(1424659,7225,502000000),
-    (1780824,9563,759350000),(3561647,11475,2462350000)] : List (Int × Int × Int)).foldl
+    (1780824,9563,759350000),(3561647,11475,2462350000)]
+
+def geAdditionalTicks26 (x : Int) : Int :=
+  geAddRows26.foldl
     (fun total (b,q,t) => if x >= b then t+(x-b)*q/10 else total) 0
 
 -- Official Art.18(1) cumulative amounts at the next band's lower bound.
@@ -88,36 +104,191 @@ def geAdditionalTicks26 (x : Int) : Int :=
 #guard geBaseTicks26 118723 == 176900000
 #guard geBaseTicks26 1780824 == 5197650000
 
+/-! Tariff rows of `nominalTicks`, lifted out of the match unchanged (A15, 12 Dec 2026) so that each can be proved equal to
+its statute (`nominalTicks_tariffs_match_source` below). Bands are (lower bound in CHF, rate in 1/1,000,000). -/
+/-- BE StG Art. 65 Abs. 1 (in force from 1.1.2024). -/
+def beTarif : List (Int × Int) := [(0,0),(36000,400),(77000,700),(216000,800),(437000,1000),(808000,1200),(1359000,1300),(3728000,1350),(6303000,1250)]
+/-- BE StG Art. 65 Abs. 3: no wealth tax below 100'000 (read on the stated base). -/
+def beFree : Int := 100000
+/-- BS StG § 50 Abs. 1 (Tarif A) and Abs. 2 (Tarif B, married), version in force 1.1.2023 to 31.12.2025. -/
+def bsTarifA : List (Int × Int) := [(0,4500),(250000,6500),(750000,7900)]
+def bsTarifB : List (Int × Int) := [(0,4500),(400000,6500),(1200000,7900)]
+/-- AG StG § 55 Abs. 1 (in force from 1.1.2025). -/
+def agTarif : List (Int × Int) := [(0,700),(107000,1000),(214000,1200),(321000,1400),(428000,1600)]
+/-- AI StG Art. 45 Abs. 3, LU StG § 60 Abs. 1, OW StG Art. 55 Abs. 1, SG StG Art. 65 Abs. 1, NW StG Art. 54 Abs. 1. -/
+def aiRate : Int := 1500
+def luRate : Int := 750
+def owRate : Int := 200
+def sgRate : Int := 1700
+def nwRate : Int := 250
+/-- FR (Fribourg) LICD art. 62 al. 1a a) to g), and h) above 1'200'000 (2,9 ‰ on the whole, as read). -/
+def frTarif : List (Int × Int) := [(0,500),(50000,1100),(100000,1800),(200000,2500),(400000,3100),(700000,3500),(1000000,3700)]
+def frTop : Int × Int := (1200000, 2900)
+/-- GR StG Art. 64 Abs. 1 with the 2025 indexed amounts (Art. 4: +9 %). -/
+def grTarif : List (Int × Int) := [(0,900),(76300,1100),(122080,1400),(167860,1500),(228900,1600),(305200,1850),(457800,2150)]
+def grTop : Int × Int := (677980, 1700)
+/-- SH StG Art. 49 Abs. 2 and 3 (version in force 1.1.2024 to 31.12.2025). -/
+def shTarif : List (Int × Int) := [(0,900),(350000,1900),(750000,2950)]
+def shTop : Int × Int := (1750000, 2300)
+/-- SO StG § 72 Abs. 1 (in force from 1.1.2021). -/
+def soTarif : List (Int × Int) := [(0,750),(50000,1000),(100000,1250),(150000,1000),(1000000,1400),(2000000,1500)]
+def soTop : Int × Int := (3000000, 1300)
+/-- ZG StG § 44 Abs. 2 with the 2025 indexed amounts (§ 45: +1.6 %). -/
+def zgTarif : List (Int × Int) := [(0,425),(254000,850),(508000,1275),(762000,1700)]
+
+/-- TG StG § 54 Abs. 1 (in force from 1.1.2014) and GL StG Art. 46 Abs. 1 (version 2013-2025): flat simple rates. -/
+def tgRate : Int := 1100
+/-- UR StG Art. 57 Abs. 1 lit. a (version in force from 1.1.2025): the cantonal simple rate. -/
+def urRate : Int := 1000
+def glRate : Int := 3000
+/-- VS LF art. 60 al. 1 (version 2021-2025): (lower limit of the class, per mille of the whole wealth x 1000); the first
+class is read from 0 (the text starts at Fr. 1'000; art. 60 al. 2 drops fractions under Fr. 1'000). -/
+def vsRates : List (Int × Int) := [(0,1000),(11000,1200),(21000,1300),(31000,1500),(51000,1700),(101000,1900),(201000,2000),(301000,2100),(401000,2200),(501000,2260),(601000,2320),(701000,2380),(801000,2440),(901000,2500),(1001000,2550),(1101000,2600),(1201000,2650),(1301000,2700),(1401000,2750),(1501000,2800),(1601000,2850),(1701000,2900),(1801000,2950),(1901000,3000)]
+
+/-- BL StG (SGS 331) § 51 Abs. 1-2 (version in force since 1.1.2023). -/
+def blFree : Int := 10000
+def blTarif : List (Int × Int) := [(0,1100),(150000,2900),(350000,3300)]
+/-- NE LCdir art. 53 al. 1-3 (same text in force on 1.1.2024 and from 1.1.2026): categories, 3,6 per mille on the whole fortune
+above 500'000, and the rate of 52 % of the fortune for couples and single parents. -/
+def neTarif : List (Int × Int) := [(0,0),(50000,3000),(200000,4000),(350000,5000)]
+def neTop : Int × Int := (500000, 3600)
+def neSplitPct : Int := 52
+
+/-! JU, TI and AR rows of `nominalTicks`, lifted out of the match unchanged (A17, 12 Dec 2026); proved in
+`nominalTicks_tariffs_match_source4`. -/
+
+def juFree : Int := 58000
+def juTarif : List (Int × Int) := [(0,500),(112000,750),(448000,950),(841000,1100),(1683000,1200)]
+def tiFree : Int := 200000
+def tiTarif : List (Int × Int) := [(0,1000),(200000,2000),(280000,2500),(700000,3000),(1380000,2500)]
+def arLimit : Int := 250000
+def arLow : Int := 500
+def arHigh : Int := 550
+def arTarif : List (Int × Int) := [(0,arLow),(arLimit,arHigh)]
+
+/-- AR StG 621.11 Art. 52 (version in force from 1.1.2013): "1 Für Vermögen bis Fr. 250 000.– beträgt die einfache
+Steuer 0,50 Promille. 2 Für Vermögen über Fr. 250 000.– beträgt die einfache Steuer 0,55 Promille." Two readings:
+* `band` (default, the model's output): 0,50 per mille on the first Fr. 250 000 and 0,55 per mille on the part above;
+* `whole`: the literal wording, a rate on the whole wealth: 0,55 per mille of all of it once it exceeds Fr. 250 000
+  (a notch of Fr. 12.50 simple tax at the limit).
+They agree up to Fr. 250 000 (`ar_readings_agree`) and differ by exactly Fr. 12.50 simple tax above it
+(`ar_readings_gap`). The official ESTV tax calculator (2025 and 2026, Herisau) computes the `band` reading
+(`ar_band_matches_estv`); no cantonal statement was checked. -/
+inductive ArReading where
+  | band
+  | whole
+  deriving Repr, DecidableEq
+
+/-- AR simple wealth tax in 1/1,000,000 franc under reading `r` (see `ArReading`). -/
+def arTicks (r : ArReading) (x : Int) : Int :=
+  match r with
+  | .band => (Schedule.ofList arTarif).ticks x
+  | .whole => (if x > arLimit then arHigh else arLow) * x
+
 def nominalTicks (cc : String) (x : Int) (married : Bool := false) : Int :=
   let sched := fun xs => (Schedule.ofList xs).ticks x
   match cc with
   | "GE" => geBaseTicks x
-  | "BS" => if married then sched [(0,4500),(400000,6500),(1200000,7900)] else sched [(0,4500),(250000,6500),(750000,7900)]
-  | "AG" => sched [(0,700),(107000,1000),(214000,1200),(321000,1400),(428000,1600)]
-  | "AI" => 1500*x
-  | "JU" => if x < 58000 then 0 else sched [(0,500),(112000,750),(448000,950),(841000,1100),(1683000,1200)]
+  | "BS" => if married then sched bsTarifB else sched bsTarifA
+  | "AG" => sched agTarif
+  | "AI" => aiRate*x
+  | "JU" => if x < juFree then 0 else sched juTarif
   | "NE" =>
-    let sx := if married then x*52/100 else x
-    let t := if sx > 500000 then 3600*sx else ((Schedule.ofList [(0,0),(50000,3000),(200000,4000),(350000,5000)]).ticks sx)
-    if married then t*100/52 else t
-  | "TI" => if x < 200000 then 0 else sched [(0,1000),(200000,2000),(280000,2500),(700000,3000),(1380000,2500)]
-  | "UR" => 1000*x
-  | "VS" => x * ([(0,1000),(11000,1200),(21000,1300),(31000,1500),(51000,1700),(101000,1900),(201000,2000),(301000,2100),(401000,2200),(501000,2260),(601000,2320),(701000,2380),(801000,2440),(901000,2500),(1001000,2550),(1101000,2600),(1201000,2650),(1301000,2700),(1401000,2750),(1501000,2800),(1601000,2850),(1701000,2900),(1801000,2950),(1901000,3000)] : List (Int × Int)).foldl (fun r (b,q) => if x >= b then q else r) 1000
-  | "AR" => sched [(0,500),(250000,550)]
-  | "TG" => 1100*x
-  | "NW" => 250*x
-  | "GL" => 3000*x
-  | "BE" => if x < 100000 then 0 else sched [(0,0),(36000,400),(77000,700),(216000,800),(437000,1000),(808000,1200),(1359000,1300),(3728000,1350),(6303000,1250)]
-  | "BL" => if x < 10000 then 0 else sched [(0,1100),(150000,2900),(350000,3300)]
-  | "FR" => if x > 1200000 then 2900*x else sched [(0,500),(50000,1100),(100000,1800),(200000,2500),(400000,3100),(700000,3500),(1000000,3700)]
-  | "GR" => if x > 677980 then 1700*x else sched [(0,900),(76300,1100),(122080,1400),(167860,1500),(228900,1600),(305200,1850),(457800,2150)]
-  | "LU" => 750*x
-  | "OW" => 200*x
-  | "SG" => 1700*x
-  | "SH" => if x > 1750000 then 2300*x else sched [(0,900),(350000,1900),(750000,2950)]
-  | "SO" => if x >= 3000000 then 1300*x else sched [(0,750),(50000,1000),(100000,1250),(150000,1000),(1000000,1400),(2000000,1500)]
-  | "ZG" => sched [(0,425),(254000,850),(508000,1275),(762000,1700)]
+    let sx := if married then x*neSplitPct/100 else x
+    let t := if sx > neTop.1 then neTop.2*sx else ((Schedule.ofList neTarif).ticks sx)
+    if married then t*100/neSplitPct else t
+  | "TI" => if x < tiFree then 0 else sched tiTarif
+  | "UR" => urRate*x
+  | "VS" => x * (vsRates).foldl (fun r (b,q) => if x >= b then q else r) 1000
+  | "AR" => arTicks .band x
+  | "TG" => tgRate*x
+  | "NW" => nwRate*x
+  | "GL" => glRate*x
+  | "BE" => if x < beFree then 0 else sched beTarif
+  | "BL" => if x < blFree then 0 else sched blTarif
+  | "FR" => if x > frTop.1 then frTop.2*x else sched frTarif
+  | "GR" => if x > grTop.1 then grTop.2*x else sched grTarif
+  | "LU" => luRate*x
+  | "OW" => owRate*x
+  | "SG" => sgRate*x
+  | "SH" => if x > shTop.1 then shTop.2*x else sched shTarif
+  | "SO" => if x >= soTop.1 then soTop.2*x else sched soTarif
+  | "ZG" => sched zgTarif
   | _ => 0
+
+-- provenance: statute (expected tariffs parsed from the 2025 versions of BE StG Art. 65, BS StG § 50, AG StG § 55, AI StG Art. 45, LU StG § 60, OW StG Art. 55, SG StG Art. 65, NW StG Art. 54, FR LICD art. 62, GR StG Art. 64, SH StG Art. 49, SO StG § 72, ZG StG § 44 in the Global law repositories lexifina/switzerland-<canton>-law, saved as ch/law/wealth_*.md, sha256 in ChGlobal/TableAnchorsWealth.lean; parser the build tools)
+/-- The rows `nominalTicks` uses for these 13 cantons are the 2025 statutory tariffs. GR and ZG are derived from the
+statutory bands by the indexation rule: GR Art. 4 (three 3 % steps of the Landesindex since Dec 2005: x 109/100) and ZG § 45
+(annual LIK adjustment: x 1016/1000); the two index factors are inputs read from the cantons' 2025 publications, not proved. -/
+theorem nominalTicks_tariffs_match_source :
+    beTarif = ChWealthAnchors.beTarif ∧ beFree = ChWealthAnchors.beFree ∧
+    bsTarifA = ChWealthAnchors.bsTarifA ∧ bsTarifB = ChWealthAnchors.bsTarifB ∧
+    agTarif = ChWealthAnchors.agTarif ∧ aiRate = ChWealthAnchors.aiRate ∧ luRate = ChWealthAnchors.luRate ∧
+    owRate = ChWealthAnchors.owRate ∧ sgRate = ChWealthAnchors.sgRate ∧ nwRate = ChWealthAnchors.nwRate ∧
+    frTarif = ChWealthAnchors.frTarif ∧ frTop = ChWealthAnchors.frTop ∧
+    shTarif = ChWealthAnchors.shTarif ∧ shTop = ChWealthAnchors.shTop ∧
+    soTarif = ChWealthAnchors.soTarif ∧ soTop = ChWealthAnchors.soTop ∧
+    grTarif = ChWealthAnchors.grTarifStat.map (fun (b, q) => (b * 109 / 100, q)) ∧
+    grTop = (ChWealthAnchors.grTopStat.1 * 109 / 100, ChWealthAnchors.grTopStat.2) ∧
+    zgTarif = ChWealthAnchors.zgTarifStat.map (fun (b, q) => (b * 1016 / 1000, q)) := by decide
+
+-- provenance: statute (expected rates parsed from TG StG § 54, GL StG Art. 46 (2013-2025 version), UR StG Art. 57 (2025) and VS LF art. 60 (2021-2025 version) in the Global law repositories, ch/law/wealth_*.md; parser the build tools)
+/-- TG and GL rates, and the VS class table: every class limit and rate after the first, the first rate, and the open
+class "Fr. 2'001'000 et au-dessus" (3,0 per mille, the rate of the last row). Each VS rate is the class's printed product
+divided by its upper limit; for Fr. 1'601'000 à 1'700'000 the printed rate column says 2.8 but the product Fr. 4'845 is
+2.85 per mille of Fr. 1'700'000, the model's value (an inconsistency inside the official table, not changed). -/
+theorem nominalTicks_tariffs_match_source2 :
+    tgRate = ChWealthAnchors.tgRate ∧ glRate = ChWealthAnchors.glRate ∧ urRate = ChWealthAnchors.urRate ∧
+    vsRates.tail = ChWealthAnchors.vsClasses.tail ∧
+    vsRates.head?.map (·.2) = ChWealthAnchors.vsClasses.head?.map (·.2) ∧
+    vsRates.getLast?.map (·.2) = some ChWealthAnchors.vsOpen.2 := by decide
+
+-- provenance: statute (expected tariffs parsed from BL StG § 51 (bl.clex.ch, official, version since 1.1.2023) and NE LCdir art. 53 (rsn.ne.ch official text as at 1.1.2024 via an archived copy, equal to the Global law repository version from 1.1.2026), ch/law/wealth_BL_*, wealth_NE_*; parser the build tools)
+/-- BL and NE tariffs (19 of 23 cantons with this and the two theorems above). -/
+theorem nominalTicks_tariffs_match_source3 :
+    blFree = ChWealthAnchors.blFree ∧ blTarif = ChWealthAnchors.blTarif ∧
+    neTarif = ChWealthAnchors.neTarif ∧ neTop = ChWealthAnchors.neTop ∧ neSplitPct = ChWealthAnchors.neSplitPct := by decide
+
+-- provenance: statute (expected tariffs parsed from GE RCEPF D 3 08.05 Art. 18 al. 1-2 in the versions in force from 1.1.2025 (official SILGENEVE via an archived copy) and 1.1.2026 (SILGENEVE live = Global law repository lexifina/switzerland-geneva-law), JU Arrêté 641.111.23 for the tax year 2025 (official RSJU, LI Art. 48), TI LT Art. 49 (official Raccolta delle leggi via an archived copy, identical on 15.9.2025 and 8.2.2026), AR StG Art. 52 (Global law repository, version from 1.1.2013); ch/law/wealth_{GE,JU,TI,AR}_* + ARCHIVE_INDEX; parser the build tools)
+/-- GE (2025 and 2026: bounds, rates and the printed cumulative amounts of the ordinary and the additional tax), JU, TI
+and AR: with the three theorems above, the tariff of every one of the 23 cantons of `nominalTicks` is proved equal to
+its statutory text. -/
+theorem nominalTicks_tariffs_match_source4 :
+    geBaseRows = ChWealthAnchors2.geBaseRows25 ∧ geAddTarif = ChWealthAnchors2.geAddTarif25 ∧
+    geBaseRows26 = ChWealthAnchors2.geBaseRows26 ∧ geAddRows26 = ChWealthAnchors2.geAddRows26 ∧
+    juFree = ChWealthAnchors2.juFree ∧ juTarif = ChWealthAnchors2.juTarif ∧
+    tiFree = ChWealthAnchors2.tiFree ∧ tiTarif = ChWealthAnchors2.tiTarif ∧
+    arLimit = ChWealthAnchors2.arLimit ∧ arLow = ChWealthAnchors2.arLow ∧ arHigh = ChWealthAnchors2.arHigh := by decide
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The AR readings agree on wealth up to Fr. 250 000. -/
+theorem ar_readings_agree (x : Int) (h0 : 0 ≤ x) (h : x ≤ arLimit) : arTicks .band x = arTicks .whole x := by
+  simp only [arTicks, arTarif, arLimit, arLow, arHigh, Schedule.ticks, Schedule.ofList, List.map, bandsTicks, pos] at *
+  have hn : ¬ x > 250000 := by omega
+  simp only [hn, if_false]
+  omega
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- Above Fr. 250 000 the `whole` reading's simple tax exceeds the `band` reading's by exactly Fr. 12.50. -/
+theorem ar_readings_gap (x : Int) (h : x > arLimit) : arTicks .whole x - arTicks .band x = 12500000 := by
+  simp only [arTicks, arTarif, arLimit, arLow, arHigh, Schedule.ticks, Schedule.ofList, List.map, bandsTicks, pos] at *
+  simp only [h, if_true]
+  omega
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- Where the AR readings part: Fr. 300 000 of taxable wealth, simple tax Fr. 152.50 (`band`) against Fr. 165 (`whole`). -/
+theorem ar_readings_differ : arTicks .band 300000 = 152500000 ∧ arTicks .whole 300000 = 165000000 := by decide
+
+-- provenance: independent (expected values are the official ESTV calculator's answers, ch/law/wealth_AR_estv_ar_*.json)
+/-- The ESTV calculator's AR simple wealth tax (Herisau, 2025: Fr. 250 000 / 251 000 / 300 000 / 1 000 000; 2026:
+Fr. 300 000), rounded to the franc, is the `band` reading's at every point and the `whole` reading's at none above the
+limit. -/
+theorem ar_band_matches_estv :
+    ChWealthAnchors2.arEstv.all (fun (w, s) => divR .halfUp (arTicks .band w) 1000000 == s) = true ∧
+    (ChWealthAnchors2.arEstv.filter (fun (w, _) => w > arLimit)).all
+      (fun (w, s) => divR .halfUp (arTicks .whole w) 1000000 != s) = true ∧
+    ChWealthAnchors2.arEstv2026.all (fun (w, s) => divR .halfUp (arTicks .band w) 1000000 == s) = true := by decide
+
 
 def multipliers (cc bfs : String) : Option (Int × Int) :=
   match cc, bfs with
@@ -451,7 +622,7 @@ def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   (TaxKernel.K.«municipality».str g.raw == "5586" || TaxKernel.K.«municipality».str g.raw == "5589") &&
   TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
   !g.assets.isEmpty &&
-  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "VD" && a.statutoryValue >= 0) &&
+  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && ChGlobal.ChPlace.ofText a.region == ChGlobal.ChPlace.vd && a.statutoryValue >= 0) &&
   g.assets.foldl (fun s a => s+a.statutoryValue) 0 == TaxKernel.K.«chTaxableFortune».int g.raw &&
   (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
   (nominalBase g >= 120000 ||
@@ -570,7 +741,7 @@ def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
   TaxKernel.K.«canton».str g.raw == "BS" && TaxKernel.K.«municipality».str g.raw == "2701" &&
   TaxKernel.K.«chInputBasis».str g.raw == "taxable wealth after personal deductions" &&
   TaxKernel.K.«chTaxableFortune».int g.raw > 400000 && !g.assets.isEmpty &&
-  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "BS" && a.statutoryValue >= 0) &&
+  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && ChGlobal.ChPlace.ofText a.region == ChGlobal.ChPlace.bs && a.statutoryValue >= 0) &&
   g.assets.foldl (fun s a => s+a.statutoryValue) 0 == TaxKernel.K.«chTaxableFortune».int g.raw &&
   -- BS StG640.100 §52 requires the assessed yield and the income tax on that yield.
   bsAssessedZeroYield g &&

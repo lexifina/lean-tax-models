@@ -9,7 +9,7 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry SrTax.country
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 /-- 2025 fix (builder B15, 2026-11-23, FINDINGS SR 2025-FIX-B15; errata reviewer R16 SR pit): the wage-tax decrees of 2025
 the 1.x model has no input for, listed for households with wages. -/

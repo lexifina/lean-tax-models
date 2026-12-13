@@ -108,7 +108,7 @@ def person (pRate : Int) (wage se interest rent pension dividends : Int) (deps :
   { incr, grossGeneral := gross, exempt25 := ex25, depDed, limited, depExtra, general, pension := pens,
     dividends := divs, tax := pos (t - min disc t), divDiscount := min disc t, social }
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let pRate := if oecd then oecdPensionTenthBp else pensionRateEmployeeTenthBp
   let w5 := !oecd && (c.bool? "w5Contrib").getD true

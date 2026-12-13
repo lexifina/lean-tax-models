@@ -3,6 +3,7 @@ import RuGlobal.Cover
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.FamilyIds
 
 /-!
 Federal Russia, 2025/2026. НК РФ ст.427(1)(3), (2.2-1), (2.2-2), (5).
@@ -43,7 +44,7 @@ def statute (year : Nat) : String :=
     "НК РФ ст.427 п.1 пп.3, п.2.2-2, п.5;425-ФЗ ст.2 п.140, ст.25 п.3;ПП1705 п.1-2: qualifying accredited IT employer,15% within 2979000 RUB,7.6% above;2026"
 
 def family (f : Family) : Family :=
-  if f.name != "2200 Страховые взносы (единый тариф)" then f else
+  if f.id != some RuGlobal.FamilyIds.fam2200 then f else
   { f with run := fun args g prev =>
       if eligible g then Social.employerCharges (tariff g.year) (statute g.year) g
       else f.run args g prev }

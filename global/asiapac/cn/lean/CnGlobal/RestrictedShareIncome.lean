@@ -75,10 +75,10 @@ def family : Family :=
     covers := []
     run := fun _ g previous =>
       let gain := taxableGain g
-      if gain == 0 || previous.any (fun c => c.oecd == .pit && c.event == "disposal 1") then [] else
+      if gain == 0 || previous.any (fun c => c.oecd == .pit && c.disposal == some 0) then [] else
       [charge .pit "个人所得税 (限售股转让所得)" gain id
         (fun x => divR .down (2000 * x) BP)
-        (event := "disposal 1") (level := .central)
+        (event := "disposal 1") (disposal := some 0) (level := .central)
         (statute := if facts.all (fun k => boolField g.household.raw k false) then
           "个人所得税法2018 art3(3),6(1)(5); 财税2010第70号 I(2),II(1),III(2),III(4); 国税发2010第8号 I(1)(2); 公告2024第14号: verified acquired-unreleased SSE/SZSE share, actual net fiscal exchange-sale gain, ordinary20%,2025/2026; prepayments/credits not computed"
         else "财税2009第167号 I,II(1)(2),III,VI; 财税2011第108号 II,III; 个人所得税法实施条例2018 art16,17; 财税2010第70号 II(1); 公告2024第14号; 公告2026第26号 I,III (2026 only): verified original-holder restricted-share scope, actual accepted fiscal basis, restricted-first allocation, ordinary20%final net gain,2025/2026; deemed cost/prepayments/credits not computed")] }

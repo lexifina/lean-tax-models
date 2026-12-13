@@ -1,5 +1,6 @@
 import RuGlobal.F2Property9
 import TaxKernel.Global.Years
+import RuGlobal.FamilyIds
 
 /-! Registration duty already computed under Code333.33(1)(22), both years.
 The last paragraph requires «округляется до полных 100 рублей в меньшую сторону».
@@ -11,8 +12,8 @@ open TaxKernel TaxKernel.Global
 
 def rounded (ch : Charge) : Charge :=
   if ch.oecd != .transactions || ch.bearer != .entity || ch.level != .central ||
-      ch.tax != "Государственная пошлина (регистрация права собственности)" ||
-      !ch.event.startsWith "property transfer " || ch.credit != 0 ||
+      !ch.isId RuGlobal.ChargeIds.RegistrationDutyOwnership ||
+      ch.transfer.isNone || ch.credit != 0 ||  -- L057 (reviewer D10): the transfer charge by its typed index (was its event text)
       ch.gross != ch.due || ch.due <= 0 then ch else
   let amount := ch.due / 100 * 100
   if amount == ch.due then ch else
@@ -22,7 +23,7 @@ def rounded (ch : Charge) : Charge :=
     statute := ch.statute ++ "; НК РФ ст.333.33(1)(22), последний абзац: округление до полных100рублей в меньшую сторону;2025/2026" }
 
 def wrap (f : Family) : Family :=
-  if f.name != RuGlobal.F2Property9.name then f else
+  if (f.id != some RuGlobal.FamilyIds.fam4400AgentF2) then f else
   { f with run := fun args g prev =>
       let charges := f.run args g prev
       if g.entity == .household && (g.year == 2025 || g.year == 2026) then

@@ -137,7 +137,7 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
   lines.map fun s => charge .excise "Spotřební daň z tabákových výrobků (cigarety)" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
+    (fun _ => cigaretteDue2025 s) (eventTag := some (.goods .cigarettes)) (bearer := .consumer)
     (statute := "Act353/2003sections104(3),(4),(7): sum specific2.28CZK/stick and30percentretail, minimum4.44CZK/stick; Act349/2023ArtLIVpoint33 effective1January2025; https://www.e-sbirka.cz/eli/cz/sb/2003/353")
 
 /-- Act353/2003sections69-70: ethanolquantity at100percentABV, measured in hectolitres.
@@ -154,7 +154,7 @@ def spiritsCharges2025 (g : CanonGlobal) : List Charge :=
       if volume < 5000000 then
         divR .up (((volume + 500000) / 1000000) * 391) 10
       else divR .up (volume * 391) 10000000)
-    (event := "spirits") (bearer := .consumer)
+    (eventTag := some (.goods .spirits)) (bearer := .consumer)
     (statute := "Act353/2003sections69-70; Act349/2023ArtLIVpoint21 effective1January2025;39100CZK/hlpureethanol; below0.005hl roundedto3decimalhl;TaxCode146 finalwholeCZK upward; https://www.e-sbirka.cz/eli/cz/sb/2023/349")
 
 /-- Act 353/2003 §§ 81, 84-85, both 2025 and 2026; official e-Sbírka.
@@ -179,7 +179,7 @@ def beerCharges (g : CanonGlobal) : List Charge :=
     some (charge .excise "Spotřební daň z piva" s.quantity id
       (fun _ => if s.abvBp <= 50 then 0 else
         divR .up (pos s.quantity * (pos (TaxKernel.K.«platoBp».int j) / 100) * 32) 100000)
-      (event := "beer") (bearer := .consumer)
+      (eventTag := some (.goods .beer)) (bearer := .consumer)
       (statute := "zákon 353/2003 Sb. §§ 81, 84-85 (2025/2026): standard 32,00 Kč/hl per whole degree Plato, fractions disregarded; strength above 0.5%; daňový řád § 146 (1); https://www.e-sbirka.cz/eli/cz/sb/2003/353"))
 
 def beerUnsupported (g : CanonGlobal) : List String :=
@@ -207,7 +207,7 @@ def electricityCharges (g : CanonGlobal) : List Charge :=
     if !electricityComputable j then none else
     some (charge .excise "Daň z elektřiny" s.quantity id
       (fun _ => divR .up (pos s.quantity * 283) 10000000)
-      (event := "electricity") (bearer := .consumer)
+      (eventTag := some (.goods .electricity)) (bearer := .consumer)
       (statute := "zákon 261/2007 Sb. část 47 článek 74 §§ 2-7 (2025/2026): ordinary electricity 28,30 Kč/MWh; daňový řád § 146 (1); https://www.e-sbirka.cz/eli/cz/sb/2007/261"))
 
 def electricityUnsupported (g : CanonGlobal) : List String :=
@@ -376,3 +376,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .heatingOil, amount := 30000, quantity := 1000000 } == 9950
 
 end CzGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/spd_gl_20260101.txt: "| 2710 | motorové benziny, ostatní benziny a letecké pohonné hmoty benzinového typu podle § 45 odst. 1 písm. a) s obsahem olova do 0,013 g/l včetně | 12 840 Kč/1 000 l | | motorové benziny, ostatn", quoted; 12840 Kč / 1 000 l, motorové benziny): 1,000 litres x 12.84 = 12,840.00
+#guard (CzGlobal.Consumption.excise.rates[0]!).specific { good := .petrol, amount := 0, quantity := 1000000 } == 12840
+-- provenance: statute (law/spd_zneni-20250701.txt: "Sazby a výpočet daně z tabákových výrobků (1) Sazby daně jsou stanoveny takto: Text Sazba daně Druh Procentní část Pevná část Minimální cigarety 30 % 2,28 Kč/kus celkem nejméně však 4,44 Kč/kus", quoted; 2.28 Kč / kus (plus 30 %), cigarety): 1,000 sticks x 2.28 = 2,280.00
+#guard (CzGlobal.Consumption.excise.rates[2]!).specific { good := .cigarettes, amount := 0, quantity := 1000000 } == 2280
+-- B4 excise statute tests: end

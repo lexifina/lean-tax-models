@@ -3,6 +3,7 @@ import RuGlobal.NonResident
 import RuGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.ChargeIds
 
 /-!
 # Russia: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -27,7 +28,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
-/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
+/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the HouseholdLine, its raw line and the
 household object of the global line). -/
 def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
   let upd (a : Adult) : Adult :=
@@ -67,7 +68,7 @@ def coverF : Family :=
         (adultsOf g).zipIdx.filterMap fun (a, i) =>
           if !TaxKernel.K.«cfcProfit».has a then none else
           let x := pos (TaxKernel.K.«cfcProfit».int a)
-          some (flatCharge .pit "НДФЛ: прибыль контролируемой иностранной компании"
+          some (flatCharge .pit "НДФЛ: прибыль контролируемой иностранной компании" (chargeId := some RuGlobal.ChargeIds.tax)
             (if TaxKernel.K.«cfcFixedProfit».bool a then 5000000 else bp (min x 5000000) 1300 + bp (pos (x - 5000000)) 1500) (event := s!"adult {i + 1}")
             (statute := "NK RF art. 25.15, art. 224 p. 1.1 (13 % / 15 %); art. 227.2: an individual who elects the fixed profit pays RUB 5,000,000 whatever the CFC profit")) }
 

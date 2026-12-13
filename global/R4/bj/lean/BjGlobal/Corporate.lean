@@ -1,6 +1,7 @@
 import R4Common
 import TaxKernel.Global2.Sector
 import TaxKernel.WellFormed
+import BjGlobal.ChargeIds
 
 /-!
 # Benin 2025: impôt sur les sociétés (1200) and withholding — grade B (2023 edition)
@@ -20,7 +21,7 @@ namespace BjGlobal
 open TaxKernel TaxKernel.Global
 
 def isOf (co : Company) : CorpRegime :=
-  { name := "Impôt sur les sociétés", sched := Schedule.flat (if co.flags.contains "industrial" then 2500 else 3000) }
+  { name := "Impôt sur les sociétés", chargeId := some BjGlobal.ChargeIds.ImpotSurLesSocietes, sched := Schedule.flat (if co.flags.contains "industrial" then 2500 else 3000) }
 
 def minOf (co : Company) : R4.MinTax :=
   { bp := if co.flags.contains "realEstate" then 1000 else if co.flags.contains "construction" then 300 else 100, floor := 250000 }

@@ -1,6 +1,7 @@
 import NaGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.DividendSource
 open Lean TaxKernel TaxKernel.Global
@@ -36,7 +37,7 @@ def unresolvedOwners (input : CanonGlobal) : List String :=
     if status.getBool?.toOption == some true then none else some (WhtRead.event index payment) -- Income Tax Act s. 45(a)–(b)
 
 def family (original : Family) : Family :=
-  if original.name != NaGlobal.corporate.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies) then original else
   { original with run := fun args input previous => Id.run do
       let unresolved := unresolvedOwners input
       let originalLines := original.run args input previous
@@ -46,7 +47,7 @@ def family (original : Family) : Family :=
       if let .ok none := share then return lines
       return lines.filterMap fun line => Id.run do
         if line.bearer != .withheld || line.tax != NaGlobal.whtR.name || line.base ≤ 0 then return some line
-        let some rule := NaGlobal.whtR.rules.find? (fun rule => rule.kind == .dividend && line.statute.startsWith rule.statute) | return some line
+        let some rule := NaGlobal.whtR.rules.find? (fun rule => rule.kind == .dividend && rule.chargeId.isSome && line.chargeId == rule.chargeId) | return some line
         match share with
         | .error _ => return none
         | .ok none => return some line

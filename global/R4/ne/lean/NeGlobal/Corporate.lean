@@ -36,12 +36,16 @@ theorem ircm_valid : TaxKernel.Global.Wht.wf ircm = true := by decide
 
 /-- CGI 2013 (MAJ LF 2022) art. 47: retenue à la source on "commissions, courtages, ristournes, honoraires, vacations,
 redevances, droits d'auteur ou d'inventeur ou toutes autres prestations de service" paid by a debtor established in Niger
-to persons without a fixed professional installation there; art. 48: "Le taux de la retenue est de 16 % du montant hors
-TVA". LF 2025 (Ord. 2024-59) adds art. 49 ter-septies (retenue de conformité) and leaves art. 48. Twelfth pass. -/
+to persons without a fixed professional installation there. O6b 2026-12-13 LAW_FIX: CGI 2025 (DGI Niger, consolidated
+with LF 2025; law/ne_dgi_cgi2025_lf2025.pdf) art. 48: «Le taux de la retenue est de 20% du montant hors TVA de la
+rémunération, sans abattement pour frais professionnels» (was 16 % in the 2022 update). LF 2026 (ord. 2025-44) art. 11
+does not amend art. 47-48, so 20 % holds on the 2025 and 2026 keys. Conditions: payment by a Niger debtor to a person
+without fixed installation: modelled via paymentsAbroad; treaty relief and the pilgrimage/transport exclusions: not
+modelled. -/
 def nonRes : Wht :=
   { name := "Retenue à la source (non-résidents)",
-    rules := [{ kind := .royalty, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" },
-              { kind := .services, rateBp := 1600, statute := "CGI art. 47-48 (16 %)" }] }
+    rules := [{ kind := .royalty, rateBp := 2000, statute := "CGI 2025 art. 47-48 (20 %)" },
+              { kind := .services, rateBp := 2000, statute := "CGI 2025 art. 47-48 (20 %)" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem nonRes_valid : TaxKernel.Global.Wht.wf nonRes = true := by decide

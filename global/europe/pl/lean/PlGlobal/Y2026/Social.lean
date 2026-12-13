@@ -41,6 +41,15 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
+/-- Dz.U. 2026 poz. 62 art. 25: Fundusz Pracy 1,0 % (basis points). -/
+def fpRate26 : Int := 100
+/-- Dz.U. 2026 poz. 62 art. 26: Fundusz Solidarnościowy 1,45 % (basis points). -/
+def fsRate26 : Int := 145
+/-- Dz.U. 2026 poz. 62 art. 27: FGŚP 0,10 % (basis points). -/
+def fgspRate26 : Int := 10
+/-- Dz.U. 2025 poz. 1242 § 1: minimum wage from 1.1.2026, 4806 zł per month. -/
+def minWage26 : Int := 4806
+
 def employmentFunds26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let female := (g.raw.getObjValAs? Bool "plFundsFemale").toOption.getD false
@@ -52,17 +61,17 @@ def employmentFunds26 (g : CanonGlobal) : List Charge :=
   let make := fun (w : Int) (age : Nat) (n : Int) (event : String) (tradeMinimum : Bool) =>
     if w <= 0 || age >= ageLimit || temporary then [] else
     let basis := pos w
-    let fp := if !disabled && (aggregateMinimum || tradeMinimum || basis >= 12 * 4806) then
+    let fp := if !disabled && (aggregateMinimum || tradeMinimum || basis >= 12 * minWage26) then
       [charge .sscEmployer "Fundusz Pracy" (n * basis) id
-        (fun _ => n * divR .down (100 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
+        (fun _ => n * divR .down (fpRate26 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "Dz.U.2026poz62 art25/39: FP1% from1Jan2026; Dz.U.2025poz1242 s1/3: monthlyminimum4806; base/age/reliefs carried forward,2026unverified"),
        charge .payroll "Fundusz Solidarnościowy" (n * basis) id
-        (fun _ => n * divR .down (145 * basis) BP) (event := event) (bearer := if g.entity == .company then .entity else .employer)
+        (fun _ => n * divR .down (fsRate26 * basis) BP) (event := event) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "FSAct1/4, Dz.U.2024poz1848; Budget2026art26/39:1.45% from1Jan2026; FP base and exemptions carried forward,2026unverified")]
       else []
     let fgsp := if covered then
       [charge .sscEmployer "Fundusz Gwarantowanych Świadczeń Pracowniczych" (n * basis) id
-        (fun _ => n * divR .down (10 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
+        (fun _ => n * divR .down (fgspRate26 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "ClaimsProtectionAct9-10,29, Dz.U.2025poz433; Budget2026art27/39:0.10% from1Jan2026; uncapped/no minimum/age/exemptions carried forward,2026unverified")]
       else []
     fp ++ fgsp
@@ -98,3 +107,12 @@ def families : List Family :=
 #guard c0.amount 50000 == 4880
 
 end PlGlobal.Y2026.Social
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): SUS art. 19 ust. 1 with M.P. 2025 poz. 1206 ("kwota ograniczenia rocznej podstawy wymiaru
+składek ... w roku 2026 wynosi 282 600 zł"): the employer's emerytalne 9,76 % and rentowe 6,5 % on wages of 300 000 zł
+stop at 282 600: 27 581,76 -> 27 581 and 18 369 (kernel: down to the złoty); below the ceiling 100 000 -> 9 760. -/
+-- provenance: statute (SUS arts. 16, 19 ust. 1, 22 ust. 1 (t.j. Dz.U. 2026 poz. 199, law/sus_tj2026_1474.txt); M.P. 2025 poz. 1206, law/pl_mp2025_1206_b8_20261212.txt, via anchor anchor_PlTax_eeEmerytalne)
+#guard PlGlobal.Y2026.Social.c0.amount 300000 == 27581 && PlGlobal.Y2026.Social.c1.amount 300000 == 18369
+#guard PlGlobal.Y2026.Social.c0.amount 282600 == 27581 && PlGlobal.Y2026.Social.c0.amount 100000 == 9760
+-- B8 statute tests: end

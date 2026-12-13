@@ -71,3 +71,9 @@ def whtFamilies : List Family :=
 #guard (p8wht26.rules.filter (·.rateBp == 1700)).length == (LtGlobal.Corporate.p8wht2.rules.filter (·.rateBp == 1600)).length
 
 end LtGlobal.Y2026.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pmi_eseimas_2026_20261211.txt: "snis. Mokesčio tarifai 1. Taikomi šie pelno mokesčio tarifai: 1) Lietuvos vieneto, nuolatinių buveinių apmokestinamasis pelnas apmokestinamas taikant 17 procentų mokesčio tarifą, jeigu šis Į", quoted): 17 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 170,000 / 1,700,000
+#guard LtGlobal.Y2026.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 170000
+#guard LtGlobal.Y2026.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 1700000
+-- B3 statute tests: end

@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -396,7 +401,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -442,12 +447,12 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## GY: Income Tax Act, Cap. 81:01 (Laws of Guyana, L.R.O. 1/2012, mola.gov.gy) -/
 
 def rules25 : List Rule := [
-  { key := "childInvestmentIncome", who := .child, name := "Income from property transferred to a minor taxed on the transferor",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income from property transferred to a minor taxed on the transferor",
     statute := "Income Tax Act, Cap. 81:01, s. 75 (1) (a person who transfers property to a minor, directly, indirectly, through a trust or by other means, is taxed on its income during the minority as if the transfer had not been made, and after the minority as well unless the Commissioner-General is satisfied as to the purpose of the transfer; that finding is not an input here)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act, Cap. 81:01 (employment income is the employee's, the child included; s. 75 covers only income from transferred property)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []
@@ -480,6 +485,9 @@ example : GyGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
 -- provenance: property (independent expected value: schema, an `against` field is `name` (enters the base in full, 100 % = 10000 bp) or `name*bp`)
 #guard GyGlobal.HouseholdConcepts.fieldRate "wages" == ("wages", 10000)
 #guard GyGlobal.HouseholdConcepts.fieldRate "pension*5000" == ("pension", 5000)
+-- provenance: property (independent expected value: schema, a rate that is not a positive integer reads as 100 % = 10000 bp)
+#guard GyGlobal.HouseholdConcepts.fieldRate "pension*x" == ("pension", 10000)
+#guard GyGlobal.HouseholdConcepts.fieldRate "pension*0" == ("pension", 10000)
 -- provenance: property (independent expected value: hand calculation from the documented rule: a field `name*bp` brings bp of itself into the base, and a deduction takes from each field at most what it brings; self-employment 10,000 at 5,000 bp brings 5,000, so deducting 3,000 removes 6,000 of it)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":20000,\"selfEmployment\":10000}]}}" with
   | .ok j => (match TaxKernel.Global.parseGlobal j with

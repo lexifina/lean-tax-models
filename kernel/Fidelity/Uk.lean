@@ -82,7 +82,7 @@ def hicbc (ani cb : Int) : Int :=
   gbp (pct * (cb / 100) / 100)
 
 /-- The household, all in pence: income tax, Class 1, child benefit net of the charge. -/
-def household (c : Canon) : Int × Int × Int × String :=
+def household (c : HouseholdLine) : Int × Int × Int × String :=
   let incs := c.adults.map (·.wages)
   let (it, el) := match incs with
     | [a] => ((personTax a 0).tax, "single")

@@ -39,7 +39,7 @@ def assessed25 (n2 r : Int) : Int :=
 
 /-- CAMU Décret2024-133 Article2: "2,27% des pensions vieillesse et/ou d'invalidité";
     this contract pension is retirement pension. Source/conditions: owners/CG/PENSION_HEALTH.md. -/
-def pensionHealth (c : Canon) : Int :=
+def pensionHealth (c : HouseholdLine) : Int :=
   sumInts (c.adults.map fun a => CgTax.pct 227 (pos a.pension))
 
 def pensionHealthNote : String :=
@@ -48,7 +48,7 @@ def pensionHealthNote : String :=
 /-- CGI116D(1), national2026: justified studies before age25, no distinct income.
     The extra child flag asserts all statutory dependent/proof conditions.
     It is an extended-age exception; ordinary minor children need no new flag. -/
-def studentDependents26 (c : Canon) : Nat :=
+def studentDependents26 (c : HouseholdLine) : Nat :=
   ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
     let age := TaxKernel.K.«age».int j 0
     age >= 21 && age < 25 && TaxKernel.K.«justifiedStudies».bool j false && TaxKernel.K.«noDistinctIncome».bool j true).length
@@ -56,17 +56,17 @@ def studentDependents26 (c : Canon) : Nat :=
 /-- CGI116C(2)/116D, national2026: adult infirm dependent child counts as one
     full part instead of half (two half-parts total). The child flag asserts all
     statutory infirmity and dependency conditions. -/
-def adultInfirmDependents26 (c : Canon) : Nat :=
+def adultInfirmDependents26 (c : HouseholdLine) : Nat :=
   ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
     TaxKernel.K.«age».int j 0 >= 21 && TaxKernel.K.«infirm».bool j false && TaxKernel.K.«noDistinctIncome».bool j true).length
 
-def additionalInfirmDependents26 (c : Canon) : Nat :=
+def additionalInfirmDependents26 (c : HouseholdLine) : Nat :=
   ((TaxKernel.K.«children».arr c.raw).toList.filter fun j =>
     let age := TaxKernel.K.«age».int j 0
     age >= 21 && TaxKernel.K.«infirm».bool j false && TaxKernel.K.«noDistinctIncome».bool j true &&
       !(age < 25 && TaxKernel.K.«justifiedStudies».bool j false)).length
 
-def dependents26 (c : Canon) : Nat :=
+def dependents26 (c : HouseholdLine) : Nat :=
   c.childrenUnder 21 + studentDependents26 c + additionalInfirmDependents26 c
 
 def parts26 (married : Bool) (kids : Nat) (extraHalfParts : Int := 0) : Int :=
@@ -77,11 +77,11 @@ def parts26 (married : Bool) (kids : Nat) (extraHalfParts : Int := 0) : Int :=
   -- parent's tax jumped by about 410,000 F at 14,400,000 F of pay.
   min 13 ((if married then 4 else if kids == 0 then 2 else 3) + Int.ofNat kids + extraHalfParts)
 
-def isResident (c : Canon) : Bool :=
+def isResident (c : HouseholdLine) : Bool :=
   TaxKernel.K.«taxResident».bool c.raw true &&
     (TaxKernel.K.«adults».arr c.raw).all (fun j => TaxKernel.K.«taxResident».bool j true)
 
-def salaryOut (c : Canon) (previous : Out) (person : Int → Int → CgTax.Person)
+def salaryOut (c : HouseholdLine) (previous : Out) (person : Int → Int → CgTax.Person)
     (assess : Int → Int → Int) (note : String) (kidsOverride : Option Nat := none) (extraHalfParts : Int := 0) : Out :=
   let kids := kidsOverride.getD (c.childrenUnder 21)
   let ps := c.adults.map fun a => person a.wages 0
@@ -112,7 +112,7 @@ def salaryOut (c : Canon) (previous : Out) (person : Int → Int → CgTax.Perso
     credit on ordinary domestic dividends (CGI arts. 89 and 97; Tome II Livre III
     art. 3(1), Loi 48-2014 art. 7, Loi 10-2015 art. 7). Positive rental income
     and positive self-employment remain unmodelled pending separate regime rules. -/
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let baseNote :=
     "IRPP2025: CGI95(LF2016/LFR2016)1/10/25/40%, thresholds464000/1000000/3000000F; CGI89 rounding to1000F and CGI91 family quotient; retirement pensions exempt underCGI38(7)(LF2014, retainedLF2020); existing employee deductions and20% allowance preserved"
   let div : Int :=
@@ -203,11 +203,11 @@ def person26 (w pension : Int) : CgTax.Person :=
   { social := original.social - oldCnss + cnss,
     taxable := pos (net - CgTax.pct CgTax.deduction net) }
 
-def cnssReduction26 (c : Canon) : Int :=
+def cnssReduction26 (c : HouseholdLine) : Int :=
   sumInts (c.adults.map fun a =>
     CgTax.pct CgTax.cnssRate (pos a.wages) - cnssPension26 a.wages)
 
-def zeroSliceAdjustment26 (c : Canon) : Int :=
+def zeroSliceAdjustment26 (c : HouseholdLine) : Int :=
   let kids := dependents26 c
   let extra : Int := adultInfirmDependents26 c
   let ps := c.adults.map fun a => person26 a.wages 0
@@ -224,7 +224,7 @@ def zeroSliceAdjustment26 (c : Canon) : Int :=
   else sumInts ((ps.zip (List.range ps.length)).map fun (p, i) =>
     zeroSlice26 (parts26 false (if i == 0 then kids else 0) (if i == 0 then extra else 0)) p.taxable (active i))
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let previous := CgGlobal.Y2026.Pit.out26 c
   let reduction := cnssReduction26 c
   let ircmHandled := isResident c && !(TaxKernel.K.«cgIrcmExempt».bool c.raw false)
@@ -254,8 +254,8 @@ def country25 : Country :=
   { CgTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year == "2025" then { m with pit := fun _ c => (out25 c).toJson }
-  else if m.year == "2026" then { m with pit := fun _ c => (out26 c).toJson }
+  if m.year == 2025 then { m with pit := fun _ c => (out25 c).toJson }
+  else if m.year == 2026 then { m with pit := fun _ c => (out26 c).toJson }
   else m
 
 def dated (d : DatedModel) : DatedModel :=

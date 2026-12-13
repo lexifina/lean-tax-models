@@ -2,6 +2,7 @@ import UkGlobal.Cover
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UkGlobal.ChargeIds
 
 /-!
 # United Kingdom: optional inputs, second part (2025-26 and 2026-27 keys)
@@ -160,8 +161,8 @@ the dwelling count is supplied by the caller and lease rent and relief claims ar
 def devolvedMultiDwellingCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
   (purchasesX g).zipIdx.filterMap fun ((p, r), i) =>
-    let scotland := p.region == "Scotland" || p.region == "scotland"
-    let wales := p.region == "Wales" || p.region == "wales"
+    let scotland := UkGlobal.Property.UkNation.ofPurchase p.region == .scotland
+    let wales := UkGlobal.Property.UkNation.ofPurchase p.region == .wales
     if !(scotland || wales) || p.kind != .home || TaxKernel.K.«dwellings».int r < 6 ||
         TaxKernel.K.«securityInterestOnly».bool r || TaxKernel.K.«multipleDwellingsRelief».bool r ||
         anyKey r [TaxKernel.K.«partnershipSlpBp».name, TaxKernel.K.«largestSchemeConsideration».name] then none else
@@ -220,7 +221,7 @@ def ratesCharges (f : Family) (args : List String) (g : CanonGlobal) (prev : Lis
         { g with entity := .company, assets := [{ a with kind := .realEstate }], raw := Json.null, household := { g.household with raw := Json.null } }
       (f.run args co []).map fun c =>
         let d := bp c.due (payableBp r a.annualValue)
-        { c with event := s!"asset {i + 1}", gross := d, due := d, credit := 0,
+        { c with event := s!"asset {i + 1}", onDisposal := false, gross := d, due := d, credit := 0,
                  statute := c.statute ++ "; LGFA 1988 s. 66 and the Non-Domestic Rating (Definition of Domestic Property) (England) Order 2023 (140 / 70 days); s. 43 (4B), SI 2017/102 small business rate relief" }
   base' ++ lets
 
@@ -288,7 +289,9 @@ def eaKeys : List String := ["employmentAllowanceClaim"]
 def eaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let j := coJ g
   if g.entity != .company || !TaxKernel.K.«employmentAllowanceClaim».has j then [] else
-  let nic := isum ((prev.filter (fun c => c.oecd == .sscEmployer && c.event == "payroll")).map (·.due))
+  -- L057 (reviewer D13): the employer NIC on the payroll by its typed id (Social.companyCharges, the only maker of a
+  -- 2200 charge with event "payroll"), not by the event text
+  let nic := isum ((prev.filter (fun c => c.oecd == .sscEmployer && c.isId UkGlobal.ChargeIds.EmployerPayrollContribution)).map (·.due))
   let ok := TaxKernel.K.«employmentAllowanceClaim».bool j && !TaxKernel.K.«connectedCompanyClaims».bool j && !TaxKernel.K.«soleEmployeeDirector».bool j
   let ea := if ok then min 10500 (pos nic) else 0
   [charge .sscEmployer "Employment allowance" nic id (fun _ => 0) (credit := ea) (refundable := true) (event := "payroll")
@@ -428,12 +431,12 @@ def lossIncomeStep (Y : Yr) (args : List String) (g : CanonGlobal) (h : Json) : 
      let r := min sl (lossCap pj 0)
      let hSl := applyStep2Loss h 0 r
      (hSl, [flatCharge .pit "Share loss relief against income" (dIt Y.pit args h hSl) (base := sl)
-              (event := "disposals") (statute := "ITA 2007 ss. 131-151, 24A")])
+              (event := "disposals") (onDisposal := true) (statute := "ITA 2007 ss. 131-151, 24A")])
    else (h, [])
   let hAfterDds := if dds.isEmpty then hAfterSl else TaxKernel.K.«interest».addInt hAfterSl ddsProfit
   let cDds := if dds.isEmpty then [] else
        [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args hAfterSl hAfterDds) (base := ddsProfit)
-          (event := "disposals") (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")]
+          (event := "disposals") (onDisposal := true) (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")]
   (hAfterDds, cSl ++ cDds)
 
 def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -469,7 +472,7 @@ def cgtChargesFull (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge
   if !coverDisposals g then
     let x := UkGlobal.Capital.gains g.disposals
     [charge .pit "Capital gains tax (disposals, stacked on the 1.x model)" (isum (g.disposals.map (·.gain))) (fun _ => x)
-       (fun _ => dIt Y.pit args h (TaxKernel.K.«capitalGains».addInt h x)) (event := "disposals")
+       (fun _ => dIt Y.pit args h (TaxKernel.K.«capitalGains».addInt h x)) (event := "disposals") (onDisposal := true) (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)
        (statute := "TCGA 1992 ss. 1H, 1I, 1K, 222-223; rates, bands and annual exempt amount stacked on post-benefit Step 3 income")]
   else
     let ds := rawDisposals g
@@ -484,11 +487,11 @@ def cgtChargesFull (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge
     let otherTax := if other ≤ 0 then 0 else pit (b + pos other) - withB
     let dist := isum ((ds.filter (fun (d, r) => taar d r)).map (fun (d, _) => pos d.gain))
     [flatCharge .pit "Capital gains tax (disposals)" (badrTax + otherTax) (base := isum (ds.map (fun (d, _) => d.gain)))
-       (event := "disposals")
+       (event := "disposals") (onDisposal := true) (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)
        (statute := s!"TCGA 1992 ss. 1H, 1I, 1K, 169H-169S (rate {Y.badrBp / 100} %, £1,000,000 lifetime), 222-223 (residence and final 9 months), 236H, 51 (1); annual exempt amount set first against the relieved gains")]
     ++ (if dist > 0 then
           [flatCharge .pit "Income tax on winding-up distributions treated as dividends"
-             (dIt Y.pit args h (TaxKernel.K.«dividends».addInt h dist)) (base := dist) (event := "disposals")
+             (dIt Y.pit args h (TaxKernel.K.«dividends».addInt h dist)) (base := dist) (event := "disposals") (onDisposal := true)
              (statute := "ITTOIA 2005 s. 396B (conditions A-D)")] else [])
 
 def extraFamily2 (Y : Yr) : Family :=

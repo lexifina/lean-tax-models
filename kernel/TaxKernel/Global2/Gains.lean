@@ -4,7 +4,7 @@ import TaxKernel.Keys
 /-!
 # TaxKernel.Global2.Gains (2.13.1, 2026-11-22): gains taxed in an annual income-tax year follow that year
 
-A charge on a disposal (`event` "disposal …") is an event charge: from 2.10 it is answered by the event key (the
+A charge on a disposal (typed flag `Charge.onDisposal`, L057 reviewer D20) is an event charge: from 2.10 it is answered by the event key (the
 calendar year of its date by default) and from 2.13.0 run in that calendar year. That is right for charges levied on the
 transaction itself (final withholding on a sale, transfer and stamp duties, securities transaction taxes) but not for a
 gain that is taxed as part of an **annual** income-tax year (stacked or scale gains, an annual CGT with an annual exempt
@@ -30,7 +30,7 @@ open Lean TaxKernel
 
 /-- The listed family a charge's gain belongs to: a disposal charge hit by a listed selector (the first). -/
 def annualGainSel (gs : List HeadingSel) (c : Charge) : Option HeadingSel :=
-  if c.event.startsWith "disposal" then gs.find? (·.hits c) else none
+  if c.onDisposal then gs.find? (·.hits c) else none
 
 /-- **The key of a listed gain family**: the 2.12 heading key over the family's periods. -/
 def annualGainKey (ps : Periods) (hs : HeadingPeriods) (lawDate : Option String) (g : CanonGlobal) (s : HeadingSel) :
@@ -45,7 +45,7 @@ def annualGainPart (gs : List HeadingSel) (o : Option OutGlobal) (s : HeadingSel
 
 /-- An `unsupported` line of family `s` (its oecd and family prefix). -/
 def HeadingSel.hitsLine (s : HeadingSel) (u : String) : Bool :=
-  u.startsWith (s.oecd ++ " " ++ s.family.getD "")
+  u.startsWith (s.oecd.code ++ " " ++ s.family.getD "")
 
 /-- The grade-C lines of family `s` at a key no model answers (named from the base model). -/
 def annualGainMissing (base : GlobalModel) (ms : YearModels) (args : List String) (g : CanonGlobal)
@@ -77,7 +77,7 @@ def annualGainsJson (o : OutGlobal) (k : KeyWhen) (ss : List HeadingSel) (hk : H
   let st (x : Option Nat) : Json := Json.str (match keyModel ms x, x with
     | some _, some y => toString y
     | _, _ => "not modelled")
-  let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd)] ++
+  let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd.code)] ++
     (match s.family with | some f => [("family", Json.str f)] | none => []) ++
     [("taxYear", match dk s with | some y => toJson y | none => Json.null), ("rules", st (dk s))])
   (headingsJson o k ss hk ms).setObjVal! TaxKernel.K.«rulesOfGains».name
@@ -194,7 +194,7 @@ theorem annualGainsOut_other (base : GlobalModel) (ms : YearModels) (args : List
 def kernelVersionGains : String := "TaxKernel 2.13.1 (2026-11-22)"
 
 def HeadingSel.toJson (s : HeadingSel) : Json :=
-  Json.mkObj ([("oecd", Json.str s.oecd)] ++ (match s.family with | some f => [("family", Json.str f)] | none => []))
+  Json.mkObj ([("oecd", Json.str s.oecd.code)] ++ (match s.family with | some f => [("family", Json.str f)] | none => []))
 
 /-- 2.23: `lineLoop` (total) with the cross-border switch read once, when the loop starts. -/
 def annualGainsLoop (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : HeadingPeriods)
@@ -207,7 +207,7 @@ def annualGainsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : H
   let (lawDate, rest) := dateArg (args.filter (· != "--global"))
   if rest.contains "--version" then
     IO.println (Json.compress (Json.mkObj [("country", Json.str base.code), ("name", Json.str base.name),
-      ("currency", Json.str base.currency), ("year", Json.str base.year), ("kernel", Json.str kernelVersionGlobal),
+      ("currency", Json.str base.currency), ("year", Json.str (base.yearLabel.getD (toString base.year))), ("kernel", Json.str kernelVersionGlobal),
       ("schema", Json.str "global/2.0")]))
     return 0
   if rest.contains "--years" then

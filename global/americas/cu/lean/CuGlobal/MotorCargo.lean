@@ -19,7 +19,7 @@ def band (v : Vehicle) (j : Json) : Option Nat :=
   | none => none
   | some (m,s) =>
       if m <= 1000 * s then some 0
-      else if v.kind != "truck" then none
+      else if v.kind != .truck then none
       else if m <= 2000 * s then some 1
       else if m <= 5000 * s then some 2
       else none

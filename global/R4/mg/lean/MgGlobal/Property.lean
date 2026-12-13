@@ -16,8 +16,8 @@ def ifpbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ifpb.run [] ifpbT []).map (·.due)) == [50000, 5000]
 
-def regImm : Family :=
-  R4.transferDutyFamily "Droit de vente d'immeubles" 500 [.home, .realEstate, .land] "CGI art. 02.02.39 1° (5 %) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]"
+def regImm : Family := Family.withFamilyId (
+  R4.transferDutyFamily "Droit de vente d'immeubles" 500 [.home, .realEstate, .land] "CGI art. 02.02.39 1° (5 %) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]") ⟨"MgGlobal.regImm"⟩
 
 def regImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

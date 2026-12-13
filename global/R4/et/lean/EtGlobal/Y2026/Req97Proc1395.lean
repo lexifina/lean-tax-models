@@ -294,7 +294,7 @@ def indirectTransferCharges (g : CanonGlobal) : List Charge :=
       else "disposal (art. 62; harmonized: art. 62(7) art. 83 -> renumbered art. 87)"
     [charge oecd "Offshore indirect transfer tax (Proc. 1395/2025 art. 62)"
       gain (fun _ => taxable) (fun b => divR .down (1500 * pos b) BP)
-      (event := ev)
+      (event := ev) (onDisposal := true)
       (statute := "Proc. 1395/2025 art. 2(24) (new art. 62(1)-(3), (7)), art. 2(40); 15% under art. 61(2); in force 2026 (EFY 2019)")]
 
 def run (_ : List String) (g : CanonGlobal) (_ : List Charge) : List Charge :=
@@ -416,5 +416,17 @@ theorem run_wf (args : List String) (g : CanonGlobal) (prev : List Charge) :
 #guard indirectTransferTax 1000000 300000 1000000 == 45000    -- 30% -> 300,000 * 15%
 #guard indirectTransferTax 1000000 500000 1000000 == 75000    -- 50% -> 500,000 * 15%
 #guard indirectTransferTax 1000000 500001 1000000 == 150000   -- >50% -> 1,000,000 * 15%
+
+-- O4C step 2 (13 Dec 2026): 2026 exact-value pins on parsed inputs.
+private def pgO4c (s : String) : CanonGlobal := match Lean.Json.parse s with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+-- provenance: statute (Proc. 1395/2025 art. 2(36), renumbered art. 97(1): 3 % withholding on goods over 20,000 Birr and services over 10,000 Birr: at 20000/10000 nothing; 20001x3%=600.03 -> 600, 10001x3%=300.03 -> 300)
+#guard (domesticWhtCharges (pgO4c "{\"id\":\"w\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2026,\"company\":{\"etDomesticGoodsPayment\":20000,\"etDomesticServicesPayment\":10000}}")).map (·.due) == []
+#guard (domesticWhtCharges (pgO4c "{\"id\":\"w\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2026,\"company\":{\"etDomesticGoodsPayment\":20001,\"etDomesticServicesPayment\":10001}}")).map (·.due) == [600, 300]
+-- provenance: statute (Proc. 1395/2025 art. 2(24), new art. 62(1)-(3) with 15 % under art. 61(2): Ethiopian share 345679/1234567 = 28 % (>20 %, <=50 %) so taxable 1234567x345679/1234567 = 345679; x15% = 51851.85 -> 51851)
+#guard (indirectTransferCharges (pgO4c "{\"id\":\"w\",\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":2026,\"company\":{\"etIndirectTransferGain\":1234567,\"etIndirectTransferEthValue\":345679,\"etIndirectTransferTotalValue\":1234567}}")).map (·.due) == [51851]
+-- provenance: statute (Proc. 1395/2025 art. 2(15), art. 50(1),(3): non-body below 2,000,000: 1999999x9% = 179999.91 -> 179999; at 2,000,000 excluded from art. 50 and art. 23(2) minimum tax 2.5 % applies: 50000)
+#guard (catBAndMatInteractionCharges (pgO4c "{\"id\":\"w\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"etGrossSales\":1999999,\"household\":{\"id\":\"w\",\"year\":2026,\"adults\":[{\"age\":40}]}}")).map (·.due) == [179999]
+#guard (catBAndMatInteractionCharges (pgO4c "{\"id\":\"w\",\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":2026,\"proc1395\":{\"etGrossSales\":2000000},\"household\":{\"id\":\"w\",\"year\":2026,\"adults\":[{\"age\":40}]}}")).map (·.due) == [50000]
 
 end EtGlobal.Y2026.Req97Proc1395

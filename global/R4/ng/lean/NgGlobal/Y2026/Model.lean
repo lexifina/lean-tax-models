@@ -35,7 +35,7 @@ def copyJsonKey (src dst : Lean.Json) (k : String) : Lean.Json :=
   | .error _ => dst
 
 -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) & NTAA 2025 s. 51(2),(5): preserve interest exemption/finality keys when routing to Pit.out26.
-def route26Meta (g : CanonGlobal) (c : Canon) : Canon :=
+def route26Meta (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest", "ngApprovedChannelRemittance",
              "foreign", "documentationHeld", "ngShortTermOrCorpBondInterest", "interestSecurityKind", "assetKind",
              "ngNonResident", "resident", "homeLoanInterest", "ngHomeLoanInterest"]
@@ -58,7 +58,7 @@ def interestWht26 : Family :=
       if g.entity == .company then [] else
       let cRouted := route26Meta g g.household
       let noAdults := cRouted.adults.isEmpty
-      let cBase : Canon :=
+      let cBase : HouseholdLine :=
         if noAdults then { cRouted with adults := [NgTax.adultW 0], interest := 0 } else cRouted
       let synthHhItems : List (Income × Lean.Json × String) :=
         if noAdults && cRouted.interest > 0 then
@@ -122,7 +122,7 @@ set_option linter.unusedVariables false in
 def retainedPoliceCharge : Family :=
   { name := "6000 retained Police Trust Fund charge", covers := [.other],
     run := fun a g p =>
-      ((NgGlobal.F3Company5.family25.run a { g with year := 2025 } p).filter fun ch => ch.tax == "Police Trust Fund levy (0.005 % of net profit)").map fun ch =>
+      ((NgGlobal.F3Company5.family25.run a { g with year := 2025 } p).filter fun ch => ch.isId NgGlobal.ChargeIds.PoliceTrustFundLevy).map fun ch =>
         { ch with statute := "Nigeria Police Trust Fund (Amendment) Act2025 No5, Gazette No147 Vol113 published6August2026 ppA69-A70, read officialNASSscan: section2 substitutes twelve for six in PrincipalAct2019 section2(2); commencement/assent16July2025. Duration extension read; no six-year termination assumed on2026 key. Company rate0.005% and originalprofitbase: carried forward, 2026 unverified; PrincipalAct2019 section4 and later2026 enactments unread. NTA196(4),(6) concern NITDA/NASENI." } }
 
 def policeCheck26 : CanonGlobal :=
@@ -185,7 +185,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end NgGlobal.Y2026
 

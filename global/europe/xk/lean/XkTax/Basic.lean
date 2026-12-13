@@ -44,7 +44,7 @@ tre (3) mujor»; neni 48 par. 2.2: no annual return for that activity. Stated by
 year's gross receipts, taken as four equal active quarters) and `adults[].xkPresumptiveActivity` ("trade" for the 3 %
 class; otherwise services, 9 %). Absent key: nothing changes. Above 50.000 € the regime is not open and no tax is
 booked here (the net income then belongs in selfEmployment). -/
-def presumptiveTax (c : Canon) : Int :=
+def presumptiveTax (c : HouseholdLine) : Int :=
   let records := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   sumInts (records.toList.map fun r =>
     let receipts := (r.getObjValAs? Int "xkPresumptiveReceipts").toOption.getD 0
@@ -52,7 +52,7 @@ def presumptiveTax (c : Canon) : Int :=
     if receipts ≤ 0 || receipts > 50000 then 0
     else max (divR .halfUp (receipts * (if trade then 300 else 900)) BP) 150)
 
-def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
+def outWithReceipts (c : HouseholdLine) (ownedRent ownedInterest : Nat → Int)
     (postRetirementForeignWages : Nat → Int := fun _ => 0) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) (i : Nat) => if n == 2 then (if i == 0 then half1 x else half2 x) else (if i == 0 then x else 0)
@@ -73,7 +73,7 @@ def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
                 Out.dStr "note" "05/L-028 neni 6 as replaced by 08/L-142: 0 % to 3 000, 8 % to 5 400, 10 % above (annual); 5 % employee pension contribution deductible"])
     (unsupported := unsup)
 
-def out (c : Canon) : Out := outWithReceipts c (fun _ => 0) (fun _ => 0)
+def out (c : HouseholdLine) : Out := outWithReceipts c (fun _ => 0) (fun _ => 0)
 
 def country : Country :=
   { code := "XK", name := "Kosovo (tatimi në të ardhurat personale, kontributi pensional)", currency := "EUR", year := "2025",

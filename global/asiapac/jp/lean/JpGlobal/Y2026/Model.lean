@@ -5,6 +5,7 @@ import JpGlobal.Y2026.PitLine
 import JpGlobal.Y2026.WageWithholding
 import JpGlobal.Y2026.Social
 import JpGlobal.Y2026.TokyoProperty
+import JpGlobal.FamilyIds
 
 /-!
 # Japan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -71,8 +72,20 @@ def model : GlobalModel := JpGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (JpGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard JpGlobal.model.families.all fun f => (f.name == JpGlobal.Property.fam0.name) == f.isFamily JpGlobal.Property.fam0
+#guard model.families.all fun f => (f.name == JpGlobal.Property.fam0.name) == f.isFamily JpGlobal.Property.fam0
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard JpGlobal.model.families.all fun f => (f.name == "1100 capital gains") == (f.id == some JpGlobal.FamilyIds.fam1100CapitalGains)
+#guard model.families.all fun f => (f.name == "1100 capital gains") == (f.id == some JpGlobal.FamilyIds.fam1100CapitalGains)
+#guard JpGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some JpGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some JpGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard JpGlobal.model.families.all fun f => (f.name == "4300 相続税・贈与税") == (f.id == some JpGlobal.FamilyIds.fam4300)
+#guard model.families.all fun f => (f.name == "4300 相続税・贈与税") == (f.id == some JpGlobal.FamilyIds.fam4300)
+#guard JpGlobal.model.families.all fun f => (f.name == "cross-border and time concepts (CXX)") == (f.id == some JpGlobal.FamilyIds.crossBorderAndTimeConceptsCxx)
+#guard model.families.all fun f => (f.name == "cross-border and time concepts (CXX)") == (f.id == some JpGlobal.FamilyIds.crossBorderAndTimeConceptsCxx)
 end JpGlobal.Y2026
 
 namespace JpGlobal

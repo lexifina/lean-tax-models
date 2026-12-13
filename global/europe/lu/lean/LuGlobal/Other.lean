@@ -37,14 +37,14 @@ def vrOther : List VehicleFuel := [.petrol, .lpg, .cng, .hybrid, .pluginHybrid, 
 def vrSt : String := "loi modifiée du 22.12.2006 art. 36 (1); RGD du 22.12.2006 art. 2, annexe 1"
 /-- CO2 band `(lo, hi]` with b x 10 and c x 10 -/
 def vrCo2 (fuels : List VehicleFuel) (b10 c10 lo hi : Int) : VehicleTax :=
-  { name := vrNm, kinds := ["car"], fuels := fuels, regFrom := 2001, «when» := [(.co2GKm, lo, hi)],
+  { name := vrNm, kinds := [.car], fuels := fuels, regFrom := 2001, «when» := [(.co2GKm, lo, hi)],
     parts := [(.co2GKm, QtyTable.perUnit (b10 * c10) 100)], minAmount := 30,
     statute := s!"{vrSt}: a x b x c, b = 0,{b10}, c = {c10}/10 for CO2 above {lo} up to {hi} g/km, rounded down to the euro, at least 30 EUR" }
 def vrBands (fuels : List VehicleFuel) (b10 : Int) : List VehicleTax :=
   vrCo2 fuels b10 5 (-1) 90 :: ((List.range 120).map fun (n : Nat) => (n : Int)).map fun i => vrCo2 fuels b10 (6 + i) (90 + 10 * i) (100 + 10 * i)
 /-- before 2001: per started 100 cm3 (rate in cents) -/
 def vrCcm (fuels : List VehicleFuel) (lo hi cents : Int) (d : String) : VehicleTax :=
-  { name := vrNm, kinds := ["car"], fuels := fuels, regTo := 2000, «when» := [(.engineCcm, lo, hi)],
+  { name := vrNm, kinds := [.car], fuels := fuels, regTo := 2000, «when» := [(.engineCcm, lo, hi)],
     parts := [(.engineCcm, QtyTable.perUnit cents 10000 100)], minAmount := 30,
     statute := s!"RGD du 22.12.2006 art. 2 (4) and annexe 2 (RGD du 21.12.2012): M1 first registered before 2001, {d}, {cents / 100},{cents % 100 / 10}{cents % 10} EUR per started 100 cm3" }
 def vr25 : List VehicleTax :=
@@ -55,7 +55,7 @@ def vr25 : List VehicleTax :=
       vrCcm [.diesel] (-1) 1600 600 "diesel up to 1 600 cm3", vrCcm [.diesel] 1600 2000 700 "diesel 1 601-2 000 cm3",
       vrCcm [.diesel] 2000 3000 1050 "diesel 2 001-3 000 cm3", vrCcm [.diesel] 3000 4000 1350 "diesel 3 001-4 000 cm3",
       vrCcm [.diesel] 4000 VehicleTax.noBound 1500 "diesel above 4 000 cm3",
-      { name := vrNm, kinds := ["car"], fuels := [.electric, .hydrogen], fixed := 30,
+      { name := vrNm, kinds := [.car], fuels := [.electric, .hydrogen], fixed := 30,
         statute := "RGD du 22.12.2006 art. 10 (RGD du 21.12.2012 art. 2): electric or fuel-cell M1, 30 EUR a year" }]
 def vrF (rules : List VehicleTax) : Family :=
   { name := "5200 Taxe sur les véhicules routiers", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges rules g }
@@ -63,7 +63,7 @@ def vrF (rules : List VehicleTax) : Family :=
 def vrNotes (noVeh : List String) (g : CanonGlobal) : List String :=
   if g.vehicles.isEmpty then noVeh else
   vehicleTaxUnknown vrNm vr25 g
-  ++ (if g.vehicles.any (fun v => v.kind != "car") then ["5200 taxe sur les véhicules routiers: vehicles other than M1 (motorcycles, buses, goods vehicles, RGD annexes 3-5) not computed (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind != .car) then ["5200 taxe sur les véhicules routiers: vehicles other than M1 (motorcycles, buses, goods vehicles, RGD annexes 3-5) not computed (grade C)"] else [])
   ++ ["5200 taxe sur les véhicules routiers: the 125 EUR refund for households of at least five (art. 36 (2)) not applied; a hybrid is read as non-diesel (B)"]
 /-- guards: the sum over the rules that compute vehicle `v` in year `y` -/
 def vrSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=

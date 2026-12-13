@@ -59,14 +59,14 @@ def person (publicSector : Bool) (a : Adult) (rent : Int) : Person :=
   { chargeable := ci, tax := scale.tax Rule.unitDown ci,
     nrbf := if publicSector then 0 else divR .down (nrbfRate * pos a.wages) BP }
 
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   let pub := (c.str? "toSector").getD "private" == "public"
   match c.adults with
   | [a] => [person pub a c.rentalIncome]
   | a :: b :: _ => [person pub a (half1 c.rentalIncome), person pub b (half2 c.rentalIncome)]
   | [] => []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := persons c
   let pub := (c.str? "toSector").getD "private" == "public"
   let unsup :=

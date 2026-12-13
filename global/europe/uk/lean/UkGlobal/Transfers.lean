@@ -2,6 +2,7 @@ import UkGlobal.Pit
 import TaxKernel.Global2.Valuation
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2025: inheritance tax on the estate (4300)
@@ -89,7 +90,7 @@ def trustCharges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4300 inheritance tax", covers := [.estate],
+  [{ name := "4300 inheritance tax", id := some UkGlobal.FamilyIds.fam4300InheritanceTax, covers := [.estate],
      run := fun args g prev =>
        charges g ++ trustCharges g }]
 

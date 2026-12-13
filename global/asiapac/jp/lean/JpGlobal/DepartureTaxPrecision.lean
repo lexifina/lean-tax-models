@@ -1,5 +1,7 @@
 import JpGlobal.CxxConcepts
 import TaxKernel.Keys
+import JpGlobal.FamilyIds
+import JpGlobal.ChargeIds
 
 /-!
 National departure-tax rate precision, 2025 and 2026.
@@ -13,7 +15,9 @@ namespace JpGlobal.DepartureTaxPrecision
 open TaxKernel TaxKernel.Global
 
 def correct (c : Charge) : Charge :=
-  if c.event.startsWith "departure " && c.tax.startsWith "国外転出時課税" then
+  -- L057 (reviewer D16): the departure-tax charge by its typed id; its one maker gives it the event "departure <date>", so
+  -- the former test of the event prefix is implied (#guards in Main.lean)
+  if c.isId JpGlobal.ChargeIds.DepartureTax then
     let amount := divR .down (pos c.base * 15315) 100000
     { c with
       gross := amount
@@ -22,7 +26,7 @@ def correct (c : Charge) : Charge :=
   else c
 
 def wrapFamily (f : Family) : Family :=
-  if f.name == "cross-border and time concepts (CXX)" then
+  if f.id == some JpGlobal.FamilyIds.crossBorderAndTimeConceptsCxx then
     { f with run := fun a g p => (f.run a g p).map correct }
   else f
 

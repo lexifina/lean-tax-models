@@ -42,13 +42,13 @@ def person (a : Adult) : Int × Int := personWithAdditionalIncome a 0
 /-- The employee's 4 % (Executive Law s. 89.16 (a); NASSCORP General Regulations 2023 reg. 15, Schedule I (b)) on the
 adult's `socialContributionAssessmentBase` when it is given and positive, otherwise on the whole wage (an absent key and 0 read alike), as the employer's 4 % + 2 % in
 `LrGlobal.Social` (no ceiling). Model quality sweep, 1 Dec 2026: the default had been no contribution. -/
-def employeeContributionBases (c : Canon) : List Int :=
+def employeeContributionBases (c : HouseholdLine) : List Int :=
   c.adults.zipIdx.map fun (a, owner) =>
     let adult := (TaxKernel.K.«adults».arr c.raw)[owner]?.getD Lean.Json.null
     let given := pos (TaxKernel.K.«socialContributionAssessmentBase».int adult)
     if given > 0 then given else pos a.wages
 
-def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out :=
+def outWithAnnualIncome (c : HouseholdLine) (gains pensions dividends : List Int) : Out :=
   let ps := c.adults.zipIdx.map fun (adult, owner) =>
     -- LRC s. 201(b)(3): gross income includes interest, dividends and rents; s. 200(a): one annual table on the
     -- resident's taxable income; the tax withheld on such payments (s. 905) is a payment on account, not a final
@@ -81,7 +81,7 @@ def outWithAnnualIncome (c : Canon) (gains pensions dividends : List Int) : Out 
     (unsupported := unsup ++ socialNotes ++ [
       "business income taxed on the same table without business deductions", "amounts paid in US dollars must be converted to LRD by the user"])
 
-def out (c : Canon) : Out := outWithAnnualIncome c [] [] []
+def out (c : HouseholdLine) : Out := outWithAnnualIncome c [] [] []
 
 def country : Country := { code := "LR", name := "Liberia (Revenue Code 2000 as amended)", currency := "LRD", year := "2025", compute := out }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
@@ -92,5 +92,9 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitDown 200000 = 6500 ∧ sched.tax Rule.unitDown 800000 = 96500
 #guard sched.tax Rule.unitDown 70000 = 0
+
+-- provenance: statute (law/lr_nasscorp_act_2016_20261213.txt line 478, NASSCORP Act s. 89.16(a): "4% employer contribution
+-- and 4% employee contribution"): wages 1 234 567 -> 1234567*4/100 = 49382.68 -> 49382
+#guard (out { id := "h", adults := [{ wages := 1234567 }] }).employeeSocial == 49382
 
 end LrTax

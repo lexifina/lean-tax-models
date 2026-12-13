@@ -13,7 +13,7 @@ open TaxKernel TaxKernel.Global AmerCommon CuGlobal Lean
 def selfNote26 : String :=
   "self-employment: this PIT line excludes the income; a separate global 1100 charge may apply under Ley 113 art. 26.1; see global unsupported messages for scope and uncomputed amounts"
 
-def out26 (c : Canon) : Out := withSelfNote selfNote26 (CuTax.out c)
+def out26 (c : HouseholdLine) : Out := withSelfNote selfNote26 (CuTax.out c)
 
 def k26 : Country := { CuTax.country with compute := out26, computeWith := fun _ c => out26 c }
 
@@ -25,7 +25,7 @@ def capF26 : Family :=
   stackFamily (fun args c => jsonIncomeTax ((k26.computeWith args c).toJson))
     "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax); 2026: Ley 113 art. 26 scale unchanged (Ley 181/2025 art. 51.1)"
 
-def hh (w se : Int) : Canon := { id := "t", adults := [{ wages := w, selfEmployment := se }] }
+def hh (w se : Int) : HouseholdLine := { id := "t", adults := [{ wages := w, selfEmployment := se }] }
 -- wage earners: the 2026 line is the 2025 line (2025 model country25 and the 1.x alike)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh 0 0, hh 60000 0, hh 600000 0, hh 2400000 0].all fun c => (out26 c).toJson == (CuTax.out c).toJson && (out26 c).toJson == (out25 c).toJson

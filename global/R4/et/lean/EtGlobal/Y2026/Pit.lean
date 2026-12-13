@@ -18,7 +18,7 @@ open TaxKernel
 
 def yearLabel : String := "Ethiopian fiscal year 2019 E.C. (8 July 2026 - 7 July 2027)"
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let o := EtTax.out c
   { o with detail := o.detail.map fun kv => if kv.1 == "year" then (kv.1, Lean.Json.str yearLabel) else kv }
 
@@ -32,7 +32,7 @@ def evidence : String :=
   "EFY 2019 (8.7.2026-7.7.2027): Schedule A (art. 11) and Schedule C (art. 19(2)) tables of Proclamation 1395/2025 (from 8.7.2025) unchanged: no later income tax proclamation among the MoR uploads archived 22.10.2026; Proclamation 1434/2026 amends tax administration only (read); employee pension 7 % without cap in Proclamation 1268/2022 art. 2(7), 10(2) read (`R4/fetch/et11/pr1268.pdf`) and unamended on POESSA laws page archived 22.7.2026"
 
 /- 50,000 ETB a month: 0 + 300 + 600 + 750 + 1,200 + 35 % x 36,000 = 15,450 a month; pension 7 % = 3,500. -/
-def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 600000 }] }
+def h1 : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 600000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax == 12 * 15450
 #guard (k26.computeWith [] h1).employeeSocial == 12 * 3500
@@ -40,23 +40,30 @@ def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 600000 }] }
 #guard (k26.computeWith [] h1).incomeTax == (EtTax.country.computeWith [] h1).incomeTax
 #guard (k26.computeWith [] h1).employeeSocial == (EtTax.country.computeWith [] h1).employeeSocial
 -- the 2,000 a month exemption edge: 24,000 a year pays no tax in either key; 2,100 a month pays 15 % of 100
-def h0 : Canon := { id := "z", adults := [{ age := 40, wages := 24000 }] }
+def h0 : HouseholdLine := { id := "z", adults := [{ age := 40, wages := 24000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax == 0 && (EtTax.country.computeWith [] h0).incomeTax == 0
-def h2 : Canon := { id := "y", adults := [{ age := 40, wages := 25200 }] }
+def h2 : HouseholdLine := { id := "y", adults := [{ age := 40, wages := 25200 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h2).incomeTax == 12 * 15
 -- fractional monthly wages and Schedule C self-employment in 2026 key
-def hFrac : Canon := { id := "f", adults := [{ age := 40, wages := 25220 }] }
+def hFrac : HouseholdLine := { id := "f", adults := [{ age := 40, wages := 25220 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hFrac).incomeTax == 183 && (EtTax.country.computeWith [] hFrac).incomeTax == 183
-def hSe : Canon := { id := "s", adults := [{ age := 40, selfEmployment := 240000 }] }
+def hSe : HouseholdLine := { id := "s", adults := [{ age := 40, selfEmployment := 240000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax == 59400 && (k26.computeWith [] hSe).employeeSocial == 0
 #guard ((k26.computeWith [] h1).detail.lookup "year") == some (Lean.Json.str yearLabel)
 -- Schedule B two equal resident co-owners in 2026 key (EFY 2019, unchanged from 1395/2025)
-def hRent2 : Canon := { id := "r26", year := 2026, adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400313 }
+def hRent2 : HouseholdLine := { id := "r26", year := 2026, adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 400313 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hRent2).incomeTax == 29639 && (EtTax.country.computeWith [] hRent2).incomeTax == 29639
+
+-- O4C step 2 (13 Dec 2026): non-round 2026 pin.
+-- provenance: statute (Proc. 1395/2025 art. 2(5), art. 11 annual equivalent: 3600+7200+9000+14400 = 34200 to 168000; 35%x(617283-168000)=157249.05; total 191449.05 -> 191449; employee pension Proc. 1268/2022 art. 10(2) 7%x617283 = 43209.81 -> 43209)
+def hStatO4c : HouseholdLine := { id := "s26", adults := [{ age := 40, wages := 617283 }] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (k26.computeWith [] hStatO4c).incomeTax == 191449
+#guard (k26.computeWith [] hStatO4c).employeeSocial == 43209
 
 end EtGlobal.Y2026.Pit

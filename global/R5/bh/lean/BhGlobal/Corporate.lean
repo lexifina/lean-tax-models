@@ -90,3 +90,9 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard dmttRevenueTest (Lean.Json.mkObj [("mneGroupRevenueEur", Lean.toJson [800000000, 700000000, 0, 0])]) == false
 
 end BhGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/lloc_FullEn_L2279.txt: "rbon liquids extracted from gas by other than ordinary oil field processes. Article- 2- Income tax shall be levied at the rate of forty-six per cent (46%) on the income derived in each taxab", quoted): 46 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 460,000 / 4,600,000
+#guard BhGlobal.it.citTax { profit := 1000000, turnover := 0 } == 460000
+#guard BhGlobal.it.citTax { profit := 10000000, turnover := 0 } == 4600000
+-- B3 statute tests: end

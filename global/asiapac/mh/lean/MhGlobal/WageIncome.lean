@@ -102,7 +102,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     route := fun g => model.route (view g)
     families := model.families.map fun family =>
-      if [Social.fam0.name, HealthFund.name].contains family.name then
+      if family.isFamily Social.fam0 || family.isFamily HealthFund.family25 then
         { family with run := fun args g prior => family.run args (view g) prior }
       else family
     unsupported := fun args g => model.unsupported args (view g) ++ scope g }

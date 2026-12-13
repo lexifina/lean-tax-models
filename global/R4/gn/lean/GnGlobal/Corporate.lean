@@ -149,3 +149,13 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["CGI 2021 art. 229 by company.sector: 'telecom', 'bank', 'insurer', 'petroleum' (import, storage and distribution of petroleum products) 35 %; 'mining' (holders of a mining title) 30 %; another sector 25 %; no sector given: 25 % (declared)", "IMF (CGI art. 244 as rewritten by LF 2024 L/2023/0026/CNT art. 8; 2025 fix): 2 % of the turnover, taken as the previous year's; medium enterprises (turnover 1-15 bn GNF) 20 000 000 to 300 000 000, large (above 15 bn) 300 000 000 to 2 000 000 000; the liberal professions' flat 10 000 000 is not modelled (no sector); below 1 bn of turnover the TPU (art. 275, 5 % of turnover) replaces IS and IMF whatever the form: not modelled (the IS charge stands, no IMF)", "royalties: art. 198 covers services as defined in art. 356 Ter; whether royalties fall under it was not established"] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
 
 end GnGlobal
+
+-- O3b literal pins: begin (expected values by hand from the law; arithmetic in comments)
+-- provenance: statute (CGI art. 244 as rewritten by LF 2024 (L/2023/0026/CNT) art. 8: "deux pourcent (2%) de leur chiffre d'affaires"; DGI Précis fiscal 2026 s. 1.2.4.2 size classes)
+-- turnover 7654321987, medium (1-15 bn): 2 % = 153086439.74 -> 153086439, inside 20 000 000..300 000 000
+#guard (GnGlobal.imf { turnover := 7654321987, profit := 0 }).amount { turnover := 7654321987, profit := 0 } == 153086439
+-- provenance: statute (CGI art. 244 as rewritten by LF 2024 (L/2023/0026/CNT) art. 8: "deux pourcent (2%) de leur chiffre d'affaires"; DGI Précis fiscal 2026 s. 1.2.4.2 size classes)
+-- turnover 23456789012, large (above 15 bn): 2 % = 469135780.24 -> 469135780, inside 300 000 000..2 000 000 000
+#guard (GnGlobal.imf { turnover := 23456789012, profit := 0 }).amount { turnover := 23456789012, profit := 0 } == 469135780
+-- note: the medium cap 300 000 000 and the 15 000 000 000 cut coincide with the large floor (2 % of 15 bn = 300 000 000), so no output separates a +1 change there.
+-- O3b literal pins: end

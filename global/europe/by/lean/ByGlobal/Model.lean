@@ -1,3 +1,4 @@
+import ByGlobal.Sub
 import ByGlobal.Pit
 import ByGlobal.Consumption
 import ByGlobal.Corporate
@@ -39,7 +40,7 @@ def nonCarG (g : CanonGlobal) : CanonGlobal :=
 /-- TC Special Part art. 307-2 item 2: vehicles manufactured no later than 1991 are not an object of the transport tax. -/
 def pre1992NonCarRule : VehicleTax :=
   { name := "Транспортный налог (иные транспортные средства)",
-    kinds := ["trailer", "caravan", "truck", "bus", "motorcycle", "semiTrailerTractor", "other"],
+    kinds := [.trailer, .caravan, .truck, .bus, .motorcycle, .semiTrailerTractor, .otherVehicle],
     regTo := 1991,
     statute := "НК ст. 307-2 п. 2: транспортные средства, выпущенные не позднее 1991 года, не признаются объектом налогообложения транспортным налогом" }
 
@@ -60,6 +61,7 @@ def x1VehicleNotes25 (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { base with
+    inputNotes := ByGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside BySub, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families ++ [ByGlobal.X1Gains0.family25] ++ [ByGlobal.X1Property11.family25] ++ [ByGlobal.X1Excise2.family25] ++ [x1Vehicles25] ++ [ByGlobal.Y1Wages12.family25],
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent ++ [{ oecd := .transactions, why := "4400: not levied in 2025 and 2026: NEEDS25 (reviewer RC1): No ad valorem transfer or stamp tax in the special part of the Tax Code (2026 text and 2025-06-14 copy). State duty on real-estate registration and notarial acts is a fixed amount in base units (art. 286, Prilozhenie 13-22), which the transfers[].price input cannot express; not modelled. Not levied as a price-based tax in both years. (reviewer X1)" }],
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -67,7 +69,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ByTax.country.computeWith args c).toJson :=
   conservative_pit model ByTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

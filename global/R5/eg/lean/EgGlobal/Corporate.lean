@@ -55,7 +55,7 @@ def corporate : Family :=
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
-      (if co.flags.contains "art49Special" then [] else [charge .cit it.name (it.beforeLosses co) (fun _ => citBase co) (fun _ => profitsTax co)
+      (if co.flags.contains "art49Special" then [] else [charge .cit it.name (chargeId := it.chargeId) (it.beforeLosses co) (fun _ => citBase co) (fun _ => profitsTax co)
         (statute := if co.lossesForward > 0 && co.flags.contains "art55DisqualifyingChange" then
           "ITL 91/2005 arts. 29, 49, 51, 55 (loss offset unavailable after qualifying ownership and activity change)"
         else if co.lossesForward > 0 then

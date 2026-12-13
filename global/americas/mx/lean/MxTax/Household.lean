@@ -26,14 +26,14 @@ Mexico-only optional input fields (all optional; defaults in brackets):
 namespace MxTax
 open TaxKernel Lean
 
-def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
+def adultRaw (c : HouseholdLine) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
 
 def jStrD (j : Json) (k : String) (d : String) : String :=
   match j.getObjVal? k with
   | .ok (.str s) => s
   | _ => d
 
-def personsOf (c : Canon) : List PersonIn :=
+def personsOf (c : HouseholdLine) : List PersonIn :=
   let n := c.adults.length
   let owner := (c.str? "mxInvestmentOwner").getD "split"
   let share (x : Int) (i : Nat) : Int :=
@@ -45,7 +45,7 @@ def personsOf (c : Canon) : List PersonIn :=
   let earn := c.adults.map Adult.earnings
   let top : Nat := if n ≥ 2 && earn.getD 1 0 > earn.getD 0 0 then 1 else 0
   let imssOecd := (c.str? "mxImss").getD "calendar" == "oecd"
-  let divCredit := (c.str? "mxDividendCredit").getD "best"
+  let divCredit := DivCredit.ofString ((c.str? "mxDividendCredit").getD "best")
   let rentBlind := (c.str? "mxRentalDeduction").getD "blind" != "actual"
   (List.range n).map fun i =>
     let a := c.adults.getD i {}
@@ -57,7 +57,7 @@ def personsOf (c : Canon) : List PersonIn :=
                 imssCoverage := if a.pension == 0 then employeeImssCoverage r else none },
       pension := a.pension, se := a.selfEmployment,
       seRevenue := TaxKernel.K.«mxSelfEmploymentRevenue».int r a.selfEmployment,
-      regime := jStrD r "mxRegime" "general",
+      regime := Regime.ofString (jStrD r "mxRegime" "general"),
       interest := share interest i, dividends := share c.dividends i, capitalGains := share c.capitalGains i,
       rental := share c.rentalIncome i,
       rentalResicoPayment := if c.year = 2025 then rentalResicoPayment c r interest else none,
@@ -72,7 +72,7 @@ def pesosT (ticks : Int) : Json := toJson (cffPesos (ticksToCentavos ticks))
 
 def personJson (p : PersonIn) (o : PersonOut) : Json :=
   Json.mkObj [
-    ("wages", j p.wage.wages), ("regime", Json.str p.regime),
+    ("wages", j p.wage.wages), ("regime", Json.str p.regime.name),
     ("aguinaldo", pesos p.wage.aguinaldo), ("primaVacacional", pesos p.wage.prima),
     ("exemptAguinaldo_art93XIV", pesos p.wage.exAguinaldo), ("exemptPrima_art93XIV", pesos p.wage.exPrima),
     ("exemptPrevisionSocial_art93", pesos p.wage.exPrevision),
@@ -99,7 +99,7 @@ def personJson (p : PersonIn) (o : PersonOut) : Json :=
       ("invalidezVida_147", pesos o.imss.invalidez), ("cesantiaVejez_168II", pesos o.imss.cesantia),
       ("oecdSsc", pesos o.imss.oecdSsc)])]
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := personsOf c
   let os := ps.map personTax
   let it := sumInts (os.map PersonOut.isrPesos)
@@ -116,7 +116,13 @@ def out (c : Canon) : Out :=
      "salario mínimo rule of art. 96 (no withholding) not modelled; LSS art. 36 (employer pays the quota) is",
      "state taxes on income (cedular taxes on professional income or rent in some states) not modelled",
      "selfEmployment: net profit (general regime); IMSS for the self-employed is voluntary (not modelled)"]
-    ++ (if ps.any (fun p => p.regime == "resico" && p.rental > 0 && p.rentalResicoPayment.isNone) then
+    ++ ((List.range ps.length).filterMap fun i => match (ps.getD i default).regime with
+        | .other s => some s!"adults[{i}].mxRegime \"{s}\" is not one of general / resico / company: no declared regime matched (general rules applied)"
+        | _ => none)
+    ++ (match (ps.headD default).divCredit with
+        | .other s => [s!"mxDividendCredit \"{s}\" is not one of best / credit / none: computed as best"]
+        | _ => [])
+    ++ (if ps.any (fun p => p.regime == .resico && p.rental > 0 && p.rentalResicoPayment.isNone) then
       ["RESICO rent: ordinary rental treatment retained without a valid mxResicoRental declaration"] else [])
     ++ (if c.year = 2022 then ["2022: Anexo 8 RMF 2022 tarifas, the 2013 subsidy table (its cash payment of excess subsidy not modelled), 6 vacation days (LFT art. 76 before the DOF 27-12-2022 reform), January UMA 89.62 (INEGI, DOF 08-01-2021)"] else if c.year = 2023 then ["2023: the 2013 subsidy table all year; its cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; the 2023 monthly withholding tarifa taken equal to 2024's; salario mínimo 207.44 (CONASAMI, DOF 07-12-2022)"] else if c.year = 2024 then ["2024: January-April under the 2013 subsidy table (A8-2024), May-December SE-2024; the 2013 decree's cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; salario mínimo 248.93 (CONASAMI, DOF 12-12-2023)"]
         else if c.year ≠ 2025 then [s!"tax year {c.year} not modelled: the 2025 law was applied"] else [])
@@ -130,7 +136,7 @@ def out (c : Canon) : Out :=
 field `mxImss: "oecd"` (FINDINGS F2: the annual 2025 UMA, 113.14 × 30.4 × 12, for the whole year; the statute uses the
 daily UMA, 2024 value in January, the UMA being updated each 1 February, Ley para Determinar el Valor de la UMA art. 5;
 LSS art. 106 fr. II "tres veces el salario mínimo general diario"). Tests round 1. -/
-def oecdCanon (c : Canon) : Canon := { c with raw := c.raw.setObjVal! TaxKernel.K.«mxImss».name (Lean.Json.str "oecd") }
+def oecdCanon (c : HouseholdLine) : HouseholdLine := { c with raw := c.raw.setObjVal! TaxKernel.K.«mxImss».name (Lean.Json.str "oecd") }
 
 def country : Country :=
   { code := "MX", name := "Mexico (federal ISR + IMSS)", currency := "MXN", year := "2025", compute := out,

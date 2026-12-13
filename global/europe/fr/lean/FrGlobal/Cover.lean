@@ -1,6 +1,7 @@
 import FrGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 /-!
 # France: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -96,9 +97,12 @@ def redCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 def meubleTaxable (Y : Yr) (h : Json) : Int :=
   let r := pos (TaxKernel.K.«meubleTourismeReceipts».int h)
   let old := TaxKernel.K.«pre2025MicroBicRule».bool h || Y.y < 2025
-  let (ab, lim) : Int × Int := if TaxKernel.K.«meubleClassified».bool h then (if old then (7100, 188700) else (5000, 77700))
+  -- CGI art. 50-0 1 (loi 2025-127, from the 2025 impositions): classified meublés fall in «2° 83 600 € s'il s'agit
+  -- d'autres entreprises» (77 700 € before the triennial update applied from 2026, as in HouseholdConcepts.frLim) with
+  -- «un abattement de 50 %»; others in «1° bis 15 000 €» with «30 %»; «Ces abattements ne peuvent être inférieurs à 305 €».
+  let (ab, lim) : Int × Int := if TaxKernel.K.«meubleClassified».bool h then (if old then (7100, 188700) else (5000, if Y.y ≥ 2026 then 83600 else 77700))
                                else (if old then (5000, 77700) else (3000, 15000))
-  if r > lim then r - pos (TaxKernel.K.«meubleRealExpenses».int h) else r - bp r ab
+  if r > lim then r - pos (TaxKernel.K.«meubleRealExpenses».int h) else r - min r (max 305 (bp r ab))
 
 def incKeys : List String := ["meubleTourismeReceipts", "locationNueReceipts", "monumentHistoriqueCharges", "temporaryUsufructSaleProceeds"]
 def incCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -194,6 +198,13 @@ def coefBp (couple : Bool) (n : Nat) : Int :=
   let base : Int := if couple then 15000 else 10000
   let kid (k : Nat) : Int := if k == 0 && !couple then 5000 else if k < 2 then 3000 else 4000
   base + isum ((List.range n).map kid)
+/-- forfait logement (CASF art. R262-9; CSS art. R844-3, same words): «1° A 12 % du montant forfaitaire ... applicable à
+un foyer composé d'une seule personne ; 2° A 16 % du montant forfaitaire calculé pour deux personnes ...; 3° A 16,5 % du
+montant forfaitaire calculé pour trois personnes lorsque le foyer se compose de trois personnes ou plus». The amount for
+two persons is 1,5 × and for three persons 1,8 × the single amount (R262-1 / D843-1: +50 % for the second person, +30 %
+for the third). `mf1` is the single-person amount (cents), `persons` the household size. -/
+def forfaitLogement (mf1 : Int) (persons : Nat) : Int :=
+  if persons ≤ 1 then bp mf1 1200 else if persons == 2 then bp (bp mf1 15000) 1600 else bp (bp mf1 18000) 1650
 def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
   if !TaxKernel.K.«rsaPrimeClaim».bool h then 0 else
   let as := (TaxKernel.K.«adults».arr h).toList
@@ -220,7 +231,7 @@ def socialMinima (y : Nat) (pj : Json) (h : Json) : Int :=
   isum ((smPeriods y).map (fun (m, P) =>
     let mfR := bp P.mfR c
     let mfP := bp P.mfP c
-    let fl : Int := if TaxKernel.K.«housingAidOrFreeHousing».bool h then bp P.mfR (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
+    let fl : Int := if TaxKernel.K.«housingAidOrFreeHousing».bool h then forfaitLogement P.mfR ((if couple then 2 else 1) + n) else 0
     let rsa := pos (mfR - (earn + other + fl))
     let bonif := isum (es.map (bonifOf P))
     -- CSS art. D843-3: the share of professional income is 59,85 % (61 % until the rights of March 2025;
@@ -239,8 +250,8 @@ theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
   simp [unlessF, h]
 
 def overrideF (f : Family) : Family :=
-  if f.name == "4300 droits de mutation à titre gratuit" then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
-  else if f.name == FrGlobal.F2Gains0.name then unlessF f gainOverride (fun args g prev => f.run args (gainG g) prev)
+  if f.id == some FrGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
+  else if (f.id == some FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen) then unlessF f gainOverride (fun args g prev => f.run args (gainG g) prev)
   else f
 
 def extraFamily (Y : Yr) : Family :=
@@ -254,7 +265,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
       if !TaxKernel.K.«rsaPrimeClaim».has c.raw then pj else
       let v := socialMinima Y.y pj c.raw
       (pj.setObjVal! TaxKernel.K.«benefits».name (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! TaxKernel.K.«benefitsAdded».name
-        (Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
+        (Lean.Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
                      ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 120 SMIC hours of net professional income; from 1 April 2026 RSA 651,69 EUR (D. 2026-220), prime 638,28 EUR, bonification up to 240,63 EUR at 138 SMIC hours (D. 2026-222)); April 2026 revaluation not read: 2025 amounts in both keys; CSS L842-4(2), CASF L262-3: ordinary pension receipts are household resources, not professional income. Stable monthly reference resources; pension is used as the declared receipt unless rsaPrimePensionNetAnnual supplies its net benefit-resource amount separately from gross taxable pension. otherMonthlyResources denotes additional resources, excluding the pension already counted")]),
     families := m.families.map overrideF ++ [extraFamily Y] }
 
@@ -283,3 +294,35 @@ example : FrGlobal.Cover.bp 12345 10000 = 12345 := by decide
 -- provenance: property (independent expected value: 1 bp of 10,000 is 1)
 example : FrGlobal.Cover.bp 10000 1 = 1 := by decide
 -- B1 helper tests: end
+
+namespace FrGlobal.Cover
+/-! ## O2D statute pins (13 Dec 2026) -/
+-- provenance: statute (CGI art. 669 I, law/cgi_669_o2d_france-law.md: «Moins de 21 ans révolus : 90 %», «Moins de 31 ans révolus : 80 %» ... «Plus de 91 ans révolus : 10 %»)
+#guard usufructBp 30 == 8000 && usufructBp 31 == 7000 && usufructBp 40 == 7000 && usufructBp 41 == 6000
+#guard usufructBp 50 == 6000 && usufructBp 51 == 5000 && usufructBp 61 == 4000 && usufructBp 81 == 2000
+#guard usufructBp 90 == 2000 && usufructBp 91 == 1000
+-- provenance: statute (CGI art. 199 novovicies VI, law/fr_cgi_199-novovicies_gl_20261212.md: 2024 acquisitions 9 % / 12 % / 14 % for 6 / 9 / 12 years; 2023: 10,5 % / 15 % / 17,5 %; Pinel+ and until 2022: 12 % / 18 % / 21 %)
+#guard pinelRateBp 2024 false 6 == 900 && pinelRateBp 2024 false 12 == 1400
+#guard pinelRateBp 2023 false 6 == 1050 && pinelRateBp 2023 false 9 == 1500 && pinelRateBp 2023 false 12 == 1750
+#guard pinelRateBp 2024 true 6 == 1200 && pinelRateBp 2024 true 9 == 1800 && pinelRateBp 2022 false 12 == 2100
+-- provenance: statute (CGI art. 199 novovicies: price capped at 300 000 € and 5 500 €/m²; 6-year commitment: price × 9 % / 6. Hand: 287 654 € × 9 % = 25 888,86 → 25 888; /6 = 4 314)
+#guard pinelAnnual (Lean.Json.mkObj [("pinelInvestment", Lean.toJson (287654 : Int)), ("pinelCommitmentYears", Lean.toJson (6 : Int)), ("pinelAcquisitionYear", Lean.toJson (2024 : Int))]) == 4314
+-- provenance: statute (same; 54,3 m² × 5 500 = cap with surface 50 m²: 275 000 €; 9 years at 12 %: 33 000 / 9 = 3 666)
+#guard pinelAnnual (Lean.Json.mkObj [("pinelInvestment", Lean.toJson (287654 : Int)), ("pinelSurfaceM2", Lean.toJson (50 : Int)), ("pinelCommitmentYears", Lean.toJson (9 : Int)), ("pinelAcquisitionYear", Lean.toJson (2024 : Int))]) == 3666
+-- provenance: statute (CGI art. 199 undecies B, law/cgi_199undB_o2d_france-law.md: «38,25 %»; hand: 123 457 × 38,25 % = 47 222,30 → 47 222)
+#guard girardin (Lean.Json.mkObj [("girardinInvestment", Lean.toJson (123457 : Int))]) == 47222
+-- provenance: statute (CASF R262-1 / CSS D843-1, law/casf_R262-1_o2d_france-law.md: +50 % second person, +30 % third and each further, +40 % from the third child; single parent first child 50 %)
+#guard coefBp false 0 == 10000 && coefBp true 0 == 15000 && coefBp false 1 == 15000 && coefBp false 2 == 18000
+#guard coefBp true 1 == 18000 && coefBp true 2 == 21000 && coefBp true 3 == 25000 && coefBp false 3 == 22000
+-- provenance: statute (CASF R262-9 / CSS R844-3: 12 % of 651,69 € = 78,20; 16 % of 1,5 × 651,69 = 977,53 → 156,40; 16,5 % of 1,8 × 651,69 = 1 173,04 → 193,55)
+#guard forfaitLogement 65169 1 == 7820 && forfaitLogement 65169 2 == 15640 && forfaitLogement 65169 3 == 19355 && forfaitLogement 65169 5 == 19355
+-- provenance: statute (CSS D843-2 (from 1.4.2026): bonification nil below 59 × SMIC (709,18 €), full 240,63 € from 138 × (1 658,76 €); linear between: 240,63 × (1 183,97 − 709,18) / (1 658,76 − 709,18) = 120,31 → 12031 cents)
+#guard bonifOf { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 } 70917 == 0
+#guard bonifOf { mfR := 65169, mfP := 63828, bMax := 24063, bLo := 70918, bHi := 165876 } 118397 == 12031
+-- provenance: statute (CGI art. 50-0 1, law/cgi_50-0_o2d_france-law.md; LEGIARTI000054373853: classified 2026 limit 83 600 €, 50 %: 80 001 − 40 000 = 40 001; unclassified 15 000 €, 30 %: 14 321 − 4 296 = 10 025; floor 305 €: 700 − 305 = 395; above 15 000 € real regime: 15 001 − 0)
+#guard meubleTaxable y26 (Lean.Json.mkObj [("meubleTourismeReceipts", Lean.toJson (80001 : Int)), ("meubleClassified", Lean.toJson true)]) == 40001
+#guard meubleTaxable y25 (Lean.Json.mkObj [("meubleTourismeReceipts", Lean.toJson (77701 : Int)), ("meubleClassified", Lean.toJson true)]) == 77701
+#guard meubleTaxable y26 (Lean.Json.mkObj [("meubleTourismeReceipts", Lean.toJson (14321 : Int))]) == 10025
+#guard meubleTaxable y26 (Lean.Json.mkObj [("meubleTourismeReceipts", Lean.toJson (700 : Int))]) == 395
+#guard meubleTaxable y26 (Lean.Json.mkObj [("meubleTourismeReceipts", Lean.toJson (15001 : Int))]) == 15001
+end FrGlobal.Cover

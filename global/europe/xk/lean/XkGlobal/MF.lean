@@ -7,6 +7,7 @@ import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import XkGlobal.FamilyIds
 
 /-!
 # XK: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -23,13 +24,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -38,7 +39,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -73,8 +74,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -100,7 +101,7 @@ private def withinPITReceiptScope (g : CanonGlobal) (receipt : Income) : Bool :=
     | .ok (.bool false) => false
     | _ => true
 
-private def foldReceipts (g : CanonGlobal) (c : Canon) (raw : Json) (kind : IncomeKind) (key : String) : Json :=
+private def foldReceipts (g : CanonGlobal) (c : HouseholdLine) (raw : Json) (kind : IncomeKind) (key : String) : Json :=
   let receipts := g.incomes.filter fun receipt => receipt.kind == kind && withinPITReceiptScope g receipt
   let byAdult := if receipts.isEmpty then #[] else c.adults.zipIdx.toArray.map fun (_, owner) =>
     toJson (isum ((receipts.filter (·.person == owner)).map (·.amount)))
@@ -110,11 +111,11 @@ private def foldReceipts (g : CanonGlobal) (c : Canon) (raw : Json) (kind : Inco
 rezidentët përfshihen në të ardhurat tjera, nëse dhuratat e tilla tejkalojnë shumën pesëmijë euro (5.000 €) në një
 periudhë tatimore»; par. 3 exempts gifts between spouses, from a parent to a child and from children to parents. Gifts
 received (`transfers` of kind gift) by each adult, when above 5 000 in the year. -/
-private def giftsByAdult (g : CanonGlobal) (c : Canon) : Array Json :=
+private def giftsByAdult (g : CanonGlobal) (c : HouseholdLine) : Array Json :=
   let tot (owner : Nat) : Int := isum ((g.transfers.filter fun t => t.kind == .gift && t.person == owner && t.relation != .spouse && t.relation != .child && t.relation != .parent).map (·.statutoryValue))
   if c.adults.zipIdx.any (fun (_, o) => tot o > 5000) then c.adults.zipIdx.toArray.map fun (_, o) => toJson (if tot o > 5000 then tot o else 0) else #[]
 
-def foldRecords (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let r := foldReceipts g c (foldReceipts g c c.raw .rent rentByAdultKey) .interest interestByAdultKey
   let ga := giftsByAdult g c
   { c with raw := if ga.isEmpty then r else r.setObjVal! TaxKernel.K.«xkGiftsByAdult».name (.arr ga) }
@@ -124,17 +125,17 @@ private def receiptAt (amounts : Array Json) (owner : Nat) : Int :=
     | some (.num amount) => numToInt amount
     | _ => 0
 
-private def residentForeignWorkWages (c : Canon) (owner : Nat) : Int :=
+private def residentForeignWorkWages (c : HouseholdLine) (owner : Nat) : Int :=
   let adult := (TaxKernel.K.«adults».arr c.raw)[owner]?.getD .null
   if CxxConcepts.optBool adult [TaxKernel.K.«taxResident».name] == some false then 0 else
     pos ((CxxConcepts.optInt adult [TaxKernel.K.«wagesForWorkAbroad».name]).getD 0)
 
-private def postRetirementForeignWorkWages (c : Canon) (owner : Nat) : Int :=
+private def postRetirementForeignWorkWages (c : HouseholdLine) (owner : Nat) : Int :=
   match c.adults[owner]? with
   | some adult => if XkTax.mayHavePreretirementWages adult.age then 0 else residentForeignWorkWages c owner
   | none => 0
 
-private def pitWithReceipts (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+private def pitWithReceipts (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   let rents := arrField c.raw rentByAdultKey
   let interest := arrField c.raw interestByAdultKey
   let gifts := TaxKernel.K.«xkGiftsByAdult».arr c.raw
@@ -150,7 +151,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     route := fun g => foldRecords g (m.route g)
     pit := pitWithReceipts m
     unsupported := fun args g => m.unsupported args g ++
-      (if m.year == "2026" then XkGlobal.Social.healthInsuranceNotes g ++
+      (if m.year == 2026 then XkGlobal.Social.healthInsuranceNotes g ++
         XkGlobal.Consumption.companyCreditNotes g ++ XkGlobal.Consumption.exciseBasketNotes g else []) ++
       (if !g.companyOnly && g.incomes.any (fun r => r.kind == .rent && r.amount != 0 && r.person >= g.household.adults.length)
        then ["1100: rent receipt with recipient outside the household not computed"] else []) ++
@@ -253,7 +254,7 @@ private def withDisposals (m : GlobalModel) (rules : List StackRule) : GlobalMod
     (assessed, personalRules, home || changed || individual || ordinaryGainWithReceipts rules assessed, notes)
   { m with
     families := m.families.map fun family =>
-      if family.name == XkGlobal.F3Stack0.name then
+      if (family.id == some TaxKernel.Global.stackFamilyId) then
         { family with run := fun args g charges =>
             let (valued, pricedRules, changed, _) := prepare g
             if changed then stackCharges m.pit m.route pricedRules args valued else family.run args g charges }
@@ -273,19 +274,19 @@ private def withDisposals (m : GlobalModel) (rules : List StackRule) : GlobalMod
 def before : DatedModel := XkGlobal.dated
 
 private def withRoadVehicleScope (m : GlobalModel) : GlobalModel :=
-  let is2026 := m.year == "2026"
+  let is2026 := m.year == 2026
   let sourceTaxes := if is2026 then XkGlobal.F2Vehicles6.taxes26 else XkGlobal.F2Vehicles6.taxes25
   let sourceNotes := if is2026 then XkGlobal.F2Vehicles6.notes26 else XkGlobal.F2Vehicles6.notes25
   let label := "Taksa rrugore dhe ekologjike e automjeteve"
   let nonRoad : VehicleTax :=
-    { name := label ++ " (outside scope)", kinds := ["boat", "aircraft"],
+    { name := label ++ " (outside scope)", kinds := [.boat, .aircraft],
       statute := "Law 04/L-117 art. 2(1.4): not a road motor vehicle" }
   let taxes := nonRoad :: (sourceTaxes.map fun tax => if tax.fixed > 0 then { tax with proRata := false } else tax)
   let roadFamily := { vehicleTaxFamily label taxes true with name := XkGlobal.F2Vehicles6.name }
   let assessed := if is2026 then (XkGlobal.Y2026.plan.familiesOf roadFamily).head?.getD roadFamily else roadFamily
   { m with
     families := m.families.map fun family =>
-      if family.name == XkGlobal.F2Vehicles6.name then { family with run := assessed.run } else family
+      if (family.id == some XkGlobal.FamilyIds.fam5200TaksaRrugoreDheEkologjikeEAutomje) then { family with run := assessed.run } else family
     unsupported := fun args g =>
       let oldVehicleNotes := sourceNotes g
       let notes := (m.unsupported args g).filter fun note =>
@@ -300,7 +301,7 @@ def dated : DatedModel :=
   { before with
     base := withRoadVehicleScope (withDisposals (withMF before.base) XkGlobal.F3Stack0.rules25)
     years := before.years.map fun model =>
-      if model.year == "2026" then
+      if (toString model.year) == "2026" then
         (withRoadVehicleScope (withDisposals (withMF model) XkGlobal.F3Stack0.rules26)).withBenefits
           [XkGlobal.Y2026.ChildAllowance.rule]
       else withMF model }

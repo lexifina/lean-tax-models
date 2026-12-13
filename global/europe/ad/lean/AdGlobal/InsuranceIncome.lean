@@ -63,7 +63,7 @@ def termPercent (j : Json) : Option Int :=
   if n <= 0 then none else if n <= 60 then some 12 else if n <= 120 then some 16
   else if n <= 180 then some 20 else some 25
 
-def coreKnown (c : Canon) (x : Income) (j : Json) : Bool :=
+def coreKnown (c : HouseholdLine) (x : Income) (j : Json) : Bool :=
   TaxKernel.K.«kind».str j == "other" && x.kind == .other &&
   AdTax.relativeWhole j "amount" true && FamilyReceipts.personKnown c j &&
   SavingsRecords.optionalBool ((TaxKernel.K.«adults».arr c.raw).getD x.person Json.null) "taxResident" &&
@@ -173,7 +173,7 @@ def deferredAnnuityC (g : CanonGlobal) (x : Income) (j : Json) : Option Int := d
   let annualC := if Int.ofNat g.year < Int.ofNat constituted.year + years then poolC / years else 0
   some (x.amount * rate + annualC - TaxKernel.K.«adSavingsExpenses».int j * 100)
 
-def taxableC (g : CanonGlobal) (c : Canon) (x : Income) (j : Json) : Option Int :=
+def taxableC (g : CanonGlobal) (c : HouseholdLine) (x : Income) (j : Json) : Option Int :=
   if !coreKnown c x j then none else
   let cl := TaxKernel.K.«adInsuranceIncomeClass».str j
   if cl == "thirdPartyLife" then some 0 else
@@ -188,7 +188,7 @@ def taxableC (g : CanonGlobal) (c : Canon) (x : Income) (j : Json) : Option Int 
     (termPercent j).map fun rate => x.amount * rate - expenseC
   else none
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if !SavingsRecords.current g || g.entity == .company || (items g).isEmpty then c else
   let projected := c.adults.zipIdx.map fun (_,i) =>
@@ -221,4 +221,66 @@ def model (m : GlobalModel) : GlobalModel :=
   { m with route := route m, unsupported := fun args g => m.unsupported args g ++ notes m g }
 def dated (d : DatedModel) : DatedModel :=
   { base := model d.base, years := d.years.map model }
+/-! O6C exact-value checks (national Andorra IRPF, 2026). Hand arithmetic in each provenance line. -/
+def o6cJ (s : String) : Json := (Json.parse s).toOption.getD Json.null
+def o6cG (s : String) : CanonGlobal := match (parseGlobal (o6cJ s)).toOption with | some g => g | none => default
+def o6cHG : CanonGlobal := o6cG r#"{"id":"a","year":2026,"adults":[{}]}"#
+def o6cLife (a : Nat) : Option Int := lifePercent (o6cJ s!"\{\"adAnnuityAgeAtStart\":{a}}")
+def o6cTerm (n : Nat) : Option Int := termPercent (o6cJ s!"\{\"adAnnuityDurationMonths\":{n}}")
+def o6cHist (start date : String) (n : Nat) : Option Int :=
+  historicTermPercent o6cHG (o6cJ s!"\{\"adInsuranceStartDate\":\"{start}\",\"date\":\"{date}\",\"adAnnuityDurationMonths\":{n}}")
+def o6cCap (j : String) : Option Int := capitalC o6cHG (parseIncome (o6cJ j)) (o6cJ j)
+def o6cDef (j : String) : Option Int := deferredAnnuityC o6cHG (parseIncome (o6cJ j)) (o6cJ j)
+-- provenance: statute (IRPF DA4(2) «contractes formalitzats abans» de l'1 de gener del 2015: 2015-01-01 is current, 2014-12-31 historic)
+#guard historicContract (o6cJ r#"{"adInsuranceStartDate":"2015-01-01"}"#) == false
+#guard historicContract (o6cJ r#"{"adInsuranceStartDate":"2014-12-31"}"#) == true
+#guard currentContract o6cHG (o6cJ r#"{"adInsuranceStartDate":"2015-01-01"}"#) == true
+-- provenance: statute (IRPF 22(3)(b) «40 per cent ... menys de 40 anys; 35 ... entre 40 i 49; 28 ... entre 50 i 59; 24 ... entre 60 i 65; 20 ... entre 66 i 69; 8 ... més de 70»; exactly 70 unresolved per INSURANCE_REVIEW)
+#guard o6cLife 39 == some 40
+#guard o6cLife 40 == some 35
+#guard o6cLife 49 == some 35
+#guard o6cLife 50 == some 28
+#guard o6cLife 59 == some 28
+#guard o6cLife 60 == some 24
+#guard o6cLife 65 == some 24
+#guard o6cLife 66 == some 20
+#guard o6cLife 69 == some 20
+#guard o6cLife 70 == none
+#guard o6cLife 71 == some 8
+-- provenance: statute (IRPF 22(3)(c) «12 per cent ... inferior o igual a 5 anys; 16 ... superior a 5 i inferior o igual a 10; 20 ... superior a 10 i inferior o igual a 15; 25 ... superior a 15»; 5/10/15 years = 60/120/180 months)
+#guard o6cTerm 60 == some 12
+#guard o6cTerm 61 == some 16
+#guard o6cTerm 120 == some 16
+#guard o6cTerm 121 == some 20
+#guard o6cTerm 180 == some 20
+#guard o6cTerm 181 == some 25
+-- provenance: statute (IRPF DA4(2)(b)(ii) «durada ... entre l'1 de gener del 2015 i la data de finalització»; start 2000-01-01 + 240 months ends 2020-01-01 = 5 years -> 12; +241 ends 2020-02-01 -> 16; +300 ends 2025-01-01 -> 16; +301 -> 20; +360 ends 2030-01-01 -> 20; +361 -> 25; start 2000-01-02 +360 ends 2030-01-02 -> 25)
+#guard o6cHist "2000-01-01" "2015-06-30" 240 == some 12
+#guard o6cHist "2000-01-01" "2015-06-30" 241 == some 16
+#guard o6cHist "2000-01-01" "2015-06-30" 300 == some 16
+#guard o6cHist "2000-01-01" "2015-06-30" 301 == some 20
+#guard o6cHist "2000-01-01" "2015-06-30" 360 == some 20
+#guard o6cHist "2000-01-01" "2015-06-30" 361 == some 25
+#guard o6cHist "2000-01-02" "2015-06-30" 360 == some 25
+-- provenance: statute (DA4(2)(b)(ii): start 2000-01-02 + 180 months ends 2015-01-02, one day after 1 January 2015 -> 12; leap-day start 2012-02-29 is left unresolved by the model: none; end year above 9999 is outside the date range: none)
+#guard o6cHist "2000-01-02" "2015-01-01" 180 == some 12
+#guard o6cHist "2012-02-29" "2015-06-30" 48 == none
+#guard o6cHist "2000-01-01" "2015-06-30" 96000 == none
+-- provenance: statute (IRPF 22(3)(a) return = 10000 - premiums 7000 = 3000; less expenses 50: (3000-50)*100 = 295000 cents. DA4(2)(a) historic: 3000 - reserve 8000 + premiums2014 6000 = 1000, within [0,3000]: 100000 cents)
+#guard o6cCap r#"{"kind":"other","amount":10000,"adInsuranceStartDate":"2016-01-01","adInsurancePremiums":7000,"adSavingsExpenses":50}"# == some 295000
+#guard o6cCap r#"{"kind":"other","amount":10000,"adInsuranceStartDate":"2010-01-01","adInsurancePremiums":7000,"adInsuranceReserve2014":8000,"adInsurancePremiums2014":6000,"adInsurancePriorOrPartialRedemption":false}"# == some 100000
+-- provenance: statute (IRPF 22(3)(d) «s'integra de forma lineal durant un període de deu anys»; deferred life, age 45 -> 35 %: 1000*35 = 35000 + (21000-1000)*100/10 = 200000 - expenses 3*100 = 234700 cents)
+#guard o6cDef r#"{"kind":"other","amount":1000,"date":"2026-12-31","adInsuranceIncomeClass":"deferredLife","adInsuranceStartDate":"2016-03-01","adAnnuityConstitutionDate":"2020-01-01","adAnnuityAgeAtStart":45,"adAnnuityActuarialValue":21000,"adAnnuityPremiumsAtConstitution":1000,"adSavingsExpenses":3}"# == some 234700
+-- provenance: statute (IRPF 22(3)(d) «si es tracta d'una renda temporal de durada inferior a 10 anys, el període d'integració coincidirà amb el de durada»; 60 months = 5 years from 2022, 2026 < 2027: 1000*12 + 2000000/5 - 300 = 411700; 132 months = 11 years -> 10-year spread, rate 20: 20000 + 200000 - 300 = 219700)
+#guard o6cDef r#"{"kind":"other","amount":1000,"date":"2026-12-31","adInsuranceIncomeClass":"deferredTerm","adInsuranceStartDate":"2016-03-01","adAnnuityConstitutionDate":"2022-01-01","adAnnuityDurationMonths":60,"adAnnuityActuarialValue":21000,"adAnnuityPremiumsAtConstitution":1000,"adSavingsExpenses":3}"# == some 411700
+#guard o6cDef r#"{"kind":"other","amount":1000,"date":"2026-12-31","adInsuranceIncomeClass":"deferredTerm","adInsuranceStartDate":"2016-03-01","adAnnuityConstitutionDate":"2024-01-01","adAnnuityDurationMonths":132,"adAnnuityActuarialValue":21000,"adAnnuityPremiumsAtConstitution":1000,"adSavingsExpenses":3}"# == some 219700
+-- provenance: statute (IRPF 22(3)(b) immediate life annuity, age 45 -> 35 %: 1000*35 - expenses 3*100 = 34700 cents)
+#guard (let j := o6cJ r#"{"kind":"other","amount":1000,"adInsuranceIncomeClass":"immediateLife","adInsuranceStartDate":"2016-01-01","adAnnuityAgeAtStart":45,"adSavingsExpenses":3}"#
+        taxableC o6cHG o6cHG.household (parseIncome j) j) == some 34700
+
+-- provenance: statute (DA4: term ending after 1.1.2020 but by 1.1.2025 -> 16 %; end 2.1.2020 = 240 months from 2.1.2000)
+#guard o6cHist "2000-01-02" "2015-06-30" 240 == some 16
+-- provenance: statute (DA4: term ending after 1.1.2025 -> 20 %; end 2.1.2025 = 300 months from 2.1.2000)
+#guard o6cHist "2000-01-02" "2015-06-30" 300 == some 20
+
 end AdGlobal.InsuranceIncome

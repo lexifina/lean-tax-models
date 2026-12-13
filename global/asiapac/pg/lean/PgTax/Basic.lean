@@ -46,7 +46,7 @@ def swt (wages : Int) : Int := table1.tax Rule.unitDown (pos wages)
 #guard swt 250000 = 13000 * 30 / 100 + 37000 * 35 / 100 + 180000 * 40 / 100
 #guard swt 250001 = 3900 + 12950 + 72000 + 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let t := sumInts (c.adults.map fun a => swt a.wages)
   Out.make c "PG" "PGK" t (employeeSocial := 0)
     (detail := [Out.d "salaryOrWagesTax" t,

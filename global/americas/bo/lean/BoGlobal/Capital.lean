@@ -34,7 +34,7 @@ def brokerDisposal (g : CanonGlobal) (d : Disposal) : Bool :=
 def withoutBrokerDisposals (g : CanonGlobal) : CanonGlobal :=
   { g with disposals := g.disposals.filter fun d => !brokerDisposal g d }
 
-def brokerCapFamily (p : List String → Canon → Int) (description : String) : Family :=
+def brokerCapFamily (p : List String → HouseholdLine → Int) (description : String) : Family :=
   { stackFamily p description with
     run := fun args g paid =>
       (stackFamily p description).run args (withoutBrokerDisposals g) paid ++
@@ -42,7 +42,7 @@ def brokerCapFamily (p : List String → Canon → Int) (description : String) :
         if brokerDisposal g d then
           [charge .pit "RC-IVA domestic exchange share gain" (pos d.gain) id
             (fun b => divR .halfUp (b * 13) 100)
-            (event := s!"disposal {i + 1} (listedShares)")
+            (event := s!"disposal {i + 1} (listedShares)") (onDisposal := true)
             (statute := "DS5301art49/Ley843art30, 2025/2026; certified domestic broker/exchange resident private-investor ordinary share gain, outside IUE/special instrument exclusions; SIN31Oct2026 pp29/79/83-84")]
         else [] }
 
@@ -145,10 +145,18 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupported (withoutBrokerDisposals (withoutCoopItems g)) ++ coopNotes g
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := by
   change (stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)").run args (CanonGlobal.ofCanon c) [] ++ [] = []
   simpa using (stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c [])
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 
+def o2dGl (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+
+-- provenance: statute (Ley 843 art. 30, law/bo_ley843_to_sin_al2026-10-31_20261127.txt line 6890: "aplicando la alícuota del 13% (trece por ciento) sobre los ingresos"; 123457*13/100 = 16049.41 -> 16049; 123450*13/100 = 16048.5 -> 16049 (half up))
+#guard (coopF.run [] (o2dGl "{\"id\":\"o2d\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o2d\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"transportCooperativeMemberWork\",\"amount\":123457,\"date\":\"2026-03-03\"}]}") []).map (·.due) == [16049]
+#guard (coopF.run [] (o2dGl "{\"id\":\"o2d\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o2d\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"transportCooperativeMemberWork\",\"amount\":123450,\"date\":\"2026-03-03\"}]}") []).map (·.due) == [16049]
 end BoGlobal.Capital

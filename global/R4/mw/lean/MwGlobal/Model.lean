@@ -1,3 +1,4 @@
+import MwGlobal.Sub
 import MwTax.Legacy
 import MwGlobal.Calendar
 import MwGlobal.Corporate
@@ -17,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry MwTax.PensionBase.country) with
+    inputNotes := MwGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside MwSub, reported
     families := [calendarVat, calendarExcise, exciseUsd, corporate, stampConveyance, pensionEmployer], unsupported, absent := absentList,
     notes := ["Malawi 2025 (R4): Taxation Act Cap. 41:01 Eleventh Schedule as replaced by Act No. 14 of 2020 and amended by Act No. 12 of 2024 (published 19 Apr 2024); Value Added Tax Act Cap. 42:02 s. 9 as read in Act No. 37 of 2025 (16.5 % until 29 Dec 2025, 17.5 % from publication on 30 Dec 2025); Customs and Excise (Tariffs) Order 2022 as updated by MRA for 2024-2025"] } : GlobalModel) |> withCalendarCustoms
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MwTax.PensionBase.country.computeWith args c).toJson :=
   conservative_pit model MwTax.PensionBase.country (fun _ _ => rfl) (fun _ => rfl) args c
 

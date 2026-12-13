@@ -18,7 +18,7 @@ def origLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => ((DkGlobal.countryFor args).computeWith args c).toJson
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -105,5 +105,50 @@ def det (j : Json) (k : String) : String := ((j.getObjValD TaxKernel.K.«detail�
 #guard det (pitLine26 [] (hh 121066)) "atpEmployee" == "0" && det (pitLine26 [] (hh 121067)) "atpEmployee" == "396"
 #guard det (pitLine26 [] (hh 363200)) "atpEmployee" == "792" && det (pitLine26 [] (hh 363201)) "atpEmployee" == "1188"
 #guard det (pitLine26 [] (Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (109335 : Nat)), ("sex", "female")]])])) "atpEmployee" == "396"
+
+
+/-! ## B12 exact checks (2026 values at non-round inputs)
+Sources: svmn.dk "Satser og beløbsgrænser" PSL page (law/svmn_psl_20261212.html, sha256 b146677f...) and LL page
+(law/svmn_ll_20261212.html, sha256 9365559c...), column 2026: "Bundskatteprocent 12,01 pct.", "Mellemskattegrænse
+641.200 kr. 7,5 pct.", "Topskattegrænse 777.900 kr. 7,5 pct.", "Toptopskattegrænse 2.592.700 kr. 5 pct.", "Progressionsgrænse
+for beskatning af aktieindkomst 79.400 kr. 27 pct. 42 pct.", "Bundfradrag for positiv nettokapitalindkomst ... 55.000 kr.",
+"Personfradrag 54.100 kr.", "Skatteloft for personlig indkomst 44,57 pct.", "Skatteloft for positiv nettokapitalindkomst 42,0 pct.";
+LL "§ 9 J, stk. 2 12,75 pct. ... 63.300 kr.", "§ 9 J, stk. 4 11,5 pct. ... 50.600 kr.", "§ 9 K 235.200 kr. ... 4,5 pct. ... 3.100 kr.",
+"§ 9 L, stk. 1 87.800 kr.", "§ 9 L, stk. 2 12,0 pct. / 32,0 pct."; AMBL 8 pct.; København 2026 23,39 % (law/dst_pskat_101_20261212.csv).
+Expected values computed by hand (python, /dev/shm/b12_dk.py), ticks = kroner x 10^-4. ATP 1 188 / 2 376 (full-time). -/
+-- provenance: statute (LL § 9 J stk. 2, § 9 K, § 9 L; AMBL § 2, via anchor svmn_ll_20261212)
+-- w 271 234: amBase 270 046, AM 21 603, bfBase 273 610, bf 12,75 % = 34 885, job 4,5 % x 38 410 = 1 728,
+-- pension 12 % x (3 564 - 285) = 393, personal 248 443, taxable 211 437; single parent 11,5 % = 31 465
+#guard (let b := DKTax.personBase DKTax.p2026 false { wages := 271234, atpOwn := 1188, atpEmployer := 2376 };
+  b.am == 21603 && b.bf == 34885 && b.job == 1728 && b.pensDed == 393 && b.personal == 248443 && b.taxable == 211437)
+#guard (DKTax.personBase DKTax.p2026 false { wages := 271234, atpOwn := 1188, atpEmployer := 2376, singleParent := true }).enlig == 31465
+-- w 523 457: bf cap 63 300, job cap 3 100, enlig cap 50 600; taxable 413 695
+#guard (let b := DKTax.personBase DKTax.p2026 false { wages := 523457, atpOwn := 1188, atpEmployer := 2376, singleParent := true };
+  b.bf == 63300 && b.job == 3100 && b.enlig == 50600)
+#guard (DKTax.personBase DKTax.p2026 false { wages := 523457, atpOwn := 1188, atpEmployer := 2376 }).taxable == 413695
+-- provenance: statute (LL § 9 L stk. 1-3, via anchor svmn_ll_20261212)
+-- ratepension 54 321: base 54 321 + 3 564 - 285 = 57 600; 12 % -> 6 912; aged 60 (born 1966, age 68 - 15 = 53 <= 60) 32 % -> 18 432
+-- ratepension 70 123 capped 68 700, employer 30 000: base min(87 800, 68 700 + 33 564 - 2 685) = 87 800 -> 10 536; personal 298 208
+#guard (DKTax.personBase DKTax.p2026 false { wages := 400000, atpOwn := 1188, atpEmployer := 2376, ratepension := 54321 }).pensDed == 6912
+#guard (DKTax.personBase DKTax.p2026 false { age := 60, wages := 400000, atpOwn := 1188, atpEmployer := 2376, ratepension := 54321 }).pensDed == 18432
+#guard (let b := DKTax.personBase DKTax.p2026 false { wages := 400000, atpOwn := 1188, atpEmployer := 2376, ratepension := 70123, employerPension := 30000 };
+  b.pensDed == 10536 && b.personal == 298208)
+-- provenance: statute (PSL §§ 7, 7 a, 8, 19 stk. 1, via anchor svmn_psl_20261212)
+-- personal 3 123 457, kommune 26,00 %: sum 12,01 + 7,5 + 26 = 45,51 > 44,57, § 7 rate 6,56 %:
+-- 750 x 2 482 257 x 656/750 = 1 628 360 592 + 750 x 2 345 557 = 1 759 167 750 + 500 x 530 757 = 265 378 500 -> 3 652 906 842
+-- at København 23,39 % (no cut): 1 861 692 750 + 1 759 167 750 + 265 378 500 = 3 886 239 000
+#guard DKTax.topPers DKTax.p2026 { munRate7 := 2600000 } { (default : DKTax.PBase) with personal := 3123457 } == 3652906842
+#guard DKTax.topPers DKTax.p2026 { munRate7 := 2339000 } { (default : DKTax.PBase) with personal := 3123457 } == 3886239000
+-- provenance: statute (PSL § 7 stk. 1, 4, § 19 stk. 2, via anchor svmn_psl_20261212)
+-- personal 700 001, kapital 98 765: 43 765 over 55 000 at 7,5 % (no cut at 42,0: 12,01 + 7,5 + 23,39 = 42,90 > 42,0 -> 6,6 %):
+-- 750 x 43 765 x 660 000 / 750 000 = 28 884 900
+#guard DKTax.topCapSingle DKTax.p2026 { munRate7 := 2339000 } { (default : DKTax.PBase) with personal := 700001, kapital := 98765 } == 28884900
+-- provenance: statute (PSL § 8 a stk. 1-2, via anchor svmn_psl_20261212): 27 % x 79 400 + 42 % x 44 057 = 399 419 400 ticks
+#guard (DKTax.aktieSched DKTax.p2026 DKTax.p2026.aktieLimit).ticks 123457 == 399419400
+-- provenance: statute (PSL §§ 6, 7, 10; LL §§ 9 J-L; København 23,39 %, via anchors svmn_psl_20261212, dst_pskat_101_20261212)
+-- wages 734 567 (ATP 1 188 full-time): personal 674 709, taxable 607 916, bundskat 81 033, mellemskat 750 x 33 509 -> 2 513,
+-- personfradrag value 12,01 % x 54 100 = 6 497, kommuneskat 23,39 % x 607 916 = 142 192
+#guard (let j := pitLine26 [] (hh 734567); det j "taxableIncome" == "607916" && det j "bundskat" == "81033" &&
+  det j "topskat" == "2513" && det j "basicCredit" == "6497" && det j "kommuneKirkeGross" == "142192")
 
 end DkGlobal.Y2026

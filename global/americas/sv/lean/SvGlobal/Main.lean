@@ -50,7 +50,7 @@ private def shortDisposalScopeNotices (scenario : TaxKernel.Global.CanonGlobal) 
 
 private def with2026ScopeNotices (dated : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { dated with years := dated.years.map fun model =>
-      if model.year == "2026" then
+      if (toString model.year) == "2026" then
         { model with unsupported := fun args scenario =>
             (model.unsupported args scenario).map clarifyFuelScope ++
               (if scenario.entity == .company && scenario.company.interestExpense != 0 then
@@ -74,7 +74,7 @@ private def withMunicipalPropertyScope (model : TaxKernel.Global.GlobalModel) : 
 
 private def withPitScopeYear (model : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { model with pit := fun args household =>
-      model.pit args { household with year := model.year.toNat?.getD household.year } }
+      model.pit args { household with year := (some model.year).getD household.year } }
 
 private def withCompanyVatScope (model : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { model with unsupported := fun args scenario => model.unsupported args scenario ++

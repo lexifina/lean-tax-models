@@ -57,4 +57,15 @@ private def withAirService (model : GlobalModel) : GlobalModel :=
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withAirService model.base, years := model.years.map withAirService }
 
+private def tjS (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+
+/- Financial Act 2024/25 Sch. 1(A) item 7 (law/fa2425_ocr1-45_20261213.txt): "Air, scheduled ... 15% 15%", "Air charter ... 20% 20%".
+   Consideration 1,234,567 (market value 1,000,000, so the higher is 1,234,567): 15 % = 185,185.05 -> 185,185; 20 % = 246,913.4 -> 246,913. -/
+-- provenance: statute (Financial Act 2024/25 Schedule 1(A) item 7, air transport rows)
+#guard ((family.run [] (tjS "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"transport\",\"sub\":\"scheduledAir\",\"date\":\"2025-03-15\",\"event\":\"passengerBoarding\",\"originCountry\":\"SS\",\"serviceConsideration\":1234567,\"fairMarketValue\":1000000}]}") []).map (·.due)) == [185185]
+#guard ((family.run [] (tjS "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"transport\",\"sub\":\"charterAir\",\"date\":\"2025-03-15\",\"event\":\"passengerBoarding\",\"originCountry\":\"SS\",\"serviceConsideration\":1234567,\"fairMarketValue\":1000000}]}") []).map (·.due)) == [246913]
+
 end SsGlobal.AirService

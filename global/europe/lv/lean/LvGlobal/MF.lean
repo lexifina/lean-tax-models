@@ -21,13 +21,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -36,7 +36,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -71,8 +71,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- Likums "Par iedzīvotāju ienākuma nodokli" 9. panta 1. daļas 35. punkta "b" apakšpunkts (likumi.lv, redakcija
 1.7.2025; the same words for 2025 and 2026): gifts from natural persons other than the spouse and relatives to the third
@@ -81,13 +81,16 @@ The 2026 model reads it in its PIT line (`LvGlobal.Y2026.withGifts`); for the 20
 tax is booked here: the PIT of the 1.x copy (`copyLine`, for 2025 the same figures as the 1.x line) with the taxable
 gifts less without them. -/
 def gifts2025 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if m.year != "2025" || g.entity == .company || g.transfers.isEmpty then [] else
+  if m.year != 2025 || g.entity == .company || g.transfers.isEmpty then [] else
   let c := m.route g
   let c' := LvGlobal.Y2026.withGifts g c
   let due := jsonIncomeTax (LvGlobal.Y2026.copyLine args c'.raw) - jsonIncomeTax (LvGlobal.Y2026.copyLine args c.raw)
   if due == 0 then [] else
   [flatCharge .pit "Iedzīvotāju ienākuma nodoklis par dāvinājumiem no citām fiziskām personām (virs 1 425 euro gadā)" due
     (statute := "likums Par iedzīvotāju ienākuma nodokli 9. panta 1. daļas 35. punkta b apakšpunkts, 15. panta 2. daļa")]
+
+/-- IIN likums 19. panta 2.1 daļa (redakcija 2026-07-01): "iemaksā vienotajā nodokļu kontā 50 euro". -/
+def seMinimumEur : Int := 50
 
 /-- Likums "Par iedzīvotāju ienākuma nodokli" 19. panta 2.1 daļa (redakcija 1.7.2025): "Maksātājs, kas ir reģistrēts kā
 saimnieciskās darbības veicējs, ... iemaksā vienotajā nodokļu kontā 50 euro, ja taksācijas gadā nav gūts ar nodokli
@@ -96,10 +99,10 @@ apliekams ienākums no saimnieciskās darbības vai ja aprēķinātā nodokļa s
 (2.2 daļa); the other exceptions (2.2: tax or contributions paid for employees; 2.3: the year of registration, the next
 one and the year of closing; 2.4: child-care and sick-leave days) are not inputs and are not read. -/
 def seMinimum (m : GlobalModel) (g : CanonGlobal) : List Charge :=
-  if !(m.year == "2025" || m.year == "2026") || g.entity == .company then [] else
+  if !(m.year == 2025 || m.year == 2026) || g.entity == .company then [] else
   g.household.adults.zipIdx.filterMap fun (a, i) =>
     if a.selfEmployment < 0 then
-      some (flatCharge .pit "Iedzīvotāju ienākuma nodokļa minimālais maksājums saimnieciskās darbības veicējam (50 euro)" 50
+      some (flatCharge .pit "Iedzīvotāju ienākuma nodokļa minimālais maksājums saimnieciskās darbības veicējam (50 euro)" seMinimumEur
         (event := s!"adult {i + 1}")
         (statute := "likums Par iedzīvotāju ienākuma nodokli 19. panta 2.1 daļa (2.2-2.4 daļas izņēmumi nav ievaddati)"))
     else none
@@ -119,7 +122,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend

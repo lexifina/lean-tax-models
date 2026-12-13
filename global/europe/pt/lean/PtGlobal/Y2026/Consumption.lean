@@ -1,5 +1,6 @@
 import PtGlobal.Model
 import TaxKernel.Global2
+import PtGlobal.FamilyIds
 
 /-!
 # PT 2026: excise duties (5121) in the VAT family (builder B8; reviewer R7 row pt 2, errata 'pt 2')
@@ -40,26 +41,39 @@ def rules26 : List ExciseRule :=
    { good := .wine, name := "Excise duty on still wine", statute := "TEDB PT still wine (1.1.2026, 1.7.2026): 0 EUR per hl of product (reviewer R7, B)" },
    { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 160251, perUnitDen := 10000, onPureAlcohol := true,
      statute := "CIEC art. 76.2: 1602,51 EUR per hl of pure alcohol (text in force from 1.1.2026 identical to Lei 45-A/2024; reviewer R7, A)" },
-   { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 65663, perUnitDen := 100000, validTo := "2026-07-01",
+   { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 65663, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
      statute := isp "1.1.2026" "unleaded petrol 656,63 EUR per 1 000 l (ISP 497,52 + CO2 159,11)" },
-   { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 62542, perUnitDen := 100000, validFrom := "2026-07-01",
+   { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 62542, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
      statute := isp "1.7.2026" "unleaded petrol 625,42 EUR per 1 000 l (ISP 466,31 + CO2 159,11)" },
-   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 53494, perUnitDen := 100000, validTo := "2026-07-01",
+   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 53494, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
      statute := isp "1.1.2026" "gas oil used as propellant 534,94 EUR per 1 000 l (ISP 361,60 + CO2 173,34)" },
-   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 51008, perUnitDen := 100000, validFrom := "2026-07-01",
+   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 51008, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
      statute := isp "1.7.2026" "gas oil used as propellant 510,08 EUR per 1 000 l (ISP 336,74 + CO2 173,34)" },
    { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 50334, perUnitDen := 100000,
      statute := "Mainland ordinary heating gasoil NC27101945: Portaria84/2013 art1 ISP330 EUR/1000l + CIEC92-A(1)-(3) annual common-gasoil CO2 173.34 (EC TEDB4142 gasoil components,1.1/1.7.2026), total503.34; CIEC91(1) litres at15C; national annual publication not located" }]
 
 /-- The 2025 VAT family (VAT charges with the 2026 CIVA evidence) with the 2026 excise rules. -/
 def families : List Family :=
-  (PtGlobal.model0.families.filter (·.name == "5111 Imposto sobre o valor acrescentado")).map fun f =>
+  (PtGlobal.model0.families.filter ((·.id == some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado))).map fun f =>
     { f with run := fun a g p =>
-        (((f.run a g p).filter fun ch => !ch.tax.startsWith "Excise").map fun ch => { ch with statute := ch.statute ++ vatEv26 })
+        (((f.run a g p).filter fun ch => ch.oecd != .excise).map fun ch => { ch with statute := ch.statute ++ vatEv26 })
         ++ (if PtGlobal.FuelDates.active g then
               exciseRuleCharges (rules26.filter fun r => r.good != .petrol && r.good != .diesel) g
               ++ PtGlobal.FuelDates.charges g
             else exciseRuleCharges rules26 g) }
+
+/-- L057 (reviewer D14 2026-12-12): consumption inputs for the typed-drop guard below: every good, a household and a company
+selling it, 2025 and 2026 (60 lines, all parsed). -/
+private def d14Probe : List TaxKernel.Global.CanonGlobal :=
+  (["food", "nonAlcoholic", "beer", "wine", "spirits", "cigarettes", "tobaccoOther", "clothing", "electricity", "gas", "petrol", "diesel", "heatingOil", "restaurants", "other"].flatMap fun good =>
+    [2025, 2026].flatMap fun y => ["household", "company"].map fun e =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"{e}\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"company\":\{\"turnover\":1300000,\"profit\":200000,\"sales\":[\{\"good\":\"{good}\",\"net\":100000}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":200000,\"quantity\":100000,\"abvBp\":{if good == "beer" then 500 else if good == "spirits" then 4000 else if good == "wine" then 1200 else 0}}]}").filterMap fun l =>
+    match (Lean.Json.parse l).bind TaxKernel.Global.parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+-- provenance: property (L057 reviewer D14: on d14Probe the typed excise test (kernel ExciseRule.toCharge_oecd, filter_excise_eq_prefix) and the tax-prefix test it replaced agree on every charge of the family; the probe makes excise charges)
+#guard d14Probe.length == 60 && (PtGlobal.model0.families.filter ((·.id == some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado))).all (fun f => d14Probe.all fun g => (f.run [] g []).all fun ch => (ch.oecd == .excise) == (["Excise"].any fun t => ch.tax.startsWith t)) && (PtGlobal.model0.families.filter ((·.id == some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado))).any (fun f => d14Probe.any fun g => (f.run [] g []).any (·.oecd == .excise))
 
 /-- The 2025 consumption notes without the pass note on excises, and the ISP window approximation. -/
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

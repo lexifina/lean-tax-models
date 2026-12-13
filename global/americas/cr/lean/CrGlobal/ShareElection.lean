@@ -81,7 +81,7 @@ def due (g : CanonGlobal) : Int :=
   divR .down ((if priceOption g then 225 else 1500) * taxBase g) BP
 
 def disposalCharge (c : Charge) : Bool :=
-  c.oecd == .pit && c.level == .central && c.event == "disposal 1"
+  c.oecd == .pit && c.level == .central && c.disposal == some 0
 def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   if gain g <= 0 then false else
   match (m.computeGlobal args g).charges.filter disposalCharge with
@@ -108,7 +108,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
   else
     ["1100 uncomputed: share capital election requires verified resident-individual/domestic-source/non-business/no-exemption/final-fiscal-gain/no-loss-credit facts, separately resolved pre-chapter/first-sale/election booleans and one matching positive unlisted sale/person0/oneadult. Loss, mixed, indexed, valuation-adjusted, business and other-owner cases need separate treatment."]
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .pit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

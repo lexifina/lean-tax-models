@@ -37,7 +37,7 @@ theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 /-- SixthScheduleI(36), inserted FA2024s85(b)(iii): "Any capital gain not
 exceeding Taka 50 (fifty) lakh received by an individual", excluding gains
 of "sponsors, directors or placement holders". One actual annual owner. -/
-def exemptListedGain (c : Canon) : Bool :=
+def exemptListedGain (c : HouseholdLine) : Bool :=
   if c.capitalGains == 0 then true else
   let rs := (TaxKernel.K.«bdListedShareGains».arr c.raw).toList
   c.capitalGains > 0 && c.capitalGains <= 5000000 && !rs.isEmpty &&
@@ -52,7 +52,7 @@ def exemptListedGain (c : Canon) : Bool :=
 s142(1)/(2): "50% (fifty percent) more than the applicable rate" when the
 actual return-evidence or bank-payment condition fails. Both failures together
 remain outside this historical branch. Input omission is not a stated failure. -/
-def bankRateBp (c : Canon) : Int :=
+def bankRateBp (c : HouseholdLine) : Int :=
   if TaxKernel.K.«bdFailedReturnEvidence».bool c.raw false ||
       TaxKernel.K.«bdInterestPaidOutsideBank».bool c.raw false then 1500 else 1000
 
@@ -60,7 +60,7 @@ def bankRateBp (c : Canon) : Int :=
 Only the identified bank-deposit source and exempt annual listed gain are
 priced here. Positive other heads, special classes, reliefs and external records
 need their own historical computation. -/
-def supported (c : Canon) : Bool :=
+def supported (c : HouseholdLine) : Bool :=
   c.year == 2024 && c.adults.length == 1 && TaxKernel.K.«resident».bool c.raw false &&
   (c.str? "bdInterestSource") == some "ordinaryBankDeposit" &&
   c.adults.all (fun a => a.age < 65 && a.wages == 0 && a.selfEmployment <= 0) &&
@@ -82,7 +82,7 @@ def supported (c : Canon) : Bool :=
 s163(2)(e): income/loss of this source "shall not be set off" with the income/loss
 of a regular source. Thus a separate negative rental/business head changes neither.
 The result is annual liability before credit for tax already paid. -/
-def pit (_args : List String) (c : Canon) : Json :=
+def pit (_args : List String) (c : HouseholdLine) : Json :=
   if !supported c then Json.null else
   let regular := sched.tax BdTax.r331 c.interest
   let sourceMinimum := divR .halfUp (bankRateBp c * c.interest) BP
@@ -96,7 +96,7 @@ def pit (_args : List String) (c : Canon) : Json :=
 def scopeNote : String :=
   "Historical income2024-25/AY2025-26 PIT supports one identified ordinary resident under65, ordinary bank-deposit interest, reconciled exempt listed-company gains and separate nonpositive rental/business heads. Other incomes, taxpayer classes, reliefs, assets, external records or combined s142 failures are not modelled; no current-year table is substituted."
 
-def route (g : CanonGlobal) : Canon :=
+def route (g : CanonGlobal) : HouseholdLine :=
   if g.incomes.isEmpty && g.assets.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
   then g.household else
     { g.household with raw := g.household.raw.setObjVal! TaxKernel.K.«bdHistoricalExternalRecords».name (toJson true) }

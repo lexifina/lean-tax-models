@@ -34,6 +34,7 @@ the other spouse's 合計所得金額. Choices made here (each a statutory defau
 namespace JpTax26
 
 structure Adult where
+  /-- age on 31 December of the tax year (所得税法第85条; L012, reviewer D4 2026-12-12: see `PersonIn.age`) -/
   age : Int
   wages : Int
   selfEmployment : Int
@@ -44,13 +45,21 @@ structure Adult where
   /-- Final ordinary employment-insurance membership throughout the calendar year.
       insured/excluded; all wages are ordinary employment wages under the existing
       twelve-instalment payment convention. Eligibility is not inferred from wages. -/
-  employmentInsuranceStatus : String := ""
+  employmentInsuranceStatus : EmpInsStatus := .unstated
   /-- Short-time tests (coverMonths): weekly hours (default 40, full time), insured staff of the employer (default 51,
       a 特定適用事業所) and student status (default false). -/
   weeklyHours : Int := 40
   employerInsuredStaff : Int := 51
   student : Bool := false
   deriving Repr, Inhabited
+
+/-- L057 (reviewer D5 2026-12-12): who claims the spouse and the children (`jpSpouseClaimant`), was a String compared with
+"higher" / "lower"; `best` (the default) and any other text compute the cheapest election, as before. -/
+inductive SpouseClaimant where
+  | best | higher | lower | other (text : String)
+  deriving Repr, BEq, Inhabited
+def SpouseClaimant.ofString : String → SpouseClaimant
+  | "best" => .best | "higher" => .higher | "lower" => .lower | s => .other s
 
 structure Child where
   age : Int
@@ -74,14 +83,15 @@ structure Household where
   declaredGains : Bool := false       -- gains declared under 措置法第37条の11 instead of the 特定口座 withholding
   singleParentMother : Bool := true
   taxSpouseEquivalent : Bool := false
-  /-- `jpSpouseClaimant`: "best" (default), "higher" or "lower" (see `compute`) -/
-  spouseClaimant : String := "best"
+  /-- `jpSpouseClaimant`: "best" (default), "higher" or "lower" (see `compute`); L057 (reviewer D5): a `SpouseClaimant`,
+  any other text reads as `best`, as before -/
+  spouseClaimant : SpouseClaimant := .best
   /-- Final resident-tax attribution of each under-16 dependant, in child order (地方税法23条4項・292条4項). -/
   residentTaxClaimants : List (Option Nat) := []
   /-- `jptax --oecd` (convention mode, never the default): the OECD's flat social-insurance rates (`socialOecd`) and its
   第28条第3項 formula for the 給与所得 at every wage. -/
   oecd : Bool := false
-  healthPrefecture : String := ""
+  healthPrefecture : HealthPrefecture := .unstated
   fullTimeOfficer : Bool := false
   ordinaryEmployeeEstimate : Bool := true
   /-- Actual deductible pension payments supplied through the explicit Global profile. -/
@@ -241,10 +251,17 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     sepNational := sepN, sepFukko := sepF, sepLocal := sepLocal,
     idecoIgnored := left,
     unsupported :=
+      -- L057 (reviewer D6 2026-12-12): an input value outside a declared list is reported, not silently matched
+      (h.adults.filterMap fun a => match a.employmentInsuranceStatus with
+        | .other s => some s!"jpEmploymentInsuranceStatus \"{s}\" is not one of insured / excluded: no declared status matched (the ordinary-worker estimate decides)"
+        | _ => none) ++
+      (match h.spouseClaimant with
+        | .other s => [s!"jpSpouseClaimant \"{s}\" is not one of best / higher / lower: the cheapest election computed"]
+        | _ => []) ++
       (if h.ordinaryEmployeeEstimate && !h.oecd && !h.fullTimeOfficer && (h.year == 2025 || h.year == 2026) &&
-          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != "insured" && a.employmentInsuranceStatus != "excluded")
+          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != EmpInsStatus.insured && a.employmentInsuranceStatus != EmpInsStatus.excluded)
         then ["Ordinary-worker estimate: employment-insurance membership is assumed where no final status is supplied. Wages alone do not establish membership under Employment Insurance Act arts. 4 and 6."] else []) ++
-      (if h.year == 2026 && (h.fullTimeOfficer || h.healthPrefecture == "Osaka") then
+      (if h.year == 2026 && (h.fullTimeOfficer || h.healthPrefecture == HealthPrefecture.osaka) then
         ["JP2026 employee profile: Osaka means insured establishment prefecture; full-time officer attests ordinarily insured remunerated status without concurrent employee capacity. Twelve constant months, no bonuses or leave exemptions; health/care and support follow R7 Jan-Feb/R8 Mar-Dec, support from April. Payroll deduction rounding note1; actual payment timing remains the accrual convention. Employer components retain their separate existing profile. iDeCo limits for low-paid officers and eligibility changes are not resolved by this contribution profile."] else []) ++
       -- Y2026
       (if h.year = 2026 then ["2026 (令和8年分): 基礎控除 620,000 + 措置法 41の16の2 加算, 給与所得控除 annual minimum740,000 (措置法29の4①②; NTA1410/May2026Q&A; statutory salary-income bands below2.2million), 協会けんぽ 東京 令和8年度 rates, 子ども・子育て支援金 and 雇用保険 5/1000 applied; spouse/dependant and single-parent-child income limits62万 (IncomeTaxAct2/Order11-2; FY2027 LocalTaxAct23/292 and Order7-2-2/46-2-2, on2026income), with special-relative deductions excluding ordinary dependency; shared livelihood, resident status, excluded family workers and outside competing claims remain caller eligibility facts. Welfare assessment timing and eligibility, 児童手当 and 厚生年金 標準報酬 caps remain unrefreshed; the welfare relative comparator retains its prior calculation; computes final annual income after December1 reform, not earlier withholding or interim filing balances"] else []) ++
@@ -253,7 +270,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
             !insuredAdult h a && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
             !dependantCovered h i)
         then [if h.socialPaid.any (· > 0) then "Actual supplied national-pension payments enter the social-insurance deduction; other non-employee contributions and payments require further facts" else if (h.year == 2025 || h.year == 2026) && !h.oecd && !h.fullTimeOfficer &&
-          h.adults.any (fun a => a.employmentInsuranceStatus == "insured" && a.wages > 0 && !insuredAdult h a)
+          h.adults.any (fun a => a.employmentInsuranceStatus == EmpInsStatus.insured && a.wages > 0 && !insuredAdult h a)
           then "Employment-insurance membership is separate from health and pension membership. Reported employment premiums enter the social-insurance deduction; national health and pension contributions require their own membership and payment facts." else "国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
         else []) ++
       (if h.adults.any (fun a => decide (a.age ≥ 65) && decide (a.pension > 0))
@@ -276,8 +293,8 @@ adult. -/
 def compute (h : Household) : Result :=
   let total (r : Result) : Int := r.incomeTax + r.fukkoTotal + r.localTax
   let hi := computeClaim h false
-  if !(h.married && h.adults.length = 2) || h.spouseClaimant == "higher" then hi
-  else if h.spouseClaimant == "lower" then computeClaim h true true
+  if !(h.married && h.adults.length = 2) || h.spouseClaimant == SpouseClaimant.higher then hi
+  else if h.spouseClaimant == SpouseClaimant.lower then computeClaim h true true
   else
     [computeClaim h true false, computeClaim h false true, computeClaim h true true].foldl
       (fun best r => if total r < total best then r else best) hi
@@ -295,3 +312,51 @@ private def tot (r : Result) : Int := r.incomeTax + r.fukkoTotal + r.localTax
 #guard tot (compute (scanHh 1061130)) ≤ min (tot (computeClaim (scanHh 1061130) false)) (tot (computeClaim (scanHh 1061130) true))
 
 end JpTax26
+
+-- B5 statute tests: begin (yen; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (健康保険法第40条第1項: 第1級 58,000円 (報酬月額 63,000円未満), 第2級 68,000円, 第49級 1,330,000円 (1,295,000円以上1,355,000円未満), 第50級 1,390,000円 (1,355,000円以上), via anchors anchor_JpTax26_kenpoTop, anchor_JpTax26_kenpoGrades): annual wage 12 x 63,000 - 1 / 12 x 63,000 / 12 x 1,355,000 - 1 / 12 x 1,355,000 / 100,000,000
+#guard JpTax26.kenpoStd (12 * 63000 - 1) == 58000
+#guard JpTax26.kenpoStd (12 * 63000) == 68000
+#guard JpTax26.kenpoStd (12 * 1355000 - 1) == 1330000
+#guard JpTax26.kenpoStd (12 * 1355000) == 1390000
+#guard JpTax26.kenpoStd 100000000 == 1390000
+-- provenance: statute (厚生年金保険法第20条第1項 (令和2年政令第246号): 第1級 88,000円 (93,000円未満), 第2級 98,000円, 第31級 620,000円 (605,000円以上635,000円未満), 第32級 650,000円 (635,000円以上), via anchors anchor_JpTax26_kouseiTop, anchor_JpTax26_kouseiGrades): annual wage 12 x 93,000 - 1 / 12 x 93,000 / 12 x 635,000 - 1 / 12 x 635,000 / 100,000,000
+#guard JpTax26.kouseiStd (12 * 93000 - 1) == 88000
+#guard JpTax26.kouseiStd (12 * 93000) == 98000
+#guard JpTax26.kouseiStd (12 * 635000 - 1) == 620000
+#guard JpTax26.kouseiStd (12 * 635000) == 650000
+#guard JpTax26.kouseiStd 100000000 == 650000
+-- provenance: statute (所得税法第35条第4項 公的年金等控除額: 65歳未満 130万円以下 60万円, 130万円超410万円以下 25% + 27万5千円, 410万円超770万円以下 15% + 68万5千円; 65歳以上 330万円以下 110万円; 公的年金等以外の合計所得金額 1,000万円超 2,000万円以下は 10万円少ない額, via anchor anchor_JpTax26_nenkinKojo100_a): 雑所得 of pensions 1,000,000 (under 65 / 65+), 3,000,000 (65+), 4,100,000 and 7,700,000 (under 65), 3,000,000 (65+) with other income 15,000,000
+#guard JpTax26.nenkinZatsu 1000000 0 false == 400000
+#guard JpTax26.nenkinZatsu 1000000 0 true == 0
+#guard JpTax26.nenkinZatsu 3000000 0 true == 1900000
+#guard JpTax26.nenkinZatsu 4100000 0 false == 2800000
+#guard JpTax26.nenkinZatsu 7700000 0 false == 5860000
+#guard JpTax26.nenkinZatsu 3000000 15000000 true == 2000000
+-- provenance: statute (所得税法第92条第1項 配当控除: 課税総所得金額 1,000万円以下 配当所得の10%; 超える部分 5%, limited to the tax, via anchor anchor_JpTax26_haitoKojo100): tax 500,000 / 50,000 at 5,000,000 with dividends 1,000,000; tax 1,000,000 at 12,000,000 with dividends 3,000,000
+#guard JpTax26.afterHaito 500000 5000000 1000000 == 400000
+#guard JpTax26.afterHaito 50000 5000000 1000000 == 0
+#guard JpTax26.afterHaito 1000000 12000000 3000000 == 800000
+-- provenance: statute (児童扶養手当法第5条 with 施行令第2条の2 (自動改定): 全部支給 月額 46,690円 (2025年4月から) / 48,050円 (2026年4月から), 第2子加算 11,030円 / 11,350円, via anchors anchor_JpTax26_fuyoFY2025_a, anchor_JpTax26_fuyoFY2026_a): calendar 2026 = 3 months at the FY2025 amounts + 9 months at the FY2026 amounts, income 0, one and two children
+#guard JpTax26.fuyoYearY 2026 1 0 [] == 572520
+#guard JpTax26.fuyoYearY 2026 2 0 [] == 707760
+-- provenance: statute (所得税法第86条 as amended for 2026 (合計所得金額 2,350万円以下 62万円, 2,400万円以下 48万円, 2,450万円以下 32万円, 2,500万円以下 16万円) and 租税特別措置法第41条の16の2 加算 (489万円以下 42万円, 655万円以下 5万円), via anchors anchor_JpTax26_kiso86_2026, anchor_JpTax26_kisoAddition2026, anchor_JpTax26_kisoKojo2026): 基礎控除 for 2026 at 合計所得金額 4,890,000 / 4,890,001 / 6,550,000 / 6,550,001 / 23,500,000 / 23,500,001 / 24,000,001 / 24,500,001 / 25,000,001
+#guard JpTax26.kisoKojoY 2026 4890000 == 1040000
+#guard JpTax26.kisoKojoY 2026 4890001 == 670000
+#guard JpTax26.kisoKojoY 2026 6550000 == 670000
+#guard JpTax26.kisoKojoY 2026 6550001 == 620000
+#guard JpTax26.kisoKojoY 2026 23500000 == 620000
+#guard JpTax26.kisoKojoY 2026 23500001 == 480000
+#guard JpTax26.kisoKojoY 2026 24000001 == 320000
+#guard JpTax26.kisoKojoY 2026 24500001 == 160000
+#guard JpTax26.kisoKojoY 2026 25000001 == 0
+-- provenance: statute (児童扶養手当法施行令第2条の4第2項: the income limit is raised by 38万円 for each 扶養親族 and by 53万円 for one aged 16 to 22 (特定扶養親族等), via anchor anchor_JpTax26_fuyoAddFor): dependants aged 10; 16 and 10; 23 and 22
+#guard JpTax26.fuyoDepAdd [10] == 380000
+#guard JpTax26.fuyoDepAdd [16, 10] == 910000
+#guard JpTax26.fuyoDepAdd [23, 22] == 910000
+-- provenance: statute (措置法第29条の4 (令和8年分): 給与所得控除 minimum 74万円, so wages 2,000,000 give 給与所得 1,260,000, via anchor anchor_JpTax26_kyuyoFormula2026; 地方税法 / 所得税法第28条第3項 as in force (minimum 69万円) for 住民税 on 2026 income: 1,310,000, via anchor anchor_JpTax26_kyuyoShotokuLocal2026; 措置法第41条の3の11第2項 所得金額調整控除: min(給与, 10万) + min(年金雑所得, 10万) - 10万, via anchor anchor_JpTax26_adjust2; 所得税法第35条第4項 65歳以上 110万円): (給与所得, 調整控除, 年金雑所得, 総所得金額) for wages 2,000,000 (national / local / OECD formula) and for wages 2,000,000 with a public pension of 1,500,000 at 70
+#guard JpTax26.incomeParts { age := 40, wages := 2000000, business := 0, pension := 0, rental := 0, dividends := 0, ideco := 0, donations := 0, socialIns := 0, childUnder23 := false, singleParent := false, singleParentMother := false, spouse := none, dependants := [], year := 2026 } == (1260000, 0, 0, 1260000)
+#guard JpTax26.incomeParts { age := 40, wages := 2000000, business := 0, pension := 0, rental := 0, dividends := 0, ideco := 0, donations := 0, socialIns := 0, childUnder23 := false, singleParent := false, singleParentMother := false, spouse := none, dependants := [], year := 2026 } true == (1310000, 0, 0, 1310000)
+#guard JpTax26.incomeParts { age := 40, wages := 2000000, business := 0, pension := 0, rental := 0, dividends := 0, ideco := 0, donations := 0, socialIns := 0, childUnder23 := false, singleParent := false, singleParentMother := false, spouse := none, dependants := [], year := 2026, oecdKyuyo := true } == (1260000, 0, 0, 1260000)
+#guard JpTax26.incomeParts { age := 70, wages := 2000000, business := 0, pension := 1500000, rental := 0, dividends := 0, ideco := 0, donations := 0, socialIns := 0, childUnder23 := false, singleParent := false, singleParentMother := false, spouse := none, dependants := [], year := 2026 } == (1260000, 100000, 400000, 1560000)
+-- B5 statute tests: end

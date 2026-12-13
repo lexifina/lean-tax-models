@@ -5,6 +5,7 @@ import MxGlobal.Y2026.Social
 import MxGlobal.Y2026.PitLine
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MxGlobal.FamilyIds
 
 /-!
 # Mexico: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -33,7 +34,7 @@ def carriedInput (g : CanonGlobal) : CanonGlobal :=
 def carriedExcise : Family :=
   { name := "5121 carried forward entries", covers := [.excise],
     run := fun a g p =>
-      ((MxGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && ["IEPS (bebidas alcohólicas)", "IEPS (cerveza)", "IEPS (vino)"].contains ch.tax).map fun ch =>
+      ((MxGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && (ch.isId MxGlobal.ChargeIds.IEPSBebidasAlcoholicas || ch.isId MxGlobal.ChargeIds.IEPSCerveza || ch.isId MxGlobal.ChargeIds.IEPSVino)).map fun ch =>
         { ch with statute := ch.statute ++ "; carried forward, 2026 unverified" } }
 
 def familyYear (n : String) : FamilyYear :=
@@ -137,7 +138,7 @@ títulos de crédito, siempre que sean de los que se colocan entre el gran públ
 individual accumulates the real interest into the art. 152 annual base. A disposal of kind bonds with listed true
 (publicly placed) adds its gain, less the stated mxInflationAdjustment (the art. 134 adjustment, default 0), to the
 household's interest. Bonds not publicly placed (art. 120 disposal of goods) are not computed here. -/
-def mxBondRoute (g : CanonGlobal) (c : Canon) : Canon :=
+def mxBondRoute (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let ds := (match g.raw.getObjValD TaxKernel.K.«disposals».name with | .arr a => a.toList | _ => []).filter fun j =>
     TaxKernel.K.«kind».str j == "bonds" && TaxKernel.K.«listed».bool j
   let gain := isum (ds.map fun j => pos (TaxKernel.K.«proceeds».int j - TaxKernel.K.«cost».int j - TaxKernel.K.«costs».int j - TaxKernel.K.«mxInflationAdjustment».int j))
@@ -153,8 +154,11 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MxGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MxGlobal.model0.families.all fun f => (f.name == "1200 Impuesto sobre la renta (personas morales)") == (f.id == some MxGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasMoral)
+#guard model.families.all fun f => (f.name == "1200 Impuesto sobre la renta (personas morales)") == (f.id == some MxGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasMoral)
 end MxGlobal.Y2026
 
 namespace MxGlobal

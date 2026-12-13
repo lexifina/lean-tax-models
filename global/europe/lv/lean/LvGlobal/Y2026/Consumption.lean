@@ -75,7 +75,7 @@ def fam (e : Excise) : Family :=
       ++ coffeeCharges g }
 
 def families : List Family :=
-  [Family.dated "5111 PVN, 5121 akcīzes nodoklis" [.vat, .excise] (versions [("2026-01-01", fam exciseJan), ("2026-03-01", fam exciseMar)])]
+  [Family.dated "5111 PVN, 5121 akcīzes nodoklis" [.vat, .excise] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), fam exciseJan), ((TaxKernel.Global.CalDay.ymd 2026 3 1), fam exciseMar)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

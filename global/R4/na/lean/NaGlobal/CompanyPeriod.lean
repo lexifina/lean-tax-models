@@ -1,5 +1,6 @@
 import NaGlobal.Corporate
 import TaxKernel.Keys
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.CompanyPeriod
 open Lean TaxKernel TaxKernel.Global
@@ -14,8 +15,8 @@ def transitional (input : CanonGlobal) : Except String Bool := do
   if input.entity != .company || (NaGlobal.citSec.outsideOf input).isSome then return false
   let record := input.raw.getObjValD TaxKernel.K.«company».name
   if !(record.getObjVal? TaxKernel.K.«assessmentPeriodStart».name).isOk && !(record.getObjVal? TaxKernel.K.«assessmentPeriodEnd».name).isOk then return false
-  let some (_, statute) := NaGlobal.citSec.pick input | return false
-  if !statute.startsWith NaGlobal.citSec.statute then return false
+  if (NaGlobal.citSec.pick input).isNone then return false
+  if NaGlobal.citSec.pickId input != some NaGlobal.citGeneralId then return false
   let (firstYear, firstMonth, firstDay) ← periodDate record "assessmentPeriodStart"
   let (lastYear, lastMonth, lastDay) ← periodDate record "assessmentPeriodEnd"
   if dayOrd firstYear firstMonth firstDay > dayOrd lastYear lastMonth lastDay then throw "company assessment period ends before it starts"
@@ -24,10 +25,10 @@ def transitional (input : CanonGlobal) : Except String Bool := do
   return firstYear == 2024
 
 def family (original : Family) : Family :=
-  if original.name != NaGlobal.corporate.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies) then original else
   { original with run := fun args input previous => Id.run do
       let lines := original.run args input previous
-      let general := fun (line : Charge) => line.oecd == .cit && line.bearer == .entity && line.tax == NaGlobal.citR.name && line.statute.startsWith NaGlobal.citSec.statute
+      let general := fun (line : Charge) => line.oecd == .cit && line.bearer == .entity && line.tax == NaGlobal.citR.name && line.isId NaGlobal.citGeneralId
       match transitional input with
       | .ok false => return lines
       | .error _ => return lines.filter fun line => !(general line)

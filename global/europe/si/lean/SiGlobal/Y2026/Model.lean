@@ -4,24 +4,31 @@ import SiGlobal.Y2026.PitLine
 import SiGlobal.Y2026.Social
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SiGlobal.HistoricalEmployer
+import SiGlobal.Social
+import SiGlobal.Y2026.Pit.Params
+import SiGlobal.FamilyIds
 
 namespace SiGlobal.Y2026.Excise
 open TaxKernel TaxKernel.Global SiGlobal.Consumption
 /-! Key 2026 (builder 5, research c2025/si.json entry 3, B): energy decrees of 2026 per the FURS overview (last change
 22. 9. 2026): Ur. l. RS 38/26 (10. 3.), 108/26 (24. 3.), and the references the sheet prints as 599/26 (12. 5.), 953/26
 (16. 6.), 1458/26 (20. 9.), 1464/26 (22. 9.); alcohol and cigarettes unchanged since 1. 6. 2025 (ALK/TOB sheets).
-Natural gas as motor fuel 8,54 EUR/MWh from 1. 1. 2026 (0 in 2025) not modelled (no canonical motor gas). -/
-def petrolWin26 : List (String × String × String × Int) :=
-  [("", "2026-03-10", "Ur. l. RS 106/25", 49934), ("2026-03-10", "2026-05-12", "Ur. l. RS 38/26", 47457),
-   ("2026-05-12", "2026-06-16", "ref. 599/26", 42625), ("2026-06-16", "", "ref. 953/26", 41759)]
-def dieselWin26 : List (String × String × String × Int) :=
-  [("", "2026-03-10", "Ur. l. RS 106/25", 43869), ("2026-03-10", "2026-03-24", "Ur. l. RS 38/26", 36277), ("2026-03-24", "", "Ur. l. RS 108/26", 33000)]
-def heatWin26 : List (String × String × String × Int) :=
-  [("", "2026-03-10", "Ur. l. RS 106/25", 17700), ("2026-03-10", "2026-03-24", "Ur. l. RS 38/26", 11180), ("2026-03-24", "2026-09-20", "Ur. l. RS 108/26", 7875),
-   ("2026-09-20", "2026-09-22", "ref. 1458/26", 4200), ("2026-09-22", "", "ref. 1464/26", 2100)]
+Natural gas as motor fuel 8,54 EUR/MWh from 1. 1. 2026 (0 in 2025) not modelled (no canonical motor gas). 
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+-/
+def petrolWin26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 3 10)), "Ur. l. RS 106/25", 49934), ((some (TaxKernel.Global.CalDay.ymd 2026 3 10)), (some (TaxKernel.Global.CalDay.ymd 2026 5 12)), "Ur. l. RS 38/26", 47457),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 5 12)), (some (TaxKernel.Global.CalDay.ymd 2026 6 16)), "ref. 599/26", 42625), ((some (TaxKernel.Global.CalDay.ymd 2026 6 16)), none, "ref. 953/26", 41759)]
+def dieselWin26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 3 10)), "Ur. l. RS 106/25", 43869), ((some (TaxKernel.Global.CalDay.ymd 2026 3 10)), (some (TaxKernel.Global.CalDay.ymd 2026 3 24)), "Ur. l. RS 38/26", 36277), ((some (TaxKernel.Global.CalDay.ymd 2026 3 24)), none, "Ur. l. RS 108/26", 33000)]
+def heatWin26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 3 10)), "Ur. l. RS 106/25", 17700), ((some (TaxKernel.Global.CalDay.ymd 2026 3 10)), (some (TaxKernel.Global.CalDay.ymd 2026 3 24)), "Ur. l. RS 38/26", 11180), ((some (TaxKernel.Global.CalDay.ymd 2026 3 24)), (some (TaxKernel.Global.CalDay.ymd 2026 9 20)), "Ur. l. RS 108/26", 7875),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 9 20)), (some (TaxKernel.Global.CalDay.ymd 2026 9 22)), "ref. 1458/26", 4200), ((some (TaxKernel.Global.CalDay.ymd 2026 9 22)), none, "ref. 1464/26", 2100)]
 def si26 : List ExciseRule :=
-  siRules petrolWin26 dieselWin26 heatWin26 [("", "", "Ur. l. RS 35/25, unchanged in 2026", 1295, 14124)]
-    [("", "", "Ur. l. RS 34/25, unchanged in 2026", 970900, 2160, 150)]
+  siRules petrolWin26 dieselWin26 heatWin26 [(none, none, "Ur. l. RS 35/25, unchanged in 2026", 1295, 14124)]
+    [(none, none, "Ur. l. RS 34/25, unchanged in 2026", 970900, 2160, 150)]
 -- guards: each 2026 window (100 000 l); alcohol and cigarettes as from 1. 6. 2025
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (siFuel .petrol "p" "" petrolWin26).map (fun e => e.dutyOn { good := .petrol, amount := 170000, quantity := 100000000 } {}) == [49934, 47457, 42625, 41759]
@@ -68,7 +75,7 @@ def familyYear (n : String) : FamilyYear :=
       run := fun a g p => ((SiGlobal.Consumption.vatExFamily []).run a g p).map (fun ch => { ch with statute := ch.statute ++ "; 2026: VAT 22 / 9,5 / 5 % unchanged (TEDB VAT 2026, B); wine excise 0 EUR: TEDB SI 4150 alcohol section 1. 7. 2026 identical to 1. 7. 2025 (B)" })
         ++ exciseRuleCharges SiGlobal.Y2026.Excise.si26 g }]
   | "2200/3000 employer contributions" => .replace SiGlobal.Y2026.Social.families
-  | "1100 Dohodnina od dobička iz kapitala" => .replace ((SiGlobal.model.families.filter (·.name == "1100 Dohodnina od dobička iz kapitala")).map fun f =>
+  | "1100 Dohodnina od dobička iz kapitala" => .rework (fun f =>
       { f with run := fun a g p => (f.run a g p).map fun ch => { ch with event := (if ch.event == "disposals 2025" then "disposals 2026" else ch.event), statute := ch.statute ++ "; 2026: ZDoh-2 132. člen (25/20/15/0 % by holding period) unchanged (slovenia-law NPB version from 5.6.2025; errata reviewer L2 si 0, A)" } })
   | "1200 withholding on payments abroad (pass 6)" =>
     .same "ZDDPO-2 70. člen 15 % unchanged (slovenia-law NPB version from 21.11.2025; errata reviewer L2 si 5, A)"
@@ -174,8 +181,24 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1100 Dohodnina od dobička iz kapitala"].all fun n => (SiGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [SiGlobal.Social.c0, SiGlobal.Social.c1, SiGlobal.Social.c2, SiGlobal.Social.c3, SiGlobal.Social.c4, SiGlobal.Social.c5, SiGlobal.Y2026.Social.c5_26, SiTax26.employeeSSC].all fun c => (c.name == SiGlobal.Social.c0.name) == c.isContrib SiGlobal.Social.c0
+#guard (SiGlobal.HistoricalEmployer.contribs.map (·.1)).all fun c => (c.name == SiGlobal.Social.c0.name) == c.isContrib SiGlobal.Social.c0
+#guard (SiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == SiGlobal.Social.c0.name) == c.isContrib SiGlobal.Social.c0
+#guard (SiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == SiGlobal.Social.c0.name) == c.isContrib SiGlobal.Social.c0
+#guard SiGlobal.Social.c0.id.isSome
+#guard [SiGlobal.Social.c0, SiGlobal.Social.c1, SiGlobal.Social.c2, SiGlobal.Social.c3, SiGlobal.Social.c4, SiGlobal.Social.c5, SiGlobal.Y2026.Social.c5_26, SiTax26.employeeSSC].all fun c => (c.name == SiGlobal.Social.c5.name) == c.isContrib SiGlobal.Social.c5
+#guard (SiGlobal.HistoricalEmployer.contribs.map (·.1)).all fun c => (c.name == SiGlobal.Social.c5.name) == c.isContrib SiGlobal.Social.c5
+#guard (SiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == SiGlobal.Social.c5.name) == c.isContrib SiGlobal.Social.c5
+#guard (SiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == SiGlobal.Social.c5.name) == c.isContrib SiGlobal.Social.c5
+#guard SiGlobal.Social.c5.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard SiGlobal.model.families.all fun f => (f.name == "1100 Dohodnina od dobička iz kapitala") == (f.id == some SiGlobal.FamilyIds.fam1100DohodninaOdDobickaIzKapitala)
+#guard model.families.all fun f => (f.name == "1100 Dohodnina od dobička iz kapitala") == (f.id == some SiGlobal.FamilyIds.fam1100DohodninaOdDobickaIzKapitala)
 end SiGlobal.Y2026
 
 namespace SiGlobal

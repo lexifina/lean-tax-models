@@ -159,7 +159,7 @@ private def occupancy (year : Nat) (g : CanonGlobal) : List Charge × List Strin
 def attach (year : Nat) (model : GlobalModel) : GlobalModel :=
   let tenantTax : Family := { name := "4100 Taxe d’habitation sur concession habitée", covers := [.propertyRecurrent], run := fun _ g _ => (occupancy year g).1 }
   { model with
-    families := (model.families.map fun existing => if existing.name == TdGlobal.cfpb.name then owners year existing else existing) ++ [tenantTax]
+    families := (model.families.map fun existing => if existing.isFamily TdGlobal.cfpb then owners year existing else existing) ++ [tenantTax]
     unsupported := fun args g => model.unsupported args g ++ ownerNotes year g ++ (occupancy year g).2 }
 
 end TdGlobal.Housing

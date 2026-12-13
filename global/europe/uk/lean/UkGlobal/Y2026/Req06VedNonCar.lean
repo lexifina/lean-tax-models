@@ -57,20 +57,34 @@ open TaxKernel TaxKernel.Global
 def normKind (k : String) : String :=
   ((k.toLower.replace "_" "").replace "-" "").replace " " ""
 
-def isMotorbicycle (k : String) : Bool :=
-  let s := normKind k
-  s == "motorcycle" || s == "motorbike" || s == "motorbicycle" || s == "scooter" || s == "moped"
+/-- L057 (reviewer D9 2026-12-12): the VED class a vehicle's kind gives, read once from the kind's text normalised as the
+rules read it (`normKind`: lower case, `_` `-` and spaces dropped): motor bicycle (motorcycle, motorbike, motorbicycle,
+scooter, moped), tricycle (tricycle, motortricycle, trike), light goods vehicle (van, lgv, lightgoodsvehicle, pickup),
+other. The rules branch on the class (they tested the text each time). -/
+inductive UkVedClass where
+  | motorbicycle | tricycle | lgv | other
+  deriving Repr, DecidableEq, Inhabited, BEq
 
-def isTricycle (k : String) : Bool :=
-  let s := normKind k
-  s == "tricycle" || s == "motortricycle" || s == "trike"
+def UkVedClass.ofKind (k : VehicleKind) : UkVedClass :=
+  let s := normKind k.text
+  if s == "motorcycle" || s == "motorbike" || s == "motorbicycle" || s == "scooter" || s == "moped" then .motorbicycle
+  else if s == "tricycle" || s == "motortricycle" || s == "trike" then .tricycle
+  else if s == "van" || s == "lgv" || s == "lightgoodsvehicle" || s == "pickup" then .lgv
+  else .other
 
-def isMotorcycleOrTricycle (k : String) : Bool :=
+-- provenance: regression (the reader on the forms the rules accepted)
+#guard ["motorcycle", "Motor-Bike", "scooter", "moped", "trike", "Motor_Tricycle", "van", "LGV", "light goods vehicle", "pickup", "car", "truck"].map
+  (fun t => UkVedClass.ofKind (VehicleKind.ofString t)) ==
+  [.motorbicycle, .motorbicycle, .motorbicycle, .motorbicycle, .tricycle, .tricycle, .lgv, .lgv, .lgv, .lgv, .other, .other]
+
+def isMotorbicycle (k : VehicleKind) : Bool := UkVedClass.ofKind k == .motorbicycle
+
+def isTricycle (k : VehicleKind) : Bool := UkVedClass.ofKind k == .tricycle
+
+def isMotorcycleOrTricycle (k : VehicleKind) : Bool :=
   isMotorbicycle k || isTricycle k
 
-def isLgv (k : String) : Bool :=
-  let s := normKind k
-  s == "van" || s == "lgv" || s == "lightgoodsvehicle" || s == "pickup"
+def isLgv (k : VehicleKind) : Bool := UkVedClass.ofKind k == .lgv
 
 def isZeroEmission (v : Vehicle) : Bool :=
   v.fuel == .electric || v.fuel == .hydrogen

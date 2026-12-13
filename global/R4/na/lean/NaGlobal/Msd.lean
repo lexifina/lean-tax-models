@@ -3,6 +3,7 @@ import NaGlobal.PensionAttribution
 import NaGlobal.MsdPayroll
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.Msd
 open TaxKernel TaxKernel.Global
@@ -30,7 +31,7 @@ def assessmentBase (year : Nat) (monthlyMaximum : Int) (employee : Adult) (data 
   let (_, ticks, _) ← MsdPayroll.workerInPeriod ⟨500, monthlyMaximum, 500, monthlyMaximum⟩ record (.ok registration) "March through February"
   return ticks / 12
 
-def assessments (year : Nat) (monthlyMaximum : Int) (household : Canon) :=
+def assessments (year : Nat) (monthlyMaximum : Int) (household : HouseholdLine) :=
   let records := TaxKernel.K.«adults».arr household.raw
   household.adults.zipIdx.map fun (adult, index) => assessmentBase year monthlyMaximum adult (records[index]?.getD Lean.Json.null)
 
@@ -39,7 +40,7 @@ def assessmentNotes (bases : List (Except String Rat)) : List String :=
     | .ok _ => none
     | .error reason => some s!"2100 MSD employee: adult {index + 1}: {reason}; employee contribution for this member not computed (GN 198/1995 regs. 5, 8 as amended by GN 53/2008 and GN 49/2009)"
 
-def annual (year : Nat) (monthlyMaximum : Int) (household : Canon) (original : Out) : Out :=
+def annual (year : Nat) (monthlyMaximum : Int) (household : HouseholdLine) (original : Out) : Out :=
   let bases := assessments year monthlyMaximum household
   let basic := (bases.filterMap Except.toOption).sum
   let employeeTicks := 90 * basic.num
@@ -97,7 +98,7 @@ def householdNotes (bands : MsdPayroll.Bands) (input : CanonGlobal) : List Strin
     | .error reason => some s!"2200 MSD employer: adult {index + 1}: {reason}; calendar employer contribution not computed (GN 198/1995 regs. 5, 8)"
 
 def employerFamily (bands : MsdPayroll.Bands) (basis : String) (original : Family) : Family :=
-  if original.name != NaGlobal.msd.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam2200MaternityLeaveSickLeaveAndDeathBe) then original else
   { original with
     run := fun _ input _ =>
       if input.entity == .company then
@@ -127,7 +128,7 @@ def dated (models : DatedModel) : DatedModel :=
       unsupported := fun args input => original.unsupported args input ++ (if input.entity == .company then MsdPayroll.notes bands input else PensionAttribution.notes input.household ++ householdNotes bands input ++ assessmentNotes (assessments year bands.laterMax input.household)) }
   { base := wrap 2025 models.base country25 employer25 MsdPayroll.year25,
     years := models.years.map fun model =>
-      if model.year == "2026" then
+      if (toString model.year) == "2026" then
         wrap 2026 model country26 employer26 MsdPayroll.year26
       else model }
 

@@ -19,8 +19,20 @@ Source: Tax Code as amended to 14.05.2025 (official English text).
 namespace TjGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/-- art. 183(4) rates in basis points: production 13 %, credit/financial organisations and mobile companies 20 %,
+other 18 %. -/
+def prodRate : Int := 1300
+def bankRate : Int := 2000
+def stdRate : Int := 1800
+/-- arts. 237(1), 238(1): 12 %; art. 239(8)7): other income of non-residents 15 %. -/
+def whtDivRate : Int := 1200
+def whtIntRate : Int := 1200
+def whtOtherRate : Int := 1500
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): art. 183(4) "барои фаъолият оид ба истеҳсоли молҳо - 13 фоиз", "ташкилотҳои қарзии молиявӣ ва ширкатҳои мобилӣ - 20 фоиз", "- 18 фоиз"; 237(1)/238(1) "12 фоиз"; 239(8)7) "15 фоиз"
+theorem anchor_corporate_rates : prodRate = 13 * 100 ∧ bankRate = 20 * 100 ∧ stdRate = 18 * 100 ∧ whtDivRate = 12 * 100 ∧ whtIntRate = 12 * 100 ∧ whtOtherRate = 15 * 100 := by decide
+
 /-- The rate by the company's flags (sector), else the general rate. -/
-def rateOf (co : Company) : Int := if co.flags.contains "production" then 1300 else if co.flags.contains "financial" then 2000 else if co.flags.contains "mobile" then 2000 else 1800
+def rateOf (co : Company) : Int := if co.flags.contains "production" then prodRate else if co.flags.contains "financial" then bankRate else if co.flags.contains "mobile" then bankRate else stdRate
 
 def cit (co : Company) : CorpRegime :=
   { name := "Profit tax (андози фоида)",
@@ -60,19 +72,19 @@ def incomeCharges (g : CanonGlobal) (regime : CorpRegime) (statute : String) : L
   let (manufactures, mixed) := manufacturingFacts g
   if g.company.flags.contains "nationalBankOfTajikistan" || uncertainBank g || mixed then []
   else if (bankFacts g).1 then
-    let banking := { regime with sched := Schedule.flat 2000 }
+    let banking := { regime with sched := Schedule.flat bankRate }
     [banking.citCharge g.company "Tax Code arts. 2(22)-(23), 183(4): барои фаъолияти ташкилотҳои қарзии молиявӣ ва ширкатҳои мобилӣ - 20 фоиз; art. 180(2),(4) distinguishes the National Bank's own income from withholding"]
   else if manufactures && g.year == 2025 && !g.company.flags.contains "production" then
-    let production := { regime with sched := Schedule.flat 1300 }
+    let production := { regime with sched := Schedule.flat prodRate }
     [production.citCharge g.company "Tax Code art. 183(4): барои фаъолият оид ба истеҳсоли молҳо - 13 фоиз; art. 397(13): through 31 December 2025"]
   else [regime.citCharge g.company statute]
 
 def wht : Wht :=
   { name := "Withholding tax on non-residents", rules := [
-      { kind := .dividend, rateBp := 1200, statute := "art. 237 (1) (12 %, Law No. 2159 of 15.04.2025)" },
-      { kind := .interest, rateBp := 1200, statute := "art. 238 (1) (12 %)" },
-      { kind := .royalty, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" },
-      { kind := .services, rateBp := 1500, statute := "art. 239 (8) 7) (other income 15 %)" }] }
+      { kind := .dividend, rateBp := whtDivRate, statute := "art. 237 (1) (12 %, Law No. 2159 of 15.04.2025)" },
+      { kind := .interest, rateBp := whtIntRate, statute := "art. 238 (1) (12 %)" },
+      { kind := .royalty, rateBp := whtOtherRate, statute := "art. 239 (8) 7) (other income 15 %)" },
+      { kind := .services, rateBp := whtOtherRate, statute := "art. 239 (8) 7) (other income 15 %)" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide

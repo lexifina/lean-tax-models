@@ -5,6 +5,7 @@ import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SsGlobal.FamilyIds
 
 namespace SsGlobal.Beverages
 open Lean TaxKernel TaxKernel.Global
@@ -64,7 +65,7 @@ private def legacyBasket (g : CanonGlobal) : CanonGlobal :=
 private def withBeverages (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != SsGlobal.excise.name then family else
+      if (family.id != some SsGlobal.FamilyIds.fam5121ExciseDuty) then family else
         { family with run := fun args g prev => family.run args (legacyBasket g) prev ++
             (assessments g).filterMap fun (_, _, result) => result.toOption },
     unsupported := fun args g => model.unsupported args g ++ (assessments g).filterMap fun (index, heading, result) =>
@@ -76,5 +77,32 @@ private def withBeverages (model : GlobalModel) : GlobalModel :=
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withBeverages model.base, years := model.years.map withBeverages }
+
+
+/- Financial Act 2024/25 Sch. 1(A) item 7 (law/fa2425_ocr1-45_20261213.txt; FY2024/25 column, confirmed by the "CURRENT" column of
+   the MoFP Draft Finance Bill 2025/26): 20.09 "5% 5%", 22.01 "10%, 15%", 22.02 "5% 5%", 22.03 "50% 50%", 22.04 50 %, 22.05 "50% 50%",
+   22.06 "50% 50%", 22.07 "100% 100%", 22.08 "100% 100%", 27.10 "5% 5%". Customs value 1,234,567:
+   5 % = 61,728.35 -> 61,728; 15 % = 185,185.05 -> 185,185; 50 % = 617,283.5 -> 617,283; 100 % = 1,234,567. -/
+-- provenance: statute (Financial Act 2024/25 Schedule 1(A) item 7, chapters 20, 22 and 27)
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2009.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 61728
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2201.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 185185
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2202.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 61728
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2203.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 617283
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2204.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 617283
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2205.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 617283
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2206.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 617283
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2207.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 1234567
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2208.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 1234567
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"2710.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 61728
 
 end SsGlobal.Beverages

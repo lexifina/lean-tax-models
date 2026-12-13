@@ -1,6 +1,7 @@
 import PeGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PeGlobal.FamilyIds
 
 /-!
 Peru national personal securities income, 2025 and 2026.
@@ -51,7 +52,7 @@ def scopeNotes (g : CanonGlobal) : List String :=
 
 /-- Replace the obsolete legacy warning in global output. The legacy PIT
 amount stays its baseline; the annual securities family books the assessment. -/
-def pitNote (j : Json) (c : Canon) : Json :=
+def pitNote (j : Json) (c : HouseholdLine) : Json :=
   if c.capitalGains == 0 then j else
   j.setObjVal! TaxKernel.K.«unsupported».name (Json.arr ((TaxKernel.K.«unsupported».arr j).map fun s =>
     if (s.getStr?.toOption.getD "").startsWith "capitalGains:" then
@@ -62,7 +63,7 @@ def withSecurities (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c => pitNote (m.pit args c) c,
     families := m.families.map fun f =>
-      if f.name == PeGlobal.Capital.cgF.name then
+      if (f.id == some PeGlobal.FamilyIds.fam1100RentasDeSegundaCategoriaGanancias) then
         { f with run := fun args g prior => f.run args (withAggregate g) prior }
       else f,
     unsupported := fun args g => m.unsupported args g ++ scopeNotes g }

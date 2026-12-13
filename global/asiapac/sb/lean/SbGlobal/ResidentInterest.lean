@@ -1,6 +1,7 @@
 import SbGlobal.Y3Income5
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SbGlobal.FamilyIds
 
 namespace SbGlobal.ResidentInterest
 open TaxKernel TaxKernel.Global Lean
@@ -43,7 +44,7 @@ private def exemptFamily (family : Family) : Family :=
 def withExemptInterest (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name == SbGlobal.Y3Income5.name then exemptFamily family else family
+      if (family.id == some SbGlobal.FamilyIds.fam1100WithholdingOnResidentDividendsAnd) then exemptFamily family else family
     unsupported := fun args g => model.unsupported args g ++ (exemptRows g).filterMap (fun (_, outcome) =>
       match outcome with | .error reason => some reason | .ok _ => none) }
 

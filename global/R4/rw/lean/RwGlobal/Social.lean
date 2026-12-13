@@ -40,3 +40,15 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end RwGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Presidential Order n° 086/01 of 12/12/2024 (O.G. n° Special of 13/12/2024) art. 1 (a) (12 % from 1 January 2025; art. 5 repeals P.O. n° 009/01 of 10/05/2016) an; rate 6 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((RwGlobal.pension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [60000]
+#guard ((RwGlobal.pension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6000000000]
+-- provenance: statute (Law n° 003/2016 establishing and governing maternity leave benefits scheme (Official Gazette n° Special of 20/04/2016) art. 6-7; Law n° 049/2024 of 04/06/2024 a; rate 0,3 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((RwGlobal.maternity.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3000]
+#guard ((RwGlobal.maternity.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [300000000]
+-- provenance: statute (RSSB page 'Occupational Hazards' (an archived copy 2013-07-09, R4/fetch/p14/rw_rssb_oh_2013.html): 'A contribution of 2% of salary is paid on behalf of mandatory members; rate 2% with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((RwGlobal.hazards.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [20000]
+#guard ((RwGlobal.hazards.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [2000000000]
+-- B2 payroll tests: end

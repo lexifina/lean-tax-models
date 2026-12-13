@@ -42,18 +42,18 @@ def aeNationality (g : CanonGlobal) : String :=
     | .error _ => "national"
 
 /-- CR 21/2020 schedules (CR 37/2022): two-year work permit, issue or renewal, by establishment category -/
-def mohrePermit2y (cat : String) : Option Int :=
+def mohrePermit2y (cat : RiskClassIn) : Option Int :=
   match cat with
-  | "1" => some 250
-  | "2" => some 1200
-  | "3" => some 3450
+  | .num 1 => some 250
+  | .num 2 => some 1200
+  | .num 3 => some 3450
   | _ => none
 
 /-- the year's share of the two-year fee -/
-def mohrePermitYear (cat : String) : Option Int := (mohrePermit2y cat).map (· / 2)
+def mohrePermitYear (cat : RiskClassIn) : Option Int := (mohrePermit2y cat).map (· / 2)
 
-def mohreStatute (cat : String) : String :=
-  s!"Cabinet Resolution 21/2020 schedules as amended by Cabinet Resolution 37/2022 (MoHRE): two-year work permit, category {cat} establishment; half booked for the year"
+def mohreStatute (cat : RiskClassIn) : String :=
+  s!"Cabinet Resolution 21/2020 schedules as amended by Cabinet Resolution 37/2022 (MoHRE): two-year work permit, category {cat.text} establishment; half booked for the year"
 
 def payroll : Family :=
   { name := "3000 MoHRE work-permit fee", covers := [.payroll],
@@ -85,7 +85,7 @@ def payrollUnsupported (g : CanonGlobal) : List String :=
   else []
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard mohrePermitYear "1" == some 125 && mohrePermitYear "2" == some 600 && mohrePermitYear "3" == some 1725
-#guard mohrePermitYear "" == none
+#guard mohrePermitYear (.num 1) == some 125 && mohrePermitYear (.num 2) == some 600 && mohrePermitYear (.num 3) == some 1725
+#guard mohrePermitYear .absent == none && mohrePermitYear (.other "1a") == none && mohrePermitYear (.other "01") == none
 
 end AeGlobal

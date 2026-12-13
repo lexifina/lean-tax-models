@@ -78,7 +78,7 @@ def charges (cs : List DCls) (g : CanonGlobal) : List Charge :=
       if ds.isEmpty then [] else
       (if c.perDisposal then ds.map (fun d => [d]) else [ds]).map fun part =>
         charge .pit c.tax (isum (part.map (·.gain))) (fun _ => divR .down (gainsOf c part * c.ratioNum) c.ratioDen) (fun v => r.due v)
-          (event := "disposals") (statute := c.statute)
+          (event := "disposals") (onDisposal := true) (statute := c.statute)
     | _, _ => []
 
 def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=
@@ -117,5 +117,10 @@ def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 #guard (notes26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":300000,\"cost\":200000,\"heldMonths\":12}]}")).length ≥ 1
 #guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 #guard (notes26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
+
+
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 172.1 real estate held up to "трьох років" 5 % PIT + 5 % levy: (5,000,000 - 1,000,000) x 10 % = 400,000 at 36 months; 37 months is outside the priced class)
+#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":5000000,\"cost\":1000000,\"heldMonths\":36}]}") == [400000]
+#guard dues family26 (gl "{\"id\":\"g3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"g3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":5000000,\"cost\":1000000,\"heldMonths\":37}]}") == []
 
 end UaGlobal.G3Gains0

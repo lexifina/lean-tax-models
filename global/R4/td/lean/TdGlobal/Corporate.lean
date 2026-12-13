@@ -2,6 +2,7 @@ import R4Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import TdGlobal.ChargeIds
 
 /-!
 # Chad 2025: corporate income tax (1200) and withholding (generated from `R4/specs/td.json`)
@@ -17,7 +18,7 @@ namespace TdGlobal
 open TaxKernel TaxKernel.Global
 
 def citR : CorpRegime :=
-  { name := "Impôt sur les sociétés", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
+  { name := "Impôt sur les sociétés", chargeId := some TdGlobal.ChargeIds.ImpotSurLesSocietes, sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
@@ -58,9 +59,9 @@ def relatedInterestExcess (g : CanonGlobal) : Int :=
   | .ok _ => if principal > 0 then min interest (max (interest - principal * max (TaxKernel.K.«marketInterestRateBp».int co) 0 / 10000) 0) else 0
   | _ => 0
 
-def corporate : Family :=
+def corporate : Family := Family.withFamilyId (
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } "CGI arts. 143, 149–152 : IS ordinaire à 30 % du bénéfice imposable par tranches entières de 20 000 FCFA ; minimum fiscal de 2 % du chiffre d’affaires HT, produits divers ou accessoires compris, imputable au titre de la même année." (step := 20000)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT { g.company with addBacks := g.company.addBacks + relatedInterestExcess g } "CGI arts. 143, 149–152 : IS ordinaire à 30 % du bénéfice imposable par tranches entières de 20 000 FCFA ; minimum fiscal de 2 % du chiffre d’affaires HT, produits divers ou accessoires compris, imputable au titre de la même année." (step := 20000)] ++ whtR.charges g.company }) ⟨"TdGlobal.corporate"⟩
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

@@ -404,3 +404,72 @@ private def p (age : Nat) (blind : Bool := false) : Person := { age := age, blin
 end Tests
 
 end TaxCode26.Individual.B
+
+-- B5 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (26 U.S.C. § 63 (c) (2) with Rev. Proc. 2025-32 § 4.14 (1): basic standard deduction $32,200 (joint / surviving spouse), $24,150 (head of household), $16,100 (others), via anchor anchor_TaxCode26_Individual_B_basicStandard_2026)
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨40, false⟩ } == 16100
+#guard TaxCode26.Individual.B.standardDeduction { filing := .mfj, head := ⟨40, false⟩, spouse := some ⟨40, false⟩ } == 32200
+#guard TaxCode26.Individual.B.standardDeduction { filing := .hoh, head := ⟨40, false⟩ } == 24150
+#guard TaxCode26.Individual.B.standardDeduction { filing := .mfs, head := ⟨40, false⟩ } == 16100
+-- provenance: statute (26 U.S.C. § 63 (c) (5), Rev. Proc. 2025-32 § 4.14 (2): a dependant's basic standard deduction "shall not exceed the greater of" $1,350 or $450 plus earned income, via anchor anchor_TaxCode26_Individual_B_dependent_2026): earned income 0 / 899 / 901 / 5,000 / 20,000
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true } == 1350
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true, wages := 899 } == 1350
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true, wages := 901 } == 1351
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true, wages := 5000 } == 5450
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true, wages := 20000 } == 16100
+-- provenance: statute (26 U.S.C. § 63 (c) (3), (f), Rev. Proc. 2025-32 § 4.14 (3): additional amount $1,650 per box (aged 65 or blind), $2,050 if unmarried, via anchor anchor_TaxCode26_Individual_B_additionalUnit_2026): single aged 65, single aged 65 and blind, joint return with both spouses 65, head of household aged 70
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨65, false⟩ } == 18150
+#guard TaxCode26.Individual.B.standardDeduction { filing := .single, head := ⟨65, true⟩ } == 20200
+#guard TaxCode26.Individual.B.standardDeduction { filing := .mfj, head := ⟨66, false⟩, spouse := some ⟨65, false⟩ } == 35500
+#guard TaxCode26.Individual.B.standardDeduction { filing := .hoh, head := ⟨70, false⟩ } == 26200
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (dollars, taxable year 2026; expected values by arithmetic from the anchored Rev. Proc. 2025-32 amounts (UsGlobal/Anchors.lean) and the quoted IRC provisions; not the model's output)
+section B7Std
+open TaxCode26.Individual
+/- IRC § 63 (c) (2) with Rev. Proc. 2025-32 § 4.14 (1) (2026): $32,200 joint return or surviving spouse, $24,150 head of
+   household, $16,100 any other case. § 63 (c) (5) (Rev. Proc. 2025-32 § 4.14 (2)): a dependent's basic standard deduction
+   is at most the greater of $1,350 or $450 plus earned income: wages 0 -> 1,350; 5,000 -> 5,450; 20,000 -> 20,450,
+   capped at the basic 16,100. § 63 (f) (Rev. Proc. 2025-32 § 4.14 (3)): $1,650 for each 65-or-older or blind box,
+   $2,050 if unmarried: single 70 -> 2,050; single 70 and blind -> 4,100; joint 70 / 68 -> 3,300; head of household 66
+   -> 2,050; separate return 70 -> 1,650; single 40 -> 0. -/
+-- provenance: statute (IRC § 63 (c) (2), Rev. Proc. 2025-32 § 4.14 (1), via anchor anchor_TaxCode26_Individual_B_basicStandard_2026)
+#guard TaxCode26.Individual.B.basicStandardFor { filing := .single, head := ⟨40, false⟩ } == 16100
+#guard TaxCode26.Individual.B.basicStandardFor { filing := .mfj, head := ⟨40, false⟩, spouse := some ⟨40, false⟩ } == 32200
+#guard TaxCode26.Individual.B.basicStandardFor { filing := .qss, head := ⟨40, false⟩ } == 32200
+#guard TaxCode26.Individual.B.basicStandardFor { filing := .hoh, head := ⟨40, false⟩ } == 24150
+#guard TaxCode26.Individual.B.basicStandardFor { filing := .mfs, head := ⟨40, false⟩ } == 16100
+-- provenance: statute (IRC § 63 (c) (5), Rev. Proc. 2025-32 § 4.14 (2), via anchor anchor_TaxCode26_Individual_B_dependent_2026)
+#guard [0, 5000, 20000].map (fun w => TaxCode26.Individual.B.basicStandardFor { filing := .single, head := ⟨17, false⟩, canBeClaimedAsDependent := true, wages := w }) == [1350, 5450, 16100]
+-- provenance: statute (IRC § 63 (f), Rev. Proc. 2025-32 § 4.14 (3), via anchor anchor_TaxCode26_Individual_B_additionalUnit_2026)
+#guard TaxCode26.Individual.B.additionalStandard { filing := .single, head := ⟨70, false⟩ } == 2050
+#guard TaxCode26.Individual.B.additionalStandard { filing := .single, head := ⟨70, true⟩ } == 4100
+#guard TaxCode26.Individual.B.additionalStandard { filing := .mfj, head := ⟨70, false⟩, spouse := some ⟨68, false⟩ } == 3300
+#guard TaxCode26.Individual.B.additionalStandard { filing := .hoh, head := ⟨66, false⟩ } == 2050
+#guard TaxCode26.Individual.B.additionalStandard { filing := .mfs, head := ⟨70, false⟩ } == 1650
+#guard TaxCode26.Individual.B.additionalStandard { filing := .single, head := ⟨40, false⟩ } == 0
+end B7Std
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (SALT cap 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 164 (b)(6)(B) (half for a married individual filing separately) and (7) (law/usc26_164_olrc_
+20261211.txt): applicable limitation amount "$40,400" for 2026, "reduced by 30 percent of the excess ... of ... modified
+adjusted gross income over the threshold amount (half the threshold amount ... separate return)", threshold "$505,000",
+"not ... less than $10,000": single 600,000 -> 40,400 - 28,500 = 11,900; 605,000 -> 10,400; 700,000 -> 10,000; 505,000 ->
+40,400; 612,345 -> 10,000; joint 600,000 -> 11,900; separate 252,500 -> 20,200; 300,000 -> (40,400 - 14,250) / 2 = 13,075;
+500,000 -> 10,000 / 2 = 5,000. -/
+-- provenance: statute (IRC § 164 (b)(6)(B), (7)(A)(ii), (B), law/usc26_164_olrc_20261211.txt, via anchors anchor_TaxCode26_Individual_B_saltBase / anchor_TaxCode26_Individual_B_saltThreshold)
+#guard [(TaxCode26.Individual.Filing.single, 600000, 11900), (.single, 605000, 10400), (.single, 700000, 10000), (.single, 505000, 40400),
+    (.single, 612345, 10000), (.mfj, 600000, 11900), (.mfs, 252500, 20200), (.mfs, 300000, 13075), (.mfs, 500000, 5000)].all fun (f, m, cap) =>
+  TaxCode26.Individual.B.saltCap f m == cap
+-- B9 statute tests: end
+
+-- B9 statute tests: begin (QBI component 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 199A (b)(2), (3) with Rev. Proc. 2025-32 § 4.26 (law/rp-25-32.txt: threshold $201,750 ($403,500
+joint), phase-in range to $276,750 ($553,500)): QBI 123,457, W-2 wages 40,000, UBIA 500,000: below the threshold 20 % =
+24,691.40 -> 24,691 (single 150,000; joint 400,000); above the range the lesser of that and the greater of 50 % x 40,000 =
+20,000 and 25 % x 40,000 + 2.5 % x 500,000 = 22,500 -> 22,500 (single 276,751 and 300,000; joint 553,501). -/
+-- provenance: statute (IRC § 199A (b)(2)-(3), (e)(2), Rev. Proc. 2025-32 § 4.26, law/rp-25-32.txt, via anchor anchor_TaxCode26_B_qbi_2026)
+#guard [(TaxCode26.Individual.Filing.single, 150000, 24691), (.mfj, 400000, 24691), (.single, 276751, 22500), (.single, 300000, 22500), (.mfj, 553501, 22500)].all fun (f, ti, d) =>
+  TaxCode26.Individual.B.qbiComponent f ti 123457 40000 500000 == d
+-- B9 statute tests: end

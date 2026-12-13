@@ -40,9 +40,12 @@ def excise : Excise :=
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
+/-- Lei 8/2008 Anexo I b): services-tax rate 5 % in basis points. -/
+def servicesRateBp : Int := 500
+
 def servicesTax (xs : List Spend) : List Charge :=
   (xs.filter fun s => s.good == .hotels || s.good == .restaurants || s.good == .communication).map fun s =>
-    charge .goodsOther "Imposto sobre serviços" s.amount id (fun x => divR .down (pos x * 500) BP) (event := s.good.name)
+    charge .goodsOther "Imposto sobre serviços" s.amount id (fun x => divR .down (pos x * servicesRateBp) BP) (event := s.good.name)
       (bearer := .consumer) (statute := "Lei 8/2008 art. 5.º, Anexo I b) (5 %; turnover ≥ US$ 500 a month)")
 
 /-- Lei 8/2024 art. 3.º n.º 4 b), c): beer below 4,5 % alcohol US$ 2,70 per litre, other beer US$ 4,50. -/
@@ -54,7 +57,7 @@ def beerCharge (spend : Spend) (perL : Int) : Charge :=
     (statute := "Lei 8/2024 (OGE 2025) art. 3.º n.º 4 b)-c)")
 
 def isHeading (heading : String) (customs : CustomsX) : Bool :=
-  (hsNormalize customs.hsRaw).any (hsCovers heading)
+  (customs.hsRaw.code?).any (hsCovers heading)
 
 def smokingArticleHeading (customs : CustomsX) : Bool :=
   isHeading "9613" customs || isHeading "9614" customs
@@ -75,14 +78,14 @@ def drinkGood (spend : Spend) : Bool :=
 
 def fermentedDrink (spend : Spend) (customs : CustomsX) : Bool :=
   drinkGood spend &&
-    (hsNormalize customs.hsRaw).any (fun hs => ["2204", "2205", "2206"].any (fun heading => hsCovers heading hs))
+    (customs.hsRaw.code?).any (fun hs => ["2204", "2205", "2206"].any (fun heading => hsCovers heading hs))
 
 def spiritsHeading (spend : Spend) (customs : CustomsX) : Bool :=
   drinkGood spend && (isHeading "220710" customs || isHeading "2208" customs)
 
 def beerHeadingRate (spend : Spend) (customs : CustomsX) : Option Int :=
   if !drinkGood spend then none else do
-    let hs ← hsNormalize customs.hsRaw
+    let hs ← customs.hsRaw.code?
     if hsCovers "22030010" hs then some 270
     else if hsCovers "22030020" hs then some 450 else none
 
@@ -116,7 +119,7 @@ def namedFuel (spend : Spend) : Bool :=
 
 def unresolvedPetroleum (spend : Spend) (customs : CustomsX) : Bool :=
   !petroleumSubheading customs &&
-    ((namedFuel spend && (hsNormalize customs.hsRaw).isSome) || spend.good == .heatingOil ||
+    ((namedFuel spend && (customs.hsRaw.code?).isSome) || spend.good == .heatingOil ||
       (spend.good == .other && isHeading "2710" customs))
 
 def otherPetroleumCharges (g : CanonGlobal) : List Charge :=
@@ -162,14 +165,14 @@ def tobaccoGood (spend : Spend) : Bool :=
 
 def taxableTobacco (spend : Spend) (customs : CustomsX) : Bool :=
   ((tobaccoGood spend || spend.good == .other) &&
-    (hsNormalize customs.hsRaw).any (fun hs => ["2401", "2402", "2403"].any (fun heading => hsCovers heading hs))) ||
-    (spend.good == .cigarettes && customs.hsRaw.isEmpty)
+    (customs.hsRaw.code?).any (fun hs => ["2401", "2402", "2403"].any (fun heading => hsCovers heading hs))) ||
+    (spend.good == .cigarettes && (customs.hsRaw == TaxKernel.Global.HsIn.absent))
 
 def tobaccoBasket (g : CanonGlobal) : List (Spend × SpendX × CustomsX) :=
   let raw := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionC g).zipIdx.filterMap fun (line, index) =>
     let (spend, _, customs) := line
-    if !customs.hsRaw.isEmpty && taxableTobacco spend customs &&
+    if !(customs.hsRaw == TaxKernel.Global.HsIn.absent) && taxableTobacco spend customs &&
       TaxKernel.K.«exciseExempt».bool (raw.getD index Lean.Json.null) false then none else some line
 
 def tobaccoCharges (g : CanonGlobal) : List Charge :=
@@ -231,4 +234,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (beerCharge { good := .beer, amount := 50, quantity := 10000 } (beerPerL 500)).due == 45
 #guard (servicesTax [{ good := .restaurants, amount := 1000 }]).map (·.due) == [50]
 
+/- hand arithmetic (quantity in millilitres): spirits 1,234 L x US$ 8.90 = 10,982.6 -> 10,982; petrol 1,234 L x 0.06 = 74.04 -> 74;
+   diesel 2,345 L x 0.06 = 140.7 -> 140; services 5 % x 12,340 = 617 -/
+-- provenance: statute (exchange/law/TL/consolidated.pdf, Jornal da República I-33-B 27 Aug 2019, Lei 8/2008 republished, sha256 ab1cc7e9... Anexo II "2207, 2208 Álcool etílico ... US$ 8,90 por litro", "2710 Gasolina, gasóleo e outros derivados de petróleo US$ 0,06 por litro"; Anexo I 1 b) "igual ou superior a US$ 500: 5%")
+#guard excise.duty { good := .spirits, amount := 30, quantity := 1234000, abvBp := 4000 } == 10982
+#guard excise.duty { good := .petrol, amount := 30, quantity := 1234000 } == 74
+#guard excise.duty { good := .diesel, amount := 30, quantity := 2345000 } == 140
+#guard (servicesTax [{ good := .hotels, amount := 12340 }]).map (·.due) == [617]
+#guard (servicesTax [{ good := .communication, amount := 12340 }]).map (·.due) == [617]
 end TlGlobal.Consumption

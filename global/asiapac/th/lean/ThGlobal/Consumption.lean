@@ -1,3 +1,4 @@
+import ThGlobal.Sub
 import ThGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -96,7 +97,7 @@ def thRate (gd : Good) (sub : String) : Option Int :=
 def thScopedStatute : String := "RevenueCode81(1)(a)/(f),81/1,81/3;RoyalDecree432/2548arts4/5; combined7%RDguidance: https://www.rd.go.th/5206.html ; https://www.rd.go.th/22646.html ; https://www.rd.go.th/english/6043.html"
 
 def thBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "th"
+  (consumptionX g).any fun (_,x) => ThGlobal.ThScope.ofText x.sub == .scoped
 
 /-- Use the explicit transaction year for VAT and its status notes; annual PIT may use another year. -/
 def thVatYear (g : CanonGlobal) : Nat :=
@@ -107,7 +108,7 @@ def thVatYear (g : CanonGlobal) : Nat :=
 def thBasketReady (g : CanonGlobal) : Bool :=
   (thVatYear g == 2025 || thVatYear g == 2026) && thDate (TaxKernel.K.«date».str g.raw) (thVatYear g)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-    && (x.date == "" || thDate x.date (thVatYear g)) && (thRate s.good x.sub).isSome)
+    && (x.date == TaxKernel.Global.DateIn.absent || thDate x.date.text (thVatYear g)) && (thRate s.good x.sub).isSome)
 
 def thBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -117,7 +118,7 @@ def thBasket (g : CanonGlobal) : List Charge :=
     let bp := (thRate s.good x.sub).getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := thScopedStatute)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := thScopedStatute)]
 
 def thRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def thBusinessActive (g : CanonGlobal) : Bool := (thRegime g).startsWith "th"
@@ -150,15 +151,15 @@ def thBusiness (g : CanonGlobal) : List Charge :=
   let due := if thSmallStatus g then 0 else
     isum ((g.company.sales.zip (thRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := thScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := thScopedStatute)]
 
 /-- พ.ร.บ.ภาษีสรรพสามิต 2560 มาตรา 17 (1): ad valorem on the retail price net of VAT 7 %. -/
-def thRule (g : Good) (sub nm st : String) (adv perNum perDen : Int) (pure : Bool := false) (fr to : String := "") : ExciseRule :=
+def thRule (g : Good) (sub nm st : String) (adv perNum perDen : Int) (pure : Bool := false) (fr to : Option TaxKernel.Global.CalDay := none) : ExciseRule :=
   { good := g, sub := sub, name := nm, adValoremBp := adv, valueBase := .netOfVat, vatBp := 700,
     perUnitNum := perNum, perUnitDen := perDen, onPureAlcohol := pure, validFrom := fr, validTo := to,
     statute := "พ.ร.บ.ภาษีสรรพสามิต พ.ศ. 2560 มาตรา 5, 17 (1); กฎกระทรวงกำหนดพิกัดอัตราภาษีสรรพสามิต พ.ศ. 2560 " ++ st }
 
-def thFuel (fr to : String) (e10 benz e20 dsl : Int) (reg : String) : List ExciseRule :=
+def thFuel (fr to : Option TaxKernel.Global.CalDay) (e10 benz e20 dsl : Int) (reg : String) : List ExciseRule :=
   [thRule .petrol "benzine" "ภาษีสรรพสามิต (น้ำมันเบนซิน)" s!"ประเภทที่ 01.01 (1), {reg}: {benz}/1000 บาทต่อลิตร" 0 benz 1000 false fr to,
    thRule .petrol "e20" "ภาษีสรรพสามิต (แก๊สโซฮอล์ อี 20)" s!"ประเภทที่ 01.01 (4), {reg}: {e20}/1000 บาทต่อลิตร" 0 e20 1000 false fr to,
    thRule .petrol "" "ภาษีสรรพสามิต (แก๊สโซฮอล์ อี 10)" s!"ประเภทที่ 01.01 (3), {reg}: {e10}/1000 บาทต่อลิตร" 0 e10 1000 false fr to,
@@ -175,8 +176,8 @@ def thDrinksTobacco : List ExciseRule :=
        priceQty := 20000, minUnitPrice := 72 }]
 
 def thPeriods : List (List ExciseRule) :=
-  [thFuel "" "2025-05-07" 5850 6500 5200 6440 "ฉบับที่ 36, 38, 41",
-   thFuel "2025-05-07" "" 6750 7500 6000 7440 "ฉบับที่ 42 (from 7 May 2025)",
+  [thFuel none (some (TaxKernel.Global.CalDay.ymd 2025 5 7)) 5850 6500 5200 6440 "ฉบับที่ 36, 38, 41",
+   thFuel (some (TaxKernel.Global.CalDay.ymd 2025 5 7)) none 6750 7500 6000 7440 "ฉบับที่ 42 (from 7 May 2025)",
    thDrinksTobacco]
 
 /-- ExciseAct2560arts16-17; MR42/2568items01.01,01.05 explicitly count
@@ -198,10 +199,10 @@ def thExciseCharges (g : CanonGlobal) : List Charge :=
   thPeriods.flatMap fun rs =>
     (consumptionX g).flatMap fun (s,x) =>
       ((rs.filter (fun r => r.appliesTo g.year s x)).take 1).map fun r =>
-        if g.year != 2025 || (!r.openWindow && !thDate x.date) then r.toCharge g.year s x else
+        if g.year != 2025 || (!r.openWindow && !thDate x.date.text) then r.toCharge g.year s x else
         charge .excise r.name s.amount (fun _ => r.value s x)
           (fun _ => thMeasuredDue2025 r s)
-          (event := if x.sub == "" then s.good.name else x.sub) (bearer := .consumer)
+          (event := if ThGlobal.ThSub.ofText x.sub == ThGlobal.ThSub.unstated then s.good.name else x.sub) (bearer := .consumer)
           (statute := r.statute ++ "; ExciseAct2560arts16-17; exactcomponent sum; fuel fractional litres count as one litre (MR42/2568); https://www.excise.go.th/")
 
 def thVehSt : String := "Motor Vehicle Act B.E. 2522 annual tax (Department of Land Transport rate page, 2016): "
@@ -209,7 +210,7 @@ def thVehSt : String := "Motor Vehicle Act B.E. 2522 annual tax (Department of L
 /-- Private passenger car (up to 7 seats), by cc; × 2 for a juristic person; reduction from the 6th registration year. -/
 def thCarTax (company : Bool) : VehicleTax :=
   { name := if company then "ภาษีรถประจำปี (รถยนต์นั่งส่วนบุคคล, นิติบุคคล)" else "ภาษีรถประจำปี (รถยนต์นั่งส่วนบุคคล)",
-    kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .lpg, .cng],
+    kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .lpg, .cng],
     parts := [(.engineCcm, { steps := [(0, 50), (600, 150), (1800, 400)], den := 100 })],
     ageFactors := [(5, 9000), (6, 8000), (7, 7000), (8, 6000), (9, 5000)],
     multiplierBp := if company then 20000 else 10000,
@@ -217,7 +218,7 @@ def thCarTax (company : Bool) : VehicleTax :=
       ++ (if company then "; juristic person: twice" else "") ++ "; 6th-10th registration year 10-50 % off" }
 
 def thMotoTax : VehicleTax :=
-  { name := "ภาษีรถประจำปี (รถจักรยานยนต์ส่วนบุคคล)", kinds := ["motorcycle"], fixed := 100,
+  { name := "ภาษีรถประจำปี (รถจักรยานยนต์ส่วนบุคคล)", kinds := [.motorcycle], fixed := 100,
     statute := thVehSt ++ "private motorcycle 100 baht" }
 
 def thVeh (g : CanonGlobal) : List VehicleTax := [thCarTax (g.entity == .company), thMotoTax]

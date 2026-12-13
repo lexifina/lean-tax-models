@@ -1,3 +1,4 @@
+import MhGlobal.Sub
 import TaxKernel.Global2
 
 /-!
@@ -36,29 +37,29 @@ def rules25 : List ExciseRule :=
   []
 
 def rules26 : List ExciseRule :=
-  [{ good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 1, perUnitDen := 10, validFrom := "2026-10-01", statute := "Excise tax (cigarettes): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .tobaccoOther, name := "Excise tax (other tobacco)", perKgNum := 250000, perKgDen := 1701, validFrom := "2026-10-01", statute := "Excise tax (other tobacco): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .beer, name := "Excise tax (beer)", perUnitNum := 25000, perUnitDen := 16131, validFrom := "2026-10-01", statute := "Excise tax (beer): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .wine, name := "Excise tax (wine)", perUnitNum := 3250000, perUnitDen := 946353, validFrom := "2026-10-01", statute := "Excise tax (wine): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 10000000, perUnitDen := 946353, validFrom := "2026-10-01", statute := "Excise tax (spirits): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .petrol, name := "Excise tax (gasoline)", perUnitNum := 125000, perUnitDen := 946353, validFrom := "2026-10-01", statute := "Excise tax (gasoline): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .diesel, name := "Excise tax (diesel)", perUnitNum := 25000, perUnitDen := 315451, validFrom := "2026-10-01", statute := "Excise tax (diesel): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .nonAlcoholic, name := "Excise tax (carbonated soft drinks)", sub := "carbonated", perUnitNum := 140000, perUnitDen := 177441, validFrom := "2026-10-01", statute := "Excise tax (carbonated soft drinks): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .nonAlcoholic, name := "Excise tax (non-carbonated and artificially flavoured soft drinks)", sub := "nonCarbonated", perUnitNum := 20000, perUnitDen := 59147, validFrom := "2026-10-01", statute := "Excise tax (non-carbonated and artificially flavoured soft drinks): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
-   { good := .other, sub := "newMotorVehicle", name := "Excise tax (new imported motor vehicle)",
-     perUnitNum := 2500, imported := some true, validFrom := "2026-10-01",
+  [{ good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 1, perUnitDen := 10, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (cigarettes): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .tobaccoOther, name := "Excise tax (other tobacco)", perKgNum := 250000, perKgDen := 1701, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (other tobacco): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .beer, name := "Excise tax (beer)", perUnitNum := 25000, perUnitDen := 16131, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (beer): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .wine, name := "Excise tax (wine)", perUnitNum := 3250000, perUnitDen := 946353, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (wine): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 10000000, perUnitDen := 946353, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (spirits): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .petrol, name := "Excise tax (gasoline)", perUnitNum := 125000, perUnitDen := 946353, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (gasoline): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .diesel, name := "Excise tax (diesel)", perUnitNum := 25000, perUnitDen := 315451, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (diesel): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .nonAlcoholic, name := "Excise tax (carbonated soft drinks)", sub := MhGlobal.MhSub.«carbonated».text, perUnitNum := 140000, perUnitDen := 177441, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (carbonated soft drinks): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .nonAlcoholic, name := "Excise tax (non-carbonated and artificially flavoured soft drinks)", sub := MhGlobal.MhSub.«nonCarbonated».text, perUnitNum := 20000, perUnitDen := 59147, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "Excise tax (non-carbonated and artificially flavoured soft drinks): Excise Tax Act 2025 (P.L. 2025-46, 11 MIRC Ch. 20) First Schedule, applies to imports and removals on or after 1.10.2026 (s. 2043 (2)) (from 2026-10-01)" },
+   { good := .other, sub := MhGlobal.MhSub.«newMotorVehicle».text, name := "Excise tax (new imported motor vehicle)",
+     perUnitNum := 2500, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1),
      statute := "Read PL2025-46 ss104/143(2), FirstSchedule: newmotorvehicle2500USD/unit fromOct1; declarednew asserts registration/sale/mileage definition and100000milemaximum" },
-   { good := .other, sub := "usedMotorVehicle", name := "Excise tax (used imported motor vehicle)",
-     perUnitNum := 2000, imported := some true, validFrom := "2026-10-01",
+   { good := .other, sub := MhGlobal.MhSub.«usedMotorVehicle».text, name := "Excise tax (used imported motor vehicle)",
+     perUnitNum := 2000, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1),
      statute := "Read PL2025-46 ss104/143(2), FirstSchedule: usedmotorvehicle2000USD/unit fromOct1; declaredused asserts statutoryclassification and100000milemaximum" },
-   { good := .other, sub := "publicTransportVehicle", name := "Excise tax (public transport vehicle)",
-     adValoremBp := 500, valueBase := .beforeTax, validFrom := "2026-10-01",
+   { good := .other, sub := MhGlobal.MhSub.«publicTransportVehicle».text, name := "Excise tax (public transport vehicle)",
+     adValoremBp := 500, valueBase := .beforeTax, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1),
      statute := "Excise Tax Act 2025 First Schedule: public transport vehicles, 5% of excisable value" },
-   { good := .other, sub := "cigar", name := "Excise tax (cigars)",
-     adValoremBp := 15100, valueBase := .beforeTax, validFrom := "2026-10-01",
+   { good := .other, sub := MhGlobal.MhSub.«cigar».text, name := "Excise tax (cigars)",
+     adValoremBp := 15100, valueBase := .beforeTax, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1),
      statute := "Excise Tax Act 2025 First Schedule: cigars, 151% of excisable value" },
-   { good := .other, sub := "mixedDrink", name := "Excise tax (mixed drinks)",
-     perUnitNum := 25000, perUnitDen := 16131, validFrom := "2026-10-01",
+   { good := .other, sub := MhGlobal.MhSub.«mixedDrink».text, name := "Excise tax (mixed drinks)",
+     perUnitNum := 25000, perUnitDen := 16131, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1),
      statute := "Excise Tax Act 2025 First Schedule: beer and mixed drinks, $0.55 per 12 ounce unit" }]
 
 /-- A line with neither an amount nor a quantity buys nothing. -/
@@ -75,7 +76,7 @@ def lacks (e : ExciseRule) (s : Spend) (x : SpendX) : Option String :=
 def excl : List (Good × String) := []
 
 def sel (rules : List ExciseRule) (g : CanonGlobal) (s : Spend) (x : SpendX) : List ExciseRule :=
-  (rules.filter fun e => e.appliesTo g.year s x && !empty s && (e.sub != "" || !(excl.contains (s.good, x.sub))))
+  (rules.filter fun e => e.appliesTo g.year s x && !empty s && (MhGlobal.MhSub.ofText e.sub != MhGlobal.MhSub.unstated || !(excl.contains (s.good, x.sub))))
 
 /-- A line of such a sub-category that no rule takes (its strength is not in the table): listed, never charged. -/
 def unmatched (rules : List ExciseRule) (g : CanonGlobal) : List String :=
@@ -106,7 +107,7 @@ def family25 : Family := { name := name, covers := [], run := fun _ g _ => charg
 def family26 : Family := { name := name, covers := [.excise], run := fun _ g _ => charges rules26 g }
 def notes25 (g : CanonGlobal) : List String := notesOf25 rules25 g
 def notes26 (g : CanonGlobal) : List String := notesOf26 rules26 g
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .other && ["newMotorVehicle", "usedMotorVehicle"].contains x.sub) then ["Imported motor vehicles: quantity 1000 is one vehicle; the statutory class asserts the First Schedule sale, registration and mileage conditions."] else [])
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .other && [MhGlobal.MhSub.«newMotorVehicle», MhGlobal.MhSub.«usedMotorVehicle»].contains (MhGlobal.MhSub.ofText x.sub)) then ["Imported motor vehicles: quantity 1000 is one vehicle; the statutory class asserts the First Schedule sale, registration and mileage conditions."] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues family25 (gl "{\"id\":\"g2\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"g2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":1000000,\"quantity\":1000000}]}") == []

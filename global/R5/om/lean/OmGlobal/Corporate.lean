@@ -66,5 +66,8 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard (omRegime {}).citTax { profit := 1000000 } == 150000
 #guard (omRegime { flags := ["smallEstablishment"] }).citTax { profit := 100000 } == 3000
 #guard omWht.amount { kind := .royalty, amount := 50000 } == 5000
+-- provenance: statute (Income Tax Law RD 28/2009 art. 113: "بواقع 10 % من إجمالي المبلغ"; 123450 x 10 % = 12345)
+#guard omWht.amount { kind := .services, amount := 123450 } == 12345
+#guard omWht.amount { kind := .interest, amount := 123450 } == 12345
 
 end OmGlobal

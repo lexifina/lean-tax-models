@@ -6,6 +6,7 @@ import ClGlobal.Y2026.Consumption
 import ClGlobal.Y2026.Transfers
 import ClGlobal.Y2026.Property
 import ClGlobal.Y2026.Capital
+import ClGlobal.FamilyIds
 
 /-!
 # Chile: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -56,8 +57,13 @@ def model : GlobalModel := ClGlobal.Cover.wrapModel ClGlobal.Y2026.Capital.pitOf
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ClGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard ClGlobal.model0.families.all fun f => (f.name == "1100 mayor valor") == (f.id == some ClGlobal.FamilyIds.fam1100MayorValor)
+#guard model.families.all fun f => (f.name == "1100 mayor valor") == (f.id == some ClGlobal.FamilyIds.fam1100MayorValor)
+#guard ClGlobal.model0.families.all fun f => (f.name == "1200 primera categoría, impuesto adicional") == (f.id == some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional)
+#guard model.families.all fun f => (f.name == "1200 primera categoría, impuesto adicional") == (f.id == some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional)
 end ClGlobal.Y2026
 
 namespace ClGlobal
@@ -77,5 +83,8 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
+
+-- provenance: property (L057 reviewer D14: the typed family test agrees with the name test it replaced on every family of the base and 2026 models)
+#guard (ClGlobal.model0.families ++ (ClGlobal.model0.forYear ClGlobal.Y2026.plan).families).all fun f => (f.name.startsWith "4300") == (f.covers.contains .estate) && (f.name.startsWith "1200 primera") == (f.id == some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional)
 
 end ClGlobal

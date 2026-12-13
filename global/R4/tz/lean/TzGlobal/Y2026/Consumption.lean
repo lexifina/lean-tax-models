@@ -31,18 +31,18 @@ def newRate : String → Option (Int × Int × String)
 
 /-- The 2025 model's rules in force on 31 December 2025, each split at 1 July 2026 where FA 2026 changes it. -/
 def rules26 : List ExciseRule :=
-  (TzGlobal.beerRules.filter (·.validTo == "")).flatMap fun r =>
+  (TzGlobal.beerRules.filter (·.validTo.isNone)).flatMap fun r =>
     match newRate r.name with
     | some (n, d, s) =>
-      [{ r with validTo := "2026-07-01", statute := r.statute ++ "; 2026: to 30 June 2026 (FA 2026 s. 10 'Old' column)" },
-       { r with validFrom := "2026-07-01", validTo := "", perUnitNum := n, perUnitDen := d, statute := act26 ++ s }]
+      [{ r with validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := r.statute ++ "; 2026: to 30 June 2026 (FA 2026 s. 10 'Old' column)" },
+       { r with validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), validTo := none, perUnitNum := n, perUnitDen := d, statute := act26 ++ s }]
     | none => [{ r with statute := r.statute ++ "; 2026: FA 2026 s. 10 Fourth Schedule, Old = New column (read)" }]
 
 def exciseFamilies26 : List Family :=
-  [exciseRuleFamily "excise duty (Cap. 147 Fourth Schedule, FA 2025)" rules26]
+  [(exciseRuleFamily "excise duty (Cap. 147 Fourth Schedule, FA 2025)" rules26).withFamilyId TzGlobal.FamilyIds.fam5121ExciseDuty]
 
-def rule26 (n : String) : ExciseRule := (rules26.find? fun r => r.name == n && r.validFrom == "2026-07-01").getD default
-def rule25 (n : String) : ExciseRule := (TzGlobal.beerRules.find? fun r => r.name == n && r.validTo == "").getD default
+def rule26 (n : String) : ExciseRule := (rules26.find? fun r => r.name == n && r.validFrom == some (TaxKernel.Global.CalDay.ymd 2026 7 1)).getD default
+def rule25 (n : String) : ExciseRule := (TzGlobal.beerRules.find? fun r => r.name == n && r.validTo.isNone).getD default
 
 -- every changed value on 1 000 litres (1 000 000 thousandths), 10 000 / 100 000 sticks
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -14,7 +14,7 @@ namespace EeGlobal.Y2026.Other
 open TaxKernel TaxKernel.Global EeGlobal EeGlobal.Other
 
 /-- § 12 (10) from 1.1.2026: an M1 with more than seven seats is read as N1 -/
-def seats8 (v : Vehicle) : Vehicle := if v.kind == "car" && 7 < v.seats then { v with kind := "van" } else v
+def seats8 (v : Vehicle) : Vehicle := if v.kind == .car && 7 < v.seats then { v with kind := "van" } else v
 
 def rewriteVehJ (kindKey : String) (j : Lean.Json) : Lean.Json :=
   let k := TaxKernel.K.«vehicleKind».str j (strField j kindKey "car")
@@ -26,7 +26,7 @@ def rewriteVehJ (kindKey : String) (j : Lean.Json) : Lean.Json :=
 
 /-- Rewrites 8+-seat M1 vehicles in `g.raw` (`assets` of kind `vehicle` and `company.vehicles`) to N1 (`van`) for 2026. -/
 def prep26 (g : CanonGlobal) : CanonGlobal :=
-  if !(g.vehicles.any (fun v => v.kind == "car" && 7 < v.seats)) then g else
+  if !(g.vehicles.any (fun v => v.kind == .car && 7 < v.seats)) then g else
   let r1 := match g.raw.getObjVal? TaxKernel.K.«assets».name with
     | .ok (.arr a) => g.raw.setObjVal! TaxKernel.K.«assets».name (Lean.Json.arr (a.map fun x =>
         if TaxKernel.K.«kind».str x == "vehicle" then rewriteVehJ "vehicleKind" x else x))

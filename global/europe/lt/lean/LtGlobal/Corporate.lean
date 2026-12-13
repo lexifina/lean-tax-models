@@ -94,3 +94,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 0
 
 end LtGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pmi_ed20250101_wb.txt: "is. Mokesčio tarifai 1 . Taikomi šie pelno mokesčio tarifai: 1 ) Lietuvos vieneto, nuolatinių buveinių apmokestinamasis pelnas apmokestinamas taikant 16 procentų mokesčio tarifą, jeigu šis Į", quoted): 16 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 160,000 / 1,600,000
+#guard LtGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 160000
+#guard LtGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 1600000
+-- B3 statute tests: end

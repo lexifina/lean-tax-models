@@ -4,7 +4,7 @@ import TaxKernel.Keys
 /-!
 # TaxKernel.Country: the interface every country implements, and the contract's runner
 
-A country is a value of `Country`: its code, currency, year and `compute : Canon → Out`. Options from the command
+A country is a value of `Country`: its code, currency, year and `compute : HouseholdLine → Out`. Options from the command
 line (e.g. `--separate`, `--region=QC`) reach `computeWith`, which defaults to `compute`.
 
     def country : TaxKernel.Country :=
@@ -28,11 +28,11 @@ structure Country where
   name : String := ""
   currency : String
   year : String := "2025"
-  compute : Canon → Out
-  computeWith : List String → Canon → Out := fun _ c => compute c
+  compute : HouseholdLine → Out
+  computeWith : List String → HouseholdLine → Out := fun _ c => compute c
 
 /-- An output line with the contract's fields. -/
-def Out.make (c : Canon) (country currency : String) (incomeTax : Int) (surtaxes : List (String × Int) := [])
+def Out.make (c : HouseholdLine) (country currency : String) (incomeTax : Int) (surtaxes : List (String × Int) := [])
     (localIncomeTax : Int := 0) (employeeSocial : Int := 0) (benefits : Int := 0)
     (detail : List (String × Json) := []) (unsupported : List String := []) : Out :=
   { id := c.id, country, currency, incomeTax, surtaxes, localIncomeTax, employeeSocial, benefits, detail,
@@ -46,7 +46,7 @@ def Out.dStr (k : String) (v : String) : String × Json := (k, Json.str v)
 def Out.dBool (k : String) (v : Bool) : String × Json := (k, Json.bool v)
 
 /-- Net income of an output for its household (contract). -/
-def Out.netOf (o : Out) (c : Canon) : Int := o.net c.gross
+def Out.netOf (o : Out) (c : HouseholdLine) : Int := o.net c.gross
 
 def errorLine (id : String) (e : String) : String :=
   Json.compress (Json.mkObj [("id", Json.str id), ("error", Json.str e)])

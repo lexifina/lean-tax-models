@@ -225,6 +225,7 @@ namespace Schedule
 
 theorem ticks_succ (s : Schedule) (x : Int) : s.ticks (x + 1) - s.ticks x = s.rate x := bandsTicks_succ s.bands x
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ticks_mono (s : Schedule) (h : s.RatesNonneg) {x y : Int} (hxy : x ≤ y) : s.ticks x ≤ s.ticks y :=
   bandsTicks_mono s.bands h x y hxy
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -235,6 +236,7 @@ theorem ticks_of_nonpos (s : Schedule) (h : s.LosNonneg) {x : Int} (hx : x ≤ 0
 
 theorem ticks_zero (s : Schedule) (h : s.LosNonneg) : s.ticks 0 = 0 := s.ticks_of_nonpos h (Int.le_refl 0)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ticks_nonneg (s : Schedule) (hr : s.RatesNonneg) (hl : s.LosNonneg) (x : Int) : 0 ≤ s.ticks x := by
   by_cases hx : x ≤ 0
   · rw [s.ticks_of_nonpos hl hx]; exact Int.le_refl 0

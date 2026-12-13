@@ -67,3 +67,19 @@ def families : List Family := [herencias26]
         == (80 * uta26 * 120 + 15 * uta26 * 300) / 10000
 
 end ClGlobal.Y2026.Transfers
+
+-- B6 statute tests: begin (pesos, 2026, UTA of December 2026 873 624; expected values by arithmetic from the anchored Ley 16.271 art. 2 scale (ClGlobal/Anchors.lean); not the model's output)
+/- Ley 16.271 art. 2: on each share above the exemption, 1 % to 80 UTA, 2,5 % to 160 UTA, ...; spouse / children exempt
+   to 50 UTA (43 681 200); collateral relatives 20 % surcharge (1,2 %), exempt to 5 UTA (4 368 120); others 40 % (1,4 %),
+   no exemption. 80 UTA = 69 889 920.
+   child, share 43 681 200 + 10 000 000: 1 % x 10 000 000 = 100 000
+   child, share 43 681 200 + 79 889 920: 1 % x 69 889 920 + 2,5 % x 10 000 000 = 698 899,2 + 250 000 = 948 899,2 -> 948 899
+   sibling, share 4 368 120 + 10 000 000: 1,2 % = 120 000
+   stranger, share 10 000 000: 1,4 % = 140 000 -/
+-- provenance: statute (Ley 16.271 art. 2, via anchor anchor_ClGlobal_Y2026_Transfers_scale26)
+#guard (ClGlobal.Y2026.Transfers.htax26 100 50).sched.ticks 10000000 / 10000 == 100000
+#guard ClGlobal.Y2026.Transfers.asignaciones26.tax { kind := .inheritance, value := 43681200 + 10000000, relation := .child } == 100000
+#guard ClGlobal.Y2026.Transfers.asignaciones26.tax { kind := .inheritance, value := 43681200 + 79889920, relation := .child } == 948899
+#guard ClGlobal.Y2026.Transfers.asignaciones26.tax { kind := .inheritance, value := 4368120 + 10000000, relation := .sibling } == 120000
+#guard ClGlobal.Y2026.Transfers.asignaciones26.tax { kind := .inheritance, value := 10000000, relation := .unrelated } == 140000
+-- B6 statute tests: end

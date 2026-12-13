@@ -3,10 +3,10 @@ import SzGlobal.MF
 namespace SzGlobal.BusinessIncomeRecords
 open TaxKernel TaxKernel.Global
 
-private def hasDomesticRecipient (household : Canon) (income : Income) : Bool :=
+private def hasDomesticRecipient (household : HouseholdLine) (income : Income) : Bool :=
   !income.foreign && income.person < household.adults.length
 
-def addRecords (entity : CanonGlobal) (household : Canon) : Canon :=
+def addRecords (entity : CanonGlobal) (household : HouseholdLine) : HouseholdLine :=
   if entity.entity != .household then household else
     entity.incomes.foldl (fun current income =>
       if income.kind == .selfEmployment && income.amount != 0 && hasDomesticRecipient current income then

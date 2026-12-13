@@ -88,6 +88,7 @@ theorem ncz_band_marginal (zd : Int) (h1 : 2542627 < zd) (h2 : zd + 4 ≤ 484414
 
 theorem spouse_continuous : nczSpouse 4844143 0 = 526061 ∧ nczSpouse 4844144 0 = 526061 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem spouse_step (zd : Int) (h1 : 4844143 < zd) (h2 : zd + 4 ≤ 6948388) :
     nczSpouse (zd + 4) 0 = nczSpouse zd 0 - 1 := by
   simp only [nczSpouse, th1768_eq, sp634_eq, rh, divR, pos, Int.reduceMul]

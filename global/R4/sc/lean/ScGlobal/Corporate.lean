@@ -125,6 +125,11 @@ def serviceTreatment (payment : Payment) (row : Lean.Json) : ServiceTreatment :=
     return .unresolved "service paid by a financial institution operating in Seychelles: managerial or other technical consideration not identified (S.I. 92/2010 reg. 2(b))"
   return .ordinary
 
+/-- S.I. 107/2024 reg. 2 table (First Schedule item 3(e)): "Current account 5%", "Call deposit 5%". -/
+def depositCurrentBp : Int := 500
+/-- S.I. 107/2024 reg. 2 table: "Fixed deposit ... 0% on individuals; 5% otherwise" (the 5 % branch). -/
+def depositFixedOtherBp : Int := 500
+
 def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : ServiceTreatment := Id.run do
   if payment.kind != .interest then return serviceTreatment payment row
   let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
@@ -164,9 +169,9 @@ def depositTreatment (g : CanonGlobal) (payment : Payment) (row : Lean.Json) : S
     return .unresolved "nonresident company: bank status and nature of interest not fully established"
   if name == "fixedDeposit" then
     if !(row.getObjVal? TaxKernel.K.«toCompany».name).isOk then return .unresolved "fixed deposit: individual or corporate recipient not stated"
-    return .interestRate (if payment.toCompany then 500 else 0) "First Schedule item 3(e), S.I. 107/2024 reg. 2: Fixed deposit (in Seychelles Rupees or any other foreign currency), 0% on individuals; 5% otherwise."
+    return .interestRate (if payment.toCompany then depositFixedOtherBp else 0) "First Schedule item 3(e), S.I. 107/2024 reg. 2: Fixed deposit (in Seychelles Rupees or any other foreign currency), 0% on individuals; 5% otherwise."
   if name == "currentAccount" || name == "callDeposit" then
-    return .interestRate 500 "First Schedule item 3(e), S.I. 107/2024 reg. 2: Current account 5%; Call deposit 5%."
+    return .interestRate depositCurrentBp "First Schedule item 3(e), S.I. 107/2024 reg. 2: Current account 5%; Call deposit 5%."
   return .unresolved "bank payer: the nonresident interest instrument and corresponding table row are not established"
 
 
@@ -182,6 +187,14 @@ def scWithholding (g : CanonGlobal) : List Charge :=
     | .unresolved _ => none
     | .excluded citation => some (({ whtR with rules := [WhtRule.zero .services citation] } : Wht).chargeOf payment index)
     | .managerial => some (({ whtR with rules := [{ kind := .services, rateBp := 3300, statute := "Business Tax Act 2009 ss. 8 and 66, First Schedule item 3, S.I. 92/2010 reg. 2(b)(ii), effective 1 January 2011: managerial fees payable to a non-resident by a financial institution operating in Seychelles, 33% of gross. Both 2025 and 2026." }] } : Wht).chargeOf payment index)
+
+-- O8b pins
+-- provenance: statute (Business Tax Act 2009 First Schedule item 3, S.I. 92/2010 reg. 2(b)(ii): managerial fees paid to a non-resident by a financial institution operating in Seychelles, 33 %: 1,234,567 x 33 % = 407,407.11 -> 407,407)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"turnover\":0,\"paymentsAbroad\":[{\"kind\":\"services\",\"amount\":1234567,\"serviceCategory\":\"management\",\"scServiceFacts\":{\"payerFinancialInstitutionOperatingInSC\":true}}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (scWithholding g).map (·.due) == [407407]
+    | .error _ => false)
+  | .error _ => false)
 
 def scServiceNotes (g : CanonGlobal) : List String :=
   let rows := scServiceRows g

@@ -23,7 +23,7 @@ def incomeBandFamily (kind : IncomeKind) (name : String) (abateBp : Int) (bands 
       if g.entity == .company then [] else
       (g.incomes.zipIdx.filter (fun (x, _) => x.kind == kind && !x.foreign)).map fun (x, i) =>
         charge .pit name x.amount id (fun y => incomeBandTax abateBp bands top periods y exemptBelow)
-          (event := s!"income {i + 1} ({kind.name})") (statute := statute) }
+          (event := s!"income {i + 1} ({kind.name})") (record := some i) (statute := statute) }
 
 -- 2 400 000 a year, 50 % abatement: 100 000 a month at 18 % = 18 000 × 12; 4 800 000: 18 000 + 100 000 × 25 % a month.
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

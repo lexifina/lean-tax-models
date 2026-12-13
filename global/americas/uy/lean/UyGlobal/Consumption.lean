@@ -1,3 +1,4 @@
+import UyGlobal.Sub
 import UyGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -51,7 +52,7 @@ Official current decree amendment notes are2003/2005; ordinary wine and value fo
 def imesiQualified2025 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
   (consumptionX g).filterMap fun (s,x) =>
-    if x.sub != "statutoryExciseValue" || s.amount < 0 then none else
+    if UyGlobal.UySub.ofText x.sub != UyGlobal.UySub.«statutoryExciseValue» || s.amount < 0 then none else
     let bp : Option Int :=
       if s.good == .cigarettes then some 7000 else
       if s.abvBp > 0 && s.abvBp <= 10000 then
@@ -86,5 +87,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 13420, quantity := 1000000 } {}) == [1000]
 #guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 1320, quantity := 100000 } {}) == [98]
+
+-- O6C pins (13 Dec 2026). T.O. 1996 Título 10 art. 18: IVA basic rate 22 %, minimum rate 10 %; IMESI electricity
+-- 10 % (T.O. 1996 Título 11 art. 1 num. 10; Decreto 96/990 art. 31).
+-- provenance: statute (T.O. 1996 Tít. 10 art. 18 «22%»: 123457 * 22/122 = 22262.7 -> 22262 rounded down)
+#guard vat.embedded { good := .clothing, amount := 123457 } == 22262
+-- provenance: statute (T.O. 1996 Tít. 10 art. 18 tasa mínima «10%»: 123457 * 10/110 = 11223.4 -> 11223)
+#guard vat.embedded { good := .food, amount := 123457 } == 11223
+-- provenance: statute (Decreto 96/990 art. 31 «10%», IVA 22 % on top: 1234567/1.22 = 1011940; /1.10 = 919945; 10 % = 91994)
+#guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 1234567, quantity := 1000000 } {}) == [91994]
 
 end UyGlobal.Consumption

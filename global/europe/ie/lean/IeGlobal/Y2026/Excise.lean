@@ -44,7 +44,7 @@ def cigaretteDue2026 (s : Spend) (date : String := "") : Int :=
 def cigaretteCharges2026 (g : CanonGlobal) : List Charge :=
   ((consumptionX g).filter (fun (s, _) => s.good == .cigarettes)).map fun (s, x) =>
     charge .excise "Excise duty on cigarettes" s.quantity id
-      (fun _ => cigaretteDue2026 s x.date) (event := "cigarettes") (bearer := .consumer)
+      (fun _ => cigaretteDue2026 s x.date.text) (event := "cigarettes") (bearer := .consumer)
       (statute := "Finance Act 2005 s. 72 & Sch. 2: Finance Act 2025 s. 56 (to 6 Oct 2026: EUR 483.50/1000 + 8.78% retail, min EUR 533.99/1000) and Revenue Tobacco Products Tax table published 2 Nov 2026 effective 7 Oct 2026 (EUR 520.88/1000 + 8.67% retail, min EUR 570.73/1000); combined before floor rounding")
 
 def rules : List ExciseRule :=
@@ -94,3 +94,25 @@ def notes (g : CanonGlobal) : List String :=
 #guard cigaretteDue2026 { good := .cigarettes, amount := 100, quantity := 100000 } "" == 57
 
 end IeGlobal.Y2026.Excise
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection), 2026 alcohol and tobacco excise on large quantities so that each rate counts to the
+cent (Finance Act 2003 s. 75 / Schedule 2; Revenue APT table, law/revenue_apt_rates_b8_20261212.html): still wine
+1.000 hl: up to 5,5 % EUR 141,57 / hl -> 141.570; 12 % and exactly 15 % EUR 424,84 -> 424.840; 16 % EUR 616,45 ->
+616.450; beer 1.000 hl at 5 % EUR 22,55 per hl per % -> 112.750; at 2 % and exactly 2,8 % EUR 11,27 -> 22.540 / 31.556;
+spirits 10.000 l at 40 % EUR 42,57 a litre of alcohol -> 170.280. Finance Act 2005 Schedule 2 as substituted from
+7 October 2026 (Finance (No. 2) Bill 2026 s. 46, law/fin2bill2026_b98b_dailpassed_20261125.txt): EUR 520,88 per
+thousand + 8,67 % of the retail price, at least EUR 570,73 per thousand: 1.000.000 cigarettes sold for EUR 800.000 ->
+520.880 + 69.360 = 590.240; for EUR 400.000 -> 555.560 < 570.730 -> 570.730; before 7 October (Finance Act 2025 s. 56,
+law/fa2025_act18_print.txt: EUR 483,50 + 8,78 %, at least 533,99): 483.500 + 70.240 = 553.740. -/
+-- provenance: statute (Finance Act 2003 s. 75 and Schedule 2; Finance Act 2005 Schedule 2 (Finance Act 2025 s. 56; Finance (No. 2) Bill 2026 s. 46), law/revenue_apt_rates_b8_20261212.html, law/fin2bill2026_b98b_dailpassed_20261125.txt, law/fa2025_act18_print.txt)
+#guard [(TaxKernel.Global.Good.wine, 500, 141570), (.wine, 1200, 424840), (.wine, 1500, 424840), (.wine, 1600, 616450),
+  (.beer, 500, 112750), (.beer, 200, 22540), (.beer, 280, 31556)].all fun (gd, abv, due) =>
+  (IeGlobal.Y2026.Excise.rules.filter (·.appliesTo 2026 { good := gd, amount := 1, quantity := 100000000, abvBp := abv } {})).map
+    (·.duty 2026 { good := gd, amount := 1, quantity := 100000000, abvBp := abv } {}) == [due]
+#guard (IeGlobal.Y2026.Excise.rules.filter (·.appliesTo 2026 { good := .spirits, amount := 1, quantity := 10000000, abvBp := 4000 } {})).map
+  (·.duty 2026 { good := .spirits, amount := 1, quantity := 10000000, abvBp := 4000 } {}) == [170280]
+#guard IeGlobal.Y2026.Excise.cigaretteDue2026 { good := .cigarettes, amount := 800000, quantity := 1000000000 } "2026-10-07" == 590240
+#guard IeGlobal.Y2026.Excise.cigaretteDue2026 { good := .cigarettes, amount := 400000, quantity := 1000000000 } "2026-10-07" == 570730
+#guard IeGlobal.Y2026.Excise.cigaretteDue2026 { good := .cigarettes, amount := 800000, quantity := 1000000000 } "2026-07-01" == 553740
+-- B8 statute tests: end

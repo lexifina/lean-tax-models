@@ -1,5 +1,6 @@
 import ClGlobal.Capital
 import ClGlobal.Y2026.Pit
+import ClGlobal.FamilyIds
 
 /-!
 # Chile 2026: 1100 mayor valor (builder 5, y2026 S3)
@@ -18,7 +19,7 @@ namespace ClGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global ClGlobal ClGlobal.Capital
 
 /-- The income tax of the 2026 PIT copy (as `ClGlobal.pitOf` for the 1.x model). -/
-def pitOf26 (args : List String) (c : Canon) : Int :=
+def pitOf26 (args : List String) (c : HouseholdLine) : Int :=
   let o := ClTax26.country.computeWith args c
   o.incomeTax + sumInts (o.surtaxes.map (·.2)) + o.localIncomeTax
 
@@ -48,7 +49,7 @@ def gains26 (args : List String) (g : CanonGlobal) : GainsResult :=
 def ev26 : String := "; 2026: LIR arts. 17 N° 8, 107 unchanged (LeyChile 2025-07-01 vs 2026-11-22, A); 10 UTA of 873.624, 8.000 UF at the UF of 9.12.2026 (41.501,94) for 31.12.2026 (B); global complementario of the 2026 PIT copy"
 
 def capitalGains26 : Family :=
-  { name := "1100 mayor valor", covers := [],
+  { name := "1100 mayor valor", id := some ClGlobal.FamilyIds.fam1100MayorValor, covers := [],
     run := fun args g _ =>
       if g.entity == .company || g.disposals.isEmpty then [] else
       let r := gains26 args g
@@ -57,8 +58,8 @@ def capitalGains26 : Family :=
          r.reLong (fun x => pos (x - ufToPesos26 8000)) (fun _ => if electSole then r.sole10 else r.gcOnExcess)
          (event := "real estate held > 1 year")
          (statute := "LIR art. 17 N° 8 b) ii)-iii): 8.000 UF exempt; excess: 10 % or global complementario, the seller's election (cheaper taken)" ++ ev26),
-       charge .pit "Global complementario (mayor valor)" r.gcIncome id (fun _ => r.gcTax) (event := "other gains")
-         (statute := "LIR art. 17 N° 8 a) vi) (≤ 10 UTA exempt), b) iv) (real estate held ≤ 1 year): stacked on the 1.x global complementario" ++ ev26),
+       (charge .pit "Global complementario (mayor valor)" r.gcIncome id (fun _ => r.gcTax) (event := "other gains")
+         (statute := "LIR art. 17 N° 8 a) vi) (≤ 10 UTA exempt), b) iv) (real estate held ≤ 1 year): stacked on the 1.x global complementario" ++ ev26)).withId ClGlobal.Capital.gcOtherGainsId,
        charge .pit "Impuesto único art. 107" r.listed id (fun x => divR .down (1000 * x) BP) (event := "listed shares")
          (statute := "LIR art. 107 N° 1 (Ley 21.420): 10 %" ++ ev26)] }
 

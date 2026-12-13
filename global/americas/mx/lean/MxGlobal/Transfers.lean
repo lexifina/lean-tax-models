@@ -1,3 +1,4 @@
+import MxGlobal.Place
 import MxGlobal.Pit
 import TaxKernel.Global2
 
@@ -22,22 +23,26 @@ def tenMonths (t : VehicleTax) : List VehicleTax := (List.range 12).map fun (k :
       «when» := [(.firstRegMonth, (k : Int), (k : Int) + 1)], multiplierBp := tenFactorBp.getD k 0,
       statute := t.statute ++ s!"; art. 161 BIS 4: month {k + 1}, factor {tenFactorBp.getD k 0} bp" }
 
+/-- Código Fiscal CDMX art. 161 BIS 5 I and 161 BIS 9: 3 % of the valor total, per 10,000. -/
+def tenCarRate : Int := 300
+/-- Código Fiscal CDMX art. 161 BIS 5 II: 0.245 % of the valor total, per 100,000. -/
+def tenPickupRate : Int := 245
 def tenCombustion : List VehicleFuel := [.petrol, .diesel, .lpg, .cng, .other]
 
 def tenCar : VehicleTax :=
-  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new automobile", kinds := ["car", "stationWagon", "van"],
-    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit 300 10000)], level := .state,
+  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new automobile", kinds := [.car, .stationWagon, .van],
+    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit tenCarRate 10000)], level := .state,
     statute := "Código Fiscal CDMX art. 161 BIS 5 I: new automobiles for up to 15 passengers, 3 % of the valor total (161 BIS 2 VIII: price without IVA)" }
 def tenMoto : VehicleTax :=
-  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new motorcycle", kinds := ["motorcycle"],
-    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit 300 10000)], level := .state,
+  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new motorcycle", kinds := [.motorcycle],
+    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit tenCarRate 10000)], level := .state,
     statute := "Código Fiscal CDMX art. 161 BIS 9: new motorcycles, 3 % of the invoice value" }
 def tenPickup : VehicleTax :=
-  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new pick-up", kinds := ["pickup", "pickupSingleCab"],
-    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit 245 100000)], level := .state,
+  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), new pick-up", kinds := [.pickup, .pickupSingleCab],
+    fuels := tenCombustion, parts := [(.value, QtyTable.perUnit tenPickupRate 100000)], level := .state,
     statute := "Código Fiscal CDMX art. 161 BIS 5 II: goods vehicles under 15 t gross weight, pick-ups whatever their weight, 0.245 % of the valor total" }
 def tenElectric : VehicleTax :=
-  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), electric or hybrid", kinds := ["car", "stationWagon", "van", "motorcycle", "pickup", "pickupSingleCab"],
+  { name := "Impuesto sobre Tenencia o Uso de Vehículos (CDMX), electric or hybrid", kinds := [.car, .stationWagon, .van, .motorcycle, .pickup, .pickupSingleCab],
     fuels := [.electric, .hybrid, .pluginHybrid, .hydrogen], occasion := .registration, level := .state,
     statute := "Código Fiscal CDMX art. 161 BIS 10: electric motorcycles and automobiles, also with a combustion or hydrogen engine: 0 %" }
 
@@ -51,8 +56,8 @@ def tenTs : List VehicleTax :=
 
 def tenScopeNotes (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
-    if v.region == "CDMX" then none else
-    some s!"tenencia (CDMX), vehicle {k + 1}: {if v.region.isEmpty then "owner domicile region not stated" else "owner domicile region " ++ v.region ++ " outside CDMX"}; no CDMX charge (Código Fiscal art. 160); other states' vehicle taxes not modelled"
+    if MxGlobal.MxPlace.ofText v.region == MxGlobal.MxPlace.cdmx then none else
+    some s!"tenencia (CDMX), vehicle {k + 1}: {if MxGlobal.MxPlace.ofText v.region == MxGlobal.MxPlace.unstated then "owner domicile region not stated" else "owner domicile region " ++ v.region ++ " outside CDMX"}; no CDMX charge (Código Fiscal art. 160); other states' vehicle taxes not modelled"
 
 def tenF : Family := vehicleTaxFamily "tenencia (CDMX)" tenTs
 

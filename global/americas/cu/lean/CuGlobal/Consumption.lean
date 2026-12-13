@@ -481,7 +481,7 @@ def salesF : Family :=
       let supplies := supplyLines g
       (if basket.isEmpty then [] else
         [charge .salesTax "Impuestos sobre las Ventas y los Servicios" (isum (basket.map (fun (s,_) => s.amount))) id
-          (fun _ => isum (basket.map fun (s, i) => divR .down (lineRate g s.good (spendJson g i) * pos s.amount) BP)) (event := "basket")
+          (fun _ => isum (basket.map fun (s, i) => divR .down (lineRate g s.good (spendJson g i) * pos s.amount) BP)) (eventTag := some .basket)
           (bearer := .consumer) (statute := "Ley 113 art. 132-150; Ley 174 (2025) art. 74, 76-78 (10 %), 80 (5 %), 81-83" ++
             (if basket.any (fun (s,_) => s.good == .rent) then rentalStatute g else "") ++
             (if basket.any (fun (s,_) => s.good == .transport) then transportStatute g else "") ++
@@ -493,7 +493,7 @@ def salesF : Family :=
       ++ (if g.entity == .company && !supplies.isEmpty then
         [charge .salesTax "Impuestos sobre las Ventas y los Servicios" (isum (supplies.map (fun (s,_) => s.net))) id
           (fun _ => isum (supplies.map fun (s, i) => if s.exported then 0 else divR .down (supplyRate g s.good (supplyJson g i) * pos s.net) BP))
-          (event := "supplies") (bearer := .consumer) (statute := "Ley 174 (2025) art. 74, 76 (10 % of sales; no input credit)" ++
+          (eventTag := some .supplies) (bearer := .consumer) (statute := "Ley 174 (2025) art. 74, 76 (10 % of sales; no input credit)" ++
             (if supplies.any (fun (s,_) => s.good == .rent) then rentalStatute g else "") ++
             (if supplies.any (fun (s,_) => s.good == .transport) then transportStatute g else "") ++
             (if supplies.any (fun (s,_) => s.good == .communication) then communicationStatute g else "") ++

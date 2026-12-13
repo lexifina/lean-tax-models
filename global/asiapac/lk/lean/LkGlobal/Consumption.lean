@@ -195,16 +195,16 @@ def families : List Family :=
       run := fun es g rs =>
         let old := family.run es g rs
         old.filter (fun c => c.oecd != .vat ||
-          !((c.event == "basket" && lkBasketActive g) ||
-            (c.event == "supplies" && g.entity == .company && lkBusinessActive g))) ++
+          !((c.isEvent .basket && lkBasketActive g) ||
+            (c.isEvent .supplies && g.entity == .company && lkBusinessActive g))) ++
         (if lkBasketActive g && lkBasketReady g && !g.consumption.isEmpty then
           [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
             (fun _ => isum ((lkBasketAmounts g).map (·.getD 0)))
-            (event := "basket") (bearer := .consumer) (statute := lkStatute)] else []) ++
+            (eventTag := some .basket) (bearer := .consumer) (statute := lkStatute)] else []) ++
         (if g.entity == .company && lkBusinessActive g && lkBusinessReady g && !g.company.sales.isEmpty then
           [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
             (fun _ => isum ((lkBusinessAmounts g).map (·.getD 0)))
-            (event := "supplies") (bearer := .consumer) (statute := lkStatute)] else []) }
+            (eventTag := some .supplies) (bearer := .consumer) (statute := lkStatute)] else []) }
 
 
 def absent : List Absent :=

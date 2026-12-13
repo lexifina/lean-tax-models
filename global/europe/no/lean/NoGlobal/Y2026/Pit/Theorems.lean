@@ -143,6 +143,7 @@ theorem ta_phase_in_marginal {w : Int} (h1 : taFloor < w) (h2 : w + 1 ≤ 144002
 
 theorem minst_le_max (w p : Int) : minstefradrag w p ≤ minstWageMax := Int.min_le_left _ _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem minst_nonneg (w p : Int) : 0 ≤ minstefradrag w p := by
   unfold minstefradrag cappedDeduction minstWageMax minstWageRate minstPensionMax minstPensionRate pos BP
   simp only [show ¬ ((92000 : Int) < 0) by decide, show ¬ ((73150 : Int) < 0) by decide, ite_false]

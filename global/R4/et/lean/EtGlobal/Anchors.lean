@@ -1,5 +1,8 @@
 import EtGlobal.Capital
+import EtGlobal.Consumption
 import EtGlobal.Corporate
+import EtGlobal.Other
+import EtGlobal.Social
 import EtGlobal.Y2026.Req97Proc1395
 
 /-!
@@ -30,3 +33,31 @@ theorem anchor_EtGlobal_divTaxPeriods : (EtGlobal.divTaxPeriods.getLast?).map (�
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/et_proc1395_2025.txt (sha256 e624e4df881456ec, offset 20501), in force: Proclamation No. 1395/2025 new art. 23 (2) a): minimum alternative tax 2,5 % of turnover: "2/ The minimum tax under this አነስተኛ ግብር የሚከፈሇው Article shall be tax at a rate of: በሚከተሇው የማስከፈያ መጣኔ ይሆናሌ፦ ሀ) የማናቸውም ዴርጅት ወይም a) 2.5% of the turnover of a body". Reviewed. -/
 theorem anchor_EtGlobal_minT : EtGlobal.minT.bp = 250 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_vat1341_2024.txt (sha256 63ab1eaa25ba9b92, offset 34396), in force: Value Added Tax Proclamation No. 1341/2024 art. 7 (2) (b), in force from 21 August 2024; in force 2026: "b) in any other case 15 percent" -- text 15 x 100 = 1500. Reviewed.C. -/
+theorem anchor_EtGlobal_vatX_standard : (EtGlobal.vatX.standard) = 1500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_exc1287_2023_full.ocr.txt (sha256 cbc9b60ed39cbfba, offset 13737), in force: Excise Tax (Amendment) Proclamation No. 1287/2023 First Schedule, in force 2026 (OCR of official MoR scan; also printed: 2203.0000 beer 40% or 11 Birr/l, 2204.10-2205.90 wine below 75% local content 40%, 2208.20-2208.70 spirits 80%, 2202.1000 sweetened waters 25%, 2402.2000 cigarettes 30% + 8 Birr per pack of 20): "Kerosene, Benzene and Diesel Oils 15%". Reviewed.C. -/
+theorem anchor_EtGlobal_accises_o4c : EtGlobal.accises.map (·.advBp) = [4000, 4000, 8000, 2500, 3000, 1500, 1500] ∧ EtGlobal.accises.map (·.perUnitNum) = [0, 0, 0, 0, 400, 0, 0] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_proc979_2016.txt (sha256 1f1abd0f57f63463, offset 24746), in force: Federal Income Tax Proclamation No. 979/2016 art. 19 (1) (30 percent), not amended by Proclamation 1395/2025; in force 2026: "በድርጅት ላይ ተፈፃሚ የሚሆነው የንግድ ሥራ ገቢ የግብር መጣኔ ሰላሳ በመቶ (፴%)". Reviewed.C. -/
+theorem anchor_EtGlobal_citR_o4c : EtGlobal.citR.sched = TaxKernel.Schedule.flat (30 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_proc1395_2025.txt (sha256 e624e4df881456ec, offset 31098), in force: Proclamation No. 1395/2025 new art. 52 (2) (royalty 10%, dividend 15%, interest 10%, management or technical fee 15%), from 7 August 2025; in force 2026: "and royalty, 10% (Ten percent) አምስት በመቶ) እና የሮያሌቲ of the gross amount of the 10% (አስር በመቶ)፤ premium and royalty; ሇ) በትርፍ ዴርሻ በጠቅሊሊ ገቢ ሊይ b) for a dividend, 15% (Fifteen 15% (አስራ አምስት በመቶ)፤ percent) of the gross amount of the dividend; ሏ) በወሇዴ ጠቅሊሊ ገቢ ሊይ 10% c) for intere". Reviewed.C. -/
+theorem anchor_EtGlobal_whtD_o4c : (EtGlobal.whtD.filter (·.validFrom == "2025-08-07")).map (·.rule.rateBp) = [1000, 1500, 1000, 1500] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_proc979_2016.txt (sha256 1f1abd0f57f63463, offset 27877), in force: Federal Income Tax Proclamation No. 979/2016 art. 23 (2) (a) (2 percent above the NBE inter-bank rate), not amended by Proclamation 1395/2025; in force 2026: "ከሚታሰብ የወለድ መጣኔ 2% (ሁለት በመቶ) የሚበልጥ". Reviewed.C. -/
+theorem anchor_EtGlobal_etInterestMarginBp_o4c : EtGlobal.etInterestMarginBp = 2 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_stamp110_1998.txt (sha256 2a8862963d1e1ed3, offset 27403), in force: Stamp Duty Proclamation No. 110/1998 Schedule item 13; Proclamation 612/2008 does not amend the Schedule; in force 2026: "13 Register title to property on value 2%". Reviewed.C. -/
+theorem anchor_EtGlobal_stampTitleBp_o4c : EtGlobal.stampTitleBp = 2 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et_poessa1268_2022.txt (sha256 5e6290fc8fb32ead, offset 13919), in force: Private Organization Employees' Pension Proclamation No. 1268/2022 art. 10 (1), in force 2026: "1/ by the employer, 11%;". Reviewed.C. -/
+theorem anchor_EtGlobal_poessaEmployerBp_o4c : EtGlobal.poessaEmployerBp = 11 * 100 := by decide

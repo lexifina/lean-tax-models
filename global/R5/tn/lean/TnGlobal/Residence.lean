@@ -98,4 +98,12 @@ def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 
+-- O3C literal pins: begin
+-- provenance: statute (Code IRPP/IS art. 44 I barème LF 2025, irpp txt l.2074-2082: 0-5000 0 %, 5000-10000 15 %, 10000-20000 25 %, 20000-30000 30 %, 30000-40000 33 %, 40000-50000 36 %, 50000-70000 38 %, >70000 40 %)
+-- 70010: 750+2500+3000+3300+3600+7600+4 = 20754; 72012: 20750+0.40×2012=21554,8 → 21554; 50005: 750+2500+3000+3300+3600+1,9 = 13151
+#guard bareme 70010 = 20754 ∧ bareme 72012 = 21554 ∧ bareme 50005 = 13151
+-- provenance: statute (Code IRPP/IS art. 52 I c bis: « 10 % » on distributed income to non-residents; 10 % × 12345 = 1234,5 → 1234)
+#guard (nrc "x" 1000 12345 "s").due = 1234
+-- O3C literal pins: end
+
 end TnGlobal.Residence

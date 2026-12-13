@@ -106,7 +106,7 @@ def capF : Family :=
           some (charge .pit "Real property gains tax" d.gain
             (fun gain => if privResExempt then 0 else rpgtIndividualBase gain)
             (fun b => divR .down (rate * b) BP)
-            (event := s!"disposal {i + 1}")
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := stat))) }
 
 /-- YA 2026 family: retains Part XXII dividend tax and RPGT, and adds ITA 1967 s. 6(1)(s) / Sch. 1 Part XXIII
@@ -129,7 +129,7 @@ def sttF : Family :=
   { name := "4400 stamp duty on share contract notes", covers := [.transactions],
     run := fun _ g _ => (g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares).map fun (d, i) =>
       charge .transactions "Stamp duty on contract notes (RM 1 per RM 1,000 or part, max RM 1,000)" d.proceeds pos contractNoteDuty
-        (event := s!"disposal {i + 1}")
+        (event := s!"disposal {i + 1}") (onDisposal := true)
         (statute := "Stamp Act 1949 [Act 378] First Schedule item 31 (remitted under P.U.(A) 208/2023): RM 1.00 per RM 1,000 or fractional part of RM 1,000, max RM 1,000") }
 
 def families : List Family := [capF, sttF]

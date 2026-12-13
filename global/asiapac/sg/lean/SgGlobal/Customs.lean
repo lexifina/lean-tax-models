@@ -22,7 +22,7 @@ namespace SgGlobal.Customs
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "SG", vatOf := some SgGlobal.Consumption.vat,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.SG), vatOf := some SgGlobal.Consumption.vat,
     lines := [
       { hs := "090121", adValoremBp := 0, statute := "0901.21 (national lines 09012111, 09012112, 09012119, 09012120): 0.0%" },
       { hs := "100630", adValoremBp := 0, statute := "1006.30 (national lines 10063030, 10063040, 10063050, 10063060, 10063070, 10063091, 10063099): 0.0%" },
@@ -47,7 +47,7 @@ def tariff : TariffRule :=
       { hs := "870323", adValoremBp := 0, statute := "8703.23 (national lines 87032311, 87032312, 87032313, 87032314, 87032321, 87032322, 87032323, 87032324, 87032331, 87032332, 87032333, 87032334, 87032335, 87032336, 87032341, 87032342, 87032351, 87032352, 87032353, 87032354, 87032355, 87032356, 87032357, 87032358, 87032361, 87032362, 87032363, 87032364, 87032365, 87032366, 87032367, 87032368, 87032371, 87032372, 87032373, 87032374): 0.0%" }],
     otherBp := -1,
     preferences := [
-      { name := "ASEAN free trade area (ATIGA) (origin BN, KH, ID, LA, MY, MM, PH, TH, VN): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := ["BN", "KH", "ID", "LA", "MY", "MM", "PH", "TH", "VN"], rateBp := 0, hsOnly := ["0901219999999999", "1006309999999999", "1701999999999999", "2202109999999999", "2204219999999999", "2208309999999999", "2402209999999999", "2403199999999999", "2710129999999999", "2710199999999999", "2711219999999999", "2716009999999999", "3004909999999999", "4901999999999999", "4902109999999999", "6109109999999999", "6203429999999999", "8471309999999999", "8517139999999999", "8528729999999999", "8703239999999999"], statute := "ASEAN free trade area (ATIGA): membership of SG; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" }],
+      { name := "ASEAN free trade area (ATIGA) (origin BN, KH, ID, LA, MY, MM, PH, TH, VN): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := [TaxKernel.Global.Iso3166.BN, TaxKernel.Global.Iso3166.KH, TaxKernel.Global.Iso3166.ID, TaxKernel.Global.Iso3166.LA, TaxKernel.Global.Iso3166.MY, TaxKernel.Global.Iso3166.MM, TaxKernel.Global.Iso3166.PH, TaxKernel.Global.Iso3166.TH, TaxKernel.Global.Iso3166.VN], rateBp := 0, hsOnly := ["0901219999999999", "1006309999999999", "1701999999999999", "2202109999999999", "2204219999999999", "2208309999999999", "2402209999999999", "2403199999999999", "2710129999999999", "2710199999999999", "2711219999999999", "2716009999999999", "3004909999999999", "4901999999999999", "4902109999999999", "6109109999999999", "6203429999999999", "8471309999999999", "8517139999999999", "8528729999999999", "8703239999999999"], statute := "ASEAN free trade area (ATIGA): membership of SG; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" }],
     mfnIfOriginUnknown := true,
     statute := "customs tariff of Singapore as notified to the WTO IDB for 2025; WTO Integrated Database (IDB), applied tariff notified by Singapore for 2025 (HS 2022), read on the WTO Tariff & Trade Data browse pages (ttd.wto.org/en/data/idb/applied-duties?member=C702&product=<line>&year=2025, retrieved 2026-11-21; customs/packs/sg.json)" }
 

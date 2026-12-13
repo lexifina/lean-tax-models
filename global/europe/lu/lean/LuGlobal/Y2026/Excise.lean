@@ -27,10 +27,10 @@ def rate (g : Good) : List ExciseRate := LuGlobal.Consumption.excise.rates.filte
 
 def rules26 : List ExciseRule :=
   (rate .cigarettes).map (fun r => { ExciseRule.ofRate r with perUnitNum := 116957, perUnitDen := 5000000, minNum := 191, minDen := 1250, statute := stCig })
-  ++ (rate .petrol).flatMap (fun r => [{ ExciseRule.ofRate r with perUnitNum := 2845573, perUnitDen := 5000000, validTo := "2026-07-01", statute := stPet1 },
-                                         { ExciseRule.ofRate r with perUnitNum := 1315949, perUnitDen := 2500000, validFrom := "2026-07-01", statute := stPet2 }])
-  ++ (rate .diesel).flatMap (fun r => [{ ExciseRule.ofRate r with perUnitNum := 2323, perUnitDen := 5000, validTo := "2026-07-01", statute := stDie1 },
-                                         { ExciseRule.ofRate r with perUnitNum := 84373, perUnitDen := 200000, validFrom := "2026-07-01", statute := stDie2 }])
+  ++ (rate .petrol).flatMap (fun r => [{ ExciseRule.ofRate r with perUnitNum := 2845573, perUnitDen := 5000000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := stPet1 },
+                                         { ExciseRule.ofRate r with perUnitNum := 1315949, perUnitDen := 2500000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := stPet2 }])
+  ++ (rate .diesel).flatMap (fun r => [{ ExciseRule.ofRate r with perUnitNum := 2323, perUnitDen := 5000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := stDie1 },
+                                         { ExciseRule.ofRate r with perUnitNum := 84373, perUnitDen := 200000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := stDie2 }])
 
 def vatName : String := "5111 Taxe sur la valeur ajoutée"
 def vatNote : String := "; 2026: TVA 17 / 14 / 8 / 3 % and categories unchanged (TEDB VAT LU 2026, B); excise 2026: cigarettes, unleaded petrol and gas oil (propellant) from the DAE rate tables of 1.1.2026 and 1.7.2026 (A); wine, spirits, beer and heating oil not modelled: C"
@@ -39,8 +39,21 @@ def vatNote : String := "; 2026: TVA 17 / 14 / 8 / 3 % and categories unchanged 
 def families : List Family :=
   (LuGlobal.model0.families.filter (·.name == vatName)).map fun f =>
     { f with run := fun a g p =>
-        ((f.run a g p).filter fun ch => !(["Excise duty on"].any fun t => ch.tax.startsWith t)).map (fun ch => { ch with statute := ch.statute ++ vatNote })
+        ((f.run a g p).filter fun ch => ch.oecd != .excise).map (fun ch => { ch with statute := ch.statute ++ vatNote })
         ++ exciseRuleCharges rules26 g }
+
+/-- L057 (reviewer D14 2026-12-12): consumption inputs for the typed-drop guard below: every good, a household and a company
+selling it, 2025 and 2026 (60 lines, all parsed). -/
+private def d14Probe : List TaxKernel.Global.CanonGlobal :=
+  (["food", "nonAlcoholic", "beer", "wine", "spirits", "cigarettes", "tobaccoOther", "clothing", "electricity", "gas", "petrol", "diesel", "heatingOil", "restaurants", "other"].flatMap fun good =>
+    [2025, 2026].flatMap fun y => ["household", "company"].map fun e =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"{e}\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"company\":\{\"turnover\":1300000,\"profit\":200000,\"sales\":[\{\"good\":\"{good}\",\"net\":100000}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":200000,\"quantity\":100000,\"abvBp\":{if good == "beer" then 500 else if good == "spirits" then 4000 else if good == "wine" then 1200 else 0}}]}").filterMap fun l =>
+    match (Lean.Json.parse l).bind TaxKernel.Global.parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+-- provenance: property (L057 reviewer D14: on d14Probe the typed excise test (kernel ExciseRule.toCharge_oecd, filter_excise_eq_prefix) and the tax-prefix test it replaced agree on every charge of the family; the probe makes excise charges)
+#guard d14Probe.length == 60 && (LuGlobal.model0.families.filter (·.name == vatName)).all (fun f => d14Probe.all fun g => (f.run [] g []).all fun ch => (ch.oecd == .excise) == (["Excise duty on"].any fun t => ch.tax.startsWith t)) && (LuGlobal.model0.families.filter (·.name == vatName)).any (fun f => d14Probe.any fun g => (f.run [] g []).any (·.oecd == .excise))
 
 def gl (s : String) : CanonGlobal :=
   match Lean.Json.parse s with

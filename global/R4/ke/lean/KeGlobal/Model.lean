@@ -17,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry KeTax.country) with
+    inputNotes := KeGlobal.subNotes,  -- L057 (reviewer D18): sub-categories outside KeSub, reported
     families := [vat, excise, corporate, divWht, intWht, rentTax, cgt, ahl, nssf, nita, stamp], unsupported,
     notes := ["Kenya 2025 (R4): Kenya Law consolidations at 2025-07-01"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (KeTax.country.computeWith args c).toJson :=
   conservative_pit model KeTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

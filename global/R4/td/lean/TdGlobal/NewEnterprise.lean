@@ -5,6 +5,7 @@ import TdGlobal.Other
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TdGlobal.ChargeIds
 
 namespace TdGlobal.NewEnterprise
 open Lean TaxKernel TaxKernel.Global
@@ -61,8 +62,10 @@ private def cite := "LF 2026 art. 6 (LF 2020 art. 14 modifié par LF 2024 art. 6
 private def payrollFamily (name : String) := name == TdGlobal.taxeForfaitaire.name || name == TdGlobal.taxeApprentissage.name
 
 private def eligiblePart (name : String) (entry : Charge) :=
-  payrollFamily name || (name == TdGlobal.corporate.name && entry.oecd == .cit && entry.bearer == .entity && entry.event == "year") ||
-    (name == TdGlobal.patente.name && ["fixed duty", "additional centimes"].contains entry.event)
+  -- L057 (reviewer D13): the corporate family's annual CIT charge by its typed id (citR's chargeId; the family's other charges
+  -- are withheld), not by oecd / bearer / event "year"
+  payrollFamily name || (name == TdGlobal.corporate.name && entry.isId TdGlobal.ChargeIds.ImpotSurLesSocietes) ||
+    (name == TdGlobal.patente.name && (entry.isId R4.Licence.fixedId || entry.isId R4.Licence.centimesId))
 
 private def industryOrEnergy (sector : String) := ["localProductProcessing", "energy", "renewableEnergy", "greenHydrogen", "thermalPower"].contains sector
 
@@ -97,13 +100,13 @@ private def profitTax (co : Company) : Option Int := do
     if regular (reduced / 20000 * 20000) == due then some due else none
 
 private def wrap (year : Nat) (original : Family) : Family :=
-  if !payrollFamily original.name && original.name != TdGlobal.corporate.name && original.name != TdGlobal.patente.name then original else
+  if !payrollFamily original.name && !original.isFamily TdGlobal.corporate && !original.isFamily TdGlobal.patente then original else
     { original with
       run := fun args g previous =>
         let prior := original.run args g previous
         match treatment year g with
         | .ordinary =>
-          if original.name != TdGlobal.corporate.name then prior else if outsideOrdinary g then prior.filter (fun entry => !eligiblePart original.name entry)
+          if !original.isFamily TdGlobal.corporate then prior else if outsideOrdinary g then prior.filter (fun entry => !eligiblePart original.name entry)
           else prior.map fun entry =>
             if !eligiblePart original.name entry then entry else if ((companySectors g).getD []).any industryOrEnergy then
               R4.citCharge (profitRegime g) TdGlobal.minT g.company "CGI art. 144 : IS ramené à 25 % ; circulaire 001/2024 §§6–7 : transformation industrielle de produits locaux ou énergie ; CGI arts. 143 et 149–152." (step := 20000)
@@ -111,10 +114,10 @@ private def wrap (year : Nat) (original : Family) : Family :=
         | .unresolved _ => prior.filter fun entry => !eligiblePart original.name entry
         | .qualifying => prior.filterMap fun entry =>
           if !eligiblePart original.name entry then some entry else
-            if original.name == TdGlobal.corporate.name then
+            if original.isFamily TdGlobal.corporate then
               let taxable := TdGlobal.citR.taxableProfit g.company
-              (profitTax g.company).map fun due => charge .cit entry.tax entry.base (fun _ => taxable / 2) (fun _ => due) (statute := cite)
-            else some { entry with base := if entry.event == "additional centimes" then 0 else entry.base, relieved := 0, gross := 0, credit := 0, due := 0, statute := cite } }
+              (profitTax g.company).map fun due => charge .cit entry.tax (chargeId := entry.chargeId) entry.base (fun _ => taxable / 2) (fun _ => due) (statute := cite)
+            else some { entry with base := if entry.isId R4.Licence.centimesId then 0 else entry.base, relieved := 0, gross := 0, credit := 0, due := 0, statute := cite } }
 
 private inductive PayerRule where
   | ordinary | embassy | domesticService | unresolved
@@ -177,7 +180,7 @@ private def retirementPayerCharge (year : Nat) (entity : CanonGlobal) : List Cha
     (level := .central) (statute := "CGI arts. 187, 188, 189 1° et 190 : taxe à la charge du payeur sur la pension brute de retraite versée.")]
 
 private def payerFamily (year : Nat) (family : Family) : Family :=
-  if family.name != TdGlobal.taxeForfaitaire.name then family else
+  if !family.isFamily TdGlobal.taxeForfaitaire then family else
     { family with run := fun args g previous =>
       let events := payerEvents year g
       let wages := (family.run args g previous).filterMap fun entry =>

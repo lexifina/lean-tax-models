@@ -60,6 +60,8 @@ unless paid to a financial institution recognised by the NBE or a foreign bank a
 paid to a related person resident in Ethiopia unless it is included in that person's business income. company.profit
 is after company.interestExpense; the part disallowed is added back. Inputs on company: etLenderFinancialInstitution,
 etLenderRelatedResident, etInterestInLenderBusinessIncome, etNbeInterbankRateBp with debt. 2026. -/
+def etInterestMarginBp : Int := 200
+
 def etInterestAddBack (g : CanonGlobal) : Int :=
   if g.year != 2026 then 0 else
   let co := g.raw.getObjValD TaxKernel.K.«company».name
@@ -68,7 +70,7 @@ def etInterestAddBack (g : CanonGlobal) : Int :=
   if TaxKernel.K.«etLenderRelatedResident».bool co && !TaxKernel.K.«etInterestInLenderBusinessIncome».bool co then ie else
   let rate := TaxKernel.K.«etNbeInterbankRateBp».int co (-1)
   let debt := pos (TaxKernel.K.«debt».int co)
-  if rate < 0 || debt == 0 then 0 else pos (ie - divR .down ((rate + 200) * debt) BP)
+  if rate < 0 || debt == 0 then 0 else pos (ie - divR .down ((rate + etInterestMarginBp) * debt) BP)
 
 def corporate : Family :=
   { name := "1200 Business income tax (bodies)", covers := [.cit],

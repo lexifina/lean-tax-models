@@ -87,7 +87,7 @@ structure Person where
     fmFamilyEmploymentBoardCovered states an actual affirmative Board determination for those wages.
     Family ownership of a corporation or a pending application does not establish either fact.
     Sources, original words, year/version/hash and conditions: owners/FM/FAMILY_EMPLOYMENT_REVIEW.md. -/
-def ssCovered (c : Canon) (k : Nat) : Bool :=
+def ssCovered (c : HouseholdLine) (k : Nat) : Bool :=
   let a := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
   !(TaxKernel.K.«fmFamilyEmployment».bool a) || TaxKernel.K.«fmFamilyEmploymentBoardCovered».bool a
 
@@ -97,7 +97,7 @@ def ssCovered (c : Canon) (k : Nat) : Bool :=
     employer's private home; fmHousingNonCashExcluded states those exception facts for this value.
     54 F.S.M.C.112(13)(c), PL21-250, excludes furnished housing from wage tax, so cash wages stay unchanged.
     Original words, both-year law versions and cash-net convention: owners/FM/HOUSING_REVIEW.md. -/
-def ssRemuneration (c : Canon) (k : Nat) (a : Adult) : Int :=
+def ssRemuneration (c : HouseholdLine) (k : Nat) (a : Adult) : Int :=
   let raw := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
   let housing := if TaxKernel.K.«fmHousingNonCashExcluded».bool raw then 0 else pos (TaxKernel.K.«employerHousingValue».int raw)
   pos a.wages + housing
@@ -106,7 +106,7 @@ def person (n : Int) (a : Adult) (covered : Bool := true) (socialWages : Int := 
   let w := pos a.wages
   { wages := w, tax := wageTax w, grt := 0, ss := if covered then ssEmployee n (if socialWages < 0 then w else socialWages) else 0 }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := (c.int? "fmEmployers").getD 1
   let ps := c.adults.zipIdx.map (fun (a, k) => person n a (ssCovered c k) (ssRemuneration c k a))
   let unsup :=
@@ -139,5 +139,10 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard ssAssessable 2 50000 = 50000
 #guard ssEmployee 2 36013 = 2700 ∧ ssEmployee 2 36014 = 2700
 #guard grossRevenueTax 2000 = 0 ∧ grossRevenueTax 2001 = 80 ∧ grossRevenueTax 20000 = 380
+
+-- provenance: statute (54 FSMC 121 "six percent upon the first $11,000 and ten percent upon the amount over": 660 + 12456 x 10% = 1905.6 -> 1905)
+#guard wageTax 23456 = 1905
+-- provenance: statute (54 FSMC 122 $1,000 deduction below $5,000: (3456 - 1000) x 6% = 147.36 -> 147)
+#guard wageTax 3456 = 147
 
 end FmTax

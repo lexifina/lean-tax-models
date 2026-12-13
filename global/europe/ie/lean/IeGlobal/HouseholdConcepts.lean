@@ -91,18 +91,18 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
@@ -112,13 +112,25 @@ inductive Act where
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- The child's investment income as one amount, split by `childLine` into dividends (the child's own dividends, up to
+the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`). -/
+def interestDividendsSplitKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "split target: dividends then interest", .zero, false⟩
+
+/-- not in the input registry: declared here (`registered := false`) -/
+def employeeSharePaymentMonthKey : TaxKernel.InputKey := ⟨"employeeSharePaymentMonth", .count, "month of payment, 1-12", .unknown, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -136,7 +148,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -282,8 +294,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- TCA787A(1),983 and123(4): preserve the same-employer PRSA limit
     -- before Schedule E amounts enter wages. Share issuer identity is not inferred.
     let h' := if r.who == .adult && field == "wages" &&
-        (r.key == "employerHousingValue" || r.key == "terminationPayment" ||
-          r.key == "employeeShareBenefit") then
+        (r.key.name == TaxKernel.K.«employerHousingValue».name || r.key.name == TaxKernel.K.«terminationPayment».name ||
+          r.key.name == TaxKernel.K.«employeeShareBenefit».name) then
       -- FA2024 s.12 / TCA787A(1): "100 per cent ... from that employer".
       -- An explicit limit includes actual same-employer shares; otherwise retain
       -- the original limit for both income tax and employer payroll, in both years.
@@ -291,12 +303,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let capIncome := IeGlobal.EmploymentEmoluments.prsaEmoluments original
       mapIdx h' "adults" ai (fun a =>
         let a := TaxKernel.K.«employerPrsaSameEmployerEmoluments».setInt a capIncome
-        if r.key == "employeeShareBenefit" then a else setI a r.key 0) else h'
+        if r.key.name == TaxKernel.K.«employeeShareBenefit».name then a else setI a r.key 0) else h'
     let g' := withHh g h'
     -- SWCA2005 s.2 includes share remuneration in employee reckonable earnings;
     -- s.13(2)(da)(iii) removes it for employer contributions only. Without dated
     -- payment facts, retain the model's annual payroll profile and insurance inputs.
-    let hd := if r.key == "employeeShareBenefit" && !hasDatedSharePayment person then
+    let hd := if r.key.name == TaxKernel.K.«employeeShareBenefit».name && !hasDatedSharePayment person then
       Heads.pitEmployee else hd
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
@@ -462,7 +474,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -512,7 +524,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -539,7 +551,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end IeGlobal.HouseholdConcepts
 
@@ -621,41 +633,41 @@ def kidAll (c : Json) : Int := kidDiv c + kidOrd c
 the parent is the parent's income; the gift is stated by `incomeFromParentGift` on the child. Otherwise the income is
 the child's own (s. 15: every individual; personal tax credit s. 461). -/
 def ieKidParent (c : Json) : Bool := TaxKernel.K.«age».int c < 18 && TaxKernel.K.«incomeFromParentGift».bool c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Income of a minor child under a parent's settlement (interest)",
     statute := "TCA 1997 ss. 794, 795 (income paid to or for an unmarried minor child under a settlement made by the parent is the parent's income)",
-    taxable := fun c _ => if kidLead c k && (ieKidParent c) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (ieKidParent c) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Income of a minor child under a parent's settlement (dividends)",
     statute := "TCA 1997 ss. 794, 795 (income paid to or for an unmarried minor child under a settlement made by the parent is the parent's income)",
-    taxable := fun c _ => if kidLead c k && (ieKidParent c) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (ieKidParent c) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "The child's own income tax on its investment income",
     statute := "TCA 1997 s. 15 (income tax charged on every individual), s. 461 (personal tax credit), s. 261 (DIRT), ss. 794-795 not in point",
-    taxable := fun c _ => if kidLead c k && (!ieKidParent c) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (!ieKidParent c) then kidAll c else 0, acts := [.own interestDividendsSplitKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def ieRules (evRed : Int) (a1 : Bool) : List Rule := kidRules ++ [
-  { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
+  { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Assessment of spouses as single persons",
     statute := if a1 then
       "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the Part 1 single rate band under s. 15(2) and single credits), s. 462B(1)(c) (single person child carer credit and Part 2 band excluded for married persons living together), s. 1017 (joint assessment otherwise)"
       else "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
     taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "separate" && TaxKernel.K.«married».bool h then 1 else 0,
     acts := [if a1 then .separateNoChildren else .separate] },
-  { key := "farmIncome", who := .adult, name := "Profits of farming",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Profits of farming",
     statute := "TCA 1997 s. 655 (farming is a trade, taxed under Case I of Schedule D); s. 657 (income averaging, an election, not applied)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Profits of a trade or profession (Case I/II)",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Profits of a trade or profession (Case I/II)",
     statute := "TCA 1997 s. 18 (Schedule D Cases I and II), s. 81 (deductions); PRSI Class S, USC",
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .income] },
-  { key := "terminationPayment", who := .adult, name := "Termination payment above the basic exemption",
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Termination payment above the basic exemption",
     statute := "TCA 1997 s. 123, s. 201 (5) (a)-(b) (i), (8) (basic exemption 10,160 EUR plus 765 EUR per complete year of service, 200,000 EUR lifetime limit; same/associated-employer instalments aggregated with exemption deducted in earlier year first via priorTerminationPayment); exempt from PRSI",
-    taxable := fun a _ => ieTerminationTaxable a, acts := [.add "wages" .pit] },
-  { key := "retirementLumpSum", who := .adult, name := "Retirement lump sum between 200,000 and 500,000 EUR",
+    taxable := fun a _ => ieTerminationTaxable a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Retirement lump sum between 200,000 and 500,000 EUR",
     statute := "TCA 1997 s. 790AA (first 200,000 EUR tax-free; the next 300,000 EUR at the standard rate of 20 %)",
     taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.scale "Tax on retirement lump sum" [(0, 0), (200000, 2000), (500000, 0)] 10000] },
-  { key := "retirementLumpSum", who := .adult, name := "Retirement lump sum above 500,000 EUR",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Retirement lump sum above 500,000 EUR",
     statute := "TCA 1997 s. 790AA (the excess over 500,000 EUR is taxed as income at the marginal rate)",
-    taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a - 500000), acts := [.add "pension" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer contributions to an approved scheme",
+    taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a - 500000), acts := [.add TaxKernel.K.«pension» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contributions to an approved scheme",
     statute := "TCA 1997 s. 118 (5) (no benefit-in-kind charge on employer contributions to approved schemes); SSA 2005 s. 2 (no PRSI)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [] },
   -- TCA 1997 s.118B(1), (2)(b), inserted FA2008 s.21, amended FA2013 s.13(d):
@@ -670,45 +682,45 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := kidRules ++ [
   -- https://revisedacts.lawreform.ie/eli/2005/act/26/revised/en/html (1 October 2026).
   -- Revenue TDM 05-01-01k para.2.2 (November 2025): "remains taxable in full on their 'gross' income".
   -- https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-05/05-01-01k.pdf
-  { key := "employerPensionRemunerationForgone", who := .adult,
+  { key := TaxKernel.K.«employerPensionRemunerationForgone», who := .adult,
     name := "Remuneration exchanged for employer pension funding",
     statute := "TCA 1997 s.118B(1), (2)(b); FA2008 s.21; FA2013 s.13(d); SWCA 2005 ss.2,13(1),(2)(d),(db),(e): contractual remuneration forgone for employer pension funding is deemed payment of emoluments; amount supplied excludes wages already reported; income tax, USC and ordinary employment contributions under the supplied employment facts",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionRemunerationForgone».int a),
-    acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: company car",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Benefit in kind: company car",
     statute := "TCA 1997 s. 121 (2)-(3) (original market value less the temporary reductions, 10,000 EUR for categories A1-D and for electric cars a further 35,000 EUR to 2025 and 20,000 EUR in 2026, times the percentage of the CO2 category; category A1 15 % from 2026); Revenue TDM Part 05-01-01b paras. 4.1.3, 4.1.4, 6.3.1; USC and PRSI on the benefit",
-    taxable := fun a _ => ieCar evRed a1 a, acts := [.add "wages" .income] },
-  { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
+    taxable := fun a _ => ieCar evRed a1 a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Gains from employee share options and awards",
     statute := "TCA 1997 s. 128 (gain on exercise of a share option is income), s. 112 (awards of shares are emoluments); s. 128F (KEEP options exempt on exercise); SWCA2005 ss.2,13: employee PRSI applies, employer share remuneration excluded under13(2)(da)(iii); undated inputs use existing annual payroll profile",
-    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "employeeSharePaymentMonth", who := .adult, name := "Employee PRSI on share remuneration",
+    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := employeeSharePaymentMonthKey, who := .adult, name := "Employee PRSI on share remuneration",
     statute := "SWCA2005 ss.2,13(2)(b),(db),(da)(iii); SW(MP)A2024 s.3 Table rows1/4: dated single-week Class A employee PRSI on share remuneration; employer share exclusion retained",
     taxable := fun a h => ieSharePrsi a1 a h,
     acts := [.levy .sscEmployee .entity .social "Employee PRSI on share remuneration" 10000] },
-  { key := "tuitionPaid", who := .household, name := "Tax credit for third-level tuition fees",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Tax credit for third-level tuition fees",
     statute := "TCA 1997 s. 473A (20 % of qualifying fees capped at 7,000 EUR per individual per course, less one 3,000 EUR disregard per full-time claim; one course represented)",
     taxable := fun h _ => pos (min (TaxKernel.K.«tuitionPaid».int h) 7000 - 3000), acts := [.credit "Tuition fees credit" 2000 (-1) false] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of a minor child under a parent's settlement",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of a minor child under a parent's settlement",
     statute := "TCA 1997 ss. 794, 795 (income paid to or for an unmarried minor child under a settlement made by the parent is the parent's income)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "The child's own income tax, USC and PRSI",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income tax, USC and PRSI",
     statute := "TCA 1997 s. 112 (emoluments taxed on the employee); SSA 2005",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Benefit in kind: accommodation",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Benefit in kind: accommodation",
     statute := "TCA 1997 ss. 118, 119 (annual value of accommodation provided by the employer is a perquisite)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] } ]
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] } ]
 
 def rules25 : List Rule := ieRules 35000 false
 def rules26 : List Rule := ieRules 20000 true
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Disposal to a connected person",
+  { key := TaxKernel.K.«buyerConnected», name := "Disposal to a connected person",
     statute := "TCA 1997 s. 549 (2) (otherwise than by a bargain at arm's length: market value, s. 547 (4)), s. 549 (3) (a loss only against gains on disposals to the same person)",
     rw := connectedRw 0 true },
-  { key := "acquiredBy", name := "Cost of an asset received by gift, on death or from a spouse",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost of an asset received by gift, on death or from a spouse",
     statute := "TCA 1997 s. 547 (1) (a) (gift: market value), s. 573 (2) (death: market value), s. 1028 (5) (spouses: no gain, no loss)",
     rw := basisRw true true false },
-  { key := "donatedToCharity", name := "Gift of an asset to a charity",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gift of an asset to a charity",
     statute := "TCA 1997 s. 611 (no gain and no loss on a gift to a charity); s. 848A (relief by grossing up goes to the charity, not the donor)",
     rw := charityRw2 true 0 } ]
 
@@ -732,7 +744,7 @@ def disp26 : List DispRule := disp25
 
 /-! The positive value is a dwelling interest satisfying CATCA s. 86 occupancy, ownership and continued-use conditions. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Qualifying dwelling value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Qualifying dwelling value",
     statute := "CATCA 2003 s. 86(2)-(4A), Revenue Notes for Guidance Part 9 (2025), https://www.revenue.ie/en/tax-professionals/documents/notes-for-guidance/cat/2025/part09.pdf (qualifying inherited dwelling exempt; prior occupation, other-home and continued-use conditions)",
     rw := fun _ xs => xs.map (fun j =>
       let cut := if TaxKernel.K.«kind».str j == "inheritance" then min (pos (TaxKernel.K.«qualifyingHomeValue».int j)) (pos (TaxKernel.K.«value».int j)) else 0

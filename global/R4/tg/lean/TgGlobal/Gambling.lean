@@ -6,13 +6,13 @@ open TaxKernel TaxKernel.Global
 
 def taxName : String := "Taxe sur les produits des jeux de hasard"
 
-def operatorRole : RecCond := .textOr "role" ["operator"] "player"
+def operatorRole : RecCond := .textOr TaxKernel.K.«role» ["operator"] "player"
 
 def operatorLevy (gameClasses : List String) (baseKey : String) : RecordLevy :=
   { list := .gambling, oecd := .goodsOther, tax := taxName, kinds := RecList.gambling.kinds,
-    conds := [operatorRole, .text "organizerCountry" ["TG"],
-      .text "operatorClass" ["gamingClub", "gamingHouse", "casino", "nationalLottery"],
-      .text "class" gameClasses],
+    conds := [operatorRole, .text TaxKernel.K.«organizerCountry» ["TG"],
+      .text TaxKernel.K.«operatorClass» ["gamingClub", "gamingHouse", "casino", "nationalLottery"],
+      .text TaxKernel.K.«class» gameClasses],
     base := .field baseKey, above := 0, rate := { bands := [{ rateNum := 7 }], rateDen := 100 },
     statute := "CGI arts. 230–233 : 7 % de la marge brute pour les paris à la cote fixe ; 7 % des recettes brutes pour les paris mutuels et les autres jeux mis à la disposition du public" }
 
@@ -36,7 +36,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g => m.unsupported args g ++ operatorNotes g }
 
 def wrap (d : DatedModel) : DatedModel :=
-  let wrapYear (m : GlobalModel) := if m.year == "2026" then wrapModel m else m
+  let wrapYear (m : GlobalModel) := if m.year == 2026 then wrapModel m else m
   { d with base := wrapModel d.base, years := d.years.map wrapYear }
 
 end TgGlobal.Gambling

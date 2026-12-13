@@ -1,3 +1,4 @@
+import NoGlobal.Sub
 import NoGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -62,16 +63,16 @@ def verifiedRoadFuelExciseDate (year : Nat) (spend : Spend) (raw : Lean.Json) : 
 
 private def carbonRules25 (january : Bool) : List ExciseRule :=
   let basis := if january then "January2025" else "særavgiftsforskriften § 3-6-2 første ledd (standardliter)"
-  [{ good := .petrol, sub := "fossilRoadFuel", name := "CO2-avgift (bensin)", perUnitNum := 325, perUnitDen := 100,
+  [{ good := .petrol, sub := NoGlobal.NoSub.«fossilRoadFuel».text, name := "CO2-avgift (bensin)", perUnitNum := 325, perUnitDen := 100,
      statute := s!"FOR-2024-12-13-3219 §1(b):ordinary fossil petrol3.25NOK/L; {basis}; https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219" },
-   { good := .diesel, sub := "fossilRoadFuel", name := "CO2-avgift (mineralolje)", perUnitNum := 379, perUnitDen := 100,
+   { good := .diesel, sub := NoGlobal.NoSub.«fossilRoadFuel».text, name := "CO2-avgift (mineralolje)", perUnitNum := 379, perUnitDen := 100,
      statute := s!"FOR-2024-12-13-3219 §1(a):ordinary fossil mineral oil3.79NOK/L; {basis}; https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219" }]
 
 private def carbonFacts25 (spend : Spend) (facts : SpendX) (raw : Lean.Json) : Option SpendX :=
   match raw.getObjVal? TaxKernel.K.«noFuelExciseDate».name with
-  | .ok _ => (verifiedRoadFuelExciseDate 2025 spend raw).map fun exciseDate => { facts with date := exciseDate }
+  | .ok _ => (verifiedRoadFuelExciseDate 2025 spend raw).map fun exciseDate => { facts with date := TaxKernel.Global.DateIn.ofString exciseDate }
   | .error _ =>
-      let day := dateKey facts.date
+      let day := dateKey facts.date.text
       if 20250101 <= day && day < 20250201 then some facts else none
 
 def carbonCharges25 (g : CanonGlobal) : List Charge :=
@@ -79,7 +80,7 @@ def carbonCharges25 (g : CanonGlobal) : List Charge :=
     ((consumptionX g).zip (TaxKernel.K.«consumption».arr g.raw).toList).flatMap fun ((spend, facts), raw) =>
       match carbonFacts25 spend facts raw with
       | some selected =>
-          ((carbonRules25 (decide (dateKey selected.date < 20250201))).filter (·.appliesTo g.year spend selected)).map
+          ((carbonRules25 (decide (dateKey selected.date.text < 20250201))).filter (·.appliesTo g.year spend selected)).map
             (·.toCharge g.year spend selected)
       | none => []
 
@@ -111,7 +112,7 @@ private def taxableTobaccoMass (year : Nat) (line : Spend × SpendX) (raw : Lean
   let (spend, facts) := line
   let mass ← (raw.getObjValAs? Int "massG").toOption
   if spend.good == .tobaccoOther && 0 < mass &&
-      (facts.date == "" || ((parseIsoDate facts.date).map Prod.fst == some year)) then some mass
+      (facts.date == TaxKernel.Global.DateIn.absent || ((parseIsoDate facts.date.text).map Prod.fst == some year)) then some mass
   else none
 
 private def tobaccoLines (g : CanonGlobal) : List ((Spend × SpendX) × Lean.Json) :=
@@ -683,7 +684,7 @@ def noDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def noScopedStatute : String := "MVAL2-1/3-2/3-6/3-11/5-2/5-3/5-5/5-12/6-1/6-4;VATReg5-2/5-12/6-1/6-4;FOR2024-12-13-3208ss2-4;FOR2025-06-17-1036/1037;FOR2025-06-20-1148; https://lovdata.no/dokument/NL/lov/2009-06-19-58 ; https://lovdata.no/STVO/forskrift/2024-12-13-3208"
 
 def noBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "no"
+  (consumptionX g).any fun (_,x) => NoGlobal.NoScope.ofText x.sub == .scoped
 
 private def batteryElectricSaleClass : String := "noQualifiedBatteryElectricPassengerCarSale"
 private def batteryElectricLeaseClass : String := "noQualifiedBatteryElectricPassengerCarLease"
@@ -801,7 +802,7 @@ def noBasket (g : CanonGlobal) : List Charge :=
   else if !noBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((noBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := noBasketStatute g)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := noBasketStatute g)]
 
 def noRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def noBusinessActive (g : CanonGlobal) : Bool := (noRegime g).startsWith "no"
@@ -836,7 +837,7 @@ def noBusiness (g : CanonGlobal) : List Charge :=
   if !noBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if noRegime g == "noUnregistered2025" then 0 else isum ((noBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := noScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := noScopedStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -868,8 +869,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
         else ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume; the existing dated January 2025 convention remains available. " ++ scope]
       else [])
   ++ (if (tobaccoLines g).any (fun (line, raw) =>
-        !(["noTaxableSnus", "noTaxableSmokingTobacco", "noTaxableCigar", "noTaxableHeatedTobacco",
-          "noTaxableChewingTobacco"].contains line.2.sub) ||
+        !([NoGlobal.NoSub.«noTaxableSnus», NoGlobal.NoSub.«noTaxableSmokingTobacco», NoGlobal.NoSub.«noTaxableCigar», NoGlobal.NoSub.«noTaxableHeatedTobacco», NoGlobal.NoSub.«noTaxableChewingTobacco»].contains (NoGlobal.NoSub.ofText line.2.sub)) ||
         (taxableTobaccoMass g.year line raw).isNone) then
         ["5121 other tobacco: only verified standard taxable snus, smoking tobacco, cigars, heated tobacco and ordinary chewing tobacco with positive whole net grams and an applicable date are calculated"] else [])
   ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .wine) && s.abvBp > 2200) then ["5121 avgift på alkohol: beer or wine above 22 vol % not charged (grade C)"] else [])

@@ -185,3 +185,17 @@ def tableTax (p : Params) (situation : Nat) (q r : Int) : Int :=
   t - min t (pos (rnd (base * 10000 - 4525 * t) 10000))
 
 end FrTax26
+
+-- B2 statute tests: begin (euros; expected values hand-computed from CGI art. 197 as quoted in Params.lean; not the model's output)
+-- provenance: statute (CGI art. 197, I, 1, income 2024 (loi n° 2025-127): 11 % from 11 497 €, 30 % from 29 315 €, 41 % from 83 823 €, 45 % from 180 294 €; income 2025 (loi n° 2026-103): 11 600 / 29 579 / 84 577 / 181 917 €; art. 193 quotient (tax on one part times the parts); art. 1657 rounding to the euro, quoted): one part at each slice start and 200 000 €; two parts at 60 000 €
+#guard FrTax26.scaleTax FrTax26.p2024 11497 4 == 0
+#guard FrTax26.scaleTax FrTax26.p2024 29315 4 == 1960
+#guard FrTax26.scaleTax FrTax26.p2024 83823 4 == 18312
+#guard FrTax26.scaleTax FrTax26.p2024 180294 4 == 57865
+#guard FrTax26.scaleTax FrTax26.p2024 200000 4 == 66733
+#guard FrTax26.scaleTax FrTax26.p2024 60000 8 == 4331
+#guard FrTax26.scaleTax FrTax26.p2025 11600 4 == 0
+#guard FrTax26.scaleTax FrTax26.p2025 29579 4 == 1978
+#guard FrTax26.scaleTax FrTax26.p2025 84577 4 == 18477
+#guard FrTax26.scaleTax FrTax26.p2025 181917 4 == 58386
+-- B2 statute tests: end

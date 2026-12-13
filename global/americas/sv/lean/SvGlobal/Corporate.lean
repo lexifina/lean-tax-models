@@ -66,3 +66,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 200000
 
 end SvGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ssf_lisr.txt: "PERSONAS, SOCIEDADES IRREGULARES O DE HECHO, DOMICILIADAS O NO, CALCULARÁN SU IMPUESTO APLICANDO A SU RENTA IMPONIBLE LA TASA DEL TREINTA POR CIENTO (30%); SE EXCEPTÚAN LOS SUJETOS PASIVOS Q", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and turnover 150,001 (above the small-company limit) and no other item owes 300,000 / 3,000,000
+#guard SvGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 150001 } == 300000
+#guard SvGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 150001 } == 3000000
+-- provenance: statute (law/ssf_lisr.txt: "rentas gravadas menores o iguales a ciento cincuenta mil dólares (US$150,000) ... la tasa del veinticinco por ciento (25%)", quoted): small-company limit 150,000: turnover 149,999 and 150,000 pay 25 %, 150,001 pays 30 % (profit 1,000,000)
+#guard SvGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 149999 } == 250000
+#guard SvGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 150000 } == 250000
+#guard SvGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 150001 } == 300000
+-- B3 statute tests: end

@@ -63,7 +63,7 @@ theorem pensionEmployee_valid : TaxKernel.Contribution.wf pensionEmployee = true
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pensionEmployee.amount 2040000 = 102000 ∧ pensionEmployee.amount 120000000 = 6000000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let parts := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
@@ -88,5 +88,14 @@ def sched : Schedule := empSched
 
 -- provenance: property (well-formedness of the parameter record)
 theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
+
+-- provenance: statute (Taxation Act Cap. 41:01 Eleventh Schedule bands as anchored for empSched: first K2,040,000 at 0 %, next K16,800,000 at 30 %, next K101,160,000 at 35 %, above K120,000,000 at 40 %)
+-- 50,123,457: 0 + 30 % x 16,800,000 = 5,040,000; 35 % x (50,123,457 - 18,840,000 = 31,283,457) = 10,949,209.95; total 15,989,209.95, kwacha down = 15,989,209
+#guard empTax 50123457 = 15989209
+-- 130,000,001: 5,040,000 + 35 % x 101,160,000 = 35,406,000; 40 % x 10,000,001 = 4,000,000.4; total 44,446,000.4 -> 44,446,000
+#guard empTax 130000001 = 44446000
+-- provenance: statute (persSched as anchored: first K2,040,000 at 0 %, above at 30 %)
+-- 7,654,321: 30 % x (7,654,321 - 2,040,000 = 5,614,321) = 1,684,296.3 -> 1,684,296
+#guard persTax 7654321 = 1684296
 
 end MwTax

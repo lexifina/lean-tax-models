@@ -78,20 +78,20 @@ theorem attrFlatMap_nil_of {α β : Type} (ls : List α) (f : α → List β) (h
 window's days of the year) -/
 
 structure AttrWindow where
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   deriving Repr, Inhabited, BEq
 
 namespace AttrWindow
 
-def isOpen (w : AttrWindow) : Bool := w.validFrom == "" && w.validTo == ""
+def isOpen (w : AttrWindow) : Bool := w.validFrom.isNone && w.validTo.isNone
 
-def days (w : AttrWindow) (year : Nat) : Nat := endDay year w.validTo - startDay year w.validFrom
+def days (w : AttrWindow) (year : Nat) : Nat := endDayOf year w.validTo - startDayOf year w.validFrom
 
 def applies (w : AttrWindow) (year : Nat) (date : String) : Bool :=
   w.isOpen ||
     match dayOfYear? year date with
-    | some d => decide (startDay year w.validFrom ≤ d) && decide (d < endDay year w.validTo)
+    | some d => decide (startDayOf year w.validFrom ≤ d) && decide (d < endDayOf year w.validTo)
     | none => decide (0 < w.days year)
 
 def share (w : AttrWindow) (year : Nat) (date : String) (a : Int) : Int :=
@@ -119,16 +119,21 @@ def readFarms (j : Json) : PropRead := readProp j "farms" readCountVal
 
 /-- The owner is a national of `country`: `"property"."ownerNational"`; else `"property"."ownerNationality"` compared
 with `country`; else (a household line) its first adult's `"national"` (or `"nationality"` compared with `country`). -/
-def readOwnerNational (g : CanonGlobal) (country : String) : PropRead :=
+def readOwnerNational (g : CanonGlobal) (country : CountryIn) : PropRead :=
   match readProp g.raw "ownerNational" readBoolVal with
   | .absent =>
     match readProp g.raw "ownerNationality" (readTextIn []) with
-    | .text s => if country.isEmpty then .absent else .flag ((squash s).toUpper == country.toUpper)
+    -- L057 (reviewer D6 2026-12-12): the given text is read as an ISO 3166 code; text that is not one is reported as a bad value
+    | .text s => match country, CountryIn.ofString ((squash s).toUpper) with
+      | .absent, _ => .absent
+      | .code c, .code o => .flag (c == o)
+      | _, .absent => .absent
+      | _, _ => .bad s
     | .bad v => .bad v
     | _ =>
       if g.entity == .household then
         let f := adultNationality g 0
-        match (if country.isEmpty then f.national else f.national? country) with
+        match (if country == .absent then f.national else f.national? country) with
         | some b => .flag b
         | none => .absent
       else .absent
@@ -143,7 +148,7 @@ inductive PropAttrCond where
   | farmsAbove (n : Int)
   deriving Repr, Inhabited
 
-def PropAttrCond.eval (g : CanonGlobal) (country : String) : PropAttrCond → CondRes
+def PropAttrCond.eval (g : CanonGlobal) (country : CountryIn) : PropAttrCond → CondRes
   | .ownerNational b => CondRes.ofRead (propPath "ownerNational") (readOwnerNational g country) (· == .flag b)
   | .dwelling ks => CondRes.ofRead (propPath "dwelling") (readDwelling g.raw) fun r =>
       match r with | .text s => ks.contains s | _ => false
@@ -157,8 +162,8 @@ every band's `rateNum` for each farm above the first (it then needs `"farms"`). 
 structure PropAttrLevy where
   levy : PropertyLevy
   when : List PropAttrCond := []
-  /-- ISO code of the model's country (for `ownerNationality` / `nationality`) -/
-  country : String := ""
+  /-- ISO 3166 code of the model's country (for `ownerNationality` / `nationality`; L057 (reviewer D6 2026-12-12): was a String) -/
+  country : CountryIn := .absent
   farmStepNum : Int := 0
   deriving Inhabited
 
@@ -227,10 +232,10 @@ inductive AdultCond where
 
 def adultPath (i : Nat) (k : String) : String := "\"household\".\"adults\"[" ++ toString i ++ "].\"" ++ k ++ "\""
 
-def AdultCond.eval (g : CanonGlobal) (country : String) (i : Nat) : AdultCond → CondRes
+def AdultCond.eval (g : CanonGlobal) (country : CountryIn) (i : Nat) : AdultCond → CondRes
   | .national b =>
     let f := adultNationality g i
-    match (if country.isEmpty then f.national else f.national? country) with
+    match (if country == .absent then f.national else f.national? country) with
     | some x => if x == b then .holds else .fails
     | none => .unknown (absentWhy (adultPath i "national"))
   | .resident b =>
@@ -249,13 +254,14 @@ structure WageAttrLevy where
   tax : String
   field : WageField := .wages
   conds : List AdultCond := []
-  country : String := ""
+  /-- ISO 3166 code of the model's country (L057, reviewer D6 2026-12-12: was a String) -/
+  country : CountryIn := .absent
   rateNum : Int
   rateDen : Int := 100
   /-- the annual base of one adult is at most this (−1: no ceiling) -/
   cap : Int := -1
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   level : Level := .social
   bearer : Bearer := .entity
@@ -348,7 +354,8 @@ structure IncomeItem where
   facts : Json := Json.null
   path : String
   foreign : Bool := false
-  date : String := ""
+  /-- L057 D5: typed (was the ISO text) -/
+  date : DateIn := .absent
   event : String
   deriving Inhabited
 
@@ -362,13 +369,13 @@ def incomeItems (g : CanonGlobal) (k : IncomeAttrKind) : List IncomeItem :=
     | .ok o@(.obj _) => (match o.getObjVal? k.key with | .ok f@(.obj _) => f | _ => Json.null)
     | _ => Json.null
   let a : List IncomeItem := if 0 < agg then
-      [{ amount := agg, facts, path := "\"incomePayers\".\"" ++ k.key ++ "\"", date := ld, event := k.key }] else []
+      [{ amount := agg, facts, path := "\"incomePayers\".\"" ++ k.key ++ "\"", date := DateIn.ofString ld, event := k.key }] else []
   let js := (TaxKernel.K.«incomes».arr g.raw).toList
   a ++ g.incomes.zipIdx.filterMap fun (x, i) =>
     if x.kind == k.kind && decide (0 < x.amount) then
       let j := js.getD i Json.null
       some { amount := x.amount, facts := j, path := "\"incomes\"[" ++ toString i ++ "]", foreign := x.foreign,
-             date := (match j.getObjVal? TaxKernel.K.«date».name with | .ok (.str s) => s | _ => ld), event := "income " ++ toString (i + 1) }
+             date := DateIn.ofString (match j.getObjVal? TaxKernel.K.«date».name with | .ok (.str s) => s | _ => ld), event := "income " ++ toString (i + 1) }
     else none
 
 inductive PayerCond where
@@ -396,8 +403,8 @@ structure IncomeAttrLevy where
   /-- the rate applies while the year's total of the kind is at most this (−1: no limit); above it: listed -/
   totalAtMost : Int := -1
   aboveNote : String := "the year's total is above the limit of this rate"
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   entity : Option EntityKind := none
   level : Level := .central
@@ -417,7 +424,7 @@ def forEntity (l : IncomeAttrLevy) (g : CanonGlobal) : Bool :=
 def total (l : IncomeAttrLevy) (g : CanonGlobal) : Int := ((incomeItems g l.kind).map (·.amount)).foldl (· + ·) 0
 
 def status (l : IncomeAttrLevy) (g : CanonGlobal) (it : IncomeItem) : PropStatus :=
-  if !l.forEntity g || !l.window.applies g.year it.date then .skip else
+  if !l.forEntity g || !l.window.applies g.year it.date.text then .skip else
   match CondRes.all (l.conds.map (·.eval it)) with
   | .fails => .skip
   | .unknown why => .note why
@@ -430,8 +437,8 @@ def status (l : IncomeAttrLevy) (g : CanonGlobal) (it : IncomeItem) : PropStatus
 def charges (l : IncomeAttrLevy) (g : CanonGlobal) : List Charge :=
   (incomeItems g l.kind).filterMap fun it =>
     match l.status g it with
-    | .go a => some (charge l.oecd l.tax a (l.window.share g.year it.date) (fun x => divR .down (x * l.rateNum) l.rateDen)
-        (event := it.event) (level := l.level) (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year it.date))
+    | .go a => some (charge l.oecd l.tax a (l.window.share g.year it.date.text) (fun x => divR .down (x * l.rateNum) l.rateDen)
+        (event := it.event) (level := l.level) (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year it.date.text))
     | _ => none
 
 def notes (l : IncomeAttrLevy) (g : CanonGlobal) : List String :=
@@ -487,16 +494,16 @@ structure DisposalAttrLevy where
   kinds : List AssetKind := []
   /-- the disposal's 2.0 `"listed"` flag must be this (`none`: any) -/
   listed : Option Bool := none
-  /-- `acquiredFrom <= "acquired" < acquiredTo` (`""` open) -/
-  acquiredFrom : String := ""
-  acquiredTo : String := ""
+  /-- `acquiredFrom <= "acquired" < acquiredTo` (`none` open; L057 D5: typed days, were ISO text) -/
+  acquiredFrom : Option CalDay := none
+  acquiredTo : Option CalDay := none
   /-- the rate by whole years held, `(at least this many years, rateNum)` ascending; `[]`: `rateNum` -/
   heldRates : List (Nat × Int) := []
   rateNum : Int := 0
   rateDen : Int := 100
   /-- `validFrom <= sale date < validTo` (an undated sale is computed only when the window holds the whole year) -/
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   entity : Option EntityKind := none
   level : Level := .central
@@ -515,7 +522,7 @@ namespace DisposalAttrLevy
 
 def window (l : DisposalAttrLevy) : AttrWindow := { validFrom := l.validFrom, validTo := l.validTo }
 
-def needsAcquired (l : DisposalAttrLevy) : Bool := l.acquiredFrom != "" || l.acquiredTo != "" || !l.heldRates.isEmpty
+def needsAcquired (l : DisposalAttrLevy) : Bool := l.acquiredFrom.isSome || l.acquiredTo.isSome || !l.heldRates.isEmpty
 
 def forEntity (l : DisposalAttrLevy) (g : CanonGlobal) : Bool :=
   match l.entity with
@@ -558,7 +565,8 @@ def status (l : DisposalAttrLevy) (g : CanonGlobal) (d : Disposal) (j : Json) (i
     | .ok a =>
       let inAcq := match a with
         | none => true
-        | some s => (l.acquiredFrom == "" || !decide (s < l.acquiredFrom)) && (l.acquiredTo == "" || decide (s < l.acquiredTo))
+        | some s => (match l.acquiredFrom with | none => true | some b => !CalDay.textBefore s b) &&
+            (match l.acquiredTo with | none => true | some b => CalDay.textBefore s b)
       if !inAcq then .skip else
       match l.unpriced with
       | some why => .note why
@@ -576,7 +584,7 @@ def charges (l : DisposalAttrLevy) (g : CanonGlobal) : List Charge :=
   (items g).filterMap fun (d, j, i) =>
     match l.status g d j i with
     | .go gain r extra => some (charge l.oecd l.tax gain id (fun x => divR .down (x * r) l.rateDen)
-        (event := "disposal " ++ toString (i + 1)) (level := l.level) (bearer := l.bearer) (statute := l.statute ++ extra))
+        (event := "disposal " ++ toString (i + 1)) (disposal := some i) (level := l.level) (bearer := l.bearer) (statute := l.statute ++ extra))
     | _ => none
 
 def notes (l : DisposalAttrLevy) (g : CanonGlobal) : List String :=
@@ -637,8 +645,8 @@ structure OriginLevy where
   rateDen : Int := 100
   /-- the rate is inside the tax-inclusive price: due = price × r / (den + r); else price × r / den -/
   inside : Bool := true
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   entity : Option EntityKind := some .household
   level : Level := .central
@@ -667,12 +675,12 @@ end OriginLevy
 def pickOrigin (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Json) (i : Nat) : List OriginLevy → Option (OriginLevy × PropStatus)
   | [] => none
   | l :: rest =>
-    if !l.forEntity g || !l.selects s x || decide (s.amount ≤ 0) || !l.window.applies g.year x.date then
+    if !l.forEntity g || !l.selects s x || decide (s.amount ≤ 0) || !l.window.applies g.year x.date.text then
       pickOrigin g s x j i rest
     else
       let st : PropStatus := match l.unpriced with
         | some why => .note why
-        | none => .go (l.window.share g.year x.date s.amount)
+        | none => .go (l.window.share g.year x.date.text s.amount)
       match l.origin with
       | none => some (l, st)
       | some b =>
@@ -689,7 +697,7 @@ def originCharges (ls : List OriginLevy) (g : CanonGlobal) : List Charge :=
   (originLines g).filterMap fun ((s, x), j, i) =>
     match pickOrigin g s x j i ls with
     | some (l, .go a) => some (charge l.oecd l.tax a id l.dueOn (event := "consumption " ++ toString (i + 1)) (level := l.level)
-        (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year x.date))
+        (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year x.date.text))
     | _ => none
 
 def originNotes (ls : List OriginLevy) (g : CanonGlobal) : List String :=
@@ -710,7 +718,7 @@ theorem originCharges_noConsumption (ls : List OriginLevy) (g : CanonGlobal) (h 
 
 theorem pickOrigin_noOrigin (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Json) (i : Nat) (l : OriginLevy)
     (rest : List OriginLevy) (hb : l.origin = some true ∨ l.origin = some false) (ho : readOrigin g j s = .absent)
-    (hs : (!l.forEntity g || !l.selects s x || decide (s.amount ≤ 0) || !l.window.applies g.year x.date) = false) :
+    (hs : (!l.forEntity g || !l.selects s x || decide (s.amount ≤ 0) || !l.window.applies g.year x.date.text) = false) :
     pickOrigin g s x j i (l :: rest) = some (l, .note (absentWhy (consumptionPath i "imported"))) := by
   rcases hb with hb | hb <;> simp [pickOrigin, hs, hb, ho]
 
@@ -730,8 +738,8 @@ structure AssetsLevy where
   ratioDen : Int := 1
   exempt : Int := 0
   rate : PropRate := {}
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   level : Level := .central
   bearer : Bearer := .entity

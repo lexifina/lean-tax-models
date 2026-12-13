@@ -88,3 +88,30 @@ def seHealth (r : Regime) (income revenue : Int) (y : Int := 2025) : Int :=
     else 12 * ryczHealthY y 3
 
 end PlTax26
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): self-employed contributions 2026, by hand (grosze; each month rounded to the grosz).
+SUS art. 18 ust. 8: standard base 60 % of the forecast average wage 9420 zł (M.P. 2025 poz. 1206) = 5652,00 zł; art. 22:
+emerytalne 19,52 % = 1103,27, rentowe 8 % = 452,16, wypadkowe 1,67 % = 94,39 -> 1649,82 x 12 = 19797,84 zł; with the
+chorobowe 2,45 % election 138,47 more -> 21459,48 zł; Fundusz Pracy 2,45 % = 138,47 x 12 = 1661,64 zł. SUS art. 18a:
+preferential base 30 % of the 2026 minimum wage 4806 zł (Dz.U. 2025 poz. 1242 § 1) = 1441,80: 281,44 + 115,34 + 24,08 =
+420,86 x 12 = 5050,32 zł. Health Act art. 81 ust. 2b (law/du2025_1461_swiadczenia_tj.txt): from February 2026 the base
+is at least the minimum wage, 9 % of 4806 = 432,54 a month; January keeps the 2025 contribution-year minimum 314,96:
+314,96 + 11 x 432,54 = 5072,90 zł; skala 9 % of 100 000 zł = 9000 (10 000 zł: the minimum 5072,90); liniowy 4,9 % of
+1 000 000 zł = 49 000. Ryczałt (art. 81 ust. 2h, 9 % of 60 / 100 / 180 % of the Q4 2025 wage 9228,64 zł, M.P. 2026
+poz. 117): 60 % = 5537,18, 9 % = 498,35; 9 % of 9228,64 = 830,58; 180 % = 16611,55, 9 % = 1495,04 a month: revenue
+60 000 zł -> 5980,20; one grosz more -> 9966,96; 300 000 zł -> 9966,96; one grosz more -> 17940,48. -/
+-- provenance: statute (SUS arts. 18 ust. 8, 18a, 22 ust. 1; Health Act art. 81 ust. 2b, 2h; M.P. 2025 poz. 1206, Dz.U. 2025 poz. 1242, M.P. 2026 poz. 117: law/pl_mp2025_1206_b8_20261212.txt, law/pl_du2025_1242_b8_20261212.txt, law/pl_mp2026_117_b8_20261212.txt, via anchor anchor_PlTax_seEmerytalne / anchor_PlTax_healthRate / anchor_PlTax_ryczHealth1)
+#guard PlTax26.seZus .standard 2026 false == (1979784, 166164)
+#guard (PlTax26.seZus .standard 2026 true).1 == 2145948
+#guard PlTax26.seZus .preferential 2026 false == (505032, 0)
+#guard PlTax26.healthMinAnnualY 2026 == 507290
+#guard PlTax26.seHealth .skala 10000000 0 2026 == 900000
+#guard PlTax26.seHealth .skala 1000000 0 2026 == 507290
+#guard PlTax26.seHealth .liniowy 100000000 0 2026 == 4900000
+#guard PlTax26.seHealth .liniowy 1000000 0 2026 == 507290
+#guard PlTax26.seHealth .ryczalt 0 6000000 2026 == 598020
+#guard PlTax26.seHealth .ryczalt 0 6000001 2026 == 996696
+#guard PlTax26.seHealth .ryczalt 0 30000000 2026 == 996696
+#guard PlTax26.seHealth .ryczalt 0 30000001 2026 == 1794048
+-- B8 statute tests: end

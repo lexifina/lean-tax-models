@@ -88,7 +88,7 @@ def taxableFor (g : CanonGlobal) (person : Nat) : Int :=
 
 /-- Internal PIT pricing only: after the unchanged pension deduction this leaves
 exactly the taxable lump component. No employment status or reported receipt is changed. -/
-def pricingCanon (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def pricingCanon (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   let deduction := if g.year == 2025 then TwTax.pensionDed else TwTax26.pensionDed
   let adjusted := c.adults.zipIdx.map (fun (a, i) =>

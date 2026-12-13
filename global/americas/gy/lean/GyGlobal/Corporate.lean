@@ -69,5 +69,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 200000
 #guard gyCorp.general.regime.citTax { profit := 1000000 } == 250000
 #guard (gyCorp.bySector.map fun r => r.rule.regime.citTax { profit := 1000000 }) == [450000, 400000]
+/- Corporation Tax Act Cap. 81:03 s. 10A (1): minimum tax "at the rate of two per cent of the turnover of the commercial
+company" where the corporation tax is less. Profit 1,000, turnover 12,345,678: s. 10 tax 450 (45 %) or 400 (40 %);
+2 % of turnover = 246,913.56 -> 246,913, the higher. (The model applies the current-year turnover; s. 10A reads the
+preceding year's turnover for the comparison; that timing is not modelled.) -/
+-- provenance: statute (Corporation Tax Act Cap. 81:03 s. 10A (1), law/corporation_tax_act_cap81-03_mola.txt; hand arithmetic above)
+#guard (gyCorp.bySector.map fun r => r.rule.regime.citTax { profit := 1000, turnover := 12345678 }) == [246913, 246913]
 
 end GyGlobal.Corporate

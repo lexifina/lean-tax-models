@@ -2,6 +2,7 @@ import TaxKernel.Global2.MultiYear
 import AlGlobal.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AlGlobal.FamilyIds
 
 /-!
 Albania, national resident individual liquidation dividends, 2025 and 2026.
@@ -116,7 +117,7 @@ def dividend (g : CanonGlobal) : Option Int :=
 
 def oldCharge (c : Charge) : Bool :=
   c.oecd == .pit && c.level == .central && c.bearer == .entity &&
-    c.tax == AlGlobal.Capital.name && c.event == "disposals"
+    c.isId AlGlobal.Capital.gainsId  -- L057 (reviewer D11): by the id its making rule sets (was: its tax and event texts)
 
 def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   if (dividend g).isNone then false else
@@ -127,6 +128,9 @@ def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
 def statute : String :=
   "Ligji29/2023 neni3(19)(d),24(3)(a)/(4), official2025-03-13/2026-01-30: liquidation dividend above owner-attributable contributed cash/in-kind capital,8%, no separate cost deduction; original81/2025 leaves these clauses unchanged. Verified resident private owner/process/capital/contract/year/no special treatment/complete accounts/no loss-credit-prior tax; personal share purchase price does not replace contributed capital."
 
+/-- Ligji 29/2023 neni 24(3)(a): "të ardhurat nga dividentët 8%" (bp). -/
+def liqDividendBp : Int := 800
+
 def wrapFamily (m : GlobalModel) (f : Family) : Family :=
   { f with run := fun args g prior =>
       let cs := f.run args g prior
@@ -135,8 +139,8 @@ def wrapFamily (m : GlobalModel) (f : Family) : Family :=
       cs.map (fun c => if oldCharge c then
         { c with
           tax := "Dividend nga likuidimi (8 %)", event := "liquidation",
-          base := amount, relieved := amount, gross := divR .down (800 * amount) BP,
-          credit := 0, due := divR .down (800 * amount) BP, statute := statute }
+          base := amount, relieved := amount, gross := divR .down (liqDividendBp * amount) BP,
+          credit := 0, due := divR .down (liqDividendBp * amount) BP, statute := statute, chargeId := none }
         else c) }
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
@@ -146,13 +150,18 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
   else ["1100 liquidation dividend uncomputed: complete verified resident private liquidation/capital/contract/year/no special treatment/no loss-credit-prior tax required; one share record and integral8%tax. Existing treatment retained."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map (fun f =>
-      if f.name == "1100 Gains of individuals on shares and property (reviewer G1)"
+      if f.id == some AlGlobal.FamilyIds.fam1100GainsOfIndividualsOnSharesAndProp
       then wrapFamily m f else f),
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 end AlGlobal.Liquidation
+
+-- O3b literal pins: begin
+-- provenance: statute (law/AL_income_29_2023.txt sha256 73ae478714cc8e5f, offset 53565, neni 24(3)(a): "a) të ardhurat nga dividentët 8%"; neni 41 and 59 also print 8%): liquidation dividend rate 800 bp
+theorem anchor_AlGlobal_Liquidation_liqDividendBp_o3b : AlGlobal.Liquidation.liqDividendBp = 800 := by decide
+-- O3b literal pins: end

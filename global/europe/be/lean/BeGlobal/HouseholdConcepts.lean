@@ -99,31 +99,39 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the certified article-171 rate of the last qualifying prior year -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -141,7 +149,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -353,7 +361,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    let charges := if r.key == "companyCarListPrice" && hd == .pit then
+    let charges := if r.key.name == TaxKernel.K.«companyCarListPrice».name && hd == .pit then
         let pit := companyCarPitDelta m args g g' r.name r.statute x
         -- Loi du 29 juin 1981 art. 38 §3quater; ONSS DmfA 2025/1 and
         -- 2026/1: «Cet avantage est soumis à une cotisation patronale de
@@ -409,7 +417,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       -- asserting another legal payment class must use the explicit exception.
       -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/salary/particularcases/end_of_contract.html
       -- Held SHA256 d52469145de6347a191dabaac935ba8a5f7fbe5067a56bf6889f478108db2cd9.
-      else if r.key == "terminationPayment" && hd == .ssc &&
+      else if r.key.name == TaxKernel.K.«terminationPayment».name && hd == .ssc &&
           !TaxKernel.K.«terminationPaymentNonTimeBasedConfirmed».bool person then
         -- AR 16.05.2003 art. 2: «Les périodes couvertes par une indemnité de rupture constituent des
         -- occupations distinctes»; «Les jours couverts ... ne sont pas pris en compte dans le calcul de J»;
@@ -442,7 +450,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         employee ++ (if employerDue == 0 then [] else
           [flatCharge .sscEmployer r.name employerDue (level := .social) (bearer := .employer)
             (statute := "AR 16.05.2003 art. 2; ONSS 2025/3 and 2026/3 ordinary employer contributions; time-based notice-period pay declared") (base := x)])
-      else if r.key == "terminationPayment" && hd == .ssc &&
+      else if r.key.name == TaxKernel.K.«terminationPayment».name && hd == .ssc &&
           TaxKernel.K.«terminationPaymentNonTimeBasedConfirmed».bool person then
         -- The caller rules out the ordinary code-3 period but supplies no
         -- alternative remuneration class, so no social charge is computed.
@@ -643,7 +651,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -747,31 +755,31 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Revenus d'un enfant mineur cumulés avec ceux des parents (jouissance légale) (interest)",
     statute := "CIR 92 art. 126 § 4 (les revenus des enfants sont cumulés avec ceux de leurs parents lorsque ces derniers ont la jouissance légale des revenus de leurs enfants); ancien Code civil art. 384 (jusqu'à 18 ans)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Revenus d'un enfant mineur cumulés avec ceux des parents (jouissance légale) (dividends)",
     statute := "CIR 92 art. 126 § 4 (les revenus des enfants sont cumulés avec ceux de leurs parents lorsque ces derniers ont la jouissance légale des revenus de leurs enfants); ancien Code civil art. 384 (jusqu'à 18 ans)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus mobiliers",
     statute := "CIR 92 art. 3, art. 126 § 4 (a contrario)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "marriedThisYear", who := .household, name := "Imposition distincte l'année du mariage ou de la cohabitation légale",
+  { key := TaxKernel.K.«marriedThisYear», who := .household, name := "Imposition distincte l'année du mariage ou de la cohabitation légale",
     statute := "CIR 92 art. 126 § 2 al. 1er 1° (pour l'année du mariage ou de la déclaration de cohabitation légale, il est établi une imposition distincte au nom de chacun des conjoints; no quotient conjugal, art. 87-88); the children are attached to the first adult",
     taxable := fun h _ => if TaxKernel.K.«married».bool h && TaxKernel.K.«marriedThisYear».bool h then 1 else 0,
     acts := [.separate] },
-  { key := "companyCarListPrice", who := .adult, name := "Avantage de toute nature: voiture de société",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Avantage de toute nature: voiture de société",
     statute := "CIR92art36§2;SPF Finances Voitures de société income2025/AI2026: catalogue6/7,CO2refpetrol71g/diesel59g,minEUR1650/year when car provided all year; partial year requires days; official public page captured27Nov2026 SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde",
     taxable := fun a _ => companyCarBenefit 1650 71 59 a,
-    acts := [.add "wages" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Indemnité de rupture (imposition distincte au taux moyen)",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Indemnité de rupture (imposition distincte au taux moyen)",
     statute := "CIR92art31al2(3),art171(5)(a):last earlier year with twelve months taxable professional income;L7April2019arts2-3 effectiveAI2019;prior-year rate and separate/global comparison certified by inputs;L29June1981arts23,38 social contributions",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.average "Impôt sur l'indemnité de rupture", .add "wages" .ssc] },
-  { key := "employerPensionContribution", who := .adult, name := "Cotisation spéciale sur les versements patronaux de pension complémentaire",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.average "Impôt sur l'indemnité de rupture", .add TaxKernel.K.«wages» .ssc] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Cotisation spéciale sur les versements patronaux de pension complémentaire",
     statute := "CIR 92 art. 38 § 1 al. 1 18° (non imposables); loi du 29 juin 1981 art. 38 § 3ter (cotisation spéciale de 8,86 %)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [.levy .sscEmployer .employer .social "Cotisation spéciale 8,86 %" 886] },
   -- Loi du 29 juin 1981 art. 38 §3duodecies; ONSS DmfA 2025/1:
@@ -779,28 +787,28 @@ def rules25 : List Rule := kidRules ++ [
   -- redevable d'une cotisation de 3 % sur sa part dans l'augmentation des
   -- réserves acquises». Official https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-1/instructions/special_contributions/other_specialcontributions/high-extra-legal-pensions.html
   -- held SHA256 b4fa60805e59d6668310cd1947c9eeef39a1184b55a33483be4126c8f93e3507.
-  { key := "employerPensionReserveIncreaseShare", who := .adult,
+  { key := TaxKernel.K.«employerPensionReserveIncreaseShare», who := .adult,
     name := "Cotisation additionnelle sur réserves de pension complémentaire",
     statute := "L29June1981art38§3duodecies;ONSS DmfA2025/1:3% of Sigedis-confirmed employer share of acquired-reserve increase when pension objective exceeded;separate from art38§3ter premium levy",
     taxable := fun a _ => if pensionReserveReady a then TaxKernel.K.«employerPensionReserveIncreaseShare».int a else 0,
     acts := [.levy .sscEmployer .employer .social "Cotisation additionnelle sur réserves de pension complémentaire" 300] },
-  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt et hors cotisations",
+  { key := TaxKernel.K.«inboundRegimeElected», who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt et hors cotisations",
     statute := "Loi du 26 janvier 2022 (régime spécial d'imposition des contribuables impatriés), as amended by the Loi du 18 décembre 2025 (M.B. 30 décembre 2025) from 1 January 2025: costs proper to the employer reimbursed on top of the base salary, 35 % of it, exempt from income tax without ceiling; base salary at least EUR 70,000; five years (three more on request); not resident nor within 150 km of the border in the previous 60 months; circulaire 2026/C/51. Social security (NSSO, unchanged since 2022): exempt up to 30 % of the base and EUR 90,000 a year",
-    taxable := fun a _ => - (beInboundParts a).1, acts := [.add "wages" .income] },
-  { key := "inboundRegimeElected", who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt seulement",
+    taxable := fun a _ => - (beInboundParts a).1, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«inboundRegimeElected», who := .adult, name := "Régime spécial des contribuables impatriés: allocation hors impôt seulement",
     statute := "Loi du 26 janvier 2022 as amended by the Loi du 18 décembre 2025: the part of the 35 % allowance above the NSSO's 30 % / EUR 90,000 limit is exempt from income tax but bears social security contributions",
-    taxable := fun a _ => - beTaxOnlyCut a, acts := [.add "wages" .pit] },
-  { key := "childEarnings", who := .child, name := "Impôt et cotisations de l'enfant sur sa rémunération",
+    taxable := fun a _ => - beTaxOnlyCut a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impôt et cotisations de l'enfant sur sa rémunération",
     statute := "CIR 92 art. 3 (habitants du Royaume), art. 31 (rémunérations des travailleurs)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule :=
   rules25.map fun r =>
-    if r.key == "companyCarListPrice" then
+    if r.key.name == TaxKernel.K.«companyCarListPrice».name then
       { r with
         statute := "CIR92art36§2;SPF Finances Voitures de société income2026/AI2027: «1.690 euros par an» for a car provided all year, CO2refpetrol70g/diesel58g; official public page captured27Nov2026 SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde"
         taxable := fun a _ => companyCarBenefit 1690 70 58 a }
-    else if r.key == "employerPensionReserveIncreaseShare" then
+    else if r.key.name == TaxKernel.K.«employerPensionReserveIncreaseShare».name then
       -- ONSS DmfA 2026/3: «À partir de l'année de cotisation 2026,
       -- le taux de 3% s'élève à 12,50%». Official held
       -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/special_contributions/other_specialcontributions/high-extra-legal-pensions.html

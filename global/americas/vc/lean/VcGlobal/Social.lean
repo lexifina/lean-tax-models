@@ -35,3 +35,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard nis.amount 100000 == 4368
 
 end VcGlobal.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/nis_employers_guide_wb2025.txt (NIS employers guide, 21 Apr 2025 copy): "the employer pays 7%. Insurable earnings will correspond to all earnings up to $62, 400.00 per year", quoted): ceiling 62,400, rate 7 %: ticks (rate bp x earnings) at 62,399 / 62,400 / 62,401 = 43,679,300 / 43,680,000 / 43,680,000; earnings above 62,400 add nothing, 62,399 counts less
+#guard VcGlobal.Social.nis.ticks 62399 == 43679300
+#guard VcGlobal.Social.nis.ticks 62400 == 43680000
+#guard VcGlobal.Social.nis.ticks 62401 == 43680000
+#guard VcGlobal.Social.nis.ticks 62401 == VcGlobal.Social.nis.ticks 62400 && VcGlobal.Social.nis.ticks 124800 == VcGlobal.Social.nis.ticks 62400
+#guard decide (VcGlobal.Social.nis.ticks 62399 < VcGlobal.Social.nis.ticks 62400)
+-- B4 contribution ceiling statute tests: end

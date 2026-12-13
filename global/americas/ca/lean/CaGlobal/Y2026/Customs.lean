@@ -35,12 +35,12 @@ def chinaEvFlag (date : String) : List String :=
 
 def customsFlags26 (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
-    let hs := (hsNormalize c.hsRaw).getD ""
-    if !(x.imported || c.origin != "") || tariff26.isDomestic c || !tariff26.takesGood s.good then [] else
-    let o := if c.origin == "" then "not given" else c.origin
+    let hs := (c.hsRaw.code?).getD ""
+    if !(x.imported || c.origin != TaxKernel.Global.OriginIn.absent) || tariff26.isDomestic c || !tariff26.takesGood s.good then [] else
+    let o := if c.origin == TaxKernel.Global.OriginIn.absent then "not given" else c.origin.text
     let pre := s!"5120 customs duty: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if c.origin == "US" then [pre ++ "United States Surtax Order (2025): a 25 % surtax on listed US goods from 4 March 2025 (most removed from 1 September 2025); the list and the entry date are not read for 2026, not computed (grade C)"] else []) ++
-    (if c.origin == "CN" && evHs hs then (chinaEvFlag (eventDate g)).map (pre ++ ·) else [])
+    (if c.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.US) then [pre ++ "United States Surtax Order (2025): a 25 % surtax on listed US goods from 4 March 2025 (most removed from 1 September 2025); the list and the entry date are not read for 2026, not computed (grade C)"] else []) ++
+    (if c.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.CN) && evHs hs then (chinaEvFlag (eventDate g)).map (pre ++ ·) else [])
 
 def customsUnknown26 (g : CanonGlobal) : List String := tariff26.unknown g ++ customsFlags26 g
 

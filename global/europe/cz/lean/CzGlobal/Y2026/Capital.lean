@@ -19,7 +19,7 @@ Rates: § 16 on the 2026 line (23 % above 1 762 812 Kč). -/
 namespace CzGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global Lean
 
-def base26 : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" "2026" CzGlobal.Y2026.pitLine26
+def base26 : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" 2026 CzGlobal.Y2026.pitLine26
 
 def evSec : String :=
   "; 2026: § 4 odst. 1 písm. u), § 10 unchanged; § 4 odst. 3 as amended by zákon 360/2025 Sb. caps only crypto-asset income (písm. zk)): exempt securities sales uncapped; rates § 16 on the 2026 income tax"
@@ -41,6 +41,10 @@ def crypto26 : StackRule :=
     statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. zj) (aggregate annual proceeds up to CZK 100,000), zk) (exempt after 3 years); rates § 16 on the 2026 income tax",
     gainKinds := [.other], gainRule := { exemptAfterMonths := 37 }, into := .capitalGains }
 
+/-- ZDP § 4 odst. 1 písm. zj) (version in force 2026-01-01): "pokud jejich úhrn u poplatníka nepřesáhne ve zdaňovacím
+období částku 100 000 Kč". -/
+def cryptoProceedsCap : Int := 100000
+
 /-- The line with only its crypto records left among the disposals of kind other (the others carry no gain here), and
 none when the year's crypto proceeds are within CZK 100,000. -/
 def cryptoInput (g : CanonGlobal) : CanonGlobal :=
@@ -48,7 +52,7 @@ def cryptoInput (g : CanonGlobal) : CanonGlobal :=
   let isCrypto := fun (i : Nat) => TaxKernel.K.«kind».str (raws.getD i Json.null) == "crypto"
   let proceeds := isum ((g.disposals.zipIdx.filter fun (_, i) => isCrypto i).map fun (d, _) => pos d.proceeds)
   { g with disposals := g.disposals.zipIdx.map fun (d, i) =>
-      if d.kind == .other && !(isCrypto i && proceeds > 100000) then { d with proceeds := 0, cost := 0, costs := 0 } else d }
+      if d.kind == .other && !(isCrypto i && proceeds > cryptoProceedsCap) then { d with proceeds := 0, cost := 0, costs := 0 } else d }
 
 set_option linter.unusedVariables false in
 def families : List Family :=

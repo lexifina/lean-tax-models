@@ -50,9 +50,9 @@ def fam1 : Family :=
     run := fun _ g _ =>
       let rds := (TaxKernel.K.«disposals».arr g.raw).toList
       ((g.disposals.zipIdx.filter fun (d, k) => isListedShare d (rds[k]?.getD Lean.Json.null)).map fun (d, k) =>
-        charge .transactions "증권거래세 / 농어촌특별세 (listed 0.15 %)" d.proceeds pos (fun b => divR .down (15 * b) BP) (event := s!"disposal {k + 1}") (statute := "증권거래세법 art. 8 (2); 시행령 art. 5 (2025); 농어촌특별세법 art. 5 (1) 5"))
+        charge .transactions "증권거래세 / 농어촌특별세 (listed 0.15 %)" d.proceeds pos (fun b => divR .down (15 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "증권거래세법 art. 8 (2); 시행령 art. 5 (2025); 농어촌특별세법 art. 5 (1) 5"))
       ++ ((g.disposals.zipIdx.filter fun (d, k) => isUnlistedShare d (rds[k]?.getD Lean.Json.null)).map fun (d, k) =>
-        charge .transactions "증권거래세 (unlisted 0.35 %)" d.proceeds pos (fun b => divR .down (35 * b) BP) (event := s!"disposal {k + 1}") (statute := "증권거래세법 art. 8 (1)")) }
+        charge .transactions "증권거래세 (unlisted 0.35 %)" d.proceeds pos (fun b => divR .down (35 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "증권거래세법 art. 8 (1)")) }
 
 def families : List Family := [fam0, fam1]
 

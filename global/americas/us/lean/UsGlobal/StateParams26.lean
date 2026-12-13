@@ -13,15 +13,15 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.StateEngine26
 
 def pAL : StateParams :=
-  { state := "AL",
+  { state := .AL,
     stateName := "Alabama",
-    start := "gross_income",
+    start := .grossIncome,
     addMuni := false,
     brSingle := [(500, 200), (3000, 400), (1000000000000, 500)],
     brMfj := [(1000, 200), (6000, 400), (1000000000000, 500)],
     brHoh := [(500, 200), (3000, 400), (1000000000000, 500)],
     brMfs := [(500, 200), (3000, 400), (1000000000000, 500)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 3000,
     stdMfj := 8500,
     stdHoh := 5200,
@@ -36,27 +36,27 @@ def pAL : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Ala. Code § 40-18-5; Ala. Code § 40-18-15(a), (b)(4), (d), (e)(3)",
     notModelled := ["Federal income tax paid or accrued deduction (Ala. Code § 40-18-15(c); engine has no federal-tax-paid deduction).", "Qualified overtime compensation deduction up to $1,000 per taxpayer for tax years beginning on or after October 1, 2026 through 2028 (Ala. Code § 40-18-15(a)(29), as amended by 2026RS HB 527 Enrolled).", "Personal exemptions and AGI-tiered dependent exemptions (Ala. Code § 40-18-19; official statutory text not fetched within the 6-fetch cap, and engine does not support AGI-tiered dependent exemption tables).", "Defined-benefit retirement plan exclusion, age-65+ retirement income exclusion, Social Security statutory citation, and other gross income exclusions, adjustments, and tax credits (Ala. Code §§ 40-18-14, 40-18-14.2, 40-18-19, 40-18-20; official text not fetched within the 6-fetch cap; Social Security is excluded from the gross_income base)."] }
 
 def pAR : StateParams :=
-  { state := "AR",
+  { state := .AR,
     stateName := "Arkansas",
-    start := "gross_income",
+    start := .grossIncome,
     addMuni := false,
     brSingle := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
     brMfj := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
     brHoh := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
     brMfs := [(5599, 0), (11199, 200), (15999, 300), (26399, 340), (1000000000000, 370)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 2470,
     stdMfj := 4940,
     stdHoh := 2470,
@@ -71,7 +71,7 @@ def pAR : StateParams :=
     exBlind := 29,
     exTaxpayerHoh := 58,
     exCredit := true,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 6000,
@@ -83,20 +83,20 @@ def pAR : StateParams :=
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "separate_combined",
+    marriage := .separateCombined,
     cites := "Ark. Code Ann. § 26-51-201(a)(4); Ark. Code Ann. §§ 26-51-430, 26-51-501; Ark. Code Ann. §§ 26-51-404(b)(3), 26-51-307, 26-51-404(b)(1)",
     notModelled := ["Two-bracket rate schedule for net taxable income over $94,700 (2% on first $4,700, 3.7% over $4,700) and $94,701-$97,600 bracket adjustment ($290/$190/$90 step-down) (Ark. Code Ann. § 26-51-201(a)(4)(B)-(C))", "Filing Status 2 married filing jointly election ($4,940 joint standard deduction, beneficial for single-earner couples) vs Filing Status 4 married filing separately on the same return", "Low-Income Tax Tables (Ark. Code Ann. § 26-51-301)", "Net capital gain 50% exclusion and 100% exclusion above $10,000,000 (Ark. Code Ann. § 26-51-815)", "Child care / early childhood credit (Form AR2441, Ark. Code Ann. § 26-51-502)", "Deaf ($29) and 65 Special ($29) additional personal credits (Ark. Code Ann. § 26-51-501)", "Full exemption of U.S. military retirement benefits (Ark. Code Ann. § 26-51-307(e))", "Addition of out-of-state municipal bond interest (Ark. Code Ann. § 26-51-404(b)(5))"] }
 
 def pCO : StateParams :=
-  { state := "CO",
+  { state := .CO,
     stateName := "Colorado",
-    start := "federal_taxable_income",
+    start := .federalTaxableIncome,
     addMuni := false,
     brSingle := [(1000000000000, 440)],
     brMfj := [(1000000000000, 440)],
     brHoh := [(1000000000000, 440)],
     brMfs := [(1000000000000, 440)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -106,7 +106,7 @@ def pCO : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "age_tiers",
+    ssRule := .ageTiers,
     ssBelowSingle := 75000,
     ssBelowMfj := 95000,
     penHas := true,
@@ -118,23 +118,23 @@ def pCO : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Colorado child tax credit", kind := "table", refundable := true, rows := [(27000, 1200, 1200), (37000, 600, 1200), (52000, 600, 600), (62000, 200, 600), (79000, 200, 200), (89000, 0, 200)], ageUnder := 6, tableOnFedAgi := true }, { name := "Colorado earned income tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2500 }],
+    credits := [{ name := "Colorado child tax credit", kind := .table, refundable := true, rows := [(27000, 1200, 1200), (37000, 600, 1200), (52000, 600, 600), (62000, 200, 600), (79000, 200, 200), (89000, 0, 200)], ageUnder := 6, tableOnFedAgi := true }, { name := "Colorado earned income tax credit", kind := .pctFederalEitc, refundable := true, pctBp := 2500 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "C.R.S. 39-22-104 (1.7), (3) (p.5); C.R.S. 39-22-104 (4) (f), (g); C.R.S. 39-22-123.5; C.R.S. 39-22-129; C.R.S. 39-22-130",
     notModelled := ["Rate: 4.4 % is the statutory rate (C.R.S. 39-22-104 (1.7)); the department's rate table ends at tax year 2025 and a temporary TABOR rate reduction for 2026 (C.R.S. 39-22-627), if any, had not been published on 2 Dec 2026", "Add-back of the federal standard or itemized deductions above $1,000 single / $2,000 joint for taxpayers with AGI of $300,000 or more (2026 and later), the state income tax add-back and the overtime deduction add-back are not applied", "Pension subtraction for a death benefit under age 55 and the military retirement subtraction are not modelled; a filer's share of the taxable social security of a joint return is taken by the benefits each received", "Alternative minimum tax, the child care expenses credits, the senior housing credit and TABOR sales tax refunds are not modelled", "The child tax credit counts children under 6 of the household; the federal child tax credit tests are not checked"] }
 
 def pCT : StateParams :=
-  { state := "CT",
+  { state := .CT,
     stateName := "Connecticut",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(10000, 200), (50000, 450), (100000, 550), (200000, 600), (250000, 650), (500000, 690), (1000000000000, 699)],
     brMfj := [(20000, 200), (100000, 450), (200000, 550), (400000, 600), (500000, 650), (1000000, 690), (1000000000000, 699)],
     brHoh := [(16000, 200), (80000, 450), (160000, 550), (320000, 600), (400000, 650), (800000, 690), (1000000000000, 699)],
     brMfs := [(10000, 200), (50000, 450), (100000, 550), (200000, 600), (250000, 650), (500000, 690), (1000000000000, 699)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -150,7 +150,7 @@ def pCT : StateParams :=
     phStartHoh := 38000,
     phPer := 1000,
     phStep := 1000,
-    ssRule := "agi_below",
+    ssRule := .agiBelow,
     ssBelowSingle := 75000,
     ssBelowMfj := 100000,
     penHas := true,
@@ -162,23 +162,23 @@ def pCT : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Connecticut Earned Income Tax Credit (CT EITC)", kind := "pct_federal_eitc", refundable := true, pctBp := 4000, plusIfChildren := 250 }],
+    credits := [{ name := "Connecticut Earned Income Tax Credit (CT EITC)", kind := .pctFederalEitc, refundable := true, pctBp := 4000, plusIfChildren := 250 }],
     addTables := [[(50250, 0, 0, 0, 0), (52750, 0, 0, 0, 25), (55250, 0, 0, 0, 50), (56500, 0, 0, 0, 75), (57750, 25, 0, 0, 75), (60250, 25, 0, 0, 100), (61500, 25, 0, 0, 125), (62750, 50, 0, 0, 125), (65250, 50, 0, 0, 150), (66500, 50, 0, 0, 175), (67750, 75, 0, 0, 175), (70250, 75, 0, 0, 200), (71500, 75, 0, 0, 225), (72750, 100, 0, 0, 225), (76500, 100, 0, 0, 250), (78500, 125, 0, 0, 250), (81500, 125, 0, 40, 250), (82500, 150, 0, 40, 250), (86500, 150, 0, 80, 250), (90500, 175, 0, 120, 250), (91500, 175, 0, 160, 250), (94500, 200, 0, 160, 250), (96500, 200, 0, 200, 250), (98500, 225, 0, 200, 250), (100500, 225, 0, 240, 250), (101500, 225, 50, 240, 250), (102500, 250, 50, 240, 250), (105500, 250, 50, 280, 250), (106500, 250, 100, 280, 250), (110500, 250, 100, 320, 250), (114500, 250, 150, 360, 250), (115500, 250, 150, 400, 250), (120500, 250, 200, 400, 250), (125500, 250, 250, 400, 250), (130500, 250, 300, 400, 250), (135500, 250, 350, 400, 250), (140500, 250, 400, 400, 250), (145500, 250, 450, 400, 250), (1000000000000, 250, 500, 400, 250)], [(105000, 0, 0, 0, 0), (110000, 25, 0, 0, 25), (115000, 50, 0, 0, 50), (120000, 75, 0, 0, 75), (125000, 100, 0, 0, 100), (130000, 125, 0, 0, 125), (135000, 150, 0, 0, 150), (140000, 175, 0, 0, 175), (145000, 200, 0, 0, 200), (150000, 225, 0, 0, 225), (168000, 250, 0, 0, 250), (176000, 250, 0, 40, 250), (184000, 250, 0, 80, 250), (192000, 250, 0, 120, 250), (200000, 250, 0, 160, 250), (205000, 340, 0, 200, 340), (208000, 430, 0, 200, 430), (210000, 430, 0, 240, 430), (215000, 520, 50, 240, 520), (216000, 610, 50, 240, 610), (220000, 610, 50, 280, 610), (224000, 700, 100, 280, 700), (225000, 700, 100, 320, 700), (230000, 790, 100, 320, 790), (232000, 880, 150, 320, 880), (235000, 880, 150, 360, 880), (240000, 970, 150, 360, 970), (245000, 1060, 200, 400, 1060), (250000, 1150, 200, 400, 1150), (255000, 1240, 250, 400, 1240), (260000, 1330, 250, 400, 1330), (265000, 1420, 300, 400, 1420), (270000, 1510, 300, 400, 1510), (275000, 1600, 350, 400, 1600), (280000, 1690, 350, 400, 1690), (285000, 1780, 400, 400, 1780), (290000, 1870, 400, 400, 1870), (295000, 1960, 450, 400, 1960), (300000, 2050, 450, 400, 2050), (305000, 2140, 500, 400, 2140), (310000, 2230, 500, 400, 2230), (315000, 2320, 500, 400, 2320), (320000, 2410, 500, 400, 2410), (325000, 2500, 500, 540, 2500), (328000, 2590, 500, 540, 2590), (330000, 2590, 500, 680, 2590), (335000, 2680, 500, 680, 2680), (336000, 2770, 500, 680, 2770), (340000, 2770, 500, 820, 2770), (344000, 2860, 500, 820, 2860), (345000, 2860, 500, 960, 2860), (352000, 2950, 500, 960, 2950), (360000, 2950, 500, 1100, 2950), (368000, 2950, 500, 1240, 2950), (376000, 2950, 500, 1380, 2950), (384000, 2950, 500, 1520, 2950), (392000, 2950, 500, 1660, 2950), (400000, 2950, 500, 1800, 2950), (408000, 2950, 680, 1940, 2950), (410000, 2950, 680, 2080, 2950), (416000, 2950, 860, 2080, 2950), (420000, 2950, 860, 2220, 2950), (424000, 2950, 1040, 2220, 2950), (430000, 2950, 1040, 2360, 2950), (432000, 2950, 1220, 2360, 2950), (440000, 2950, 1220, 2500, 2950), (448000, 2950, 1400, 2640, 2950), (450000, 2950, 1400, 2780, 2950), (456000, 2950, 1580, 2780, 2950), (460000, 2950, 1580, 2920, 2950), (464000, 2950, 1760, 2920, 2950), (470000, 2950, 1760, 3060, 2950), (472000, 2950, 1940, 3060, 2950), (480000, 2950, 1940, 3200, 2950), (488000, 2950, 2120, 3340, 2950), (490000, 2950, 2120, 3480, 2950), (496000, 2950, 2300, 3480, 2950), (500000, 2950, 2300, 3620, 2950), (504000, 3000, 2480, 3620, 3000), (505000, 3000, 2480, 3760, 3000), (510000, 3050, 2480, 3760, 3050), (512000, 3100, 2660, 3760, 3100), (515000, 3100, 2660, 3900, 3100), (520000, 3150, 2660, 3900, 3150), (525000, 3200, 2840, 4040, 3200), (528000, 3250, 2840, 4040, 3250), (530000, 3250, 2840, 4180, 3250), (535000, 3300, 3020, 4180, 3300), (536000, 3350, 3020, 4180, 3350), (540000, 3350, 3020, 4320, 3350), (544000, 3400, 3200, 4320, 3400), (550000, 3400, 3200, 4460, 3400), (552000, 3400, 3380, 4460, 3400), (560000, 3400, 3380, 4600, 3400), (570000, 3400, 3560, 4600, 3400), (580000, 3400, 3740, 4600, 3400), (590000, 3400, 3920, 4600, 3400), (600000, 3400, 4100, 4600, 3400), (610000, 3400, 4280, 4600, 3400), (620000, 3400, 4460, 4600, 3400), (630000, 3400, 4640, 4600, 3400), (640000, 3400, 4820, 4600, 3400), (650000, 3400, 5000, 4600, 3400), (660000, 3400, 5180, 4600, 3400), (670000, 3400, 5360, 4600, 3400), (680000, 3400, 5540, 4600, 3400), (690000, 3400, 5720, 4600, 3400), (800000, 3400, 5900, 4600, 3400), (808000, 3400, 5900, 4680, 3400), (816000, 3400, 5900, 4760, 3400), (824000, 3400, 5900, 4840, 3400), (832000, 3400, 5900, 4920, 3400), (840000, 3400, 5900, 5000, 3400), (848000, 3400, 5900, 5080, 3400), (856000, 3400, 5900, 5160, 3400), (864000, 3400, 5900, 5240, 3400), (1000000, 3400, 5900, 5320, 3400), (1010000, 3400, 6000, 5320, 3400), (1020000, 3400, 6100, 5320, 3400), (1030000, 3400, 6200, 5320, 3400), (1040000, 3400, 6300, 5320, 3400), (1050000, 3400, 6400, 5320, 3400), (1060000, 3400, 6500, 5320, 3400), (1070000, 3400, 6600, 5320, 3400), (1080000, 3400, 6700, 5320, 3400), (1000000000000, 3400, 6800, 5320, 3400)]],
     pctTaxTable := [(12000, 0, 0, 0, 0), (15000, 0, 0, 0, 7500), (15500, 7500, 0, 0, 7000), (16000, 7500, 0, 0, 6500), (16500, 7500, 0, 0, 6000), (17000, 7500, 0, 0, 5500), (17500, 7500, 0, 0, 5000), (18000, 7500, 0, 0, 4500), (18500, 7500, 0, 0, 4000), (18800, 7500, 0, 0, 3500), (19000, 7000, 0, 0, 3500), (19300, 7000, 0, 7500, 3500), (19800, 6500, 0, 7500, 3500), (20000, 6000, 0, 7500, 3500), (20300, 6000, 0, 7500, 3000), (20500, 5500, 0, 7500, 3000), (20800, 5500, 0, 7500, 2500), (21000, 5000, 0, 7500, 2500), (21300, 5000, 0, 7500, 2000), (21500, 4500, 0, 7500, 2000), (21800, 4500, 0, 7500, 1500), (22300, 4000, 0, 7500, 1500), (24000, 3500, 0, 7500, 1500), (24500, 3500, 7500, 7000, 1500), (25000, 3500, 7500, 6500, 1500), (25500, 3000, 7500, 6000, 1400), (26000, 2500, 7500, 5500, 1300), (26500, 2000, 7500, 5000, 1200), (27000, 1500, 7500, 4500, 1100), (27500, 1500, 7500, 4000, 1000), (30000, 1500, 7500, 3500, 1000), (30500, 1500, 7000, 3500, 1000), (31000, 1500, 6500, 3500, 1000), (31300, 1500, 6000, 3500, 1000), (31500, 1400, 6000, 3500, 1000), (31800, 1400, 5500, 3500, 1000), (32000, 1300, 5500, 3500, 1000), (32300, 1300, 5000, 3500, 1000), (32500, 1200, 5000, 3500, 1000), (32800, 1200, 4500, 3500, 1000), (33000, 1100, 4500, 3500, 1000), (33300, 1100, 4000, 3500, 1000), (33500, 1000, 4000, 3500, 1000), (34000, 1000, 3500, 3500, 1000), (34500, 1000, 3500, 3000, 1000), (35000, 1000, 3500, 2500, 1000), (35500, 1000, 3500, 2000, 1000), (40000, 1000, 3500, 1500, 1000), (40500, 1000, 3000, 1500, 1000), (41000, 1000, 2500, 1500, 1000), (41500, 1000, 2000, 1500, 1000), (44000, 1000, 1500, 1500, 1000), (44500, 1000, 1500, 1400, 1000), (45000, 1000, 1500, 1300, 1000), (45500, 1000, 1500, 1200, 1000), (46000, 1000, 1500, 1100, 1000), (48000, 1000, 1500, 1000, 1000), (48500, 1000, 1500, 1000, 900), (49000, 1000, 1500, 1000, 800), (49500, 1000, 1500, 1000, 700), (50000, 1000, 1500, 1000, 600), (50500, 1000, 1400, 1000, 500), (51000, 1000, 1300, 1000, 400), (51500, 1000, 1200, 1000, 300), (52000, 1000, 1100, 1000, 200), (52500, 1000, 1000, 1000, 100), (60000, 1000, 1000, 1000, 0), (60500, 900, 1000, 1000, 0), (61000, 800, 1000, 1000, 0), (61500, 700, 1000, 1000, 0), (62000, 600, 1000, 1000, 0), (62500, 500, 1000, 1000, 0), (63000, 400, 1000, 1000, 0), (63500, 300, 1000, 1000, 0), (64000, 200, 1000, 1000, 0), (64500, 100, 1000, 1000, 0), (74000, 0, 1000, 1000, 0), (74500, 0, 1000, 900, 0), (75000, 0, 1000, 800, 0), (75500, 0, 1000, 700, 0), (76000, 0, 1000, 600, 0), (76500, 0, 1000, 500, 0), (77000, 0, 1000, 400, 0), (77500, 0, 1000, 300, 0), (78000, 0, 1000, 200, 0), (78500, 0, 1000, 100, 0), (96000, 0, 1000, 0, 0), (96500, 0, 900, 0, 0), (97000, 0, 800, 0, 0), (97500, 0, 700, 0, 0), (98000, 0, 600, 0, 0), (98500, 0, 500, 0, 0), (99000, 0, 400, 0, 0), (99500, 0, 300, 0, 0), (100000, 0, 200, 0, 0), (100500, 0, 100, 0, 0), (1000000000000, 0, 0, 0, 0)],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Conn. Gen. Stat. §§ 12-700(a)(10), 12-702, 12-703; Conn. Gen. Stat. §§ 12-701(a)(20), 12-704c, 12-704e; Conn. Gen. Stat. §§ 12-700(a)(10), 12-701(a)(20)(B), 12-702, 12-703, 12-704e; Conn. Gen. Stat. §§12-701(a)(20)(B)(xxi)-(xxii), 12-702(b), 12-704e(b)",
     notModelled := ["Social Security exemption HOH $100,000 AGI threshold and 25%-of-total-benefits ceiling above threshold — engine social_security.agi_below supports only single/mfj all-or-nothing threshold (Conn. Gen. Stat. § 12-701(a)(20)(B)(x)(III)-(IV))", "Property Tax Credit up to $300 with AGI phase-out (Conn. Gen. Stat. § 12-704c; Form CT-1040 Schedule 3)", "Table A MFS personal exemption ($12,000 phasing out over $24,000; Conn. Gen. Stat. § 12-702(a)) - engine files no MFS returns", "IRA distribution subtraction (Conn. Gen. Stat. §12-701(a)(20)(B)(xxviii)-(xxix)) beyond the pension and annuity schedule of (xxi)-(xxii)"] }
 
 def pDC : StateParams :=
-  { state := "DC",
+  { state := .DC,
     stateName := "District of Columbia",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
     brMfj := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
     brHoh := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
     brMfs := [(10000, 400), (40000, 600), (60000, 650), (250000, 850), (500000, 925), (1000000, 975), (1000000000000, 1075)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 15000,
     stdMfj := 30000,
     stdHoh := 22500,
@@ -196,27 +196,27 @@ def pDC : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "DC earned income tax credit (with a qualifying child)", kind := "pct_federal_eitc", refundable := true, pctBp := 8500, pctByKids := [8500, 8500, 8500] }],
+    credits := [{ name := "DC earned income tax credit (with a qualifying child)", kind := .pctFederalEitc, refundable := true, pctBp := 8500, pctByKids := [8500, 8500, 8500] }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "D.C. Code 47-1806.03 (a) (11); D.C. Code 47-1801.04 (44); 47-1806.04 (f) (1) (B-2) (ii); D.C. Code 47-1803.02 (a) (2) (L); D.C. Code 47-1801.04 (44) (A) (v) (II), (B), (C); 26 U.S.C. 63 (c) (3), (f)",
     notModelled := ["Married filing separately on a combined return (each spouse on the schedule with own income): the couple is taxed on the joint return here, which overstates the tax of two-earner couples", "Earned income tax credit of a filer without a qualifying child (D.C. Code 47-1806.04 (f) (1) (C): the federal credit computed with the District's own phase-out amount) is not given", "Child tax credit (D.C. Code 47-1806.17: $420 per child under 6, at most 3, indexed from 2026, less $20 per $1,000 of AGI above $160,000 / $240,000 indexed): the 2026 indexed amounts were not published in the texts read; not given", "District enhanced senior deduction (2026 on, for those who qualify for the federal enhanced senior deduction): the District amount was not read; not given. The additional standard deduction for age 65 or blindness IS given (federal amounts of 26 U.S.C. 63 (f): $2,050 unmarried, $1,650 per married spouse)", "Exclusion of up to the statutory amount of District and federal government pensions at 62 (47-1803.02 (a) (2) (N)), Schedule H property tax credit, Keeping Child Care Affordable credit, deductions for tips, overtime and car loan interest are not modelled"] }
 
 def pDE : StateParams :=
-  { state := "DE",
+  { state := .DE,
     stateName := "Delaware",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
     brMfj := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
     brHoh := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
     brMfs := [(2000, 0), (5000, 220), (10000, 390), (20000, 480), (25000, 520), (60000, 555), (1000000000000, 660)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 3250,
     stdMfj := 6500,
     stdHoh := 3250,
@@ -234,7 +234,7 @@ def pDE : StateParams :=
     exAge65 := 110,
     exBlind := 0,
     exCredit := true,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 12500,
@@ -243,27 +243,27 @@ def pDE : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Delaware child and dependent care credit", kind := "pct_federal_cdcc", refundable := false, pctBp := 5000 }, { name := "Delaware earned income tax credit (20% nonrefundable option)", kind := "pct_federal_eitc", refundable := false, pctBp := 2000 }],
+    credits := [{ name := "Delaware child and dependent care credit", kind := .pctFederalCdcc, refundable := false, pctBp := 5000 }, { name := "Delaware earned income tax credit (20% nonrefundable option)", kind := .pctFederalEitc, refundable := false, pctBp := 2000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "separate_combined",
-    nonres := "ratio_after_exemption_credit",
+    marriage := .separateCombined,
+    nonres := .ratioAfterExemptionCredit,
     nonresReciprocal := [],
-    otherCredit := "ratio_tax_left_taxable",
+    otherCredit := .ratioTaxLeftTaxable,
     otherCreditInputs := false,
     cites := "30 Del. C. §§ 1102(a)(14), 1105, 1106, 1108, 1109, 1110, 1114, 1117; 30 Del. C. §§ 1102(a)(14), 1106(b)(3)-(4); 30 Del. C. §§ 1105, 1109; 30 Del. C. 1121; 30 Del. C. 1111",
     notModelled := ["City of Wilmington local earned income tax (1.25%)", "Filing Status 2 married filing jointly election ($6,500 joint standard deduction for single-earner couples) vs Filing Status 4 married filing combined separate", "Additional $110 personal credit for individuals aged 60 to 64 (30 Del. C. § 1110(b)(2); engine applies age-65+ threshold)", "Under-60 pension exclusion ($2,000, or $12,500 for U.S. military pensions) and inclusion of dividends, interest, capital gains, and net rental income within the $12,500 age-60+ eligible retirement income cap (30 Del. C. § 1106(b)(3)b)", "$2,000 ($4,000 MFJ) exclusion for age 60+ or totally disabled taxpayers with earned income under $2,500/$5,000 and AGI under $10,000/$20,000 (30 Del. C. § 1106(b)(2))", "Alternative 4.5% refundable EITC election instead of 20% nonrefundable EITC (30 Del. C. § 1117(a)(2)b)", "Itemized deduction additions for volunteer firefighter mileage and self-employed health insurance (30 Del. C. § 1109(a)(2))", "Volunteer Firefighter, Fire Auxiliary and Rescue Squad Credit ($1,000) (30 Del. C. § 1113)"] }
 
 def pHI : StateParams :=
-  { state := "HI",
+  { state := .HI,
     stateName := "Hawaii",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720), (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (1000000000000, 1100)],
     brMfj := [(19200, 140), (28800, 320), (38400, 550), (48000, 640), (72000, 680), (96000, 720), (250000, 760), (350000, 790), (450000, 825), (550000, 900), (650000, 1000), (1000000000000, 1100)],
     brHoh := [(14400, 140), (21600, 320), (28800, 550), (36000, 640), (54000, 680), (72000, 720), (187500, 760), (262500, 790), (337500, 825), (412500, 900), (487500, 1000), (1000000000000, 1100)],
     brMfs := [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720), (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (1000000000000, 1100)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 8000,
     stdMfj := 16000,
     stdHoh := 12000,
@@ -277,7 +277,7 @@ def pHI : StateParams :=
     exAge65 := 1144,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 999999999,
@@ -286,21 +286,21 @@ def pHI : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Hawaii refundable earned income tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 4000 }],
+    credits := [{ name := "Hawaii refundable earned income tax credit", kind := .pctFederalEitc, refundable := true, pctBp := 4000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "",
     notModelled := ["HRS §235-51(f) alternative 7.25% maximum tax rate on net capital gain (engine does not support a separate preferential capital gains rate schedule).", "HRS §235-55.85 Refundable Food/Excise Tax Credit (per-exemption AGI-tiered refundable credit: $220 down to $70 per qualified exemption below $40k single / $60k MFJ/HOH/MFS; engine lacks per-exemption tiered credit).", "HRS §235-54(c) $7,000 flat exemption in lieu of regular personal exemptions for blind, deaf, or totally disabled individuals.", "HAR §18-235-7-03 / HRS §235-2.4(d) distinction between exempt public and employer-funded defined-benefit pensions (HRS §235-7(a)(2)-(3)) versus taxable contributory private retirement plans (401(k)/IRA employee-funded distributions); household schema has a single pension field.", "HRS §235-2.4(c) overall limitation on itemized deductions (2009 federal Pease thresholds) and HRS §235-2.4(a)(3) dependent standard deduction limit.", "HRS §235-55.6 Child and Dependent Care Expenses Credit, HRS §235-55.7 Low-Income Household Renters Credit, and HRS §235-55 credit for taxes paid to other states."] }
 
 def pIA : StateParams :=
-  { state := "IA",
+  { state := .IA,
     stateName := "Iowa",
-    start := "federal_taxable_income",
+    start := .federalTaxableIncome,
     addMuni := true,
     flat := true,
     flatBp := 380,
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -311,7 +311,7 @@ def pIA : StateParams :=
     exBlind := 20,
     exTaxpayerHoh := 80,
     exCredit := true,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := false,
     penMax := 0,
@@ -322,26 +322,26 @@ def pIA : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Iowa Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1500 }, { name := "Iowa child and dependent care credit", kind := "pct_federal_cdcc", refundable := true, pctBp := 0, pctRows := [(10000, 7500), (20000, 6500), (25000, 5500), (35000, 5000), (40000, 4000), (90000, 3000)] }],
+    credits := [{ name := "Iowa Earned Income Tax Credit", kind := .pctFederalEitc, refundable := true, pctBp := 1500 }, { name := "Iowa child and dependent care credit", kind := .pctFederalCdcc, refundable := true, pctBp := 0, pctRows := [(10000, 7500), (20000, 6500), (25000, 5500), (35000, 5000), (40000, 4000), (90000, 3000)] }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_after_credits",
+    marriage := .joint,
+    nonres := .ratioAfterCredits,
     nonresReciprocal := ["IL"],
-    otherCredit := "ratio_tax_left",
+    otherCredit := .ratioTaxLeft,
     otherCreditInputs := false,
     partYear := true,
     cites := "Iowa Code 422.5(1)(a); Iowa Code 422.7(1), (2), (8), (19), (20); Iowa Code 422.12(2)(a); Iowa Code 422.12B, 422.12C; Iowa DOR Individual Income Tax Guidance; Iowa Code §422.12(2)(a)(2); Iowa Code 422.7(19); Iowa Code 422.5(1)(b)(1); Iowa Code 422.8(1)(a)",
     notModelled := ["Head of household personal exemption credit is $80 (same as MFJ), not $40 as for single (Iowa Code 422.12(2)(a)(2)); engine currently gives only taxpayer $40 for HOH", "Low-income full exclusion and 4.3% alternate tax calculation (Iowa Code 422.5(2)-(3)): net income <= $9,000 single / $13,500 MFJ/HOH under 65, or <= $24,000 single / $32,000 MFJ/HOH age 65+", "Retirement income exclusion for disabled individuals or surviving spouses under age 55 (Iowa Code 422.7(19)(a)(1), (3)) and military retirement pay exclusion at any age (Iowa Code 422.7(20))", "Addition of interest from Iowa municipal bonds that are not specifically exempt under Iowa Code (Iowa Code 422.7(2))", "Iowa capital gain exclusion for qualifying retired farmers, farm realty, and employee-owned capital stock (Iowa Code 422.7(13), (21)); general capital gains are taxed at 3.8%", "Iowa Early Childhood Development Credit (Iowa Code 422.12C(2)), the alternative to the child and dependent care credit, and the nonresident ratio (422.12C(4))", "Iowa Tuition and Textbook Credit (25% of first $2,000 per K-12 dependent, Iowa Code 422.12(2)(b)), Adoption Credit (Iowa Code 422.12A), and Volunteer Firefighter/EMS Credit ($250, Iowa Code 422.12(2)(c))", "Part-year resident: tax of 422.5(1)(b)(1) on the income while resident plus Iowa-source income, given as iaSourceIncome / iaSourceWages; without those keys the full-year computation is kept; refundable credits are not applied to a part-year line"] }
 
 def pID : StateParams :=
-  { state := "ID",
+  { state := .ID,
     stateName := "Idaho",
-    start := "federal_taxable_income",
+    start := .federalTaxableIncome,
     addMuni := true,
     flat := true,
     flatBp := 530,
-    stdRule := "federal",
+    stdRule := .federal,
     itemizedAllowed := true,
     itemizedFederal := true,
     itemizedLessStateTax := false,
@@ -351,27 +351,27 @@ def pID : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Idaho grocery credit (filers)", kind := "per_person", refundable := true, amount := 155 }, { name := "Idaho grocery credit (dependents)", kind := "per_dependent", refundable := true, amount := 155 }],
+    credits := [{ name := "Idaho grocery credit (filers)", kind := .perPerson, refundable := true, amount := 155 }, { name := "Idaho grocery credit (dependents)", kind := .perDependent, refundable := true, amount := 155 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Idaho Code 63-3024; Idaho Code 63-3024A; Idaho Code 63-3022, 63-3022A, 63-3022H, 63-3029L; IDAPA 35.01.01",
     notModelled := ["Zero-bracket threshold (Idaho Code 63-3024(1)-(3), am. 2025 ch. 13 sec. 3): 5.3% rate applies only to taxable income exceeding the annually CPI-indexed threshold (base $2,500 single/MFS, $5,000 MFJ/HoH/QSS from 1998 base); 2026 published threshold at tax.idaho.gov/indrate truncated on fetch, so flat_tax_bp 530 is recorded without the zero bracket and cases/ID.jsonl is omitted rather than inventing the 2026 threshold", "Idaho Child Tax Credit (Idaho Code 63-3029L; IDAPA 35.01.01 Rule 799.02.n): nonrefundable per-child credit; current 2026 statutory text not fetched within 6-fetch cap", "Optional receipt-based grocery credit election (Idaho Code 63-3024A(9)): resident may elect actual sales tax paid on SNAP-eligible Idaho food up to $250/person with receipts in lieu of the flat $155 credit", "Qualifying public/military retirement benefits deduction (Idaho Code 63-3022A; IDAPA 35.01.01 Rule 130): limited to CSRS, military, and Idaho police/firefighter retirees aged 65+ (or 62+ disabled), reduced by Social Security benefits; does not cover private pensions", "Idaho capital gains deduction (Idaho Code 63-3022H; IDAPA 35.01.01 Rules 170-171): limited to Idaho-situs qualifying real/tangible/agricultural/timber property; excludes intangible property such as stocks", "Addback of state/local income or general sales taxes when itemizing (Idaho Code 63-3022; IDAPA 35.01.01 Rule 121.02), household/dependent care expense deduction (Idaho Code 63-3022D; Rule 254.06), and $1,000 deduction for dependents aged 65+ or with developmental disabilities (Idaho Code 63-3022E; Rule 254.08)"] }
 
 def pKS : StateParams :=
-  { state := "KS",
+  { state := .KS,
     stateName := "Kansas",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(23000, 520), (1000000000000, 558)],
     brMfj := [(46000, 520), (1000000000000, 558)],
     brHoh := [(23000, 520), (1000000000000, 558)],
     brMfs := [(23000, 520), (1000000000000, 558)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 3605,
     stdMfj := 8240,
     stdHoh := 6180,
@@ -390,29 +390,29 @@ def pKS : StateParams :=
     exBlind := 0,
     exTaxpayerHoh := 11480,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Kansas earned income tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1700 }, { name := "Kansas household and dependent care credit", kind := "pct_federal_cdcc", refundable := false, pctBp := 5000, fedLimited := true }],
+    credits := [{ name := "Kansas earned income tax credit", kind := .pctFederalEitc, refundable := true, pctBp := 1700 }, { name := "Kansas household and dependent care credit", kind := .pctFederalCdcc, refundable := false, pctBp := 5000, fedLimited := true }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_before_credits",
+    marriage := .joint,
+    nonres := .ratioBeforeCredits,
     nonresReciprocal := [],
-    otherCredit := "ratio_tax_left",
+    otherCredit := .ratioTaxLeft,
     otherCreditInputs := true,
     cites := "K.S.A. 79-32,110(a); K.S.A. 79-32,119(a)-(d); K.S.A. 79-32,121(a)-(b); K.S.A. 79-32,117(a), (b)(i); K.S.A. 79-32,120; K.S.A. 79-32,205; K.S.A. 79-32,121(a)(2), (b)(1); K.S.A. 79-32,110(b); K.S.A. 79-32,111(a); K.S.A. 79-32,117(c)(xviii)(B)",
     notModelled := ["Potential conditional revenue-triggered rate modification under K.S.A. 2026 Supp. 79-32,110c not verified from KS DOR 2026 rate notice", "food sales / other credits not fetched within 6-fetch cap", "K.S.A. 79-32,111c(c) social security number condition (assumed met); federal foreign tax credit before the IRC 21 credit in the federal limit not subtracted", "Credit for tax paid to another state: foreign-country tax (79-32,111(a) federal-credit reduction) and S corporation / partnership tax of 79-32,111(c) are not modelled; the ratio uses Kansas AGI"] }
 
 def pKY : StateParams :=
-  { state := "KY",
+  { state := .KY,
     stateName := "Kentucky",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     flat := true,
     flatBp := 350,
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 3360,
     stdMfj := 3360,
     stdHoh := 3360,
@@ -426,7 +426,7 @@ def pKY : StateParams :=
     exAge65 := 40,
     exBlind := 40,
     exCredit := true,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 31110,
@@ -437,21 +437,21 @@ def pKY : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Kentucky household and dependent care service credit", kind := "pct_federal_cdcc", refundable := false, pctBp := 2000, fedLimited := true }],
+    credits := [{ name := "Kentucky household and dependent care service credit", kind := .pctFederalCdcc, refundable := false, pctBp := 2000, fedLimited := true }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "separate_combined",
+    marriage := .separateCombined,
     cites := "KRS 141.020(2)(d), (3); KRS 141.081; KRS 141.019, KRS 141.020, KRS 141.066; KRS 141.019(1)(g)",
     notModelled := ["Family Size Tax Credit (KRS 141.066): nonrefundable percentage credit based on modified gross income vs federal poverty guidelines (2026 Form 740 table not yet published; 2025 max MGI was $42,760 for family size 4+).", "Schedule P pension exclusion above $31,110 for pre-1998 federal, Kentucky state, or Kentucky local government service (KRS 141.019(1)(e)).", "Kentucky National Guard $20 personal tax credit (KRS 141.020(3)(a)8).", "Education Tuition Tax Credit: 25% of federal AOTC/LLC for Kentucky undergraduate studies (KRS 141.069).", "KRS 141.067 base: the federal foreign tax credit, which comes before the IRC 21 credit in the IRC 26(a) limit, is not subtracted"] }
 
 def pLA : StateParams :=
-  { state := "LA",
+  { state := .LA,
     stateName := "Louisiana",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     flat := true,
     flatBp := 300,
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 12875,
     stdMfj := 25750,
     stdHoh := 25750,
@@ -465,27 +465,27 @@ def pLA : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "La. R.S. 47:32(A), 47:294(A)-(B); La. R.S. 47:32(A), 47:44.1(A), 47:293(9)(a), 47:294(A)-(B)",
     notModelled := ["Annual retirement income exclusion for individuals age 65+ (La. R.S. 47:44.1(A): $12,000 for TY 2025 per Act 11 of 2024 3rd ES, CPI-U indexed beginning Jan 1, 2026; official 2026 indexed dollar figure not published in held IT-540ESi-2026.pdf and LDR instructions URL returned 404 within 6-fetch cap)", "Social Security benefits exclusion (La. R.S. 47:44.2; official statute text / IT-540 instructions not fetched within 6-fetch cap)", "Interest on U.S. government obligations exclusion (31 U.S.C. § 3124; La. R.S. 47:293(9)(a)(iii) text not held or fetched within 6-fetch cap)", "Excess federal itemized medical expense deduction (La. R.S. 47:293(9)(a)(xi)) and other Schedule E exemptions (e.g. state/federal public retirement and military retirement exclusions)", "Louisiana Earned Income Tax Credit (La. R.S. 47:297.8) and Child Care Credit (La. R.S. 47:297.4) (official statute text / IT-540 instructions not fetched within 6-fetch cap)"] }
 
 def pMA : StateParams :=
-  { state := "MA",
+  { state := .MA,
     stateName := "Massachusetts",
-    start := "gross_income",
+    start := .grossIncome,
     addMuni := false,
     brSingle := [(1107750, 500), (1000000000000, 900)],
     brMfj := [(1107750, 500), (1000000000000, 900)],
     brHoh := [(1107750, 500), (1000000000000, 900)],
     brMfs := [(1107750, 500), (1000000000000, 900)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -496,28 +496,28 @@ def pMA : StateParams :=
     exBlind := 2200,
     exTaxpayerHoh := 6800,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     payrollDedMax := 2000,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Massachusetts child and family tax credit", kind := "per_dependent", refundable := true, amount := 440, ageUnder := 13 }, { name := "Massachusetts earned income credit", kind := "pct_federal_eitc", refundable := true, pctBp := 4000 }],
+    credits := [{ name := "Massachusetts child and family tax credit", kind := .perDependent, refundable := true, amount := 440, ageUnder := 13 }, { name := "Massachusetts earned income credit", kind := .pctFederalEitc, refundable := true, pctBp := 4000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "M.G.L. c. 62 s. 4; Mass. Const. amend. art. 44 as amended by art. 121; M.G.L. c. 62 s. 3 B (b) (1), (1A), (2), (3); M.G.L. c. 62 s. 3 B (a) (3); M.G.L. c. 62 s. 6 (x); M.G.L. c. 62 s. 6 (h)",
     notModelled := ["Short-term capital gains (8.5 %) and gains on collectibles (12 %, half deducted) (M.G.L. c. 62 s. 4): capitalGains are read as long-term gains at 5 %", "No tax status and the limited income credit (M.G.L. c. 62 s. 5: Massachusetts AGI of $8,000 single, $14,400 head of household, $16,400 joint, plus $1,000 per dependent) are not applied", "Income from contributory government pensions is exempt (M.G.L. c. 62 s. 3 B (a) (4)); pensions are read as private pensions and taxed", "Deductions for rent (half, up to $4,000), commuting, interest from Massachusetts banks ($100 / $200), child under 12 / dependent care and the medical exemption are not modelled; the senior circuit breaker credit is not modelled", "The child and family tax credit for a dependent aged 65 or more or disabled is not counted (children under 13 only)", "The 4 % surtax threshold is the tax year 2026 figure ($1,107,750); it is indexed each year", "Source note: malegislature.gov (the text of M.G.L. c. 62) refused every route on 2 Dec 2026 (the build server, laptop curl, laptop Chrome); each figure was compared with the Department of Revenue pages on mass.gov, which agree with the file"] }
 
 def pME : StateParams :=
-  { state := "ME",
+  { state := .ME,
     stateName := "Maine",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(27400, 580), (64850, 675), (1000000, 715), (1000000000000, 915)],
     brMfj := [(54850, 580), (129750, 675), (1500000, 715), (1000000000000, 915)],
     brHoh := [(41100, 580), (97300, 675), (1500000, 715), (1000000000000, 915)],
     brMfs := [(27400, 580), (64850, 675), (750000, 715), (1000000000000, 915)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 15700,
     stdMfj := 31400,
     stdHoh := 23550,
@@ -542,38 +542,38 @@ def pME : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 49824,
     penAgeMin := 0,
     penPerPerson := true,
-    penLessSs := "gross",
+    penLessSs := .gross,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Maine dependent exemption tax credit", kind := "per_dependent", refundable := true, amount := 300, youngUnder := 6, youngAmount := 600, phStartSingle := 100000, phStartMfj := 150000, phStartHoh := 125000, phPer := 20, phStep := 500 }, { name := "Maine earned income credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2500, pctNoKids := 5000 }],
+    credits := [{ name := "Maine dependent exemption tax credit", kind := .perDependent, refundable := true, amount := 300, youngUnder := 6, youngAmount := 600, phStartSingle := 100000, phStartMfj := 150000, phStartHoh := 125000, phPer := 20, phStep := 500 }, { name := "Maine earned income credit", kind := .pctFederalEitc, refundable := true, pctBp := 2500, pctNoKids := 5000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_before_credits",
+    marriage := .joint,
+    nonres := .ratioBeforeCredits,
     nonresReciprocal := [],
-    otherCredit := "ratio_tax_left",
+    otherCredit := .ratioTaxLeft,
     otherCreditInputs := true,
     partYear := true,
     cites := "36 M.R.S. 5111 (1-F), (2-F), (3-F), 5403; surcharge of 2 % above $1,000,000 / $1,500,000 (2026 on); 36 M.R.S. 5124-C (2); 36 M.R.S. 5126-A; 36 M.R.S. 5122 (2) (C), (M-2); 36 M.R.S. 5219-SS (1), (4), (5); 36 M.R.S. 5219-S (1-A), (4)",
     notModelled := ["Standard deduction phaseout (36 M.R.S. 5124-C (2)) is measured on Maine adjusted gross income; the engine measures it on federal AGI (higher for a household with taxable social security or a pension deduction) and does not phase out the additional amounts for age or blindness", "Personal exemption phaseout above Maine AGI $341,000 single / $375,050 head of household / $409,150 joint over a $125,000 range (36 M.R.S. 5126-A (2)) is not applied", "Pension income deduction: the reduction for federal AGI above the applicable amount (36 M.R.S. 5122 (2) (M-3), 2025 on) and the full deduction of military retirement pay are not applied", "Maine itemized deductions (36 M.R.S. 5125, capped and phased out) are not modelled: the standard deduction is used", "Property tax fairness credit and sales tax fairness credit (36 M.R.S. 5219-KK, 5213-A), child care credit (5218), student loan repayment credit and the adult dependent care credit are not modelled", "The 2 % surcharge thresholds are indexed from 2027; only tax year 2026 is read"] }
 
 def pMN : StateParams :=
-  { state := "MN",
+  { state := .MN,
     stateName := "Minnesota",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(33310, 535), (109430, 680), (203150, 785), (1000000000000, 985)],
     brMfj := [(48700, 535), (193480, 680), (337930, 785), (1000000000000, 985)],
     brHoh := [(41010, 535), (164800, 680), (270060, 785), (1000000000000, 985)],
     brMfs := [(24350, 535), (96740, 680), (168965, 785), (1000000000000, 985)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := true,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -583,32 +583,32 @@ def pMN : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_after_credits",
+    marriage := .joint,
+    nonres := .ratioAfterCredits,
     nonresReciprocal := ["WI"],
-    otherCredit := "ratio_tax_left",
+    otherCredit := .ratioTaxLeft,
     otherCreditInputs := true,
     partYear := true,
     cites := "M.S. 290.06 subd. 2c; M.S. 290.0123; M.S. 290.0121; M.S. 290.0132; Minn. Stat. 290.06 subd. 2c(e); 290.081(a); M.S. 290.06 subd. 22(b), (d)(1)",
     notModelled := ["MN standard deduction and 65+/blind additions (M.S. 290.0123): statutory 2023 base $27,650 MFJ / $20,800 HOH / $13,825 Single (+$1,450/$1,850 65+/blind) indexed annually under M.S. 270C.22; 2026 published figures unavailable because www.revenue.state.mn.us returned a Radware CAPTCHA refusal", "MN dependent exemption (M.S. 290.0121): statutory 2019 base $4,250 per dependent indexed annually under M.S. 270C.22 with AGI phaseout; 2026 published figures unavailable due to revenue.state.mn.us CAPTCHA refusal", "MN Social Security subtraction (M.S. 290.0132 subd. 26): AGI-phased subtraction with 2026 indexed thresholds unavailable due to revenue.state.mn.us CAPTCHA refusal", "MN qualified public pension subtraction (M.S. 290.0132 subd. 34): applies only to public pensions without Social Security coverage, with indexed caps and phaseout", "MN Child Tax Credit (M.S. 290.0661) and Working Family Credit (M.S. 290.0671): 2026 indexed amounts and phaseouts unavailable due to revenue.state.mn.us CAPTCHA refusal", "MN 1% net investment income tax on net investment income over $1,000,000 (M.S. 290.033)", "Credit for tax paid to another state: the floor of M.S. 290.06 subd. 22(d)(2) (tax not below the tax with the other-state income excluded) and the domicile rule of subd. 22(a) for statutory residents are not modelled; the ratio uses Minnesota income for federal AGI as modified", "Part-year resident: tax of 290.06 subd. 2c(e) on Minnesota source income (income while resident plus Minnesota-source income), given as mnSourceIncome / mnSourceWages; without those keys the full-year computation is kept; refundable credits are not applied to a part-year line"] }
 
 def pMO : StateParams :=
-  { state := "MO",
+  { state := .MO,
     stateName := "Missouri",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
     brMfj := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
     brHoh := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
     brMfs := [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)],
-    stdRule := "federal",
+    stdRule := .federal,
     itemizedAllowed := true,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -618,31 +618,31 @@ def pMO : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 10000,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_before_credits",
+    marriage := .joint,
+    nonres := .ratioBeforeCredits,
     nonresReciprocal := [],
-    otherCredit := "ratio_tax_left",
+    otherCredit := .ratioTaxLeft,
     otherCreditInputs := true,
     cites := "MO DOR 2026 Withholding Tax Formula; RSMo 143.011; RSMo 143.121; MO DOR Year Changes; RSMo 143.041.1; RSMo 143.081.1, 143.081.2",
     notModelled := ["Social Security and public/private retirement benefit exemptions (RSMo 143.124/143.125) omitted because statutory pages were not fetched within the 8-fetch cap", "Partial federal income tax deduction (RSMo 143.171) not supported by engine and statutory page not fetched", "Married filing combined separate-spouse tax table apportionment on Form MO-1040 (uses joint combined schedule here; MO-1040 instructions not fetched)", "Missouri Property Tax Credit (RSMo 135.010-135.035) and other targeted non-wage credits not fetched or modelled", "Personal/dependent exemptions (RSMo 143.151/143.161) not fetched and omitted", "Credit for tax paid to another state: S corporation and bank shareholder rules of RSMo 143.081.3-4 and the pre-credit amount for reciprocal states (143.081.1 last sentence) are not modelled"] }
 
 def pMS : StateParams :=
-  { state := "MS",
+  { state := .MS,
     stateName := "Mississippi",
-    start := "gross_income",
+    start := .grossIncome,
     addMuni := true,
     brSingle := [(10000, 0), (1000000000000, 400)],
     brMfj := [(10000, 0), (1000000000000, 400)],
     brHoh := [(10000, 0), (1000000000000, 400)],
     brMfs := [(10000, 0), (1000000000000, 400)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 2300,
     stdMfj := 4600,
     stdHoh := 3400,
@@ -657,7 +657,7 @@ def pMS : StateParams :=
     exBlind := 1500,
     exTaxpayerHoh := 8000,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := false,
     penMax := 0,
@@ -669,20 +669,20 @@ def pMS : StateParams :=
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "combined_divisible",
+    marriage := .combinedDivisible,
     cites := "Miss. Code Ann. § 27-7-5; § 27-7-17; § 27-7-21; Miss. Code Ann. § 27-7-15; § 27-7-17; § 27-7-21; Miss. Code Ann. § 27-7-5(1)(c); Miss. Code Ann. 27-7-17, 27-7-21(b)",
     notModelled := ["Early or excess retirement plan distributions taxable under IRC Form 5329 do not qualify for the retirement income exclusion (Miss. Code Ann. § 27-7-15(4)(w); Form 80-105 Line 46)", "Capital gains exclusion on qualifying Mississippi-domiciled business interests/financial institutions under Miss. Code Ann. § 27-7-9(f)(10) and non-standard business/adoption/historic credits (Form 80-401)"] }
 
 def pMT : StateParams :=
-  { state := "MT",
+  { state := .MT,
     stateName := "Montana",
-    start := "federal_taxable_income",
+    start := .federalTaxableIncome,
     addMuni := true,
     brSingle := [(47500, 470), (1000000000000, 565)],
     brMfj := [(95000, 470), (1000000000000, 565)],
     brHoh := [(71250, 470), (1000000000000, 565)],
     brMfs := [(47500, 470), (1000000000000, 565)],
-    stdRule := "federal",
+    stdRule := .federal,
     itemizedAllowed := true,
     itemizedFederal := true,
     itemizedLessStateTax := false,
@@ -692,27 +692,27 @@ def pMT : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Montana Earned Income Tax Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2000 }],
+    credits := [{ name := "Montana Earned Income Tax Credit", kind := .pctFederalEitc, refundable := true, pctBp := 2000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
-    nonres := "ratio_before_credits",
+    marriage := .joint,
+    nonres := .ratioBeforeCredits,
     nonresReciprocal := [],
     cites := "MCA 15-30-2103, 15-30-2318; MCA 15-30-2120; MCA 15-30-2120(3)(g), (7); MCA 15-30-2104(1)(a)",
     notModelled := ["Age 65+ additional subtraction (MCA 15-30-2120(3)(g) and (7)): statutory base $5,500 per taxpayer aged 65 or older, multiplied by annual inflation factor by November 1 and rounded to nearest $10; 2026 published indexed amount was not retrieved within the 6-fetch cap, so omitted rather than invented (cases/MT.jsonl omitted because Cases 5 and 6 depend on this 2026 indexed amount)", "Preferential net long-term capital gains rate schedule (MCA 15-30-2103(2), HB 337 Sec. 1, eff. 2026-01-01): 3.0% on net LTCG up to $47,500 single/MFS ($71,250 HoH, $95,000 MFJ) less nonqualified taxable income, and 4.1% on net LTCG above that threshold (also affects Case 7; schema has no separate preferential LTCG rate brackets)", "IRC 199A qualified business income deduction add-back (MCA 15-30-2120(2)(i)) and state income tax itemized deduction add-back capped at excess over federal standard deduction (MCA 15-30-2120(2)(j))", "Partial military pension / retirement subtraction (MCA 15-30-2120(3)(n), (8), (9)): lesser of Montana-source wage income or 50% of military pension/retirement, plus up to 50% of military survivor benefits", "Other specific MCA 15-30-2120 subtractions: railroad retirement (3)(b)(ii), active-duty military/National Guard pay (3)(c), Montana medical care savings account (3)(d), 529 contributions up to $4,500/$9,000 (5)(a), ABLE contributions up to $3,000/$6,000 (6)(a), volunteer firefighter/emergency care $3,000 indexed subtraction (3)(o)/(7)"] }
 
 def pNC : StateParams :=
-  { state := "NC",
+  { state := .NC,
     stateName := "North Carolina",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     flat := true,
     flatBp := 399,
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 12750,
     stdMfj := 25500,
     stdHoh := 19125,
@@ -726,27 +726,27 @@ def pNC : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "N.C.G.S. § 105-153.7(a) (S.L. 2023-134); N.C.G.S. § 105-153.5(a)(1)-(2); N.C.G.S. § 105-153.8(e)",
     notModelled := ["NC Schedule S additions and deductions (N.C.G.S. § 105-153.5(b)-(c)) were not fetched due to ncleg.gov HTTP 403 refusal and the 6-fetch cap; omitted rather than invented: Social Security benefit subtraction, U.S. government obligation interest subtraction, Bailey Settlement / Uniformed Services retirement subtractions, and other-state municipal bond interest addition.", "NC Child Deduction (N.C.G.S. § 105-153.5(a1), AGI-tiered deduction per qualifying child) was not fetched due to ncleg.gov HTTP 403 refusal and the 6-fetch cap; omitted rather than invented.", "MFS $0 standard deduction when the other spouse itemizes (N.C.G.S. § 105-153.5(a)(1)) is not modelled by the single MFS standard deduction integer.", "NC-specific itemized deduction rules (N.C.G.S. § 105-153.5(a)(2)): combined $20,000 cap on qualified residence interest plus real estate property taxes, charitable contributions, and IRC § 213 medical expenses (no state/local income tax deduction); only household-supplied itemizedDeductions is passed through.", "NCDOR standard deduction and filing requirement pages carried a 2025 tax year header at fetch time (2026-11-30) and ncleg.gov returned HTTP 403 on GS_105-153.5.html and GS_105-153.7.html; the 3.99% rate is explicitly stated for 'Taxable Years after 2025' on NCDOR Tax Rate Schedules (S.L. 2023-134), while the unindexed statutory standard deduction amounts are carried from the 2025 NCDOR page.", "NC is in EXCLUDE.txt because UsGlobal already contains a dedicated comprehensive 2026 North Carolina module."] }
 
 def pND : StateParams :=
-  { state := "ND",
+  { state := .ND,
     stateName := "North Dakota",
-    start := "federal_taxable_income",
+    start := .federalTaxableIncome,
     addMuni := false,
     brSingle := [(49575, 0), (250400, 195), (1000000000000, 250)],
     brMfj := [(82800, 0), (304850, 195), (1000000000000, 250)],
     brHoh := [(66400, 0), (277600, 195), (1000000000000, 250)],
     brMfs := [(41400, 0), (152425, 195), (1000000000000, 250)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -756,27 +756,27 @@ def pND : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 4000,
     divPct := 4000,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "2026 Form ND-1ES, p. 2 (2026 Forms ND-1 and ND-EZ Tax Rate Schedules); Form ND-1 (SFN 28702 12-2025); North Dakota Individual Income Tax Booklet (Form ND-1 Instructions); N.D.C.C. 57-38-30.3(2)(d)(2)",
     notModelled := ["Marriage Penalty Credit for married filing jointly two-earner households (Form ND-1 line 22; 2025 Booklet pp. 14-15; 2025 thresholds: joint ND taxable income > $81,036 and lower-earning spouse qualified income > $47,550; 2026 indexed thresholds not published in 2026 Form ND-1ES; not triggered by Case ND-3 where lower spouse wages are $30,000)", "Military pay exclusion (Form ND-1 line 11), military retirement benefit exclusion (line 14), and licensed peace officer retirement benefit exclusion (line 9); North Dakota has no general civilian pension exclusion", "Exempt income of an eligible Native American (Form ND-1 line 7), U.S. Railroad Retirement Board Tier 1/Tier 2 benefits exclusion (line 8), and North Dakota College SAVE account deduction (line 12)", "Planned gift or endowment tax credit addition (Form ND-1 line 2), Schedule ND-1SA other additions/subtractions (lines 3 and 16), credit for income tax paid to another state (line 21, Schedule ND-1CR), and Schedule ND-1TC other tax credits (line 23)"] }
 
 def pNE : StateParams :=
-  { state := "NE",
+  { state := .NE,
     stateName := "Nebraska",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(4130, 246), (24760, 351), (39900, 455), (1000000000000, 455)],
     brMfj := [(8250, 246), (49530, 351), (79800, 455), (1000000000000, 455)],
     brHoh := [(7700, 246), (39620, 351), (59160, 455), (1000000000000, 455)],
     brMfs := [(4130, 246), (24760, 351), (39900, 455), (1000000000000, 455)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 8850,
     stdMfj := 17700,
     stdHoh := 12950,
@@ -794,27 +794,27 @@ def pNE : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := true,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Nebraska Earned Income Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1000 }],
+    credits := [{ name := "Nebraska Earned Income Credit", kind := .pctFederalEitc, refundable := true, pctBp := 1000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Neb. Rev. Stat. 77-2715.03(2)(c)(v), 77-2716.01; Neb. Rev. Stat. 77-2715, 77-2715.07, 77-2716",
     notModelled := ["Nebraska itemized deductions equal federal Schedule A minus state and local income taxes (Neb. Rev. Stat. 77-2716.01(2); Form 1040N Line 13)", "Military retirement benefit 100% exclusion (Neb. Rev. Stat. 77-2716(17); Schedule I Line 32); Nebraska has no general civilian pension exclusion", "Nebraska Child and Dependent Care Credit: refundable 30%-100% of federal CDCC if federal AGI <= $29,000 (Form 1040N Line 48), or nonrefundable 25% of federal CDCC if federal AGI > $29,000 (Form 1040N Line 23; Neb. Rev. Stat. 77-2715.07(2)(b)-(c))", "Nebraska credit for the elderly or disabled (100% of federal Schedule R credit; Form 1040N Line 20; Neb. Rev. Stat. 77-2715.07(1))", "Special capital gains/extraordinary dividend election for qualified Nebraska employer stock (Neb. Rev. Stat. 77-2715.09) and gold/silver bullion capital gain exclusion (Neb. Rev. Stat. 77-2716(23))", "Relocation Incentive Act wage exclusion (Neb. Rev. Stat. 77-2716(24)), Nebraska Community College Property Tax Credit (Form PTC), School Readiness, Volunteer Emergency Responder, Stillborn Child, and Child Care refundable credits (Form 7203)"] }
 
 def pNM : StateParams :=
-  { state := "NM",
+  { state := .NM,
     stateName := "New Mexico",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(5500, 150), (16500, 320), (33500, 430), (66500, 470), (210000, 490), (1000000000000, 590)],
     brMfj := [(8000, 150), (25000, 320), (50000, 430), (100000, 470), (315000, 490), (1000000000000, 590)],
     brHoh := [(8000, 150), (25000, 320), (50000, 430), (100000, 470), (315000, 490), (1000000000000, 590)],
     brMfs := [(4000, 150), (12500, 320), (25000, 430), (50000, 470), (157500, 490), (1000000000000, 590)],
-    stdRule := "federal",
+    stdRule := .federal,
     itemizedAllowed := true,
     itemizedFederal := true,
     itemizedLessStateTax := false,
@@ -824,29 +824,29 @@ def pNM : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "agi_below",
+    ssRule := .agiBelow,
     ssBelowSingle := 100000,
     ssBelowMfj := 150000,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "New Mexico working families tax credit", kind := "pct_federal_eitc", refundable := true, pctBp := 2500 }],
+    credits := [{ name := "New Mexico working families tax credit", kind := .pctFederalEitc, refundable := true, pctBp := 2500 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "NMSA 1978 §§ 7-2-2, 7-2-5.2, 7-2-5.8, 7-2-5.13, 7-2-5.14, 7-2-7, 7-2-14, 7-2-18.1, 7-2-18.15, 7-2-18.34, 7-2-34, 7-2-39; NMSA 1978 §§ 7-2-5.2, 7-2-5.8, 7-2-5.14, 7-2-14",
     notModelled := ["NMSA 1978 § 7-2-39 (amended Laws 2025, ch. 130, § 51, eff. Jan 1, 2026): $4,000 deduction per dependent beyond the first for MFJ and HoH while federal IRC § 151 exemption amount is zero", "NMSA 1978 § 7-2-5.8: low- and middle-income exemption of $2,500 per federal exemption (taxpayer, spouse, dependents), phased out at 15% over $20,000 AGI (zero at $36,667) single, 10% over $30,000 (zero at $55,000) MFJ/HoH/QSS, and 20% over $15,000 (zero at $27,500) MFS", "NMSA 1978 § 7-2-5.2: age 65+ or blind tiered income exemption of up to $8,000 per qualifying individual, phased down by AGI tier (zero above $28,500 single, $51,000 MFJ/HoH, $25,500 MFS)", "NMSA 1978 § 7-2-5.14(A)-(B): Social Security exemption AGI ceiling is $150,000 for HoH/QSS and $75,000 for MFS (schema agi_below only accepts single and mfj keys)", "NMSA 1978 § 7-2-5.13: armed forces retirement pay exemption of $30,000", "NMSA 1978 § 7-2-34 (amended Laws 2024, ch. 67): net capital gain deduction equal to the greater of $2,500 or 40% of net capital gain from sale of a business (capped at $1,000,000)", "NMSA 1978 § 7-2-18.34: refundable Child Income Tax Credit ($25 to $600 base per qualifying child by AGI band, indexed annually for CPI starting 2024; 2026 CPI-adjusted schedule not retrieved)", "NMSA 1978 § 7-2-14: Low-Income Comprehensive Tax Rebate (LICTR, indexed annually for CPI starting 2023; 2026 CPI-adjusted table not retrieved)", "NMSA 1978 § 7-2-18.1: refundable child day care credit (up to 40% of compensation paid, capped at $480 per child / $1,200 total, AGI <= $30,160)", "NMSA 1978 § 7-2-18.15(A)-(B): Working Families Tax Credit expansion to ITIN filers and childless filers ages 18-24", "NMSA 1978 § 7-2-2(N)(2): itemized deduction exclusion subtracts state and local income and sales taxes included in federal itemized deductions", "NMSA 1978 § 7-2-2(B)(2)(b) & § 7-2-7(D): pass-through entity credit add-back and 5-year lump-sum distribution averaging"] }
 
 def pOH : StateParams :=
-  { state := "OH",
+  { state := .OH,
     stateName := "Ohio",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(26050, 0), (1000000000000, 275)],
     brMfj := [(26050, 0), (1000000000000, 275)],
     brHoh := [(26050, 0), (1000000000000, 275)],
     brMfs := [(26050, 0), (1000000000000, 275)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -856,27 +856,27 @@ def pOH : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [[(26050, 0, 0, 0, 0), (1000000000000, 332, 332, 332, 332)]],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "ORC § 5747.02(A)(3)(c), (A)(5); ORC § 5747.025(A)-(C); ORC § 5747.01(A)(1), (A)(3), (A)(5)(a); Ohio Dept. of Taxation",
     notModelled := ["Personal exemptions (ORC § 5747.025(A)-(C), as amended by HB 96): 3-tier MAGI step schedule ($2,350 / $2,100 / $1,850 statutory bases for MAGI <= $40,000 / $40,001-$80,000 / $80,001-$499,999, $0 at MAGI >= $500,000 in 2026) indexed annually in August by BEA GDP deflator; omitted because schema lacks 3-tier MAGI step exemptions and the Tax Commissioner's 2026 indexed personal exemption table was not published on fetched official pages.", "Base-tax cliff base (ORC § 5747.02(A)(3)): the $26,050 threshold for the $332 base tax legally applies to Ohio AGI less taxable business income and personal exemptions, whereas add_tables keys on state AGI (differs only when OAGI > $26,050 >= OAGI - exemptions).", "Annual August GDP-deflator indexing of the $26,050 threshold and $332 base tax (ORC § 5747.02(A)(5)): statutory HB 96 2026 figures ($26,050 and $332) are used because tax.ohio.gov/individual/file-now/annual-tax-rates stopped at 2025.", "Ohio income tax credits not fetched or not expressible in schema: Joint Filing Credit (ORC § 5747.05), Retirement Income Credit and $50 Senior Citizen Credit (ORC § 5747.055), $20 Personal Exemption Credit (ORC § 5747.022), Ohio EITC (ORC § 5747.71), and Child and Dependent Care Credit (ORC § 5747.054).", "Business Income Deduction (ORC § 5747.01(A)(28)) and 3% flat tax on taxable business income (ORC § 5747.02(A)(4)).", "Other OAGI adjustments under ORC § 5747.01(A) including disability/survivor benefits ((A)(4)), 529 contributions ((A)(9)), and medical care/health insurance deductions ((A)(10))."] }
 
 def pOK : StateParams :=
-  { state := "OK",
+  { state := .OK,
     stateName := "Oklahoma",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(3750, 0), (4900, 250), (7200, 350), (1000000000000, 450)],
     brMfj := [(7500, 0), (9800, 250), (14400, 350), (1000000000000, 450)],
     brHoh := [(7500, 0), (9800, 250), (14400, 350), (1000000000000, 450)],
     brMfs := [(3750, 0), (4900, 250), (7200, 350), (1000000000000, 450)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 6350,
     stdMfj := 12700,
     stdHoh := 9350,
@@ -890,7 +890,7 @@ def pOK : StateParams :=
     exAge65 := 0,
     exBlind := 1000,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 10000,
@@ -899,23 +899,23 @@ def pOK : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Oklahoma earned income credit", kind := "pct_eitc_2020", refundable := true, pctBp := 500, prorateAgi := true }],
+    credits := [{ name := "Oklahoma earned income credit", kind := .pctEitc2020, refundable := true, pctBp := 500, prorateAgi := true }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "68 O.S. § 2355(D) (eff. TY 2026); 68 O.S. §§ 2358(A), 2358(E)(1)-(3), (8), (9), (13), 2358(F), 2357(B)(2), 2357.43",
     notModelled := ["Additional $1,000 age 65+ exemption subject to FAGI thresholds ($15,000 single, $25,000 MFJ, $19,000 HOH, $12,500 MFS) (68 O.S. § 2358(E)(1)(c))", "Itemized deduction cap of $17,000 excluding charitable contributions and medical expenses (68 O.S. § 2358(E)(3)(b))", "Oklahoma-situs capital gains deduction for qualifying Oklahoma real/tangible property or Oklahoma company stock held 3-5 years (68 O.S. § 2358(F))", "Child care / child tax credit: greater of 20% of federal CDCC or 5% of federal CTC if federal AGI <= $100,000 (68 O.S. § 2357(B)(2))", "100% military retirement exclusion (68 O.S. § 2358(E)(15))", "Earned income credit: the IRC 32(f) table bands, the qualifying-child relationship/residency tests beyond age under 19, and the 2020 age rule beyond 25-64 are not modelled; computed by the IRC 32(a) formula with the 2020 amounts (68 O.S. 2357.43)"] }
 
 def pOR : StateParams :=
-  { state := "OR",
+  { state := .OR,
     stateName := "Oregon",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(4550, 475), (11400, 675), (125000, 875), (1000000000000, 990)],
     brMfj := [(9100, 475), (22800, 675), (250000, 875), (1000000000000, 990)],
     brHoh := [(9100, 475), (22800, 675), (250000, 875), (1000000000000, 990)],
     brMfs := [(4550, 475), (11400, 675), (125000, 875), (1000000000000, 990)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 2900,
     stdMfj := 5800,
     stdHoh := 4650,
@@ -937,27 +937,27 @@ def pOR : StateParams :=
     phStartMfj := 200000,
     phPer := 100000,
     phStep := 1,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Oregon Earned Income Credit", kind := "pct_federal_eitc", refundable := true, pctBp := 900 }],
+    credits := [{ name := "Oregon Earned Income Credit", kind := .pctFederalEitc, refundable := true, pctBp := 900 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "ORS 316.037, ORS 316.695, ORS 316.085, ORS 316.680; ORS 316.037, ORS 316.167; ORS 316.054, ORS 316.680(1)(a), ORS 316.680(2)(a), ORS 316.085, ORS 315.266",
     notModelled := ["Federal income tax liability subtraction (ORS 316.680(1)(b), ORS 316.695): up to $8,750 for 2026 (phased down to $0 above $125,000-$145,000 single / $250,000-$290,000 MFJ FAGI); engine lacks federal-tax-deduction field.", "Personal exemption credit (ORS 316.085): statutory AGI cliff is $200,000 for HOH as well as MFJ (and measured on federal AGI rather than Oregon AGI), whereas engine uses single threshold ($100,000) for HOH and measures against state AGI; additional severely disabled taxpayer/child exemption credits not modelled.", "Oregon EIC enhanced 12% rate for qualifying dependent under age 3 at end of tax year (ORS 315.266(1)(b)); modelled at base 9% rate.", "Oregon Kids Credit (ORS 315.273): refundable credit up to $1,000 per qualifying child under age 6, phasing out above $25,000 MAGI (eliminated at $30,000).", "Oregon Retirement Income Credit (ORS 316.157): 9% of taxable pension income for age 62+ with household income below $22,500 single / $45,000 MFJ; pre-October 1, 1991 federal pension subtraction (ORS 316.680(1)(f)).", "2026 Publication OR-ESTIMATE (Rev. 10-07-25) publishes estimated indexed standard deductions ($2,900/$4,650/$5,800) while 2026 Withholding Tax Formulas (Rev. 12-31-25) uses $2,910/$5,820 without HOH; final 2026 Form OR-40 indexed amounts publish in late 2026.", "ORS 316.695(1)(d): the reduction of the removed Oregon income tax in proportion to any IRC 68 reduction of federal itemized deductions is not modelled; stateIncomeTaxDeducted is taken as Oregon income tax only."] }
 
 def pRI : StateParams :=
-  { state := "RI",
+  { state := .RI,
     stateName := "Rhode Island",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(82050, 375), (186450, 475), (1000000000000, 599)],
     brMfj := [(82050, 375), (186450, 475), (1000000000000, 599)],
     brHoh := [(82050, 375), (186450, 475), (1000000000000, 599)],
     brMfs := [(82050, 375), (186450, 475), (1000000000000, 599)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 11200,
     stdMfj := 22400,
     stdHoh := 16800,
@@ -972,7 +972,7 @@ def pRI : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "agi_below",
+    ssRule := .agiBelow,
     ssBelowSingle := 107000,
     ssBelowMfj := 133750,
     penHas := true,
@@ -983,23 +983,23 @@ def pRI : StateParams :=
     cgPct := 0,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "Rhode Island earned income credit", kind := "pct_federal_eitc", refundable := true, pctBp := 1600 }],
+    credits := [{ name := "Rhode Island earned income credit", kind := .pctFederalEitc, refundable := true, pctBp := 1600 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "R.I. Gen. Laws 44-30-2.6 (c) (3); 44-30-12 (c)",
     notModelled := ["Exemption phase-out: above modified federal AGI of $261,000 the exemptions fall by 20 % for each $7,450 or part (none above $290,800), as the standard deduction does (R.I. Gen. Laws 44-30-2.6 (c) (3) (E)); the standard deduction steps are applied, the exemption steps are not", "Social security and pension modifications (R.I. Gen. Laws 44-30-12 (c)): the federal AGI limits used are those the Division published for tax year 2025 ($107,000 / $133,750 joint); the tax year 2026 limits could not be read (tax.ri.gov not reachable by any route, 2 Dec 2026). Full retirement age is read as 67 for the pension modification and is not tested for social security; the pension modification is not withdrawn above the AGI limit", "Property tax relief credit (R.I. Gen. Laws 44-33), child and dependent care credit (25 % of the federal credit) and credit for taxes paid to other states are not modelled"] }
 
 def pSC : StateParams :=
-  { state := "SC",
+  { state := .SC,
     stateName := "South Carolina",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := true,
     brSingle := [(30000, 199), (1000000000000, 521)],
     brMfj := [(30000, 199), (1000000000000, 521)],
     brHoh := [(30000, 199), (1000000000000, 521)],
     brMfs := [(30000, 199), (1000000000000, 521)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 15000,
     stdMfj := 30000,
     stdHoh := 22500,
@@ -1020,25 +1020,25 @@ def pSC : StateParams :=
     exAge65 := 15000,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     cgPct := 4400,
     divPct := 0,
     usOblig := true,
-    credits := [{ name := "South Carolina earned income tax credit", kind := "pct_federal_eitc", refundable := false, pctBp := 12500, cap := 200 }, { name := "Two wage earner credit", kind := "pct_lower_earner", refundable := false, pctBp := 70, amount := 50000 }],
+    credits := [{ name := "South Carolina earned income tax credit", kind := .pctFederalEitc, refundable := false, pctBp := 12500, cap := 200 }, { name := "Two wage earner credit", kind := .pctLowerEarner, refundable := false, pctBp := 70, amount := 50000 }],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "S.C. Code §§12-6-50(21), 12-6-510(C), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-50(21), 12-6-1140(15), 12-6-3632; S.C. Code §§12-6-510(C), 12-6-1140(15); S.C. Code §§12-6-50, 12-6-510, 12-6-1120, 12-6-1140, 12-6-1150, 12-6-1160, 12-6-1170, 12-6-1171, 12-6-3330, 12-6-3380, 12-6-3632; S.C. Code §12-6-3330",
     notModelled := ["South Carolina dependent exemption (S.C. Code §12-6-1140(13), base $4,110 indexed annually each Dec 15 via Chained CPI-U rounded to $10) omitted because the 2026 SCDOR published indexed dollar amount was not available within the 6-fetch cap (WH-1603F link returned 404)", "Additional deduction for dependents under age 6 equal to the §12-6-1140(13) dependent exemption (S.C. Code §12-6-1160): schema has no dependent-age-conditional exemption and 2026 indexed amount not fetched", "Qualified retirement income deduction under age 65 up to $3,000 per original owner (S.C. Code §12-6-1170(A)(1)); for taxpayers age 65+, the $10,000 retirement deduction reduces the $15,000 per-person age-65+ deduction (§12-6-1170(B)) dollar-for-dollar, so net §12-6-1170 benefit at 65+ is modelled via exemptions.age65=15000", "100% military retirement income deduction (S.C. Code §12-6-1171; reduces §12-6-1170 deduction)", "Child and Dependent Care Credit (S.C. Code §12-6-3380): nonrefundable 7% of qualifying IRC §21 expenses directly attributable to SC gross income", "Two wage earner credit: the IRC §62(a)(1),(2),(6),(7),(12) adjustments to qualified earned income (S.C. Code §12-6-3330(C)(1)(b)) and the §911/§931 bar (D)"] }
 
 def pUT : StateParams :=
-  { state := "UT",
+  { state := .UT,
     stateName := "Utah",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     flat := true,
     flatBp := 445,
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -1048,27 +1048,27 @@ def pUT : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Utah Code 59-10-104; Utah Code 59-10-104.1; Utah Code 59-10-1018; Utah Code 59-10-1019; Utah Code 59-10-1042, 59-10-1044, 59-10-1047",
     notModelled := ["Taxpayer Tax Credit (Utah Code 59-10-1018, eff. 1/1/2026 Ch. 299 2026 GS): nonrefundable credit equal to 6% of (federal standard deduction or Utah itemized deductions less state/local income tax, plus CPI-indexed personal exemption per IRC 24 qualifying dependent, statutory base $1,750), reduced by $0.013 per dollar of state taxable income above CPI-indexed base amounts ($15,095 single/MFS, $22,643 HoH, $30,190 MFJ); schema cannot represent a 6%-of-deduction credit with phaseout and 2026 CPI-indexed amounts are not yet published (cases/UT.jsonl omitted because 59-10-1018 affects 7 of 8 cases)", "Low-income exemption (Utah Code 59-10-104.1): exempts resident individuals whose federal AGI plus tax-exempt interest does not exceed federal standard deduction (excluding 65+/blind additions) plus IRC 151 exemptions", "Nonrefundable Retirement Tax Credit (Utah Code 59-10-1019): $450 per eligible claimant born on or before December 31, 1952, phased out at $0.025 per dollar of MAGI over $16,000 MFS / $25,000 single / $32,000 MFJ or HoH", "Social Security Benefits Tax Credit (Utah Code 59-10-1042): nonrefundable credit on federally taxable Social Security benefits with MAGI phaseout (in lieu of 59-10-1019)", "Utah Earned Income Tax Credit (Utah Code 59-10-1044): nonrefundable 20% of federal EITC (statutory text not fetched within 6-fetch cap)", "Utah Child Tax Credit (Utah Code 59-10-1047): nonrefundable credit for young qualifying children with MAGI phaseout", "Additions and subtractions to federal AGI under Utah Code 59-10-114 (including non-Utah municipal bond interest) not fetched within 6-fetch cap"] }
 
 def pWI : StateParams :=
-  { state := "WI",
+  { state := .WI,
     stateName := "Wisconsin",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(15110, 350), (51950, 440), (332720, 530), (1000000000000, 765)],
     brMfj := [(20150, 350), (69260, 440), (443630, 530), (1000000000000, 765)],
     brHoh := [(15110, 350), (51950, 440), (332720, 530), (1000000000000, 765)],
     brMfs := [(10080, 350), (34630, 440), (221820, 530), (1000000000000, 765)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 13960,
     stdMfj := 25840,
     stdHoh := 18030,
@@ -1083,7 +1083,7 @@ def pWI : StateParams :=
     exAge65 := 250,
     exBlind := 0,
     exCredit := false,
-    ssRule := "full",
+    ssRule := .full,
     penHas := true,
     penCapped := true,
     penMax := 24000,
@@ -1095,20 +1095,20 @@ def pWI : StateParams :=
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "Wis. Stat. 71.06; Wis. Stat. ch. 71; Wis. Stat. 71.05; Wis. Stat. 71.05(22)",
     notModelled := ["WI Earned Income Credit (2026 Form 1 Instructions Line 31, Wis. Stat. 71.07(9e)): refundable 4% (1 child), 11% (2 children), or 34% (3+ children) of federal EITC", "WI Married Couple Credit (2026 Form 1 Instructions Line 19, Schedule 2, Wis. Stat. 71.07(6)): nonrefundable credit for two-earner MFJ couples", "WI Itemized Deduction Credit (2026 Form 1 Instructions Line 13, Wis. Stat. 71.07(5)): nonrefundable credit rather than itemized deduction from income", "WI Line 16 Retirement Income Subtraction joint pooling & credit restriction (2026 Schedule SB Instructions Line 16): MFJ both 67+ may subtract up to $48,000 combined regardless of which spouse received the income, and claiming Line 16 disallows credits on Form 1 Lines 13-19 and Schedule CR", "WI Line 17 $5,000 Retirement Income Subtraction (2026 Schedule SB Instructions Line 17): age 65+ with FAGI below $15,000 Single / $30,000 MFJ", "WI 60% long-term capital gain exclusion for farm assets (2026 Schedule SB Instructions Line 5; general 30% LTCG exclusion is modelled)", "WI Child and Dependent Care Credit (Line 14), School Property Tax Credit (Line 16), Homestead Credit"] }
 
 def pWV : StateParams :=
-  { state := "WV",
+  { state := .WV,
     stateName := "West Virginia",
-    start := "federal_agi",
+    start := .federalAgi,
     addMuni := false,
     brSingle := [(10000, 211), (25000, 281), (40000, 316), (60000, 422), (1000000000000, 458)],
     brMfj := [(10000, 211), (25000, 281), (40000, 316), (60000, 422), (1000000000000, 458)],
     brHoh := [(10000, 211), (25000, 281), (40000, 316), (60000, 422), (1000000000000, 458)],
     brMfs := [(5000, 211), (12500, 281), (20000, 316), (30000, 422), (1000000000000, 458)],
-    stdRule := "none",
+    stdRule := .noStd,
     itemizedAllowed := false,
     itemizedFederal := false,
     itemizedLessStateTax := false,
@@ -1118,14 +1118,14 @@ def pWV : StateParams :=
     exAge65 := 0,
     exBlind := 0,
     exCredit := false,
-    ssRule := "federal",
+    ssRule := .federal,
     cgPct := 0,
     divPct := 0,
     usOblig := true,
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "W. Va. Code § 11-21-4h",
     notModelled := ["Personal exemptions (W. Va. Code § 11-21-16): 2026 statutory text/IT-140 instructions not fetched within fetch cap; omitted rather than assumed", "Social Security benefit subtraction (W. Va. Code § 11-21-12(c)(8)): 2026 full-exclusion phase-in not verified from 2026 IT-140 instructions within fetch cap; defaults to federal taxable Social Security", "Senior (65+) and disability modifications and public/military pension subtractions (W. Va. Code § 11-21-12): not verified in 2026 instructions within fetch cap", "Family tax credit (W. Va. Code § 11-21-22), low-income earned income exclusion (W. Va. Code § 11-21-10), and child and dependent care credit (W. Va. Code § 11-21-21): not verified in 2026 instructions within fetch cap", "Out-of-state municipal bond interest addition (W. Va. Code § 11-21-12(b)(1)): not verified in 2026 instructions within fetch cap"] }
 
@@ -1155,3 +1155,163 @@ def notes26 (g : CanonGlobal) : List String :=
   | none => []
 
 end UsGlobal.StateParams26
+
+-- B5 statute tests: begin (tax in dollars x basis points; expected values by arithmetic from the anchored rates and brackets (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Iowa Code 2026 § 422.5 (1) (a): 3.8 % of taxable income, via anchor anchor_UsGlobal_StateParams26_pIA_rate): taxable income 0 / 1 / 50,000 / 1,000,000 dollars, single and married filing jointly
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pIA .single 0 == 0
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pIA .single 1 == 380
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pIA .single 50000 == 19000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pIA .single 1000000 == 380000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pIA .mfj 50000 == 19000000
+-- provenance: statute (N.C. Gen. Stat. § 105-153.7 (a): 3.99 % for taxable years beginning after 2025, via anchor anchor_UsGlobal_StateParams26_pNC_rate): taxable income 0 / 1 / 50,000 / 1,000,000 dollars, single and married filing jointly
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pNC .single 0 == 0
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pNC .single 1 == 399
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pNC .single 50000 == 19950000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pNC .single 1000000 == 399000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pNC .mfj 50000 == 19950000
+-- provenance: statute (Utah Code § 59-10-104 (2): 4.45 % of state taxable income, via anchor anchor_UsGlobal_StateParams26_pUT_rate): taxable income 0 / 1 / 50,000 / 1,000,000 dollars, single and married filing jointly
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pUT .single 0 == 0
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pUT .single 1 == 445
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pUT .single 50000 == 22250000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pUT .single 1000000 == 445000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pUT .mfj 50000 == 22250000
+-- provenance: statute (Miss. Code § 27-7-5; DOR rates page: tax year 2026 "Excess of $10,000 of Taxable Income is taxed @ 4%", via anchor anchor_UsGlobal_StateParams26_pMS_rate): single, taxable income 10,000 / 10,001 / 60,000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMS .single 10000 == 0
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMS .single 10001 == 400
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMS .single 60000 == 20000000
+-- provenance: statute (K.S.A. 79-32,110 (a) (2) (B), tax year 2024 and after: 5.2 % not over $23,000, $1,196 plus 5.58 % of the excess, via anchor anchor_UsGlobal_StateParams26_pKS_rates): single, taxable income 23,000 / 23,001 / 100,000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .single 23000 == 11960000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .single 23001 == 11960558
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .single 100000 == 54926000
+-- provenance: statute (K.S.A. 79-32,110 (a) (1) (B): 5.2 % not over $46,000, $2,392 plus 5.58 % of the excess, via anchor anchor_UsGlobal_StateParams26_pKS_rates): mfj, taxable income 46,000 / 46,001 / 100,000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .mfj 46000 == 23920000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .mfj 46001 == 23920558
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pKS .mfj 100000 == 54052000
+-- provenance: statute (S.C. Code § 12-6-510 (C) (1), taxable years beginning after 2025: 1.99 % up to $30,000 and 5.21 % above, via anchor anchor_UsGlobal_StateParams26_pSC_rates): single, taxable income 30,000 / 30,001 / 100,000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pSC .single 30000 == 5970000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pSC .single 30001 == 5970521
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pSC .single 100000 == 42440000
+-- provenance: statute (D.C. Code § 47-1806.03 (a) (11): 4 % to $10,000, 6 % to $40,000, 6.5 % to $60,000, 8.5 % to $250,000, 9.25 % to $500,000, 9.75 % to $1,000,000, 10.75 % above, via anchor anchor_UsGlobal_StateParams26_pDC_rates): single, taxable income 10,000 / 10,001 / 40,000 / 60,000 / 250,000 / 500,000 / 1,000,000 / 1,000,001
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 10000 == 4000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 10001 == 4000600
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 40000 == 22000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 60000 == 35000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 250000 == 196500000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 500000 == 427750000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 1000000 == 915250000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .single 1000001 == 915251075
+-- provenance: statute (D.C. Code § 47-1806.03 (a) (11): the same table for every filing status, via anchor anchor_UsGlobal_StateParams26_pDC_rates): mfj, taxable income 60,000 / 1,000,001
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .mfj 60000 == 35000000
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pDC .mfj 1000001 == 915251075
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (dollars, tax year 2026, wage-only single filers; expected values by arithmetic from the anchored N.D.C.C. § 57-38-30.3 rates (UsGlobal/Anchors.lean); not the model's output)
+section B7Nd
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7ndg (w : Nat) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"ND\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}"
+private def b7nd (w : Nat) : Option Int :=
+  (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"ND\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).map (·.gross)
+/- N.D.C.C. § 57-38-30.3 (1) (2026): North Dakota taxable income (federal taxable income: wages less the $16,100 federal
+   standard deduction) taxed at 0 %, 1.95 % and 2.5 % in three bands. Federal taxable income 30,000 (wages 46,100) is in
+   the 0 % band: 0. From 100,000 to 110,000 (wages 116,100 / 126,100), inside the 1.95 % band: 1.95 % x 10,000 = 195 more.
+   From 300,000 to 310,000 (wages 316,100 / 326,100), in the top band: 2.5 % x 10,000 = 250 more. -/
+-- provenance: statute (N.D.C.C. § 57-38-30.3 (1), via anchor anchor_UsGlobal_StateParams26_pND_rates)
+#guard (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7ndg 46100)).map (·.gross) == some 0
+#guard (((UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7ndg 126100)).map (·.gross)).getD 0) - (((UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7ndg 116100)).map (·.gross)).getD 0) == 195
+#guard (((UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7ndg 326100)).map (·.gross)).getD 0) - (((UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pND (b7ndg 316100)).map (·.gross)).getD 0) == 250
+/- Ala. Code § 40-18-15 (b) (4) (2026RS HB 527): standard deduction 3,000 (single) / 8,500 (joint), reduced by 25 / 175 for
+   each 500 of adjusted gross income above 25,500, to at least 2,500 / 5,000 (reached at 35,500). Wages 20,000: 3,000 /
+   8,500; wages 60,000: 2,500 / 5,000. -/
+-- provenance: statute (Ala. Code § 40-18-15 (b) (4), via anchor pAL_stdTable_from_formula (UsGlobal/StateParamsAnchors.lean))
+#guard [20000, 60000].map (fun w => (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pAL (b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"AL\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).map (·.deductions)) == [some 3000, some 2500]
+#guard [20000, 60000].map (fun w => (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pAL (b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"AL\",\"married\":true,\"adults\":[\{\"age\":40,\"wages\":{w}},\{\"age\":40}]}}")).map (·.deductions)) == [some 8500, some 5000]
+end B7Nd
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (Louisiana 2026, wrong-number detection)
+/- B9 (dollars, 2026, wage-only filers): La. R.S. 47:32 (A) (law/la_rs_47-32_gl_20261212.txt: "at the rate of three percent
+on net income") and 47:294 (law/la_rs_47-294_gl_20261212.txt: $12,500 indexed from 2026), the 2026 standard deduction
+$12,875 single / $25,750 joint (LDR IT-540ES-i 2026, law/la_ldr_it540esi_2026_20261128.txt): single wages 12,876 -> 3 % x 1
+-> 0; 54,321 -> 3 % x 41,446 = 1,243.38 -> 1,243; 100,000 -> 3 % x 87,125 = 2,613.75 -> 2,614; joint 100,001 -> 3 % x 74,251 =
+2,227.53 -> 2,228 (whole dollars, nearest). Louisiana had no test. -/
+section B9La
+private def b9g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (La. R.S. 47:32 (A), 47:294, LDR IT-540ES-i 2026, law/la_rs_47-32_gl_20261212.txt, law/la_ldr_it540esi_2026_20261128.txt)
+#guard [(12876, some 0), (54321, some 1243), (100000, some 2614)].all fun (w, t) =>
+  (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pLA (b9g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"LA\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).map (·.gross) == t
+#guard (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pLA (b9g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"LA\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":100001},{\"age\":40}]}}")).map (·.gross) == some 2228
+end B9La
+-- B9 statute tests: end
+
+-- B9 statute tests: begin (Delaware 2026, wrong-number detection)
+/- B9 (dollars, 2026, wage-only single filers; Delaware had no test): 30 Del. C. § 1102 (a)(14) (law/de_code_t30_c011_sc01_
+20261128.txt: 2.2 % over $2,000 to $5,000; 3.9 % to $10,000; 4.8 % to $20,000; 5.2 % to $25,000; 5.55 % to $60,000; 6.6 %
+above), § 1108 standard deduction $3,250 and § 1110 (b)(1), (c) personal credit $110, not above the tax (law/de_code_t30_c011_
+sc02_b9_20261212.txt): wages 8,250 -> taxable 5,000 -> 66 - 110 -> 0; 20,000 -> 16,750 -> 66 + 195 + 324 = 585 -> 475; 54,321
+-> 51,071 -> 66 + 195 + 480 + 260 + 1,446.94 = 2,447.94 -> 2,448 -> 2,338; 100,000 -> 96,750 -> 5,369 -> 5,259 (gross / after
+the credit; whole dollars, nearest). -/
+section B9De
+private def b9dg (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (30 Del. C. §§ 1102 (a)(14), 1108, 1110, law/de_code_t30_c011_sc01_20261128.txt, law/de_code_t30_c011_sc02_b9_20261212.txt)
+#guard [(8250, 66, 0), (20000, 585, 475), (54321, 2448, 2338), (100000, 5369, 5259)].all fun (w, gr, left) =>
+  (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pDE (b9dg s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"DE\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).map (fun e => (e.gross, e.taxLeft)) == some (gr, left)
+end B9De
+-- B9 statute tests: end
+
+-- O1 statute tests: begin (MT, ID, HI 2026, wrong-number detection; tax in dollars x basis points for taxBp)
+/- MCA 15-30-2103(1) as am. 2025 ch. 227 (HB 337) § 1, tax years from 1.1.2026 (law/mt_hb337_enrolled_2025ch227.txt):
+"on the first $47,500 ... 4.7%", excess "5.65%" (single/MFS); MFJ $95,000; HoH $71,250.
+Single 61,234: 47,500 x 470 + 13,734 x 565 = 22,325,000 + 7,759,710 = 30,084,710 (= $3,008.471).
+MFJ 123,457: 95,000 x 470 + 28,457 x 565 = 44,650,000 + 16,078,205 = 60,728,205.
+HoH 80,001: 71,250 x 470 + 8,751 x 565 = 33,487,500 + 4,944,315 = 38,431,815.
+Idaho Code § 63-3024(2)(a) (law/id_code_63-30_gl_20261212.md): 5.3 %; 77,777 x 530 = 41,221,810 (flat branch of taxBp).
+HRS § 235-51(c) single table after 31.12.2024 (applies to 2026; law/hi_hrs235_20251231.txt): "Over $325,000 $25,966.00 plus
+11.00% of excess over $325,000": 333,333 -> 25,966 + 8,333 x 11 % = 26,882.63 (268,826,300 in dollar x bp).
+Engine, HI single resident, wages 345,678: HRS 235-2.4(a)(1)(F)(iii) standard deduction $8,000, 235-54(a) exemption $1,144:
+taxable 336,534 -> 25,966 + 11,534 x 11 % = 27,234.74 -> 27,235.
+MFJ two adults 333,333 each: 666,666 - 16,000 ((F)(i)) - 2 x 1,144 = 648,378; 235-51(a) "Over $550,000" $41,932.00 plus
+10.00% -> 41,932 + 98,378 x 10 % = 51,769.80 -> 51,770. -/
+section O1Pins
+private def o1g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (MCA 15-30-2103(1) as am. 2025 ch. 227 (HB 337) § 1, law/mt_hb337_enrolled_2025ch227.txt)
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMT .single 61234 == 30084710
+-- provenance: statute (MCA 15-30-2103(1) as am. 2025 ch. 227 (HB 337) § 1, law/mt_hb337_enrolled_2025ch227.txt)
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMT .mfj 123457 == 60728205
+-- provenance: statute (MCA 15-30-2103(1)(b) as am. 2025 ch. 227 (HB 337) § 1, law/mt_hb337_enrolled_2025ch227.txt)
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pMT .hoh 80001 == 38431815
+-- provenance: statute (Idaho Code § 63-3024(2)(a), law/id_code_63-30_gl_20261212.md)
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pID .single 77777 == 41221810
+-- Note (O1): HRS 235-51(c) prints rounded base amounts (e.g. $134.00 where 9600 x 1.4 % = 134.40);
+-- taxBp sums exact bands, so at single 333333 it gives 26,882.83 vs the table's 26,882.63 ($0.20).
+-- Not pinned here; the 2026 simple single path uses States.hiSingleTax (table, anchored).
+-- provenance: statute (HRS §§ 235-51(c), 235-2.4(a)(1)(F)(iii), 235-54(a), law/hi_hrs235_20251231.txt)
+#guard (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pHI (o1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"HI\",\"adults\":[{\"age\":40,\"wages\":345678}]}}")).map (fun e => (e.taxable, e.gross)) == some (336534, 27235)
+-- provenance: statute (HRS §§ 235-51(a), 235-2.4(a)(1)(F)(i), 235-54(a), law/hi_hrs235_20251231.txt)
+#guard (UsGlobal.StateEngine26.engineCompute UsGlobal.StateParams26.pHI (o1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"HI\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":333333},{\"age\":40,\"wages\":333333}]}}")).map (fun e => (e.taxable, e.gross)) == some (648378, 51770)
+-- provenance: statute (ORC 5747.02(A)(3)(c), law/oh_orc_5747-02_gl_20261212.md): (77777-26050) x 275 bp = 51727 x 275 = 14,224,925 (the $332 base sits in addTables)
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pOH .single 77777 == 14224925
+-- provenance: statute (ORC 5747.02(A)(3)(c)): (123457-26050) x 275 = 97407 x 275 = 26,786,925
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pOH .mfj 123457 == 26786925
+-- provenance: statute (Ark. Code 26-51-201(a)(4)(A) as am. Act 1 2026 1st Ex. Sess., law/ar_act1_2026s1_hb1001_20261128.txt):
+-- 5600x200 + 4800x300 + 10400x340 + (54321-26399)x370 = 1,120,000 + 1,440,000 + 3,536,000 + 10,331,140 = 16,427,140
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pAR .single 54321 == 16427140
+-- provenance: statute (W. Va. Code 11-21-4j(a), law/wv_code_11-21-4j_wvlaw_d9f413b0887e.md): $1,950.50 + 4.58% x 17,777 = $2,764.6866
+-- = 10000x211 + 15000x281 + 15000x316 + 20000x422 + 17777x458 = 27,646,866
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pWV .single 77777 == 27646866
+-- provenance: statute (W. Va. Code 11-21-4j(b)): $975.25 + 4.58% x 3,333 = $1,127.9014 = 11,279,014
+#guard UsGlobal.StateEngine26.taxBp UsGlobal.StateParams26.pWV .mfs 33333 == 11279014
+end O1Pins
+-- O1 statute tests: end

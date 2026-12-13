@@ -1,3 +1,4 @@
+import BoGlobal.Sub
 import BoGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -33,16 +34,16 @@ specific and percentage components are added. Canonical quantities are mL or mil
 The explicit product types identify the tariff classifications in the published table. -/
 def classifiedIce2025 (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
-  if s.good == .cigarettes && ["blackTobacco", "blondTobacco"].contains x.sub then
-    some (divR .down (pos s.quantity * (if x.sub == "blackTobacco" then 8530 else 16022)) 100000000)
+  if s.good == .cigarettes && [BoGlobal.BoSub.«blackTobacco», BoGlobal.BoSub.«blondTobacco»].contains (BoGlobal.BoSub.ofText x.sub) then
+    some (divR .down (pos s.quantity * (if BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«blackTobacco» then 8530 else 16022)) 100000000)
   else
     let rates : Option (Int × Int) :=
-      if s.good == .beer && x.sub == "maltBeerStatutoryValue" && s.abvBp >= 50 then some (430, 100)
-      else if s.good == .wine && x.sub == "stillGrapeWine" then some (394, 0)
-      else if s.good == .wine && x.sub == "sparklingStatutoryValue" then some (394, 500)
-      else if s.good == .spirits && x.sub == "whiskyStatutoryValue" then some (1649, 1000)
-      else if s.good == .spirits && x.sub == "singaniStatutoryValue" then some (394, 500)
-      else if s.good == .spirits && x.sub == "vodkaStatutoryValue" then some (394, 1000)
+      if s.good == .beer && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«maltBeerStatutoryValue» && s.abvBp >= 50 then some (430, 100)
+      else if s.good == .wine && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«stillGrapeWine» then some (394, 0)
+      else if s.good == .wine && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«sparklingStatutoryValue» then some (394, 500)
+      else if s.good == .spirits && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«whiskyStatutoryValue» then some (1649, 1000)
+      else if s.good == .spirits && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«singaniStatutoryValue» then some (394, 500)
+      else if s.good == .spirits && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«vodkaStatutoryValue» then some (394, 1000)
       else none
     rates.map fun (specificCents, percentBp) =>
       divR .down (pos s.quantity * specificCents + s.amount * percentBp * 10) 100000
@@ -89,7 +90,7 @@ def hydroCode (s : Spend) (code : Option String) : Bool :=
 def hydroCandidate (s : Spend) (x : SpendX) (code : Option String) : Bool :=
   s.good == .petrol || s.good == .diesel ||
     (code.any fun h => h.startsWith "2709" || h.startsWith "27101213" || h.startsWith "27101921") ||
-    (s.good == .other && x.sub == "crudePetroleum")
+    (s.good == .other && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«crudePetroleum»)
 
 /-- A full valid 2026 date; the source publication boundary is 30 January. -/
 def hydroDateKnown (date : String) : Bool :=
@@ -138,7 +139,7 @@ def vatBasketAmount (g : CanonGlobal) (s : Spend) (x : SpendX) (i : Nat) : Optio
   else match hydroImportEvent g x i with
     | some false => some s.amount
     | some true =>
-      if hydroCode s code && hydroDateKnown x.date && hydroOriginReadable g i then some 0 else none
+      if hydroCode s code && hydroDateKnown x.date.text && hydroOriginReadable g i then some 0 else none
     | none => none
 
 def hydroNotes (g : CanonGlobal) : List String :=
@@ -157,13 +158,12 @@ def hydroNotes (g : CanonGlobal) : List String :=
 /-- Existing explicit producer-value categories declare a price before IVA and ICE.
 Generic product classifications alone do not establish that price basis. -/
 def producerValueRequested (x : SpendX) : Bool :=
-  ["maltBeerStatutoryValue", "sparklingStatutoryValue", "whiskyStatutoryValue",
-   "singaniStatutoryValue", "vodkaStatutoryValue"].contains x.sub
+  [BoGlobal.BoSub.«maltBeerStatutoryValue», BoGlobal.BoSub.«sparklingStatutoryValue», BoGlobal.BoSub.«whiskyStatutoryValue», BoGlobal.BoSub.«singaniStatutoryValue», BoGlobal.BoSub.«vodkaStatutoryValue»].contains (BoGlobal.BoSub.ofText x.sub)
 
 def producerClassMatches (s : Spend) (x : SpendX) : Bool :=
-  (s.good == .beer && x.sub == "maltBeerStatutoryValue") ||
-  (s.good == .wine && x.sub == "sparklingStatutoryValue") ||
-  (s.good == .spirits && ["whiskyStatutoryValue", "singaniStatutoryValue", "vodkaStatutoryValue"].contains x.sub)
+  (s.good == .beer && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«maltBeerStatutoryValue») ||
+  (s.good == .wine && BoGlobal.BoSub.ofText x.sub == BoGlobal.BoSub.«sparklingStatutoryValue») ||
+  (s.good == .spirits && [BoGlobal.BoSub.«whiskyStatutoryValue», BoGlobal.BoSub.«singaniStatutoryValue», BoGlobal.BoSub.«vodkaStatutoryValue»].contains (BoGlobal.BoSub.ofText x.sub))
 
 /-- A declared local producer value cannot have a contradictory import/origin field. -/
 def producerDomesticKnown (g : CanonGlobal) (x : SpendX) (i : Nat) : Bool :=
@@ -202,7 +202,7 @@ def vatF : Family :=
       (let known := (consumptionX g).zipIdx.filterMap fun ((s, x), i) => vatBasketLine g s x i
        if known.isEmpty then [] else
         [charge .vat "Impuesto al Valor Agregado" (isum (known.map (·.1))) id
-          (fun _ => isum (known.map (·.2))) (event := "basket") (bearer := .consumer)
+          (fun _ => isum (known.map (·.2))) (eventTag := some .basket) (bearer := .consumer)
           (statute := "Ley 843 art. 5, 15 (13 % inside the price), art. 14" ++
             (if (consumptionX g).any fun (_, x) => producerValueRequested x then
               "; Ley843art84 and DS21530art5: separately invoiced ICE excluded; declared 2025 domestic net producer value uses 13/87, 2026/import/contradictory scope uncomputed (PRODUCER_VAT_BASE_LAW.md)" else "") ++
@@ -214,7 +214,7 @@ def vatF : Family :=
         [charge .vat "Impuesto al Valor Agregado" (isum (g.company.sales.map (·.net))) id
           (fun _ => isum (g.company.sales.map fun s => if s.exported then 0 else ivaOnNet s.net)
                     - isum (g.company.inputs.map fun s => ivaOnNet s.net))
-          (event := "supplies") (bearer := .consumer) (statute := "Ley 843 art. 7, 8 (débito − crédito fiscal), 15")] else []) }
+          (eventTag := some .supplies) (bearer := .consumer) (statute := "Ley 843 art. 7, 8 (débito − crédito fiscal), 15")] else []) }
 
 def families : List Family := [vatF, exciseF]
 
@@ -234,5 +234,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ivaIn 1000 == 130
 #guard ivaOnNet 870 == 130
 #guard (lines.head!).duty { good := .tobaccoOther, amount := 1725 } == 500
+
+-- provenance: statute (Ley 843 art. 15 "13% (trece por ciento)"; 123457*1300/10000 = 16049.41 -> 16049 floor)
+#guard ivaIn 123457 == 16049
+-- provenance: statute (Ley 843 art. 15, 13 % on the price net of IVA: 123457*1300/8700 = 18447.6 -> 18447 floor)
+#guard ivaOnNet 123457 == 18447
+-- provenance: statute (Ley 843 Anexo Tabla 1 demás tabacos "Alícuota porcentual 50%": net of IVA 123457*10000/11494 = 107409; net of ICE 107409*10000/15000 = 71606; 50 % = 35803)
+#guard (lines.head!).duty { good := .tobaccoOther, amount := 123457 } == 35803
 
 end BoGlobal.Consumption

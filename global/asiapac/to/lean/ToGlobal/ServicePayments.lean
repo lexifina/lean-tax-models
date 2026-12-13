@@ -1,4 +1,5 @@
 import ToGlobal.Y2026.Model
+import ToGlobal.FamilyIds
 
 namespace ToGlobal.ServicePayments
 open TaxKernel TaxKernel.Global
@@ -10,7 +11,7 @@ def unpriced (input : CanonGlobal) : List String :=
 
 def withScope (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun family => if family.name == "1200 corporate income tax and withholding" then
+    families := model.families.map fun family => if family.id == some ToGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then
       { family with run := fun args input prior =>
           let events := unpriced input
           (family.run args input prior).filter fun item => !(item.bearer == .withheld && events.contains item.event) } else family

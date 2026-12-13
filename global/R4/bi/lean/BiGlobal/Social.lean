@@ -50,3 +50,14 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end BiGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Loi n° 1/011 du 29 novembre 2002, arts. 7-9; INSS, Calcul des Cotisations, version 2026-04-13, https://inss.gov.bi/calcul-des-cotisations/; held owners/BI/sourc; rate 6 %, ceiling monthly 450 000 a month x 12 = 5,400,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((BiGlobal.inssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 53999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3239999400]
+#guard ((BiGlobal.inssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 54000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3240000000]
+#guard ((BiGlobal.inssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 54000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3240000000]
+-- provenance: statute (Loi n° 1/011 du 29 novembre 2002, arts. 7-9; INSS, Calcul des Cotisations, version 2026-04-13, https://inss.gov.bi/calcul-des-cotisations/; held owners/BI/sourc; rate 3 %, ceiling monthly 80.000 a month x 12 = 960,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((BiGlobal.inssRisks.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 9599990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [287999700]
+#guard ((BiGlobal.inssRisks.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 9600000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [288000000]
+#guard ((BiGlobal.inssRisks.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 9600010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [288000000]
+-- B2 payroll tests: end

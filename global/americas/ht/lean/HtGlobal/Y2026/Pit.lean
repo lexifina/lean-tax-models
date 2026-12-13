@@ -9,7 +9,7 @@ the 2025-fix `out25` (same barème, same 1.x CAS and declaration reading) with t
 namespace HtGlobal.Y2026
 open TaxKernel HtTax
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let ps := c.adults.map HtGlobal.person25
   let unsup :=
     (if c.interest ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
@@ -34,7 +34,7 @@ def pitEvidence : String :=
   "Décret du 29.9.2005 art. 149 A barème 0/10/15/25/30 % on 60 000 / 240 000 / 480 000 / 1 000 000 gourdes (DGI consolidated text, law/dgi_decret_ir_2005_consolide.txt sha256 211629998cbb30ca) in force through fiscal year 2025-26: MEF Comité de politique fiscale report July 2026 (research ht C3, A); Code fiscal 30.9.2026 only from 1.10.2026 (art. 540)"
 
 /-- A one-adult household with wages `w`. -/
-def hh (w : Int) : Canon := { id := "g", adults := [{ age := 40, wages := w }] }
+def hh (w : Int) : HouseholdLine := { id := "g", adults := [{ age := 40, wages := w }] }
 
 -- 600 000 of wages: CAS 6 000, base 594 000: 54 000 + 25 % x 114 000 = 82 500 in keys 2025 and 2026;
 -- key 2027 (Code fiscal 2026 art. 132): 12 % x 180 000 + 18 % x 18 000 = 24 840 (base less CAS 1 % and ONA 6 %)
@@ -47,4 +47,7 @@ def hh (w : Int) : Canon := { id := "g", adults := [{ age := 40, wages := w }] }
 #guard [60000, 240000, 480000, 1000000].map (fun b => (out26 (hh (b * 100 / 99))).incomeTax) ==
   [60000, 240000, 480000, 1000000].map (fun b => (HtGlobal.out25 (hh (b * 100 / 99))).incomeTax)
 #guard (out26 (hh (0))).incomeTax == 0
+-- Pin of the art. 113 dividend rate: dividends 123,457 G, no wages: 20 % x 123,457 = 24,691.4 -> 24,691.
+-- provenance: statute (décret du 29.9.2005 art. 113 «retenue libératoire de 20%», law/dgi_decret_ir_2005_consolide.txt line 1661)
+#guard (out26 { id := "g", adults := [{ age := 40 }], dividends := 123457 }).incomeTax == 24691
 end HtGlobal.Y2026

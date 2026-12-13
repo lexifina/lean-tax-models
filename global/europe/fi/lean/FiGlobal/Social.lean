@@ -15,15 +15,15 @@ Source: Eläketurvakeskus (Finnish Centre for Pensions, statutory body), "Lakis�
 namespace FiGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Työeläkevakuutusmaksu (työnantajan osuus, keskimäärin)", sched := Schedule.flat 1738, ceiling := -1 }
+def c0 : Contribution := Contribution.withContribId ( { name := "Työeläkevakuutusmaksu (työnantajan osuus, keskimäärin)", sched := Schedule.flat 1738, ceiling := -1 }) ⟨"FiGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
-def c1 : Contribution := { name := "Työnantajan sairausvakuutusmaksu", sched := Schedule.flat 187, ceiling := -1 }
+def c1 : Contribution := Contribution.withContribId ( { name := "Työnantajan sairausvakuutusmaksu", sched := Schedule.flat 187, ceiling := -1 }) ⟨"FiGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
-def c2 : Contribution := { name := "Työttömyysvakuutusmaksu (työnantaja)", sched := Schedule.flat 20, ceiling := -1 }
+def c2 : Contribution := Contribution.withContribId ( { name := "Työttömyysvakuutusmaksu (työnantaja)", sched := Schedule.flat 20, ceiling := -1 }) ⟨"FiGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
@@ -108,9 +108,9 @@ def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (w
   -- TyEL72;771/2016 5(1);555/1998 19a: the confirmed common assessment
   -- already establishes the complete insurable wage base, including foreign pay.
   if FiTax.centsField adult "socialContributionAssessmentBase" 0 > 0 then wages else
-  wages + (if c.name == c1.name then householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages"
-    else if c.name == c0.name then householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages"
-    else if c.name == c2.name then householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages"
+  wages + (if c.isContrib c1 then householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages"
+    else if c.isContrib c0 then householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages"
+    else if c.isContrib c2 then householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages"
     else 0) -- 771/2016 5;TyEL395/2006 72;555/1998 19/19a,2025/2026.
 
 /-- Työtapaturma- ja ammattitautilaki 459/2015 section3: "Työnantaja on velvollinen vakuuttamaan
@@ -136,9 +136,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     0 < householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages")).flatMap fun (a, i) =>
     (contribs.filter (fun (c, _, _) =>
       0 < householdContributionWages g i c a.wages &&
-      (c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age) &&
-      (c.name != c0.name || pensionHouseholdAgeEligible g.year a.age) &&
-      (c.name != c1.name || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a.
+      (!c.isContrib c2 || unemploymentHouseholdAgeEligible g.year a.age) &&
+      (!c.isContrib c0 || pensionHouseholdAgeEligible g.year a.age) &&
+      (!c.isContrib c1 || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a.
       charge o c.name (householdContributionWages g i c a.wages) id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -202,9 +202,9 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let avg := g.company.payroll / n
   contribs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => if g.year == 2025 && c.name == c2.name then unemploymentCompany2025 g else n * c.amount avg)
+      (fun _ => if g.year == 2025 && c.isContrib c2 then unemploymentCompany2025 g else n * c.amount avg)
       (event := "payroll") (level := .social)
-      (statute := if g.year == 2025 && c.name == c2.name then
+      (statute := if g.year == 2025 && c.isContrib c2 then
         (if unemploymentSmallEmployer g then "555/1998 sections12a(1)(3),12b; annual coefficients1030/2019,573/2024,952/2025: verified employer-year paid wages within EUR1500; employee contribution retained under12a(2)" else "Law555/1998section18as amended751/2024:2025employer0.20%to2455500EUR,then0.80%;stateenterprise0.43%,university0.49%,part-owner0.20%flat") else st)
 
 /-- National Finland, Yrittäjän eläkelaki 1272/2006 sections 4, 112, 114,
@@ -308,3 +308,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c2.amount 200000 == 400
 
 end FiGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/vero_sosiaalivakuutusmaksut_20261119.txt: ",65 % | Sopimustyönantajan eläkemaksu keskimäärin Sopimustyönantajalla tarkoitetaan työnantajaa, jolla on palveluksessaan jatkuvasti henkilökuntaa. | 17,10 % | 17,38 % | Työnantajan merimieseläkevakuu", quoted; TyEL 2025 17,38 %): earnings 10,000 and 50,000, below any ceiling, bear 1,738 and 8,690
+#guard FiGlobal.Social.c0.amount 10000 == 1738
+#guard FiGlobal.Social.c0.amount 50000 == 8690
+-- provenance: statute (law/vero_sosiaalivakuutusmaksut_20261119.txt: "ys) ja työnantajan sairausvakuutusmaksu pitää periä vakuutuspalkasta. | Verohallinnolle maksettavat | 2026 | 2025 | Työnantajan sairausvakuutusmaksu | 1,91 % | 1,87 % | Vakuutetun sairausvakuutusmaksu", quoted; sairausvakuutusmaksu 2025 1,87 %): earnings 10,000 and 50,000, below any ceiling, bear 187 and 935
+#guard FiGlobal.Social.c1.amount 10000 == 187
+#guard FiGlobal.Social.c1.amount 50000 == 935
+-- B3 social statute tests: end

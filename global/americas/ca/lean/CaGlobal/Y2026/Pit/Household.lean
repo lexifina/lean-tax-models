@@ -34,7 +34,7 @@ namespace CaTax26
 open TaxKernel Lean
 
 /-- Children under 18 (CCB "qualified dependant", s. 122.6). -/
-def kids (c : Canon) : List Nat := (c.children.map (·.age)).filter (· < 18)
+def kids (c : HouseholdLine) : List Nat := (c.children.map (·.age)).filter (· < 18)
 
 /-- ITA s. 122.61(1): CCB for one year of the payment period, on adjusted family net income `afni`. -/
 def ccb (ages : List Nat) (afni : Int) (y : YP := y2025) : Int :=
@@ -130,7 +130,7 @@ structure HouseholdOut where
 
 /-- Optional extra input `wagesCents` (one number per adult): wages in cents, for the OECD check whose average wage
 is not a whole number of dollars. -/
-def wagesCents (c : Canon) : List (Option Int) :=
+def wagesCents (c : HouseholdLine) : List (Option Int) :=
   match c.raw.getObjVal? TaxKernel.K.«wagesCents».name with
   | .ok (.arr a) => a.toList.map fun j => match j with
     | .num n => some (n.mantissa / ((10 : Int) ^ n.exponent))
@@ -140,10 +140,10 @@ def wagesCents (c : Canon) : List (Option Int) :=
 /-- Optional extra inputs `investmentShare1` / `rrspShare1` (basis points, 0 to 10000): the share of the household's
 investment income / RRSP contributions held by the first adult (default: equal split, the contract's convention).
 Used by the allocation searches; the law attributes income to whoever owns the capital (ITA s. 74.1). -/
-def share1 (c : Canon) (k : String) : Option Int := (c.int? k).map fun v => max 0 (min 10000 v)
+def share1 (c : HouseholdLine) (k : String) : Option Int := (c.int? k).map fun v => max 0 (min 10000 v)
 
 /-- Spouses or common-law partners (ITA s. 248(1) "common-law partner"; kernel input field `cohabiting`). -/
-def isSpouses (c : Canon) : Bool :=
+def isSpouses (c : HouseholdLine) : Bool :=
   c.adults.length = 2 && (c.married || (c.bool? "cohabiting").getD false)
 
 /-- CPP Act 12(1)(c), (1.1), (1.2), Regulations 83.1 (2025 and 2026):
@@ -164,13 +164,13 @@ def cppElectionOf (raw : Json) : Bool :=
   (raw.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false &&
     (raw.getObjValAs? Bool "cppRetirementPensionPayable").toOption.getD false
 
-def cppElectionNotes (c : Canon) : List String :=
+def cppElectionNotes (c : HouseholdLine) : List String :=
   let adults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   if adults.any (fun a => (a.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false) then
     ["CPP election: only declared valid full-year CPP Act 12(1)(c), (1.1), (1.2) conditions with pension payable exclude contributions. Midyear changes, employer-specific mixtures and section 13(3) contributions are not computed; pension receipts must be supplied separately."]
   else []
 
-def toPersons (c : Canon) (o : Options) : List Person :=
+def toPersons (c : HouseholdLine) (o : Options) : List Person :=
   let n := c.adults.length
   let wc := wagesCents c
   let si := share1 c "investmentShare1"
@@ -208,7 +208,7 @@ def toPersons (c : Canon) (o : Options) : List Person :=
     | l => l
   else ps
 
-def household (c : Canon) (o : Options := {}) : HouseholdOut :=
+def household (c : HouseholdLine) (o : Options := {}) : HouseholdOut :=
   let y := ypFor c.year
   -- benefits: the payment period whose base taxation year is this income year (ITA s. 122.6)
   let yb := benefitParams c.year
@@ -292,7 +292,7 @@ def personDetail (r : PersonOut) : Json :=
     ("onTaxReductionCents", Lean.toJson r.on.reduction), ("onLiftCents", Lean.toJson r.on.lift),
     ("onTaxCents", Lean.toJson r.on.tax), ("onHealthPremiumCents", Lean.toJson r.on.ohp)]
 
-def out (o : Options) (c : Canon) : Out :=
+def out (o : Options) (c : HouseholdLine) : Out :=
   let h := household c o
   let incomeTaxC := h.fedTax - h.cwb
   let benefitsC := h.ccb + h.ocb + h.gst + h.ostc
@@ -327,8 +327,70 @@ namespace CaTax26
 open TaxKernel
 
 /-- Net income of the household in cents (contract: gross − taxes − contributions + benefits), unrounded. -/
-def netCents (c : Canon) (o : Options := {}) : Int :=
+def netCents (c : HouseholdLine) (o : Options := {}) : Int :=
   let h := household c o
   dol c.gross - (h.fedTax - h.cwb) - h.onTax - h.ohp - h.social + (h.ccb + h.ocb + h.gst + h.ostc)
 
 end CaTax26
+
+-- B2 statute tests: begin (2025 and benefit year July 2025 - June 2026, cents; expected values hand-computed from the amounts quoted in Params.lean; not the model's output)
+-- provenance: statute (CPP Act ss. 8(1), 11.1, 19: 4,95 % + 1,00 % between the basic exemption $3,500 and the YMPE $71,300; s. 8(1.2): 4 % between the YMPE and the YAMPE $81,200; s. 12: contributions from 18 and before 70; EI Act s. 67: 1,64 % up to $65,700, quoted): wages $3,500 / $3,501 / $71,300 / $71,301 / $81,200 / $90,000; age 70; self-employed $71,300
+#guard (CaTax26.social 40 350000 0).base == 0
+#guard (CaTax26.social 40 350100 0).base == 5
+#guard (CaTax26.social 40 350100 0).ei == 5742
+#guard (CaTax26.social 40 7130000 0).base == 335610
+#guard (CaTax26.social 40 7130000 0).enhanced == 67800
+#guard (CaTax26.social 40 7130000 0).ei == 107748
+#guard (CaTax26.social 40 7130100 0).enhanced == 67804
+#guard (CaTax26.social 40 8120000 0).enhanced == 107400
+#guard (CaTax26.social 40 9000000 0).enhanced == 107400
+#guard (CaTax26.social 40 9000000 0).base == 335610
+#guard (CaTax26.social 70 7130000 0).base == 0
+#guard (CaTax26.social 70 7130000 0).ei == 107748
+#guard (CaTax26.social 40 0 7130000).seTotal == 806820
+#guard (CaTax26.social 40 0 7130000).seCreditPart == 335610
+-- provenance: statute (ITA s. 118(1.1): $16,129, reduced to $14,538 between $177,882 and $253,414; s. 118(2): age amount $9,028 less 15 % of income over $45,522, quoted): net income $177,882 / $253,414 / $300,000; $45,522 / $55,522 / $200,000
+#guard CaTax26.bpa (CaTax26.dol 177882) == 1612900
+#guard CaTax26.bpa (CaTax26.dol 253414) == 1453800
+#guard CaTax26.bpa (CaTax26.dol 300000) == 1453800
+#guard CaTax26.ageTaper.amount (CaTax26.dol 45522) == 902800
+#guard CaTax26.ageTaper.amount (CaTax26.dol 55522) == 752800
+#guard CaTax26.ageTaper.amount (CaTax26.dol 200000) == 0
+-- provenance: statute (ITA s. 122.61(1), July 2025 - June 2026: $7,997 per child under 6, $6,748 aged 6 to 17; reduction 7 / 13,5 % of AFNI over $37,487 to $81,222; above it $3,061 / $5,904 plus 3,2 / 5,7 %, quoted): one child aged 3 at AFNI $37,487 / $81,222 / $81,223; children 3 and 8 at $100,000
+#guard CaTax26.ccb [3] (CaTax26.dol 37487) == 799700
+#guard CaTax26.ccb [3] (CaTax26.dol 81222) == 493555
+#guard CaTax26.ccb [3] (CaTax26.dol 81223) == 493597
+#guard CaTax26.ccb [3, 8] (CaTax26.dol 100000) == 777065
+-- provenance: statute (ITA s. 122.5(3), 2025-26: $349 per adult, $184 per child, single supplement $184 phased in at 2 % over $11,337, reduced by 5 % of income over $45,521, quoted): single at $0 and $20,537; couple with 2 children at $45,521 and $55,521
+#guard CaTax26.gstFormula CaTax26.y2025.gstAdult CaTax26.y2025.gstChild CaTax26.y2025.gstSingleSupp CaTax26.y2025.gstSuppPhaseIn CaTax26.gstSuppRate CaTax26.y2025.gstThreshold CaTax26.gstOutRate true 0 0 0 == 34900
+#guard CaTax26.gstFormula CaTax26.y2025.gstAdult CaTax26.y2025.gstChild CaTax26.y2025.gstSingleSupp CaTax26.y2025.gstSuppPhaseIn CaTax26.gstSuppRate CaTax26.y2025.gstThreshold CaTax26.gstOutRate true 0 2053700 2053700 == 53300
+#guard CaTax26.gstFormula CaTax26.y2025.gstAdult CaTax26.y2025.gstChild CaTax26.y2025.gstSingleSupp CaTax26.y2025.gstSuppPhaseIn CaTax26.gstSuppRate CaTax26.y2025.gstThreshold CaTax26.gstOutRate false 2 0 4552100 == 106600
+#guard CaTax26.gstFormula CaTax26.y2025.gstAdult CaTax26.y2025.gstChild CaTax26.y2025.gstSingleSupp CaTax26.y2025.gstSuppPhaseIn CaTax26.gstSuppRate CaTax26.y2025.gstThreshold CaTax26.gstOutRate false 2 0 5552100 == 56600
+-- provenance: statute (ITA s. 122.7(2), 2025: 27 % of working income over $3,000 up to $1,633 (single), reduced by 15 % of adjusted net income over $26,855, quoted): single with working income $6,000 / $20,000 and net income equal; $20,000 working income with net income $36,855
+#guard CaTax26.cwb false [600000] [600000] == 81000
+#guard CaTax26.cwb false [2000000] [2000000] == 163300
+#guard CaTax26.cwb false [2000000] [3685500] == 13300
+-- provenance: statute (Taxation Act, 2007 (Ontario) s. 24(2) Ontario Health Premium: nil to $20,000; 6 % of the excess to $300 (to $36,000), $300 + 6 % to $450 (to $48,000), $450 + 25 % to $600 (to $72,000), $600 + 25 % to $750 (to $200,000), $750 + 25 % to $900, quoted in Params.lean): each step and its top
+#guard CaTax26.ohp (CaTax26.dol 20000) == 0
+#guard CaTax26.ohp (CaTax26.dol 25000) == 30000
+#guard CaTax26.ohp (CaTax26.dol 36000) == 30000
+#guard CaTax26.ohp (CaTax26.dol 38500) == 45000
+#guard CaTax26.ohp (CaTax26.dol 48600) == 60000
+#guard CaTax26.ohp (CaTax26.dol 72000) == 60000
+#guard CaTax26.ohp (CaTax26.dol 72600) == 75000
+#guard CaTax26.ohp (CaTax26.dol 200000) == 75000
+#guard CaTax26.ohp (CaTax26.dol 200600) == 90000
+-- B2 statute tests: end
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ITA s. 122.7(2) A: "27% of the amount ... by which the individual's working income ... exceeds $3,000", via anchor anchor_CaTax26_cwbWorkThreshold): single with working and net income $3,000 / $3,000.01 / $3,100
+#guard CaTax26.cwb false [300000] [300000] == 0
+#guard CaTax26.cwb false [300001] [300001] == 0
+#guard CaTax26.cwb false [310000] [310000] == 2700
+-- provenance: statute (ITA s. 122.61(1) Q: reduction 7 / 13.5 / 19 / 23 % of AFNI over $37,487 for 1 / 2 / 3 / 4 or more children, July 2025 - June 2026, $7,997 a child under 6, via anchor anchor_CaTax26_ccbRate1): children under 6, AFNI $47,487
+#guard CaTax26.ccb [1] (CaTax26.dol 47487) == 729700
+#guard CaTax26.ccb [1, 2] (CaTax26.dol 47487) == 1464400
+#guard CaTax26.ccb [1, 2, 3] (CaTax26.dol 47487) == 2209100
+#guard CaTax26.ccb [1, 2, 3, 4] (CaTax26.dol 47487) == 2968800
+#guard CaTax26.ccb [1, 2, 3, 4, 5] (CaTax26.dol 47487) == 3768500
+-- B5 statute tests: end

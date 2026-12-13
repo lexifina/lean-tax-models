@@ -1,3 +1,4 @@
+import IsGlobal.Sub
 import IsGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -35,15 +36,14 @@ Named exemption subtypes certify all legal conditions, including documents.
 The certifiedDiplomaticExemption alias has the same Article 8(4) treaty-status
 and endorsed MFA-authorization contract; it is not the separate retail refund. -/
 def alcoholExempt25 (x : SpendX) : Bool :=
-  ["isArticle8Export", "isArticle8DutyFree", "isArticle8DiplomaticCertified", "certifiedDiplomaticExemption",
-   "isArticle8MedicinalLicensed", "isArticle12ProductionCertificate"].contains x.sub
+  [IsGlobal.IsSub.«isArticle8Export», IsGlobal.IsSub.«isArticle8DutyFree», IsGlobal.IsSub.«isArticle8DiplomaticCertified», IsGlobal.IsSub.«certifiedDiplomaticExemption», IsGlobal.IsSub.«isArticle8MedicinalLicensed», IsGlobal.IsSub.«isArticle12ProductionCertificate»].contains (IsGlobal.IsSub.ofText x.sub)
 
 def alcoholCharge25 (s : Spend) (x : SpendX) : List Charge :=
   if s.good != .beer && s.good != .wine && s.good != .spirits then [] else
   if s.quantity <= 0 then [] else
   let exempt := s.abvBp <= 225 || alcoholExempt25 x
-  let fermented := x.sub == "unfortifiedGrape" || x.sub == "unfortified"
-  let otherWine := x.sub == "fortified" || x.sub == "distilledWine"
+  let fermented := IsGlobal.IsSub.ofText x.sub == IsGlobal.IsSub.«unfortifiedGrape» || IsGlobal.IsSub.ofText x.sub == IsGlobal.IsSub.«unfortified»
+  let otherWine := IsGlobal.IsSub.ofText x.sub == IsGlobal.IsSub.«fortified» || IsGlobal.IsSub.ofText x.sub == IsGlobal.IsSub.«distilledWine»
   if s.good == .wine && !exempt && !fermented && !otherWine then [] else
   let reducedWine := s.good == .wine && fermented && s.abvBp <= 1500
   let rate := if s.good == .beer then 15085
@@ -79,11 +79,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food || s.good == .nonAlcoholic) then ["food and non-alcoholic drinks at 11 % (14. gr. 2. mgr. item not quoted)"] else [])
   ++ (if g.year == 2025 && (consumptionX g).any (fun (s,x) =>
         s.good == .wine && s.quantity > 0 && s.abvBp > 225 && !alcoholExempt25 x &&
-        !(["unfortifiedGrape", "unfortified", "fortified", "distilledWine"].contains x.sub))
+        !([IsGlobal.IsSub.«unfortifiedGrape», IsGlobal.IsSub.«unfortified», IsGlobal.IsSub.«fortified», IsGlobal.IsSub.«distilledWine»].contains (IsGlobal.IsSub.ofText x.sub)))
       then ["Iceland alcohol excise 2025: wine classification is missing or unrecognized; the amount is uncomputed (Regulation 505/1998 article 3)."] else [])
   ++ (if g.year == 2025 && (consumptionX g).any (fun (s,x) =>
         s.good == .wine && s.quantity > 0 && s.abvBp > 225 && !alcoholExempt25 x &&
-        (["fortified", "distilledWine"].contains x.sub) &&
+        ([IsGlobal.IsSub.«fortified», IsGlobal.IsSub.«distilledWine»].contains (IsGlobal.IsSub.ofText x.sub)) &&
         (s.quantity * s.abvBp * 18595) % 10000000 != 0)
       then ["Iceland alcohol excise 2025: the classified wine formula produces a fractional ISK amount; final currency settlement is not established, so the amount is uncomputed."] else [])
 
@@ -93,3 +93,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.net { turnover := 2000000, sales := [{ good := .other, net := 2000000 }] } == 0
 
 end IsGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/vsk_wb.txt: "3. mgr. 16. gr. 1) L. 111/1992, 49. gr. 2) L. 124/2014, 1. gr. 3) L. 119/1989, 7. gr. VI. kafli. Skatthlutfall. 14. gr. [Virðisaukaskattur skal vera [24%] 1) og rennur hann í ríkissjóð.] 2)", quoted): standard rate 24 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 240,000, and a tax-inclusive price of 1,240,000 holds 240,000
+#guard IsGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 240000
+#guard IsGlobal.Consumption.vat.embedded { good := .other, amount := 1240000 } == 240000
+-- B3 statute tests: end

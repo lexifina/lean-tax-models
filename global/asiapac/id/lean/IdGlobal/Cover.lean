@@ -31,10 +31,10 @@ def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
 /-- Keep noncash employment benefits out of BPJS Upah (PP 44/2015 Pasal 1(9):
 "dinyatakan dalam bentuk uang") while adding them to taxable gross (PMK 168/2023 Pasal 5(1)). -/
-def withTaxableBenefit (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withTaxableBenefit (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«idCoverBenefitsInKind».name (toJson (TaxKernel.K.«idCoverBenefitsInKind».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withTaxableBenefit c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
@@ -43,7 +43,7 @@ def isCit (f : Family) : Bool := f.covers.any (· == .cit)
 
 def keyed (_ : CanonGlobal) : Bool := false
 def adjust (g : CanonGlobal) : CanonGlobal := g
-def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def extra (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   if (TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))) < "2023-01-01" then [] else
   wageCharge pit args g ((adultsJ g).zipIdx.map fun (a, i) => (i, pos (TaxKernel.K.«benefitsInKind».int a - TaxKernel.K.«benefitsInKindExempt».int a)))
     "PPh 21: benefits in kind" "UU PPh art. 4 (1) (a) (UU 7/2021); PP 55/2022 art. 22-24; PMK 66/2023; rates: 1.x model" 

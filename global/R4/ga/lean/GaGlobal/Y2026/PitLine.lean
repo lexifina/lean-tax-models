@@ -21,7 +21,7 @@ def cnssCapMonth : Int := 1500000
 /-- Décret 0487 art. 2 and 4: 5 % of each month's pay up to 1 500 000 F (pay spread evenly over 12 months). -/
 def cnssEmp26 (w : Int) : Int := perPeriod 12 (fun m => GaTax.pct cnssEmpRate (min m cnssCapMonth)) (pos w)
 
-def withCnss (c : Canon) : Canon :=
+def withCnss (c : HouseholdLine) : HouseholdLine :=
   match c.int? "cnssEmployee" with
   | some _ => c
   | none =>
@@ -29,7 +29,7 @@ def withCnss (c : Canon) : Canon :=
     | .obj _ => { c with raw := c.raw.setObjVal! TaxKernel.K.«cnssEmployee».name (Lean.toJson (sumInts (c.adults.map fun a => cnssEmp26 a.wages))) }
     | _ => c
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let o := GaTax.out (withCnss c)
   { o with
     unsupported := (o.unsupported.filter fun s => !s.startsWith "employee CNSS pension contribution not modelled") ++
@@ -43,9 +43,9 @@ def k26 : Country :=
 
 /- Guards. Single, wages 6 000 000 (500 000 a month): CNSS 25 000 x 12 = 300 000, CNAMGS 120 000; the IRPP equals the
    1.x with cnssEmployee 300 000 given; 2025 (nothing given) 422 000. -/
-def h6 : Canon := { id := "g", adults := [{ wages := 6000000 }], raw := Lean.Json.mkObj [] }
-def h6x : Canon := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (300000 : Int))] }
-def h6y : Canon := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (1000 : Int))] }
+def h6 : HouseholdLine := { id := "g", adults := [{ wages := 6000000 }], raw := Lean.Json.mkObj [] }
+def h6x : HouseholdLine := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (300000 : Int))] }
+def h6y : HouseholdLine := { h6 with raw := Lean.Json.mkObj [("cnssEmployee", Lean.toJson (1000 : Int))] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssEmp26 6000000 == 300000 ∧ cnssEmp26 24000000 == 900000 ∧ cnssEmp26 0 == 0
 #guard (out26 h6).employeeSocial == 420000

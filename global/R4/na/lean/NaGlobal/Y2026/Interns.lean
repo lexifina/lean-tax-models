@@ -1,6 +1,7 @@
 import NaGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 /-!
 # Namibia 2026: youth internship allowance, Income Tax Act 1981 s. 17E (inserted by s. 2 of Act 4 of 2024)
@@ -58,14 +59,14 @@ def note (a : Int) : String :=
   s!"; ITA s. 17E (Act 4 of 2024): internship allowance {a} = (A/B) x C - C with A read as 50 per cent and B the rate per cent (C at most N$50 000), so the cost deduction plus the allowance saves half the intern cost; the printed A = 50 per cent of C would square C, a reading the purpose excludes"
 
 /-- The 2026 company family: the 2025 one on the company less the allowance. -/
-def family : Family :=
+def family : Family := Family.withFamilyId (
   { name := NaGlobal.corporate.name, covers := NaGlobal.corporate.covers,
     run := fun a g p =>
       let x := allowance g
       if x == 0 then NaGlobal.corporate.run a g p else
       let g' := { g with company := { g.company with exemptIncome := g.company.exemptIncome + x } }
       (NaGlobal.corporate.run a g' p).map fun ch =>
-        if ch.tax == NaGlobal.citR.name then { ch with statute := ch.statute ++ note x } else ch }
+        if ch.tax == NaGlobal.citR.name then { ch with statute := ch.statute ++ note x } else ch }) NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies
 
 private def i1 (cost : Int) (m : Int := 12) (pm : Int := 0) : Lean.Json :=
   Lean.Json.mkObj [("cost", Lean.toJson cost), ("months", Lean.toJson m), ("priorMonths", Lean.toJson pm)]

@@ -32,7 +32,7 @@ def dated : DatedModel := addHistorical current
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2022, 2023, 2024, 2025, 2026]
-#guard (dated.forYear 2025).map (·.year) == some "2025"
-#guard (dated.forYear 2026).map (·.year) == some "2026"
+#guard (dated.forYear 2025).map (·.year) == some 2025
+#guard (dated.forYear 2026).map (·.year) == some 2026
 
 end TrGlobal.Historical

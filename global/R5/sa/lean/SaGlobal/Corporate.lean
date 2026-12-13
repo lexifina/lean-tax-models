@@ -33,7 +33,7 @@ def citRate (co : Company) : Int :=
 
 /-- The Saudi/GCC share, bp: the complement of the kernel 2.1 taxable share. -/
 def zakatShareBp (g : CanonGlobal) : Int :=
-  BP - ({ regime := { name := "", sched := Schedule.flat 0 }, shareKey := "zakatShareBp", shareComplement := true } : CorpRule).shareOf g
+  BP - ({ regime := { name := "", sched := Schedule.flat 0 }, shareKey := some TaxKernel.Global.zakatShareBpKey, shareComplement := true } : CorpRule).shareOf g
 
 -- 2 Dec 2026: Implementing Regulations art. 11(1) (ZATCA Regulations_of_Income_Tax.pdf, read 2 Dec 2026):
 -- "على أن يكون الحد الأقصى المسموح بحسمه في كل سنة ضريبية لا يتجاوز (25%) من الربح السنوي طبقا لإقرار المكلف": losses carried
@@ -54,7 +54,7 @@ def whtNonResident : Wht :=
 theorem whtNonResident_valid : TaxKernel.Global.Wht.wf whtNonResident = true := by decide
 
 /-- Kernel 2.1 `CorpRule`: CIT on the non-Saudi/non-GCC share (`zakatShareBp` read as the complement). -/
-def saRule (co : Company) : CorpRule := { regime := incomeTax co, shareKey := "zakatShareBp", shareComplement := true }
+def saRule (co : Company) : CorpRule := { regime := incomeTax co, shareKey := some TaxKernel.Global.zakatShareBpKey, shareComplement := true }
 
 def corporate : Family :=
   { name := "1200 ضريبة الدخل", covers := [.cit, .incomeOther],
@@ -75,5 +75,12 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard whtNonResident.amount { kind := .royalty, amount := 100000 } == 15000
 #guard whtNonResident.amount { kind := .dividend, amount := 100000 } == 5000
 #guard whtNonResident.amount { kind := .services, amount := 100000 } == 5000
+
+-- provenance: statute (ITL art. 7(c) itl_2025.txt:196 "خمسة وثمانون بالمائة (85%)"; ITL art. 68(a) and Regulations art. 63(1): rent, loan returns 5 %, other payments 15 %)
+-- arithmetic: 100000 * 5 % = 5000; 100000 * 15 % = 15000.
+#guard citRate { flags := ["hydrocarbons"] } == 8500
+#guard whtNonResident.amount { kind := .rent, amount := 100000 } == 5000
+#guard whtNonResident.amount { kind := .interest, amount := 100000 } == 5000
+#guard whtNonResident.amount { kind := .other, amount := 100000 } == 15000
 
 end SaGlobal

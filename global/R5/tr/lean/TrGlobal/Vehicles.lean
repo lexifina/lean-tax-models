@@ -23,206 +23,206 @@ namespace TrGlobal
 open TaxKernel TaxKernel.Global
 
 def mtvI1 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, -1, 1300), (.value, -1, 259900)],
     parts := [(.age, QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)],
     statute := "Law 197 art. 5 (I) tariff row 1; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI2 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, -1, 1300), (.value, 259900, 455300)],
     parts := [(.age, QtyTable.ofCeilings [(2, 5313), (5, 3707), (10, 2068), (14, 1565)] 551)],
     statute := "Law 197 art. 5 (I) tariff row 2; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI3 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, -1, 1300), (.value, 455300, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 5803), (5, 4042), (10, 2264), (14, 1709)] 594)],
     statute := "Law 197 art. 5 (I) tariff row 3; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI4 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1300, 1600), (.value, -1, 259900)],
     parts := [(.age, QtyTable.ofCeilings [(2, 8421), (5, 6314), (10, 3661), (14, 2587)] 993)],
     statute := "Law 197 art. 5 (I) tariff row 4; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI5 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1300, 1600), (.value, 259900, 455300)],
     parts := [(.age, QtyTable.ofCeilings [(2, 9267), (5, 6948), (10, 4031), (14, 2838)] 1085)],
     statute := "Law 197 art. 5 (I) tariff row 5; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI6 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1300, 1600), (.value, 455300, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 10112), (5, 7577), (10, 4389), (14, 3098)] 1184)],
     statute := "Law 197 art. 5 (I) tariff row 6; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI7 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1600, 1800), (.value, -1, 651700)],
     parts := [(.age, QtyTable.ofCeilings [(2, 16370), (5, 12801), (10, 7523), (14, 4589)] 1777)],
     statute := "Law 197 art. 5 (I) tariff row 7; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI8 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1600, 1800), (.value, 651700, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 17866), (5, 13956), (10, 8218), (14, 5014)] 1940)],
     statute := "Law 197 art. 5 (I) tariff row 8; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI9 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1800, 2000), (.value, -1, 651700)],
     parts := [(.age, QtyTable.ofCeilings [(2, 25792), (5, 19862), (10, 11674), (14, 6948)] 2731)],
     statute := "Law 197 art. 5 (I) tariff row 9; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI10 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 1800, 2000), (.value, 651700, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 28142), (5, 21677), (10, 12734), (14, 7577)] 2982)],
     statute := "Law 197 art. 5 (I) tariff row 10; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI11 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 2000, 2500), (.value, -1, 813900)],
     parts := [(.age, QtyTable.ofCeilings [(2, 38695), (5, 28090), (10, 17549), (14, 10480)] 4145)],
     statute := "Law 197 art. 5 (I) tariff row 11; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI12 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 2000, 2500), (.value, 813900, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 42217), (5, 30642), (10, 19141), (14, 11439)] 4522)],
     statute := "Law 197 art. 5 (I) tariff row 12; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI13 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 2500, 3000), (.value, -1, 1628900)],
     parts := [(.age, QtyTable.ofCeilings [(2, 53952), (5, 46942), (10, 29322), (14, 15770)] 5780)],
     statute := "Law 197 art. 5 (I) tariff row 13; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI14 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 2500, 3000), (.value, 1628900, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 58864), (5, 51203), (10, 31991), (14, 17206)] 6308)],
     statute := "Law 197 art. 5 (I) tariff row 14; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI15 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 3000, 3500), (.value, -1, 1628900)],
     parts := [(.age, QtyTable.ofCeilings [(2, 82173), (5, 73942), (10, 44537), (14, 22231)] 8142)],
     statute := "Law 197 art. 5 (I) tariff row 15; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI16 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 3000, 3500), (.value, 1628900, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 89652), (5, 80656), (10, 48585), (14, 24245)] 8893)],
     statute := "Law 197 art. 5 (I) tariff row 16; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI17 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 3500, 4000), (.value, -1, 2607700)],
     parts := [(.age, QtyTable.ofCeilings [(2, 129201), (5, 111570), (10, 65702), (14, 29322)] 11674)],
     statute := "Law 197 art. 5 (I) tariff row 17; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI18 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 3500, 4000), (.value, 2607700, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 140960), (5, 121707), (10, 71687), (14, 31991)] 12734)],
     statute := "Law 197 art. 5 (I) tariff row 18; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI19 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 4000, 1000000000000), (.value, -1, 3096500)],
     parts := [(.age, QtyTable.ofCeilings [(2, 211479), (5, 158577), (10, 93917), (14, 42208)] 16370)],
     statute := "Law 197 art. 5 (I) tariff row 19; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvI20 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regFrom := 2018,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regFrom := 2018,
     when := [(.engineCcm, 4000, 1000000000000), (.value, 3096500, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 230698), (5, 172998), (10, 102458), (14, 46044)] 17866)],
     statute := "Law 197 art. 5 (I) tariff row 20; MTV General Communiqué No. 57 (RG 32768 M2, 30/12/2024) art. 4(1)" }
 
 def mtvIA1 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, -1, 1300)],
     parts := [(.age, QtyTable.ofCeilings [(2, 4834), (5, 3372), (10, 1882), (14, 1420)] 499)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (up to 1300 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA2 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 1300, 1600)],
     parts := [(.age, QtyTable.ofCeilings [(2, 8421), (5, 6314), (10, 3661), (14, 2587)] 993)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (1301-1600 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA3 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 1600, 1800)],
     parts := [(.age, QtyTable.ofCeilings [(2, 14885), (5, 11626), (10, 6848), (14, 4168)] 1612)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (1601-1800 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA4 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 1800, 2000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 23454), (5, 18057), (10, 10613), (14, 6314)] 2487)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (1801-2000 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA5 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 2000, 2500)],
     parts := [(.age, QtyTable.ofCeilings [(2, 35175), (5, 25534), (10, 15954), (14, 9528)] 3766)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (2001-2500 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA6 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 2500, 3000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 49052), (5, 42669), (10, 26654), (14, 14329)] 5259)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (2501-3000 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA7 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 3000, 3500)],
     parts := [(.age, QtyTable.ofCeilings [(2, 74703), (5, 67218), (10, 40486), (14, 20203)] 7409)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (3001-3500 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA8 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 3500, 4000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 117462), (5, 101427), (10, 59730), (14, 26654)] 10613)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (3501-4000 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvIA9 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["car"], regTo := 2017,
+  { name := "motorlu taşıtlar vergisi", kinds := [.car], regTo := 2017,
     when := [(.engineCcm, 4000, 1000000000000)],
     parts := [(.age, QtyTable.ofCeilings [(2, 192250), (5, 144166), (10, 85377), (14, 38363)] 14885)],
     statute := "Law 197 provisional art. 8 (I/A) tariff (from 4001 cm³); MTV General Communiqué No. 57 art. 4(4)" }
 
 def mtvM1 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"],
+  { name := "motorlu taşıtlar vergisi", kinds := [.motorcycle],
     when := [(.engineCcm, 99, 250)],
     parts := [(.age, QtyTable.ofCeilings [(2, 899), (5, 672), (10, 496), (14, 305)] 115)],
     statute := "Law 197 art. 5 (I) tariff, 2- Motosikletler (100-250 cm³); MTV General Communiqué No. 57 art. 4(1)" }
 
 def mtvM2 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"],
+  { name := "motorlu taşıtlar vergisi", kinds := [.motorcycle],
     when := [(.engineCcm, 250, 650)],
     parts := [(.age, QtyTable.ofCeilings [(2, 1862), (5, 1409), (10, 899), (14, 496)] 305)],
     statute := "Law 197 art. 5 (I) tariff, 2- Motosikletler (251-650 cm³); MTV General Communiqué No. 57 art. 4(1)" }
 
 def mtvM3 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"],
+  { name := "motorlu taşıtlar vergisi", kinds := [.motorcycle],
     when := [(.engineCcm, 650, 1200)],
     parts := [(.age, QtyTable.ofCeilings [(2, 4808), (5, 2857), (10, 1409), (14, 899)] 496)],
     statute := "Law 197 art. 5 (I) tariff, 2- Motosikletler (651-1200 cm³); MTV General Communiqué No. 57 art. 4(1)" }
 
 def mtvM4 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"],
+  { name := "motorlu taşıtlar vergisi", kinds := [.motorcycle],
     when := [(.engineCcm, 1200, VehicleTax.noBound)],
     parts := [(.age, QtyTable.ofCeilings [(2, 11666), (5, 7707), (10, 4808), (14, 3817)] 1862)],
     statute := "Law 197 art. 5 (I) tariff, 2- Motosikletler (from 1201 cm³); MTV General Communiqué No. 57 art. 4(1)" }
 
 /-- (I) tariff part 2 starts at 100 cm³: a smaller motorcycle has no row (cited zero). -/
 def mtvM0 : VehicleTax :=
-  { name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"], when := [(.engineCcm, -1, 99)],
+  { name := "motorlu taşıtlar vergisi", kinds := [.motorcycle], when := [(.engineCcm, -1, 99)],
     statute := "Law 197 art. 5 (I) tariff, 2- Motosikletler: rows from 100 cm³ only (below: no tax); MTV General Communiqué No. 57 art. 4(1)" }
 
 /-! ## Electric cars (pass 3n)
@@ -278,7 +278,7 @@ def evMoto (r : VehicleTax) (lo hi : Int) (row : Nat) : VehicleTax :=
   { r with fuels := [VehicleFuel.electric], multiplierBp := 2500, statute := st, «when» := [(VehicleAttr.engineKw, lo, hi)] }
 
 def mtvMEV : List VehicleTax :=
-  [{ name := "motorlu taşıtlar vergisi", kinds := ["motorcycle"], fuels := [VehicleFuel.electric], «when» := [(VehicleAttr.engineKw, -1, 6)],
+  [{ name := "motorlu taşıtlar vergisi", kinds := [.motorcycle], fuels := [VehicleFuel.electric], «when» := [(VehicleAttr.engineKw, -1, 6)],
      statute := "Law 197 art. 5 fifth paragraph: only-electric motorcycles from 6 kW only (up to 6 kW: no row, no tax)" },
    evMoto mtvM1 6 15 1,
    evMoto mtvM2 15 40 2,
@@ -339,10 +339,10 @@ def mtvFactsReady (g : CanonGlobal) : Bool :=
     TaxKernel.K.«trMtvOwnerConfirmed».bool g.raw true &&
     TaxKernel.K.«trMtvNoArticle4ExemptionConfirmed».bool g.raw true &&
     TaxKernel.K.«trMtvFullYearLiabilityConfirmed».bool g.raw true &&
-    (!(g.vehicles.any (fun v => v.kind == "minibus" || v.kind == "bus")) ||
+    (!(g.vehicles.any (fun v => v.kind == .minibus || v.kind == .bus)) ||
       TaxKernel.K.«trMtvSeatsIncludeDriverConfirmed».bool g.raw true) &&
     g.vehicles.all (fun v => v.months == 12 && v.fuel != .unknown) &&
-    (!(g.vehicles.any (fun v => v.kind == "car" && v.firstRegYear >= 2018)) ||
+    (!(g.vehicles.any (fun v => v.kind == .car && v.firstRegYear >= 2018)) ||
       TaxKernel.K.«trMtvInitialTaxValueConfirmed».bool g.raw true)
 
 /-- Law 197 art. 5 assigns one tariff row per vehicle. The family selects one charge

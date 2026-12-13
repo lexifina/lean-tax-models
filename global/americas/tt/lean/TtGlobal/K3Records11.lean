@@ -25,9 +25,9 @@ def gl (s : String) : CanonGlobal :=
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 def levies25 : List RecordLevy :=
-  [{ list := .documents, oecd := .goodsOther, tax := "Insurance premium tax", kinds := ["insurancePolicy"], conds := [.text "class" ["general"]], rate := { bands := [{ rateNum := 3 }], rateDen := 50 }, statute := "Miscellaneous Taxes Act (insurance premium tax): 6 % of general insurance premiums (life, ship and aircraft, goods in transit, risks outside Trinidad and Tobago and reinsurance excluded)" }]
+  [{ list := .documents, oecd := .goodsOther, tax := "Insurance premium tax", kinds := ["insurancePolicy"], conds := [.text TaxKernel.K.«class» ["general"]], rate := { bands := [{ rateNum := 3 }], rateDen := 50 }, statute := "Miscellaneous Taxes Act (insurance premium tax): 6 % of general insurance premiums (life, ship and aircraft, goods in transit, risks outside Trinidad and Tobago and reinsurance excluded)" }]
 def levies26 : List RecordLevy :=
-  [{ list := .documents, oecd := .goodsOther, tax := "Insurance premium tax", kinds := ["insurancePolicy"], conds := [.text "class" ["general"]], rate := { bands := [{ rateNum := 3 }], rateDen := 50 }, statute := "Miscellaneous Taxes Act (insurance premium tax): 6 % of general insurance premiums (life, ship and aircraft, goods in transit, risks outside Trinidad and Tobago and reinsurance excluded)" }]
+  [{ list := .documents, oecd := .goodsOther, tax := "Insurance premium tax", kinds := ["insurancePolicy"], conds := [.text TaxKernel.K.«class» ["general"]], rate := { bands := [{ rateNum := 3 }], rateDen := 50 }, statute := "Miscellaneous Taxes Act (insurance premium tax): 6 % of general insurance premiums (life, ship and aircraft, goods in transit, risks outside Trinidad and Tobago and reinsurance excluded)" }]
 
 def family25 : Family := recordLevyFamily name levies25
 def family26 : Family := recordLevyFamily name levies26

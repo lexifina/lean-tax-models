@@ -58,4 +58,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard (employerOn "test" "s" 1700 (-1)
   (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 0 }] })).isEmpty
 
+-- provenance: statute (Social Insurance Act 1990 art. 25(2): «بنسبة 17% على صاحب العمل»; 17 % x 123,457 = 20,987.69, rounded down 20,987)
+#guard (social.run {} (CanonGlobal.ofCanon { id := "t", adults := [{ wages := 123457 }] }) []).map (·.due) == [20987]
+
 end SdGlobal

@@ -36,3 +36,17 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end MgGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (CNaPS Code de prévoyance sociale art. 37; CNaPS public SME table, régime général, 262 680 MGA from 1 March 2024 to 28 February 2026. The 2025 full-year ceiling ; rate 13%, ceiling 25 217 280 a year = 25,217,280 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((MgGlobal.cnaps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172790000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [32782462700]
+#guard ((MgGlobal.cnaps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172800000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [32782464000]
+#guard ((MgGlobal.cnaps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172810000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [32782464000]
+-- provenance: statute (Décret 2003-1162 art. 25, Code du travail (Loi 2024-014) arts. 179, 183, 391, and CPS art. 37; OSTIE Infos utiles adhérents (Antananarivo): general scheme 5% em; rate 5%, ceiling 25 217 280 a year = 25,217,280 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((MgGlobal.smie.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172790000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12608639500]
+#guard ((MgGlobal.smie.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172800000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12608640000]
+#guard ((MgGlobal.smie.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 252172810000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12608640000]
+-- provenance: statute (Loi n°2017-025 (contribution financière des entreprises au développement de la formation professionnelle continue), Décret n°2018-1509 du 13 novembre 2018 and A; rate 1 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((MgGlobal.fmfp.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10000]
+#guard ((MgGlobal.fmfp.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [1234567]
+-- B2 payroll tests: end

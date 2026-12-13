@@ -26,7 +26,7 @@ respect of his or her chargeable employment income and chargeable business incom
 Schedule." An adult with `resident = false` is taken as employed full-time in Lesotho: the Second Schedule rates, no
 personal credit (the credit the 1.x copy took off is added back). s. 12 (1) (the standard rate for other non-residents)
 needs a fact the input does not carry. -/
-def nrCreditBack (c : Canon) : Int :=
+def nrCreditBack (c : HouseholdLine) : Int :=
   let js := TaxKernel.K.«adults».arr c.raw
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x

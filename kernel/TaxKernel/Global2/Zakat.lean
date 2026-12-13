@@ -44,12 +44,20 @@ open Lean TaxKernel
 
 /-! ## Facts -/
 
+/-- L057 (reviewer D5 2026-12-12): the adult's `"religion"` (squashed, lower case) as the zakat rules read it: `"muslim"` /
+`"islam"` liable, `""` not given (grade C), any other text not liable (as before). -/
+inductive Religion where
+  | muslim | unstated | other (text : String)
+  deriving Repr, BEq, Inhabited
+def Religion.ofString : String → Religion
+  | "muslim" | "islam" => .muslim | "" => .unstated | s => .other s
+
 /-- What a record says about zakat. -/
 structure ZakatFacts where
   /-- `"zakatLiable"` -/
   liable : Option Bool := none
-  /-- `"religion"`, lower case (`""`: not given) -/
-  religion : String := ""
+  /-- `"religion"`, lower case (L057 D5: a `Religion`; was the String) -/
+  religion : Religion := .unstated
   /-- `"zakatExemptDeclared"` -/
   exemptDeclared : Bool := false
   deriving Repr, Inhabited, BEq
@@ -69,7 +77,7 @@ def jsonBool? (j : Json) (k : String) : Option Bool :=
   | _ => none
 
 def ZakatFacts.ofJson (j : Json) : ZakatFacts :=
-  { liable := jsonBool? j "zakatLiable", religion := textField j "religion" (fun s => (squash s).toLower),
+  { liable := jsonBool? j "zakatLiable", religion := Religion.ofString (textField j "religion" (fun s => (squash s).toLower)),
     exemptDeclared := (jsonBool? j "zakatExemptDeclared").getD false }
 
 /-- Adult `i`'s zakat facts. -/
@@ -96,9 +104,10 @@ def ZakatStatus.ofFacts (f : ZakatFacts) (exemptByDeclaration : Bool) : ZakatSta
   | some true => .liable
   | some false => .notLiable
   | none =>
-    if f.religion == "" then .unknown
-    else if isMuslim f.religion then (if exemptByDeclaration && f.exemptDeclared then .exempt else .liable)
-    else .notLiable
+    match f.religion with
+    | .unstated => .unknown
+    | .muslim => if exemptByDeclaration && f.exemptDeclared then .exempt else .liable
+    | .other _ => .notLiable
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ZakatStatus.ofFacts_explicit (f : ZakatFacts) (e b : Bool) (h : f.liable = some b) :
@@ -174,17 +183,24 @@ structure ZakatCompany where
   nisab : Bool := false
   deriving Inhabited
 
+/-- The adult's own zakatable figure (money; absent: the rule reads the assets). Declared here: the key is not in the
+input registry (`registered := false`). -/
+def zakatableWealthKey : InputKey := ⟨"zakatableWealth", .amount, "money, local currency", .zero, false⟩
+
 structure ZakatRule where
   name : String := "zakat"
   rateBp : Int := 250
   /-- money; the model declares it (`nisabSource`: the gold or silver price and its date) -/
   nisab : Int := 0
+  /-- where the nisab figure comes from: provenance text, printed with the nisab (L057, reviewer D4 2026-12-12: the only
+  read tests whether it is empty, to choose the text) -/
   nisabSource : String := ""
   onExcess : Bool := false
   /-- adults (`none`: households pay none under this rule) -/
   adults : Option ZakatBase := some (.wealth [.deposits, .listedShares, .unlistedShares, .bonds, .business, .other])
-  /-- an adult record field that, when given, is the adult's base (`""`: none) -/
-  adultField : String := "zakatableWealth"
+  /-- an adult record field that, when given, is the adult's base (`none`: none); L057 D5: a declared amount key, was
+  the field name as a String -/
+  adultField : Option InputKey := some zakatableWealthKey
   /-- deducted from an adult's base before the nisab (MY hadd kifayah on income) -/
   allowance : Int := 0
   /-- a Muslim with `"zakatExemptDeclared": true` is exempt -/
@@ -222,7 +238,7 @@ namespace ZakatRule
 `none`: a `.field` base the record does not give. -/
 def adultBase (r : ZakatRule) (g : CanonGlobal) (i : Nat) (b : ZakatBase) : Option Int :=
   let j := adultJson g i
-  let own := if r.adultField == "" then -1 else nonnegField j r.adultField
+  let own := match r.adultField with | none => -1 | some k => nonnegField j k.name
   let raw : Option Int :=
     if 0 ≤ own then some own else
     match b with

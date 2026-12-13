@@ -1,6 +1,7 @@
 import FrGlobal.Y2026.Social
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 /-!
 # FR 2026: Artiste-auteur social security regime (CSS L. 382-1 to L. 382-14, IRCEC RAAP)
@@ -314,7 +315,7 @@ private def maskAdultsJson (j : Json) (mask : List Bool) : Json :=
   | _ => j
 
 private def stripEmployerForArtiste (f : Family) : Family :=
-  if f.name != "2200/3000 employer contributions" then f
+  if f.id != some FrGlobal.FamilyIds.fam22003000EmployerContributions then f
   else
     { f with run := fun args g prev =>
         let mask := zeroWagesMask g

@@ -4,6 +4,7 @@ import UsGlobal.DividendDeduction
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.FamilyIds
 
 -- input (L024, reviewer D2, 2026-12-11): global/loopholes/cover/CXE/params.json (sha256 a57b4e23dd8d); global/loopholes/cover/data/meta.json (sha256 110d7d616fbd); global/loopholes/cover/CXE/bin/engine.lean (sha256 54a6761f4c9f); the US entries of params.json. Hashes are of the files today: the generator did not record the version it read.
 /-!
@@ -67,7 +68,7 @@ structure Part where
   noPropertyRich : Bool := false
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
-  onlyFlag : String := ""
+  onlyFlag : Option {k : TaxKernel.InputKey // k.kind ∈ TaxKernel.boolKinds} := none  -- L057 (reviewer D3; US by D4): a declared flag key, was its name as a String
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
@@ -175,7 +176,13 @@ structure Shared where
   tax : String := "profit limits shared with associated companies"
   statute : String
 
+/-- The company concept parameters of one tax year. **Year (L055, reviewer D4 2026-12-12):** every structure above (`Part`
+… `Shared`) holds one tax year's figures only as a field of a `P`, and `year` names that year (`params` 2025,
+`params26` 2026). `wrap` checks it against the year of the model it wraps and reports a mismatch in `unsupported`
+(`wrap_year_ok`), so a 2026 table applied to another year's lines no longer goes unnoticed. -/
 structure P where
+  /-- the tax year of these parameters (L055) -/
+  year : Nat
   federalDivLimit : Bool := true
   byProfit : Bool := false
   alias : List (String × String) := []
@@ -283,7 +290,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
         (match p.fdiv with
          | some f =>
            let fo := min totDiv (pos (TaxKernel.K.«foreignDividendsReceived».int co))
-           bpOf (totDiv - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+           bpOf (totDiv - fo) (partBp r co) + (if (match f.onlyFlag with | some k => !k.1.bool co false k.2 | none => false) then fo
              else if srcOk f co then bpOf (hybOf f co fo) (partBp f co) else 0)
          | none => bpOf (hybOf r co totDiv) (partBp r co))
       else 0
@@ -412,7 +419,7 @@ def wrapF (p : P) (f : Family) : Family :=
         if (turnOn p g).isSome then (f.run args g prev).filter (fun c => !isCit c)
         else
           -- Cal. R&TC §§ 23151(f)(2), 24357: California neither conforms to P.L. 119-21 § 70426 1% charitable floor nor IRC §§ 243/245A DRD
-          let p' := if f.name == "1200 California corporation franchise tax" then
+          let p' := if f.id == some UsGlobal.FamilyIds.caFranchise then
               { p with federalDivLimit := false, div := none, fdiv := none, don := p.don.map fun r => { r with floorProfitBp := -1 } }
             else p
           f.run args (adj p' g) prev
@@ -469,8 +476,20 @@ def extra (p : P) : Family :=
   { name := "concept inputs (company)", covers := [],
     run := fun _ g prev => if actsOn p g then extraCharges p g prev else [] }
 
+/-- L055 (reviewer D4 2026-12-12): the note when the parameters' year is not the model's year. -/
+def yearNote (p : P) (m : GlobalModel) : List String :=
+  if p.year == m.year then [] else
+    [s!"company concepts: the {p.year} parameters were applied to a {m.yearLabel.getD (toString m.year)} line (no {m.yearLabel.getD (toString m.year)} parameters)"]
+
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with families := m.families.map (wrapF p) ++ [extra p],
+           unsupported := fun args g => m.unsupported args g ++ yearNote p m }
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L055: parameters of the model's own year add no note; any other year's are reported. -/
+theorem wrap_year_ok (p : P) (m : GlobalModel) (h : p.year = m.year) (args : List String) (g : CanonGlobal) :
+    (wrap p m).unsupported args g = m.unsupported args g := by
+  simp [wrap, yearNote, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
@@ -489,7 +508,7 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 
 /-- the 2025 model -/
 def params : P :=
-  { alias := [("acquiredIntangiblesCost", "amortizableIntangiblesCost")],
+  { year := 2025, alias := [("acquiredIntangiblesCost", "amortizableIntangiblesCost")],
     div := some { tiers := [(8000, (-1), 0, 10000), (2000, (-1), 0, 6500), (0, (-1), 0, 5000)], statute := "26 U.S.C. § 243 (a) (1) (50 % of dividends from domestic corporations; (a) (3) 100 % for qualifying dividends in an affiliated group); (c) (1) (65 % from 20-percent owned corporations)" },
     ton := some { bands := [(25000, 40), ((-1), 20)], statute := "IRC §§ 1352-1353 (notional shipping income: 40 cents per 100 net tons a day up to 25 000, 20 cents above)" },
     grp := some { minStakeBp := 8000, statute := "IRC § 1504 (a) (2) (affiliated group: 80 % of vote and value); § 1501 (consolidated return)" },
@@ -501,7 +520,7 @@ def params : P :=
 
 /-- the 2026 key -/
 def params26 : P :=
-  { alias := [("acquiredIntangiblesCost", "amortizableIntangiblesCost")],
+  { year := 2026, alias := [("acquiredIntangiblesCost", "amortizableIntangiblesCost")],
     div := some { tiers := [(8000, (-1), 0, 10000), (2000, (-1), 0, 6500), (0, (-1), 0, 5000)], statute := "26 U.S.C. § 243 (a) (1) (50 % of dividends from domestic corporations; (a) (3) 100 % for qualifying dividends in an affiliated group); (c) (1) (65 % from 20-percent owned corporations)" },
     ton := some { bands := [(25000, 40), ((-1), 20)], statute := "IRC §§ 1352-1353 (notional shipping income: 40 cents per 100 net tons a day up to 25 000, 20 cents above)" },
     grp := some { minStakeBp := 8000, statute := "IRC § 1504 (a) (2) (affiliated group: 80 % of vote and value); § 1501 (consolidated return)" },

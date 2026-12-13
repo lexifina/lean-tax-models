@@ -24,20 +24,20 @@ def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.disposals.zipIdx.filter fun (d, _) => [.unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .pit "Thuế TNCN chuyển nhượng vốn (20 %)" d.gain pos (fun b => divR .down (2000 * b) BP) (event := s!"disposal {k + 1}") (level := .central) (statute := "art. 23 (2) đ")) }
+        charge .pit "Thuế TNCN chuyển nhượng vốn (20 %)" d.gain pos (fun b => divR .down (2000 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "art. 23 (2) đ")) }
 
 def secF : Family :=
   { name := "1100 Thuế TNCN chuyển nhượng chứng khoán (0.1 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, i) =>
-        charge .pit "Thuế TNCN chuyển nhượng chứng khoán (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := if g.year == 2026 then
+        charge .pit "Thuế TNCN chuyển nhượng chứng khoán (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := if g.year == 2026 then
           "PIT Law103/VBHN-VPQH arts13(1),23(2) through 30 June 2026; Law109/2025/QH15 art13(2) from 1 July 2026: giá chuyển nhượng nhân (x) với thuế suất 0,1% theo từng lần chuyển nhượng"
         else "PIT Law103/VBHN-VPQH (27 August 2025) arts13(1),23(2): securities price for each transfer, 0.1%") }
 def reF : Family :=
   { name := "1100 Thuế TNCN chuyển nhượng bất động sản (2 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
-        charge .pit "Thuế TNCN chuyển nhượng bất động sản (2 %)" d.proceeds pos (fun b => divR .down (200 * b) BP) (event := s!"disposal {i + 1}") (statute := "art. 23 (2) e") }
+        charge .pit "Thuế TNCN chuyển nhượng bất động sản (2 %)" d.proceeds pos (fun b => divR .down (200 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "art. 23 (2) e") }
 /-- Official Gazette 103/VBHN-VPQH (11 September 2025), Arts3(9)-(10),4(4),18,23(2)d.
 https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/8/46034/58648-1-20251283-1284103-vbhn-vpqh.pdf
 2025 and 2026 through June: "vượt trên 10 triệu đồng" per receipt; "Thu nhập từ thừa kế, quà tặng 10" percent.

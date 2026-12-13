@@ -1,5 +1,6 @@
 import PtGlobal.Y2026.Model
 import TaxKernel.Global2.MultiYear
+import PtGlobal.FamilyIds
 
 /-!
 # Portugal: category A/B first-registration boundary, 2025 and 2026
@@ -21,18 +22,18 @@ namespace PtGlobal.VehicleDates
 open TaxKernel TaxKernel.Global
 
 def categoryA : List VehicleTax := Other.catA25.map fun t =>
-  if t.regTo == 2006 then { t with regTo := 2007, regToDate := "2007-06-30" } else t
+  if t.regTo == 2006 then { t with regTo := 2007, regToDate := some (TaxKernel.Global.CalDay.ymd 2007 6 30) } else t
 
 /-- CIUC art. 10(2): "posterior a 1 de janeiro de 2017". The additional
 component is zero through NEDC 180, so those cars need no registration day. -/
 def categoryB : List VehicleTax := Other.p11ptVeh.flatMap fun t =>
   if t.regFrom == 2007 && !t.fuels.contains .electric then
-    [{ t with regFromDate := "2007-07-01" }]
+    [{ t with regFromDate := some (TaxKernel.Global.CalDay.ymd 2007 7 1) }]
   else if t.regFrom == 2017 then
     let ordinary := { t with parts := t.parts.take 2 }
     [{ ordinary with regTo := 2017, «when» := t.when ++ [(.co2GKm, -1, 180)] },
-     { ordinary with regTo := 2017, regFromDate := "2017-01-01", regToDate := "2017-01-01", «when» := t.when ++ [(.co2GKm, 180, VehicleTax.noBound)] },
-     { t with regTo := 2017, regFromDate := "2017-01-02", «when» := t.when ++ [(.co2GKm, 180, VehicleTax.noBound)] },
+     { ordinary with regTo := 2017, regFromDate := some (TaxKernel.Global.CalDay.ymd 2017 1 1), regToDate := some (TaxKernel.Global.CalDay.ymd 2017 1 1), «when» := t.when ++ [(.co2GKm, 180, VehicleTax.noBound)] },
+     { t with regTo := 2017, regFromDate := some (TaxKernel.Global.CalDay.ymd 2017 1 2), «when» := t.when ++ [(.co2GKm, 180, VehicleTax.noBound)] },
      { t with regFrom := 2018 }]
   else [t]
 
@@ -45,9 +46,9 @@ def citeYear (year : String) (name : String) (cs : List Charge) : List Charge :=
   else cs
 
 def wrapFamily (year : String) (f : Family) : Family :=
-  if f.name == "5200 Imposto único de circulação (categoria A)" then
+  if f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria then
     { f with run := fun _ g _ => citeYear year f.name (vehicleTaxCharges categoryA g (firstOnly := true)) }
-  else if f.name == "5200 Imposto único de circulação (categoria B) (pass 11)" then
+  else if f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria2 then
     { f with run := fun _ g _ => citeYear year f.name (vehicleTaxCharges categoryB g (firstOnly := true)) }
   else f
 
@@ -61,7 +62,7 @@ def notes (g : CanonGlobal) : List String :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
-    families := m.families.map (wrapFamily m.year)
+    families := m.families.map (wrapFamily (toString m.year))
     unsupported := fun args g =>
       ((m.unsupported args g).filter fun s => !oldVehicleScope s).map
         (fun s => s.replace "a car of 2007 is taken as registered after 1 July 2007; "

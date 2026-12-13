@@ -1,3 +1,4 @@
+import ZaGlobal.Sub
 import ZaTax.Legacy
 import ZaGlobal.Consumption
 import ZaGlobal.Corporate
@@ -21,12 +22,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   (({ (GlobalModel.ofCountry ZaTax.country) with
+    inputNotes := ZaGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside ZaSub, reported
     families := [vat, excise, corporate, stt, healthPromotionLevy, uif, sdl, transferDuty, estateDuty, donationsTax, divTax], unsupported, absent := absentList,
     notes := ["South Africa 2025 (R4): Rates and Monetary Amounts and Amendment of Revenue Laws Acts 21 of 2018, 19 of 2023, 45 of 2024 and 3 of 2026 (official PDFs from sars.gov.za, Government Gazette prints); SARS rate pages for the dividends tax"] } : GlobalModel).withStack [zaCgt]).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ZaTax.country.computeWith args c).toJson :=
   conservative_pit model ZaTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

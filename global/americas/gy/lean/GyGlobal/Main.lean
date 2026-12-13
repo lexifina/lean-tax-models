@@ -38,7 +38,7 @@ def businessGlobal (j : Json) : Json :=
     if updated == hh then j else j.setObjVal! TaxKernel.K.«household».name updated
   | .error _ => if TaxKernel.K.«entity».str j == "company" then j else businessHousehold j
 
-def businessCanon (c : Canon) : Canon :=
+def businessCanon (c : HouseholdLine) : HouseholdLine :=
   match parseCanon (businessHousehold c.raw) with
   | .ok updated => updated
   | .error _ => c
@@ -47,7 +47,7 @@ def businessScopeNote (m : GlobalModel) : GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (if g.entity == .household && businessPresent g.household.raw then [businessWarning] else []) }
 
-def businessLegacy (args : List String) (c : Canon) : Out :=
+def businessLegacy (args : List String) (c : HouseholdLine) : Out :=
   let updated := businessCanon c
   let result := if updated.year == 2026 then GyTax26.country.computeWith args updated
     else GyTax.country.computeWith args updated
@@ -82,7 +82,7 @@ def utilityScopeNote (m : GlobalModel) : GlobalModel :=
 def with2026ScopeNotes (d : DatedModel) : DatedModel :=
   { d with base := utilityScopeNote (insurerScopeNote (businessScopeNote (capitalScopeNote d.base))), years := d.years.map fun original =>
       let m := utilityScopeNote (insurerScopeNote (businessScopeNote (capitalScopeNote original)))
-      if m.year == "2026" then
+      if m.year == 2026 then
         { m with unsupported := fun args g => m.unsupported args g ++ GyGlobal.Social.unsupported args g ++
             (if g.entity == .company && g.company.dividendsReceived != 0 then
               ["dividends received: taxed in profit as given (exemption not modelled)"] else []) ++
@@ -100,12 +100,12 @@ def dated : DatedModel :=
 def dated26 : DatedModel :=
   let original := GyGlobal.DeclaredConsumption.original
   { original with years := original.years.map fun m =>
-      if m.year == "2026" then GyGlobal.Consumption.withDeclaredExcise2026 m else m }
+      if (toString m.year) == "2026" then GyGlobal.Consumption.withDeclaredExcise2026 m else m }
 
 def dated26Notes : DatedModel :=
   let original := GyGlobal.DeclaredConsumption.original
   { original with years := original.years.map fun m =>
-      if m.year == "2026" then GyGlobal.Consumption.withExciseNotes2026 m else m }
+      if (toString m.year) == "2026" then GyGlobal.Consumption.withExciseNotes2026 m else m }
 
 def line (args : List String) (lawDate : Option String) (text : String) : String :=
   let original := GyGlobal.DeclaredConsumption.original

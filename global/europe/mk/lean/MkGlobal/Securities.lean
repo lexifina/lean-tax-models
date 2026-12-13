@@ -1,6 +1,7 @@
 import MkGlobal.Residence
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MkGlobal.FamilyIds
 
 namespace MkGlobal.Securities
 open Lean TaxKernel TaxKernel.Global
@@ -47,7 +48,7 @@ private def keep (result : Except String Bool) : Bool := result.toOption == some
 private def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != F2Gains0.name then family else
+      if (family.id != some MkGlobal.FamilyIds.fam1100AgentF2) then family else
       { family with run := fun args g previous =>
           let parsed := read g
           let kept := if parsed.isEmpty then g.disposals else

@@ -27,7 +27,7 @@ def evidence : String :=
 #guard VnTax26.sched.tax Rule.unitDown 1300000000 - VnTax26.sched.tax Rule.unitDown 1200000000 == 35000000
 #guard VnTax26.selfDeduction == 186000000 && VnTax26.dependantDeduction == 74400000
 
-def hW : Canon := { id := "a", adults := [{ age := 40, wages := 600000000 }] }
+def hW : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 600000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hW).incomeTax < (VnTax.country.computeWith [] hW).incomeTax
 -- 600 m (50 m a month): above the first-half cap only: 6 x 3,744,000 + 6 x 4,000,000
@@ -39,13 +39,13 @@ def hW : Canon := { id := "a", adults := [{ age := 40, wages := 600000000 }] }
 
 -- sixth session (vn_patch26b.py): deductions 15.5 m wired into `out`: 240 m wages, single: SI 19.2 m;
 -- 2026: 240 - 19.2 - 186 = 34.8 m x 5 % = 1.74 m; 2025: 240 - 25.2 - 132 = 82.8 m: 3 m + 10 % x 22.8 m = 5.28 m
-def hD : Canon := { id := "d", adults := [{ age := 40, wages := 240000000 }] }
+def hD : HouseholdLine := { id := "d", adults := [{ age := 40, wages := 240000000 }] }
 -- seventh session: BHYT 1.5 % (3.6 m) and BHTN 1 % (2.4 m) also deducted: 240 - 25.2 - 186 = 28.8 m x 5 % = 1.44 m
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hD).incomeTax == 1440000
 #guard (VnTax.country.computeWith [] hD).incomeTax == 5280000
 -- SI cap by half-year: 1 200 m wages: 6 x 3,744,000 + 6 x 4,048,000 (2026) vs 12 x 3,744,000 (2025)
-def hS : Canon := { id := "s", adults := [{ age := 40, wages := 1200000000 }] }
+def hS : HouseholdLine := { id := "s", adults := [{ age := 40, wages := 1200000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard VnTax26.siWith { siCapMonthly := some 46800000, siCapMonthly2 := some 50600000 } 1200000000 == 46752000
 -- seventh session: + BHYT 6 x 702,000 + 6 x 759,000 = 8,766,000 (BHXH caps) + BHTN 12 x 1,000,000 (below 106.2 m)
@@ -56,7 +56,7 @@ def hS : Canon := { id := "s", adults := [{ age := 40, wages := 1200000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hD).employeeSocial == 25200000 && (VnTax.country.computeWith [] hD).employeeSocial == 25200000
 -- BHTN cap: 1 500 m (125 m a month): 12 x 1,062,000 = 12,744,000; BHYT at the BHXH caps 8,766,000; BHXH 46,752,000
-def hU : Canon := { id := "u", adults := [{ age := 40, wages := 1500000000 }] }
+def hU : HouseholdLine := { id := "u", adults := [{ age := 40, wages := 1500000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hU).employeeSocial == 46752000 + 8766000 + 12744000
 -- region input: vnUiBaseCapMonthly 99.2 m (region II-like): 12 x 992,000

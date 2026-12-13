@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KzGlobal.FamilyIds
 
 /-!
 # Kazakhstan 2026: Corporate land tax — base and rate rules for aerodromes and airport terminals (art. 579(3))
@@ -331,7 +332,7 @@ def landCharges (g : CanonGlobal) : List Charge :=
         (statute := landStatute comp j)
 
 def family : Family :=
-  { name := "4100 земельный налог юридических лиц (2026)", covers := [],
+  { name := "4100 земельный налог юридических лиц (2026)", id := some KzGlobal.FamilyIds.fam41002026, covers := [],
     run := fun _ g _ => landCharges g }
 
 def unsupported (g : CanonGlobal) : List String :=
@@ -413,3 +414,21 @@ def unsupported (g : CanonGlobal) : List String :=
   (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 28950
 
 end KzGlobal.Y2026.Req37Land579
+
+-- B6 statute tests: begin (tenge, 2026; ст. 577 rates read in the saved adilet text law/kz_taxcode_adilet_20261211.txt; expected values by arithmetic from the anchored table (KzGlobal/Anchors.lean); not the model's output)
+/- Налоговый кодекс 2025 ст. 577 (per m²): Астана 19,30 (other land) / 0,96 (housing fund); Караганда 9,65; Села 0,48 / 0,09;
+   rows 27-28: other cities of oblast significance 85 %, of district significance 75 % of the oblast centre's rate (column 3),
+   0,39 / 0,19 on housing. Rates in ten-thousandths of a tenge: 193 000, 9 600, 72 375 (75 % x 9,65), 1 900.
+   1 000 m² of settlement land in Astana: 19 300; 1 000 m² of housing in Astana: 960; 10 000 m² of housing in a village: 900;
+   1 000 m² in a district city of the Karaganda oblast: 7 237,5 -> 7 238; 1 000 m² of other land in a village: 480. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 577 rows 3, 9, 27-28, 30, via anchor anchor_KzGlobal_Y2026_Req37Land579_settlementRates)
+#guard KzGlobal.Y2026.Req37Land579.settlementRate (Lean.Json.mkObj [("settlement", "Astana")]) false == some 193000
+#guard KzGlobal.Y2026.Req37Land579.settlementRate (Lean.Json.mkObj [("settlement", "Astana")]) true == some 9600
+#guard KzGlobal.Y2026.Req37Land579.settlementRate (Lean.Json.mkObj [("settlement", "otherDistrictCity"), ("regionalCentre", "Karaganda")]) false == some 72375
+#guard KzGlobal.Y2026.Req37Land579.settlementRate (Lean.Json.mkObj [("settlement", "otherDistrictCity"), ("regionalCentre", "Karaganda")]) true == some 1900
+#guard KzGlobal.Y2026.Req37Land579.landTax (Lean.Json.mkObj []) (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Astana"), ("areaM2", 1000)]) == some 19300
+#guard KzGlobal.Y2026.Req37Land579.landTax (Lean.Json.mkObj []) (Lean.Json.mkObj [("kind", "housing"), ("settlement", "Astana"), ("areaM2", 1000)]) == some 960
+#guard KzGlobal.Y2026.Req37Land579.landTax (Lean.Json.mkObj []) (Lean.Json.mkObj [("kind", "housing"), ("settlement", "Village"), ("areaM2", 10000)]) == some 900
+#guard KzGlobal.Y2026.Req37Land579.landTax (Lean.Json.mkObj []) (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "otherDistrictCity"), ("regionalCentre", "Karaganda"), ("areaM2", 1000)]) == some 7238
+#guard KzGlobal.Y2026.Req37Land579.landTax (Lean.Json.mkObj []) (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Village"), ("areaM2", 1000)]) == some 480
+-- B6 statute tests: end

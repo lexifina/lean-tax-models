@@ -74,31 +74,39 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the debt interest the NO 1.x model reads (written by the act); declared here (`registered := false`) -/
+def debtInterestKey : TaxKernel.InputKey := ⟨"debtInterest", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -118,7 +126,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -408,7 +416,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -463,16 +471,16 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Norway (skatteloven, lov 26. mars 1999 nr. 14; folketrygdloven; lovdata.no) -/
 
 private def rulesFor (year : Nat) : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Fordel ved opsjoner og aksjer i arbeidsforhold",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Fordel ved opsjoner og aksjer i arbeidsforhold",
     statute := "skatteloven § 5-14 (1) (fordel ved innløsning av opsjon er arbeidsinntekt), § 5-14 (2) (opsjoner i selskap i oppstarts- og vekstfasen: skattlegges ikke ved innløsning)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add "wages" .income] },
-  { key := "retirementLumpSum", who := .adult, name := "Pensjon utbetalt som engangsbeløp",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Pensjon utbetalt som engangsbeløp",
     statute := "skatteloven § 5-40 (2) (engangs- og avløsningsbeløp og andre kapitalytelser fra pensjonsordning er skattepliktig inntekt), § 12-2 b (personinntekt)",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.add "pension" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Skatt og avgifter på sluttvederlag",
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.add TaxKernel.K.«pension» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Skatt og avgifter på sluttvederlag",
     statute := "skatteloven § 5-10 (fordel vunnet ved arbeid, herunder sluttvederlag), § 12-2 a; folketrygdloven § 23-2 (arbeidsgiveravgift)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Arbeidsgiveravgift på tilskudd til pensjonsordning",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Arbeidsgiveravgift på tilskudd til pensjonsordning",
     statute := "Folketrygdloven § 23-2 fjerde ledd; Tjenestepensjonsloven § 4-7 (1); FOR-2024-12-13-3204 § 3 (1) og FOR-2025-12-18-2748 § 3 (1) (sone I, 14,1 pst.)",
     taxable := fun a _ =>
       match NoGlobal.Social.assessEmployerPension year a with
@@ -481,54 +489,54 @@ private def rulesFor (year : Nat) : List Rule := [
     applies := fun g => !NoGlobal.Social.hasDeclaredEmployerScope g,
     appliesTo := fun g adult => !NoGlobal.Social.inboundPostingApplies g.year adult,
     acts := [.levy .sscEmployer .employer .social "Arbeidsgiveravgift på tilskudd til pensjonsordning" 1410] },
-  { key := "homeLoanInterest", who := .household, name := "Fradrag for gjeldsrenter i alminnelig inntekt (22 %)",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Fradrag for gjeldsrenter i alminnelig inntekt (22 %)",
     statute := "skatteloven § 6-40 (1) (renter av gjeld er fradragsberettiget), § 15-2 (alminnelig inntekt 22 %); ikke i personinntekt",
-    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias "debtInterest"] },
-  { key := "investmentLoanInterest", who := .household, name := "Fradrag for gjeldsrenter i alminnelig inntekt (22 %)",
+    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias debtInterestKey] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Fradrag for gjeldsrenter i alminnelig inntekt (22 %)",
     statute := "skatteloven § 6-40 (1), § 15-2",
-    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias "debtInterest"] },
-  { key := "childInvestmentIncome", who := .child, name := "Barns kapitalinntekt skattlagt hos foreldrene",
+    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias debtInterestKey] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Barns kapitalinntekt skattlagt hos foreldrene",
     statute := "skatteloven § 2-14 (1) (inntekt og formue til barn på 16 år eller yngre skattlegges sammen med foreldrene)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Barnets egen skatt på kapitalinntekt (fra 17 år)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Barnets egen skatt på kapitalinntekt (fra 17 år)",
     statute := "skatteloven § 2-14 (1) modsætningsvis (barn fra 17 år skattlegges særskilt)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
   -- model review (2 Dec 2026): skatteloven § 2-14 (1): the same rule when the child's capital income is stated under the
   -- ordinary income keys on the child (before: `dividends` / `interest` on a child were not read at all).
-  { key := "dividends", who := .child, name := "Barns utbytte skattlagt hos foreldrene",
+  { key := TaxKernel.K.«dividends», who := .child, name := "Barns utbytte skattlagt hos foreldrene",
     statute := "skatteloven § 2-14 (1) (inntekt og formue til barn på 16 år eller yngre skattlegges sammen med foreldrene)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«dividends».int c else 0, acts := [.add "dividends" .pit] },
-  { key := "dividends", who := .child, name := "Barnets egen skatt på utbytte (fra 17 år)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«dividends».int c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
+  { key := TaxKernel.K.«dividends», who := .child, name := "Barnets egen skatt på utbytte (fra 17 år)",
     statute := "skatteloven § 2-14 (1) modsætningsvis (barn fra 17 år skattlegges særskilt)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«dividends».int c, acts := [.own "dividends"] },
-  { key := "interest", who := .child, name := "Barns renteinntekt skattlagt hos foreldrene",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«dividends».int c, acts := [.own TaxKernel.K.«dividends»] },
+  { key := TaxKernel.K.«interest», who := .child, name := "Barns renteinntekt skattlagt hos foreldrene",
     statute := "skatteloven § 2-14 (1) (inntekt og formue til barn på 16 år eller yngre skattlegges sammen med foreldrene)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«interest».int c else 0, acts := [.add "interest" .pit] },
-  { key := "interest", who := .child, name := "Barnets egen skatt på renteinntekt (fra 17 år)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then TaxKernel.K.«interest».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«interest», who := .child, name := "Barnets egen skatt på renteinntekt (fra 17 år)",
     statute := "skatteloven § 2-14 (1) modsætningsvis (barn fra 17 år skattlegges særskilt)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«interest».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Barnets egen skatt på arbeidsinntekt (13 år eller eldre)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 17 then 0 else TaxKernel.K.«interest».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Barnets egen skatt på arbeidsinntekt (13 år eller eldre)",
     statute := "skatteloven § 2-14 (4) (barn som i inntektsåret er 13 år eller eldre skattlegges særskilt for sin arbeidsinntekt); folketrygdloven § 23-3",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 13 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Arbeidsinntekt for barn under 13 år skattlagt hos foreldrene",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 13 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Arbeidsinntekt for barn under 13 år skattlagt hos foreldrene",
     statute := "skatteloven § 2-14 (1), (4) (barn under 13 år skattlegges sammen med foreldrene også for arbeidsinntekt)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 13 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add "wages" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Fordel ved fri bolig",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 13 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Fordel ved fri bolig",
     statute := "skatteloven § 5-10, § 5-12 (fordel verdsettes til markedsverdi); folketrygdloven § 23-2",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Dividends retained in a share savings account",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Dividends retained in a share savings account",
     statute := "skatteloven § 10-21 (2)-(4) (dividends on qualifying shares in the account are exempt when received; interest cannot accrue in the account; withdrawals above contributions are taxable)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add "dividends" .income] } ]
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add TaxKernel.K.«dividends» .income] } ]
 
 def rules25 : List Rule := rulesFor 2025
 
 def rules26 : List Rule := rulesFor 2026
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Inngangsverdi ved arv og gave (kontinuitet)",
+  { key := TaxKernel.K.«acquiredBy», name := "Inngangsverdi ved arv og gave (kontinuitet)",
     statute := "skatteloven § 9-7 (1)-(3) (mottaker av arv eller gave trer inn i arvelaters eller givers inngangsverdier)",
     rw := basisRw false false false },
-  { key := "donatedToCharity", name := "Gave til frivillig organisasjon",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gave til frivillig organisasjon",
     statute := "skatteloven § 6-50 (fradrag bare for pengegaver); gave er ikke realisasjon (§ 9-2 (3) a)",
     rw := charityRw2 true 0 } ]
 
@@ -584,14 +592,14 @@ private def employerPensionContributionStatus (year : Nat) (adult : Json) (index
       ("ordinaryAnnualContributionCeiling", Json.num ⟨7 * ep.wages, 2⟩)] ++ extra), unresolved)
   else none
 
-private def employerPensionStatuses (year : Nat) (c : Canon) : List (Json × Bool) :=
+private def employerPensionStatuses (year : Nat) (c : HouseholdLine) : List (Json × Bool) :=
   ((TaxKernel.K.«adults».arr c.raw).toList).zipIdx.filterMap fun (adult, index) =>
     employerPensionContributionStatus year adult index
 
 /-- Skatteloven §§ 5-10 a, 14-3 (1): where an employer pension contribution above the
 statutory ceiling under Tjenestepensjonsloven § 4-7 (1) is paid or made available to the
 employee, the excess forms taxable employment income in the year of receipt/availability. -/
-private def addPaidExcessWages (year : Nat) (c : Canon) : Canon :=
+private def addPaidExcessWages (year : Nat) (c : HouseholdLine) : HouseholdLine :=
   let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   let deltas := rawAdults.map fun rawAdult =>
     match NoGlobal.Social.assessEmployerPension year rawAdult with
@@ -608,7 +616,7 @@ private def addPaidExcessWages (year : Nat) (c : Canon) : Canon :=
     { c with adults := adults', raw := raw' }
 
 private def withEmployerPensionDetail (m : GlobalModel) : GlobalModel :=
-  let yearNat : Nat := m.year.toNat?.getD 2025
+  let yearNat : Nat := m.year
   let minimumG : Int := if yearNat == 2025 then 124028 else if yearNat == 2026 then 130160 else 0
   { m with
     unsupported := fun args g =>

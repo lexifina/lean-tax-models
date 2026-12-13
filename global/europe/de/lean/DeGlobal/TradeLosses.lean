@@ -2,6 +2,8 @@ import DeGlobal.Model
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DeGlobal.FamilyIds
+import DeGlobal.ChargeIds
 
 /-!
 # Germany: eligible trade-tax loss carryforward
@@ -37,7 +39,7 @@ def offset (income available : Int) : Int :=
   min (pos available) (min (pos income) 1000000 + divR .down (6000 * pos (income - 1000000)) BP)
 
 def changedCharge (g : CanonGlobal) (c : Charge) : Charge :=
-  if c.tax != "Gewerbesteuer" || eligibleLoss g ≤ 0 then c else
+  if !c.isId DeGlobal.ChargeIds.Gewerbesteuer || eligibleLoss g ≤ 0 then c else
     let income := pos (c.base - min (pos c.base) (DeGlobal.localBusinessTaxDeduction g))
     let remaining := income - offset income (eligibleLoss g)
     let gross := DeGlobal.gewerbesteuerBase (DeGlobal.hebesatzPct g) remaining
@@ -47,7 +49,7 @@ def changedCharge (g : CanonGlobal) (c : Charge) : Charge :=
       statute := c.statute ++ "; GewStG §10a Sätze1-2,6,8-11: eligible separately determined trade-tax losses, 1 Million Euro plus 60 Prozent of excess (2025/2026)" }
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "1200 KSt, SolZ, GewSt" then f else
+  if f.id != some DeGlobal.FamilyIds.fam1200KstSolzGewst then f else
     { f with run := fun args g prev =>
         let cs := f.run args g prev
         if g.entity != .company || eligibleLoss g ≤ 0 || !(g.year == 2025 || g.year == 2026) then cs

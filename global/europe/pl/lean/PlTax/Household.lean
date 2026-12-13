@@ -82,6 +82,18 @@ def zusEmploymentMonths (p : PersonIn) : Nat :=
 #guard zusEmploymentMonths { wages := 42000, zusAuto := true, year := 2023 } = 6
 #guard zusEmploymentMonths { wages := 158606 } = 0
 
+/-- L057 (reviewer D6 2026-12-12, vendored 1.x copy): the spouses' assessment (`plFiling`, art. 6 ust. 2): `separate`, `joint`, or `best` (the default:
+the cheaper of the two); was a String matched in `compute`. Any other text is `other`: computed as `best` (as before),
+while `Result.filing` names the option chosen; the text is reported in `unsupported`. -/
+inductive PlFiling where
+  | best | separate | joint | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PlFiling.ofString : String → PlFiling
+  | "best" => .best | "separate" => .separate | "joint" => .joint | s => .other s
+-- provenance: regression (the typed reading selects the same inputs as the text match it replaces)
+#guard ["best", "separate", "joint", "", "Joint"].all fun s =>
+  (PlFiling.ofString s == .separate) == (s == "separate") && (PlFiling.ofString s == .joint) == (s == "joint")
+
 structure Household where
   id : String := ""
   year : Int := 2025
@@ -95,7 +107,7 @@ structure Household where
   charitable : Int := 0
   pensionContributions : Int := 0
   rentalOnePerson : Bool := false
-  filing : String := "best"
+  filing : PlFiling := .best
   /-- `pltax --fy-start` (convention mode only; Eurostat earn_net ESMS 3.4: "Income tax and social security
   contributions parameters refer to the beginning of the fiscal year, i.e. changes occurring later during the year are
   ignored"). In the years modelled (2022–2025) the only mid-year change of a tax or contribution parameter for skala
@@ -388,8 +400,8 @@ def compute (h : Household) : Result :=
       [("individual (unmarried adults)", sepT, usedPart, best - usedPart)]
   let net (o : String × Int × Int × Int) : Int := o.2.1 - o.2.2.1 - o.2.2.2
   let chosen := match h.filing with
-    | "separate" => opts.head!
-    | "joint" => (opts.getLast?).getD opts.head!
+    | .separate => opts.head!
+    | .joint => (opts.getLast?).getD opts.head!
     | _ => opts.foldl (fun b o => if net o < net b then o else b) opts.head!
   let flatT := (s2.map (fun x => x.flatTax)).foldl (· + ·) 0
   let invT := zl (pctGr ((h.interest + h.dividends) * 100) flatRate) * 100
@@ -405,6 +417,9 @@ def compute (h : Household) : Result :=
   let b800 := benefitChildAnnual h.year * minors.length
   let ds := 300 * (h.children.filter (fun a => 6 ≤ a && a ≤ 19)).length
   let uns : List String :=
+    (match h.filing with
+      | .other s => [s!"plFiling \"{s}\" is not one of best / separate / joint: computed as best"]
+      | _ => []) ++
     (if h.year = 2024 then ["tax year 2024: SUS ceiling 234 720 zł (M.P. 2023 poz. 1342); IKZE limits are the 2025 values"] else if h.year = 2023 then ["tax year 2023: SUS ceiling 208 050 zł (M.P. 2022 poz. 1014), 500 zł świadczenie wychowawcze; IKZE limits are the 2025 values"] else if h.year = 2022 then ["tax year 2022: 12 % scale with the art. 26 refund of Dz.U. 2022 poz. 1265 (hypothetical Polski Ład tax with the ulga dla pracowników), SUS ceiling 177 660 zł (M.P. 2021 poz. 1056), 500 zł świadczenie wychowawcze; IKZE limits and the January-June withholding are not modelled"] else if h.year ≠ 2025 then [s!"tax year {h.year} not modelled: the 2025 law was applied"] else []) ++
     (if h.adults.any (fun p => p.age = 25) then ["art. 21 ust. 1 pkt 148: an adult aged 25 turns 26 during 2025; exemption taken for the whole year"] else []) ++
     (if h.children.any (fun a => a = 17) then ["a child aged 17 turns 18 during 2025: 800+ and art. 27f taken for the whole year"] else []) ++

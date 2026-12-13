@@ -1,6 +1,7 @@
 import ClGlobal.SharedWiring
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ClGlobal.FamilyIds
 
 /-!
 Chile, national: LIR (DL824 Article1), art.17 No8(a) and its concluding
@@ -51,24 +52,24 @@ def taxableGain (g : CanonGlobal) : Int :=
 
 def taxIncrement (m : GlobalModel) (args : List String) (g : CanonGlobal) (gain : Int) : Int :=
   let c := m.route g
-  let c' : Canon :=
+  let c' : HouseholdLine :=
     { c with
       rentalIncome := c.rentalIncome + gain,
       raw := c.raw.setObjVal! TaxKernel.K.«rentalIncome».name (toJson (c.rentalIncome + gain)) }
   jsonIncomeTax (m.pit args c') - jsonIncomeTax (m.pit args c)
 
 def wrapFamily (m : GlobalModel) (f : Family) : Family :=
-  if f.name != "1100 mayor valor" then f else
+  if f.id != some ClGlobal.FamilyIds.fam1100MayorValor then f else
   { f with run := fun args g previous =>
       let cs := f.run args g previous
       let gain := taxableGain g
-      if gain == 0 || (cs.filter (fun c => c.tax == "Global complementario (mayor valor)" &&
-          c.event == "other gains")).length != 1 then cs else
+      -- L057 (reviewer D11): the IGC "mayor valor" charge by its typed id (was: its tax and event texts)
+      if gain == 0 || (cs.filter (fun c => c.isId ClGlobal.Capital.gcOtherGainsId)).length != 1 then cs else
       cs.map fun c =>
-        if c.tax == "Global complementario (mayor valor)" && c.event == "other gains" then
-          charge .pit c.tax gain id (fun _ => taxIncrement m args g gain)
+        if c.isId ClGlobal.Capital.gcOtherGainsId then
+          (charge .pit c.tax gain id (fun _ => taxIncrement m args g gain)
             (event := c.event)
-            (statute := "LIR art.17 No8(a), concluding related-transfer paragraphs: verified spouse/civil-partner transfer, full fiscal gain accrued this year; no10UTA exclusion; ordinary IGC,2025/2026")
+            (statute := "LIR art.17 No8(a), concluding related-transfer paragraphs: verified spouse/civil-partner transfer, full fiscal gain accrued this year; no10UTA exclusion; ordinary IGC,2025/2026")).withIdOpt c.chargeId
         else c }
 
 def diagnostics (g : CanonGlobal) : List String :=

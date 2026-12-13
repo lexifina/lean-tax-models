@@ -1,6 +1,7 @@
 import EeGlobal.Capital
 import EeGlobal.Consumption
 import EeGlobal.Corporate
+import EeGlobal.Other
 import EeGlobal.Social
 import EeGlobal.Y2026.Consumption
 
@@ -40,3 +41,19 @@ theorem anchor_EeGlobal_Corporate_citOnDistribution : EeGlobal.Corporate.citOnDi
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/rt_res2026_118122025022.txt (sha256 f7d5410cb5c1bcd3, offset 3560), in force: 2026. aasta riigieelarve seadus (RT I 118122025022) § 2 (6): sotsiaalmaksu kuumäär 886 eurot for 2026: "§2(6) Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav sotsiaalmaksu maksmise aluseks olev kuumäär on 886 eurot.". Reviewed. -/
 theorem anchor_EeGlobal_Social_kuumaarMonthly : EeGlobal.Social.kuumaarMonthly 2026 = 886 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ee_msms_para-014_gl_20261212.md (sha256 4f5a547d52795103, offset 46), in force: Mootorsõidukimaksu seadus § 14 (1) (Riigi Teataja terviktekst in force from 1.1.2026, § 14 unchanged since 1.1.2025; Global law estonia-law@35709bb, law/ee_msms_para-014_gl_20261212.md + ARCHIVE_INDEX): 0,92 from 5 years ... 0,18 from 14, 0,1 from 15, 0 from 20: "(1) M1-kategooria ja N1-kategooria mootorsõiduki maksumäär korrutatakse mootorsõiduki vanusest sõltuva kordajaga, mis on: - 1) 0,92, kui mootorsõiduki esmase registreerimise kuupäevast on maksustamisperioodi alguse kuupäevaks möödunud vähemalt 5 aastat; - 2) 0,84, kui mootorsõiduki esmase registreerimise kuupäevast on maksustamisperioodi alguse kuupäevaks möödunud vähemalt 6 aastat; - 3) 0,75, kui". Reviewed. -/
+theorem anchor_EeGlobal_Other_mvtAge_a22 : EeGlobal.Other.mvtAge = [(5, 92 * 100), (6, 84 * 100), (7, 75 * 100), (8, 67 * 100), (9, 59 * 100), (10, 51 * 100), (11, 43 * 100), (12, 35 * 100), (13, 26 * 100), (14, 18 * 100), (15, 10 * 100), (20, 0)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/rt_sms_121112026038.txt (sha256 6eb66a65d84a6b67, offset 34154), in force: Sotsiaalmaksuseadus § 7 (1), RT I 21.11.2026, 38 (same wording throughout 2026): "Sotsiaalmaksu määr on 33 protsenti maksustatavalt summalt.". Reviewed. -/
+theorem anchor_EeGlobal_Social_c0_o7 : EeGlobal.Social.c0.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/rt_reg_124092024004.txt (sha256 773fb2d4d65fb767, offset 748), in force: VV määrus RT I 24.09.2024, 4 (TKindlS § 41 (4)) § 1 (2), in force 1.1.2025, rates for 2025-2028: employer 0,8 %: "Tööandja töötuskindlustusmakse määr aastatel 2025–2028 on 0,8 protsenti". Reviewed. -/
+theorem anchor_EeGlobal_Social_c1_o7 : EeGlobal.Social.c1.sched = TaxKernel.Schedule.flat 80 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/rt_atkeas_129042026012.txt (sha256 4edca187054fc558, offset 220228), in force: ATKEAS § 56 (1), (1^1) as amended by RT I 02.01.2025, 1, in force from 1.1.2026 (redaktsioon RT I 29.04.2026, 12): "Fikseeritud määr on 123,50 eurot ja proportsionaalne määr 30 protsenti sigarettide maksimaalsest jaehinnast. RT I 2025-01-02 1 102012025001 2026-01-01 1 1 ) Sigarettidelt makstakse aktsiisi käesoleva paragrahvi lõikes 1 sätestatud määra alusel, kuid mitte vähem kui 209,95 eurot 1000 sigareti kohta.". Reviewed. -/
+theorem anchor_EeGlobal_Y2026_cig26_o7 : EeGlobal.Y2026.Consumption.cig26.perUnitNum = 12350 ∧ EeGlobal.Y2026.Consumption.cig26.minNum = 20995 ∧ EeGlobal.Y2026.Consumption.cig26.perUnitDen = 100000 ∧ EeGlobal.Y2026.Consumption.cig26.minDen = 100000 ∧ EeGlobal.Y2026.Consumption.cig26.adValoremBp = 30 * 100 := by decide

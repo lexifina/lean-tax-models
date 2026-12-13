@@ -91,13 +91,17 @@ def pitLine (args : List String) (j : Json) : Json :=
       (fun b r n k => Compare.Fr.monthC (Compare.Fr.ceil1For h.year n) (Compare.Fr.ceil2For h.year n) b r n k)
       (Compare.Fr.out h ("fr" :: args))) c
 
+/-- L057 (reviewer D16 2026-12-12): the CEHR surtax line of the 1.x output (kernel K10 `legacySurtaxId`, set by
+`legacyCharges`); `pitCharges` picks it by this id, not by its tax text. -/
+def cehrSurtaxId : ChargeId := legacySurtaxId "CEHR"
+
 /-- Split the existing charge without changing its sum, bearer or OECD category. -/
 def pitCharges (j : Json) : List Charge :=
   let component := TaxKernel.K.«capitalIncomeTax».int (j.getObjValD TaxKernel.K.«detail».name)
   let cehr := TaxKernel.K.«capitalIncomeCehr».int (j.getObjValD TaxKernel.K.«detail».name)
   if component == 0 && cehr == 0 then legacyCharges j else
     (legacyCharges j).map (fun c =>
-      let allocated := if c.tax == "incomeTax" then component else if c.tax == "CEHR" then cehr else 0
+      let allocated := if c.isId legacyIncomeTaxId then component else if c.isId cehrSurtaxId then cehr else 0
       if allocated == 0 then c else
         { c with base := c.base - allocated, relieved := c.relieved - allocated,
                  gross := c.gross - allocated, due := c.due - allocated })
@@ -110,8 +114,14 @@ def pitCharges (j : Json) : List Charge :=
           (event := "capital income")
           (statute := "CGI art. 223 sexies; reporting allocation of existing CEHR; unchanged liability")])
 
+
+-- provenance: property (L057 reviewer D16: pitCharges reads only the charges of legacyCharges, where the typed CEHR test selects exactly the line whose tax text is "CEHR": checked on a 1.x line with every surtax key of the FR 1.x models)
+#guard let cs := legacyCharges (Json.mkObj [("incomeTax", (5 : Int)), ("localIncomeTax", (0 : Int)), ("employeeSocial", (4 : Int)),
+    ("surtaxes", Json.mkObj [("CEHR", (1 : Int)), ("CDHR", (2 : Int)), ("PrelevementsSociauxCapital", (3 : Int))])])
+  cs.all (fun c => c.isId cehrSurtaxId == (c.tax == "CEHR")) && (cs.filter (·.isId cehrSurtaxId)).length == 1
+
 def base : GlobalModel :=
-  { GlobalModel.ofLine "FR" "France" "EUR" "2025" pitLine with pitCharges := pitCharges }
+  { GlobalModel.ofLine "FR" "France" "EUR" 2025 pitLine with pitCharges := pitCharges }
 
 /-- The 1.x income tax of a household (for stacking). -/
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)

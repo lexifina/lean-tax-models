@@ -7,8 +7,11 @@ Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of t
 namespace MwGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Stamp Duties Order 2020 Schedule item 7: K3 for every K100 of the consideration above K200, as basis points (3 %). -/
+def stampConveyanceBp : Int := 300
+
 def stampConveyance : Family :=
-  R4.transferDutyFamily "Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" 300 [.home, .realEstate, .land] "Stamp Duties Act Cap. 43:01 s. 36 (conveyance on sale) and Schedule item 7, Schedule replaced by the Stamp Duties Order 2020 (G.N. 86 of 2020, Malawi Gazette Supplement 23 October 2020; commons.laws.africa copy via an archived copy 2024-08-03, R4/fetch/p15/mw_stamp_order_gn86_2020.pdf, page 442 read on the page image); the 2014 consolidation (MalawiLII, R4/fetch/p15/mw_sda_2014.txt) had K1.50 per K100. Liability: 'the purchaser or transferee' (Schedule column)"
+  R4.transferDutyFamily "Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" stampConveyanceBp [.home, .realEstate, .land] "Stamp Duties Act Cap. 43:01 s. 36 (conveyance on sale) and Schedule item 7, Schedule replaced by the Stamp Duties Order 2020 (G.N. 86 of 2020, Malawi Gazette Supplement 23 October 2020; commons.laws.africa copy via an archived copy 2024-08-03, R4/fetch/p15/mw_stamp_order_gn86_2020.pdf, page 442 read on the page image); the 2014 consolidation (MalawiLII, R4/fetch/p15/mw_sda_2014.txt) had K1.50 per K100. Liability: 'the purchaser or transferee' (Schedule column)"
 
 def stampConveyanceT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

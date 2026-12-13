@@ -1,3 +1,4 @@
+import RuGlobal.Place
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -45,7 +46,7 @@ def assessedEnabled (g : CanonGlobal) : Bool :=
     g.assets.length <= 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
     0 < v && 0 < TaxKernel.K.«area».int p &&
     TaxKernel.K.«use».str p == "residential" && TaxKernel.K.«assessedValue».int p (-1) == v &&
-    g.assets.all (fun a => a.kind == .home && a.region == "Moscow" && a.assessed == v) &&
+    g.assets.all (fun a => a.kind == .home && RuGlobal.RuPlace.ofText a.region == RuGlobal.RuPlace.moscow && a.assessed == v) &&
     TaxKernel.K.«ruMoscowPropertyKind».str g.raw == "apartment" &&
     TaxKernel.K.«ruMoscowPropertyCompleteFacts».bool g.raw &&
     TaxKernel.K.«ruMoscowPropertyNoOtherBenefits».bool g.raw &&
@@ -96,6 +97,6 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     let actual := { g with year := w.year }
     if (w.year == 2025 || w.year == 2026) && w.eventYear == w.year && assessedRequested actual then
       if w.year == 2025 then { dm with base := withAssessed dm.base (assessedEnabled actual) }
-      else { dm with years := dm.years.map (fun m => if m.year == toString w.year then withAssessed m (assessedEnabled actual) else m) }
+      else { dm with years := dm.years.map (fun m => if (toString m.year) == toString w.year then withAssessed m (assessedEnabled actual) else m) }
     else dm
 end RuGlobal.MoscowProperty

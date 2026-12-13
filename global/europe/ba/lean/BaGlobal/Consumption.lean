@@ -45,3 +45,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.net { turnover := 100000, sales := [{ good := .other, net := 100000 }] } == 0
 
 end BaGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/uino_vat_law_09_05.txt: "VIII . PORESKA STOPA Član 23. Standardna stopa Standardna stopa PDV-a na oporezivi promet dobara i usluga i uvoz dobara u Bosnu i Hercegovinu iznosi 17%. IX. OSLOBAĐANJA OD PLAĆANJA PDV-A Č", quoted): standard rate 17 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 170,000, and a tax-inclusive price of 1,170,000 holds 170,000
+#guard BaGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 170000
+#guard BaGlobal.Consumption.vat.embedded { good := .other, amount := 1170000 } == 170000
+-- B3 statute tests: end

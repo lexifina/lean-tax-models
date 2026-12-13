@@ -15,6 +15,9 @@ from `y2026/build/b1/bt_social_cfg.json`.
 | PIT (1.x) | unknown (grade C) |
 | 5121 Excise and green tax | changed (A): Excise Tax Act of Bhutan 2025 from 1.1.2026 (alcohol Nu.1200/l pure alcohol, cigarettes Nu.10/stick) | `Y2026.Consumption` |
 | all other families | unknown (grade C) |
+
+L057 (reviewer D16 2026-12-12): the arm "5121 Excise and green tax" no longer drops charges by tax prefix: theorem
+`dropVacuousD16` (section L057D16) proves the drop kept every charge for all inputs.
 -/
 
 namespace BtGlobal.Y2026
@@ -36,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "NEEDS25 (reviewer RW2): RW2: Rules on the Property Ownership Transfer Tax Act 2020, rules 5-9: land transfer tax 3 % of the sale value or the PAVA assessed value, whichever is higher; building 3 % of the sale value or assessed value (rental-value method, capitalisation 12.5 freehold) whichever is higher; vehicles 1 %. Rule 15: payable by the person specified in the sale deed; rule 16: buyer at auctions and from diplomatic bodies on the minimum reserve price; rule 17: exempt between spouse, parents and children, grandparents to grandchildren, siblings (inheritance), divorce settlement, religious bodies, and others. R18 screen of the DRC list 1.6.2025-19.11.2026: the Act and Rules not amended, so the same in 2025 and 2026. Grade A for the rule text (read), B for no change. The Property Tax Act 2022 (in force 1.1.2023) adds only annual land tax and building tax of 0.1 % of taxable value (4100). (reviewer Y3)"
   | "2200 employer social contributions" =>
     .same "Regulation on Working Conditions 2022 ss.3,222-225: employer minimum 5% of monthly basic wage for covered participating private employment; commenced 1 January 2022, modelled in both 2025 and 2026. Default and btPFApplicable1/2/btPFBasic1/2 match employee-side scope and basic wage. Higher payments and public-service scheme rates remain uncomputed."
-  | "5121 Excise and green tax" => .replace ((BtGlobal.Y2026.exciseFamilies26).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["TDS on dividends (10 %)", "TDS on interest (5 %)", "Corporate income tax", "NPPF (employer 11 %)", "Land tax and building tax (0.1 % each)"].any fun t => ch.tax.startsWith t) })
+  | "5121 Excise and green tax" => .replace (BtGlobal.Y2026.exciseFamilies26)
   | "1200 corporate income tax and withholding" => .replace BtGlobal.Y2026.Corporate.families
   | "1100 capital income (final/schedular)" => .replace BtGlobal.Y2026.Capital.families
   | _ => .unknown
@@ -59,11 +62,44 @@ def model : GlobalModel := BtGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (plan.extra.map (·.name)) == ["5111 Goods and services tax (from 1.1.2026)"]
 #guard (plan.absent.map (·.oecd.code)).contains "5112"
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D16 2026-12-12): the tax-prefix drop the arm "5121 Excise and green tax" made on its 2026 list is vacuous
+for all inputs: the one family's charges are the 2026 excise rules' charges (taxes = the rules' names) and the eight
+classified-goods makers' flat charges (each a fixed "Excise tax on classified …" text), none of which begins with a
+dropped prefix. The drop is removed and the plan is the same. -/
+theorem dropVacuousD16 : ∀ f ∈ (BtGlobal.Y2026.exciseFamilies26),
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["TDS on dividends (10 %)", "TDS on interest (5 %)", "Corporate income tax", "NPPF (employer 11 %)", "Land tax and building tax (0.1 % each)"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [BtGlobal.Y2026.exciseFamilies26, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  intro a g p
+  apply List.filter_taxPrefix_vacuous
+  intro c hc
+  simp only [List.mem_append, or_assoc] at hc
+  rcases hc with h | h | h | h | h | h | h | h | h
+  · simp only [BtGlobal.Y2026.specificCharges26, List.mem_flatMap] at h
+    obtain ⟨⟨s, x⟩, -, hh⟩ := h
+    split at hh
+    · simp at hh
+    · simp only [List.mem_filter, List.mem_map] at hh
+      obtain ⟨⟨r, hr, rfl⟩, -⟩ := hh
+      rw [ExciseRule.toCharge_tax]
+      have hr' := hr.1
+      clear hr
+      revert r
+      simp [BtGlobal.Y2026.exciseRules26]
+  all_goals (simp only [BtGlobal.Y2026.fuelCharges26, BtGlobal.Y2026.passengerCharges26, BtGlobal.Y2026.beverageCharges26, BtGlobal.Y2026.nicotineCharges26, BtGlobal.Y2026.tobaccoCountCharges26, BtGlobal.Y2026.tobaccoMassCharges26, BtGlobal.Y2026.transportCharges26, BtGlobal.Y2026.deviceCharges26, List.mem_filterMap] at h)
+  all_goals (obtain ⟨⟨⟨s, x, cc, v⟩, i⟩, -, hh⟩ := h; simp only at hh; split at hh <;> simp only [Option.some.injEq, reduceCtorEq] at hh)
+  all_goals (subst hh; simp [flatCharge_tax])
+
+end L057D16
 
 end BtGlobal.Y2026
 

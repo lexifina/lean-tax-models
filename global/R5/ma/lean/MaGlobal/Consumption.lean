@@ -1,8 +1,10 @@
+import MaGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import MaGlobal.FamilyIds
 
 /-!
 # Morocco 2025: TVA (5111); TIC on cigarettes (5121)
@@ -58,13 +60,13 @@ def ticCigarettes : ExciseRule :=
 
 /-- Tableau L (circular 6619/210 Annex V, 1/1/2025): DH per 100 kg read as per 100 l: `(from mg/100 ml, num, den)` per litre. -/
 def ticSucre : List ExciseRule :=
-  [ { good := .nonAlcoholic, sub := "juiceDrinks", name := "TIC produits contenant du sucre (boissons à base de jus)", sugarBands := [(7001, 3, 8)],
+  [ { good := .nonAlcoholic, sub := MaGlobal.MaSub.«juiceDrinks».text, name := "TIC produits contenant du sucre (boissons à base de jus)", sugarBands := [(7001, 3, 8)],
       statute := "Dahir 1-77-340 art. 9 tableau L (LF 55-23, 2nd step 1/1/2025; circular 6619/210 Annex V item 6): plus de 7 g/100 ml, 37,5 DH/100 kg" },
-    { good := .nonAlcoholic, sub := "milkDrinks", name := "TIC produits contenant du sucre (boissons au lait)", sugarBands := [(8001, 6, 5)],
+    { good := .nonAlcoholic, sub := MaGlobal.MaSub.«milkDrinks».text, name := "TIC produits contenant du sucre (boissons au lait)", sugarBands := [(8001, 6, 5)],
       statute := "Dahir 1-77-340 art. 9 tableau L (circular 6619/210 Annex V item 4): boissons au lait plus de 8 g/100 ml, 120 DH/100 kg" },
-    { good := .nonAlcoholic, sub := "flavouredMilk", name := "TIC produits contenant du sucre (lait aromatisé)", sugarBands := [(8501, 6, 5)],
+    { good := .nonAlcoholic, sub := MaGlobal.MaSub.«flavouredMilk».text, name := "TIC produits contenant du sucre (lait aromatisé)", sugarBands := [(8501, 6, 5)],
       statute := "Dahir 1-77-340 art. 9 tableau L (circular 6619/210 Annex V item 4): lait aromatisé plus de 8,5 g/100 ml, 120 DH/100 kg" },
-    { good := .nonAlcoholic, sub := "syrups", name := "TIC produits contenant du sucre (sirops)", sugarBands := [(49001, 9, 2)],
+    { good := .nonAlcoholic, sub := MaGlobal.MaSub.«syrups».text, name := "TIC produits contenant du sucre (sirops)", sugarBands := [(49001, 9, 2)],
       statute := "Dahir 1-77-340 art. 9 tableau L (circular 6619/210 Annex V item 11): sirops plus de 49 g/100 ml, 450 DH/100 kg" } ]
 
 def ticSucreSubs : List String := ["juiceDrinks", "milkDrinks", "flavouredMilk", "syrups"]
@@ -138,7 +140,7 @@ def maDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def maScopedStatute : String := "Morocco CGI2025 arts91/92/99/247 XXXXI; qualified domestic categories, 2025 transitional rates; https://www.tax.gov.ma/wps/portal/DGI/Documentation-fiscale/Code-general-des-impots"
 
 def maBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ma"
+  (consumptionX g).any fun (_,x) => MaGlobal.MaScope.ofText x.sub == .scoped
 
 def maBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -158,7 +160,7 @@ def maBasket (g : CanonGlobal) : List Charge :=
   else if !maBasketReady g then [] else
     [charge .vat tva.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((maBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := maScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := maScopedStatute)]
 
 def maVatRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def maBusinessActive (g : CanonGlobal) : Bool := (maVatRegime g).startsWith "ma"
@@ -180,10 +182,10 @@ def maBusiness (g : CanonGlobal) : List Charge :=
   if !maBusinessReady g then [] else
   [charge .vat tva.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((maBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := maScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := maScopedStatute)]
 
 def consumption : Family :=
-  { name := "5111 TVA, 5121 TIC", covers := [.vat, .excise],
+  { name := "5111 TVA, 5121 TIC", id := some MaGlobal.FamilyIds.fam5111Tva5121Tic, covers := [.vat, .excise],
     run := fun _ g _ =>
       maBasket g ++ maBusiness g
       ++ exciseRuleCharges [ticCigarettes] g

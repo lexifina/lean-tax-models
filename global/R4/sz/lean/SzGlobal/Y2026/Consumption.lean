@@ -14,7 +14,9 @@ SACU common ones (the 2025 model likewise took the SA dates). From 1.1.2026 to 2
 namespace SzGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-def from26 : String := "2026-02-25"
+-- L057 D5: the day as a typed value (table bounds); its text below
+def from26Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2026 2 25
+def from26 : String := from26Day.iso
 
 /-- the 2025/2026 rules (GN 97 of 2025) as they stand on 1.1.2026: entries 1, 3, 5, 7 of the 2025 list -/
 def accises25 : List R4.Exc := [1, 3, 5, 7].map fun i => accises.getD i default
@@ -32,14 +34,14 @@ def accises26 : List R4.Exc :=
    amount26 (accises25.getD 3 default) 1179 "104.30.07 (2402.20.90): E11.79 per 10 cigarettes"]
 
 def upTo26 (e : R4.Exc) : ExciseRule :=
-  { e.toRule with validFrom := "", validTo := from26, statute := e.statute ++ "; 2026: to 24 February 2026 (the SACU 2026 amounts apply from 25 February 2026)" }
+  { e.toRule with validFrom := none, validTo := some from26Day, statute := e.statute ++ "; 2026: to 24 February 2026 (the SACU 2026 amounts apply from 25 February 2026)" }
 
-def from26Rule (e : R4.Exc) : ExciseRule := { e.toRule with validFrom := from26, validTo := "" }
+def from26Rule (e : R4.Exc) : ExciseRule := { e.toRule with validFrom := some from26Day, validTo := none }
 
 /-- 1.1.2026-24.2.2026: the 2025/2026 amounts; from 25.2.2026: the 2026/2027 amounts -/
 def accisesD26 : List ExciseRule := accises25.map upTo26 ++ accises26.map from26Rule
 
-def excise26 : Family := { excise with run := fun _ g _ => exciseRuleCharges accisesD26 g }
+def excise26 : Family := Family.withFamilyId ( { excise with run := fun _ g _ => exciseRuleCharges accisesD26 g }) ⟨"SzGlobal.excise"⟩
 
 def line26 (good : String) (qty abv : Nat) (date : String) : CanonGlobal :=
   excT s!"\{\"id\":\"t\",\"year\":{date.take 4},\"household\":\{\"id\":\"t\",\"adults\":[\{\"age\":40}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":100000,\"quantity\":{qty},\"abvBp\":{abv},\"date\":\"{date}\"}]}"

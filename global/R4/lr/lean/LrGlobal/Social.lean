@@ -7,8 +7,11 @@ NASSCORP employer contributions (pension 4 % + employment injury 2 %) (Executive
 namespace LrGlobal
 open TaxKernel TaxKernel.Global
 
+/-- NASSCORP employer rate in basis points: pension 4 % + employment injury 2 % (O3: lifted, value unchanged). -/
+def nasscorpBp : Int := 600
+
 def nasscorp : Family :=
-  R4.payrollCapFamily .sscEmployer "NASSCORP employer contributions (pension 4 % + employment injury 2 %)" 600 (-1) "Executive Law Chapter 89 (Act approved 27 Dec 2016, published 13 Feb 2017) § 89.16 (a); NASSCORP General Regulations 2023 reg. 15 (rates in Schedule I) (R4/fetch/lr11) [text version: Executive Law Chapter 89 as approved 27 December 2016 and published 13 February 2017; NASSCORP General Regulations 2023 as issued (R4/fetch/lr11)]" (level := .social)
+  R4.payrollCapFamily .sscEmployer "NASSCORP employer contributions (pension 4 % + employment injury 2 %)" nasscorpBp (-1) "Executive Law Chapter 89 (Act approved 27 Dec 2016, published 13 Feb 2017) § 89.16 (a); NASSCORP General Regulations 2023 reg. 15 (rates in Schedule I) (R4/fetch/lr11) [text version: Executive Law Chapter 89 as approved 27 December 2016 and published 13 February 2017; NASSCORP General Regulations 2023 as issued (R4/fetch/lr11)]" (level := .social)
 
 def nasscorpT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -18,3 +21,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end LrGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Executive Law Chapter 89 (Act approved 27 Dec 2016, published 13 Feb 2017) § 89.16 (a); NASSCORP General Regulations 2023 reg. 15 (rates in Schedule I) (R4/fetc; rate 4 % + 2 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((LrGlobal.nasscorp.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [60000]
+#guard ((LrGlobal.nasscorp.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6000000000]
+-- B2 payroll tests: end

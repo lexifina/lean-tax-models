@@ -37,11 +37,11 @@ def acc26 : List ExciseRule :=
 def cigarettes26 : List ExciseRule :=
   [{ good := .cigarettes, name := "Acciza (țigarete)", perUnitNum := 576360, perUnitDen := 1000000,
      adValoremBp := 1000, minNum := 71897, minDen := 100000,
-     validFrom := "2026-01-01", validTo := "2026-04-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 1),
      statute := "Codul fiscal343(2),(4)d),(5)-(6), anexa1 pct6, consolidated official2026 text read; Legea141/2025 V(2): 576.360 lei/1000 to31March2026, plus10% declared retail price, minimum718.97 lei/1000 in2026; https://legislatie.just.ro/Public/DetaliiDocument/171282" },
    { good := .cigarettes, name := "Acciza (țigarete)", perUnitNum := 584025, perUnitDen := 1000000,
      adValoremBp := 1000, minNum := 71897, minDen := 100000,
-     validFrom := "2026-04-01", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Codul fiscal343(2),(4)d),(5)-(6), anexa1 pct6, consolidated official2026 text read; Ordinul377/27March2026 art1 (official consolidated343 note, MO252/31March2026): 584.025 lei/1000 from1April2026, plus10% declared retail price, minimum718.97 lei/1000; https://legislatie.just.ro/Public/DetaliiDocument/171282" }]
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

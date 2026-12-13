@@ -1,3 +1,4 @@
+import GyGlobal.Sub
 import GyGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -64,7 +65,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 /-- Guyana ExciseTaxAct82:03 ss3,4(2); ExciseTaxRegulations reg2 andSchedulepp3-4 (GRArevision10March2025): importedbeer135GYD/L,wine150GYD/L,beveragespirits220GYD/L,cigarettes2500GYD/1000sticks. Explicitordinarytaxableimports; certifiedquantity includesretailcontainerminimum. Fuelnotincludedpendingcurrentrelieforders. https://www.gra.gov.gy/wp-content/uploads/2025/03/Excise-Tax-Regulations-revised-March-10-2025.pdf -/
 def declaredExciseDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || !x.imported || x.sub != "gyDeclaredImportBase" ||
+  if g.year != 2025 || !x.imported || GyGlobal.GySub.ofText x.sub != GyGlobal.GySub.«gyDeclaredImportBase» ||
      s.amount < 0 || s.quantity <= 0 then none else
   let rate : Int := match s.good with
     | .beer => 1350
@@ -141,3 +142,21 @@ def withDeclaredExcise2026 (m : GlobalModel) : GlobalModel :=
   { noted with families := noted.families ++ [declaredExciseFamily2026] }
 
 end GyGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/gra_how_to_calculate_vat.txt: "und & Partial Exemption Zero-Rated & Exempt Supplies Imported Services Rates & Calculations Interest & Penalties VAT Rates Value Added Tax (VAT) is a 14% tax on all local or imported goods a", quoted): standard rate 14 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 140,000, and a tax-inclusive price of 1,140,000 holds 140,000
+#guard GyGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 140000
+#guard GyGlobal.Consumption.vat.embedded { good := .other, amount := 1140000 } == 140000
+-- B3 statute tests: end
+
+-- O9B pins (2026 excise on declared imports). Excise Tax Regulations (GRA revision 16 February 2026), reg. 2 and
+-- Schedule pp. 3-4: "Beer $135.00 per litre"; "Other Potable Spirits $220.00 per litre"; cigarettes "$2,500 per
+-- thousand (1,000) sticks". Quantity is in thousandths of a litre / stick; duty rounded down to the dollar.
+-- beer 123.457 L x 135 = 16,666.695 -> 16,666; spirits 98.765 L x 220 = 21,728.3 -> 21,728;
+-- cigarettes 23,456 sticks x 2,500 / 1,000 = 58,640; wine: no 2026 rate is applied (none).
+-- provenance: statute (Excise Tax Regulations rev. 16 Feb 2026, reg. 2 and Schedule; Excise Tax Act Cap. 82:03 ss. 3, 4 (2))
+#guard ([({ good := .beer, amount := 1000, quantity := 123457 } : TaxKernel.Global.Spend), { good := .spirits, amount := 1000, quantity := 98765 },
+    { good := .cigarettes, amount := 1000, quantity := 23456000 }, { good := .wine, amount := 1000, quantity := 123457 }].map fun s =>
+  GyGlobal.Consumption.declaredExciseDuty2026 { id := "t", year := 2026, household := { id := "t" } }
+    s { imported := true, sub := GyGlobal.GySub.«gyDeclaredImportBase».text })
+  == [some 16666, some 21728, some 58640, none]

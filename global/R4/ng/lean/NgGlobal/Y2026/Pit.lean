@@ -89,7 +89,7 @@ def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryO
   let ti := pos (total - relief)
   (sched26.tax Rule.unitDown ti, ti, total, pen)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let nmw := some minimumWageMonthly2026
@@ -140,7 +140,7 @@ def k26 : Country :=
     computeWith := fun _ c => out26 c }
 
 /- The 2026 line goes through `out26` (h1-like: 18,000,000 of wages, 8 % pension; 2025 2,923,520). -/
-def h1 : Canon := { id := "h1", adults := [NgTax.adultW 18000000] }
+def h1 : HouseholdLine := { id := "h1", adults := [NgTax.adultW 18000000] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NgTax.country.computeWith [] h1).incomeTax = 2923520
 /- 2026: total income 16,560,000: 330,000 + 1,620,000 + 4,560,000 x 21 % = 2,907,600. -/
@@ -184,5 +184,13 @@ is capped at N500,000: 330,000 + 1,100,000 x 18 % = 528,000; N2,000,000 rent: re
 #guard (out26 { id := "ordinary-above-minimum-2026", adults := [NgTax.adultW 1000000] }).incomeTax = 18000
 -- NTA 2025 s. 30(1) & s. 30(2)(a)(iv): wages N5,000,000 -> total N4,600,000; homeLoanInterest N600,000 -> chargeable N4,000,000 -> 330,000 + 1,000,000 * 18% = N510,000 (vs N618,000 without loan interest).
 #guard (out26 { id := "hli-2026", adults := [NgTax.adultW 5000000], raw := Lean.Json.mkObj [("homeLoanInterest", Lean.Json.num 600000)] }).incomeTax = 510000
+
+
+-- provenance: statute (NTA 2025 s. 163 / Fifth Schedule: employment income of the national minimum wage or less exempt; N70,000 x 12 = N840,000)
+#guard NgTax.earnsMinWageOrLess (some minimumWageMonthly2026) (NgTax.adultW 840000) == true
+#guard NgTax.earnsMinWageOrLess (some minimumWageMonthly2026) (NgTax.adultW 840001) == false
+-- provenance: statute (NTAA 2025 s. 51: final withholding 10 % on qualifying interest; 10 % x 1,234,567 = 123,456.7 -> 123,456; no wages)
+#guard (out26 { id := "i", adults := [NgTax.adultW 0], interest := 1234567, raw := Lean.Json.mkObj [("ngShortTermOrCorpBondInterest", Lean.Json.bool true)] }).incomeTax == 123456
+#guard (out26 { id := "i", adults := [NgTax.adultW 0], interest := 1234567, raw := Lean.Json.mkObj [("resident", Lean.Json.bool false)] }).incomeTax == 123456
 
 end NgGlobal.Y2026.Pit

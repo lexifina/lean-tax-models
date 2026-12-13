@@ -11,6 +11,33 @@ Amounts are centavos; taxes before rounding are ticks (centavos × 10,000).
 namespace MxTax
 open TaxKernel
 
+/-- L057 (reviewer D6 2026-12-12, vendored 1.x copy): the regime of a person's business income (LISR Título IV, input `mxRegime`): `general` (Cap. II
+Sección I, the statutory default), `resico` (art. 113-E option), `company` (the activity run through an own company).
+Was a String compared with literals. Any other text is `other`: it keeps the text (printed back in `persons[].regime`
+as before), matches no declared regime (so the general rules apply, as before) and is reported in `unsupported`. -/
+inductive Regime where
+  | general | resico | company | other (text : String)
+  deriving Repr, Inhabited, BEq, DecidableEq
+def Regime.ofString : String → Regime
+  | "general" => .general | "resico" => .resico | "company" => .company | s => .other s
+def Regime.name : Regime → String
+  | .general => "general" | .resico => "resico" | .company => "company" | .other s => s
+
+/-- L057 (reviewer D6 2026-12-12, vendored 1.x copy): the art. 140 dividend choice (`mxDividendCredit`): `best`, `credit`, `noCredit` (input `"none"`);
+any other text is `other` (computed as `best`, as before) and is reported in `unsupported`. -/
+inductive DivCredit where
+  | best | credit | noCredit | other (text : String)
+  deriving Repr, Inhabited, BEq, DecidableEq
+def DivCredit.ofString : String → DivCredit
+  | "best" => .best | "credit" => .credit | "none" => .noCredit | s => .other s
+-- provenance: regression (the typed readings select the same inputs as the text comparisons they replace, and print
+-- the same text back)
+#guard ["general", "resico", "company", "", "Resico", "x"].all fun s =>
+  (Regime.ofString s).name == s && (Regime.ofString s == .resico) == (s == "resico") &&
+  (Regime.ofString s == .company) == (s == "company") && (Regime.ofString s == .general) == (s == "general")
+#guard ["best", "credit", "none", "", "Credit"].all fun s =>
+  (DivCredit.ofString s == .credit) == (s == "credit") && (DivCredit.ofString s == .noCredit) == (s == "none")
+
 structure PersonIn where
   wage : WageIn := {}
   /-- pesos: jubilaciones / pensiones (art. 93 fr. IV, Cap. I) -/
@@ -21,7 +48,7 @@ structure PersonIn where
   seRevenue : Int := 0
   /-- "general" (statutory default), "resico" (art. 113-E option), "company" (activity run through an own company
   paying the 30 % CIT and distributing the rest as dividends) -/
-  regime : String := "general"
+  regime : Regime := .general
   interest : Int := 0
   dividends : Int := 0
   capitalGains : Int := 0
@@ -34,7 +61,7 @@ structure PersonIn where
   ppr : Int := 0
   rentBlind : Bool := true
   /-- "best" (the taxpayer takes the art. 140 gross-up and credit when it lowers the tax), "credit", "none" -/
-  divCredit : String := "best"
+  divCredit : DivCredit := .best
   deriving Repr, Inhabited
 
 structure PersonOut where
@@ -133,10 +160,10 @@ def personTax (p : PersonIn) : PersonOut :=
   -- 2 Dec 2026: LISR art. 113-E párrafo sexto: RESICO may be combined with Cap. I wages and
   -- Cap. VI interest only "siempre que el total de los ingresos obtenidos ... en su conjunto, no excedan" 3,500,000;
   -- párrafo octavo fr. IV bars those who receive ingresos asimilados a salarios. Otherwise the general regime applies.
-  let resicoApplies := p.regime == "resico" && !p.wage.asimilado &&
+  let resicoApplies := p.regime == .resico && !p.wage.asimilado &&
     ((p.wage.wages ≤ 0 && p.interest ≤ 0) || cts (pos p.wage.wages + pos revenue + pos p.interest) ≤ resicoLimit)
   let rm := if resicoApplies then resicoMonths (cts revenue) else 0
-  let company := p.regime == "company"
+  let company := p.regime == .company
   let cit := if company then mulDivHU (cts (pos p.se)) citRate BP else 0
   let companyDiv := if company then cts (pos p.se) - cit else 0
   let seAcc := if company then 0 else if resicoApplies then mulDivHU (cts p.se) (12 - rm) 12 else cts p.se
@@ -149,7 +176,7 @@ def personTax (p : PersonIn) : PersonOut :=
     + pos p.capitalGains) + (if resicoApplies then cts revenue else if company then companyDiv else cts p.se) + p.acquisitionGross
   let vNo := variant p other totalIncome divC false
   let vYes := variant p other totalIncome divC true
-  let useCredit := if p.divCredit == "credit" then true else if p.divCredit == "none" then false
+  let useCredit := if p.divCredit == .credit then true else if p.divCredit == .noCredit then false
     else decide (0 < divC) && decide (vYes.isr < vNo.isr)
   let v := if useCredit then vYes else vNo
   { exemptWages := w.exempt, taxableWages := w.taxable, pensionTaxable, seAccumulated := seAcc,

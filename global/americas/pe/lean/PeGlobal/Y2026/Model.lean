@@ -4,6 +4,7 @@ import PeGlobal.Y2026.PitLine
 import PeGlobal.Y2026.Property
 import PeGlobal.Y2026.Transfers
 import PeGlobal.Y2026.Capital
+import PeGlobal.FamilyIds
 
 /-!
 # Peru: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -70,8 +71,21 @@ def model : GlobalModel := PeGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (PeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard PeGlobal.model.families.all fun f => (f.name == "1100 rentas de segunda categoría: ganancias de capital (LIR arts. 2, 36, 52-A)") == (f.id == some PeGlobal.FamilyIds.fam1100RentasDeSegundaCategoriaGanancias)
+#guard model.families.all fun f => (f.name == "1100 rentas de segunda categoría: ganancias de capital (LIR arts. 2, 36, 52-A)") == (f.id == some PeGlobal.FamilyIds.fam1100RentasDeSegundaCategoriaGanancias)
+#guard PeGlobal.model.families.all fun f => (f.name == "1200 Impuesto a la renta (tercera categoría)") == (f.id == some PeGlobal.FamilyIds.fam1200ImpuestoALaRentaTerceraCategoria)
+#guard model.families.all fun f => (f.name == "1200 Impuesto a la renta (tercera categoría)") == (f.id == some PeGlobal.FamilyIds.fam1200ImpuestoALaRentaTerceraCategoria)
+-- provenance: property (L057 reviewer D17: on the base and year models, the typed id read in AnnualVehicle.withAnnual selects exactly the family its printed name did)
+#guard PeGlobal.model.families.all fun f => (f.name == "5200 Impuesto al Patrimonio Vehicular") == (f.id == some PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular)
+#guard model.families.all fun f => (f.name == "5200 Impuesto al Patrimonio Vehicular") == (f.id == some PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular)
+#guard PeGlobal.model.families.any (·.id == some PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular) && model.families.any (·.id == some PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular)
+#guard PeGlobal.Property.vehF.name == "5200 Impuesto al Patrimonio Vehicular"
+-- provenance: property (L057 reviewer D13: on the base and year models, picking the capital stacking family by its typed id (AmerCommon.capitalStackId) selects exactly the families its printed name did)
+#guard PeGlobal.model.families.all fun f => (f.name == "1100 capital income and gains stacked on the 1.x model") == (f.id == some AmerCommon.capitalStackId)
+#guard model.families.all fun f => (f.name == "1100 capital income and gains stacked on the 1.x model") == (f.id == some AmerCommon.capitalStackId)
 end PeGlobal.Y2026
 
 namespace PeGlobal

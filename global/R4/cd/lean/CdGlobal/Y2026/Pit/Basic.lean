@@ -91,7 +91,7 @@ def irpp (r : Int) (deps : Nat) : Int :=
   -- Official DGI Law 23/053, JO 29.12.2023 p. 83; effective 2026 (art. 153).
   100 * divR .halfUp (t - pct (perDependant * d) tLow) 100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let socIn := (c.int? "cnssEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && socIn == 0
@@ -194,7 +194,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard irpp 5000901 0 = 516700 ∧ ipr 5000901 0 = 516855
 
 -- Y2026 Loi 23/053 arts. 123–124 symmetry guards: swapping spouses must not change household IRPP
-private def qaMarried (w0 w1 : Int) (nCh : Nat) : Canon :=
+private def qaMarried (w0 w1 : Int) (nCh : Nat) : HouseholdLine :=
   { id := "qa", year := 2026, married := true, children := List.replicate nCh { age := 10 },
     adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }] }
 
@@ -203,5 +203,16 @@ private def qaMarried (w0 w1 : Int) (nCh : Nat) : Canon :=
        (out (qaMarried 2000000 0 0)).incomeTax = 55900
 #guard (out (qaMarried 1000000 10000000 2)).incomeTax =
        (out (qaMarried 10000000 1000000 2)).incomeTax
+
+-- provenance: statute (Loi 23/053 art. 91: « chiffre d'affaires annuel hors taxes, compris entre 25.000.001,00 de Francs congolais et 300.000.000,00 »; small-enterprise IRPP « pour les activités de vente, à 1% du chiffre d'affaires annuel ... prestation de services, à 2% »; art. 122: minimum 1 % of turnover; O.-L. 69/009 titre II art. 11: rents 22 %)
+-- arithmetic: services 25000001 -> 2 % = 500000 (500000.02); 25000000 is not small -> max(0, 1 %) = 250000;
+-- services 300000000 -> 6000000; 300000001 is not small -> 3000000; sales 300000000 -> 1 % = 3000000 (services there: 6000000)
+-- arithmetic: rent 1234567 -> floor(1234567*22/100) = 271604
+#guard (out { id := "sb", year := 2026, adults := [{ age := 45 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("businessRevenue", Lean.toJson (25000001 : Int)), ("businessKind", .str "services")]])] }).incomeTax = 500000
+#guard (out { id := "sb", year := 2026, adults := [{ age := 45 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("businessRevenue", Lean.toJson (25000000 : Int)), ("businessKind", .str "services")]])] }).incomeTax = 250000
+#guard (out { id := "sb", year := 2026, adults := [{ age := 45 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("businessRevenue", Lean.toJson (300000000 : Int)), ("businessKind", .str "services")]])] }).incomeTax = 6000000
+#guard (out { id := "sb", year := 2026, adults := [{ age := 45 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("businessRevenue", Lean.toJson (300000001 : Int)), ("businessKind", .str "services")]])] }).incomeTax = 3000000
+#guard (out { id := "sb", year := 2026, adults := [{ age := 45 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("businessRevenue", Lean.toJson (300000000 : Int)), ("businessKind", .str "sales")]])] }).incomeTax = 3000000
+#guard (out { id := "rt", year := 2026, adults := [{ age := 45 }], rentalIncome := 1234567 }).incomeTax = 271604
 
 end CdTax26

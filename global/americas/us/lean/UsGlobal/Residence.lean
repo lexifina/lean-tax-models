@@ -113,7 +113,7 @@ def family (y : Nat) : Family :=
          (statute := "26 U.S.C. § 871 (a), (b); § 63 (c) (6) (B); § 1411 (e) (1)")] ++ nrCharges y g }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 

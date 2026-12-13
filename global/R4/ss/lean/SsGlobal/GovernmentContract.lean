@@ -50,4 +50,11 @@ private def withContract (model : GlobalModel) : GlobalModel :=
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withContract model.base, years := model.years.map withContract }
 
+
+/- Financial Act 2024/25 Sch. 1 replacement item 6 (law/fa2425_sched1_ocr300_20261213.txt): "Government contract payment to a resident | 5% | 15%"
+   (FY2024/25 column 15 %); non-resident 20 %. Payment 1,234,567: 15 % = 185,185.05 -> 185,185; 20 % = 246,913.4 -> 246,913. -/
+-- provenance: statute (Financial Act 2024/25 Schedule 1 item 6, government contract payments)
+#guard (match Lean.Json.parse "{\"governmentInstitution\":true,\"date\":\"2025-03-15\",\"recipientResident\":true,\"amount\":1234567}" with | .ok r => (assessment r default 1).toOption.map (·.due) | .error _ => none) == some 185185
+#guard (match Lean.Json.parse "{\"governmentInstitution\":true,\"date\":\"2025-03-15\",\"recipientResident\":false,\"amount\":1234567}" with | .ok r => (assessment r default 1).toOption.map (·.due) | .error _ => none) == some 246913
+
 end SsGlobal.GovernmentContract

@@ -1,6 +1,7 @@
 import AuGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AuGlobal.ChargeIds
 
 /-!
 Australia, federal company share gains: ITAA1997 ss768-505,768-510,768-515,
@@ -80,7 +81,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if c.oecd == .cit && c.tax == "Income tax on companies" &&
+        if c.oecd == .cit && c.isId AuGlobal.ChargeIds.IncomeTaxOnCompanies &&
             (gainReduction g > 0 || lossAddBack g > 0) then
           { c with statute := c.statute ++
             "; ITAA1997 ss768-505,768-510,768-515,768-520: verified ordinary foreign-share market-method gain reduction; ss102-5,102-10: verified ordinary share loss has no ordinary-income deduction; annual2024-25/2025-26" }

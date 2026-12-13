@@ -59,7 +59,7 @@ def vat26 : Family :=
   { name := s!"5111 {vatX26.name}", covers := [.vat], run := fun _ g _ =>
     (if g.consumption.isEmpty then [] else
       [charge .vat vatX26.name ((g.consumption.map (·.amount)).foldl (· + ·) 0) id
-        (fun _ => qualifiedBasket26 g) (event := "basket") (bearer := .consumer) (statute := statute26)])
+        (fun _ => qualifiedBasket26 g) (eventTag := some .basket) (bearer := .consumer) (statute := statute26)])
     ++ (if g.entity == .company && !g.company.sales.isEmpty then
       [(companyVat26 g).businessCharge g.company statute26] else []) }
 

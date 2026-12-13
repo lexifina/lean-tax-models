@@ -197,6 +197,7 @@ def bandTax (t : Int) : Int :=
 
 theorem nsTax_2025 (N : Int) : nsTax p2025 N = bandTax (step3 N) := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem step3_mono (N N' : Int) (h : N ≤ N') : step3 N ≤ step3 N' := by
   unfold step3 pos; omega
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -211,6 +212,7 @@ theorem overlap0_mono (lo hi t t' : Int) (h : t ≤ t') : overlap 0 t lo hi ≤ 
 theorem above0_mono (lo t t' : Int) (h : t ≤ t') : above 0 t lo ≤ above 0 t' lo := by
   unfold above pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem bandTax_mono (t t' : Int) (h : t ≤ t') : bandTax t ≤ bandTax t' := by
   unfold bandTax
   have h1 := Int.mul_le_mul_of_nonneg_left (overlap0_mono 0 3770000 t t' h) (show (0:Int) ≤ 2000 by decide)

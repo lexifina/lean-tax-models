@@ -54,4 +54,8 @@ it is not in the model. -/
 def propertyUnsupported (g : CanonGlobal) : List String :=
   (if (propertyPre3q.run [] g []).isEmpty then [] else ["4100 buildings and land tax grade C (year-in-force audit, pass 3q): Law 11/1954 in an unofficial reprint without amendment notes is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ propertyUnsupportedPre3q g
 
+/- Art. 5(أ) 8 % of rent: 123,457 -> 9,876.56 -> 9,876. Art. 9(3)+5(ج): 6 % of 1,234,567 = 74,074 -> 8 % = 5,925.9 -> 5,925. -/
+-- provenance: statute (Buildings and Land Tax Law art. 5(أ), 5(ج), 9(3))
+#guard buildingTax 123457 == 9876 ∧ landTax 1234567 == 5925
+
 end JoGlobal

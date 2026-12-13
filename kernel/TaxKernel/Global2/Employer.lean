@@ -17,7 +17,7 @@ only, so these were booked on company lines and households had no charge.
 | `"employerPayroll"` | `payroll` | the employer's annual gross payroll, local currency |
 | `"employerEmployees"` | `employees` | the employer's headcount |
 | `"employerSector"` | `sectors` | the employer's sector, a string or an array (names as `company.sector`, `Sector.canonical`) |
-| `"employerRiskClass"` | `riskClass` | the employer's risk or tariff class (a string or a number, read as text) |
+| `"employerRiskClass"` | `riskClass` | the employer's risk or tariff class: a number or digit text (`RiskClassIn.num`); other text is kept for the report and decides no test (L057, reviewer D9) |
 
 `Adult` is unchanged; `employerOf g i` reads adult `i`'s record from the household's input line. A 1.x household
 gives none of them (`employerOf_null`).
@@ -44,12 +44,36 @@ never yields a rate from a conditional rule unless the rule presumes it), `Emplo
 namespace TaxKernel.Global
 open Lean TaxKernel
 
+/-- L057 (reviewer D9 2026-12-12): an employer's risk or tariff class as the line states it: absent, a class number (a JSON
+number or digits), or other text, kept for the report. A `riskClasses` test matches class numbers only; other text decides
+no test (the fact counts as not given, so the levy reports `employerRiskClass`), never a match by text. -/
+inductive RiskClassIn where
+  | absent
+  | num (n : Nat)
+  | other (text : String)
+  deriving Repr, Inhabited, BEq, DecidableEq
+
+/-- The class at key `k`: a non-negative whole JSON number or canonical digit text ("3", not "03") is `num`, other
+non-empty text `other`. -/
+def RiskClassIn.ofJson (j : Json) (k : String) : RiskClassIn :=
+  match j.getObjVal? k with
+  | .ok (.str s) => if s.isEmpty then .absent else
+      match s.toNat? with | some n => if toString n == s then .num n else .other s | none => .other s
+  | .ok (.num n) => let i := numToInt n; if 0 ≤ i then .num i.toNat else .other (toString i)
+  | _ => .absent
+
+/-- The class as the line's text (`""`: absent), exactly the text read before L057 (`jsonText`): for messages and for
+the per-model readers whose classes are names (VE). -/
+def RiskClassIn.text : RiskClassIn → String
+  | .absent => "" | .num n => toString n | .other t => t
+
 /-- What the line says of an employer. -/
 structure EmployerFacts where
   payroll : Int := -1
   employees : Int := -1
   sectors : Option (List String) := none
-  riskClass : String := ""
+  /-- L057 (reviewer D9): was the class as text -/
+  riskClass : RiskClassIn := .absent
   /-- 2.7.0 (R4-18-1): the employer's annual turnover (−1: not given) -/
   turnover : Int := -1
   deriving Repr, Inhabited, BEq
@@ -73,7 +97,7 @@ def jsonText (j : Json) (k : String) : String :=
 /-- Facts from a record with the given keys. -/
 def EmployerFacts.ofJson (j : Json) (payroll employees sector risk : String) (turnover : String := "") : EmployerFacts :=
   { payroll := intField j payroll (-1), employees := intField j employees (-1), sectors := jsonStrings j sector,
-    riskClass := jsonText j risk, turnover := if turnover.isEmpty then -1 else intField j turnover (-1) }
+    riskClass := RiskClassIn.ofJson j risk, turnover := if turnover.isEmpty then -1 else intField j turnover (-1) }
 
 /-- The record of adult `i` (0-based) in the household's input line. -/
 def adultJson (g : CanonGlobal) (i : Nat) : Json := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Json.null
@@ -105,7 +129,8 @@ inductive EmployerTest where
   | employeesAtMost (n : Int)
   | inSectors (l : List String)
   | notInSectors (l : List String)
-  | riskClasses (l : List String)
+  /-- the class is one of these numbers (L057, reviewer D9: was a list of texts) -/
+  | riskClasses (l : List Nat)
   /-- 2.7.0 (R4-18-1): turnover ≥ x -/
   | turnoverAtLeast (x : Int)
   /-- 2.7.0 (R4-18-1): turnover < x -/
@@ -122,7 +147,7 @@ def eval : EmployerTest → EmployerFacts → Option Bool
   | .employeesAtMost n, f => if f.employees < 0 then none else some (decide (f.employees ≤ n))
   | .inSectors l, f => f.sectors.map fun s => s.any l.contains
   | .notInSectors l, f => f.sectors.map fun s => !s.any l.contains
-  | .riskClasses l, f => if f.riskClass == "" then none else some (l.contains f.riskClass)
+  | .riskClasses l, f => match f.riskClass with | .num n => some (l.contains n) | .absent | .other _ => none
   | .turnoverAtLeast x, f => if f.turnover < 0 then none else some (decide (x ≤ f.turnover))
   | .turnoverBelow x, f => if f.turnover < 0 then none else some (decide (f.turnover < x))
 

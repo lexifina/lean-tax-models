@@ -1,8 +1,10 @@
+import IdGlobal.Sub
 import IdGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import IdGlobal.FamilyIds
 
 /-!
 # Indonesia 2025: value added tax, PPN (5111); cukai on alcoholic drinks (5121); tobacco cukai (5121)
@@ -92,7 +94,7 @@ def idLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
   if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def idBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "id"
+  (consumptionX g).any fun (_,x) => IdGlobal.IdScope.ofText x.sub == .scoped
 
 def idBasketRates (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -113,7 +115,7 @@ def idBasket (g : CanonGlobal) : List Charge :=
     let bp := r.getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := idScopedStatute)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := idScopedStatute)]
 
 def idRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def idBusinessActive (g : CanonGlobal) : Bool := (idRegime g).startsWith "id"
@@ -153,7 +155,7 @@ def idBusiness (g : CanonGlobal) : List Charge :=
     let cj := g.raw.getObjValD TaxKernel.K.«company».name
     let prev := TaxKernel.K.«vatPreviousBookYearTaxableTurnover».int cj (-1)
     if prev ≥ 0 && prev ≤ 4800000000 && !TaxKernel.K.«consumptionTaxRegistered».bool cj false then
-      [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0) (event := "supplies") (bearer := .consumer)
+      [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0) (eventTag := some .supplies) (bearer := .consumer)
         (statute := vatStatute ++ "; PMK 197/PMK.03/2013 art. 3(1), PMK 164/2023 art. 17-18 (pengusaha kecil: previous book year turnover not above Rp4.8 bn)")]
     else [vat.businessCharge g.company vatStatute]
   else
@@ -161,7 +163,7 @@ def idBusiness (g : CanonGlobal) : List Charge :=
   let due := if idRegime g == "idSmallUnregistered2025" then 0 else
     isum ((g.company.sales.zip (idBusinessRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := idScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := idScopedStatute)]
 
 /-- PMK 160/2023 Lampiran II (MMEA, domestic production), rupiah per litre by strength group: A ≤ 5 %, B 5-20 %, C 20-55 %. -/
 def idMmea : List ExciseRule :=
@@ -182,7 +184,7 @@ def idTobacco : List ExciseRule :=
    r "" "SKM golongan I" 1231]
 
 def families : List Family :=
-  [{ name := "5111 PPN; 5121 cukai MMEA and tobacco", covers := [.vat, .excise],
+  [{ name := "5111 PPN; 5121 cukai MMEA and tobacco", id := some IdGlobal.FamilyIds.fam5111Ppn5121CukaiMmeaAndTobacco, covers := [.vat, .excise],
      run := fun _ g _ =>
        idBasket g
        ++ idBusiness g

@@ -14,7 +14,7 @@ open TaxKernel TaxKernel.Global Lean
 def origLine (args : List String) (j : Json) : Json := SeGlobal.pitLine args j
 
 /-- The EUROMOD fallback is sourced only through 2025; explicit inputs are separate. -/
-def euromod2026RateNotes (c : Canon) : List String :=
+def euromod2026RateNotes (c : HouseholdLine) : List String :=
   (if (c.int? "seKommunBp").isNone then ["1100: 2026 EUROMOD municipal-rate fallback carries a 2025 figure; the local tax and total are provisional (grade C)."] else []) ++
   (if (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone then ["1100: 2026 EUROMOD burial-rate fallback carries a 2025 figure; the fee and total are provisional (grade C)."] else [])
 
@@ -30,7 +30,7 @@ def copyLine (args : List String) (j : Json) : Json :=
                 unsupported := o.unsupported ++ (if c.year == 2026 then euromod2026RateNotes c else []) }).toJson
     else (k.computeWith args c).toJson
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -131,3 +131,32 @@ def hhNr (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json
 #guard jsonIncomeTax (pitLine26 [] (hh 0)) == jsonIncomeTax (origLine [] (hh 0))
 
 end SeGlobal.Y2026
+
+-- B7 statute tests: begin (kronor, inkomstår 2026; expected values by arithmetic from the anchored SINK rate (SeGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Sink
+open TaxKernel TaxKernel.Global Lean
+/- Lag (1991:586) om särskild inkomstskatt för utomlands bosatta (Lag 2025:1355): 3 § the tax is paid by persons
+   "bosatta utomlands"; 7 § "Särskild inkomstskatt tas ut med 22,5 procent av skattepliktig inkomst ... Öretal som
+   uppkommer vid beräkning av skatten bortfaller"; 4 § on request IL applies instead (the model takes the lower).
+   IL at the average municipal rate 32,38 % (IL 65 kap. 4 §) on 2 000 000 kr of pay is at least
+   32,38 % x (2 000 000 - grundavdrag 17 400) - jobbskatteavdrag at most (3,027 x 59 200 - 17 400) x 32,38 % (52 390)
+   - pensionsavgift reduction at most 7 % x 8,07 x 83 400 (47 113) = 641 965 - 99 503 = 542 462 > SINK, so SINK applies:
+   2 000 000: 22,5 % = 450 000; 2 000 003: 450 000,675, öretal dropped: 450 000;
+   two non-resident adults on 2 000 000 and 1 500 000 (IL on the second at least 480 066 - 99 503 = 380 563):
+   450 000 + 337 500 = 787 500.
+   Lag (1994:1744) om allmän pensionsavgift 3 §: the fee is on income taxed under IL, so none beside SINK (employeeSocial 0);
+   SINK replaces the municipal tax (localIncomeTax 0). A resident (3 §): not SINK, the line is left as it was. -/
+-- provenance: statute (Lag (1991:586) 3, 4, 7 §§, via anchor anchor_SeGlobal_Y2026_sinkRateBp)
+#guard jsonIncomeTax (SeGlobal.Y2026.nrLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)) (SeGlobal.Y2026.copyLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)))) == 450000
+#guard jsonIncomeTax (SeGlobal.Y2026.nrLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000003)) (SeGlobal.Y2026.copyLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000003)))) == 450000
+private def b7two : Json := Json.mkObj [("id", "a"), ("year", (2026 : Nat)), ("adults", Json.arr #[
+  Json.mkObj [("age", (40 : Nat)), ("wages", (2000000 : Nat)), ("resident", false)],
+  Json.mkObj [("age", (40 : Nat)), ("wages", (1500000 : Nat)), ("resident", false)]])]
+#guard jsonIncomeTax (SeGlobal.Y2026.nrLine [] b7two (SeGlobal.Y2026.copyLine [] b7two)) == 787500
+-- provenance: statute (Lag (1994:1744) 3 §, Lag (1991:586) 7 §, via anchor anchor_SeGlobal_Y2026_sinkRateBp)
+#guard ((SeGlobal.Y2026.nrLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)) (SeGlobal.Y2026.copyLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)))).getObjValD TaxKernel.K.«employeeSocial».name) == toJson (0 : Int)
+#guard ((SeGlobal.Y2026.nrLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)) (SeGlobal.Y2026.copyLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hhNr 2000000)))).getObjValD TaxKernel.K.«localIncomeTax».name) == toJson (0 : Int)
+-- provenance: statute (Lag (1991:586) 3 §, via anchor anchor_SeGlobal_Y2026_sinkRateBp)
+#guard SeGlobal.Y2026.nrLine [] (SeGlobal.Y2026.at2026 (SeGlobal.Y2026.hh 2000000)) (Json.str "unchanged") == Json.str "unchanged"
+end B7Sink
+-- B7 statute tests: end

@@ -2196,8 +2196,10 @@ def r_5f9b494b (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .transactions s!"Michigan state real estate transfer tax" (pos (TaxKernel.K.«propertyValue».int o)) id (fun x => bpOf x 75)
-       (level := .state) (statute := s!"Mich. Comp. Laws § 207.525: 0.75% ($3.75 per $500) SRETT; {g.year}")]
+    -- MCL 207.525(1): "$3.75 for each $500.00 or fraction of $500.00 of the total value": the value is rounded up to
+    -- the next $500 before the 0.75 % rate (A21, 12 Dec 2026; was 0.75 % of the exact value)
+    [charge .transactions s!"Michigan state real estate transfer tax" (pos (TaxKernel.K.«propertyValue».int o)) id (fun x => bpOf ((x + 499) / 500 * 500) 75)
+       (level := .state) (statute := s!"Mich. Comp. Laws § 207.525(1): $3.75 for each $500 or fraction of $500 (0.75 %) SRETT; {g.year}")]
 
 -- snippet 72206059
 -- USC-MI-72206059 | Mich. Comp. Laws §§ 206.635, 206.651-206.657

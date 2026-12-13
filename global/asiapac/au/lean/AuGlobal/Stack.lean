@@ -1,4 +1,5 @@
 import AuGlobal.Pit
+import AuGlobal.ChargeIds
 import TaxKernel.Global2
 import TaxKernel.Keys
 
@@ -29,6 +30,7 @@ def cgt : StackRule :=
     statute := "ITAA 1997 s. 102-5 (1), s. 115-25 (1), s. 115-100 (a) (i) (50 % discount), s. 118-5 (a), s. 118-110 (1); rates: Income Tax Rates Act 1986 (1.x model)",
     gainKinds := [.home, .realEstate, .land, .listedShares, .unlistedShares, .bonds, .business, .other],
     gainRule := { longAfterMonths := 12, inclusionShortBp := 10000, inclusionLongBp := 5000, mainHomeExempt := true },
+    chargeId := some AuGlobal.ChargeIds.CapitalGainsTax,
     into := .selfEmployment }
 
 def rules : List StackRule := [cgt]
@@ -65,12 +67,12 @@ def freezeSbitoRaw (j : Json) : Json :=
     | _ => j
   | _ => j
 
-def freezeSbitoCanon (c : Canon) : Canon :=
+def freezeSbitoCanon (c : HouseholdLine) : HouseholdLine :=
   { c with raw := freezeSbitoRaw c.raw }
 
 def withStackFrozen (m : GlobalModel) (rules : List StackRule)
     (name : String := "1100 income stacked on the 1.x income tax") : GlobalModel :=
-  let route' : CanonGlobal → Canon := fun g => freezeSbitoCanon (m.route g)
+  let route' : CanonGlobal → HouseholdLine := fun g => freezeSbitoCanon (m.route g)
   { m with families := m.families ++ [stackRuleFamily m.pit route' rules name],
            unsupported := fun args g => m.unsupported args g ++ stackUnknown m.pit route' rules args g }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

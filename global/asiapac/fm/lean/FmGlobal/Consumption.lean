@@ -78,7 +78,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   let sales := g.company.sales.filter fun s => !s.exported && pnBp s.good > 0
   if g.entity == .company && !sales.isEmpty then
     [charge .salesTax "Pohnpei State sales tax" (isum (sales.map (·.net))) id
-      (fun _ => isum (sales.map fun s => divR .down (pos s.net * pnBp s.good) BP)) (event := "supplies") (level := .state)
+      (fun _ => isum (sales.map fun s => divR .down (pos s.net * pnBp s.good) BP)) (eventTag := some .supplies) (level := .state)
       (bearer := .consumer) (statute := "Pohnpei Code 2012, 12 PC 2-102 (on the first commercial sale of merchandise in Pohnpei)")]
   else []
 
@@ -216,5 +216,53 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard dutyIn25 { good := .food, amount := 1030 } == 30
 #guard dutyIn25 { good := .clothing, amount := 1040 } == 40
 #guard importReady { good := .other, amount := 1040 } Lean.Json.null == false
+
+/- Statute pins, 54 F.S.M.C. 221 as replaced by PL13-60 §1 (DoFA consolidated text owners/FM/law/dofa_duties.txt,
+   sha256 92c19723...), in force 2025 and 2026. Ad valorem on a tax-inclusive amount: floor(a*bp/(10000+bp)).
+   Specific duties: quantity in thousandths of a unit. Expected values worked by hand: -/
+-- provenance: statute (54 FSMC 221(5) beer "twenty five cents per twelve fluid ounces": 123456 l / 0.35488236 l = 347878.5 units x $0.25 = 86969.6 -> 86969)
+#guard dutyIn25 { good := .beer, amount := 500000, quantity := 123456000 } == 86969
+-- provenance: statute (54 FSMC 221(6) spirits "$12 per gallon": 54321 l / 3.785412 = 14350.1 gal x 12 = 172201.2 -> 172201)
+#guard dutyIn25 { good := .spirits, amount := 0, quantity := 54321000 } == 172201
+-- provenance: statute (54 FSMC 221(9) gasoline/diesel "five cents per gallon": 987654 l / 3.785412 = 260912 gal x 0.05 = 13045.6 -> 13045)
+#guard dutyIn25 { good := .petrol, amount := 0, quantity := 987654000 } == 13045
+-- provenance: statute (54 FSMC 221(1) cigarettes $0.05 per stick: 1234567 sticks x 0.05 = 61728.35 -> 61728; no ad valorem)
+#guard dutyIn25 { good := .cigarettes, amount := 0, quantity := 1234567000 } == 61728
+-- provenance: statute (54 FSMC 221(7) wine "thirty percent ad valorem": 1234567 x 3000/13000 = 284900.08 -> 284900)
+#guard dutyIn25 { good := .wine, amount := 1234567 } == 284900
+-- provenance: statute (54 FSMC 221(2) other tobacco fifty percent: 2345678 x 5000/15000 = 781892.7 -> 781892)
+#guard dutyIn25 { good := .tobaccoOther, amount := 2345678 } == 781892
+-- provenance: statute (54 FSMC 221(8) food three percent: 987654 x 300/10300 = 28766.6 -> 28766)
+#guard dutyIn25 { good := .food, amount := 987654 } == 28766
+-- provenance: statute (54 FSMC 221(8) fresh/frozen fish and seafood twenty five percent: 987654 x 2500/12500 = 197530.8 -> 197530)
+#guard dutyIn25 { good := .food, amount := 987654 } (Lean.Json.mkObj [("sub", "frozenFish")]) == 197530
+-- provenance: statute (54 FSMC 221(11) all other imported products four percent: 987654 x 400/10400 = 37986.3 -> 37986)
+#guard dutyIn25 { good := .clothing, amount := 987654 } == 37986
+#guard dutyIn25 { good := .other, amount := 987654 } (Lean.Json.mkObj [("sub", "generalMerchandise")]) == 37986
+-- provenance: statute (54 FSMC 221(3)/(10) perfumery, laundry bar soap twenty five percent: 987654 x 2500/12500 = 197530)
+#guard dutyIn25 { good := .other, amount := 987654 } (Lean.Json.mkObj [("sub", "perfumery")]) == 197530
+#guard dutyIn25 { good := .other, amount := 987654 } (Lean.Json.mkObj [("sub", "laundryBarSoap")]) == 197530
+-- provenance: statute (54 FSMC 221(4) non-alcoholic beverages 25 %; fruit juice of at least 25 % -> 3 %: 987654 x 2500/12500 = 197530; 987654 x 300/10300 = 28766)
+#guard dutyIn25 { good := .nonAlcoholic, amount := 987654 } (Lean.Json.mkObj [("fruitJuiceBp", (2499 : Int))]) == 197530
+#guard dutyIn25 { good := .nonAlcoholic, amount := 987654 } (Lean.Json.mkObj [("fruitJuiceBp", (2500 : Int))]) == 28766
+-- provenance: statute (54 FSMC 223(1) CIF value: customsValue 765432 x 30 % (wine) = 229629.6 -> 229629)
+#guard dutyIn25 { good := .wine, amount := 1000000 } (Lean.Json.mkObj [("customsValue", (765432 : Int))]) == 229629
+-- provenance: statute (importReady: fruit-juice percentage must lie in 0..10000 bp; 10001 is not a percentage)
+#guard importReady { good := .nonAlcoholic, amount := 1000 } (Lean.Json.mkObj [("fruitJuiceBp", (10000 : Int))]) == true
+#guard importReady { good := .nonAlcoholic, amount := 1000 } (Lean.Json.mkObj [("fruitJuiceBp", (10001 : Int))]) == false
+/- Exact-boundary pins for the specific-duty conversions (NIST SP811 B.8: 1 US gal = 3.785412 l, 1 US fl oz =
+   29.57353 ml, so 12 fl oz = 0.35488236 l). Quantities in thousandths of a litre, results floored to $. -/
+-- provenance: statute (221(5): 8872.059 l = exactly 25000 x 12 fl oz -> 25000 x $0.25 = 6250; 26616.176 l = 74999.997 units -> 18749.999 -> 18749; 35488.235 l -> 24999.999 -> 24999)
+#guard dutyIn25 { good := .beer, amount := 0, quantity := 8872059 } == 6250
+#guard dutyIn25 { good := .beer, amount := 0, quantity := 26616176 } == 18749
+#guard dutyIn25 { good := .beer, amount := 0, quantity := 35488235 } == 24999
+-- provenance: statute (221(6): 315.451 l = 83.3333 gal x $12 = 1000.0; 3785.411 l = 999.99974 gal -> 11999.997 -> 11999; 12302.588 l -> 38999.997 -> 38999)
+#guard dutyIn25 { good := .spirits, amount := 0, quantity := 315451 } == 1000
+#guard dutyIn25 { good := .spirits, amount := 0, quantity := 3785411 } == 11999
+#guard dutyIn25 { good := .spirits, amount := 0, quantity := 12302588 } == 38999
+-- provenance: statute (221(9): 1892.706 l = 500 gal x $0.05 = 25; 1892.705 l -> 24.99999 -> 24; 3785.411 l -> 49.99999 -> 49)
+#guard dutyIn25 { good := .diesel, amount := 0, quantity := 1892706 } == 25
+#guard dutyIn25 { good := .diesel, amount := 0, quantity := 1892705 } == 24
+#guard dutyIn25 { good := .petrol, amount := 0, quantity := 3785411 } == 49
 
 end FmGlobal.Consumption

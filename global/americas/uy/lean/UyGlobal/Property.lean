@@ -83,4 +83,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ipTax [{ kind := .home, value := 12000000 }] == 0
 #guard ipTax [{ kind := .home, value := 20000000 }] == 8032
 
+-- O6C pins (13 Dec 2026). T.O. 2023 Título 14 art. 11 G «se incluirá en el activo el 10% ... Sobre el monto que
+-- exceda el doble del mínimo no imponible ... 20%» (law/todgi_t14_2024.html).
+-- provenance: statute (art. 11 G: 1234567 <= 2 * mínimo, 10 % = 123456.7 -> 123456)
+#guard ajuar 1234567 == 123456
+-- provenance: statute (art. 11 G: 10 % of 13306000 = 1330600; 20 % of (20000000 - 13306000) = 1338800; total 2669400)
+#guard ajuar 20000000 == 2669400
+
 end UyGlobal.Property

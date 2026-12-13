@@ -27,7 +27,7 @@ Patterns the remaining countries need, written once:
   `zakat_notch` instantiates `Contribution.floor_notch` (crossing the nisab costs `rate × nisab` at once). Zakat as a
   credit against income tax (MY ITA s. 6A(3)) is `applyCredits`; as a deduction from income (ID) is `taxableAfter`.
 * **Territorial taxation** (PA, CR, PY, BO, HK-style source rules): `sourceBase territorial domestic foreign`, with the
-  optional household field `"foreignIncome"` (whole local units, household total; read with `Canon.foreignIncome`).
+  optional household field `"foreignIncome"` (whole local units, household total; read with `HouseholdLine.foreignIncome`).
   A model that taxes residents on worldwide income adds it; a territorial one does not. The contract is unchanged:
   households without the field have `foreignIncome = 0`.
 * **"The tax on the minimum wage is exempt"** (TR GVK art. 23/18 and 32, and any exemption written as the tax on an
@@ -149,7 +149,7 @@ def sourceBase (territorial : Bool) (domestic foreign : Int) : Int :=
   if territorial then domestic else domestic + foreign
 
 /-- Optional household field `"foreignIncome"` (whole local units; 0 when absent). -/
-def Canon.foreignIncome (c : Canon) : Int := (c.int? "foreignIncome").getD 0
+def HouseholdLine.foreignIncome (c : HouseholdLine) : Int := (c.int? "foreignIncome").getD 0
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem sourceBase_territorial_le {domestic foreign : Int} (h : 0 ≤ foreign) (t : Bool) :

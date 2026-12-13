@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -405,7 +410,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -466,30 +471,30 @@ limits for purchases and for services (md. 48/1-3) need the kind of activity, wh
 def trBasit (cap : Int) (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».bool a && decide (TaxKernel.K.«businessRevenue».int a ≤ cap)
 
 def trRules (tavan : Int) (basitCap : Int) : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Ticari kazanç (gerçek usul)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Ticari kazanç (gerçek usul)",
     statute := "GVK md. 37, 38 (ticari kazanç: hasılat eksi giderler), md. 103; md. 48 (basit usul hadleri aşılırsa gerçek usul)",
     taxable := fun a _ => if trBasit basitCap a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Basit usulde vergilendirilen ticari kazanç istisnası",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Basit usulde vergilendirilen ticari kazanç istisnası",
     statute := "GVK md. 46-51 (basit usul şartları), Mükerrer md. 20/A (basit usule tabi mükelleflerin kazançları gelir vergisinden müstesnadır)",
     taxable := fun a _ => if trBasit basitCap a then TaxKernel.K.«businessRevenue».int a else 0, acts := [] },
-  { key := "terminationPayment", who := .adult, name := "Kıdem tazminatının istisnayı aşan kısmı",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Kıdem tazminatının istisnayı aşan kısmı",
     statute := "GVK md. 25/7 ve 1475 sayılı İş Kanunu md. 14 (kanuni kıdem tazminatı, her hizmet yılı için devlet memurlarına ödenen en yüksek emekli ikramiyesini aşmamak üzere istisnadır; 1/1/2025 tavanı 46.655,43 TL, 1/1/2026 tavanı 64.948,77 TL; yılın ikinci yarısındaki tavan uygulanmaz)",
     taxable := fun a _ =>
       let serviceYears := TaxKernel.K.«serviceYears».int a
       -- GVK md. 25(7)(a), 1475 md. 14: an unreported service period does not establish a taxable excess.
       if serviceYears > 0 then pos (TaxKernel.K.«terminationPayment».int a - tavan * serviceYears) else 0,
-    acts := [.add "wages" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Damga vergisi: kıdem tazminatı (binde 7,59)",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Damga vergisi: kıdem tazminatı (binde 7,59)",
     statute := "488 sayılı Damga Vergisi Kanunu (1) sayılı tablo IV/1-b (maaş, ücret, ... tazminat ve benzeri her ne adla olursa olsun hizmet karşılığı alınan paralar için verilen makbuzlar: binde 7,59); (2) sayılı tablo IV/34 exempts only the wage up to the minimum wage, not a severance payment exempt from income tax under GVK md. 25/7",
     taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a),
     acts := [.scale "Damga vergisi: kıdem tazminatı (binde 7,59)" [(0, 759)] 1000] },
-  { key := "employerHousingValue", who := .adult, name := "İşverence sağlanan konut (ayni ücret)",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "İşverence sağlanan konut (ayni ücret)",
     statute := "GVK md. 61, 63 (konut tedariki suretiyle sağlanan menfaatler emsal kirasına göre değerlenir; md. 23/9 100 m2'ye kadar işverene ait konut istisnası uygulanmaz)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "childEarnings", who := .child, name := "Çocuğun kendi ücret geliri vergisi",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Çocuğun kendi ücret geliri vergisi",
     statute := "GVK md. 1, md. 61 (küçük çocuğa işletmeden ödenen ücretler gider kabul edilmez, md. 41/2)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules25 : List Rule := trRules 46655 1580000
 def rules26 : List Rule := trRules 64948 1900000

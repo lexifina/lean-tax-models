@@ -1,3 +1,4 @@
+import BaGlobal.Sub
 import TaxKernel.Global2
 
 /-!
@@ -27,8 +28,17 @@ def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.du
 def rules25 : List ExciseRule :=
   [{ good := .cigarettes, name := "Akcize na cigarete", perUnitNum := 33, perUnitDen := 400, adValoremBp := 4200, valueBase := .retail, statute := "Zakon o akcizama u BiH: 42 % of the retail price + BAM 1,65 per pack of 20 (BAM 0,0825 a cigarette; PwC 23.9.2026)" }]
 
+/-- 2026: Odluka Upravnog odbora UIO o utvrđivanju specifične i minimalne akcize na cigarete ... za 2026. godinu
+(Službeni glasnik BiH 79/25, in force 1.1.2026; law/uio_odluka_sg79-25_cigarete_2026.md).
+čl. 2(1) a) "proporcionalna akciza, po stopi od 42%" (adValoremBp 4200); b) "specifična akciza u iznosu od 82,50 KM za
+1.000 komada" (33/400 KM a stick = 0,0825); čl. 3(3) "minimalna akciza u iznosu od 188,50 KM za 1.000 komada"
+(377/2000 KM a stick = 0,1885); čl. 3(6) the minimum is paid when the total under čl. 2(1) is lower (`dutyOn` = max).
+Conditions: cigarettes (modelled); packs other than 20 pro rata, čl. 2(2), 3(4) (modelled: per stick);
+smoking tobacco 150,80 KM/kg, čl. 4 (not modelled: listed in the notes). -/
 def rules26 : List ExciseRule :=
-  [{ good := .cigarettes, name := "Akcize na cigarete", perUnitNum := 33, perUnitDen := 400, adValoremBp := 4200, valueBase := .retail, statute := "Zakon o akcizama u BiH: 42 % of the retail price + BAM 1,65 per pack of 20 (BAM 0,0825 a cigarette; PwC 23.9.2026)" }]
+  [{ good := .cigarettes, name := "Akcize na cigarete", perUnitNum := 33, perUnitDen := 400, adValoremBp := 4200, valueBase := .retail,
+     minNum := 377, minDen := 2000,
+     statute := "Zakon o akcizama u BiH čl. 21a, 21b; Odluka UIO SG BiH 79/25 čl. 2(1) (42 % + 82,50 KM/1.000 komada), čl. 3(3),(6) (minimalna akciza 188,50 KM/1.000 komada), from 1.1.2026" }]
 
 /-- A line with neither an amount nor a quantity buys nothing. -/
 def empty (s : Spend) : Bool := decide (s.amount ≤ 0) && decide (s.quantity ≤ 0)
@@ -51,7 +61,6 @@ def lacking (rules : List ExciseRule) (g : CanonGlobal) : List String :=
 
 def notesOf (rules : List ExciseRule) (g : CanonGlobal) : List String :=
   lacking rules g
-  ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["5121 Akcize (Zakon o akcizama u BiH): the yearly minimum excise per pack (UIO Board decision) was not read: a lower bound"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 Akcize (Zakon o akcizama u BiH): the excise on petroleum products (BAM 0,30-0,40 a litre by product) is not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .tobaccoOther) then ["5121 Akcize (Zakon o akcizama u BiH): the excise on alcohol and other tobacco (rates by product given as ranges) is not modelled"] else [])
 
@@ -63,19 +72,19 @@ def qualifiedDue25 (s : Spend) (x : SpendX) : Option Int :=
   if s.good == .cigarettes && s.quantity > 0 then
     some (divR .down (max (pos s.amount * 4200000 + s.quantity * 825) (s.quantity * 1790)) 10000000)
   else if [Good.beer, .wine, .spirits].contains s.good &&
-      ["actualExport", "diplomaticReciprocityAct"].contains x.sub then some 0
-  else if s.good == .spirits && x.sub == "registeredProductionInput" then some 0
-  else if s.good == .beer && x.sub == "standardProducer" then
+      [BaGlobal.BaSub.«actualExport», BaGlobal.BaSub.«diplomaticReciprocityAct»].contains (BaGlobal.BaSub.ofText x.sub) then some 0
+  else if s.good == .spirits && BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«registeredProductionInput» then some 0
+  else if s.good == .beer && BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«standardProducer» then
     some (divR .down (pos s.quantity * 25) 100000)
-  else if s.good == .beer && x.sub == "certifiedSmallProducer" then
+  else if s.good == .beer && BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«certifiedSmallProducer» then
     some (divR .down (pos s.quantity * 20) 100000)
-  else if s.good == .wine && x.sub == "grapeWine" then
+  else if s.good == .wine && BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«grapeWine» then
     some (divR .down (pos s.quantity * 25) 100000)
-  else if s.good == .spirits && ["standardSpirits", "naturalFruitRakija"].contains x.sub then
-    some (divR .down (pos s.quantity * pos s.abvBp * (if x.sub == "naturalFruitRakija" then 8 else 15)) 10000000)
-  else if s.good == .petrol && ["unleadedRoad15C", "leadedRoad15C"].contains x.sub then
-    some (divR .down (pos s.quantity * (if x.sub == "unleadedRoad15C" then 75 else 80)) 100000)
-  else if s.good == .diesel && x.sub == "road15C" then
+  else if s.good == .spirits && [BaGlobal.BaSub.«standardSpirits», BaGlobal.BaSub.«naturalFruitRakija»].contains (BaGlobal.BaSub.ofText x.sub) then
+    some (divR .down (pos s.quantity * pos s.abvBp * (if BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«naturalFruitRakija» then 8 else 15)) 10000000)
+  else if s.good == .petrol && [BaGlobal.BaSub.«unleadedRoad15C», BaGlobal.BaSub.«leadedRoad15C»].contains (BaGlobal.BaSub.ofText x.sub) then
+    some (divR .down (pos s.quantity * (if BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«unleadedRoad15C» then 75 else 80)) 100000)
+  else if s.good == .diesel && BaGlobal.BaSub.ofText x.sub == BaGlobal.BaSub.«road15C» then
     some (divR .down (pos s.quantity * 70) 100000)
   else none
 
@@ -102,6 +111,15 @@ def notes26 (g : CanonGlobal) : List String := notesOf rules26 g
 #guard dues family25 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2025,\"date\":\"2025-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"amount\":6000,\"quantity\":1000000,\"good\":\"cigarettes\"}]}") == [2602]
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"amount\":6000,\"quantity\":0,\"good\":\"cigarettes\"}]}") == []
+/- Odluka UIO SG BiH 79/25 čl. 2(1), 3(3),(6). 2 345 sticks (quantity 2 345 000 thousandths)
+sold for 137 KM: specific 2 345 × 0,0825 = 193,4625 -> 193; ad valorem 137 × 42 % = 57,54 -> 57; total 250;
+minimum 2 345 × 0,1885 = 442,0325 -> 442 > 250, so 442 is paid (čl. 3(6)). -/
+-- provenance: statute (Odluka UIO SG BiH 79/25 čl. 3(3),(6); arithmetic above)
+#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"amount\":137,\"quantity\":2345000,\"good\":\"cigarettes\"}]}") == [442]
+-- provenance: statute (Odluka UIO SG BiH 79/25 čl. 2(1): 6 000 KM × 42 % = 2 520 + 1 000 × 0,0825 = 82,5 -> 82; total 2 602 > minimum 188,5)
+#guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"amount\":6000,\"quantity\":1000000,\"good\":\"cigarettes\"}]}") == [2602]
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (notes26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"amount\":6000,\"quantity\":0,\"good\":\"cigarettes\"}]}")).length ≥ 1
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":0,\"quantity\":0}]}") == []
 #guard dues family26 (gl "{\"id\":\"f1\",\"schema\":\"global/2.0\",\"year\":2026,\"date\":\"2026-07-01\",\"household\":{\"id\":\"f1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []

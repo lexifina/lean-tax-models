@@ -1,4 +1,5 @@
 import RuGlobal.Pit
+import RuGlobal.FamilyIds
 
 /-!
 # RU 2025: Social family not reached (grade C)
@@ -39,7 +40,7 @@ def tariff2025 (g : CanonGlobal) : Contribution :=
   else tariff 2759000
 
 def contribF : Family :=
-  { name := "2200 Страховые взносы (единый тариф)", covers := [.sscEmployer],
+  { name := "2200 Страховые взносы (единый тариф)", id := some RuGlobal.FamilyIds.fam2200, covers := [.sscEmployer],
     run := fun _ g _ => employerCharges (tariff2025 g) (if g.year == 2025 && (g.raw.getObjValAs? Bool "ruCentralReligiousEligible").toOption.getD false then "НК РФ ст.427 п.1 пп.23, п.2.6, п.18; 176-ФЗ ст.2 п.84, ст.8 п.2: declared qualifying religious organisation;7.6% up to existing2025ceiling,0 above" else st25) g }
 
 def families : List Family := [contribF]

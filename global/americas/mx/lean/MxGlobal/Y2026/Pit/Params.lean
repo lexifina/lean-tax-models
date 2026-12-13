@@ -359,3 +359,74 @@ def mxYearAll (y : Int) : MxYear := if y = 2022 then mxY2022 else mxYear y
 theorem uma_2022 : mxY2022.umaMonthly * 12 = mxY2022.umaAnnual ∧ (8962 * 10736 + 5000) / 10000 / 100 = 96 := by decide
 
 end MxTax26
+
+-- B2 statute tests: begin (LISR art. 152 annual tarifas read by the build tools from the saved DOF text of Anexo 8 RMF 2026, law/dof_anexo8_rmf2026_20251228.txt; expected tax = cuota fija + rate x (x - límite inferior) in ticks; not the model's output)
+-- provenance: statute (Anexo 8 RMF 2026, 'I. Tarifa para el cálculo del impuesto correspondiente al ejercicio de 2025 a que se refieren los artículos 97 y 152 de la Ley del ISR', quoted rows below): each límite inferior, one centavo below it, and 1,000 pesos above it
+-- rows read: 0.01 / 0.00 / 1.92; 8,952.50 / 171.88 / 6.40; 75,984.56 / 4,461.94 / 10.88; 133,536.08 / 10,723.55 / 16.00; 155,229.81 / 14,194.54 / 17.92; 185,852.58 / 19,682.13 / 21.36; 374,837.89 / 60,049.40 / 23.52; 590,796.00 / 110,842.74 / 30.00; 1,127,926.85 / 271,981.99 / 32.00; 1,503,902.47 / 392,294.17 / 34.00; 4,511,707.38 / 1,414,947.85 / 35.00
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 1 == 0
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 100001 == 19200000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 895249 == 171887616
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 895250 == 171880000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 995250 == 235880000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 7598455 == 4461931200
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 7598456 == 4461940000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 7698456 == 4570740000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 13353607 == 10723544288
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 13353608 == 10723550000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 13453608 == 10883550000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 15522980 == 14194545200
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 15522981 == 14194540000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 15622981 == 14373740000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 18585257 == 19682138592
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 18585258 == 19682130000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 18685258 == 19895730000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 37483788 == 60049390080
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 37483789 == 60049400000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 37583789 == 60284600000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 59079599 == 110842745120
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 59079600 == 110842740000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 59179600 == 111142740000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 112792684 == 271981992000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 112792685 == 271981990000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 112892685 == 272301990000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 150390246 == 392294185200
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 150390247 == 392294170000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 150490247 == 392634170000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 451170737 == 1414947836000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 451170738 == 1414947850000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152 451270738 == 1415297850000
+-- provenance: statute (Anexo 8 RMF 2026, 'II. Tarifa para el cálculo del impuesto correspondiente al ejercicio de 2026 a que se refieren los artículos 97 y 152 de la Ley del ISR', quoted rows below): each límite inferior, one centavo below it, and 1,000 pesos above it
+-- rows read: 0.01 / 0.00 / 1.92; 10,135.12 / 194.59 / 6.40; 86,022.12 / 5,051.37 / 10.88; 151,176.20 / 12,140.13 / 16.00; 175,735.67 / 16,069.64 / 17.92; 210,403.70 / 22,282.14 / 21.36; 424,353.98 / 67,981.92 / 23.52; 668,840.15 / 125,485.07 / 30.00; 1,276,925.99 / 307,910.81 / 32.00; 1,702,567.98 / 444,116.23 / 34.00; 5,107,703.93 / 1,601,862.46 / 35.00
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 1 == 0
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 100001 == 19200000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 1013511 == 194593920
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 1013512 == 194590000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 1113512 == 258590000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 8602211 == 5051357360
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 8602212 == 5051370000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 8702212 == 5160170000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 15117619 == 12140132816
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 15117620 == 12140130000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 15217620 == 12300130000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 17573566 == 16069643600
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 17573567 == 16069640000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 17673567 == 16248840000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 21040369 == 22282149184
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 21040370 == 22282140000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 21140370 == 22495740000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 42435397 == 67981917672
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 42435398 == 67981920000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 42535398 == 68217120000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 66884014 == 125485064832
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 66884015 == 125485070000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 66984015 == 125785070000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 127692598 == 307910819000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 127692599 == 307910810000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 127792599 == 308230810000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 170256797 == 444116243600
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 170256798 == 444116230000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 170356798 == 444456230000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 510770392 == 1601862449600
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 510770393 == 1601862460000
+#guard MxTax26.tarifaTicks MxTax26.tarifa152_2026 510870393 == 1602212460000
+-- B2 statute tests: end

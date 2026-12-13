@@ -17,7 +17,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .ok c => if args.contains "--euro" then (ITTax26.country.computeWith args c).toJson
              else ITTax26.toJsonCents (ITTax26.out args c)
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -31,7 +31,7 @@ def at2026 (j : Json) : Json :=
 def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine26 args c.raw)
 
 /-! Lazio addizionale regionale 2026 (build/b2/it_patch26_lazio.py; RESEARCH_ERRATA it, A): scale unchanged, the 60 EUR
 detrazione now only for bases 28 001 - 30 000 (2025: to 35 000). Base 32 000: 15 000 x 1,73 % + 17 000 x 3,33 % = 825,60

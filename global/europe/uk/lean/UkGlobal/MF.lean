@@ -8,6 +8,7 @@ import UkGlobal.CxeConcepts
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UkGlobal.FamilyIds
 
 /-!
 # UK: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -24,13 +25,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -39,7 +40,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -74,8 +75,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -121,7 +122,7 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 /-- Add selected `incomes[]` records to the household aggregates for the income tax. -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
@@ -146,7 +147,7 @@ ITA Part 12 Chapter 2) nor dividend income, so it is charged at the non-savings 
 trading profit, so it bears no Class 1 or Class 4 contributions. The 1.x model has no head for it: each `royalty` record is added to
 its person's `pension` (a person outside `adults` to the first adult), the 1.x non-savings head that bears no contributions, so it
 is charged once, inside the 1.x income tax (both year keys: `withMF` wraps every key). -/
-def foldRoyalties (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRoyalties (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let recs := g.incomes.filter (·.kind == .royalty)
   let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   if recs.isEmpty || c.adults.isEmpty || rawAdults.length != c.adults.length then c else
@@ -170,7 +171,7 @@ def interestContext (g : CanonGlobal) : CanonGlobal :=
   { g with household, incomes := g.incomes.filter (·.kind != .interest), raw }
 
 def withInterestContext (f : Family) : Family :=
-  if f.name == "1100 capital income (incomes[] records, stacked on the 1.x model)" then f
+  if (f.id == some UkGlobal.FamilyIds.fam1100CapitalIncomeIncomesRecordsStacke) then f
   else { f with run := fun args g prev => f.run args (interestContext g) prev }
 
 def withMF (m : GlobalModel) : GlobalModel :=

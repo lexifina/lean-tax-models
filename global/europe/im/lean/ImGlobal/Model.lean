@@ -19,7 +19,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 
 /-- Income of an adult: own earnings and pension, and a share of the household's interest, dividends and rent (equal
 halves for two adults). Capital gains are not income: there is no capital gains tax. -/
-def incomeOf (c : Canon) (i : Nat) (a : Adult) : Int :=
+def incomeOf (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let sh (x : Int) : Int := if c.adults.length == 2 then (if i == 0 then half1 x else half2 x) else x
   pos (a.wages + a.selfEmployment + a.pension + sh c.interest + sh c.dividends + sh c.rentalIncome)
 
@@ -29,11 +29,11 @@ def unitTax (y : Nat) (cap : Bool) (x : Int) : Int :=
   let t := bp (min 6500 (pos (x - allowance y x))) 1000 + bp (pos (x - allowance y x - 6500)) 2100
   if cap then min 220000 t else t
 
-def taxOf (y : Nat) (c : Canon) : Int :=
+def taxOf (y : Nat) (c : HouseholdLine) : Int :=
   let cap := (c.bool? "taxCapElection").getD false
   isum (c.adults.zipIdx.map fun (a, i) => unitTax y cap (incomeOf c i a))
 
-def out (y : Nat) (c : Canon) : Out :=
+def out (y : Nat) (c : HouseholdLine) : Out :=
   let t := taxOf y c
   Out.make c "IM" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
     (unsupported := ["social security contributions not modelled (grade C)", "capital gains: no capital gains tax (not income)"]
@@ -98,3 +98,12 @@ example : ImGlobal.bp 12345 10000 = 12345 := by decide
 -- provenance: property (independent expected value: 1 bp of 10,000 is 1)
 example : ImGlobal.bp 10000 1 = 1 := by decide
 -- B1 helper tests: end
+
+-- O3b literal pins: begin (expected values worked by hand from the saved Orders; not the model's output)
+-- provenance: statute (law/im_sd-0059-income-tax-rates-of-income-tax-non-corporate-taxpayers-order.md, SD 2025/0059 art. 4: "lower rate ... shall be 10%", "shall be 21% and it shall be known as “the Higher Rate”", "threshold ... shall be £6,500 for a single individual"; in force from 6 April 2025 "and all subsequent years"): income 234,567 is past the allowance taper (allowance 0 for any figure up to 117,283), so 10 % x 6,500 = 650 plus 21 % x 228,067 = 47,894.07, floor 47,894; total 48,544
+#guard ImGlobal.unitTax 2026 false 234567 == 48544
+#guard ImGlobal.unitTax 2025 false 234567 == 48544
+-- provenance: statute (law/im_sd-0013-income-tax-rates-of-income-tax-resident-and-non-resident-corporate-taxpayers-ord.md, SD 2013/0013 art. 4: "carry on retail business in the Isle of Man shall ... rate of 10% in respect of that business"): the retail flag selects 1,000 bp
+#guard ImGlobal.citRate { flags := ["largeRetailer"] } == 1000
+#guard ImGlobal.citRate { flags := [] } == 0
+-- O3b literal pins: end

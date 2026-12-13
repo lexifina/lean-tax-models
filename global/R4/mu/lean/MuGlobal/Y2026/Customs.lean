@@ -13,10 +13,24 @@ open TaxKernel TaxKernel.Global
 
 def ev26 : String := "; 2026: WTO IDB applied tariff notified by Mauritius for 2026 (C480; research y2026/research/mu.json entry 13, reviewer R6; grade B)"
 
-def prefs26 := MuGlobal.tariff.preferences.map fun p =>
+/-- L057 (reviewer D16 2026-12-12): the 2026 preference list: the China and UAE regimes rebuilt by identity (`MuGlobal.prefCn`,
+`MuGlobal.prefAe`), the others as in 2025; the `#guard`s below check it equals the former name-matching map. -/
+def prefs26 : List TariffPreference :=
+  MuGlobal.prefsBefore ++ [{ MuGlobal.prefCn with byHs := [("22042111", 0), ("22042112", 0), ("22042113", 0), ("22042119", 0), ("22042191", 0), ("22042192", 0), ("22042193", 0), ("22042194", 0), ("22042199", 0), ("220830", 0)], statute := MuGlobal.prefCn.statute ++ ev26 },
+    { MuGlobal.prefAe with byHs := [("22042111", 750), ("22042112", 750), ("22042113", 900), ("22042119", 900), ("22042191", 750), ("22042192", 900), ("22042193", 900), ("22042194", 900), ("22042199", 900), ("220830", 1800)], statute := MuGlobal.prefAe.statute ++ ev26 }] ++ MuGlobal.prefsAfter
+
+/-- the former name-matching map, kept for the `#guard`s only -/
+private def d16Prefs26Text : List TariffPreference := MuGlobal.tariff.preferences.map fun p =>
   if p.name == "China - Mauritius free trade agreement" then { p with byHs := [("22042111", 0), ("22042112", 0), ("22042113", 0), ("22042119", 0), ("22042191", 0), ("22042192", 0), ("22042193", 0), ("22042194", 0), ("22042199", 0), ("220830", 0)], statute := p.statute ++ ev26 }
   else if p.name == "Mauritius - United Arab Emirates free trade agreement" then { p with byHs := [("22042111", 750), ("22042112", 750), ("22042113", 900), ("22042119", 900), ("22042191", 750), ("22042192", 900), ("22042193", 900), ("22042194", 900), ("22042199", 900), ("220830", 1800)], statute := p.statute ++ ev26 }
   else p
+
+-- provenance: property (L057 reviewer D16: the 2026 preference list built by identity equals the former name-matching map, field by field, and the 2025 list is the same records in the same order)
+#guard prefs26.length == d16Prefs26Text.length && (prefs26.zip d16Prefs26Text).all fun (a, b) =>
+  a.name == b.name && a.partners == b.partners && a.rateBp == b.rateBp && a.byHs == b.byHs && a.hsOnly == b.hsOnly &&
+  a.hsExcept == b.hsExcept && a.keepSpecific == b.keepSpecific && a.statute == b.statute
+#guard (MuGlobal.tariff.preferences.map (·.name)).length == 6 && ((MuGlobal.tariff.preferences.map (·.name)).filter (· == MuGlobal.prefCn.name)).length == 1 &&
+  ((MuGlobal.tariff.preferences.map (·.name)).filter (· == MuGlobal.prefAe.name)).length == 1
 
 def tariff26 : TariffRule := { MuGlobal.tariff with preferences := prefs26 }
 

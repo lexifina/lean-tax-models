@@ -43,7 +43,7 @@ open TaxKernel
 /-- `rate` basis points of `base`, whole dirhams, rounded down. -/
 def pct (rate base : Int) : Int := divR .down (rate * pos base) 10000
 
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 /-! ## FDL 57/2023 (default) and FL 7/1999 employee pension, private sector -/
 
@@ -94,7 +94,7 @@ def personSocial (nat lawYear : String) (a : Adult) (privateDue : Option Int) : 
     else privateDue.getD (if lawYear = "1999" then pension1999 a.wages else pension2023 a.wages)
   (pen, ilo)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   -- FDL 57/2023 arts. 2(2)(a), 20(5): one insured, one law. Without aePensionLaw the employee share follows a supplied
   -- gpssaScheme ("7" = FL 7/1999), the classification the employer share (AeGlobal.gpssaScheme) reads (OWN5, 29 Nov 2026).

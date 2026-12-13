@@ -1,3 +1,4 @@
+import HnGlobal.Sub
 import HnGlobal.Pit
 import HnGlobal.Consumption
 import HnGlobal.Corporate
@@ -16,6 +17,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := HnGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside HnSub, reported
     families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ [RealProperty.family] ++ [HnGlobal.F2Excise3.family25],
     absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ [{ oecd := .estate, why := "4300: no inheritance, estate or gift tax: Deloitte Honduras Highlights 2025 (updated January 2025): \"There is no inheritance tax or estate tax\"; its complete list of other taxes names no gift tax (reviewer R21, B) (reviewer F1)" }],
     notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes,
@@ -23,7 +25,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (HnTax.country.computeWith args c).toJson :=
   conservative_pit model HnTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

@@ -28,7 +28,7 @@ def p26 : Params :=
              elderlyCareMax := 110000, cutBp := 0, cutMax := 0,
              statute := "IRO (Cap. 112) ss. 8, 10, 12B, 13, Sch. 2 (2018/19 on), Sch. 1 (a) (2024/25 on: 15 % to $5,000,000, 16 %); ss. 26C, 26G, 26S, Sch. 3B, 3F; ss. 28, 29, 31 (1), (1A), (1B), 32, Sch. 4 (2026/27 on; Ord. 2 of 2026 s. 5); no Sch. 43 reduction for 2026/27; MPF Schemes Ordinance (Cap. 485) s. 7A, Sch. 2, 3" }
 
-def pitLine26 (args : List String) (c : Canon) : Json := Salaries.line p26 args c
+def pitLine26 (args : List String) (c : HouseholdLine) : Json := Salaries.line p26 args c
 
 def pitEvidence : String :=
   "IRO Cap. 112 Sch. 4 (2026/27 on), s. 31 (1B) (Ord. 2 of 2026, 22.5.2026; HKLII version 22.5.2026); Sch. 1, 2, 3B, 3F unchanged; Sch. 43 none for 2026/27 (grade A, builder W2)"
@@ -67,7 +67,7 @@ def pitEvidence : String :=
 #guard (compute p26 hOne).total == 34700
 -- joint: 850,000 - 290,000 = 560,000: 77,200 (2025/26: 78,620)
 #guard (compute p26 hJoint).total == 77200
-#guard (compute p26 hJoint).mode == "joint"
+#guard (compute p26 hJoint).mode == .joint
 -- year of birth: 290,000 + 2 x 140,000: NCI 430,000: 55,100
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p26 hBirth).total == 55100
@@ -82,5 +82,24 @@ def pitEvidence : String :=
 -- a company line without a household: the line reads nothing it cannot (no panic), one zero charge
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (charges (pitLine26 [] { id := "co", raw := Json.null })).map (·.due) == [0]
+
+-- O3C literal pins: begin
+-- provenance: statute (IRO ss. 30/30A (1), (1A), Sch. 4 2026/27: parent aged 60+: 55,000; 55-59: 27,500; s. 26D, Sch. 3C 2026/27: elderly care up to 110,000 for a person aged 60+)
+def o3cAsc (age mx paid : Nat) : Json := Json.mkObj [("personKey", Json.str "p1"), ("relationship", Json.str "naturalParent"), ("ageAtQualifyingTime", toJson age), ("maximumAgeDuringYear", toJson mx), ("governmentDisabilityAllowanceEligibleAtAnyTimeDuringYear", Json.bool false), ("governmentDisabilityAllowanceEligibleAtQualifyingTime", Json.bool false), ("elderlyResidentialCareDeductionAllowedCount", toJson (0 : Nat)), ("elderlyResidentialCare", Json.mkObj [("allocation", Json.mkObj [("eligibleResidentialCareExpenseClaimantCount", toJson (1 : Nat)), ("selectedDeduction", Json.str "elderlyResidentialCare"), ("selectedClaimant", Json.str "adult1")]), ("parentOrGrandparentAllowanceAllowedCount", toJson (0 : Nat)), ("payer", Json.str "adult1"), ("payee", Json.str "home"), ("careReceivedDuringAssessmentYear", Json.bool true), ("homeInHongKong", Json.bool true), ("licenceBasis", Json.str "cap459Licence"), ("licenceInForceForCare", Json.bool true), ("residentialCarePaymentsExcludingMedicalAndPrivateExpenses", toJson paid), ("reimbursementsOfThosePayments", toJson (0 : Nat))])]
+def o3cCare (age mx paid : Nat) : Int :=
+  elderlyCareDeductionFor p26 { id := "a", adults := [{ age := 40, wages := 400000 }], raw := Json.mkObj [("dependentAscendants", Json.arr #[o3cAsc age mx paid])] } (o3cAsc age mx paid)
+-- paid 150,000 capped at 110,000; paid 100,003 below the cap; aged 59 all year: no deduction; 59 turning 60: 100,003
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard o3cCare 60 60 150000 == 110000
+#guard o3cCare 60 60 100003 == 100003
+#guard o3cCare 59 59 150000 == 0
+#guard o3cCare 59 60 100003 == 100003
+#guard ascendantBand p26 (o3cAsc 60 60 0) == 55000
+#guard ascendantBand p26 (o3cAsc 59 59 0) == 27500
+#guard ascendantBand p26 (o3cAsc 55 55 0) == 27500
+#guard ascendantBand p26 (o3cAsc 54 54 0) == 0
+-- under 60 at the qualifying time but 60 later in the year: neither band (s. 30 (1A) lower band needs no 60 in the year)
+#guard ascendantBand p26 (o3cAsc 59 60 0) == 0
+-- O3C literal pins: end
 
 end CnhkGlobal.Y2026

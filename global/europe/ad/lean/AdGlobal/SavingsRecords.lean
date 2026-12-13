@@ -53,24 +53,24 @@ National2025/2026; original/current quotes and conditions: ROYALTY_REVIEW.md. -/
 def royaltyFactsKnown (x : Income) (j : Json) : Bool :=
   x.kind != .royalty || (optionalBool j "adRoyaltyOtherIncome" && !TaxKernel.K.«adRoyaltyOtherIncome».bool j)
 
-def known (c : Canon) (x : Income) (j : Json) : Bool :=
+def known (c : HouseholdLine) (x : Income) (j : Json) : Bool :=
   AdTax.relativeWhole j "amount" true && AdGlobal.FamilyReceipts.personKnown c j &&
   consistentSource x j && expensesKnown j && debtFactsKnown x j && royaltyFactsKnown x j &&
   ["adDividendPayerNotSubject", "adDividendAndorranFund", "adSavingsUnresolved"].all (optionalBool j) &&
   !TaxKernel.K.«adSavingsUnresolved».bool j
 
-def resident (c : Canon) (j : Json) : Bool :=
+def resident (c : HouseholdLine) (j : Json) : Bool :=
   boolField ((TaxKernel.K.«adults».arr c.raw).getD (TaxKernel.K.«person».nat j) Json.null) "taxResident" true
 
 def exemptDividend (x : Income) (j : Json) : Bool :=
   x.kind == .dividend && (payerResident x j || TaxKernel.K.«adDividendAndorranFund».bool j) &&
   !TaxKernel.K.«adDividendPayerNotSubject».bool j
 
-def taxableFor (g : CanonGlobal) (c : Canon) (who : Nat) : Int :=
+def taxableFor (g : CanonGlobal) (c : HouseholdLine) (who : Nat) : Int :=
   isum ((items g).map fun (x,j) =>
     if known c x j && resident c j && x.person == who && !(exemptDividend x j || publicDebt j) then x.amount - TaxKernel.K.«adSavingsExpenses».int j else 0)
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if !current g || g.entity == .company || (items g).isEmpty then c else
   let totals := Json.mkObj [("interest", toJson (isum ((g.incomes.filter (fun x => x.kind == .interest)).map (·.amount)))),

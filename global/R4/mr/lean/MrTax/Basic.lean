@@ -130,7 +130,7 @@ def eligibleAllocFamChild (ch : Child) (rawChild : Lean.Json) : Bool :=
     exempt from ITS under CGI 2023 art. 110(3).
     Paid once per eligible child per household when at least one adult is a CNSS-covered salaried worker
     earning at least annual SMIG (60,000 MRU) or a CNSS old-age/invalidity pensioner (`mrCnamPrivatePension`). -/
-def cnssAllocFam2026 (c : Canon) (w5 : Bool) : Int :=
+def cnssAllocFam2026 (c : HouseholdLine) (w5 : Bool) : Int :=
   if !(w5 && c.year >= 2026) then 0
   else
     let cnssPens := (c.bool? "mrCnamPrivatePension").getD false
@@ -142,7 +142,7 @@ def cnssAllocFam2026 (c : Canon) (w5 : Bool) : Int :=
         eligibleAllocFamChild ch (rawKids.getD i Lean.Json.null)).length
       Int.ofNat nEligible * (12 * allocFamMonth)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let privateWages := (c.bool? "mrCnamPrivateWages").getD true
   let it := sumInts (c.adults.map fun a => (if w5 then wageTaxNet a.wages privateWages else wageTax a.wages) + pensionTax a.pension)

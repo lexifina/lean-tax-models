@@ -35,7 +35,7 @@ def yearTaxNet (x : Int) : Int := sumInts (months.map fun m => monthTax (monthOf
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 1800 + cnssEmpBp = 2300 ∧ cnssMonth 2500000 = 125000 ∧ cnssMonth 9000000 = 125000 ∧ cnssMonth 1000000 = 50000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let its := sumInts (c.adults.map fun a => if w5 then yearTaxNet a.wages else yearTax a.wages)
   let es := if w5 then sumInts (c.adults.map fun a => cnssYear a.wages) else 0
@@ -63,3 +63,24 @@ def country : Country :=
   { code := "GN", name := "Guinea (ITS, pensions tax, IRCM)", currency := "GNF", year := "2025", compute := out }
 
 end GnTax
+
+-- O3b literal pins: begin (expected values by hand from the law; arithmetic in comments)
+-- provenance: statute (CGI art. 107 bis: "Le taux de l'Impôt sur les Bénéfices Industriels et Commerciaux est de vingt-cinq pourcent (25%) ... toute fraction du bénéfice imposable inférieure à 1000 FG est négligée")
+-- self-employment 12345678 -> 12345000 x 25 % = 3086250
+#guard (GnTax.out { id := "h", adults := [{ selfEmployment := 12345678 }] }).incomeTax == 3086250
+-- provenance: statute (CGI art. 189 II: dividends "au taux de quinze pourcent (15%)"; art. 190 III interest 15 %)
+-- dividends 1234567 x 15 % = 185185.05 -> 185185; interest 7654321 x 15 % = 1148148.15 -> 1148148
+#guard (GnTax.out { id := "h", dividends := 1234567 }).incomeTax == 185185
+#guard (GnTax.out { id := "h", interest := 7654321 }).incomeTax == 1148148
+-- provenance: statute (CGI art. 63 monthly ITS: 0 to 1 000 000 0 %; to 3 000 000 5 %; to 5 000 000 8 %; to 10 000 000 10 %; to 20 000 000 15 %; above 20 %; art. 68 pensions at the same rates)
+-- month 23456789: 2000000x5% 100000 + 2000000x8% 160000 + 5000000x10% 500000 + 10000000x15% 1500000 + 3456789x20% 691357.8 = 2951357.8 -> 2951357
+#guard GnTax.monthTax 23456789 == 2951357
+-- pension 281481468 a year = 12 x 23456789: 12 x 2951357 = 35416284
+#guard (GnTax.out { id := "h", adults := [{ pension := 281481468 }] }).incomeTax == 35416284
+-- O3b literal pins: end
+-- O3C literal pins: begin (hand arithmetic from the law; not model output)
+-- provenance: statute (CGI L/2021/032/AN art. 57-69, ITS/IPR charged on each month's pay; annual figure split in 12 months)
+-- pension 281481474 = 12 x 23456789 + 6: months 2,4,6,8,10,12 get 23456790, odd months 23456789;
+-- monthTax 23456790 = 2951357.8 + 0.2 = 2951358, monthTax 23456789 = 2951357; year 6 x 2951358 + 6 x 2951357 = 35416290
+#guard (GnTax.out { id := "h", adults := [{ pension := 281481474 }] }).incomeTax == 35416290
+-- O3C literal pins: end

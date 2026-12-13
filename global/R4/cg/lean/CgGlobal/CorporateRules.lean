@@ -101,8 +101,8 @@ def adjust (year : String) (g : CanonGlobal) : CanonGlobal :=
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != CgGlobal.corporate.name then f else
-      { f with run := fun args g ctx => f.run args (adjust m.year g) ctx } }
+      if !f.isFamily CgGlobal.corporate then f else
+      { f with run := fun args g ctx => f.run args (adjust (toString m.year) g) ctx } }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

@@ -81,4 +81,11 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard employerBp false true == 2000
 #guard employerBp true false == 3300
 
+
+-- provenance: statute (Law 18/2023 art. 15 First, law/moj_law18_2023_social_security_en.txt: "may not be less than the minimum wages ... does not exceed (5) five times the minimum wages"; monthly minimum supplied as 350,000)
+/- Monthly minimum 350,000: annual floor 12 × 350,000 = 4,200,000; annual ceiling 12 × 5 × 350,000 = 21,000,000.
+Wage 1,234 -> 4,200,000; wage 31,234,567 -> 21,000,000; wage 10,000,001 -> 10,000,001 (inside the range). -/
+#guard (let g : CanonGlobal := { (default : CanonGlobal) with year := 2026, raw := Lean.Json.mkObj [("iqStatutoryMonthlyMinimum", (350000 : Int))] }
+  (article15AnnualBase g 1234, article15AnnualBase g 31234567, article15AnnualBase g 10000001)) == (4200000, 21000000, 10000001)
+
 end IqGlobal

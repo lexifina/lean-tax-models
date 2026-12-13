@@ -52,11 +52,12 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 set_option linter.unusedVariables false in
+-- L033 (reviewer D3 2026-12-12): no 4200 absence: companies pay the property tax on net property (GyGlobal.K3Wealth14).
 def plan : YearPlan :=
   { year := 2026,
     pit := .line (fun args c => pitLine26 args c.raw) "Fiscal Enactments (Amendment) Act 2026 (No. 3 of 2026, Gazette 17. 2. 2026) ss. 1 (2), 2: from the year of income 2026, ss. 8, 20 (1) (a), 60 (1) (a) 1,680,000 and ss. 36, 36A 3,360,000 (A); 1.x copy GyGlobal/Y2026/Pit (build/b2/gy_patch26.py); NIS 2026 not read (C)",
     families := familyYear,
-    absent := [{ oecd := .salesTax, why := "Budget 2026 complete list of measures (reviewer R9): Budget Speech 2026 ch. 6 \"Measures\" (pp. 92-100): corporate taxes removed for agriculture and agro-processing (6.4) and for child-care and elderly ... (builder B14)" }, { oecd := .wealth, why := "individuals are exempt from the Property Tax Act from the year of income 2025 (Fiscal Enactments (Amendment) Act 2026 ss. 1 (4), 5: Cap. 81:21 s. 6 (1) (y)); the tax on companies' net property is not modelled" }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: Reviewer R21 (NEEDS25): not levied in 2025 and 2026: PwC WWTS Guyana individual other taxes, reviewed 15.7.2025 (an archived copy 7.11.2025) and 2.6.2026, both state that Guyana does not impose inheritance, estate or gift taxes. Grade B. (reviewer F1)" }],
+    absent := [{ oecd := .salesTax, why := "Budget 2026 complete list of measures (reviewer R9): Budget Speech 2026 ch. 6 \"Measures\" (pp. 92-100): corporate taxes removed for agriculture and agro-processing (6.4) and for child-care and elderly ... (builder B14)" }] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: Reviewer R21 (NEEDS25): not levied in 2025 and 2026: PwC WWTS Guyana individual other taxes, reviewed 15.7.2025 (an archived copy 7.11.2025) and 2.6.2026, both state that Guyana does not impose inheritance, estate or gift taxes. Grade B. (reviewer F1)" }],
     notes := ["Guyana 2026: kernel 2.10.0 dated model; family statuses in GyGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => GyGlobal.K3Wealth14.notes26 g ++ [] ++ (if g.entity == .company then ["2026: the removal of corporation tax for agriculture, agro-processing, child-care and elderly-care companies (Budget 2026 measures 6.4, 6.32; Fiscal Enactments (Amendment) Act 2026, CTA Cap. 81:03 s. 7) is not modelled: such a company is taxed at its s. 10 (1) rate here"] else []) }
@@ -66,7 +67,7 @@ def model : GlobalModel := GyGlobal.model.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((GyGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end GyGlobal.Y2026
 

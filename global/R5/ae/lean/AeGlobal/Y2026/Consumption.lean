@@ -1,3 +1,4 @@
+import AeGlobal.Sub
 import AeGlobal.Consumption
 
 /-! # United Arab Emirates 2026: VAT (5111) and excise tax (5121)
@@ -45,9 +46,9 @@ def unsupported26 (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (·.good == .insurance) then ["insurance: life insurance exempt (art. 42), other insurance taxed: all taxed at 5 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the minimum excise prices of CD 197/2025 (from 2026-09-01) and the price list not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (x.sub == "sweetenedDrinks" || x.sub == "softDrinks") && x.sugarMg100ml == 0) then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (AeGlobal.AeSub.ofText x.sub == AeGlobal.AeSub.«sweetenedDrinks» || AeGlobal.AeSub.ofText x.sub == AeGlobal.AeSub.«softDrinks») && x.sugarMg100ml == 0) then
     ["sweetened drinks without sugarMg100ml: tier not known, no excise applied (under 5 g is AED 0)"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && AeGlobal.AeSub.ofText x.sub == AeGlobal.AeSub.unstated) then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
 /- 10 litres (quantity 10 000) at 8 g: 10.9 -> 10; at 6 g: 7; at 4.99 g: 0; the 2025 rule took 50 % of the price

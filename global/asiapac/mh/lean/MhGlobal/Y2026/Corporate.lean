@@ -3,6 +3,7 @@ import MhGlobal.Y2026.PitLine
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import MhGlobal.ChargeIds
 
 /-!
 # Marshall Islands 2026: gross revenue tax (5113) and non-resident tax, builder B16 (research mh 4, 6, reviewer R9, A)
@@ -48,7 +49,7 @@ theorem wht26_valid : TaxKernel.Global.Wht.wf wht26 = true := by decide
 /-- s. 6: the 2025 amounts ($80 on the first $10,000, 3 % above) for annual gross revenue under $300,000. -/
 def grtCharge26 (co : Company) : List Charge :=
   if co.turnover < 300000 then
-    [charge .salesTax "Gross revenue tax (Net Profit Tax Act 2025 § 6)" co.turnover id grt
+    [charge .salesTax "Gross revenue tax (Net Profit Tax Act 2025 § 6)" (chargeId := some MhGlobal.ChargeIds.GrossRevenueTaxNetProfitTaxAct20256) co.turnover id grt
       (statute := "Net Profit Tax Act 2025 s. 6 (1) (a), (3)-(4): $80 a year on the first $10,000 of gross revenue and 3 % above, for a business carried on solely in the Republic, not registered for consumption tax, with annual gross revenue under $300,000 (the company is taken to meet both conditions: the line gives neither; the s. 6 (6) election for net profit tax not taken) (research mh 4, A; builder B16)")]
   else []
 
@@ -59,7 +60,7 @@ def fam26 : Family :=
 
 def families : List Family :=
   [Family.dated "1200 corporate income tax and withholding" [.cit, .salesTax]
-    (versions ((fam25.map fun f => ("2026-01-01", f)) ++ [("2026-10-01", fam26)]))]
+    (versions ((fam25.map fun f => ((TaxKernel.Global.CalDay.ymd 2026 1 1), f)) ++ [((TaxKernel.Global.CalDay.ymd 2026 10 1), fam26)]))]
 
 /-- From 1.10.2026: net profit tax not modelled (gross revenue of $300,000 or more); payment kinds not distinguished. -/
 def notes26 (g : CanonGlobal) : List String :=

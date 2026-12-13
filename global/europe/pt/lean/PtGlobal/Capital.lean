@@ -21,7 +21,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 2800).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "Mais-valias mobiliárias (taxa especial) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "CIRS art. 72.º (28 %)")]
+  [charge .pit "Mais-valias mobiliárias (taxa especial) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "CIRS art. 72.º (28 %)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

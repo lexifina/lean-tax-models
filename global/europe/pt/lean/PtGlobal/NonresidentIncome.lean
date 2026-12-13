@@ -12,7 +12,7 @@ def isNonresident (adult : Json) : Bool :=
   let flags := residenceFlags adult
   flags.contains false && !flags.contains true  -- CIRS art. 71.º(4): “por não residentes”.
 
-def residenceNotes (household : Canon) : List String :=
+def residenceNotes (household : HouseholdLine) : List String :=
   if (household.year == 2025 || household.year == 2026) && (TaxKernel.K.«adults».arr household.raw).any (fun adult =>
       let flags := residenceFlags adult
       flags.contains true && flags.contains false) then
@@ -61,11 +61,11 @@ def serviceTax (year : Nat) (household adult : Json) : Option Int := do
   guard (TaxKernel.K.«pt_overtimeServiceCents».int adult == 0 && TaxKernel.K.«wages».int adult == 0)  -- CIRS 71.º(5)–(7): ordinary service stream only.
   monthlyOrdinaryTax year household adult gross "pt_serviceRegion" "pt_monthlyOrdinaryServiceCents"
 
-def serviceIncomplete (household : Canon) : Bool :=
+def serviceIncomplete (household : HouseholdLine) : Bool :=
   (household.year == 2025 || household.year == 2026) && (TaxKernel.K.«adults».arr household.raw).any fun adult =>
     (serviceTax household.year household.raw adult).isNone
 
-def serviceNotes (household : Canon) : List String :=
+def serviceNotes (household : HouseholdLine) : List String :=
   if serviceIncomplete household then ["CIRS 71(5)–(7): claimed sole-payer service withholding is unpriced. Establish mainland location and ordinary monthly payments, with twelve nonnegative cent amounts summing to gross receipts. Conflicting frequency, mixed wages and overtime require separate assessment. PIT includes known components only."] else []
 
 def pensionTax (gross allowance : Int) : Int := quarter (gross - allowance)  -- CIRS arts. 71.º(8), 53.º(1)–(2), 25.º(1)(a): “8,54 vezes o valor do IAS”.

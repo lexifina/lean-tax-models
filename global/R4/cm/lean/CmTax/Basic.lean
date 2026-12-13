@@ -135,7 +135,7 @@ at 3 000 000: 70 830 + 2 333 000 x 70 % x 35 % = 642 415. -/
 #guard dgiMonthly 310000 = 16693 ∧ dgiMonthly 429000 = 29188 ∧ dgiMonthly 667000 = 70838
 #guard dgiMonthly 62000 = 0 ∧ dgiMonthly 3000000 = 642415
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let dgi := args.contains "--dgi-bareme"
   let ps := c.adults.map fun a => person a.wages a.pension
   let irpp := if dgi then sumInts (c.adults.map fun a => 12 * dgiMonthly (divR .halfUp (pos a.wages) 12)) else sumInts (ps.map (·.irpp))
@@ -194,3 +194,17 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard tdl 61999 = 0 ∧ tdl 62000 = 3000 ∧ tdl 500001 = 30000
 
 end CmTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/cgi2026_dgi_full_20261211.txt: "dessus sont majorés revenu net des traitements, salaires, de 10 % au titre des centimes pensions, rentes viagères : additionnels communaux. De 0 à 2 000 000 ............... 10 % Article 72.- L’impôt dû par les De 2 000 001 à 3 000 000.. 15 % transporteurs soumis au régime simplifié, pour chaque véhicule, est égal De 3 000 001 à 5 000 000.. 25 % au quart du montant prévu à la limite Plus", quoted; bands as printed: from 0: 10 %; from 2,000,000: 15 %; from 3,000,000: 25 %; from 5,000,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard CmTax.sched.ticks 1999999 == 1999999000
+#guard CmTax.sched.ticks 2000000 == 2000000000
+#guard CmTax.sched.ticks 2000001 == 2000001500
+#guard CmTax.sched.ticks 2999999 == 3499998500
+#guard CmTax.sched.ticks 3000000 == 3500000000
+#guard CmTax.sched.ticks 3000001 == 3500002500
+#guard CmTax.sched.ticks 4999999 == 8499997500
+#guard CmTax.sched.ticks 5000000 == 8500000000
+#guard CmTax.sched.ticks 5000001 == 8500003500
+#guard CmTax.sched.ticks 5500000 == 10250000000
+-- B3 band statute tests: end

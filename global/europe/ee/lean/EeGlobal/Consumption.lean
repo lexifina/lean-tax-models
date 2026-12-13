@@ -66,25 +66,25 @@ theorem vatH1_valid : TaxKernel.Global.Vat.wf vatH1 = true := by decide
 
 /-- Kernel 2.1 `DatedVat`: 22 % to 30 June, 24 % from 1 July 2025; an undated basket is split by days. -/
 def vatDated : DatedVat :=
-  { periods := [{ vat := vatH1, statute := "Käibemaksuseadus (`rt_kms_111122024009.xml`) § 15 (1) 22 % (to 30.6.2025)" },               { start := "2025-07-01", vat := vat, statute := "Käibemaksuseadus (`rt_kms_102012025013.xml`) § 15 (1) 24 % (from 1.7.2025)" }],   undatedSupplies := .split }
+  { periods := [{ vat := vatH1, statute := "Käibemaksuseadus (`rt_kms_111122024009.xml`) § 15 (1) 22 % (to 30.6.2025)" },               { start := some (TaxKernel.Global.CalDay.ymd 2025 7 1), vat := vat, statute := "Käibemaksuseadus (`rt_kms_102012025013.xml`) § 15 (1) 24 % (from 1.7.2025)" }],   undatedSupplies := .split }
 
 /-- Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
-  { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 10600,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 17770,   minDen := 100000,   validTo := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (106,00 EUR / 1 000 + 30 % of the maximum retail price, at least 177,70; 145 SE § 1 p. 9, 12 from 1.1.2025)" }
+  { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 10600,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 17770,   minDen := 100000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (106,00 EUR / 1 000 + 30 % of the maximum retail price, at least 177,70; 145 SE § 1 p. 9, 12 from 1.1.2025)" }
 def gxDated1 : ExciseRule :=
-  { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 11150,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 18670,   minDen := 100000,   validFrom := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (111,50 EUR / 1 000 + 30 %, at least 186,70; 145 SE § 1 p. 10, 13, brought forward to 1.7.2025 by 510 SE § 2 p. 3)" }
+  { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 11150,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 18670,   minDen := 100000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (111,50 EUR / 1 000 + 30 %, at least 186,70; 145 SE § 1 p. 10, 13, brought forward to 1.7.2025 by 510 SE § 2 p. 3)" }
 def gxDated2 : ExciseRule :=
-  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 563,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus (`rt_atkeas_121062024009.xml`) § 66 lg 1 (563 EUR / 1 000 l, to 30.6.2025)" }
+  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 563,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus (`rt_atkeas_121062024009.xml`) § 66 lg 1 (563 EUR / 1 000 l, to 30.6.2025)" }
 def gxDated3 : ExciseRule :=
-  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 591,   perUnitDen := 1000,   validFrom := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 1 (591 EUR / 1 000 l; 510 SE § 1 p. 21, § 4 (1): from 1.7.2025)" }
+  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 591,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 1 (591 EUR / 1 000 l; 510 SE § 1 p. 21, § 4 (1): from 1.7.2025)" }
 def gxDated4 : ExciseRule :=
-  { good := .diesel,   name := "Kütuseaktsiis (diislikütus)",   perUnitNum := 399,   perUnitDen := 1000,   validTo := "2025-05-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 6 (399 EUR / 1 000 l; 461 SE § 1 p. 7)" }
+  { good := .diesel,   name := "Kütuseaktsiis (diislikütus)",   perUnitNum := 399,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 6 (399 EUR / 1 000 l; 461 SE § 1 p. 7)" }
 def gxDated5 : ExciseRule :=
-  { good := .diesel,   name := "Kütuseaktsiis (diislikütus)",   perUnitNum := 428,   perUnitDen := 1000,   validFrom := "2025-05-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 6 (428 EUR / 1 000 l; 461 SE § 1 p. 8, § 4 (4) as moved to 1.5.2025 by 705 SE § 2 p. 2)" }
+  { good := .diesel,   name := "Kütuseaktsiis (diislikütus)",   perUnitNum := 428,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 6 (428 EUR / 1 000 l; 461 SE § 1 p. 8, § 4 (4) as moved to 1.5.2025 by 705 SE § 2 p. 2)" }
 def gxDated6 : ExciseRule :=
-  { good := .heatingOil,   name := "Kütuseaktsiis (kerge kütteõli)",   perUnitNum := 399,   perUnitDen := 1000,   validTo := "2025-05-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 7¹ (399 EUR / 1 000 l; 461 SE § 1 p. 7)" }
+  { good := .heatingOil,   name := "Kütuseaktsiis (kerge kütteõli)",   perUnitNum := 399,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 7¹ (399 EUR / 1 000 l; 461 SE § 1 p. 7)" }
 def gxDated7 : ExciseRule :=
-  { good := .heatingOil,   name := "Kütuseaktsiis (kerge kütteõli)",   perUnitNum := 428,   perUnitDen := 1000,   validFrom := "2025-05-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 7¹ (428 EUR / 1 000 l; 461 SE § 1 p. 8, § 4 (4), 705 SE § 2 p. 2: from 1.5.2025)" }
+  { good := .heatingOil,   name := "Kütuseaktsiis (kerge kütteõli)",   perUnitNum := 428,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 7¹ (428 EUR / 1 000 l; 461 SE § 1 p. 8, § 4 (4), 705 SE § 2 p. 2: from 1.5.2025)" }
 
 def gxDatedRules : List ExciseRule := [gxDated0, gxDated1, gxDated2, gxDated3, gxDated4, gxDated5, gxDated6, gxDated7]
 
@@ -147,3 +147,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gxDated6.windowDays 2025 + gxDated7.windowDays 2025 == 365
 
 end EeGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/rt_atkeas_112072025003.txt: "aduse alusel. RT I 2017-06-16 73 116062017073 2018-01-01 7 KÜTUSEAKTSIIS 66 Kütuse ja elektrienergia aktsiisimäär 1 Pliivaba bensiini aktsiisimäär on 591 eurot 1000 liitri pliivaba bensiini koh", quoted; 591 eurot 1000 liitri pliivaba bensiini kohta): 1,000 litres x 0.591 = 591.000
+#guard EeGlobal.Consumption.gxDated3.perUnit { good := .petrol, amount := 0, quantity := 1000000 } == 591
+-- B4 excise statute tests: end

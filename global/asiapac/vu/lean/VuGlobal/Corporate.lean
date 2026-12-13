@@ -21,7 +21,9 @@ def wht : Wht :=
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  -- L033 (reviewer D4 2026-12-12): 1200 is cited not levied (`absent` below), so this nil family claims no coverage: it
+  -- books the cited zero withholding on company payments abroad, nothing is computed.
+  [{ name := "1200 corporate income tax and withholding", covers := [],
      run := fun _ g _ => if g.entity != .company then [] else
        wht.charges g.company }]
 

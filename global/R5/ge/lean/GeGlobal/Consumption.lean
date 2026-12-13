@@ -286,4 +286,47 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard (spiritsRateForHs { good := .spirits, perUnitNum := 225, perUnitDen := 10, onPureAlcohol := true } "2208.20").duty { good := .spirits, amount := 60, quantity := 2000, abvBp := 4000 } == 12
 #guard (spiritsRateForHs { good := .spirits, perUnitNum := 225, perUnitDen := 10, onPureAlcohol := true } "220710").duty { good := .spirits, amount := 60, quantity := 1000, abvBp := 8000 } == 6
 
+/-! O2B probe pins (art. 188, 188¹; law/ge_gitlaw_3591_art188_20261212.txt, law/ge_gitlaw_3591_art188-1_20261213.txt). -/
+private def o2bT (s : String) : CanonGlobal := match Lean.Json.parse s with | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+-- provenance: statute (Tax Code art. 188¹(1) row 1, 0.12 GEL per litre per 1 % vol, beer > 0.5 % vol; units floor(1000000*51/10000)=5100, floor(5100*12/1000)=61)
+#guard (aqciziCharges aqcizi [{ good := .beer, amount := 30, quantity := 1000000, abvBp := 51 }]).map (·.due) == [61]
+-- provenance: statute (art. 188¹(1) note (ა): beer at 0.5 % vol exactly is outside the excise)
+#guard (aqciziCharges aqcizi [{ good := .beer, amount := 30, quantity := 1000000, abvBp := 50 }]).isEmpty
+-- provenance: statute (art. 188¹(1) row 5, 22.5 GEL per litre pure alcohol, spirits > 1.2 % vol; units 12100, floor(12100*225/10000)=272)
+#guard (aqciziCharges aqcizi [{ good := .spirits, amount := 30, quantity := 1000000, abvBp := 121 }]).map (·.due) == [272]
+-- provenance: statute (art. 188¹(1) note (დ.ა): spirits at 1.2 % vol exactly are outside the excise)
+#guard (aqciziCharges aqcizi [{ good := .spirits, amount := 30, quantity := 1000000, abvBp := 120 }]).isEmpty
+-- provenance: statute (art. 188¹(1) row 6, HS 2207 7.5 GEL per litre pure alcohol; units 432100, floor(432100*75/10000)=3240)
+#guard (spiritsRateForHs { good := .spirits, perUnitNum := 225, perUnitDen := 10, onPureAlcohol := true } "2207 10").duty { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4321 } == 3240
+-- provenance: statute (art. 188¹(1) row 7, HS 2208 60 15 GEL per litre pure alcohol; floor(432100*15/1000)=6481)
+#guard (spiritsRateForHs { good := .spirits, perUnitNum := 225, perUnitDen := 10, onPureAlcohol := true } "220860").duty { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4321 } == 6481
+-- provenance: statute (art. 188(1) HS 2402 20 1.9 GEL per 20 + art. 188(1¹)(ა) 30 %; floor(123000*19/200000)=11, floor(3000*12345/10000)=3703; 11+3703=3714)
+#guard (aqcizi.rates.getD 2 default).duty { good := .cigarettes, amount := 12345, quantity := 123000 } == 3714
+-- provenance: statute (art. 188(1) HS 2710 12 petrol 500 GEL per tonne; floor(1234567*500/1000000)=617)
+#guard (fuel.getD 0 default).dutyOn { good := .petrol, amount := 3000, quantity := 1190000 } { massG := 1234567 } == 617
+-- provenance: statute (art. 188¹(1) row 4, note (გ): wine > 18 % to <= 22 % vol 5 GEL per litre; floor(1234567*5/1000)=6172; at 18 % exactly none)
+#guard (fortifiedWineCharges "" [{ good := .wine, amount := 0, quantity := 1234567, abvBp := 2200 }]).map (·.due) == [6172]
+#guard (fortifiedWineCharges "" [{ good := .wine, amount := 0, quantity := 1234567, abvBp := 1801 }]).map (·.due) == [6172]
+#guard (fortifiedWineCharges "" [{ good := .wine, amount := 0, quantity := 1234567, abvBp := 1800 }]).isEmpty
+-- provenance: statute (art. 188¹(1) row 5, note (დ.ბ): > 22 % vol 22.5 GEL per litre pure; floor(1234567*2201/10000)=271728, floor(271728*225/10000)=6113)
+#guard (fortifiedWineCharges "" [{ good := .wine, amount := 0, quantity := 1234567, abvBp := 2201 }]).map (·.due) == [6113]
+-- provenance: statute (art. 188¹(1) row 3, note (ბ): other fermented > 1.2 % to <= 5 % vol 0.6 GEL per litre; floor(1234567*6/10000)=740)
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":500}]}")).map (·.due) == [740]
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":121}]}")).map (·.due) == [740]
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":120}]}")).isEmpty
+-- provenance: statute (art. 188¹(1) rows 2/4: other fermented > 5 % to <= 22 % vol 5 GEL per litre; floor(1234567*5/1000)=6172)
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":501}]}")).map (·.due) == [6172]
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":2200}]}")).map (·.due) == [6172]
+-- provenance: statute (art. 188¹(1) row 5: other fermented > 22 % vol 22.5 GEL per litre pure; 271728 -> 6113)
+#guard (wineAndFermentedCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"sub\":\"cider\",\"amount\":100,\"quantity\":1234567,\"abvBp\":2201}]}")).map (·.due) == [6113]
+-- provenance: statute (art. 188(1) row 3: cigars 2.1 GEL per stick, quantity in thousandths; floor(123457*21/10000)=259)
+#guard (cigarCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"cigars\",\"amount\":0,\"quantity\":123457}]}")).map (·.due) == [259]
+-- provenance: statute (art. 188(1) row 3 cigarillos 2.4 GEL per 20 + art. 188(1¹)(გ) 30 %; floor(123000*24/200000)=14, +3703 = 3717)
+#guard (cigarCharges "" (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"cigarillos\",\"amount\":12345,\"quantity\":123000}]}")).map (·.due) == [3717]
+
 end GeGlobal
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/matsne_1043717_en_full_cap20251221.txt: "ty National Commodity Nomenclature codes 2208 20, 2208 60, 2208 90 330 00, 2208 90 380 00, 2208 90 480 00 and 2208 90 710 00) 1 litre of pure alcohol 22.5 6 Goods under the Foreign Economic Acti", quoted; 22.5 GEL per 1 litre of pure alcohol, 2208 spirits): 1,000 l at 40 % vol = 400 l of pure alcohol x 22.5 = 9,000.0
+#guard (GeGlobal.aqcizi.rates[1]!).specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 9000
+-- B4 excise statute tests: end

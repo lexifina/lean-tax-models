@@ -1,6 +1,8 @@
 import AuGlobal.CxxConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AuGlobal.FamilyIds
+import AuGlobal.ChargeIds
 
 /-!
 Australia, national, annual keys2025(2024–25) and2026(2025–26).
@@ -75,14 +77,14 @@ def selected (g : CanonGlobal) : Option (Int × Bool × String) := do
     some (gain, false, "ITAA1997 s104-160(1)-(4),s115-25(1),s102-5(1): verified short holding under12months, positive net gain included in full in ordinary annual PIT;2025/2026")
   else none
 
-def adjust (pit : List String → Canon → Json) (args : List String)
+def adjust (pit : List String → HouseholdLine → Json) (args : List String)
     (g : CanonGlobal) (cs : List Charge) : List Charge :=
   match selected g with
   | none => cs
   | some (gain, disregard, statute) =>
     let date := strField ((TaxKernel.K.«adults».arr g.household.raw).getD 0 Json.null) "departureDate"
     let matching := fun c : Charge => c.oecd == .pit &&
-      c.tax.startsWith "CGT event I1 (ITAA 1997 s. 104-160)" && c.event == s!"departure {date}"
+      c.isId AuGlobal.ChargeIds.CgtEventI1 && c.event == s!"departure {date}"
     if (cs.filter matching).length != 1 then cs else
     let tax := if disregard then 0 else
       jsonIncomeTax (pit args (AuGlobal.CxxConcepts.withWages g.household 0 gain)) -
@@ -106,7 +108,7 @@ def diagnostics (g : CanonGlobal) : List String :=
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
     families := (m.families.map fun f =>
-      if f.name == "cross-border and time concepts (CXX)" then
+      if f.id == some AuGlobal.FamilyIds.crossBorderAndTimeConceptsCxx then
         { f with run := fun args g previous => adjust m.pit args g (f.run args g previous) }
       else f),
     unsupported := fun args g => m.unsupported args g ++ diagnostics g }

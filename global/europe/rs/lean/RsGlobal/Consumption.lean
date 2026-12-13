@@ -47,41 +47,41 @@ def vatStatute : String := "Zakon o porezu na dodatu vrednost čl. 23 (20 %, 10 
 def exciseRules25 : List ExciseRule :=
   [-- Petrol (unleaded, art. 9(1)(2)): 67.22 din/L to 2025-02-06, 70.11 din/L from 2025-02-07
    { good := .petrol, name := "Akciza na bezolovni benzin", perUnitNum := 6722, perUnitDen := 100,
-     validFrom := "2025-01-01", validTo := "2025-02-07",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 7),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 2 (SG RS 30/2024, do 06.02.2025): 67,22 din/lit" },
    { good := .petrol, name := "Akciza na bezolovni benzin", perUnitNum := 7011, perUnitDen := 100,
-     validFrom := "2025-02-07", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 7), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 2 (SG RS 10/2025, 12/2025, od 07.02.2025): 70,11 din/lit" },
    -- Diesel (gas oils, art. 9(1)(3)): 69.12 din/L to 2025-02-06, 72.09 din/L from 2025-02-07
    { good := .diesel, name := "Akciza na gasna ulja (dizel)", perUnitNum := 6912, perUnitDen := 100,
-     validFrom := "2025-01-01", validTo := "2025-02-07",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 7),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 (SG RS 30/2024, do 06.02.2025): 69,12 din/lit" },
    { good := .diesel, name := "Akciza na gasna ulja (dizel)", perUnitNum := 7209, perUnitDen := 100,
-     validFrom := "2025-02-07", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 7), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 (SG RS 10/2025, 12/2025, od 07.02.2025): 72,09 din/lit" },
    -- Beer (art. 12(4), 12a(2)(2)): 30.72 din/L Jan 2025, 32.04 din/L from 2025-02-01
    { good := .beer, name := "Akciza na pivo", perUnitNum := 3072, perUnitDen := 100,
-     validFrom := "2025-01-01", validTo := "2025-02-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 1),
      statute := "Zakon o akcizama čl. 12a st. 2 t. 2 (SG RS 30/2024, jan. 2025): 30,72 din/lit" },
    { good := .beer, name := "Akciza na pivo", perUnitNum := 3204, perUnitDen := 100,
-     validFrom := "2025-02-01", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 12a st. 2 t. 2 (SG RS 10/2025, od 01.02.2025): 32,04 din/lit" },
    -- Spirits (art. 12a(1), per hl pure alcohol = /100 per L pure alcohol): 53746.20 Jan 2025, 56057.29 from 2025-02-01
    { good := .spirits, name := "Akciza na jaka alkoholna pića", perUnitNum := 5374620, perUnitDen := 10000,
-     onPureAlcohol := true, validFrom := "2025-01-01", validTo := "2025-02-01",
+     onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 1),
      statute := "Zakon o akcizama čl. 12a st. 1 (SG RS 30/2024, jan. 2025): 53.746,20 din/hl čistog alkohola" },
    { good := .spirits, name := "Akciza na jaka alkoholna pića", perUnitNum := 5605729, perUnitDen := 10000,
-     onPureAlcohol := true, validFrom := "2025-02-01", validTo := "2026-01-01",
+     onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 12a st. 1 (SG RS 10/2025, od 01.02.2025): 56.057,29 din/hl čistog alkohola" },
    -- Wine (art. 12): not subject to excise
    { good := .wine, name := "Akciza na vino (nije predmet akcize)", perUnitNum := 0, perUnitDen := 1,
      statute := "Zakon o akcizama čl. 12: vino nije akcizni proizvod (0)" },
    -- Cigarettes (art. 40a specific per 20-stick pack + art. 40b 33 % ad valorem on retail price)
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10365, perUnitDen := 2000,
-     adValoremBp := 3300, valueBase := .retail, validFrom := "2025-01-01", validTo := "2025-07-01",
+     adValoremBp := 3300, valueBase := .retail, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 10/2025, H1 2025): 103,65 din/pak (20 kom) + 33 %" },
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10540, perUnitDen := 2000,
-     adValoremBp := 3300, valueBase := .retail, validFrom := "2025-07-01", validTo := "2026-01-01",
+     adValoremBp := 3300, valueBase := .retail, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 10/2025, H2 2025): 105,40 din/pak (20 kom) + 33 %" },
    -- Smoking tobacco & other tobacco products CN 2403 (art. 40d): 43 % ad valorem on retail price (since 2016-01-01)
    { good := .tobaccoOther, name := "Akciza na duvan za pušenje i ostale duvanske prerađevine",
@@ -93,57 +93,57 @@ def exciseRules25 : List ExciseRule :=
      statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" },
    -- Heating oil (gas oils used for heating, net after art. 9(5)(1)(2) REF-G refund): 8.30 din/L Jan 2025, 8.66 din/L from 2025-02-01
    { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 830, perUnitDen := 100,
-     validFrom := "2025-01-01", validTo := "2025-02-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 30/2024, jan. 2025): neto 8,30 din/lit" },
    { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 866, perUnitDen := 100,
-     validFrom := "2025-02-01", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 10/2025, od 01.02.2025): neto 8,66 din/lit" },
    -- Natural gas for heating (art. 40nj, 40o(1)): 68.11 din/MWh Jan 2025, 71.04 din/MWh from 2025-02-01 (per kWh = /1000)
    { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 6811, perUnitDen := 100000,
-     validFrom := "2025-01-01", validTo := "2025-02-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 2 1),
      statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 30/2024, jan. 2025): 68,11 din/MWh za grejanje" },
    { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7104, perUnitDen := 100000,
-     validFrom := "2025-02-01", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 10/2025, od 01.02.2025): 71,04 din/MWh za grejanje" }]
 
 def exciseRules26 : List ExciseRule :=
   [-- Petrol: 70.11 din/L to 2026-02-14, 72.00 din/L from 2026-02-15 (SG 12/2026)
    { good := .petrol, name := "Akciza na bezolovni benzin", perUnitNum := 7011, perUnitDen := 100,
-     validFrom := "2026-01-01", validTo := "2026-02-15",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 2 (SG RS 10/2025, do 14.02.2026): 70,11 din/lit" },
    { good := .petrol, name := "Akciza na bezolovni benzin", perUnitNum := 7200, perUnitDen := 100,
-     validFrom := "2026-02-15", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 2 (SG RS 12/2026, od 15.02.2026): 72,00 din/lit" },
    -- Diesel: 72.09 din/L to 2026-02-14, 74.04 din/L from 2026-02-15 (SG 12/2026)
    { good := .diesel, name := "Akciza na gasna ulja (dizel)", perUnitNum := 7209, perUnitDen := 100,
-     validFrom := "2026-01-01", validTo := "2026-02-15",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 (SG RS 10/2025, do 14.02.2026): 72,09 din/lit" },
    { good := .diesel, name := "Akciza na gasna ulja (dizel)", perUnitNum := 7404, perUnitDen := 100,
-     validFrom := "2026-02-15", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 (SG RS 12/2026, od 15.02.2026): 74,04 din/lit" },
    -- Beer: 32.04 din/L to 2026-02-14, 32.91 din/L from 2026-02-15 (SG 12/2026)
    { good := .beer, name := "Akciza na pivo", perUnitNum := 3204, perUnitDen := 100,
-     validFrom := "2026-01-01", validTo := "2026-02-15",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 12a st. 2 t. 2 (SG RS 10/2025, do 14.02.2026): 32,04 din/lit" },
    { good := .beer, name := "Akciza na pivo", perUnitNum := 3291, perUnitDen := 100,
-     validFrom := "2026-02-15", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 12a st. 2 t. 2 (SG RS 12/2026, od 15.02.2026): 32,91 din/lit" },
    -- Spirits: 56057.29 to 2026-02-14, 57570.84 from 2026-02-15 (SG 12/2026)
    { good := .spirits, name := "Akciza na jaka alkoholna pića", perUnitNum := 5605729, perUnitDen := 10000,
-     onPureAlcohol := true, validFrom := "2026-01-01", validTo := "2026-02-15",
+     onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 12a st. 1 (SG RS 10/2025, do 14.02.2026): 56.057,29 din/hl čistog alkohola" },
    { good := .spirits, name := "Akciza na jaka alkoholna pića", perUnitNum := 5757084, perUnitDen := 10000,
-     onPureAlcohol := true, validFrom := "2026-02-15", validTo := "2027-01-01",
+     onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 12a st. 1 (SG RS 12/2026, od 15.02.2026): 57.570,84 din/hl čistog alkohola" },
    -- Wine (art. 12): not subject to excise
    { good := .wine, name := "Akciza na vino (nije predmet akcize)", perUnitNum := 0, perUnitDen := 1,
      statute := "Zakon o akcizama čl. 12: vino nije akcizni proizvod (0)" },
    -- Cigarettes (art. 40a SG 109/2025 + art. 40b 33 %)
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10690, perUnitDen := 2000,
-     adValoremBp := 3300, valueBase := .retail, validFrom := "2026-01-01", validTo := "2026-07-01",
+     adValoremBp := 3300, valueBase := .retail, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 109/2025, H1 2026): 106,90 din/pak (20 kom) + 33 %" },
    { good := .cigarettes, name := "Akciza na cigarete", perUnitNum := 10840, perUnitDen := 2000,
-     adValoremBp := 3300, valueBase := .retail, validFrom := "2026-07-01", validTo := "2027-01-01",
+     adValoremBp := 3300, valueBase := .retail, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 40a, 40b (SG RS 109/2025, H2 2026): 108,40 din/pak (20 kom) + 33 %" },
    -- Smoking tobacco & other tobacco products CN 2403 (art. 40d): 43 % ad valorem on retail price (unchanged in 2026)
    { good := .tobaccoOther, name := "Akciza na duvan za pušenje i ostale duvanske prerađevine",
@@ -155,17 +155,17 @@ def exciseRules26 : List ExciseRule :=
      statute := "Zakon o akcizama čl. 40i–40k: 7,5 % na cenu električne energije bez akcize i PDV" },
    -- Heating oil (art. 9(5)(1)(2) net after REF-G refund): 8.66 din/L to 2026-02-14, 8.89 din/L from 2026-02-15
    { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 866, perUnitDen := 100,
-     validFrom := "2026-01-01", validTo := "2026-02-15",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 10/2025, do 14.02.2026): neto 8,66 din/lit" },
    { good := .heatingOil, name := "Akciza na gasna ulja za grejanje (neto posle refakcije)", perUnitNum := 889, perUnitDen := 100,
-     validFrom := "2026-02-15", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 9 st. 1 t. 3 i st. 5 t. 1(2) (SG RS 12/2026, od 15.02.2026): neto 8,89 din/lit" },
    -- Natural gas for heating (art. 40nj, 40o(1)): 71.04 din/MWh to 2026-02-14, 72.96 din/MWh from 2026-02-15
    { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7104, perUnitDen := 100000,
-     validFrom := "2026-01-01", validTo := "2026-02-15",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 15),
      statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 10/2025, do 14.02.2026): 71,04 din/MWh za grejanje" },
    { good := .gas, name := "Akciza na prirodni gas za grejanje", perUnitNum := 7296, perUnitDen := 100000,
-     validFrom := "2026-02-15", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 15), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "Zakon o akcizama čl. 40nj, 40o st. 1 (SG RS 12/2026, od 15.02.2026): 72,96 din/MWh za grejanje" }]
 
 def exciseFamily25 : Family := exciseRuleFamily "Akcize (Zakon o akcizama)" exciseRules25 (firstOnly := false)
@@ -240,3 +240,11 @@ private def sp (yr : Nat) (gd : Good) (amt qty abv : Int) (dt : String) : CanonG
 #guard (exciseFamily26.run [] { id := "et26", year := 2026, household := { id := "et26" }, consumption := [{ good := .tobaccoOther, amount := 10000, quantity := 1000 }] } []).map (·.due) == [4300]
 
 end RsGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pdv.txt: "ednost, a koji važe na dan nastanka poreske obaveze. Poreska stopa Član 23 Opšta stopa PDV za oporezivi promet dobara i usluga ili uvoz dobara iznosi 20%. Po posebnoj stopi PDV od 10% oporez", quoted): standard rate 20 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 200,000, and a tax-inclusive price of 1,200,000 holds 200,000
+#guard RsGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 200000
+#guard RsGlobal.Consumption.vat.embedded { good := .other, amount := 1200000 } == 200000
+-- provenance: statute (law/pdv.txt: "Po posebnoj stopi PDV od 10%", quoted): the 10 % class on a net base of 1,000,000 = 100,000
+#guard RsGlobal.Consumption.vat.rate .reduced * 1000000 / 10000 == 100000
+-- B3 statute tests: end

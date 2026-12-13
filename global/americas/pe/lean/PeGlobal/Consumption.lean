@@ -1,3 +1,4 @@
+import PeGlobal.Sub
 import PeGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -97,7 +98,7 @@ def peScopedStatuteFor (g : CanonGlobal) : String :=
   else peScopedStatute
 
 def peBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "pe"
+  (consumptionX g).any fun (_,x) => PeGlobal.PeScope.ofText x.sub == .scoped
 
 def peBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -120,7 +121,7 @@ def peBasket (g : CanonGlobal) : List Charge :=
   else if !peBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((peBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := peScopedStatuteFor g)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := peScopedStatuteFor g)]
 
 def peRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def peBusinessActive (g : CanonGlobal) : Bool := (peRegime g).startsWith "pe"
@@ -150,7 +151,7 @@ def peBusiness (g : CanonGlobal) : List Charge :=
   if !peBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((peBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := peScopedStatuteFor g)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := peScopedStatuteFor g)]
 
 def vatF : Family :=
   { name := "Impuesto General a las Ventas + Impuesto de Promoción Municipal", covers := [.vat],
@@ -210,7 +211,7 @@ def isc : List ExciseRule :=
    -- its 9 February software start is not the start of the annual UIT rule.
    -- Both official copies, dates and SHA256 are recorded in owners/PE/beer2026/LAW.json.
    { good := .beer, name := "Impuesto Selectivo al Consumo (cervezas)", perUnitNum := 2585, perUnitDen := 1000,
-     validFrom := "2026-01-01", validTo := "2027-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
      statute := "TUO Ley del IGV e ISC, Nuevo Apéndice IV literal B; D.S. 115-2024-EF art. 1: 0,047% UIT por litro; UIT 2026 S/ 5 500 (D.S. 301-2025-EF; SUNAT annual UIT table), S/ 2,585 per litre. RS 000022-2026/SUNAT confirms the 2026 reference; https://www.sunat.gob.pe/indicestasas/uit.html; https://www.sunat.gob.pe/legislacion/superin/2026/000022-2026.pdf" },
    { good := .beer, name := "Impuesto Selectivo al Consumo (cervezas)", perUnitNum := 25145, perUnitDen := 10000,
      statute := "TUO Ley del IGV e ISC, Nuevo Apéndice IV literal B (SUNAT text): 0,047 % UIT per litre from 1.7.2024 (D.S. 115-2024-EF); UIT 2025 S/ 5.350 -> S/ 2,5145" },
@@ -227,10 +228,10 @@ def isc : List ExciseRule :=
 
 /-- RM012-2025-EF/15 solearticle andAnnexB cigarette row:0.38PENperstick fromdayafterpublication18January2025, i.e.19January; earlier0.36 maintaineduntil18January; annualundatedlines use existingdayallocation; https://busquedas.elperuano.pe/dispositivo/NL/2363319-1 -/
 def cigaretteRules2025 : List ExciseRule :=
-  [{ (isc.head!) with validTo := "2025-01-19" },
+  [{ (isc.head!) with validTo := some (TaxKernel.Global.CalDay.ymd 2025 1 19) },
    { (isc.head!) with
        perUnitNum := 38
-       validFrom := "2025-01-19"
+       validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 19)
        statute := "RM012-2025-EF/15 solearticle/AnnexB:0.38PENpercigarette from19January2025; https://busquedas.elperuano.pe/dispositivo/NL/2363319-1" }]
 
 def iscF : Family :=
@@ -354,3 +355,8 @@ end PeGlobal.Consumption
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(PeGlobal.Consumption.peDate "2026-13-01") && !(PeGlobal.Consumption.peDate "2026-01-00")
 -- B1 helper tests: end
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/isc_apendiceIV-b.txt: ",047% UIT por litro Vigente desde el 1.7.2024 2203.00.00.00 Cervezas Conforme a lo dispuesto por el artículo 1 del Decreto Supremo N° 115-2024-EF. S/ 0,36 por cigarrillo 2402.20.10.00/ Cigarrill", quoted; 0.36 S/ por cigarrillo (D.S. 115-2024-EF)): 1,000 sticks x 0.36 = 360.00
+#guard (PeGlobal.Consumption.isc[0]!).perUnit { good := .cigarettes, amount := 0, quantity := 1000000 } == 360
+-- B4 excise statute tests: end

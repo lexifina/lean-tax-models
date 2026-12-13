@@ -64,3 +64,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard igp [{ kind := .home, value := 2752000000 }] == 0
 
 end VeGlobal.Property
+
+-- B6 statute tests: begin (bolívares, U.T. 43 Bs; expected values from the anchored home limit (VeGlobal/Anchors.lean); not the model's output)
+/- Ley Constitucional del Impuesto a los Grandes Patrimonios (G.O. 41.667): the main home is exempt up to 64 000 000 U.T. x 43 = 2 752 000 000 Bs.
+   home 2 752 000 000: counts 0; 2 753 000 000: 1 000 000; other real estate 1 000 000: counts in full. -/
+-- provenance: statute (Ley Constitucional del Impuesto a los Grandes Patrimonios (G.O. 41.667): "La vivienda registrada como principal ... hasta" 64 000 000 U.T., via anchor anchor_VeGlobal_Property_homeCap)
+#guard VeGlobal.Property.counted { kind := .home, value := 2752000000 } == 0
+#guard VeGlobal.Property.counted { kind := .home, value := 2753000000 } == 1000000
+#guard VeGlobal.Property.counted { kind := .realEstate, value := 1000000 } == 1000000
+-- B6 statute tests: end

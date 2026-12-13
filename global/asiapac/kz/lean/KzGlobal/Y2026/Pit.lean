@@ -60,7 +60,7 @@ def adultRow (a : Adult) (ownMedical : Int := 0) (ownPension : Int := 0) (rawAdu
   let ipBase := base - wageBase
   (sched.tax Rule.unitHalfUp wageBase + ipSched.tax Rule.unitHalfUp ipBase, opv + vosms, base)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let large := c.childrenUnder 18 ≥ 4
   let rows := c.adults.zipIdx.map fun (a, i) => adultRow a (KzTax.OwnSocial.medicalFor c a i) (KzTax.OwnSocial.pensionFor c a i) (KzTax.OwnSocial.adultRaw c i)
   let earnTax := sumInts (rows.map (·.1))
@@ -93,25 +93,41 @@ def evidence : String :=
   "Tax Code 2025 (in force 2026-01-01) art. 363 (1) 10 % to 8 500 MRP, 15 % above; art. 363 (3) dividends 5 % / 15 % above 230 000 MRP; art. 403 basic deduction 30 MRP a month (max 360 MRP); MRP 4 325, MZP 85 000 (budget law No. 239-VIII art. 7) (research kz.json pit, errata 2026-11-22, A); OPV, VOSMS, dividend exemptions and the large-family deduction not read (B)"
 
 /- 300 000 a month: base 3 600 000 - 432 000 - 1 557 000 = 1 611 000, tax 161 100 (2025 monthly-period sum: 250 740). -/
-def h1 : Canon := { id := "k", adults := [{ wages := 3600000 }] }
+def h1 : HouseholdLine := { id := "k", adults := [{ wages := 3600000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 161100 ∧ (KzTax.country.computeWith [] h1).incomeTax = 250740
 /- 50 m a year: VOSMS 2 % of 20 MZP a month = 408 000 (OSMS art. 28 п. 5-2), base 43 035 000; 3 676 250 + 15 % x 6 272 500 = 4 617 125 (2025 monthly-period sum: 4 413 540). -/
-def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
+def h2 : HouseholdLine := { id := "k", adults := [{ wages := 50000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h2).incomeTax = 4617125 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413540
 /- Band edge: 8 500 MRP = 36 762 500 taxed at 10 %; one tenge more at 15 %. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sched.tax Rule.unitHalfUp 36762500 = 3676250 ∧ sched.tax Rule.unitHalfUp 36762510 = 3676252
 /- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/
-def h3 : Canon := { id := "k", adults := [{ age := 40 }], dividends := 1000000 }
+def h3 : HouseholdLine := { id := "k", adults := [{ age := 40 }], dividends := 1000000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h3).incomeTax = 50000 ∧ (KzTax.country.computeWith [] h3).incomeTax = 0
 /- 1 m of dividends, 600 000 of them previously taxed under art. 399: 5 % x 400 000 = 20 000. -/
-def h4 : Canon := { h3 with raw := Lean.Json.mkObj [("kzDividendsTaxedArt399", Lean.toJson (600000 : Int))] }
+def h4 : HouseholdLine := { h3 with raw := Lean.Json.mkObj [("kzDividendsTaxedArt399", Lean.toJson (600000 : Int))] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h4).incomeTax = 20000
 /- OPV and VOSMS unchanged. -/
 #guard (k26.computeWith [] h1).employeeSocial = (KzTax.country.computeWith [] h1).employeeSocial
 
 end KzGlobal.Y2026.Pit
+
+-- B5 statute tests: begin (tenge, 2026; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Tax Code 2025 art. 403: basic deduction 30 MRP a month, at most 360 MRP a year, MRP 2026 = 4 325 tenge, via anchor anchor_KzGlobal_Y2026_Pit_basicYear; Law on OSMS art. 28 p. 5-2 (Law 206-VIII, from 1.1.2026): employee VOSMS 2 % on income "не должен превышать 20-кратный минимальный размер заработной платы" (MZP 85 000), via anchor anchor_KzGlobal_Y2026_Pit_vosmsCapYear26; Social Code art. 249 OPV 10 % to 50 MZP; art. 363 (1) 10 %): annual wages 6 000 000 / 20 400 000 / 20 400 001 / 30 000 000 tenge at age 40
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 6000000 }).2.1 == 720000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 6000000 }).2.2 == 3723000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 6000000 }).1 == 372300
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400000 }).2.1 == 2448000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400000 }).2.2 == 16395000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400000 }).1 == 1639500
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400001 }).2.1 == 2448000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400001 }).2.2 == 16395001
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 20400001 }).1 == 1639500
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 30000000 }).2.1 == 3408000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 30000000 }).2.2 == 25035000
+#guard (KzGlobal.Y2026.Pit.adultRow { age := 40, wages := 30000000 }).1 == 2503500
+-- B5 statute tests: end

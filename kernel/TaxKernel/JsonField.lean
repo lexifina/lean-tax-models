@@ -3,9 +3,9 @@ import Lean.Data.Json
 /-!
 # TaxKernel.JsonField: the untyped JSON field readers
 
-Moved unchanged (2026-12-11, reviewer D) from `TaxKernel.Canon` (`numToInt`, `intField`, `natField`, `boolField`,
+Moved unchanged (2026-12-11, reviewer D) from `TaxKernel.HouseholdLine` (`numToInt`, `intField`, `natField`, `boolField`,
 `arrField`), `TaxKernel.Global.Types` (`strField`) and `TaxKernel.Global2.WhtState` (`optBoolField`), so that
-`TaxKernel.KeyRead` can define the kind-checked reads on top of them and `Canon` can use those. Same names, same
+`TaxKernel.KeyRead` can define the kind-checked reads on top of them and `HouseholdLine` can use those. Same names, same
 namespaces, same bodies: every importer of the old modules still sees them. Models should read a declared key with
 `TaxKernel.K.«key».int j` (`.nat`, `.bool`, `.optBool`, `.str`, `.arr`) instead of these.
 -/

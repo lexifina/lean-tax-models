@@ -1,5 +1,7 @@
 import KrGlobal.Corporate
 import TaxKernel.WellFormed
+import KrGlobal.FamilyIds
+import KrGlobal.ChargeIds
 
 /-!
 # Korea 2026: 1200 법인세 and 법인지방소득세
@@ -28,7 +30,7 @@ def citStatute : String := "법인세법 제55조 ① 1. as amended 2025-12-23 (
 -- Y2026: 지방세법 제103조의20 ① (amended 2025-12-31): 1.0 / 2.0 / 2.2 / 2.5 %
 def localIncome (co : Company) : Charge :=
   let b := cit.taxableProfit co
-  charge .cit "법인지방소득세 (local income tax)" b id
+  charge .cit "법인지방소득세 (local income tax)" (chargeId := some KrGlobal.ChargeIds.localIncomeTax) b id
     (fun x => (Schedule.ofList [(0, 100), (200000000, 200), (20000000000, 220), (300000000000, 250)]).tax {} x)
     (level := .local) (statute := "지방세법 제103조의20 ① as amended 2025-12-31 (1.0 / 2.0 / 2.2 / 2.5 %)")
 
@@ -36,7 +38,7 @@ def whtEvidence26 : String :=
   "; 2026: unchanged (법인세법 제98조 ① has no 2025-26 amendment in the version in force 2026-11-22; research reviewer H, A)"
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
        ++ (whtCharges g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })

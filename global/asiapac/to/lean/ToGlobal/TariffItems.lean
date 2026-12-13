@@ -56,12 +56,21 @@ def assess (input : CanonGlobal) : List Charge × List String := Id.run do
 
 def withItems (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun family => if family.name == "5121 Excise tax" then
+    families := model.families.map fun family => if family.id == some ToGlobal.FamilyIds.fam5121ExciseTax then
       { family with run := fun _ input _ => (assess input).1 } else family
     unsupported := fun args input =>
       ((model.unsupported args input).filter fun note => !note.startsWith "5121 Excise tax: tobacco is taxed per kg") ++ (assess input).2 }
 
 def dated (model : DatedModel) : DatedModel :=
   { base := withItems model.base, years := model.years.map withItems }
+
+-- provenance: statute (Excise Tax (Amendment) (No.3) Order 2021 cl. 2 "65 seniti per lt"; Order 2022 cl. 2 "2402.20.11 ----Cigarettes manufactured in Tonga $300 per kg"; Order 2020 No. 2 "2402.10.10 --- Manufactured in Tonga $580 per kg", "2401.10.90 ---Other $750 per kg")
+#guard (itemRule .petrol "" none).map (fun r => (r.perUnitNum, r.perUnitDen)) == some (65, 100)
+#guard (itemRule .diesel "2710.19.11" none).map (fun r => (r.perUnitNum, r.perUnitDen)) == some (65, 100)
+#guard (itemRule .cigarettes "2402.20.11" none).map (·.perKgNum) == some 300
+#guard (itemRule .cigarettes "2402.20.19" none).map (·.perKgNum) == some 580
+#guard (itemRule .tobaccoOther "2402.10.10" none).map (·.perKgNum) == some 580
+#guard (itemRule .cigarettes "2402.20.90" (some true)).map (·.perKgNum) == some 750
+#guard (itemRule .tobaccoOther "2401.10.90" (some true)).map (·.perKgNum) == some 750
 
 end ToGlobal.TariffItems

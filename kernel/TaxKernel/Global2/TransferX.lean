@@ -13,7 +13,7 @@ immovable property, art. 127-I-A, in the direct line, between spouses and betwee
 | JSON on a `transfers` record | `TransferX` | meaning |
 |---|---|---|
 | `"assetKind"` (`home`, `realEstate`, `land`, `listedShares`, … as `AssetKind`) | `assetKind` | what the whole transfer is |
-| `"realPropertyValue"` | `realPropertyValue` (−1: not given) | the part of it that is immovable property |
+| `"realPropertyValue"` | `realPropertyValue` (`none`: not given, or negative) | the part of it that is immovable property |
 
 `realPropertyPart t x`: the given `realPropertyValue` (at most the transfer's statutory value), else the whole
 statutory value when `assetKind` is immovable (`home`, `realEstate`, `land`), else 0 when `assetKind` is anything else,
@@ -31,15 +31,16 @@ open Lean TaxKernel
 
 structure TransferX where
   assetKind : Option AssetKind := none
-  /-- the immovable-property part of the transfer (−1: not given) -/
-  realPropertyValue : Int := -1
+  /-- the immovable-property part of the transfer (`none`: not given; a negative number is read as not given, as
+  the −1 sentinel this replaces was: L061/L062, reviewer D3 2026-12-12) -/
+  realPropertyValue : Option Int := none
   deriving Repr, Inhabited, BEq
 
 def TransferX.ofJson (j : Json) : TransferX :=
   { assetKind := match j.getObjVal? TaxKernel.K.«assetKind».name with
       | .ok (.str s) => some (AssetKind.ofString s)
       | _ => none,
-    realPropertyValue := TaxKernel.K.«realPropertyValue».int j (-1) }
+    realPropertyValue := (TaxKernel.K.«realPropertyValue».int? j).filter (0 ≤ ·) }
 
 /-- Each transfer with its extras, in order. -/
 def transfersX (g : CanonGlobal) : List (Transfer × TransferX) :=
@@ -50,19 +51,29 @@ def transfersX (g : CanonGlobal) : List (Transfer × TransferX) :=
 theorem transfersX_fst (g : CanonGlobal) : (transfersX g).map Prod.fst = g.transfers := by
   simp [transfersX, List.map_map, Function.comp_def]
 
-/-- The immovable-property part (`none`: not known). -/
+/-- The part an asset kind implies (`none`: no kind given). -/
+def assetKindPart (t : Transfer) (x : TransferX) : Option Int :=
+  match x.assetKind with
+  | some k => some (if k.isRealEstate then pos t.statutoryValue else 0)
+  | none => none
+
+/-- The immovable-property part (`none`: not known). A given negative value (only a directly built record can hold one:
+`ofJson` reads it as not given) falls back to the asset kind, as the −1 sentinel did. -/
 def realPropertyPart (t : Transfer) (x : TransferX) : Option Int :=
-  if 0 ≤ x.realPropertyValue then some (min x.realPropertyValue (pos t.statutoryValue))
-  else match x.assetKind with
-    | some k => some (if k.isRealEstate then pos t.statutoryValue else 0)
-    | none => none
+  match x.realPropertyValue with
+  | some v => if 0 ≤ v then some (min v (pos t.statutoryValue)) else assetKindPart t x
+  | none => assetKindPart t x
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem realPropertyPart_le (t : Transfer) (x : TransferX) (v : Int) (h : realPropertyPart t x = some v) :
     v ≤ pos t.statutoryValue := by
-  unfold realPropertyPart at h
+  unfold realPropertyPart assetKindPart at h
   split at h
-  · cases h; omega
+  · split at h
+    · cases h; omega
+    · split at h
+      · cases h; split <;> (try simp only [pos]) <;> omega
+      · cases h
   · split at h
     · cases h; split <;> (try simp only [pos]) <;> omega
     · cases h
@@ -70,9 +81,13 @@ theorem realPropertyPart_le (t : Transfer) (x : TransferX) (v : Int) (h : realPr
 
 theorem realPropertyPart_nonneg (t : Transfer) (x : TransferX) (v : Int) (h : realPropertyPart t x = some v) :
     0 ≤ v := by
-  unfold realPropertyPart at h
+  unfold realPropertyPart assetKindPart at h
   split at h
-  · cases h; simp only [pos]; omega
+  · split at h
+    · cases h; simp only [pos]; omega
+    · split at h
+      · cases h; split <;> (try simp only [pos]) <;> omega
+      · cases h
   · split at h
     · cases h; split <;> (try simp only [pos]) <;> omega
     · cases h

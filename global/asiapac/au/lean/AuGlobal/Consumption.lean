@@ -1,3 +1,4 @@
+import AuGlobal.Sub
 import AuGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -64,7 +65,7 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 def vatStatute : String := "GST Act 1999 s. 9-70 (10%), ss. 38-2, 38-7, 38-85 (GST-free), ss. 40-5, 40-35 (input taxed), s. 23-15"
 
 /-- One rate period of the Excise Tariff Act 1921 Schedule as indexed (ATO tables), rules in `firstOnly` order. -/
-def auPeriod (fr to : String) (fuel beerLo beerHi brandy spirits : Int) : List ExciseRule :=
+def auPeriod (fr to : Option TaxKernel.Global.CalDay) (fuel beerLo beerHi brandy spirits : Int) : List ExciseRule :=
   let st (it : String) := s!"Excise Tariff Act 1921 Schedule item {it} (indexed rate per the ATO table)"
   let f (g : Good) (it : String) : ExciseRule :=
     { good := g, name := "Excise duty (fuel)", perUnitNum := fuel, perUnitDen := 1000, validFrom := fr, validTo := to,
@@ -80,7 +81,7 @@ def auPeriod (fr to : String) (fuel beerLo beerHi brandy spirits : Int) : List E
    a .spirits "" "Excise duty (spirits)" "3.2/3.10" spirits (-1) 100000]
 
 /-- Item 5: cigarettes per stick (num / 100000) and other tobacco per kg (num / 100) in one tobacco period. -/
-def auTobacco (fr to : String) (stick kg : Int) : List ExciseRule :=
+def auTobacco (fr to : Option TaxKernel.Global.CalDay) (stick kg : Int) : List ExciseRule :=
   [{ good := .cigarettes, name := "Excise duty (cigarettes)", perUnitNum := stick, perUnitDen := 100000,
      validFrom := fr, validTo := to,
      statute := s!"Excise Tariff Act 1921 Schedule item 5.1 (indexed rate per the ATO table): ${stick}/100000 per stick" },
@@ -89,12 +90,12 @@ def auTobacco (fr to : String) (stick kg : Int) : List ExciseRule :=
      statute := s!"Excise Tariff Act 1921 Schedule item 5.5 (indexed rate per the ATO table): ${kg}/100 per kg of tobacco" }]
 
 def auPeriods : List (List ExciseRule) :=
-  [auPeriod "" "2025-02-03" 506 5266 6132 9702 10389,
-   auPeriod "2025-02-03" "2025-08-04" 508 5287 6157 9741 10431,
-   auPeriod "2025-08-04" "" 516 5372 6256 9897 10598,
-   auTobacco "" "2025-03-01" 136623 210189,
-   auTobacco "2025-03-01" "2025-09-01" 140312 215865,
-   auTobacco "2025-09-01" "" 149832 239731]
+  [auPeriod none (some (TaxKernel.Global.CalDay.ymd 2025 2 3)) 506 5266 6132 9702 10389,
+   auPeriod (some (TaxKernel.Global.CalDay.ymd 2025 2 3)) (some (TaxKernel.Global.CalDay.ymd 2025 8 4)) 508 5287 6157 9741 10431,
+   auPeriod (some (TaxKernel.Global.CalDay.ymd 2025 8 4)) none 516 5372 6256 9897 10598,
+   auTobacco none (some (TaxKernel.Global.CalDay.ymd 2025 3 1)) 136623 210189,
+   auTobacco (some (TaxKernel.Global.CalDay.ymd 2025 3 1)) (some (TaxKernel.Global.CalDay.ymd 2025 9 1)) 140312 215865,
+   auTobacco (some (TaxKernel.Global.CalDay.ymd 2025 9 1)) none 149832 239731]
 
 /-- Beer is taxed on the alcohol above 1.15 % by volume (item 1): the line's strength less 115 bp. -/
 def auBeerNet (g : CanonGlobal) : CanonGlobal :=
@@ -105,10 +106,10 @@ def auExciseCharges (g : CanonGlobal) : List Charge :=
   auPeriods.flatMap fun rs => exciseRuleCharges rs (auBeerNet g) (firstOnly := true)
 
 def auNswVehDuty : List VehicleTax :=
-  [{ name := "Motor vehicle registration duty (NSW)", occasion := .registration, kinds := ["car"], level := .state,
+  [{ name := "Motor vehicle registration duty (NSW)", occasion := .registration, kinds := [.car], level := .state,
      when := [(.value, -1, 44999)], parts := [(.value, { step := 100, steps := [(0, 3)], den := 100 })],
      statute := "Duties Act 1997 (NSW) ss. 261, 263, 265 (1), 266: $3 per $100, or part, of the dutiable value" },
-   { name := "Motor vehicle registration duty (NSW)", occasion := .registration, kinds := ["car"], level := .state,
+   { name := "Motor vehicle registration duty (NSW)", occasion := .registration, kinds := [.car], level := .state,
      when := [(.value, 44999, VehicleTax.noBound)], fixed := 1350,
      parts := [(.value, { step := 100, steps := [(45000, 5)], den := 100 })],
      statute := "Duties Act 1997 (NSW) ss. 261, 263, 265 (2), 266: passenger vehicle of $45,000 or more, $1,350 plus $5 per $100, or part, above $45,000" }]
@@ -117,7 +118,7 @@ def auNswVehDuty : List VehicleTax :=
 consumption on the premises from which it is supplied; or (b) hot food for consumption away from those premises" (ATO:
 hot food is food heated above the surrounding air temperature). Eat-in food is the basket's `restaurants`; a line `food`
 with sub-category `"hotFood"` is hot takeaway food, taxable at 10 %. Other food lines are GST-free as before. -/
-def hotFoodLine (s : Spend) (x : SpendX) : Bool := s.good == .food && x.sub == "hotFood"
+def hotFoodLine (s : Spend) (x : SpendX) : Bool := s.good == .food && AuGlobal.AuSub.ofText x.sub == AuGlobal.AuSub.«hotFood»
 
 /-- The basket with hot food taken as a taxable good (only the GST charge sees it). -/
 def gstBasket (g : CanonGlobal) : List Spend :=

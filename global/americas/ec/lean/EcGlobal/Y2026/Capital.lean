@@ -13,7 +13,7 @@ namespace EcGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon EcGlobal EcGlobal.Capital Lean
 
 /-- The 2026 PIT line's income tax of a household: for stacking (`stackedTax`). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (EcGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (EcGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (LRTI art. 36 a) Tabla 2026, 1.x copy EcGlobal/Y2026/Pit) on household interest, dividends, rentalIncome, capitalGains (stackedTax); LRTI 2026 amendments screened (reviewer R3 ec 0, A)" with name := capF.name }
@@ -23,7 +23,7 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (EcGlobal.Capital.unsupported args g).map fun s =>
     if s.startsWith "listed shares:" then "listed shares: exempt to 50 fracciones basicas a year (art. 9 num. 24; 2026: 610 400 USD = 50 x 12 208), excess 5 %: not charged (grade C)" else s
 
-def hj (w : Nat) : Canon := match parseCanon (EcGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
+def hj (w : Nat) : HouseholdLine := match parseCanon (EcGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 10000 }, { kind := .dividend, amount := 20000 }, { kind := .rent, amount := 30000 }] }
 
@@ -47,6 +47,9 @@ foreign are read as distributions of one resident company; 3 x USD 482 (salario 
 Dividends from abroad (num. 8: global income, with credit) are not charged here. -/
 def dividendExempt26 : Int := 3 * 482
 
+/-- LRTI art. 39.2 inc. 1: «impuesto a la renta único del 12% sobre el importe del monto distribuido» (percent). -/
+def dividendRatePct26 : Int := 12
+
 def dividendFamily26 : Family :=
   { name := "1100 Impuesto a la renta único sobre dividendos (LRTI art. 39.2)", covers := [],
     run := fun _ g _ =>
@@ -55,7 +58,14 @@ def dividendFamily26 : Family :=
         ((g.incomes.filter fun i => i.kind == .dividend && !i.foreign).foldl (fun acc i => acc + pos i.amount) 0)
       if d ≤ dividendExempt26 then [] else
       [charge .pit "Impuesto a la renta único sobre dividendos (12 %)" d (fun b => pos (b - dividendExempt26))
-        (fun t => t * 12 / 100) (event := "dividends")
+        (fun t => t * dividendRatePct26 / 100) (event := "dividends")
         (statute := "LRTI art. 39.2 (R.O. 3S 112, 28.8.2025): 12 % on the amount distributed; num. 7: three salarios básicos unificados exempt per distributing company (3 x 482 in 2026)")] }
+
+/- 37 519 USD of resident-company dividends, no other income: taxed part 37 519 - 3 x 482 = 36 073;
+12 % = 4 328.76, truncated to 4 328. At 1 446 exactly nothing is due (exempt band). -/
+-- provenance: statute (LRTI art. 39.2 inc. 1 and num. 7, law/ltso2025_disp_ref04.md; SBU 482, law/mdt2025_195_art_unico.md)
+#guard (dividendFamily26.run [] { id := "g", household := { id := "g", dividends := 37519 } } []).map (·.due) == [4328]
+-- provenance: statute (LRTI art. 39.2 num. 7: three SBU exempt)
+#guard (dividendFamily26.run [] { id := "g", household := { id := "g", dividends := 1446 } } []).length == 0
 
 end EcGlobal.Y2026.Capital

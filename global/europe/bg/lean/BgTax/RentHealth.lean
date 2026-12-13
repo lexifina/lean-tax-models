@@ -82,23 +82,23 @@ def rentAssessmentAdult? (year : Nat) (owner : Adult) (adult : Json) (rentWhole 
   -- ЗБНЗОК 2025 и 2026 чл. 2: „е 8 на сто“. Довнася се върху разликата, не върху целия доход втори път.
   return (finalBase, advances + ((finalBase - advanceBase) * 8 + 50) / 100)
 
-def rentShares (c : Canon) : List Int :=
+def rentShares (c : HouseholdLine) : List Int :=
   match c.adults with
   | [_] => [c.rentalIncome]
   | _ :: _ :: _ => [half1 c.rentalIncome, half2 c.rentalIncome]
   | [] => []
 
-def rentAssessmentsByAdult (c : Canon) : List (Option (Int × Int)) :=
+def rentAssessmentsByAdult (c : HouseholdLine) : List (Option (Int × Int)) :=
   let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   ((c.adults.take 2).zip (rentShares c)).zipIdx.map fun ((owner, rentWhole), index) =>
     rentAssessmentAdult? c.year owner (rawAdults[index]?.getD .null) rentWhole
 
-def rentAssessment? (c : Canon) : Option (Int × Int) :=
+def rentAssessment? (c : HouseholdLine) : Option (Int × Int) :=
   let assessed := (rentAssessmentsByAdult c).filterMap id
   if assessed.isEmpty then none else
     some (assessed.foldl (fun (base, due) (b, d) => (base + b, due + d)) (0, 0))
 
-def selfPaidHealth (c : Canon) : Int × Int :=
+def selfPaidHealth (c : HouseholdLine) : Int × Int :=
   if c.year != 2025 && c.year != 2026 then (0, 0) else
   let assessments := rentAssessmentsByAdult c
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.foldl (fun (base, due) (adult, index) =>

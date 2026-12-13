@@ -90,7 +90,7 @@ SHA256 b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c.
 The alternative documented-expense method is not represented by this input. -/
 def rentalTax (rent : Int) : Int := divR .halfUp (pos rent * capitalRate) (2 * BP)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let exps := (c.int? "pyDeductibleExpenses").getD 0

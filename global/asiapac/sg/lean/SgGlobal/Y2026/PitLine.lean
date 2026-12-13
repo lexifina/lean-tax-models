@@ -16,10 +16,10 @@ def k26 : Country := { SgTax26.country with year := "2026", name := "Singapore (
 def evidence : String :=
   "CPF Board table from 1 Jan 2026 (cpf_rates_2026.pdf): OW ceiling $8,000, employee 18 % (55-60), 12.5 % (60-65), phase-in 0.54 / 0.375; IRAS resident rates 'From YA 2024 onwards' (official secondary, ITA Second Schedule not read); reliefs not re-read; 1.x copy SgTax26 + build/b3/sg_patch26.py (builder 3)"
 
-def h40 : Canon := { id := "a", adults := [{ age := 40, wages := 96000 }] }
-def h57 : Canon := { id := "a", adults := [{ age := 57, wages := 96000 }] }
-def h62 : Canon := { id := "a", adults := [{ age := 62, wages := 7200 }] }
-def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 60000 }] }
+def h40 : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 96000 }] }
+def h57 : HouseholdLine := { id := "a", adults := [{ age := 57, wages := 96000 }] }
+def h62 : HouseholdLine := { id := "a", adults := [{ age := 62, wages := 7200 }] }
+def hLo : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 60000 }] }
 -- OW ceiling: 20 % x 8,000 x 12 (2026) vs 20 % x 7,400 x 12 (2025)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h40).employeeSocial == 19200

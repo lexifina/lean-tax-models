@@ -1,3 +1,4 @@
+import OmGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
@@ -55,7 +56,7 @@ excluding excise/VAT/hospitality markup and respecting the market-average constr
 No statutory price list or documentary eligibility is inferred from a consumer payment. -/
 def exciseCharges2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    if g.year == 2025 && x.sub == "statutoryExciseValue" && s.amount >= 0 &&
+    if g.year == 2025 && OmGlobal.OmSub.ofText x.sub == OmGlobal.OmSub.«statutoryExciseValue» && s.amount >= 0 &&
        (s.good == .cigarettes || s.good == .tobaccoOther ||
         ((s.good == .beer || s.good == .wine || s.good == .spirits) && s.abvBp > 0 && s.abvBp <= 10000)) then
       [charge .excise "Excise: statutory value" s.amount id id
@@ -119,7 +120,7 @@ def omDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def omScopedStatute : String := "OmanRD121/2020arts1/36/47/55/56/61/66Arabic55read;Reg53/2021arts79-85as456/2022and110;Decision1/2021threshold38500/19250;officialTaxAuthority2025lawlist https://tms.taxoman.gov.om/portal/web/taxportal/vat-law-regulations"
 
 def omBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "om"
+  (consumptionX g).any fun (_,x) => OmGlobal.OmScope.ofText x.sub == .scoped
 
 def omBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -139,7 +140,7 @@ def omBasket (g : CanonGlobal) : List Charge :=
   else if !omBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((omBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := omScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := omScopedStatute)]
 
 /-- The2026 ordinary domestic profile accepts its own year labels and existing input labels.
 RD121/2020art36: «بواقع (٥٪) خمسة بالمائة»; art55: «يجاوز حد التسجيل الإلزامي».
@@ -231,7 +232,7 @@ def omBusiness (g : CanonGlobal) : List Charge :=
   if !omBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if omSmallReady g && !omRequiredReady g then 0 else isum ((omBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := omScopedStatute ++ (if g.year == 2026 then
       ";2026 ordinary domestic supplies:current official TaxAuthority law list read 26 November 2026; RD121/2020arts36/55/56,Decision1/2021arts1-3; registered or dated mandatory liability retains5percent; no annual indexing; other2026supply categories not covered" else ""))]
 
@@ -249,7 +250,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if !omBusinessActive g && g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the standard price list floor (MD 112/2019 art. 5) not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && OmGlobal.OmSub.ofText x.sub == OmGlobal.OmSub.unstated) then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
 /-- Decision53/2021 art.110: "ويكون تاريخ التسجيل الإلزامي هو اليوم الأول
@@ -272,5 +273,26 @@ def businessVat2026Notes (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 210 } { sub := "energyDrinks" } == 100
 #guard (excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 1575 } { sub := "sweetenedDrinks" } == 500
+
+-- provenance: statute (RD 121/2020 art. 36: "بواقع (٥%) خمسة بالمائة" = 500 bp; om_vat.html.txt; in force 2025 and 2026)
+#guard omRate .other "omOrdinaryDomestic" == some 500
+#guard omRate .food "omFoodOutsideAllZeroLists" == some 500
+#guard omRate .health "omOrdinaryWellnessOutsideHealthcare" == some 500
+#guard omRate .education "omCourseOutsideApprovedCurriculum" == some 500
+#guard omRate .financial "omFinancialFeeCommission" == some 500
+#guard omRate .insurance "omOrdinaryNonLifeInsurance" == some 500
+#guard omRate .transport "omSpecialisedCompanyTaxi" == some 500
+#guard omRate .rent "omResidentialLeaseUnderThreeMonths" == some 500
+#guard omRate .rent "omCommercialPropertyLease" == some 500
+#guard omRate .rent "omServicedApartmentLease" == some 500
+#guard omRate .restaurants "omOrdinaryRestaurant" == some 500
+#guard omRate .hotels "omOrdinaryHotel" == some 500
+-- provenance: statute (RD 121/2020 art. 55: "يجاوز حد التسجيل الإلزامي" (strictly exceeds); Tax Authority Decision 1/2021 art. 1: "بواقع (٣٨,٥٠٠) ثمانية وثلاثين ألفا وخمسمائة ريال عماني", qanoon.om/p/2021/ta20210001/ read 2026-12-13; no later amendment found. Supplies of 38500 stay below registration, 38501 cross it)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":38500,\"vatNext12MonthTaxableSupplies\":38500,\"vatOrdinaryCorporation\":true,\"vatNoPriorRegistrationLiability\":true,\"vatNoVoluntaryRegistration\":true,\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000}]}}" with | .ok j => (match parseGlobal j with | .ok g => omSmallReady g == true | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":38501,\"vatNext12MonthTaxableSupplies\":38500,\"vatOrdinaryCorporation\":true,\"vatNoPriorRegistrationLiability\":true,\"vatNoVoluntaryRegistration\":true,\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000}]}}" with | .ok j => (match parseGlobal j with | .ok g => omSmallReady g == false | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":38500,\"vatNext12MonthTaxableSupplies\":38501,\"vatOrdinaryCorporation\":true,\"vatNoPriorRegistrationLiability\":true,\"vatNoVoluntaryRegistration\":true,\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000}]}}" with | .ok j => (match parseGlobal j with | .ok g => omSmallReady g == false | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":38501,\"vatNext12MonthTaxableSupplies\":0,\"vatOrdinaryCorporation\":true,\"vatNoRegistrationDateOverride\":true,\"vatRegistrationAssessmentDate\":\"2025-03-31\",\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000,\"date\":\"2025-06-15\"}]}}" with | .ok j => (match parseGlobal j with | .ok g => omRequiredReady g == true | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":0,\"vatNext12MonthTaxableSupplies\":38501,\"vatOrdinaryCorporation\":true,\"vatNoRegistrationDateOverride\":true,\"vatRegistrationAssessmentDate\":\"2025-03-31\",\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000,\"date\":\"2025-06-15\"}]}}" with | .ok j => (match parseGlobal j with | .ok g => omRequiredReady g == true | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"date\":\"2025-06-15\",\"company\":{\"vatRegime\":\"omUnregistered2025\",\"vatPrevious12MonthTaxableSupplies\":38500,\"vatNext12MonthTaxableSupplies\":38500,\"vatOrdinaryCorporation\":true,\"vatNoRegistrationDateOverride\":true,\"vatRegistrationAssessmentDate\":\"2025-03-31\",\"sales\":[{\"good\":\"other\",\"sub\":\"omOrdinaryDomestic\",\"net\":10000,\"date\":\"2025-06-15\"}]}}" with | .ok j => (match parseGlobal j with | .ok g => omRequiredReady g == false | .error _ => false) | .error _ => false)
 
 end OmGlobal

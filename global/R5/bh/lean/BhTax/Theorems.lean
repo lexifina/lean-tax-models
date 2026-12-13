@@ -6,7 +6,7 @@ namespace BhTax
 open TaxKernel
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
+theorem incomeTax_zero (c : HouseholdLine) : (out c).incomeTax = 0 := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Above 4,000 dinars a month the old-age contribution is constant: 7 % × 48,000 (kernel `ticks_above_ceiling`). -/

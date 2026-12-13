@@ -1,3 +1,4 @@
+import KrGlobal.Sub
 import KrGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -63,7 +64,7 @@ beyond an ordinary basket (Articles 8(3), 17, 20); they are not inferred here. -
 def liquorDuty (s : Spend) (x : SpendX) (v : LineValueX) : Option Int :=
   if s.abvBp < 100 then none else
   if s.good == .beer then
-    let rate := if x.sub == "draught" && v.containerMl ≥ 8000 then 708500 else 885700
+    let rate := if KrGlobal.KrSub.ofText x.sub == KrGlobal.KrSub.«draught» && v.containerMl ≥ 8000 then 708500 else 885700
     some (divR .down (pos s.quantity * rate) 1000000)
   else if !x.imported && v.exFactoryValue ≥ 0 && (s.good == .wine || s.good == .spirits) then
     some (divR .down (v.exFactoryValue * (if s.good == .wine then 30 else 72)) 100)
@@ -96,11 +97,11 @@ def krAge : List (Int × Int) := [(2, 9500), (3, 9000), (4, 8500), (5, 8000), (6
     Both 2025 and Y2026 (`KrGlobal/Y2026/Other.lean`) share `krVehicleTaxes`. -/
 def krCcTax (nm st : String) (mult : Int) : List VehicleTax :=
   [(0, 1000, 80), (1000, 1600, 140), (1600, VehicleTax.noBound, 200)].map fun (lo, hi, r) =>
-    { name := nm, kinds := ["car"], when := [(.engineCcm, lo, hi)], parts := [(.engineCcm, QtyTable.perUnit r 1)],
+    { name := nm, kinds := [.car], when := [(.engineCcm, lo, hi)], parts := [(.engineCcm, QtyTable.perUnit r 1)],
       ageFactors := krAge, multiplierBp := mult, round := Rule.downTo 20, level := .local, statute := st }
 
 def krEvTax (nm st : String) (mult : Int) : VehicleTax :=
-  { name := nm, kinds := ["car"], fuels := [.electric, .hydrogen], fixed := 100000, multiplierBp := mult,
+  { name := nm, kinds := [.car], fuels := [.electric, .hydrogen], fixed := 100000, multiplierBp := mult,
     round := Rule.downTo 20, level := .local, statute := st }
 
 def krVehicleTaxes : List VehicleTax :=
@@ -153,7 +154,7 @@ def krDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def krScopedStatute : String := "부가가치세법 제26조/제30조; 시행령 제35조-제38조/제41조; qualified2025domesticVAT; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=269797&efYd=20250701 ; https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=269547&efYd=20250701"
 
 def krBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "kr"
+  (consumptionX g).any fun (_,x) => KrGlobal.KrScope.ofText x.sub == .scoped
 
 def krBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -173,7 +174,7 @@ def krBasket (g : CanonGlobal) : List Charge :=
   else if !krBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((krBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := krScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := krScopedStatute)]
 
 def krRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def krBusinessActive (g : CanonGlobal) : Bool := (krRegime g).startsWith "kr"
@@ -197,7 +198,7 @@ def krBusiness (g : CanonGlobal) : List Charge :=
   if !krBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((krBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := krScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := krScopedStatute)]
 
 /-- Individual simplified VAT regime (간이과세자): 부가가치세법 제61조·제62조·제63조·제69조,
     시행령 제109조 제1항 (1억4백만원 미만), 제111조 제2항 (업종별 부가가치율: 소매업·음식점업 15%,

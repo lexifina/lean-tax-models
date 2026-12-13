@@ -63,3 +63,9 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard iqWht.amount { kind := .interest, amount := 100000 } == 15000
 
 end IqGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/itl113.html: "ر وذلك بالأضافة الى الأعفاءات من الضريبة الممنوحة له في اقسام اخرى من هذه المادة. 6- 0% على المبالغ التي تتجاوز (500) الف د.ع وحتى مليون د.ع. – بنسبة 15% على المبالغ التي تتجاوز مليون د.ع. ج", quoted): 15 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 150,000 / 1,500,000
+#guard IqGlobal.it.citTax { profit := 1000000, turnover := 0 } == 150000
+#guard IqGlobal.it.citTax { profit := 10000000, turnover := 0 } == 1500000
+-- B3 statute tests: end

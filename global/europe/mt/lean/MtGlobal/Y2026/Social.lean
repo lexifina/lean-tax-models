@@ -52,4 +52,22 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard c26.amount 60000 == 2908
 #guard c26.amount 60000 > MtGlobal.Social.gxc0.amount 60000
 
+-- provenance: statute (law/tedb_ssc_employees_428_20260101_generalComments.json, sha256 6891bc9651d9d846, EC TEDB 428 situation 1.1.2026, "SSC 'Employed' (Class1) Rates in 2026": A "0.10 229.44 6.62", B "0.10 229.44 22.94", C "10%", D "49.04**" / "55.93***"; Cap.318 art.7(2)(a) Tenth Schedule Part I; in force 2026)
+theorem anchor_MtTax_ss2026Class1 : MtTax.ss2026Class1.lowWage = 22944 ∧ MtTax.ss2026Class1.catA = 662 ∧
+    MtTax.ss2026Class1.catB = 2294 ∧ MtTax.ss2026Class1.maxOld = 4904 ∧ MtTax.ss2026Class1.maxNew = 5593 := by decide
+/- Exact values, employee Class One 2026 (cents a week) from the same table. Weekly wage = annual*100/52 rounded:
+1 → 0.0 ≤ 229.44: B 22.94 (age 40) / A 6.62 (age 17). 11931 → 1193100/52 = 22944.23 → 22944 ≤ 22944: B 2294.
+11932 → 22946.15 → 22946 > 22944: C 10 % = 2294.6 → 2295. 60000 → 115384.6 → 115385, 10 % = 11538.5 > D 55.93 → 5593;
+age 64 in 2026 = born 1962 ("born on or from 1st January 1962") → 5593. -/
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard MtTax.class1WeeklyY 2026 40 1 == 2294
+#guard MtTax.class1WeeklyY 2026 17 1 == 662
+#guard MtTax.class1WeeklyY 2026 40 11931 == 2294
+#guard MtTax.class1WeeklyY 2026 40 11932 == 2295
+#guard MtTax.class1WeeklyY 2026 40 60000 == 5593
+#guard MtTax.class1WeeklyY 2026 64 60000 == 5593
+-- provenance: statute (same TEDB 428 2026 table, employer share equal to the employee D cap: 55.93 EUR a week * 52 = 2908.36 EUR a year; 10 % of a 100000 EUR wage = 10000 > 2908.36 → 2908 whole EUR)
+#guard c26.amount 100000 == 2908
+#guard c26.amount 23457 == 2345
+
 end MtGlobal.Y2026.Social

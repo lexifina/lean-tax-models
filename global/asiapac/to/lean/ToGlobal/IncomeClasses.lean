@@ -5,7 +5,7 @@ import TaxKernel.KeyRead
 namespace ToGlobal.IncomeClasses
 open TaxKernel TaxKernel.Global Lean
 
-def assess (pit : List String → Canon → Json) (args : List String) (household : Canon) : Json :=
+def assess (pit : List String → HouseholdLine → Json) (args : List String) (household : HouseholdLine) : Json :=
   let businessLoss := household.adults.any (·.selfEmployment < 0)
   if !businessLoss && household.rentalIncome ≥ 0 then pit args household else
   let taxable := { household with
@@ -20,7 +20,7 @@ def assess (pit : List String → Canon → Json) (args : List String) (househol
 def pensionNotice : String :=
   "Income Tax Act ss 11, 13(1)(g), 14(b), 19: pension not priced; a pension amount alone does not establish a statutory exemption, fund approval or income class"
 
-def pensionDetail (result : Json) (household : Canon) : Json :=
+def pensionDetail (result : Json) (household : HouseholdLine) : Json :=
   if !household.adults.any (·.pension != 0) then result else
   let notes := (TaxKernel.K.«unsupported».arr result).filter fun note =>
     !((note.getStr?).toOption.getD "").startsWith "pensions from approved funds are exempt"

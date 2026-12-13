@@ -48,7 +48,7 @@ private def shareStampSide (entity : CanonGlobal) (selling : Bool) : List Charge
     let denominator : Int := if intraday then 4000 else 2000
     let event := if selling then s!"disposal {index + 1}" else s!"purchase {index + 1}"
     return charge .transactions "ضريبة الدمغة على الأوراق المالية المقيدة" gross id
-      (fun amount => divR .down amount denominator) (event := event)
+      (fun amount => divR .down amount denominator) (event := event) (onDisposal := selling)
       (statute := "Stamp Tax Law 111/1980 art. 83 bis, Law 153/2026 arts. 1–3; EGX listed shares, gross consideration, taxpayer's side")
 
 private def shareStamp : Family :=
@@ -88,7 +88,7 @@ def model : GlobalModel := EgGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (EgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end EgGlobal.Y2026
 

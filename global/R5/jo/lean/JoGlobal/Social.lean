@@ -38,6 +38,13 @@ def joCap : Int := 12 * 3668
 def joReductionBp (employees : Int) : Int :=
   if employees < 0 then 0 else if employees ≤ 25 then 4000 else if employees ≤ 50 then 2000 else 0
 
+/-- Regulation 45/2024 art. 4(b): the insured "has not completed 30" -/
+def joYoungAge : Int := 30
+
+/-- reduced employer rate (bp): 2 % + 0.75 % + 0.5 % = 3.25 % plus the 11 % old-age share less the art. 3 reduction -/
+def joReducedRate (employees : Int) : Int :=
+  325 + divR .down (1100 * (10000 - joReductionBp employees)) 10000
+
 def joAsked (g : CanonGlobal) (i : Nat) : Bool :=
   match (adultJson g i).getObjValAs? Bool "sscReduction" with
   | .ok b => b
@@ -45,7 +52,7 @@ def joAsked (g : CanonGlobal) (i : Nat) : Bool :=
 
 /-- employer rate (bp) for adult `i`: 14.25 %, or 3.25 % + 11 % less the Regulation 45/2024 reduction -/
 def joRate (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
-  if joAsked g i && a.age < 30 then 325 + divR .down (1100 * (10000 - joReductionBp (employerOf g i).employees)) 10000
+  if joAsked g i && a.age < joYoungAge then joReducedRate (employerOf g i).employees
   else 1425
 
 def social : Family :=
@@ -63,9 +70,9 @@ def social : Family :=
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer social security: historical contribution caps under art. 20(c) not applied; qualifying coverage dates and prior wage bases require verified facts"]
-  ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < 30 && !joAsked g i) then
+  ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < joYoungAge && !joAsked g i) then
     ["Regulation 45/2024: a small/medium private firm may reduce the 11 % old-age share by 40 %/20 % for a first-insured Jordanian under 30 on request: not applied without the adult's sscReduction and employerEmployees"] else [])
-  ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < 30 && joAsked g i && (employerOf g i).employees < 0) then
+  ++ (if (g.household.adults.zipIdx.any fun (a, i) => a.wages > 0 && a.age < joYoungAge && joAsked g i && (employerOf g i).employees < 0) then
     ["Regulation 45/2024: sscReduction given without employerEmployees: no reduction applied"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -75,5 +82,15 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard joReductionBp 40 == 2000
 #guard joReductionBp 51 == 0
 #guard 325 + divR .down (1100 * (10000 - 4000)) 10000 == 985
+
+-- provenance: statute (SSL 1/2014 art. 24(a) 2 %, 42(a)(1) 0.75 %, 48(a) 0.5 %, 59(a)(1) 11 %; Regulation 45/2024 art. 3 "40 %" small (<= 25), "20 %" medium (26-50), art. 4(b) under 30)
+-- small firm (10): 325 + 1100 x 60 % = 325 + 660 = 985 bp; medium (26): 325 + 1100 x 80 % = 325 + 880 = 1205; large (51): 325 + 1100 = 1425.
+#guard joReducedRate 10 == 985
+#guard joReducedRate 26 == 1205
+#guard joReducedRate 51 == 1425
+#guard joReducedRate (-1) == 1425
+#guard joYoungAge == 30
+-- annual wage 23 457 JOD, medium firm: 23 457 x 12.05 % = 2 826.5685 -> 2 826 (rounded down).
+#guard divR .down (joReducedRate 30 * 23457) BP == 2826
 
 end JoGlobal

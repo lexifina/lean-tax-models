@@ -550,3 +550,24 @@ def out (c : Canon) : Out :=
 -- At the wage base: 6.2% of $176,100 = $10,918.20; above it only the 1.45% grows.
 -- The model's own `ficaEmployee` (rounded down, both spouses) agrees at this wage.
 end Compare26.Us
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored 2026 HHS poverty guidelines (UsGlobal/Anchors.lean); not the model's output)
+section B7Medicaid
+private def b7c (s : String) : Compare26.Canon :=
+  match Lean.Json.parse s with
+  | .ok j => match Compare26.parseCanon j with
+    | .ok c => c
+    | .error _ => default
+  | .error _ => default
+/- 42 U.S.C. § 1396a (a) (10) (A) (i) (VIII) (income up to 133 % of the poverty line) and (e) (14) (I) (5-point
+   disregard): 138 % of the 2026 HHS poverty guideline, $15,960 for one person plus $5,680 for each additional person.
+   One person: 138 % x 15,960 = 22,024.80: wages 22,024 eligible, 22,025 not. Four persons: 15,960 + 3 x 5,680 = 33,000,
+   138 % = 45,540: wages 45,540 eligible, 45,541 not. Outside an expansion state (no medicaidCoverage): not eligible. -/
+-- provenance: statute (42 U.S.C. § 1396a (a) (10) (A) (i) (VIII), (e) (14) (I), via anchor anchor_Compare26_Us_fplMedicaid)
+#guard (let c := b7c "{\"id\":\"m\",\"year\":2026,\"household\":{\"medicaidCoverage\":true,\"adults\":[{\"age\":40,\"wages\":22024}]}}"; Compare26.Us.medicaidEligible c (Compare26.Us.compute c)) == true
+#guard (let c := b7c "{\"id\":\"m\",\"year\":2026,\"household\":{\"medicaidCoverage\":true,\"adults\":[{\"age\":40,\"wages\":22025}]}}"; Compare26.Us.medicaidEligible c (Compare26.Us.compute c)) == false
+#guard (let c := b7c "{\"id\":\"m\",\"year\":2026,\"household\":{\"medicaidCoverage\":true,\"married\":true,\"adults\":[{\"age\":40,\"wages\":45540},{\"age\":40}],\"children\":[{\"age\":5},{\"age\":8}]}}"; Compare26.Us.medicaidEligible c (Compare26.Us.compute c)) == true
+#guard (let c := b7c "{\"id\":\"m\",\"year\":2026,\"household\":{\"medicaidCoverage\":true,\"married\":true,\"adults\":[{\"age\":40,\"wages\":45541},{\"age\":40}],\"children\":[{\"age\":5},{\"age\":8}]}}"; Compare26.Us.medicaidEligible c (Compare26.Us.compute c)) == false
+#guard (let c := b7c "{\"id\":\"m\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40,\"wages\":10000}]}}"; Compare26.Us.medicaidEligible c (Compare26.Us.compute c)) == false
+end B7Medicaid
+-- B7 statute tests: end

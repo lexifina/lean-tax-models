@@ -1,6 +1,7 @@
 import LiGlobal.F2Excise2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LiGlobal.FamilyIds
 
 namespace LiGlobal.FuelScope
 open TaxKernel TaxKernel.Global Lean
@@ -82,7 +83,7 @@ private def heatingResults (g : CanonGlobal) : List (Except String (Option Charg
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name == F2Excise2.name then { family with run := fun args g prev => family.run args (assessed g) prev ++ (heatingResults g).filterMap (fun result => result.toOption.join) } else family
+      if (family.id == some LiGlobal.FamilyIds.fam5121VerbrauchssteuernSchweizerRechtZo) then { family with run := fun args g prev => family.run args (assessed g) prev ++ (heatingResults g).filterMap (fun result => result.toOption.join) } else family
     unsupported := fun args g =>
       let base := model.unsupported args g ++ (heatingResults g).filterMap (fun result => match result with | .error reason => some reason | .ok _ => none)
       if (indexed g).all (fun (_, _, treatment) => treatment == .ordinary) then base else

@@ -23,7 +23,7 @@ namespace DoGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon DoGlobal DoGlobal.Capital
 
 /-- Ley 30-26 art. 62: in force on promulgation (18.6.2026) and publication (Gaceta date not read). -/
-def ley3026 : Dated Bool := versions [("2026-01-01", false), ("2026-06-18", true)]
+def ley3026 : Dated Bool := versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), false), ((TaxKernel.Global.CalDay.ymd 2026 6 18), true)]
 
 def after3026 (g : CanonGlobal) : Bool := (ley3026.at (eventDate g)).getD false
 
@@ -52,7 +52,7 @@ def reCharges (g : CanonGlobal) : List Charge :=
   (g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
     charge .pit "ISR: ganancia de capital inmobiliaria (CT art. 296-1, 10 %)" (({ indexCost := true } : GainRule).taxable d.indexBp BP d)
       (fun x => if d.mainHome && over65 g d then 0 else pos x) (fun x => divR .down (1000 * x) BP)
-      (event := s!"disposal {i + 1}") (statute := reStatute)
+      (event := s!"disposal {i + 1}") (onDisposal := true) (statute := reStatute)
 
 /-- Entry 1: before 18.6.2026 the 2025 family (same scale); from it, art. 296-1 for real estate and the scale for the rest. -/
 def cgF26 : Family :=

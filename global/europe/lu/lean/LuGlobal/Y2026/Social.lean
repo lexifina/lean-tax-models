@@ -23,25 +23,25 @@ open TaxKernel TaxKernel.Global LuGlobal.Social
 def ceil26 : Int := 164589
 
 /-- Assurance pension 2026: employer 8,5 % (CCSS taux 2026: 17 %). -/
-def c0_26 : Contribution := { c0 with sched := Schedule.flat 850, ceiling := ceil26 }
+def c0_26 : Contribution := Contribution.withContribId ( { c0 with sched := Schedule.flat 850, ceiling := ceil26 }) ⟨"LuGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_26_valid : TaxKernel.Contribution.wf c0_26 = true := by decide
-def c1_26 : Contribution := { c1 with ceiling := ceil26 }
+def c1_26 : Contribution := Contribution.withContribId ( { c1 with ceiling := ceil26 }) ⟨"LuGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_26_valid : TaxKernel.Contribution.wf c1_26 = true := by decide
-def c2_26 : Contribution := { c2 with ceiling := ceil26 }
+def c2_26 : Contribution := Contribution.withContribId ( { c2 with ceiling := ceil26 }) ⟨"LuGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_26_valid : TaxKernel.Contribution.wf c2_26 = true := by decide
 /-- Assurance accident 2026: 0,65 % (Mémorial B 5080, 23.12.2025); same name as 2025. -/
-def c3_26 : Contribution := { c3 with sched := Schedule.flat 65, ceiling := ceil26 }
+def c3_26 : Contribution := Contribution.withContribId ( { c3 with sched := Schedule.flat 65, ceiling := ceil26 }) ⟨"LuGlobal.Social.c3"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c3_26_valid : TaxKernel.Contribution.wf c3_26 = true := by decide
 /-- Mutualité des employeurs, classe 2, 2026: 0,95 % (CCSS). -/
-def c4_26 : Contribution := { c4 with sched := Schedule.flat 95, ceiling := ceil26 }
+def c4_26 : Contribution := Contribution.withContribId ( { c4 with sched := Schedule.flat 95, ceiling := ceil26 }) ⟨"LuGlobal.Social.c4"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_26_valid : TaxKernel.Contribution.wf c4_26 = true := by decide
@@ -50,13 +50,13 @@ def ceilNote : String := "; maximum cotisable 2026 (CCSS): 13 518,68 € a month
 
 def contribs26 : List (Contribution × Oecd × String) :=
   contribs.map fun (c, o, st) =>
-    if c.name == c0.name then
+    if c.isContrib c0 then
       (c0_26, o, st ++ "; 2026: CCSS taux de cotisation 2026 pension 17 % (2014-2025: 16 %): employer 8,5 % from 1.1.2026 (official table; amending law not read, B; reviewer R1 erratum lu 10)" ++ ceilNote)
-    else if c.name == c1.name then
+    else if c.isContrib c1 then
       (c1_26, o, st ++ "; 2026: CCSS taux de cotisation 2026 5,60 % unchanged, TEDB SSC employers 2026 identical (B)" ++ ceilNote)
-    else if c.name == c2.name then
+    else if c.isContrib c2 then
       (c2_26, o, st ++ "; 2026: CCSS taux de cotisation 2026 0,50 % unchanged, TEDB SSC employers 2026 identical (B)" ++ ceilNote)
-    else if c.name == c3.name then
+    else if c.isContrib c3 then
       (c3_26, o, "CSS art. 141, art. 150 (charge de l'employeur); 2026: taux de cotisation unique 0,65 % (Mémorial B 5080 of 23.12.2025; errata reviewer L2 lu 13, A)" ++ ceilNote)
     else
       (c4_26, o, st ++ "; 2026: CCSS taux de cotisation 2026 Mutualité classe 2 0,95 % (reviewer R1 lu 14)" ++ ceilNote)

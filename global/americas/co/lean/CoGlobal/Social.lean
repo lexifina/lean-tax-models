@@ -1,6 +1,8 @@
 import CoGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-!
 # Colombia 2025: employer pension, health and ARL contributions (2200); parafiscales (3000)
@@ -69,21 +71,21 @@ def hasPayrollEvent (g : CanonGlobal) (adult : Adult) (index : Nat) : Bool :=
     (classifiedEmployerAllocation record).isSome -- CST arts. 127–128; Ley 1393 art. 30: classified remuneration is an employment event.
 
 def paraFamily (monthlyMinimum : Int) : Family :=
-  { name := "3000 aportes parafiscales (Caja, SENA, ICBF)", covers := [.payroll],
+  { name := "3000 aportes parafiscales (Caja, SENA, ICBF)", id := some CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf, covers := [.payroll],
     run := fun _ g _ =>
       if g.entity == .company then
-        [charge .payroll "Caja de compensación familiar 4 %" g.company.payroll id (fun _ => payrollAmount cajaEmp g.company)
+        [charge .payroll "Caja de compensación familiar 4 %" (chargeId := some CoGlobal.ChargeIds.CajaDeCompensacionFamiliar4) g.company.payroll id (fun _ => payrollAmount cajaEmp g.company)
           (event := "payroll") (bearer := .entity) (statute := "Ley 21 de 1982 art. 12 (1)"),
-         charge .payroll "SENA 2 % and ICBF 3 %" g.company.payroll id (fun _ => payrollAmount (senaIcbfAt monthlyMinimum) g.company)
+         charge .payroll "SENA 2 % and ICBF 3 %" (chargeId := some CoGlobal.ChargeIds.SENA2AndIcbf3) g.company.payroll id (fun _ => payrollAmount (senaIcbfAt monthlyMinimum) g.company)
           (event := "payroll") (bearer := .entity) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1")]
       else
         (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
-          [charge .payroll "Caja de compensación familiar 4 %" a.wages id cajaEmp (event := s!"adult {i + 1}")
+          [charge .payroll "Caja de compensación familiar 4 %" (chargeId := some CoGlobal.ChargeIds.CajaDeCompensacionFamiliar4) a.wages id cajaEmp (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (1)"),
-           charge .payroll "SENA 2 % and ICBF 3 %" a.wages id (senaIcbfAt monthlyMinimum) (event := s!"adult {i + 1}")
+           charge .payroll "SENA 2 % and ICBF 3 %" (chargeId := some CoGlobal.ChargeIds.SENA2AndIcbf3) a.wages id (senaIcbfAt monthlyMinimum) (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1 (exonerated below 10 SMMLV)")] }
 
-def paraF : Family := paraFamily smmlv
+def paraF : Family := Family.withFamilyId ( paraFamily smmlv) CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf
 
 /-- Final risk class and final annual assessment base. Classification, wage
 components, floors/ceilings and integral-salary qualification are supplied facts.
@@ -108,36 +110,36 @@ def declaredArlRate (g : CanonGlobal) : Int :=
   | _ => 6960
 
 def legacySscF : Family :=
-  { name := "2200 employer pension and health contributions", covers := [.sscEmployer],
+  { name := "2200 employer pension and health contributions", id := some CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut, covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then
-        [charge .sscEmployer "Pension and health (employer)" g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp w + healthEmp w + arlEmp w) g.company)
+        [charge .sscEmployer "Pension and health (employer)" (chargeId := some CoGlobal.ChargeIds.PensionAndHealthEmployer) g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp w + healthEmp w + arlEmp w) g.company)
           (event := "payroll") (level := .social) (bearer := .entity) (statute := "Ley 100 arts. 18, 20, 204; ET art. 114-1; Decreto 1772/1994 art. 13 (ARL class I)")]
       else
         (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
-          [charge .sscEmployer "Pension contribution (employer)" a.wages id pensionEmp (event := s!"adult {i + 1}") (level := .social)
+          [charge .sscEmployer "Pension contribution (employer)" (chargeId := some CoGlobal.ChargeIds.PensionContributionEmployer) a.wages id pensionEmp (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 20 (75 % of 16 %), art. 18 (1-25 SMMLV)"),
-           charge .sscEmployer "Health contribution (employer)" a.wages id healthEmp (event := s!"adult {i + 1}") (level := .social)
+           charge .sscEmployer "Health contribution (employer)" (chargeId := some CoGlobal.ChargeIds.HealthContributionEmployer) a.wages id healthEmp (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 204 (8.5 %); ET art. 114-1 (exonerated below 10 SMMLV)"),
-           charge .sscEmployer "ARL premium (employer, class I)" a.wages id arlEmp (event := s!"adult {i + 1}") (level := .social)
+           charge .sscEmployer "ARL premium (employer, class I)" (chargeId := some CoGlobal.ChargeIds.ARLPremiumEmployerClassI) a.wages id arlEmp (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Decreto 1772 de 1994 art. 13 (Decreto 1072 de 2015 art. 2.2.4.3.5): class I valor inicial 0.522 %")] }
 
-def sscF : Family :=
+def sscF : Family := Family.withFamilyId (
   { legacySscF with run := fun args g ts =>
       if declaredArl2025 g then
         let base := pos ((g.raw.getObjValAs? Int "coArlAnnualAssessmentBase").toOption.getD 0)
         let other := if g.entity == .company then
-          [charge .sscEmployer "Pension and health (employer)" g.company.payroll id
+          [charge .sscEmployer "Pension and health (employer)" (chargeId := some CoGlobal.ChargeIds.PensionAndHealthEmployer) g.company.payroll id
             (fun _ => payrollAmount (fun w => pensionEmp w + healthEmp w) g.company)
             (event := "payroll") (level := .social) (bearer := .entity)
             (statute := "Ley100 arts18,20,204; ET114-1; Decree4982/2007 art1 confirms16%totalpension")]
-          else (legacySscF.run args g ts).filter fun c => !c.tax.startsWith "ARL"
-        other ++ [charge .sscEmployer "ARL initial risk-class assessment" base id
+          else (legacySscF.run args g ts).filter fun c => !([CoGlobal.ChargeIds.ARLPremiumEmployerClassI, CoGlobal.ChargeIds.ARLInitialRiskClassAssessment].any c.isId)
+        other ++ [charge .sscEmployer "ARL initial risk-class assessment" (chargeId := some CoGlobal.ChargeIds.ARLInitialRiskClassAssessment) base id
           (fun b => divR .down (declaredArlRate g * b) 100000)
           (event := if g.entity == .company then "company workforce" else "adult 1")
           (level := .social) (bearer := if g.entity == .company then .entity else .employer)
           (statute := "Decree1072/2015 art2.2.4.3.5; Decree1295/1994 art21(a): finalriskclass, initialrate, finalannualbase")]
-      else legacySscF.run args g ts }
+      else legacySscF.run args g ts }) CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut
 
 def families : List Family := [sscF, paraF]
 

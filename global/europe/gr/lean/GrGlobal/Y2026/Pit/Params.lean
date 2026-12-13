@@ -340,3 +340,31 @@ education). -/
 def benefitAgeLimit : Nat := 18
 
 end GRTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/n4646_2019_text-layer_greece-law.txt: "τελεία, τίθεται κόμμα και προστίθενται νέα εδάφια ιβ), ιγ) και ιδ) ως εξής: «ιβ) η αποζημίωση για αγορά μηνιαίων ή ετήσιων καρτών απεριορίστων διαδρομών μέσων μαζικής με- ταφοράς, ιγ) η αγοραία αξία της παραχώρησης ενός οχήματος μηδενικών ή χαμηλών ρύπων έως 50 g CO2/Km και με Λιανική Τιμή Προ Φόρων (ΛΤΠΦ) έως σαράντα χιλιάδες (40.000) ευρώ, προς έναν εργαζόμενο ή εταίρο ή μέτοχο από ένα", quoted; bands as printed: from 0: 9 %; from 10,000: 22 %; from 20,000: 28 %; from 30,000: 36 %; from 40,000: 44 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard GRTax26.scale2020.ticks 999999 == 899999100
+#guard GRTax26.scale2020.ticks 1000000 == 900000000
+#guard GRTax26.scale2020.ticks 1000001 == 900002200
+#guard GRTax26.scale2020.ticks 1999999 == 3099997800
+#guard GRTax26.scale2020.ticks 2000000 == 3100000000
+#guard GRTax26.scale2020.ticks 2000001 == 3100002800
+#guard GRTax26.scale2020.ticks 2999999 == 5899997200
+#guard GRTax26.scale2020.ticks 3000000 == 5900000000
+#guard GRTax26.scale2020.ticks 3000001 == 5900003600
+#guard GRTax26.scale2020.ticks 3999999 == 9499996400
+#guard GRTax26.scale2020.ticks 4000000 == 9500000000
+#guard GRTax26.scale2020.ticks 4000001 == 9500004400
+#guard GRTax26.scale2020.ticks 4400000 == 11260000000
+-- provenance: statute (law/kfe_art040_v20251219_greece-law.md: ", για τους οποίους ο συντελεστής ορίζεται σε πέντε τοις εκατό (5%). 268 3. Τα δικαιώματα φορολογούνται με συντελεστή είκοσι (20%). 4. 269Το εισόδημα από ακίνητη περιουσία φορολογείται αυτοτελώς, σύμφωνα με την ακόλουθη κλίμακα: Εισόδημα από ακίνητη περιουσία (ευρώ) Συντελεστής % 0 - 12.000 15% 12.000,01 – 24.000 25% 24.000,01 – 36.000 35% >36.000 45% Για τα εισοδήματα από ακίνητη περιουσ", quoted; bands as printed: from 0: 15 %; from 12,000: 25 %; from 24,000: 35 %; from 36,000: 45 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard GRTax26.rentScale2026.ticks 1199999 == 1799998500
+#guard GRTax26.rentScale2026.ticks 1200000 == 1800000000
+#guard GRTax26.rentScale2026.ticks 1200001 == 1800002500
+#guard GRTax26.rentScale2026.ticks 2399999 == 4799997500
+#guard GRTax26.rentScale2026.ticks 2400000 == 4800000000
+#guard GRTax26.rentScale2026.ticks 2400001 == 4800003500
+#guard GRTax26.rentScale2026.ticks 3599999 == 8999996500
+#guard GRTax26.rentScale2026.ticks 3600000 == 9000000000
+#guard GRTax26.rentScale2026.ticks 3600001 == 9000004500
+#guard GRTax26.rentScale2026.ticks 3960000 == 10620000000
+-- B3 band statute tests: end

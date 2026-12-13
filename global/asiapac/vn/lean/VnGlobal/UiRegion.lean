@@ -23,7 +23,7 @@ household owner's workplace. Other employment periods and pay regimes need their
 namespace VnGlobal.UiRegion
 open TaxKernel TaxKernel.Global Lean
 
-def route (g : CanonGlobal) (c : Canon) : Canon :=
+def route (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.entity == .company || !(g.year == 2025 || g.year == 2026) ||
       (c.int? "vnUiBaseCapMonthly").isSome then c else
   let cap : Option Int :=

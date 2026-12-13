@@ -120,7 +120,7 @@ def debtWithinMinimum? (global : CanonGlobal) (expense minimum : Int) : Option C
   let fees ← (sale.getObjValAs? Int "costs").toOption
   guard (wage ≥ 0 && cost > 0 && fees ≥ 0 && proceeds ≥ cost + fees &&
     pos (wage - expense) + 100 * (proceeds - cost) ≤ minimum) -- Arts. 19.2(f), 25.2(b), 56.2: even the yield before incidental costs fits in the remaining minimum.
-  return flatCharge .pit "IRPF: rendimiento de la transmisión de valores de deuda" 0 (event := "disposal 1 (bonds)")
+  return flatCharge .pit "IRPF: rendimiento de la transmisión de valores de deuda" 0 (event := "disposal 1 (bonds)") (onDisposal := true)
     (statute := "LIRPF arts. 19.2(f), 25.2(b), 56.2, 57.1, 66 and 76; Madrid DLeg 1/2010 art. 2(a): even before relief for documented fees the ordinary resident's bases do not exceed either personal minimum")
 
 def ordinaryDebt? (global : CanonGlobal) : Option CanonGlobal := do

@@ -1,6 +1,7 @@
 import RuGlobal.GiftProperty
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.ChargeIds
 
 /-! Resident fixed-profit CFC election, 2025/2026: Tax Code227.2(2),210(2.1)(8),
 224(1),225(1),232(1),309.1(11). Official versions, original words and conditions:
@@ -42,7 +43,7 @@ def bases (m : GlobalModel) (g : CanonGlobal) (i : Nat) : Option (Int × Int) :=
   | _, _ => none
 
 def oldCharge (ch : Charge) (i : Nat) : Bool :=
-  ch.oecd == .pit && ch.tax == "НДФЛ: прибыль контролируемой иностранной компании" &&
+  ch.oecd == .pit && ch.isId RuGlobal.ChargeIds.tax &&
     ch.event == s!"adult {i + 1}"
 
 def wrapFamily (m : GlobalModel) (f : Family) : Family :=

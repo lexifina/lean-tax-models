@@ -28,6 +28,7 @@ theorem foldl_add_init (l : List Int) (a : Int) : l.foldl (· + ·) a = a + l.fo
 
 theorem sumInts_nil : sumInts [] = 0 := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem sumInts_cons (a : Int) (l : List Int) : sumInts (a :: l) = a + sumInts l := by
   unfold sumInts
   simp only [List.foldl]

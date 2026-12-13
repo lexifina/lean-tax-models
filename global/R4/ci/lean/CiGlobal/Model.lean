@@ -1,3 +1,4 @@
+import CiGlobal.Sub
 import CiTax.Legacy
 import CiGlobal.Consumption
 import CiGlobal.Corporate
@@ -43,12 +44,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry CiTax.country) with
+    inputNotes := CiGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside CiSub, reported
     families := [vat, excise, corporate, vignette, contribEmployeur, cnpsRetraite, cnpsPfAt, rstiDeclared, ipfLet, ipfHome, ipfLand, mutImm, irvmDiv, ircInt, mutGratuit], unsupported, absent := absentList,
     notes := ["Côte d'Ivoire 2025 (R4): Code général des Impôts 2025 (DGI online edition at cgici.com/V2025, the CGI link of dgi.gouv.ci; includes the annexe fiscale 2025, loi n° 2024-1109 du 18 déc. 2024)"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (CiTax.country.computeWith args c).toJson :=
   conservative_pit model CiTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

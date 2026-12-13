@@ -32,7 +32,7 @@ def gainsFamily (name : String) (rateBp : Int) (kinds : List AssetKind) (statute
       if g.entity == .company then [] else
       (g.disposals.zipIdx.filter (fun (d, _) => kinds.contains d.kind && !(mainHomeExempt && d.mainHome))).map fun (d, i) =>
         charge .pit name (if onProceeds then d.proceeds else pos d.gain) id (fun y => divR .down (rateBp * pos y) BP)
-          (event := s!"disposal {i + 1}") (statute := statute) }
+          (event := s!"disposal {i + 1}") (onDisposal := true) (statute := statute) }
 
 /-- A transfer (registration / stamp) duty at a flat rate on each purchase of the listed kinds, on the higher of the
 price and the assessed value. -/

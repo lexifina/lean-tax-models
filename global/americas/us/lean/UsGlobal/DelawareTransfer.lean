@@ -1,3 +1,4 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -63,7 +64,7 @@ def firstBuyerCredit (value gross : Int) : Int :=
 def chargeFor (year : Int) (j : Json) (i : Nat) : List Charge :=
   let p := parsePurchase j
   let isRe := p.kind.isRealEstate || TaxKernel.K.«purchaseKind».str j == "real_estate"
-  let isDe := p.region == "DE" || TaxKernel.K.«usState».str j == "DE"
+  let isDe := UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«DE» || TaxKernel.K.«usState».str j == "DE"
   if isRe && isDe then
     match deRttExemptionReason? j with
     | some reason =>
@@ -72,7 +73,7 @@ def chargeFor (year : Int) (j : Json) (i : Nat) : List Charge :=
         (event := s!"purchase {i + 1}") (level := .state)
         (statute := s!"30 Del. C. § 5401(1)a.-aa.: exempt realty transfer ({reason})")]
     | none =>
-      if !p.kind.isRealEstate || p.region != "DE" || !TaxKernel.K.«usDeRttEligibilityEstablished».bool j
+      if !p.kind.isRealEstate || UsGlobal.UsPlace.ofText p.region != UsGlobal.UsPlace.«DE» || !TaxKernel.K.«usDeRttEligibilityEstablished».bool j
           || !TaxKernel.K.«usDeNoOtherExemptionsOrCredits».bool j
           || !TaxKernel.K.«usDeHighestLocalAssessedValue».has j
           || (TaxKernel.K.«usDeLowerFairMarketValueProved».bool j && !TaxKernel.K.«usDeFairMarketValue».has j)

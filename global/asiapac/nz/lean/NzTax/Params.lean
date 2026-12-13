@@ -232,4 +232,13 @@ def p2026 : Params :=
 def paramsFor (year : Nat) : Params :=
   if year == 2026 then p2026 else if year == 2024 then p2024 else if year == 2023 then p2023 else if year ≤ 2022 then p2022 else p2025
 
+/-! O6C probe pins (13 Dec 2026), 2026-27 key. Source: IRD Payroll Calculations and Business Rules Specification
+2026-27 v1.0 (owners/NZ/sources/payroll2027.txt, SHA256 253feb89ae8603b30fe01724d7cb7b03089ce8b42da10513792b0ef0101342db),
+s. 2.1: "at $1.75" (per $100 of liable earnings), "$156,641" (maximum liable earnings), "Maximum ACC Earner Levy
+$2,741.22"; s. 2.2: "Student Loan annual repayment threshold $24,128", "12% per $ over repayment threshold". -/
+-- provenance: statute (IRD payroll specification 2026-27 s. 2.1: rate 1.75 % = 175 bp, ceiling $156,641, max levy $2,741.22 = 274,122 c)
+#guard p2026.accRate = 175 ∧ p2026.accMaxEarnings = 156641 ∧ p2026.accMaxLevy = some 274122
+-- provenance: statute (IRD payroll specification 2026-27 s. 2.2: threshold $24,128, 12 % = 1200 bp; carried into p2026)
+#guard p2026.slThreshold = 24128 ∧ p2026.slRate = 1200
+
 end NzTax

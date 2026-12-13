@@ -133,3 +133,10 @@ def citOnDividend (d : Int) : Int := mulDiv d citNum citDen
 #guard (person { business := 78400, fieReducedWorkAbility := true, year := 2026, year2026 := true }).fieSocial == 19453
 
 end EeTax
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored rate (Anchors.lean) and the quoted provision; not the model's output)
+-- provenance: statute (TuMS § 50 (1): income tax on distributed profit "22/78" of the net dividend (rate 22 % from 2025), via anchor anchor_EeTax_cit): net dividends 78,00 / 7 800,00 / 780 000,00 eur
+#guard EeTax.citOnDividend 7800 == 2200
+#guard EeTax.citOnDividend 780000 == 220000
+#guard EeTax.citOnDividend 78000000 == 22000000
+-- B5 statute tests: end

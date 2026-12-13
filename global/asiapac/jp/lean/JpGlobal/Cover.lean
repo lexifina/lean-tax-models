@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import JpGlobal.ResidentialUnitValuation
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
 
 /-!
 # Japan: optional statutory inputs (absent by default)
@@ -19,7 +20,9 @@ family books nothing. Tax year 2025 (calendar) for the 2025 key, 2026 for the 20
 * 租税特別措置法 41条 (住宅借入金等特別控除): 0.7 % of the year-end balance up to the cap for the home's kind and the
   year of entry (2024-2025: 認定住宅 4,500万, ZEH 3,500万, 省エネ基準 3,000万, households raising children or young
   couples 5,000万 / 4,500万 / 4,000万; other new homes 0; existing homes 3,000万 certified, 2,000万 other; 2022-2023:
-  5,000万 / 4,500万 / 4,000万 / 3,000万); 13 years for new homes, 10 for existing; total income at most 2,000万;
+  5,000万 / 4,500万 / 4,000万 / 3,000万; 2026-2030: 認定住宅 4,500万 / 5,000万, ZEH and existing 認定住宅 / ZEH
+  3,500万 / 4,500万, 省エネ基準 2,000万 / 3,000万, other existing 2,000万); 13 years for new homes and, from 2026, for
+  existing 認定住宅等, 10 for other existing homes; total income at most 2,000万;
   credit against income tax, the remainder against residence tax up to 5 % of taxable income and 97,500円 (地方税法
   附則 5条の4の2). Adult keys `mortgageBalance`, `homeKind`, `homeMovedInYear`, `childRearing`.
 * 所得税基本通達 36-37 (2021): an insurance policy a company transfers to an officer or employee is valued at its
@@ -184,14 +187,31 @@ def loanCap (a : Json) : Int :=
     match k with
     | "certified" => 50000000 | "zeh" => 45000000 | "energy" => 40000000 | "existingCertified" => 30000000
     | "existing" => 20000000 | _ => 30000000
-  else
+  else if yr ≤ 2025 then
     match k with
     | "certified" => if cr then 50000000 else 45000000
     | "zeh" => if cr then 45000000 else 35000000
     | "energy" => if cr then 40000000 else 30000000
     | "existingCertified" => 30000000 | "existing" => 20000000 | _ => 0
+  else
+    -- 居住年 令和8-12 (2026-2030), 租税特別措置法 41条 as in force 2026 (law/egov/sozeitokubetsu_2026-12-11.txt):
+    -- 7項2号ロ 認定住宅 4,500万円 (9項1号 特例対象個人 5,000万円); 7項4号ロ(1) 特定エネルギー消費性能向上住宅 (ZEH) and
+    -- 7項4号ロ(2) 認定住宅 / ZEH by 既存認定住宅等の取得 3,500万円 (9項2号ロ 4,500万円); 7項6号 エネルギー消費性能向上住宅
+    -- 2,000万円 (9項4号 3,000万円); 3項3号 other existing homes 2,000万円. `existingCertified` = an existing 認定住宅 or ZEH.
+    match k with
+    | "certified" => if cr then 50000000 else 45000000
+    | "zeh" => if cr then 45000000 else 35000000
+    | "energy" => if cr then 30000000 else 20000000
+    | "existingCertified" => if cr then 45000000 else 35000000
+    | "existing" => 20000000 | _ => 0
 
-def loanYears (a : Json) : Int := if (TaxKernel.K.«homeKind».str a "other").startsWith "existing" then 10 else 13
+/-- 租税特別措置法 41条1項: 10 years (13 for new homes entered in 2022-2023); 6項: 13 years for 認定住宅等 newly built
+or bought from a reseller and entered in 2022-2025, and for every 認定住宅等 (new or existing) entered in 2026-2030
+("同日の属する年が令和八年から令和十二年までの各年である場合には、十三年間"). -/
+def loanYears (a : Json) : Int :=
+  let k := TaxKernel.K.«homeKind».str a "other"
+  if k == "existingCertified" && 2026 ≤ TaxKernel.K.«homeMovedInYear».int a 2024 then 13
+  else if k.startsWith "existing" then 10 else 13
 
 def loanCredit (yr : Nat) (a : Json) : Int :=
   let since := (yr : Int) - TaxKernel.K.«homeMovedInYear».int a 2024
@@ -200,9 +220,21 @@ def loanCredit (yr : Nat) (a : Json) : Int :=
 
 /-! ## National pension and health insurance -/
 
-def kyuyoKojo (w : Int) : Int :=
-  if w ≤ 0 then 0 else if w ≤ 1900000 then min w 650000 else if w ≤ 3600000 then w * 30 / 100 + 80000
-  else if w ≤ 6600000 then w * 20 / 100 + 440000 else if w ≤ 8500000 then w * 10 / 100 + 1100000 else 1950000
+/-- 給与所得 in the income base of the 国民健康保険 premium of fiscal year `yr`. The 所得割 is spread over 地方税法 第314条の2
+第1項's 総所得金額 (国民健康保険法施行令 第29条の7 第2項第4号, e-Gov revision 333CO0000000362_20260801,
+`law/egov/kokuho_rei_2026-12-11.txt`), the 市町村民税 base, which 地方税法 第313条 takes from "前年の所得" (第1項) computed
+"所得税法...の計算の例により" (第2項) (`law/egov/chihozei_2026-12-11.txt`). So FY`yr` uses the 給与所得 of `yr - 1` under
+所得税法 第28条 第3項・第4項 and 別表第五 as they apply to that year (MQ2, 12 Dec 2026, deciding the A14 queue item; this
+replaced `kyuyoKojo`, the 令和7年分 formula without 別表第五 used for every year):
+* FY2025 → 令和6年分: 550,000 yen minimum (`JpTax26.kyuyoShotoku2024`);
+* FY2026 → 令和7年分: 650,000 yen minimum (`JpTax26.kyuyoShotoku`);
+* FY2027 on → 令和8年分 (令和8年法律第12号 附則第3条: 新所得税法第28条 "令和八年分以後の所得税について適用"): 690,000 yen
+  minimum, "６９１，０００円未満 ０", "６９１，０００ ２，０２６，０００ 給与等の金額から６９０，０００円を控除した金額"
+  (`JpTax26.kyuyoShotokuLocal2026`; 租税特別措置法 第29条の4's 740,000 is an income-tax measure 地方税法 does not adopt). -/
+def kyuyoShotokuNhi (yr : Nat) (w : Int) : Int :=
+  if yr ≤ 2025 then JpTax26.kyuyoShotoku2024 w
+  else if yr == 2026 then JpTax26.kyuyoShotoku w
+  else JpTax26.kyuyoShotokuLocal2026 w
 
 def npPremium (yr : Nat) : Int := if yr ≥ 2026 then 3 * 17510 + 9 * 17920 else 3 * 16980 + 9 * 17510
 
@@ -213,14 +245,14 @@ def coverMonthsOf (yr : Nat) (a : Json) : Nat := JpGlobal.Y2026.RetainedSocial.c
 /-- Insured as an employee for the whole year (厚生年金保険法 12条; 健康保険法 3条 1項 9号). -/
 def insuredEmployee (a : Json) (yr : Nat) : Bool := coverMonthsOf yr a == 12
 
-def incomeOf (a : Json) : Int := pos (TaxKernel.K.«wages».int a - kyuyoKojo (TaxKernel.K.«wages».int a)) + pos (TaxKernel.K.«selfEmployment».int a)
+def incomeOf (yr : Nat) (a : Json) : Int := pos (kyuyoShotokuNhi yr (pos (TaxKernel.K.«wages».int a))) + pos (TaxKernel.K.«selfEmployment».int a)
 
 -- 国民健康保険法施行令 29条の7 2項 4号: the income levy is spread over "地方税法第三百十四条の二第一項に規定する総所得金額及び
 -- 山林所得金額並びに他の所得と区分して計算される所得の金額の合計額から同条第二項の規定による控除をした後の" amount
 -- (基礎控除後の総所得金額等). 総所得金額 holds the public-pension 雑所得 (所得税法 35条 2項 1号: receipts less 公的年金等控除額);
 -- a retirement lump sum (退職所得) is not named in the definition and stays outside.
-def nhiIncomeOf (a : Json) : Int :=
-  let other := incomeOf a
+def nhiIncomeOf (yr : Nat) (a : Json) : Int :=
+  let other := incomeOf yr a
   other + JpTax.nenkinZatsu (pos (TaxKernel.K.«pension».int a)) other (decide (TaxKernel.K.«age».int a 40 ≥ 65))
 
 def dependentSpouse (g : CanonGlobal) (i : Nat) (a : Json) : Bool :=
@@ -595,7 +627,7 @@ def legacyNiCharges (yr : Nat) (g : CanonGlobal) (assessmentRequested : Bool) : 
      | some rate =>
        -- 令 29条の7 (text in force 1 July 2026): 基礎賦課額 67万, 後期高齢者支援金等賦課額 26万, 介護納付金賦課額 17万,
        -- 子ども・子育て支援納付金賦課額 3万: 113万 in all from FY2026 (109万 before)
-       let nhi := min (if yr ≥ 2026 then 1130000 else 1090000) (mulBp (pos (nhiIncomeOf a - 430000)) rate + pos (TaxKernel.K.«nhiPerCapita».int a))
+       let nhi := min (if yr ≥ 2026 then 1130000 else 1090000) (mulBp (pos (nhiIncomeOf yr a - 430000)) rate + pos (TaxKernel.K.«nhiPerCapita».int a))
        [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (賦課限度額: 109万, 113万 from FY2026)")])
 
 def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
@@ -1104,8 +1136,8 @@ def coFamily : Family :=
       (if a != 0 then [flatCharge .vat "消費税: 簡易課税 (37条) / 居住用賃貸建物 (30条 10項)" a (statute := "消費税法 30条 10項, 37条; 消費税法施行令 57条")] else []) }
 
 def wrap (f : Family) : Family :=
-  if f.name == "1200 corporate income tax and withholding" then wrapCit f
-  else if f.name == "4300 相続税・贈与税" then wrapTransfers f else f
+  if f.id == some JpGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then wrapCit f
+  else if f.id == some JpGlobal.FamilyIds.fam4300 then wrapTransfers f else f
 
 def managedGiftDiagnostics (g : CanonGlobal) : List String :=
   let rs := jArr g.raw "transfers"
@@ -1147,3 +1179,12 @@ example : JpGlobal.Cover.mulBp 10000 1 = 1 := by decide
 example : JpGlobal.Cover.mulBp 1 4999 = 0 := by decide
 example : JpGlobal.Cover.mulBp 1 5001 = 1 := by decide
 -- B1 helper tests: end
+
+-- B7 statute tests: begin (yen, FY2027 NHI base on 2026 income; expected values by arithmetic from the anchored 所得税法 第28条 amounts (JpGlobal/Anchors.lean); not the model's output)
+/- 所得税法 第28条第3項第1号 and 別表第五 as amended by 令和8年法律第12号 (附則第3条: 令和八年分以後, i.e. 2026 income, read for the FY2027 NHI base): 給与所得控除額 at least 690,000 円, the
+   minimum applying to receipts up to 2,025,999 円. The 国民健康保険 income adds business income. Wages 1,000,000: 310,000;
+   690,999: 0; wages 691,000 with business income 50,000: 1,000 + 50,000 = 51,000. -/
+-- provenance: statute (所得税法 第28条第3項第1号, 別表第五 (令和8年法律第12号), via anchor anchor_JpGlobal_Cover_kyuyoShotokuNhi_2027)
+#guard [JpGlobal.Cover.incomeOf 2027 (Lean.Json.mkObj [("wages", (1000000 : Nat))]), JpGlobal.Cover.incomeOf 2027 (Lean.Json.mkObj [("wages", (690999 : Nat))]),
+  JpGlobal.Cover.incomeOf 2027 (Lean.Json.mkObj [("wages", (691000 : Nat)), ("selfEmployment", (50000 : Nat))])] == [310000, 0, 51000]
+-- B7 statute tests: end

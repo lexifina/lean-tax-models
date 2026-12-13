@@ -45,7 +45,7 @@ def entityCharges (g : CanonGlobal) : List Charge :=
       pos (TaxKernel.K.«residentMemberIncome».int c) + pos (TaxKernel.K.«nonresidentMemberColoradoIncome».int c)
     else pos (TaxKernel.K.«income».int c)
   if base == 0 then [] else
-  let tax := divR .halfUp (StateEngine26.taxBp StateParams26.pCO "single" base) 10000
+  let tax := divR .halfUp (StateEngine26.taxBp StateParams26.pCO UsGlobal.StateEngine26.StFiling.single base) 10000
   [charge .cit "Colorado SALT Parity Act entity-level income tax" base id (fun _ => tax) (level := .state)
     (statute := s!"C.R.S. §§ 39-22-340 to 39-22-346; CDOR Income Tax Topics: SALT Parity Act (elections from 2018, no end year): Colorado taxable income {base} x the § 39-22-104 rate for 2026 = {tax}")]
 

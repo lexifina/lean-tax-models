@@ -2,6 +2,8 @@ import DkGlobal.Model
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DkGlobal.FamilyIds
+import DkGlobal.ChargeIds
 
 /-!
 Denmark, national employer ATP A-rate,2022-2026. 
@@ -132,7 +134,7 @@ def charges (y : Nat) (g : CanonGlobal) : List Charge :=
   (g.household.adults.filter (fun a => a.wages > 0)).map fun a =>
     charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" a.wages id
       (fun _ => amount y g) (event := "adult 1") (level := .social)
-      (bearer := .employer) (statute := statute y)
+      (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel)
 
 def missing : String :=
   "2200 employer ATP: confirmed private A-rate/full-calendar coverage/final monthly-hours facts missing or outside profile (grade C); modern existing subtotal retained"
@@ -142,7 +144,7 @@ def remainder : String :=
 
 /-- ATP-loven §§ 2, 15(6); BEK 1621/2023 § 3, bilag 1: for private A in
 2025/26 the employee pays half the employer share in every monthly band. -/
-def routeAnnualShares (year : Nat) (global : CanonGlobal) (household : Canon) : Canon :=
+def routeAnnualShares (year : Nat) (global : CanonGlobal) (household : HouseholdLine) : HouseholdLine :=
   let workers := modernWorkers global
   if workers.isEmpty then household else
   let adults := (TaxKernel.K.«adults».arr household.raw).toList.zipIdx.map fun (adult, index) =>
@@ -154,7 +156,7 @@ def routeAnnualShares (year : Nat) (global : CanonGlobal) (household : Canon) : 
   { household with raw := household.raw.setObjVal! TaxKernel.K.«adults».name (Lean.Json.arr adults.toArray) }
 
 def family (y : Nat) : Family :=
-  { name := "2200/3000 employer contributions", covers := [.sscEmployer],
+  { name := "2200/3000 employer contributions", id := some DkGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.sscEmployer],
     run := fun _ g _ => charges y g }
 
 def plan (y : Nat) : YearPlan :=
@@ -165,18 +167,18 @@ def plan (y : Nat) : YearPlan :=
     notes := [s!"{y}: primary monthly employer ATP A-table read; other historical tax families/PIT and employer components unread"] }
 
 def modern (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
-  let y := if m.year == "2025" then 2025 else 2026
+  if m.year != 2025 && m.year != 2026 then m else
+  let y := if m.year == 2025 then 2025 else 2026
   { m with
     route := fun global => routeAnnualShares y global (m.route global),
     families := m.families.map (fun f =>
-      if f.name != "2200/3000 employer contributions" then f else
+      if f.id != some DkGlobal.FamilyIds.fam22003000EmployerContributions then f else
       { f with run := fun args g prev =>
           let old := f.run args g prev
           let entries := (modernWorkers g).map fun (index, hours) =>
             charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" hours id (fun _ => annualAmount y hours)
-              (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute y)
-          old.filter (fun item => !entries.any (fun entry => entry.tax == item.tax && entry.event == item.event)) ++ entries }),
+              (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel)
+          old.filter (fun item => !entries.any (fun entry => item.isId DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel && entry.event == item.event)) ++ entries }),
     unsupported := fun args g => m.unsupported args g ++ placementNotes g ++
       (let declared := (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filter fun (adult, _) =>
          g.household.adults.length == 2 && TaxKernel.K.«dkAtpCoveredAnnualMonthly».bool adult

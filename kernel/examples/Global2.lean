@@ -36,13 +36,13 @@ def hh (consumption : String) (extra : String := "") : CanonGlobal :=
 #guard (consumptionX (hh "[{\"good\":\"beer\",\"amount\":100,\"platoBp\":1200,\"sub\":\"craft\",\"imported\":true}]")).map (·.2)
   == [{ platoBp := 1200, sub := "craft", imported := true }]
 #guard (consumptionX (hh "[{\"good\":\"beer\",\"amount\":100}]" ",\"date\":\"2025-09-01\",\"importedGoods\":[\"beer\"]")).map (·.2)
-  == [{ date := "2025-09-01", imported := true }]
+  == [{ date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)), imported := true }]
 #guard (consumptionX { id := "x", household := { id := "x" }, consumption := [{ good := .food, amount := 1 }] }).map (·.2) == [{}]
 
 /-! ## Dated VAT (FJ: 15 % to 31 July 2025, 12.5 % from 1 August; financial services exempt) -/
 def fjVat1 : Vat := { name := "VAT (to 31 July)", standard := 1500, classOf := fun g => if g == .financial then .exempt else .standard }
 def fjVat2 : Vat := { fjVat1 with name := "VAT (from 1 August)", standard := 1250 }
-def fj : DatedVat := { periods := [{ vat := fjVat1, statute := "s14 15%" }, { start := "2025-08-01", vat := fjVat2, statute := "s14 12.5%" }] }
+def fj : DatedVat := { periods := [{ vat := fjVat1, statute := "s14 15%" }, { start := some (TaxKernel.Global.CalDay.ymd 2025 8 1), vat := fjVat2, statute := "s14 12.5%" }] }
 
 -- undated basket: 212 days at 15 %, 153 at 12.5 % (FjGlobal.Consumption's own guard: [2765, 1700])
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -133,8 +133,8 @@ def strong : ExciseRule := { good := .wine, perUnitNum := 30, minAbvBp := 1500 }
 #guard (exciseRuleCharges [weak, { weak with perUnitNum := 99 }] (hh "[{\"good\":\"wine\",\"amount\":1,\"quantity\":1000}]") (firstOnly := true)).map (·.due) == [10]
 #guard (exciseRuleCharges [weak, { weak with perUnitNum := 99 }] (hh "[{\"good\":\"wine\",\"amount\":1,\"quantity\":1000}]")).map (·.due) == [10, 99]
 -- rates changing during the year (TZ: re-rated from 1 July): an undated line is taken for the days in the window
-def julyOn : ExciseRule := { good := .petrol, perUnitNum := 100, validFrom := "2025-07-01" }
-def toJune : ExciseRule := { good := .petrol, perUnitNum := 80, validTo := "2025-07-01" }
+def julyOn : ExciseRule := { good := .petrol, perUnitNum := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1) }
+def toJune : ExciseRule := { good := .petrol, perUnitNum := 80, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1) }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (exciseRuleCharges [toJune, julyOn] (hh "[{\"good\":\"petrol\",\"amount\":1,\"quantity\":365000}]")).map (fun c => (c.due, c.statute))
   == [(181 * 80, "; 181/365 of the year"), (184 * 100, "; 184/365 of the year")]
@@ -167,14 +167,14 @@ def withMin : CorpRegime := { cit30 with minBp := 100, minFixed := 7 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 1, 999, 5000000].all fun p => (CorpRule.ofRegime withMin).tax BP { profit := p, turnover := 3 * p } == withMin.citTax { profit := p, turnover := 3 * p }
 -- taxable share from the line (SA: "zakatShareBp" is the Saudi share, not taxed; QA "exemptShareBp")
-def sa : CorpRule := { regime := { name := "CIT", sched := Schedule.flat 2000 }, shareKey := "zakatShareBp", shareComplement := true }
+def sa : CorpRule := { regime := { name := "CIT", sched := Schedule.flat 2000 }, shareKey := some zakatShareBpKey, shareComplement := true }
 def saLine (extra : String) : CanonGlobal := gl ("{\"id\":\"c\",\"entity\":\"company\",\"company\":{\"profit\":1000000}" ++ extra ++ "}")
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (sa.citCharge (saLine ",\"zakatShareBp\":4000") "ITL art. 7").due == 120000
 #guard (sa.citCharge (saLine ",\"zakatShareBp\":4000") "ITL art. 7").relieved == 600000
 #guard (sa.citCharge (saLine "") "ITL art. 7").due == 200000
 #guard (sa.citCharge (saLine ",\"zakatShareBp\":12000") "ITL art. 7").due == 0
-#guard (({ sa with shareKey := "taxableShareBp", shareComplement := false } : CorpRule).citCharge (saLine ",\"taxableShareBp\":2500") "x").due == 50000
+#guard (({ sa with shareKey := some taxableShareBpKey, shareComplement := false } : CorpRule).citCharge (saLine ",\"taxableShareBp\":2500") "x").due == 50000
 #guard ((sn.family "IS" "CGI" { rules := [] }).run [] (saLine "") []).map (·.due) == [300000]
 #guard ((sn.family "IS" "CGI" { rules := [] }).run [] (hh "[]") []).isEmpty
 
@@ -198,7 +198,7 @@ def tr (recs : String) : CanonGlobal := hh "[]" (",\"transfers\":" ++ recs)
 #guard (maGift.charges (tr "[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"home\"},{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"child\",\"assetKind\":\"home\"}]")).isEmpty
 #guard (maGift.unknown (tr "[{\"kind\":\"gift\",\"value\":1,\"relation\":\"unrelated\"}]")).isEmpty
 #guard (({ maGift with inheritances := true } : PartDuty).charges (tr "[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"child\",\"assetKind\":\"home\"}]")).map (fun c => (c.due, c.event)) == [(15000, "inheritance 1")]
-#guard realPropertyPart { kind := .gift, value := 500, relation := .child } { realPropertyValue := 900 } == some 500
+#guard realPropertyPart { kind := .gift, value := 500, relation := .child } { realPropertyValue := some 900 } == some 500
 -- a part fed to the 2.0 InheritanceTax
 #guard (Transfer.restrict { kind := .gift, value := 1000000, assessed := 2000000, relation := .child, homeValue := 700000 } 400000).statutoryValue == 400000
 #guard (maGift.family).name == "4300 droits d'enregistrement (donations)"
@@ -366,7 +366,7 @@ def egRules : List ExciseRule :=
    { egPack with perUnitNum := 800, minUnitPrice := 6900 }]
 def egKernel (amount q : Int) (imp : Bool) : Int :=
   let s : Spend := { good := .cigarettes, amount, quantity := q }
-  let x : SpendX := { imported := imp, date := "2025-08-01" }
+  let x : SpendX := { imported := imp, date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 8 1)) }
   isum ((egRules.filter (·.appliesTo 2025 s x)).map (·.duty 2025 s x))
 -- identical on 8,000 lines (EGP 0-799 for 1, 2, 4, 5 or 10 packs: pack prices to the piastre), local and imported
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -427,14 +427,14 @@ def neT : List (Int × Int) := [(2, 5000), (6, 15000), (11, 20000), (14, 25000),
 -- plus per g CO2/km above 95: 2,00 € to 115, 2,20 to 135, 2,50 to 155, 2,90 to 175, 3,40 to 195, 4,00 above
 def deCo2 : QtyTable := { steps := [(95, 200), (115, 220), (135, 250), (155, 290), (175, 340), (195, 400)], den := 100 }
 def dePetrol : VehicleTax :=
-  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := [.petrol],
+  { name := "Kraftfahrzeugsteuer", kinds := [.car], fuels := [.petrol],
     parts := [(.engineCcm, { step := 100, steps := [(0, 2)], den := 100 }), (.co2GKm, deCo2)], statute := "KraftStG § 9 (1) Nr. 2 c" }
 def deDiesel : VehicleTax :=
   { dePetrol with
     fuels := [.diesel],
     parts := [(.engineCcm, { step := 100, steps := [(0, 950)], den := 10000 }), (.co2GKm, deCo2)] }
 def deElectric : VehicleTax :=
-  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := [.electric],
+  { name := "Kraftfahrzeugsteuer", kinds := [.car], fuels := [.electric],
     statute := "KraftStG § 3d (electric cars exempt)" }
 def deKfz : List VehicleTax := [dePetrol, deDiesel, deElectric]
 def veh (assets : String) (extra : String := "") : CanonGlobal := hh "[]" (",\"assets\":[" ++ assets ++ "]" ++ extra)
@@ -443,7 +443,7 @@ def passat : String := "{\"kind\":\"vehicle\",\"value\":30000,\"engineCcm\":1968
 def ev : String := "{\"kind\":\"vehicle\",\"value\":40000,\"fuel\":\"electric\",\"firstRegYear\":2025}"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (veh (golf ++ "," ++ passat)).vehicles.map (fun v => (v.kind, v.engineCcm, v.co2GKm, v.fuel, v.value, v.source))
-  == [("car", 1598, 140, VehicleFuel.petrol, 25000, "asset 1"), ("car", 1968, 130, VehicleFuel.diesel, 30000, "asset 2")]
+  == [(.car, 1598, 140, VehicleFuel.petrol, 25000, "asset 1"), (.car, 1968, 130, VehicleFuel.diesel, 30000, "asset 2")]
 -- 16 × 2,00 + (20 × 2,00 + 20 × 2,20 + 5 × 2,50 = 96,50 → 96) = 128; diesel 20 × 9,50 + 20 × 2,00 + 15 × 2,20 = 263
 #guard (vehicleTaxCharges deKfz (veh (golf ++ "," ++ passat ++ "," ++ ev))).map (·.due) == [128, 263, 0]
 #guard (vehicleTaxCharges deKfz (veh golf)).map (fun c => (c.oecd.code, c.event, c.base, c.relieved, c.due, c.statute))
@@ -466,7 +466,7 @@ def golfNoCo2 : String := "{\"kind\":\"vehicle\",\"value\":1,\"engineCcm\":1598,
 -- a CO2 band table ("up to c g/km: a", IE motor-tax shape)
 def ieBands : QtyTable := QtyTable.ofCeilings [(50, 120), (80, 140), (100, 170), (110, 180), (120, 190), (130, 200), (140, 210),
   (155, 280), (170, 390), (190, 570), (225, 750)] 1200
-def ieMotor : VehicleTax := { name := "motor tax", kinds := ["car"], parts := [(.co2GKm, ieBands)] }
+def ieMotor : VehicleTax := { name := "motor tax", kinds := [.car], parts := [(.co2GKm, ieBands)] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ([0, 50, 51, 120, 121, 225, 226, 400] : List Int).map ieBands.amount == [120, 120, 140, 190, 200, 750, 1200, 1200]
 -- age factors and a local multiplier (kW table; 7 years old: 80 %; multiplier 150 %), within a minimum and a cap
@@ -487,14 +487,14 @@ def regTax : VehicleTax := { name := "registration tax", occasion := .registrati
 #guard (vehicleTaxCharges [regTax] (veh (golf ++ "," ++ ev))).map (fun c => (c.event, c.due)) == [("vehicle 2 (asset 2)", 4000)]
 #guard (vehicleTaxCharges [regTax] (veh "{\"kind\":\"vehicle\",\"value\":9000,\"firstRegYear\":2019,\"registeredThisYear\":true}")).map (·.due) == [900]
 -- attribute ranges (`when`) and `firstOnly`: motorcycles above 125 cm³ only
-def moto : VehicleTax := { name := "m", kinds := ["motorcycle"], when := [(.engineCcm, 125, 100000)], fixed := 50 }
+def moto : VehicleTax := { name := "m", kinds := [.motorcycle], when := [(.engineCcm, 125, 100000)], fixed := 50 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [moto] (veh "{\"kind\":\"vehicle\",\"value\":1,\"vehicleKind\":\"motorcycle\",\"engineCcm\":125},{\"kind\":\"vehicle\",\"value\":1,\"vehicleKind\":\"motorcycle\",\"engineCcm\":600}")).map (·.event) == ["vehicle 2 (asset 2)"]
 #guard (vehicleTaxCharges [dePetrol, { dePetrol with name := "second" }] (veh golf) (firstOnly := true)).length == 1
 -- a company's fleet (`company.vehicles`) and R4's fiscal horsepower (the R4 vignette's figures, R4Common.Vehicle)
 def fleet : CanonGlobal := gl "{\"id\":\"c\",\"entity\":\"company\",\"company\":{\"profit\":1,\"vehicles\":[{\"kind\":\"van\",\"massKg\":2800,\"fuel\":\"diesel\",\"fiscalHp\":11},{\"fiscalHp\":7}]}}"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard fleet.vehicles.map (fun v => (v.kind, v.massKg, v.fiscalHp, v.source)) == [("van", 2800, 11, "company vehicle 1"), ("car", -1, 7, "company vehicle 2")]
+#guard fleet.vehicles.map (fun v => (v.kind, v.massKg, v.fiscalHp, v.source)) == [(.van, 2800, 11, "company vehicle 1"), (.car, -1, 7, "company vehicle 2")]
 def bjTvm : VehicleTax := { name := "TVM", parts := [(.fiscalHp, QtyTable.ofCeilings bjT 60000)] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [bjTvm] fleet).map (·.due) == [40000, 20000]
@@ -523,7 +523,7 @@ def intTo (facts : String) : CanonGlobal := payLine ("[{\"kind\":\"interest\",\"
 #guard esWht.notes (intTo "") == ["1200 withholding on payment 1 (interest): conditional rate 1900 bp (TRLIRNR art. 25.1 a) (EU/EEA)) not tested: euEea not given; 2400 bp booked (TRLIRNR art. 25.1 a))"]
 #guard esWht.notes (intTo ",\"euEea\":false") == []
 #guard paymentXOf (intTo ",\"recipientState\":\"NL\",\"lowTax\":false,\"treaty\":true") 0
-  == { recipientState := "NL", lowTax := some false, treaty := some true }
+  == { recipientState := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NL), lowTax := some false, treaty := some true }
 -- CZ ZDP § 36 (1) c): 35 % unless the recipient is resident in a treaty or information-exchange state (presumed until shown)
 def czWht : StateWht := { name := "srážková daň", rules := [
   { rule := { kind := .dividend, rateBp := 3500, statute := "ZDP § 36 (1) c)" }, tests := [.treaty false], ifUnknown := .presume },
@@ -534,7 +534,7 @@ def divTo (facts : String) : CanonGlobal := payLine ("[{\"kind\":\"dividend\",\"
 #guard (czWht.charges (divTo ",\"treaty\":true")).map (fun c => (c.due, c.statute)) == [(150, "ZDP § 36 (2) a)")]
 #guard (czWht.charges (divTo ",\"treaty\":false")).map (fun c => (c.due, c.statute)) == [(350, "ZDP § 36 (1) c)")]
 -- FR CGI 182 B III: 75 % to a non-cooperative state (the model's list); state not given: no rate (grade C)
-def frEtnc : List String := ["AI", "BS", "FJ", "GU", "PA", "PW", "AS", "VI", "VU", "WS", "TT", "RU"]
+def frEtnc : List TaxKernel.Global.Iso3166 := [TaxKernel.Global.Iso3166.AI, TaxKernel.Global.Iso3166.BS, TaxKernel.Global.Iso3166.FJ, TaxKernel.Global.Iso3166.GU, TaxKernel.Global.Iso3166.PA, TaxKernel.Global.Iso3166.PW, TaxKernel.Global.Iso3166.AS, TaxKernel.Global.Iso3166.VI, TaxKernel.Global.Iso3166.VU, TaxKernel.Global.Iso3166.WS, TaxKernel.Global.Iso3166.TT, TaxKernel.Global.Iso3166.RU]
 def frWht : StateWht := { name := "retenue à la source", rules := [
   { rule := { kind := .royalty, rateBp := 7500, statute := "CGI 182 B III" }, tests := [.inStates frEtnc], ifUnknown := .gradeC },
   StateRule.plain { kind := .royalty, rateBp := 2500, statute := "CGI 182 B I" }] }
@@ -578,7 +578,7 @@ def interestExempt (age : Nat) : Int := if age ≥ 65 then 34500 else 23800
 def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - rebate age)
 def personTI (a : Adult) (interest rental : Int) : Int :=
   a.wages + a.selfEmployment + a.pension + pos (interest - interestExempt a.age) + rental
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
@@ -672,7 +672,7 @@ def zaPool : StackRule := { zaCgt with pool := .household, into := .rentalIncome
 -- CZK 100 000 proceeds exemption of § 4 (1) w) is on proceeds, not gains: not part of this toy.
 namespace CzToy
 def sched : Schedule := Schedule.ofList [(0, 1500), (1676052, 2300)]
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let tis := (c.adults.zip (List.range n)).map fun (a, i) =>
     a.wages + a.selfEmployment + (if n = 1 then c.rentalIncome else if i = 0 then half1 c.rentalIncome else half2 c.rentalIncome)
@@ -695,7 +695,7 @@ def czLand : StackRule :=
     statute := "ZDP § 10 (1) b) 1., § 4 (1) b) (exempt after 10 years); rates § 16 (1.x model)",
     gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 121 } }
 def czBase : GlobalModel := GlobalModel.ofCountry CzToy.country
-def czLineBase : GlobalModel := GlobalModel.ofLine "CZ" "Czechia (toy, exe-level)" "CZK" "2025" CzToy.line
+def czLineBase : GlobalModel := GlobalModel.ofLine "CZ" "Czechia (toy, exe-level)" "CZK" 2025 CzToy.line
 def czLine (adults disposals : String) : CanonGlobal :=
   gl ("{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":" ++ adults ++ "},\"disposals\":"
     ++ disposals ++ "}")
@@ -754,7 +754,7 @@ def czDiv : StackRule :=
   == [(0, 5000, "income 1 (dividend)")]
 
 -- a 1.x model with a local income tax: the local part is its own `.local` charge (toy: 20 % above 10 000 + 10 % local)
-def locOut (c : Canon) : Out :=
+def locOut (c : HouseholdLine) : Out :=
   let ti := c.adult1.wages + c.rentalIncome
   Out.make c "LX" "X" (pos (ti - 10000) / 5) (localIncomeTax := ti / 10)
 def locToy : Country := { code := "LX", name := "toy", currency := "X", year := "2025", compute := locOut }
@@ -782,7 +782,7 @@ def dsl (e : String) (extra : String := "") : String :=
 #guard (veh golf).vehicles.map (fun v => (v.euroClass, v.euroStage, v.listPrice)) == [(-1, -1, -1)]   -- not given
 -- a diesel test on Euro 6d (UK VERA Sch. 1 para 1GC (3)-(5) shape; toy amounts): 6d or later one rate, else another
 def vedMeets : VehicleTax :=
-  { name := "VED (toy)", kinds := ["car"], fuels := [.diesel], fixed := 10,
+  { name := "VED (toy)", kinds := [.car], fuels := [.diesel], fixed := 10,
     «when» := [(.euroStage, euroStageOf "6d-TEMP", 100)], statute := "para 1GC Table 1 (meets Euro 6d)" }
 def vedOther : VehicleTax :=
   { vedMeets with
@@ -800,7 +800,7 @@ def byClass : VehicleTax := { name := "bollo (toy)", parts := [(.euroClass, QtyT
 #guard (vehicleTaxCharges [byClass] (veh (dsl "\"Euro 6\""))).map (·.due) == [100]
 #guard (vehicleTaxCharges [byClass] (veh (dsl "4"))).map (·.due) == [200]
 -- the list price (UK para 1GE shape: over 40 000 when new; toy amount): never read from `value`
-def dear : VehicleTax := { name := "expensive car (toy)", kinds := ["car"], fixed := 1, «when» := [(.listPrice, 40000, 1000000000000)] }
+def dear : VehicleTax := { name := "expensive car (toy)", kinds := [.car], fixed := 1, «when» := [(.listPrice, 40000, 1000000000000)] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [dear] (veh (dsl "\"6d\"" ",\"listPrice\":45000"))).map (·.due) == [1]
 #guard (vehicleTaxCharges [dear] (veh (dsl "\"6d\"" ",\"listPrice\":35000"))).isEmpty
@@ -849,7 +849,7 @@ def gyCo (profit : Int) (sector : String) : CanonGlobal :=
 
 /-! ## 2.5.0 (MENA pass 3k): an open upper bound in `VehicleTax.when` (`noBound`, −1, as `maxUnitPrice`) -/
 def vDear (hi : Int) : VehicleTax :=
-  { name := "supplement (toy)", kinds := ["car"], fixed := 1, «when» := [(.value, 40000, hi)] }
+  { name := "supplement (toy)", kinds := [.car], fixed := 1, «when» := [(.value, 40000, hi)] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [vDear VehicleTax.noBound] (veh (dsl "\"6d\"" ""))).isEmpty                    -- value 30 000
 #guard (vehicleTaxCharges [vDear VehicleTax.noBound] (veh "{\"kind\":\"vehicle\",\"value\":40001}")).map (·.due) == [1]
@@ -876,10 +876,10 @@ def regOf (g : CanonGlobal) : List (Nat × Nat × Nat × Bool) := g.vehicles.map
 -- (CIBS L. 421-58 ff. as amended by LF 2025; first band only, thresholds 118 and 113 g/km, 50 EUR: the tables go on)
 def malus24 : VehicleTax :=
   { name := "malus (toy, first band)", occasion := .registration, fixed := 50, «when» := [(.co2GKm, 117, VehicleTax.noBound)],
-    regToDate := "2025-02-28", statute := "CIBS L. 421-62 (barème 2024)" }
+    regToDate := some (TaxKernel.Global.CalDay.ymd 2025 2 28), statute := "CIBS L. 421-62 (barème 2024)" }
 def malus25 : VehicleTax :=
   { malus24 with
-    «when» := [(.co2GKm, 112, VehicleTax.noBound)], regToDate := "", regFromDate := "2025-03-01",
+    «when» := [(.co2GKm, 112, VehicleTax.noBound)], regToDate := none, regFromDate := some (TaxKernel.Global.CalDay.ymd 2025 3 1),
     statute := "CIBS L. 421-62 (barème 2025, from 1 March 2025)" }
 def malus : List VehicleTax := [malus24, malus25]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -896,7 +896,7 @@ def malus : List VehicleTax := [malus24, malus25]
   == ["5200 malus: vehicle 1 (asset 1, car): firstRegMonth not given (grade C)"]
 #guard vehicleTaxUnknown "malus" malus (regV ",\"firstRegYear\":2025,\"firstRegMonth\":3") == []
 -- a bound inside a month needs the day (a levy for vehicles first registered from 15 July; toy amount)
-def mid : VehicleTax := { name := "levy (toy)", occasion := .registration, fixed := 7, regFromDate := "2025-07-15" }
+def mid : VehicleTax := { name := "levy (toy)", occasion := .registration, fixed := 7, regFromDate := some (TaxKernel.Global.CalDay.ymd 2025 7 15) }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [mid] (regV ",\"firstRegYear\":2025,\"firstRegMonth\":7")).isEmpty
 #guard vehicleTaxUnknown "levy" [mid] (regV ",\"firstRegYear\":2025,\"firstRegMonth\":7")
@@ -906,15 +906,16 @@ def mid : VehicleTax := { name := "levy (toy)", occasion := .registration, fixed
 #guard (vehicleTaxCharges [mid] (regV ",\"firstRegYear\":2025,\"firstRegMonth\":8")).map (·.due) == [7]   -- August: inside
 #guard vehicleTaxUnmatched "levy" [mid] (regV ",\"firstRegYear\":2025,\"firstRegMonth\":6") != []          -- June: outside
 -- TZ Finance Act 2025 shape (from 1 July 2025; toy amounts): a window on the 1st of a month is decided by the month
-def tzOld : VehicleTax := { name := "registration (toy)", occasion := .registration, fixed := 100, regToDate := "2025-06-30" }
-def tzNew : VehicleTax := { tzOld with fixed := 130, regToDate := "", regFromDate := "2025-07-01" }
+def tzOld : VehicleTax := { name := "registration (toy)", occasion := .registration, fixed := 100, regToDate := some (TaxKernel.Global.CalDay.ymd 2025 6 30) }
+def tzNew : VehicleTax := { tzOld with fixed := 130, regToDate := none, regFromDate := some (TaxKernel.Global.CalDay.ymd 2025 7 1) }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ([1, 6, 7, 12] : List Nat).map (fun m => (vehicleTaxCharges [tzOld, tzNew]
     (regV (",\"firstRegYear\":2025,\"firstRegMonth\":" ++ toString m))).map (·.due)) == [[100], [100], [130], [130]]
 -- a vehicle first registered in an earlier year (registered again this year): decided by the year alone
 #guard (vehicleTaxCharges [tzOld, tzNew] (regV ",\"firstRegYear\":2019,\"registeredThisYear\":true")).map (·.due) == [100]
--- a bound that is not a date selects nothing (never read as open)
-#guard (vehicleTaxCharges [{ tzNew with regFromDate := "1 July 2025" }] (regV ",\"firstRegYear\":2025,\"firstRegDate\":\"2025-08-01\"")).isEmpty
+-- a bound that is not a date selects nothing (never read as open); L057 D5: such a bound can no longer be written
+-- (`regFromDate : Option CalDay`), and text is read through `CalDay.ofIso?`, which rejects it
+#guard (CalDay.ofIso? "1 July 2025").isNone
 -- the month as an attribute (`when`): CL first permits priced by the month (DL 3.063 art. 12 shape; toy amounts)
 def clFirst : List VehicleTax := (List.range 12).map fun (k : Nat) =>
   { name := "permiso de circulación (toy)", occasion := .registration, fixed := 1000 * ((k : Int) + 1),
@@ -988,7 +989,7 @@ def empLine (adults : String) (extra : String := "") : CanonGlobal :=
   gl ("{\"id\":\"e\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"e\",\"adults\":" ++ adults ++ "}" ++ extra ++ "}")
 def e1 : CanonGlobal := empLine "[{\"age\":40,\"wages\":240000,\"employerPayroll\":5000000,\"employerEmployees\":40,\"employerSector\":\"mining\",\"employerRiskClass\":3},{\"age\":38,\"wages\":90000,\"employerPayroll\":800000}]"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard employerOf e1 0 == { payroll := 5000000, employees := 40, sectors := some ["mining"], riskClass := "3" }
+#guard employerOf e1 0 == { payroll := 5000000, employees := 40, sectors := some ["mining"], riskClass := .num 3 }
 #guard employerOf e1 1 == { payroll := 800000 }
 #guard employerOf (empLine "[{\"age\":40,\"wages\":1}]") 0 == {}                     -- not given
 #guard (naVet.charges e1).map (fun c => (c.oecd.code, c.event, c.bearer.name, c.base, c.relieved, c.due))
@@ -1012,12 +1013,25 @@ def cdInpp : EmployerLevy :=
 -- risk classes with a per-employee cap; a presumed rate (its statute says so) and a passed-over one (noted)
 def ecToy : EmployerLevy :=
   { name := "employers compensation (toy)", oecd := .sscEmployer, rules := [
-      { rateBp := 250, tests := [.riskClasses ["3", "4"]], ifUnknown := .general, wageCap := 100000, statute := "class 3-4" },
+      { rateBp := 250, tests := [.riskClasses [3, 4]], ifUnknown := .general, wageCap := 100000, statute := "class 3-4" },
       { rateBp := 80, tests := [.inSectors ["mining", "petroleum"]], ifUnknown := .presume, statute := "extractive" },
       { rateBp := 50, ifUnknown := .gradeC, statute := "other" }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ecToy.charges e1).map (fun c => (c.relieved, c.due, c.statute)) == [(100000, 2500, "class 3-4"), (90000, 720, "extractive" ++ employerPresumedNote)]
 #guard ecToy.notes e1 == ["2200 employers compensation (toy): adult 2 wages: conditional rate 250 bp (class 3-4) not tested: employerRiskClass not given; 80 bp booked (extractive)"]
+-- L057 (reviewer D9): a risk class given as other text matches no class by its text: the test is undecided and the levy
+-- names the fact (the conditional rate is passed over, as for a class not given)
+def eRisk : CanonGlobal := empLine "[{\"age\":40,\"wages\":100000,\"employerRiskClass\":\"high\"}]"
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (employerOf eRisk 0).riskClass == .other "high"
+#guard (EmployerTest.riskClasses [3, 4]).eval (employerOf eRisk 0) == none
+#guard (ecToy.notes eRisk).any (fun n => (n.splitOn "employerRiskClass").length == 2)
+#guard (employerOf (empLine "[{\"age\":40,\"wages\":1,\"employerRiskClass\":4}]") 0).riskClass == .num 4
+-- the text is the text read before (jsonText): "03" stays other text, a number prints as before
+#guard ["\"3\"", "\"03\"", "3", "-1", "\"high\"", "\"\""].map (fun v =>
+    let j := (Lean.Json.parse ("{\"r\":" ++ v ++ "}")).toOption.getD Lean.Json.null
+    ((RiskClassIn.ofJson j "r").text, jsonText j "r")) |>.all (fun (a, b) => a == b)
+#guard (RiskClassIn.ofJson ((Lean.Json.parse "{\"r\":\"03\"}").toOption.getD Lean.Json.null) "r") == .other "03"
 -- no fact given never yields a conditional rate silently (`employerPick_noFacts`)
 #guard match (employerPick {} naVet.rules).1 with | .gradeC _ => true | _ => false
 #guard match (employerPick {} ecToy.rules).1 with | .rule r true => r.statute == "extractive" | _ => false
@@ -1046,9 +1060,9 @@ def pk236C (cr : AdvanceCredit) : AdvanceTax :=
 def pk236K : AdvanceTax :=
   { name := "Advance tax on purchase of immovable property", source := .purchases [.home, .realEstate, .land],
     rates := [
-      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := "2025-06-30",
+      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := some (TaxKernel.Global.CalDay.ymd 2025 6 30),
         statute := "ITO 2001 s. 236K; Division XVIII (to 30 June 2025)" },
-      { ceilings := [(50000000, 150), (100000000, 200)], topBp := 250, dateFrom := "2025-07-01",
+      { ceilings := [(50000000, 150), (100000000, 200)], topBp := 250, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),
         statute := "ITO 2001 s. 236K; Division XVIII (Finance Act 2025, from 1 July 2025)" }],
     credit := .adjustable, creditStatute := "s. 236K (2) adjustable" }
 def pkModel (ts : List AdvanceTax) : GlobalModel := (GlobalModel.ofCountry pkToy).withFamily (advanceTaxFamily "advance tax" ts)
@@ -1095,21 +1109,21 @@ def fxLine (rates : String) (assets : String := "") : CanonGlobal :=
   gl ("{\"id\":\"f\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"f\",\"adults\":[{\"age\":40}]}" ++ rates
     ++ (if assets.isEmpty then "" else ",\"assets\":[" ++ assets ++ "]") ++ "}")
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (fxInput? (fxLine ",\"fxRates\":{\"USD\":26.75}") "USD").map (fun r => (r.num, r.den, r.source)) == some (2675, 100, "input fxRates")
-#guard (fxInput? (fxLine ",\"fxRates\":{\"USD\":{\"rate\":26.75,\"source\":\"RBZ interbank mid-rate\",\"date\":\"2025-06-30\"}}") "USD").map FxRate.note
+#guard (fxInput? (fxLine ",\"fxRates\":{\"USD\":26.75}") TaxKernel.Global.Iso4217.USD).map (fun r => (r.num, r.den, r.source)) == some (2675, 100, "input fxRates")
+#guard (fxInput? (fxLine ",\"fxRates\":{\"USD\":{\"rate\":26.75,\"source\":\"RBZ interbank mid-rate\",\"date\":\"2025-06-30\"}}") TaxKernel.Global.Iso4217.USD).map FxRate.note
   == some "USD amounts at 26.75 (RBZ interbank mid-rate, 2025-06-30)"
-#guard fxInput? (fxLine ",\"fxRates\":{\"USD\":0}") "USD" == none                 -- not a positive rate: not given
-#guard fxInput? (fxLine ",\"fxRates\":{\"USD\":26.75}") "ZAR" == none             -- another currency
-#guard fxInput? (fxLine "") "USD" == none
+#guard fxInput? (fxLine ",\"fxRates\":{\"USD\":0}") TaxKernel.Global.Iso4217.USD == none                 -- not a positive rate: not given
+#guard fxInput? (fxLine ",\"fxRates\":{\"USD\":26.75}") TaxKernel.Global.Iso4217.ZAR == none             -- another currency
+#guard fxInput? (fxLine "") TaxKernel.Global.Iso4217.USD == none
 -- in the household record works too (the request's form)
-#guard ((fxInput? (gl "{\"id\":\"f\",\"household\":{\"id\":\"f\",\"adults\":[{\"age\":40}],\"fxRates\":{\"USD\":25.8}}}") "USD").map (·.rateText)) == some "25.8"
+#guard ((fxInput? (gl "{\"id\":\"f\",\"household\":{\"id\":\"f\",\"adults\":[{\"age\":40}],\"fxRates\":{\"USD\":25.8}}}") TaxKernel.Global.Iso4217.USD).map (·.rateText)) == some "25.8"
 -- a rule-level rate is declared with its source and date (both fields are required by the structure)
-def zwRbz : FxRate := { currency := "USD", num := 2690, den := 100, source := "RBZ average interbank rate 2025 (declared)", date := "2025-12-31" }
+def zwRbz : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 2690, den := 100, source := "RBZ average interbank rate 2025 (declared)", date := "2025-12-31" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (fxFor (fxLine "") "USD" (some zwRbz)).map (·.num) == some 2690             -- no input: the declared rate
-#guard (fxFor (fxLine ",\"fxRates\":{\"USD\":26.75}") "USD" (some zwRbz)).map (·.num) == some 2675   -- the input wins
-#guard fxFor (fxLine "") "USD" none == none                                         -- never a rate of its own
-#guard fxFor (fxLine "") "EUR" (some zwRbz) == none                                 -- a rate for another currency
+#guard (fxFor (fxLine "") TaxKernel.Global.Iso4217.USD (some zwRbz)).map (·.num) == some 2690             -- no input: the declared rate
+#guard (fxFor (fxLine ",\"fxRates\":{\"USD\":26.75}") TaxKernel.Global.Iso4217.USD (some zwRbz)).map (·.num) == some 2675   -- the input wins
+#guard fxFor (fxLine "") TaxKernel.Global.Iso4217.USD none == none                                         -- never a rate of its own
+#guard fxFor (fxLine "") TaxKernel.Global.Iso4217.EUR (some zwRbz) == none                                 -- a rate for another currency
 #guard zwRbz.convert 30 == 807 && zwRbz.toForeign 807 == 30
 #guard fxUnknownLine "5200" "vehicle licence" "USD" == "5200 vehicle licence: amounts in USD and no exchange rate given (fxRates.USD) (grade C)"
 -- a table in US$ converted exactly (one rounding): US$ 1.25 per started 100 kg = 125/100 per unit at 26.75
@@ -1120,7 +1134,7 @@ def usdTable : QtyTable := { step := 100, steps := [(0, 125)], den := 10000 }
 -- ZW-shaped vehicle licence (toy tariff in US$ by mass band, Third Schedule shape): the amounts are in US$
 def zwLicence : VehicleTax :=
   { name := "vehicle licence", parts := [(.massKg, QtyTable.ofCeilings [(1000, 20), (2300, 30), (4600, 40)] 60)],
-    currency := "USD", statute := "Vehicle Registration and Licensing Regulations Third Schedule Part II (SI 67 of 2024)" }
+    currency := (some TaxKernel.Global.Iso4217.USD), statute := "Vehicle Registration and Licensing Regulations Third Schedule Part II (SI 67 of 2024)" }
 def zwCar : String := "{\"kind\":\"vehicle\",\"value\":1,\"massKg\":1500,\"firstRegYear\":2018}"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (vehicleTaxCharges [zwLicence] (fxLine ",\"fxRates\":{\"USD\":26.75}" zwCar)).map (fun c => (c.due, c.statute))
@@ -1216,7 +1230,7 @@ def grAssets (a : String) : CanonGlobal := hh "[]" (",\"assets\":[" ++ a ++ "]")
 def grFlat : String := "{\"kind\":\"home\",\"value\":150000,\"areaM2\":100,\"zoneValueM2\":1200,\"buildYear\":1990,\"floor\":4,\"frontages\":1}"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard assetZoneValueM2 (grAssets grFlat) 0 == 1200 && assetZoneValueM2 (grAssets grFlat) 1 == -1
-#guard [AssetFact.areaM2, .zoneValueM2, .buildYear, .age, .floor, .frontages, .field "nope"].map (assetFact? (grAssets grFlat) 0)
+#guard [AssetFact.areaM2, .zoneValueM2, .buildYear, .age, .floor, .frontages, .objectiveValue].map (assetFact? (grAssets grFlat) 0)
   == [some 100, some 1200, some 1990, some 35, some 4, some 1, none]
 -- ENFIA-shaped principal tax (toy rates): € per m² by zone-price band × age, floor and frontage coefficients
 def enfia : ZoneTax :=
@@ -1252,9 +1266,9 @@ def enfiaLand : ZoneTax :=
 -- a quarter of the global rate for sales to 30 September 2025, half from 1 October (shape on the ZA toy, whose line
 -- gives `detail.taxableIncome`); both rules read the rate of the whole stack (`rateFromStack`)
 def luQuarter : StackRule :=
-  { halfGlobal with name := "art. 99ter (quarter)", shareBp := 2500, dateTo := "2025-09-30", rateFromStack := true }
+  { halfGlobal with name := "art. 99ter (quarter)", shareBp := 2500, dateTo := some (TaxKernel.Global.CalDay.ymd 2025 9 30), rateFromStack := true }
 def luHalf : StackRule :=
-  { halfGlobal with name := "art. 99ter (half)", shareBp := 5000, dateFrom := "2025-10-01", rateFromStack := true }
+  { halfGlobal with name := "art. 99ter (half)", shareBp := 5000, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 1), rateFromStack := true }
 def luModel : GlobalModel := zaBase.withStack [luQuarter, luHalf]
 def luSales (d1 d2 : String) : CanonGlobal :=
   zaLine "[{\"age\":40,\"wages\":600000}]"
@@ -1281,7 +1295,7 @@ def luUndated : CanonGlobal := luSales ",\"date\":\"2025-05-10\"" ""
 #guard stackedOf (luModel.computeGlobal [] (luSales ",\"date\":\"2025-05-10\"" ",\"date\":\"2025-09-30\""))
   == [("disposal 1 (unlistedShares), disposal 2 (unlistedShares)", 340000, 340000, 24205, "central")]
 -- a rule without a window is the 2.6.0 rule, dated or not
-#guard (hgModel.computeGlobal [] luUndated).toJson.compress == ((zaBase.withStack [{ halfGlobal with dateFrom := "", dateTo := "" }]).computeGlobal [] luUndated).toJson.compress
+#guard (hgModel.computeGlobal [] luUndated).toJson.compress == ((zaBase.withStack [{ halfGlobal with dateFrom := none, dateTo := none }]).computeGlobal [] luUndated).toJson.compress
 #guard !halfGlobal.hasWindow && luQuarter.hasWindow
 
 /-! ## 2.7.0 (R4-18-1): the employer's turnover (NG Industrial Training Fund) -/
@@ -1342,9 +1356,9 @@ def ghGain : StackRule :=
 /-! ## 2.8.0 (OECD 5123): customs import duties, a CARICOM-style tariff (toy rates: the shape, not a country's figures) -/
 -- MFN lines by HS heading (the longest prefix wins), a CARICOM preference keyed on origin, VAT 12,5 % on the duty-inclusive
 -- value: a Trinidad-and-Tobago-shaped Common External Tariff
-def caricom : List String := ["AG", "BB", "BS", "BZ", "DM", "GD", "GY", "HT", "JM", "KN", "LC", "MS", "SR", "TT", "VC"]
+def caricom : List TaxKernel.Global.Iso3166 := [TaxKernel.Global.Iso3166.AG, TaxKernel.Global.Iso3166.BB, TaxKernel.Global.Iso3166.BS, TaxKernel.Global.Iso3166.BZ, TaxKernel.Global.Iso3166.DM, TaxKernel.Global.Iso3166.GD, TaxKernel.Global.Iso3166.GY, TaxKernel.Global.Iso3166.HT, TaxKernel.Global.Iso3166.JM, TaxKernel.Global.Iso3166.KN, TaxKernel.Global.Iso3166.LC, TaxKernel.Global.Iso3166.MS, TaxKernel.Global.Iso3166.SR, TaxKernel.Global.Iso3166.TT, TaxKernel.Global.Iso3166.VC]
 def cetTariff : TariffRule :=
-  { name := "import duty (CET, shape)", country := "TT", vatBp := 1250,
+  { name := "import duty (CET, shape)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.TT), vatBp := 1250,
     lines := [{ hs := "22", adValoremBp := 2000 }, { hs := "2203", adValoremBp := 4000 },
               { hs := "2204", adValoremBp := 2000 },
               { hs := "2208", adValoremBp := 2000, perUnitNum := 6, higherOf := true,
@@ -1364,6 +1378,11 @@ def beerLine (extra : String) : String := "{\"good\":\"beer\",\"amount\":1350,\"
 -- domestic lines pay nothing (origin "domestic", the model's own code, or no origin and not imported)
 #guard (cetTariff.charges (bkt (beerLine ",\"hs\":\"2203\",\"origin\":\"domestic\"" ++ "," ++ beerLine ",\"hs\":\"2203\",\"origin\":\"TT\"" ++ "," ++ beerLine ""))).isEmpty
 #guard (cetTariff.unknown (bkt (beerLine ",\"hs\":\"2203\",\"origin\":\"domestic\"" ++ "," ++ beerLine ""))).isEmpty
+-- L057 (reviewer D6 2026-12-12): an origin that is not an ISO 3166 code is reported where the CARICOM preference may apply
+-- (it used to match no partner and take MFN silently); a declared partner code still takes the preference
+#guard (cetTariff.unknown (bkt (beerLine ",\"hs\":\"2203\",\"origin\":\"XX\""))).any
+  (fun s => (s.splitOn "origin \"XX\" is not an ISO 3166 code").length == 2)
+#guard (cetTariff.charges (bkt (beerLine ",\"hs\":\"2203\",\"origin\":\"XX\""))).isEmpty
 -- the longest heading wins: wine 2204 at 20 %, other beverages of chapter 22 at 20 %, beer 2203 at 40 %
 #guard (cetTariff.charges (bkt "{\"good\":\"wine\",\"amount\":1125,\"hs\":\"220421\",\"origin\":\"CL\"}")).map (·.due) == [166]
 #guard (cetTariff.charges (bkt "{\"good\":\"nonAlcoholic\",\"amount\":1125,\"hs\":\"2202\",\"origin\":\"US\"}")).map (fun c => (c.due, c.statute))
@@ -1409,7 +1428,7 @@ def cetMfn : TariffRule := { cetTariff with mfnIfOriginUnknown := true, otherBp 
 #guard (cetTariff.unknown (hh ("[" ++ beerLine "" ++ "]") ",\"importedGoods\":[\"beer\"]")).length == 1
 -- a preference that is not lower than MFN is not claimed; a preference rate by heading (`byHs`)
 def cetPref2 : TariffRule :=
-  { cetTariff with preferences := [{ name := "FTA", partners := ["CR"], rateBp := 5000, byHs := [("2204", 500)] }] }
+  { cetTariff with preferences := [{ name := "FTA", partners := [TaxKernel.Global.Iso3166.CR], rateBp := 5000, byHs := [("2204", 500)] }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (cetPref2.charges (bkt (beerLine ",\"hs\":\"2203\",\"origin\":\"CR\"" ++ "," ++ "{\"good\":\"wine\",\"amount\":1125,\"hs\":\"2204\",\"origin\":\"CR\"}"))).map (fun c => (c.due, c.statute))
   == [(342, "Customs Act Chap. 78:01 First Schedule (shape); HS 2203 (MFN) (lower than the FTA rate)"),
@@ -1419,7 +1438,7 @@ def cetPref2 : TariffRule :=
 #guard hsBest [("22", 1), ("2203", 2), ("220300", 3), ("2204", 4)] "22030010" == some ("220300", 3)
 #guard hsBest [("22", 1), ("2203", 2)] "2204" == some ("22", 1)
 #guard hsNormalize "2203.00" == some "220300" && hsNormalize "220" == none && hsNormalize "0901" == some "0901"
-#guard (CustomsX.ofJson (Json.mkObj [("hs", Json.num 2203), ("origin", "usa"), ("customsValue", Json.num (-5))])) == { hsRaw := "2203", origin := "USA" }
+#guard (CustomsX.ofJson (Json.mkObj [("hs", Json.num 2203), ("origin", "usa"), ("customsValue", Json.num (-5))])) == { hsRaw := (TaxKernel.Global.HsIn.code "2203"), origin := .code .US }
 
 /-! ## 2.8.0: local taxes at the municipality's rate (`localRates`) -/
 -- canonical keys (entity fields v4): "propertyTax", "businessTax", "vehicleTax"; any other key works the same
@@ -1480,7 +1499,7 @@ def berlin : String := ",\"localRates\":{\"propertyTax\":{\"rate\":470,\"source\
 -- the GewSt (GewStG §§ 11, 16 (4): Hebesatz at least 200 %) on an amount the model computes, reading the pilot's `deHebesatz`
 def deGewSt : LocalTax :=
   { key := "businessTax", name := "Gewerbesteuer", unit := .percent, ratioNum := 35, ratioDen := 1000, minNum := 200,
-    base := .amount (fun g => if g.entity == .company then some g.company.profit else none), inputAlias := "deHebesatz",
+    base := .amount (fun g => if g.entity == .company then some g.company.profit else none), inputAlias := some TaxKernel.K.«deHebesatz»,
     oecd := .cit, statute := "GewStG §§ 11, 16" }
 def deCo (extra : String) : CanonGlobal :=
   gl ("{\"id\":\"c\",\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":5000000}" ++ extra ++ "}")
@@ -1516,8 +1535,8 @@ def luHomeLine : CanonGlobal :=
 -- GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε (shape): a detached house takes 1,02 instead of the floor coefficient, chosen by `"detached": 1`
 def enfiaDet : ZoneTax :=
   { enfia with
-    coefsAt := fun g i _ => if assetFact? g i (.field "detached") == some 1 then
-      some [{ fact := .age, bands := [(0, 10000), (25, 9000)] }, { fact := .field "detached", bands := [(1, 10200)] },
+    coefsAt := fun g i _ => if assetFact? g i .detached == some 1 then
+      some [{ fact := .age, bands := [(0, 10000), (25, 9000)] }, { fact := .detached, bands := [(1, 10200)] },
             { fact := .frontages, bands := [(0, 10000), (2, 10100)] }] else none }
 def grDetached : String := "{\"kind\":\"home\",\"value\":1,\"areaM2\":100,\"zoneValueM2\":1200,\"buildYear\":1990,\"frontages\":1,\"detached\":1}"
 -- 100 × 2,90 × 0,90 × 1,02 = 266 with no floor given (a detached house needs none)
@@ -1593,14 +1612,14 @@ def mvCo (extra : String) : CanonGlobal :=
 -- (EO 14195) 10 % from 4 Feb 2025, 20 % from 4 Mar; reciprocal (EO 14257) 10 % from 5 Apr on every origin but CA and MX;
 -- IEEPA Canada/Mexico (EO 14193/14194) 25 % from 4 Mar, not on goods claiming USMCA. The US has no VAT (`vatBp` 0).
 def usTariff : TariffRule :=
-  { name := "customs duty (HTSUS, shape)", country := "US",
+  { name := "customs duty (HTSUS, shape)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.US),
     lines := [{ hs := "6109.10", adValoremBp := 1650 }, { hs := "6109.90", adValoremBp := 3200 }],
-    preferences := [{ name := "USMCA", partners := ["CA", "MX"] }],
+    preferences := [{ name := "USMCA", partners := [TaxKernel.Global.Iso3166.CA, TaxKernel.Global.Iso3166.MX] }],
     surcharges := [
-      { name := "IEEPA China 10 %", origins := ["CN"], adValoremBp := 1000, validFrom := "2025-02-04", validTo := "2025-03-04", statute := "EO 14195" },
-      { name := "IEEPA China 20 %", origins := ["CN"], adValoremBp := 2000, validFrom := "2025-03-04", statute := "EO 14195, EO 14228" },
-      { name := "reciprocal 10 %", exceptOrigins := ["CA", "MX"], adValoremBp := 1000, validFrom := "2025-04-05", statute := "EO 14257" },
-      { name := "IEEPA Canada/Mexico 25 %", origins := ["CA", "MX"], adValoremBp := 2500, validFrom := "2025-03-04",
+      { name := "IEEPA China 10 %", origins := [TaxKernel.Global.Iso3166.CN], adValoremBp := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 4), validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 4), statute := "EO 14195" },
+      { name := "IEEPA China 20 %", origins := [TaxKernel.Global.Iso3166.CN], adValoremBp := 2000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 4), statute := "EO 14195, EO 14228" },
+      { name := "reciprocal 10 %", exceptOrigins := [TaxKernel.Global.Iso3166.CA, TaxKernel.Global.Iso3166.MX], adValoremBp := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 4 5), statute := "EO 14257" },
+      { name := "IEEPA Canada/Mexico 25 %", origins := [TaxKernel.Global.Iso3166.CA, TaxKernel.Global.Iso3166.MX], adValoremBp := 2500, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 4),
         exceptPreferences := ["USMCA"], statute := "EO 14193, EO 14194" }],
     statute := "HTSUS (shape)" }
 def tee (extra : String) : String := "{\"good\":\"clothing\",\"amount\":1000,\"hs\":\"6109.10.00\"" ++ extra ++ "}"
@@ -1628,9 +1647,9 @@ def usNoUsmca : TariffRule := { usTariff with preferences := [] }
 #guard (usNoUsmca.charges (bkt (tee ",\"origin\":\"CA\",\"date\":\"2025-06-01\""))).map (fun c => (c.base, c.due)) == [(706, 292)]
 -- a dated tariff line (AR Decreto 333/2025 shape: mobile phones 16 % to 8 % from 15 May 2025); the top-level "date" dates every line
 def arPhones : TariffRule :=
-  { name := "derecho de importación (shape)", country := "AR",
-    lines := [{ hs := "8517.13", adValoremBp := 1600, validTo := "2025-05-15" },
-              { hs := "8517.13", adValoremBp := 800, validFrom := "2025-05-15", statute := "Decreto 333/2025 (shape)" }] }
+  { name := "derecho de importación (shape)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.AR),
+    lines := [{ hs := "8517.13", adValoremBp := 1600, validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 15) },
+              { hs := "8517.13", adValoremBp := 800, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 15), statute := "Decreto 333/2025 (shape)" }] }
 def phone : String := "{\"good\":\"communication\",\"amount\":1080,\"hs\":\"851713\",\"origin\":\"CN\"}"
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (arPhones.charges (hh ("[" ++ phone ++ "]") ",\"date\":\"2025-03-01\"")).map (·.due) == [148]
@@ -1647,9 +1666,9 @@ def arOther : TariffRule := { arPhones with otherBp := 1000 }
 -- EAC CET (shape, SSA note): rice "75 % or US$ 345 per tonne, the higher", the specific part in US dollars, converted at a
 -- declared rate (the entity's "fxRates" wins); no rate: grade C
 def eacRice : TariffRule :=
-  { name := "import duty (EAC CET, shape)", country := "KE",
-    lines := [{ hs := "1006", adValoremBp := 7500, perKgNum := 345, perKgDen := 1000, currency := "USD", higherOf := true }],
-    fxRate := some { currency := "USD", num := 129, source := "CBK mean rate (shape)", date := "2025-06-30" } }
+  { name := "import duty (EAC CET, shape)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.KE),
+    lines := [{ hs := "1006", adValoremBp := 7500, perKgNum := 345, perKgDen := 1000, currency := (some TaxKernel.Global.Iso4217.USD), higherOf := true }],
+    fxRate := some { currency := TaxKernel.Global.Iso4217.USD, num := 129, source := "CBK mean rate (shape)", date := "2025-06-30" } }
 def rice (extra : String) : String := "{\"good\":\"food\",\"amount\":100000,\"hs\":\"1006.30\",\"origin\":\"PK\",\"customsValue\":60000" ++ extra ++ "}"
 -- 2 t: US$ 690 × 129 = 89 010 > 75 % of 60 000 = 45 000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -1704,12 +1723,12 @@ def mySst : GoodsValueTax :=
 -- imported lines are outside this rule (`imported := some false`)
 #guard (mySst.charges (bkt "{\"good\":\"clothing\",\"amount\":1500,\"exFactoryValue\":800,\"origin\":\"CN\",\"imported\":true}")).isEmpty
 -- a dated rule: an undated line is grade C
-#guard (({ mySst with validFrom := "2025-07-01" } : GoodsValueTax).unknown (bkt "{\"good\":\"clothing\",\"amount\":1500,\"exFactoryValue\":800}")).length == 1
-#guard (({ mySst with validFrom := "2025-07-01" } : GoodsValueTax).charges (bkt "{\"good\":\"clothing\",\"amount\":1500,\"exFactoryValue\":800,\"date\":\"2025-06-30\"}")).isEmpty
+#guard (({ mySst with validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1) } : GoodsValueTax).unknown (bkt "{\"good\":\"clothing\",\"amount\":1500,\"exFactoryValue\":800}")).length == 1
+#guard (({ mySst with validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1) } : GoodsValueTax).charges (bkt "{\"good\":\"clothing\",\"amount\":1500,\"exFactoryValue\":800,\"date\":\"2025-06-30\"}")).isEmpty
 
 /-! ## 2.9.0: the tenant's nationality on a lease (BH municipal fee, shape) -/
 def bhFee : RentLevy :=
-  { name := "municipal fee on rent (shape)", country := "BH", rateBp := 1000, tests := [.nonNational], ifUnknown := .gradeC,
+  { name := "municipal fee on rent (shape)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.BH), rateBp := 1000, tests := [.nonNational], ifUnknown := .gradeC,
     statute := "Legislative Decree 13/1979 (shape)" }
 def bhLet (lessee : String) : CanonGlobal :=
   hh "[]" (",\"assets\":[{\"kind\":\"realEstate\",\"value\":500000,\"rent\":120000" ++ lessee ++ "},{\"kind\":\"home\",\"value\":300000}]")
@@ -1738,18 +1757,19 @@ def bhTenant : RentLevy := { bhFee with side := .tenant, bearer := .entity }
 #guard dateKey? "2025-13-40" == none && dateKey "x" == 0 && dateKey? "2026-3-1" == none
 #guard dateYear? "2025-13-40" == some 2025 && dateYear? "20x5-01-01" == none && dateYear? "" == none
 
-def k210spirits : Dated Int := versions [("2025-01-01", 7991), ("2026-01-01", 8391)]
+def k210spirits : Dated Int := versions [((TaxKernel.Global.CalDay.ymd 2025 1 1), 7991), ((TaxKernel.Global.CalDay.ymd 2026 1 1), 8391)]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard k210spirits.at "2025-12-31" == some 7991 && k210spirits.at "2026-01-01" == some 8391
 #guard k210spirits.at "2024-12-31" == none
 -- any order; of two versions with the same start the later in the list
-#guard (versions [("2026-01-01", 8391), ("2025-01-01", 7991)] : Dated Int).at "2026-06-30" == some 8391
-#guard (versions [("2026-01-01", 1), ("2026-01-01", 2)] : Dated Int).at "2026-06-30" == some 2
-#guard (Dated.single "2025-01-01" (5 : Int) "x").at "2030-01-01" == some 5
-#guard (Dated.single "2025-01-01" (5 : Int) "x").sourceAt "2030-01-01" == "x"
-#guard k210spirits.wellFormed && !(versions [("2026-1-1", (1 : Int))] : Dated Int).wellFormed
+#guard (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), 8391), ((TaxKernel.Global.CalDay.ymd 2025 1 1), 7991)] : Dated Int).at "2026-06-30" == some 8391
+#guard (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), 1), ((TaxKernel.Global.CalDay.ymd 2026 1 1), 2)] : Dated Int).at "2026-06-30" == some 2
+#guard (Dated.single (TaxKernel.Global.CalDay.ymd 2025 1 1) (5 : Int) "x").at "2030-01-01" == some 5
+#guard (Dated.single (TaxKernel.Global.CalDay.ymd 2025 1 1) (5 : Int) "x").sourceAt "2030-01-01" == "x"
+-- L057 D5: a malformed start can no longer be written (`Version.start : CalDay`); its text is rejected by the reader
+#guard k210spirits.wellFormed && (CalDay.ofIso? "2026-1-1").isNone
 -- a version dated after the date changes nothing (at_append_later)
-#guard (⟨k210spirits.versions ++ [{ start := "2027-01-01", value := 9000 }]⟩ : Dated Int).at "2026-12-31" == some 8391
+#guard (⟨k210spirits.versions ++ [{ start := (TaxKernel.Global.CalDay.ymd 2027 1 1), value := 9000 }]⟩ : Dated Int).at "2026-12-31" == some 8391
 
 def k210h (extra : String) : String :=
   "{\"id\":\"a\",\"schema\":\"global/2.0\"" ++ extra
@@ -1825,7 +1845,7 @@ def k210toy26u : GlobalModel := k210toy.forYear { year := 2026, pit := .same "x"
 #guard (k210toy26u.computeGlobal [] (gl (k210h ",\"year\":2026"))).unsupported == ["5111 VAT: 2026 not modelled (grade C)"]
 -- a dated family chosen by the event date
 def k210fam (r : Int) : Family := { name := "duty", covers := [.transactions], run := fun _ _ _ => [flatCharge .transactions "duty" r] }
-def k210df : Family := Family.dated "duty" [.transactions] (versions [("2025-01-01", k210fam 2), ("2026-04-01", k210fam 3)])
+def k210df : Family := Family.dated "duty" [.transactions] (versions [((TaxKernel.Global.CalDay.ymd 2025 1 1), k210fam 2), ((TaxKernel.Global.CalDay.ymd 2026 4 1), k210fam 3)])
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((k210df.run [] (gl (k210h ",\"date\":\"2026-03-31\"")) []).map (·.due)) == [2]
 #guard ((k210df.run [] (gl (k210h ",\"date\":\"2026-04-01\"")) []).map (·.due)) == [3]
@@ -1893,26 +1913,27 @@ def k212ps : Periods :=
   [{ key := 2025, annualFrom := 20250701, annualTo := 20260630 },
    { key := 2026, annualFrom := 20260701, annualTo := 20270630 }]
 def k212hs : HeadingPeriods :=
-  [{ key := 2025, oecd := "1200", annualFrom := 20250101, annualTo := 20251231 },
-   { key := 2026, oecd := "1200", annualFrom := 20260101, annualTo := 20261231 }]
+  [{ key := 2025, oecd := TaxKernel.Global.Oecd.cit, annualFrom := 20250101, annualTo := 20251231 },
+   { key := 2026, oecd := TaxKernel.Global.Oecd.cit, annualFrom := 20260101, annualTo := 20261231 }]
 def k212l (hs : HeadingPeriods) (s : String) (d : Option String := none) : String :=
   headingsLine k212dated.base k212dated.forYear k212ps hs [] d s
 def k212p (s : String) (d : Option String := none) : String :=
   periodsLine k212dated.base k212dated.forYear k212ps [] d s
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard headingSels k212hs == [{ oecd := "1200" }]
-#guard (headingSels [{ key := 2025, oecd := "1200", annualFrom := 1, annualTo := 2 },
-    { key := 2025, oecd := "1200", family := some "CIT", annualFrom := 1, annualTo := 2 }]).head?.map (·.family)
+#guard headingSels k212hs == [{ oecd := TaxKernel.Global.Oecd.cit }]
+#guard (headingSels [{ key := 2025, oecd := TaxKernel.Global.Oecd.cit, annualFrom := 1, annualTo := 2 },
+    { key := 2025, oecd := TaxKernel.Global.Oecd.cit, family := some "CIT", annualFrom := 1, annualTo := 2, familyIds := [⟨"CIT"⟩] }]).head?.map (·.family)
   == some (some "CIT")
-#guard (HeadingSel.mk "1200" (some "CI")).hits (flatCharge .cit "CIT" 50)
-#guard !(HeadingSel.mk "1200" (some "X")).hits (flatCharge .cit "CIT" 50)
-#guard !(HeadingSel.mk "1100" none).hits (flatCharge .cit "CIT" 50)
-#guard headingOf [{ oecd := "5111" }] (flatCharge .vat "VAT" 1 (event := "basket")) == none
-#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2025-03-01\"")) { oecd := "1200" } == some 2025
-#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2026-03-01\"")) { oecd := "1200" } == some 2026
-#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2026-03-01\"")) { oecd := "4100" } == some 2025
-#guard headingKey k212ps k212hs (some "2025-03-01") (gl (k210h "")) { oecd := "1200" } == some 2025
-#guard headingKey k212ps k212hs none (gl (k210h ",\"year\":2026,\"date\":\"2025-03-01\"")) { oecd := "1200" } == some 2026
+#guard ({ oecd := TaxKernel.Global.Oecd.cit, family := some "CI", familyIds := [⟨"CIT"⟩] } : HeadingSel).hits (flatCharge .cit "CIT" 50 (chargeId := some ⟨"CIT"⟩))
+#guard !({ oecd := TaxKernel.Global.Oecd.cit, family := some "CIT", familyIds := [⟨"CIT"⟩] } : HeadingSel).hits (flatCharge .cit "CIT" 50)
+#guard !({ oecd := TaxKernel.Global.Oecd.cit, family := some "X", familyIds := [⟨"X"⟩] } : HeadingSel).hits (flatCharge .cit "CIT" 50 (chargeId := some ⟨"CIT"⟩))
+#guard !({ oecd := TaxKernel.Global.Oecd.pit } : HeadingSel).hits (flatCharge .cit "CIT" 50)
+#guard headingOf [{ oecd := TaxKernel.Global.Oecd.vat }] (flatCharge .vat "VAT" 1 (event := "basket")) == none
+#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2025-03-01\"")) { oecd := TaxKernel.Global.Oecd.cit } == some 2025
+#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2026-03-01\"")) { oecd := TaxKernel.Global.Oecd.cit } == some 2026
+#guard headingKey k212ps k212hs none (gl (k210h ",\"date\":\"2026-03-01\"")) { oecd := TaxKernel.Global.Oecd.propertyRecurrent } == some 2025
+#guard headingKey k212ps k212hs (some "2025-03-01") (gl (k210h "")) { oecd := TaxKernel.Global.Oecd.cit } == some 2025
+#guard headingKey k212ps k212hs none (gl (k210h ",\"year\":2026,\"date\":\"2025-03-01\"")) { oecd := TaxKernel.Global.Oecd.cit } == some 2026
 -- no heading periods, undated lines, "year" lines, dates in the same key for every heading: the 2.11 line
 #guard k212l [] (k210h ",\"date\":\"2025-03-01\"") == k212p (k210h ",\"date\":\"2025-03-01\"")
 #guard k212l k212hs (k210h "") == k212p (k210h "")
@@ -1934,9 +1955,9 @@ def k212p (s : String) (d : Option String := none) : String :=
 #guard k210total (k212l k212hs (k210h ",\"date\":\"2026-03-01\"")) == 180
 #guard k210total (k212p (k210h ",\"date\":\"2026-03-01\"")) == 170
 -- a heading no key covers: its charges grade C with the date, the others computed
-def k212gap : HeadingPeriods := [{ key := 2025, oecd := "1200", annualFrom := 20250901, annualTo := 20260831 }]
+def k212gap : HeadingPeriods := [{ key := 2025, oecd := TaxKernel.Global.Oecd.cit, annualFrom := 20250901, annualTo := 20260831 }]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard headingKey k212ps k212gap none (gl (k210h ",\"date\":\"2025-08-01\"")) { oecd := "1200" } == none
+#guard headingKey k212ps k212gap none (gl (k210h ",\"date\":\"2025-08-01\"")) { oecd := TaxKernel.Global.Oecd.cit } == none
 #guard k210has (k212l k212gap (k210h ",\"date\":\"2025-08-01\"")) "1200 CIT: 2025-08-01 not modelled (grade C)"
 #guard k210total (k212l k212gap (k210h ",\"date\":\"2025-08-01\"")) == 119
 
@@ -1983,8 +2004,8 @@ def k213psO : Periods :=
 /-! ## 2.13.1 (`Global2.Gains`): gains taxed in an annual income-tax year follow that year -/
 
 /-- A disposal family taxed in the income year (charges its entity's year) and a transaction tax on the same sale. -/
-def k2131cgt : Family := { name := "cgt", covers := [.pit], run := fun _ g _ => [flatCharge .pit "CGT" (g.year : Int) (event := "disposal 1")] }
-def k2131stt : Family := { name := "stt", covers := [.transactions], run := fun _ g _ => [flatCharge .transactions "STT" (g.year : Int) (event := "disposal 1")] }
+def k2131cgt : Family := { name := "cgt", covers := [.pit], run := fun _ g _ => [flatCharge .pit "CGT" (g.year : Int) (event := "disposal 1") (onDisposal := true) (chargeId := some ⟨"CGT"⟩)] }
+def k2131stt : Family := { name := "stt", covers := [.transactions], run := fun _ g _ => [flatCharge .transactions "STT" (g.year : Int) (event := "disposal 1") (onDisposal := true)] }
 def k2131toy : GlobalModel := { k213toy with families := k213toy.families ++ [k2131cgt, k2131stt] }
 def k2131toy26 : GlobalModel :=
   k2131toy.forYear
@@ -1997,7 +2018,7 @@ def k2131toy26b : GlobalModel :=
     { year := 2026, pit := .same "toy act 2026",
       families := fun n => if n == "cgt" then .replace [k2131cgt] else if n == "stt" then .replace [k2131stt] else .unknown }
 def k2131dated : DatedModel := { base := k2131toy, years := [k2131toy26b] }
-def k2131gs : List HeadingSel := [{ oecd := "1100", family := some "CGT" }]
+def k2131gs : List HeadingSel := [{ oecd := TaxKernel.Global.Oecd.pit, family := some "CGT", familyIds := [⟨"CGT"⟩] }]
 def k2131l (s : String) (gs : List HeadingSel := k2131gs) (ps : Periods := k212ps) (d : Option String := none) : String :=
   annualGainsLine k2131dated.base k2131dated.forYear ps [] gs [] d s
 def k2131h (s : String) (d : Option String := none) : String :=
@@ -2104,7 +2125,9 @@ def k2133repl : GlobalModel := toyWht.forYear k2133plan
 -- what 2.13.2 did: the year's citation hid the placeholder (a 0 charge booked, the royalty not listed)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((whtPart.family.reuse 2026 "e26").run [] roy []).map (fun c => (c.due, c.statute)) == [(0, "no withholding rule; 2026: e26")]
-#guard ((whtPart.family.reuse 2026 "e26").run [] roy []).all (fun c => !c.unreadWht)
+-- L057 (reviewer D9 2026-12-12): the placeholder is now told by its typed id (`noWhtRuleId`), not by its statute text, so
+-- even this raw reuse (no `unciteWht`) keeps it a placeholder: the 2.13.2 hiding cannot recur
+#guard ((whtPart.family.reuse 2026 "e26").run [] roy []).all (fun c => c.unreadWht)
 #guard ((k2133cite whtPart.family).run [] roy []).all (fun c => c.yearPlaceholder)
 -- 2.13.3: a 2026 key with an unmatched payment books no zero charge and lists the payment grade C, as the 2025 path
 #guard ((k2133same.computeGlobal [] roy).charges.map (fun c => (c.tax, c.due))) == [("CIT", 100)]
@@ -2130,10 +2153,13 @@ def k2133line (y : Nat) : String :=
 #guard !k210has (yearsLine k2133dated.base k2133dated.forYear [] none (k2133line 2026)) "no withholding rule"
 #guard k210has (yearsLine k2133dated.base k2133dated.forYear [] none (k2133line 2025)) "withholding on payment 1 (royalty) abroad: no rule read (grade C)"
 -- helpers
-#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule; 2026: x" }).statute == "no withholding rule"
-#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 5, due := 5, statute := "no withholding rule; 2026: x" }).statute == "no withholding rule; 2026: x"
-#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .entity, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule; 2026: x" }).statute == "no withholding rule; 2026: x"
+#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule; 2026: x", chargeId := some noWhtRuleId }).statute == "no withholding rule"
+#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 5, due := 5, statute := "no withholding rule; 2026: x", chargeId := some noWhtRuleId }).statute == "no withholding rule; 2026: x"
+#guard (Charge.unciteWht { oecd := .cit, tax := "W", bearer := .entity, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule; 2026: x", chargeId := some noWhtRuleId }).statute == "no withholding rule; 2026: x"
 #guard !(Charge.yearPlaceholder { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule" })
+-- L057 (reviewer D9): a charge is a placeholder by its id, whatever its text: text alone (above, below) makes none
+#guard !(Charge.unreadWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 0, due := 0, statute := "no withholding rule" })
+#guard (Charge.unreadWht { oecd := .cit, tax := "W", bearer := .withheld, base := 0, relieved := 0, gross := 0, due := 0, statute := "anything", chargeId := some noWhtRuleId })
 
 
 /-! ## 2.14.0 (`Global2.Flows`): payment flows, optional and absent by default -/
@@ -2144,7 +2170,7 @@ def k2133line (y : Nat) : String :=
 -- a bank debits and credits tax at 6 per mil each, a savings-account exemption on debits, and a mid-year levy
 def k214deb : FlowLevy := { flow := .bankDebits, oecd := .transactions, tax := "Bank tax (debits)", rateNum := 6, rateDen := 1000, exemptFlow := some .savingsDebits, statute := "s. 1" }
 def k214cre : FlowLevy := { flow := .bankCredits, oecd := .transactions, tax := "Bank tax (credits)", rateNum := 6, rateDen := 1000, statute := "s. 1" }
-def k214air : FlowLevy := { flow := .airtime, oecd := .goodsOther, tax := "Airtime levy", rateNum := 10, rateDen := 100, validFrom := "2025-02-07", statute := "ord. 8" }
+def k214air : FlowLevy := { flow := .airtime, oecd := .goodsOther, tax := "Airtime levy", rateNum := 10, rateDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 2 7), statute := "ord. 8" }
 def k214co : FlowLevy := { flow := .cashReceipts, oecd := .transactions, tax := "Receipts stamp", rateNum := 1, rateDen := 100, entity := some .company, statute := "art. 9" }
 def k214cap : FlowLevy := { k214deb with tax := "Capped", rateNum := 4, exemptCap := some 1000000 }
 def k214ls : List FlowLevy := [k214deb, k214cre, k214air, k214co]
@@ -2207,7 +2233,7 @@ def k214toy : GlobalModel := { toyPit.withFamily k214fam with unsupported := fun
 #guard k210has (globalLine k214toy [] "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]}}") "not computed: input absent"
 #guard k210has (globalLine k214toy [] "{\"id\":\"h\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"year\":2026,\"flows\":{\"bankCredits\":1000000}}") "2026 not modelled"
 -- a window that holds the whole year: the whole flow, no share in the statute
-def k214y25 : FlowLevy := { flow := .bankDebits, oecd := .transactions, tax := "Y", rateNum := 4, rateDen := 1000, validFrom := "2025-01-01", validTo := "2026-01-01", statute := "s" }
+def k214y25 : FlowLevy := { flow := .bankDebits, oecd := .transactions, tax := "Y", rateNum := 4, rateDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1), statute := "s" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k214y25.charges (k214h 2025 "{\"bankDebits\":1000}")).map (fun c => (c.due, c.statute)) == [(4, "s")]
 #guard (k214y25.charges (k214h 2026 "{\"bankDebits\":1000}")).isEmpty
@@ -2292,7 +2318,7 @@ def k215p2 : String := "{\"assessedValue\":12000000,\"zone\":\"urban\",\"landAre
 #guard (k215sellos.charges (k215h 2025 "{\"assessedValue\":1,\"transfers\":[{\"price\":1,\"firstHome\":false,\"date\":\"2026-02-01\"}]}")).isEmpty
 -- a rate from 18.6.2026: a dated transfer in the window pays, before it nothing; undated in 2026: listed (date absent);
 -- the line's "date" dates an undated transfer; a year the window does not touch lists nothing
-def k215y26 : TransferLevy := { tax := "Stamp duty from 18.6.2026", validFrom := "2026-06-18", rate := { bands := [{ rateNum := 27 }], rateDen := 1000 } }
+def k215y26 : TransferLevy := { tax := "Stamp duty from 18.6.2026", validFrom := some ⟨2026, 6, 18, by decide⟩, rate := { bands := [{ rateNum := 27 }], rateDen := 1000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k215y26.charges (k215h 2026 "{\"transfers\":[{\"price\":1000000,\"date\":\"2026-07-01\"}]}")).map (·.due) == [27000]
 #guard (k215y26.charges (k215h 2026 "{\"transfers\":[{\"price\":1000000,\"date\":\"2026-03-01\"}]}")).isEmpty
@@ -2388,16 +2414,16 @@ def k216dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (�
 -- documents: a receipt stamp of 1 % of a cash payment above 100 000 to 4.10.2025; a contract stamp of 1 000 a sheet;
 -- a loan stamp of 0,066 % a month for at most 12 months, 0,332 % on demand
 def k216receipt : RecordLevy :=
-  { list := .documents, tax := "Receipt stamp", kinds := ["receipt"], conds := [.text "paymentMethod" ["cash"]],
-    above := 100000, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, validTo := "2025-10-05", statute := "art. 516" }
+  { list := .documents, tax := "Receipt stamp", kinds := ["receipt"], conds := [.text TaxKernel.K.«paymentMethod» ["cash"]],
+    above := 100000, rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, validTo := some (TaxKernel.Global.CalDay.ymd 2025 10 5), statute := "art. 516" }
 def k216contract : RecordLevy :=
   { list := .documents, tax := "Contract stamp", kinds := ["contract", "lease"], base := .none, fixed := 1000,
     perSheet := true, statute := "art. 500" }
 def k216loan : RecordLevy :=
-  { list := .documents, tax := "Loan stamp", kinds := ["loan"], conds := [.flagOr "onDemand" false false],
+  { list := .documents, tax := "Loan stamp", kinds := ["loan"], conds := [.flagOr TaxKernel.K.«onDemand» false false],
     rate := { bands := [{ rateNum := 66 }], rateDen := 100000 }, perMonth := 12, statute := "DL 3.475 art. 1 No. 3" }
 def k216demand : RecordLevy :=
-  { list := .documents, tax := "Loan stamp", kinds := ["loan"], conds := [.flagOr "onDemand" true false],
+  { list := .documents, tax := "Loan stamp", kinds := ["loan"], conds := [.flagOr TaxKernel.K.«onDemand» true false],
     rate := { bands := [{ rateNum := 332 }], rateDen := 100000 }, statute := "DL 3.475 art. 1 No. 3" }
 def k216docs : List RecordLevy := [k216receipt, k216contract, k216loan, k216demand]
 def k216docF : Family := recordLevyFamily "4400 stamp duties" k216docs
@@ -2447,10 +2473,10 @@ def k216docF : Family := recordLevyFamily "4400 stamp duties" k216docs
 #guard k216dues k216docF (k216h 2025 ",\"documents\":[]") == [] && recordLevyNotes k216docs (k216h 2025 ",\"documents\":[]") == []
 -- securities trades: half the Umsatzabgabe, 0,075 % domestic and 0,15 % foreign, when a dealer takes part
 def k216dom : RecordLevy :=
-  { list := .securitiesTrades, tax := "Umsatzabgabe", conds := [.flag "dealer" true, .flag "domestic" true], base := .field "value",
+  { list := .securitiesTrades, tax := "Umsatzabgabe", conds := [.flag TaxKernel.K.«dealer» true, .flag TaxKernel.K.«domestic» true], base := .field "value",
     rate := { bands := [{ rateNum := 75 }], rateDen := 100000 }, statute := "StG Art. 16, 17" }
 def k216for : RecordLevy :=
-  { k216dom with conds := [.flag "dealer" true, .flag "domestic" false], rate := { bands := [{ rateNum := 150 }], rateDen := 100000 } }
+  { k216dom with conds := [.flag TaxKernel.K.«dealer» true, .flag TaxKernel.K.«domestic» false], rate := { bands := [{ rateNum := 150 }], rateDen := 100000 } }
 def k216secF : Family := recordLevyFamily "4400 Umsatzabgabe" [k216dom, k216for]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard k216dues k216secF (k216h 2025 (",\"securitiesTrades\":[{\"value\":1000000,\"domestic\":true,\"dealer\":true}," ++
@@ -2460,7 +2486,7 @@ def k216secF : Family := recordLevyFamily "4400 Umsatzabgabe" [k216dom, k216for]
 -- gambling: 20 % of a player's lottery winnings above 1 000; an operator's record is not this levy
 def k216win : RecordLevy :=
   { list := .gambling, oecd := .goodsOther, tax := "Winnings tax", kinds := ["lottery"],
-    conds := [.textOr "role" ["player"] "player"], base := .field "winnings", exempt := 1000,
+    conds := [.textOr TaxKernel.K.«role» ["player"] "player"], base := .field "winnings", exempt := 1000,
     rate := { bands := [{ rateNum := 20 }], rateDen := 100 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard k216dues (recordLevyFamily "5120 gambling" [k216win]) (k216h 2025 (",\"gambling\":[{\"kind\":\"lottery\",\"winnings\":51000,\"stakes\":2000}," ++
@@ -2469,7 +2495,7 @@ def k216win : RecordLevy :=
   ["5120 Winnings tax: not computed: input absent (\"gambling\"[1].\"winnings\")"]
 -- purchases (the 2.0 list): 1 % of a used vehicle's price, not below its assessed value
 def k216used : RecordLevy :=
-  { list := .purchases, tax := "Used-vehicle tax", kinds := ["vehicle"], conds := [.flag "used" true],
+  { list := .purchases, tax := "Used-vehicle tax", kinds := ["vehicle"], conds := [.flag TaxKernel.K.«used» true],
     base := .maxOf ["price", "assessed"], rate := { bands := [{ rateNum := 1 }], rateDen := 100 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard k216dues (recordLevyFamily "4400 used vehicles" [k216used]) (k216h 2025 (",\"purchases\":[{\"kind\":\"vehicle\",\"price\":800000,\"assessed\":1000000,\"used\":true}," ++
@@ -2529,8 +2555,8 @@ def k216veh : String := ",\"assets\":[{\"kind\":\"vehicle\",\"value\":20000,\"fu
 #guard ((k216kmF.run [] (k216h 2025 k216veh) []).map (·.event)) == ["vehicle 1 (asset 1)", "vehicle 2 (asset 2)"]
 #guard k216dues k216kmF (k216h 2025 "") == [] && kmLevyNotes [k216ev] (k216h 2025 "") == []
 -- a window from 1.7.2025: an undated line pays the window's share of the year's kilometres, a dated one in full
-#guard k216dues (kmLevyFamily "k" [{ k216ev with validFrom := "2025-07-01" }]) (k216h 2025 ",\"assets\":[{\"kind\":\"vehicle\",\"fuel\":\"electric\",\"km\":36500}]") == [127880]
-#guard k216dues (kmLevyFamily "k" [{ k216ev with validFrom := "2025-07-01" }]) (k216h 2025 ",\"date\":\"2025-08-01\",\"assets\":[{\"kind\":\"vehicle\",\"fuel\":\"electric\",\"km\":36500}]") == [253675]
+#guard k216dues (kmLevyFamily "k" [{ k216ev with validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1) }]) (k216h 2025 ",\"assets\":[{\"kind\":\"vehicle\",\"fuel\":\"electric\",\"km\":36500}]") == [127880]
+#guard k216dues (kmLevyFamily "k" [{ k216ev with validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1) }]) (k216h 2025 ",\"date\":\"2025-08-01\",\"assets\":[{\"kind\":\"vehicle\",\"fuel\":\"electric\",\"km\":36500}]") == [253675]
 -- through computeGlobal: charges booked, the levies not computed listed; a model without these families is unchanged
 def k216toy : GlobalModel :=
   { (toyPit.withFamily k216docF).withFamily k216nwF with
@@ -2570,7 +2596,7 @@ def k217dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (�
 def k217land (nat : Bool) (r : Int) : PropAttrLevy :=
   { levy := { oecd := .other, tax := "Land tax", base := .assessedValue, conds := [.use [.agricultural]],
               rate := { bands := [{ rateNum := r }], rateDen := 10000 }, statute := "s. 76" },
-    when := [.ownerNational nat], country := "NA", farmStepNum := 25 }
+    when := [.ownerNational nat], country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NA), farmStepNum := 25 }
 def k217lands : List PropAttrLevy := [k217land true 40, k217land false 140]
 def k217landF : Family := propAttrFamily "6000 land tax" k217lands
 def k217farm (o : String) : String := ",\"property\":{\"assessedValue\":1000000,\"use\":\"agricultural\"" ++ o ++ "}"
@@ -2612,11 +2638,11 @@ def k217home (d : String) : String := ",\"property\":{\"assessedValue\":10000000
 #guard propAttrNotes [k217flat] (k217h 2026 ",\"property\":{\"assessedValue\":500000000,\"use\":\"residential\"}") == []
 -- workers: NIS 0,75 % to MYR 72 000 a year for everyone from 1.6.2026, for foreign workers only from 13.7.2026
 def k217nis : List WageAttrLevy :=
-  [{ tax := "NIS", rateNum := 75, rateDen := 10000, cap := 72000, validFrom := "2026-06-01", validTo := "2026-07-13", statute := "NIS" },
-   { tax := "NIS", conds := [.national false], country := "MY", rateNum := 75, rateDen := 10000, cap := 72000,
-     validFrom := "2026-07-13", statute := "NIS (foreign workers)" },
-   { tax := "NIS", conds := [.national true], country := "MY", rateNum := 75, rateDen := 10000, cap := 72000,
-     validFrom := "2026-07-13", unpriced := some "voluntary for nationals", statute := "NIS" }]
+  [{ tax := "NIS", rateNum := 75, rateDen := 10000, cap := 72000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 6 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 13), statute := "NIS" },
+   { tax := "NIS", conds := [.national false], country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.MY), rateNum := 75, rateDen := 10000, cap := 72000,
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 13), statute := "NIS (foreign workers)" },
+   { tax := "NIS", conds := [.national true], country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.MY), rateNum := 75, rateDen := 10000, cap := 72000,
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 13), unpriced := some "voluntary for nationals", statute := "NIS" }]
 def k217nisF : Family := wageAttrFamily "2100 NIS" k217nis
 def k217w (a : String) (d : String) : CanonGlobal :=
   k217hh 2026 ("\"adults\":[{\"age\":40,\"wages\":120000" ++ a ++ "}]") d
@@ -2656,7 +2682,7 @@ def k217i (amt : Nat) (extra : String) : CanonGlobal := k217hh 2025 ("\"adults\"
 #guard k217dues k217intF (k217h 2025 "") == [] && incomeAttrNotes k217int (k217h 2025 "") == []
 -- who pays a dividend: 15 % on dividends of resident companies from 1.7.2026
 def k217div : IncomeAttrLevy := { tax := "Dividend tax", kind := .dividend, conds := [.payerResident true], rateNum := 15,
-                                   validFrom := "2026-07-01", statute := "s. 117" }
+                                   validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := "s. 117" }
 def k217d (d : String) : CanonGlobal :=
   k217hh 2026 "\"adults\":[{\"age\":40}],\"dividends\":100000" (",\"incomePayers\":{\"dividends\":{\"payerResident\":true}}" ++ d)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -2665,12 +2691,12 @@ def k217d (d : String) : CanonGlobal :=
 #guard k217dues (incomeAttrFamily "1100" [k217div]) (k217d ",\"date\":\"2026-03-01\"") == []
 -- acquisition dates: gains on listed shares by when they were bought and whole years held
 def k217cgt : List DisposalAttrLevy :=
-  [{ tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := "2024-07-01", rateNum := 15, statute := "s. 37A" },
-   { tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := "2022-07-01", acquiredTo := "2024-07-01",
+  [{ tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := some (TaxKernel.Global.CalDay.ymd 2024 7 1), rateNum := 15, statute := "s. 37A" },
+   { tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := some (TaxKernel.Global.CalDay.ymd 2022 7 1), acquiredTo := some (TaxKernel.Global.CalDay.ymd 2024 7 1),
      heldRates := [(0, 150), (1, 125), (2, 100), (3, 75), (4, 50), (5, 25), (6, 0)], rateDen := 1000, statute := "s. 37A" },
-   { tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := "2013-07-01", acquiredTo := "2022-07-01",
+   { tax := "CGT on securities", kinds := [.listedShares], acquiredFrom := some (TaxKernel.Global.CalDay.ymd 2013 7 1), acquiredTo := some (TaxKernel.Global.CalDay.ymd 2022 7 1),
      rateNum := 125, rateDen := 1000, statute := "s. 37A" },
-   { tax := "CGT on securities", kinds := [.listedShares], acquiredTo := "2013-07-01", rateNum := 0, statute := "s. 37A" }]
+   { tax := "CGT on securities", kinds := [.listedShares], acquiredTo := some (TaxKernel.Global.CalDay.ymd 2013 7 1), rateNum := 0, statute := "s. 37A" }]
 def k217cgtF : Family := disposalAttrFamily "1100 CGT" k217cgt
 def k217sale (f : String) : CanonGlobal :=
   k217h 2025 (",\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000" ++ f ++ "}]")
@@ -2713,7 +2739,7 @@ def k217b (lines extra : String) : CanonGlobal := k217h 2025 (",\"consumption\":
 -- a company's total assets: 0,25 % for banks and insurers from 1.1.2026
 def k217asset : AssetsLevy :=
   { tax := "Asset levy", sectors := ["bank", "insurer"], rate := { bands := [{ rateNum := 25 }], rateDen := 10000 },
-    validFrom := "2026-01-01", statute := "FA 2025" }
+    validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), statute := "FA 2025" }
 def k217assetF : Family := assetsLevyFamily "6000 asset levy" [k217asset]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard k217dues k217assetF (k217c 2026 "{\"turnover\":1,\"sector\":\"bank\",\"assets\":1000000000}" "") == [2500000]
@@ -2726,8 +2752,8 @@ def k217assetF : Family := assetsLevyFamily "6000 asset levy" [k217asset]
 #guard k217dues k217assetF (k217h 2026 "") == [] && assetsLevyNotes [k217asset] (k217h 2026 "") == []
 -- the foreign-currency part of flows: 0,30 % on debits and credits in foreign currency to 10.4.2026
 def k217itf : List FxFlowLevy :=
-  [{ levy := { flow := .bankDebits, oecd := .transactions, tax := "ITF", rateNum := 3, rateDen := 1000, validTo := "2026-04-11", statute := "Ley 3446" } },
-   { levy := { flow := .bankCredits, oecd := .transactions, tax := "ITF", rateNum := 3, rateDen := 1000, validTo := "2026-04-11", statute := "Ley 3446" } }]
+  [{ levy := { flow := .bankDebits, oecd := .transactions, tax := "ITF", rateNum := 3, rateDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 11), statute := "Ley 3446" } },
+   { levy := { flow := .bankCredits, oecd := .transactions, tax := "ITF", rateNum := 3, rateDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 11), statute := "Ley 3446" } }]
 def k217itfF : Family := fxFlowFamily "4400 ITF" k217itf
 def k217f (y : Nat) (fx : String) : CanonGlobal := k217h y (",\"flows\":{\"bankDebits\":1000000,\"bankCredits\":2000000" ++ fx ++ "}")
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

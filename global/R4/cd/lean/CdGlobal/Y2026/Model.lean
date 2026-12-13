@@ -4,6 +4,7 @@ import CdGlobal.Y2026.PitLine
 import CdGlobal.Y2026.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CdGlobal.FamilyIds
 
 /-!
 # DR Congo: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -16,6 +17,12 @@ from `y2026/build/b1/cd_cfg.json`.
 | PIT (1.x copy) | changed (A): the IRPP of Loi 23/053 (builder B5, Y2026/PitLine.lean; reviewer R4 cd pit) |
 | impôt mobilier on dividends and interest | changed (A): in the IRPP global income, stacked on the 2026 PIT, 20 % withheld and credited (Y2026/Capital.lean; reviewer R4 cd 9, 10) |
 | TVA, accises, IBP, CNSS, ONEM, INPP | unknown (grade C): 2026 not built (errata leads: IS 30 % and the non-resident levy 14 % replace IBP and the professional tax on non-resident services; TVA restated by LF 2026 art. 46) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): in 1 `.replace` arm(s) of year families the tax-prefix drop was vacuous and is gone (1 generated wrapper(s) now `.replace (LIST)`): each dropped tax is made only in defs those families do not reach (agentD12/vac4.py), so the filter kept every charge.
+
+L057 (reviewer D14 2026-12-12): in 1 arm(s) every tax-prefix drop was vacuous and is gone (1 `.replace` wrapper(s) now `.replace (LIST)`): each dropped tax is made only in defs the arm's family does not reach (agentD14/vac6.py: agentD12/vac3.py / vac4.py R1-R7, with an inline family taken as its own struct literal, structure fields and local binders not counted as references, and no use of the earlier charges by the family), so the filter kept every charge.
 -/
 
 namespace CdGlobal.Y2026
@@ -80,7 +87,7 @@ def roundCorporate26 (g : CanonGlobal) (ch : Charge) : Charge :=
       let minimum := 100 * pos g.company.turnover
       let amount := if isNotSubject26 g then 0 else max ordinary minimum
       100 * divR .halfUp (divR .halfUp amount BP) 100)
-    ch.credit (event := ch.event) (level := ch.level) (bearer := ch.bearer)
+    ch.credit (event := ch.event) (record := ch.record) (level := ch.level) (bearer := ch.bearer)
     (statute := ch.statute ++ "; Law23/053 arts56,57,150: IS30%, minimum1% of declared turnover, whole-franc half-up then nearest100CDF half-up" ++
       (if isNotSubject26 g then "; full IS exclusion supplied under arts3-7" else ""))
 
@@ -93,8 +100,8 @@ Official DGI PDF21-22,44, JO29December2023:
 https://dgi.gouv.cd/wp-content/uploads/2025/09/loi-is-et-Irpp.pdf
 SHA256912180f40cb264b26a66a0b6f79aa710b1e838f4679f4c614f8ba890f5117402. -/
 def corporate26Base : List Family :=
-  (CdGlobal.model.families.filter (·.name == "1200 Impôt professionnel sur les bénéfices")).map fun f =>
-    { f with run := fun a g p => ((f.run a g p).filter fun ch => !(ch.statute.startsWith "Code des impôts 2023, Livre I IIe partie art. 13 8°")).map fun ch =>
+  (CdGlobal.model.families.filter ((·.id == some CdGlobal.FamilyIds.fam1200ImpotProfessionnelSurLesBenefices))).map fun f =>
+    { f with run := fun a g p => ((f.run a g p).filter fun ch => !(ch.isId CdGlobal.royaltyWhtId)).map fun ch =>
         { ch with statute := ch.statute ++ "; 2026: Loi 23/053 du 30.11.2023 (IS-IRPP; in force 1.1.2026 by its art.153) replaces the impôt professionnel sur les bénéfices by the impôt sur les sociétés (30 % kept) and the impôt professionnel on non-resident services by the prélèvement sur les prestations des non-résidents (PSPPNR, 14 % kept); non-resident dividends and interest 20 % (arts. 149 bis-quater; LF 2026 arts. 40-44 as reworded by LFR 26/032 arts. 14-18); IS base rules not compared (reviewer R6 cd 2, 3 from reviewer R4's reading; builder B7, B)" } |> roundCorporate26 g }
 
 /-- Dated passive payments use the later20% levy instead of the active-service
@@ -121,8 +128,8 @@ def corporate26 : List Family :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1100 Impôt mobilier on dividends (20 %)" => .replace (([CdGlobal.Y2026.Capital.capF26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Impôt professionnel sur les prestations des non-résidents", "Impôt professionnel sur les bénéfices", "CNSS employer contributions (family 6,5 %, pensions 5 %, occupational risks 1,5 %)", "Contribution patronale à l'ONEM (0,5 %)", "INPP contribution (employer, 3 % / 2 % / 1 % by headcount)", "Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t) })
-  | "1100 Impôt mobilier on interest (20 %)" => .replace (([CdGlobal.Y2026.Capital.intF26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Impôt professionnel sur les prestations des non-résidents", "Impôt professionnel sur les bénéfices", "CNSS employer contributions (family 6,5 %, pensions 5 %, occupational risks 1,5 %)", "Contribution patronale à l'ONEM (0,5 %)", "INPP contribution (employer, 3 % / 2 % / 1 % by headcount)", "Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t) })
+  | "1100 Impôt mobilier on dividends (20 %)" => .replace ([CdGlobal.Y2026.Capital.capF26])
+  | "1100 Impôt mobilier on interest (20 %)" => .replace ([CdGlobal.Y2026.Capital.intF26])
   | "5111 Taxe sur la valeur ajoutée" => .same "Reviewer R6 cd 0 (B), from reviewer R4's reading of Loi 23/053 and LF 2026 (n° 25/060): LF 2026 art. 46 restates the TVA rates (16 %; reduced 1 % and 5 %, not in the 2025 model; 0 %); the standard rate 16 % (ordonnance-loi TVA art. 35) unchanged (builder B7, B)"
   | "1200 Impôt professionnel sur les bénéfices" => .replace corporate26
   | "2200 CNSS employer contributions (family 6,5 %, pensions 5 %, occupational risks 1,5 %)" =>
@@ -130,7 +137,7 @@ def familyYear (n : String) : FamilyYear :=
   | "3000 INPP contribution (employer, 3 % / 2 % / 1 % by headcount)" =>
     .same "PwC DR Congo corporate other taxes (Last reviewed 21.4.2026) INPP paid only by the employer: 3 % for State-owned companies and private companies with up to 50 employees, 2 % for 51 to 300 employees, 1 % over 300 (as in the 2025 entry). (Reviewer R13; builder B13, B)"
   | "5121 Droits d'accises" =>
-    .replace ((CdGlobal.model.families.filter (·.name == "5121 Droits d'accises")).map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Droits d'accises cigarettes" then "; carried forward, 2026 unverified" else "") } })
+    .rework (fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax == "Droits d'accises cigarettes" then "; carried forward, 2026 unverified" else "") } })
   | "3000 Contribution patronale à l'ONEM (0,5 %)" => .same "Arrêté 028/2025 arts. 1 and 10: «0,5 % de la rémunération mensuelle payée», in force from signature stamped 25 September 2025; 2026 remains 0.5% on either side of the September anniversary (owners/CD/ONEM_Q57_SOURCE.md); employer exemptions and later amendments not established"
   | _ => .unknown
 
@@ -153,13 +160,43 @@ def model : GlobalModel := CdGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 def cdT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000000, paymentsAbroad := [{ kind := .services, amount := 100000 }, { kind := .dividend, amount := 100000 }, { kind := .interest, amount := 100000 }, { kind := .royalty, amount := 100000 }] } }
 -- IS 30 % of 1 000 000; PSPPNR 14 % of 100 000; dividends and interest 20 %; no royalty charge in 2026 (2025: 14 000)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((CdGlobal.model.families.filter (·.name == "1200 Impôt professionnel sur les bénéfices")).flatMap fun f => (f.run [] cdT []).map (·.due)) == [300000, 14000, 20000, 20000, 14000]
 #guard corporate26.flatMap (fun f => (f.run [] cdT []).map (·.due)) == [300000, 14000, 20000, 20000]
 #guard corporate26.all (fun f => f.name == "1200 Impôt professionnel sur les bénéfices")
+-- provenance: statute (Loi 23/053 art. 150 rounding to the franc then to the hundred, half up; LFR 26/032 art. 51: in force on promulgation 7 August 2026; art. 57: « un impôt minimum fixé à 1% du chiffre d'affaires déclaré »; art. 56: 30 %)
+-- arithmetic: passiveTax 1234567: 20 % = 246913.4 -> 246913 -> 2469.13 -> 2469 -> 246900
+-- arithmetic: 7 Aug 2026 is day 31+28+31+30+31+30+31+7-1 = 218 (0-based): 2026-08-07 in the later period, 2026-08-06 not
+-- arithmetic: turnover 1234567890, profit 1000000: ordinary 30 % = 300000 < minimum 1 % = 12345678.9 -> 12345679 -> 123456.79 -> 123457 -> 12345700
+#guard passiveTax 1234567 == 246900
+#guard passivePeriod { cdT with raw := Lean.Json.mkObj [("date", .str "2026-08-07")] } 0 == true
+#guard passivePeriod { cdT with raw := Lean.Json.mkObj [("date", .str "2026-08-06")] } 0 == false
+#guard ((corporate26.flatMap fun f => (f.run [] { cdT with company := { cdT.company with turnover := 1234567890 } } []).map (·.due)).take 1) == [12345700]
+
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5121 Droits d'accises"].all fun n => (CdGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CdGlobal.model.families.all fun f => (f.name == "1200 Impôt professionnel sur les bénéfices") == (f.id == some CdGlobal.FamilyIds.fam1200ImpotProfessionnelSurLesBenefices)
+#guard model.families.all fun f => (f.name == "1200 Impôt professionnel sur les bénéfices") == (f.id == some CdGlobal.FamilyIds.fam1200ImpotProfessionnelSurLesBenefices)
+section L057D15
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the tax-prefix drop that reviewer D14 removed from the arm "1100 Impôt mobilier on dividends (20 %)" on a static analysis (agentD14/vac6.py) is vacuous for all inputs: every family the arm rewrites keeps all its charges under that drop, so the plan with and without it is the same. -/
+theorem dropVacuous1 : ∀ f ∈ ([CdGlobal.Y2026.Capital.capF26]),
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["Impôt professionnel sur les prestations des non-résidents", "Impôt professionnel sur les bénéfices", "CNSS employer contributions (family 6,5 %, pensions 5 %, occupational risks 1,5 %)", "Contribution patronale à l'ONEM (0,5 %)", "INPP contribution (employer, 3 % / 2 % / 1 % by headcount)", "Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  repeat' apply And.intro
+  all_goals (intro a g p; apply List.filter_taxPrefix_vacuous; intro c hc)
+  simp only [CdGlobal.Y2026.Capital.capF26, stackRuleFamily] at hc
+  obtain ⟨r, hr, h⟩ := stackCharges_tax _ _ _ _ _ c hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl <;> rcases h with h | h <;> rw [h] <;> simp [CdGlobal.Y2026.Capital.divRule, CdGlobal.Y2026.Capital.intRule]
+
+end L057D15
 
 end CdGlobal.Y2026
 

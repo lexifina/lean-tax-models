@@ -38,6 +38,9 @@ def citizenRefundLimit : Int := 15000
 def citizenPartialRefundLimit : Int := 30000
 def citizenPartialRefund : Int := 480
 
+-- provenance: statute (40 PNC § 1101: 6 % on the first $8,000, 10 % to $40,000, 12 % above: 52,345 -> 480 + 3,200 + 12,345 x 12 % (1,481.4) = 5,161.4 -> 5,161)
+#guard sched.tax Rule.unitDown 52345 == 5161
+
 structure Person where
   wages : Int
   taxBeforeRefund : Int
@@ -61,7 +64,10 @@ def person (citizen : Bool) (a : Adult) (wageInput : Option Lean.JsonNumber := n
     else 0
   { wages := w, taxBeforeRefund := t, refund := r, tax := t - r }
 
-def out (c : Canon) : Out :=
+-- provenance: statute (40 PNC § 1104: citizen «fifteen thousand dollars ($15,000) or less» -> full refund; «more than fifteen thousand dollars ($15,000) and not more than thirty thousand dollars ($30,000)» -> «four hundred eighty dollars ($480)». Tax at 30,000: 480 + 22,000 x 10 % = 2,680, less 480 = 2,200; at 30,001: 2,680.1 -> 2,680, no refund; at 15,000: 0; at 15,001: 480 + 7,001 x 10 % = 1,180.1 -> 1,180, less 480 = 700; non-citizen 30,000: 2,680)
+#guard [(person true { wages := 30000 }).tax, (person true { wages := 30001 }).tax, (person true { wages := 15000 }).tax, (person true { wages := 15001 }).tax, (person false { wages := 30000 }).tax] == [2200, 2680, 0, 700, 2680]
+
+def out (c : HouseholdLine) : Out :=
   let citizen := (c.bool? "citizen").getD true
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   let ps := c.adults.zipIdx.map fun (adult, index) =>

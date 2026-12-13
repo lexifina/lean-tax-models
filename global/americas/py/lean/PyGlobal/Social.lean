@@ -42,4 +42,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ips.amount 1000000 == 165000
 
+section O5BPins
+private def o5bT (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (Ley 98/1992 art. 2 b) employer 14 % + Ley 7446/2024 additional 2,5 % on the whole wage:
+-- 12 345 600 x 16,5 % = 2 037 024 exactly)
+#guard (fam1.run [] (o5bT "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40,\"wages\":12345600}]}}") []).map (·.due) == [2037024]
+end O5BPins
 end PyGlobal.Social

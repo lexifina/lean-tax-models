@@ -30,11 +30,16 @@ def wht : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
+-- Decreto 278-2013 art. 15: «Cinco Por Ciento (5%)», basis points.
+def solidarityRateBp : Int := 500
+-- Decreto 278-2013 art. 15: «Un Millón de Lempiras (L1,000,000.00)».
+def solidarityThreshold : Int := 1000000
+
 /-- Decreto278-2013 art15, Decreto51-2003 art22:5% aboveHNL1million, from2014. -/
 def solidarity (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.flags.contains "solidarityExempt" then [] else
-  let base := pos (regime.taxableProfit g.company - 1000000)
-  [flatCharge .cit "Aportación solidaria" (divR .down (500 * base) BP)
+  let base := pos (regime.taxableProfit g.company - solidarityThreshold)
+  [flatCharge .cit "Aportación solidaria" (divR .down (solidarityRateBp * base) BP)
     (base := base)
     (statute := "Decreto 278-2013 art. 15, replacing Decreto 51-2003 art. 22: 5 % on taxable net income above HNL 1000000 from fiscal 2014 onward; special export/tourism regimes excluded; nondeductible")]
 
@@ -85,3 +90,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 250000
 
 end HnGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/sar_decreto51-2003_equidad.txt: "juridicas domiciliadas en el pais, de acuerdo a las disposiciones siguientes: a) Las personas juridicas pagardn una tarifa de veinticinco por ciento (25%) sobre el total de la renta neta gra", quoted): 25 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 250,000 / 2,500,000
+#guard HnGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 250000
+#guard HnGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 2500000
+-- B3 statute tests: end

@@ -1,4 +1,5 @@
 import Compare.Proofs
+import FrTax.Anchors
 import FrTax.Brochure67
 import FrTax.Loopholes
 import FrTax.Penalties

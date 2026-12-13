@@ -1,7 +1,9 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.FamilyIds
 
 /-!
 # United States 2025: federal estate and gift tax (4300); no federal wealth tax; California: no estate tax
@@ -61,7 +63,7 @@ def giftTax (t : Transfer) : Int :=
   if exemptRel t.relation then 0 else unified (isum (t.prior.map (·.1))) (pos (t.statutoryValue - annualExclusion))
 
 def estateF : Family :=
-  { name := "4300 federal estate and gift tax", covers := [.estate],
+  { name := "4300 federal estate and gift tax", id := some UsGlobal.FamilyIds.federalEstate, covers := [.estate],
     run := fun _ g _ =>
       let inh := g.transfers.filter fun t => t.kind == .inheritance
       (if inh.isEmpty then [] else
@@ -94,13 +96,16 @@ def vlfF : Family :=
       -- model review, 2 Dec 2026 (CALC-US-1): a vehicle without a region is a California vehicle only when the household states
       -- no state or California (R&TC § 10751: vehicles registered in California); a Mississippi household's is not.
       let hs := TaxKernel.K.«usState».str g.household.raw
-      let g' := { g with assets := g.assets.filter fun v => (v.region == "" && (hs == "" || hs == "CA")) || v.region == "CA" }
+      let g' := { g with assets := g.assets.filter fun v => (UsGlobal.UsPlace.ofText v.region == UsGlobal.UsPlace.unstated && (hs == "" || hs == "CA")) || UsGlobal.UsPlace.ofText v.region == UsGlobal.UsPlace.«CA» }
       base.run a g' p }
 
 def families : List Family := [estateF, vlfF]
 
-def absent : List Absent :=
-  [{ oecd := .wealth, why := "no federal or California net wealth tax (26 U.S.C. has none; California levies none)" }]
+/- L033 (reviewer D4 2026-12-12): the cited absence of 4200 was false at heading level: the US model covers 4200
+(TennesseeTaxes: the franchise tax on net worth, Tenn. Code Ann. § 67-4-2105), so the line reported 4200 both covered and
+not levied. The removed entry read: { oecd := .wealth, why := "no federal or California net wealth tax (26 U.S.C. has
+none; California levies none)" } -/
+def absent : List Absent := []
 
 def notes : List String := []
 

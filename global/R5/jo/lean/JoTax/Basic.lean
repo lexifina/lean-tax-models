@@ -87,7 +87,7 @@ def grossOf (a : Adult) (rent : Int) : Int :=
 /-- Exemptions (art. 9): (exemption of adult 1, exemption of adult 2). The dependants' 9,000 goes to the first
 adult when a spouse without income or a child is maintained; for two earners with children it goes to the higher
 income; the couple's total never exceeds 23,000 (art. 9 (ب), (ج)). -/
-def exemptions (c : Canon) (g1 g2 : Int) : Int × Int :=
+def exemptions (c : HouseholdLine) (g1 g2 : Int) : Int × Int :=
   match c.adult2? with
   | none => (personal + (if c.nChildren > 0 then dependants else 0), 0)
   | some _ =>
@@ -102,7 +102,7 @@ def exemptions (c : Canon) (g1 g2 : Int) : Int × Int :=
       let extra := total - 2 * personal
       if g1 ≥ g2 then (personal + extra, personal) else (personal, personal + extra)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let rent := c.rentalIncome
   let (ordinaryInterest1, ordinaryInterest2) := JoTax.InterestPayer.ordinaryShares c
   let g1 := grossOf c.adult1 (if c.adult2?.isSome then half1 rent else rent) + ordinaryInterest1
@@ -138,5 +138,16 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxOn 5000 = 250 ∧ taxOn 10000 = 750 ∧ taxOn 15000 = 1500 ∧ taxOn 20000 = 2500
 #guard taxOn 1000000 = 247500 ∧ taxOn 1000100 = 247530
 #guard nationalContribution 200000 = 0 ∧ nationalContribution 300000 = 1000
+
+/- Art. 11 (أ) bands 5 %, 10 %, 15 %, 20 %, 25 % (to 1,000,000), 30 % above: 123,457 -> 2,500 + 25 % x 103,457
+   = 25,864.25 -> 28,364; 1,234,567 -> 247,500 + 30 % x 234,567 = 70,370.1 -> 317,870; 4,999 -> 249.95 -> 249;
+   9,999 -> 250 + 499.9 -> 749; 10,013 -> 750 + 1.95 -> 751; 14,999 -> 1,499; 19,999 -> 2,499; 20,020 -> 2,505;
+   1,000,020 -> 247,506. Art. 11 (و)(1)(و): 1 % above 200,000: 234,567 -> 345.67 -> 345. SSC 7.5 % capped at 36,000. -/
+-- provenance: statute (ITL 34/2014 art. 11(أ), 11(و), 9(أ), 9(ب), 4(أ)(14); law/itl_p2.txt, law/jo_itl_34_2014_en_consol2018.pdf)
+#guard taxOn 123457 = 28364 ∧ taxOn 1234567 = 317870 ∧ taxOn 4999 = 249 ∧ taxOn 9999 = 749 ∧ taxOn 10013 = 751
+#guard taxOn 14999 = 1499 ∧ taxOn 19999 = 2499 ∧ taxOn 20020 = 2505 ∧ taxOn 1000020 = 247506
+#guard nationalContribution 234567 = 345
+#guard ssc.amount 123457 = 2700
+#guard personal = 9000 ∧ dependants = 9000 ∧ coupleCap = 23000 ∧ pensionMonthlyExempt = 2500
 
 end JoTax

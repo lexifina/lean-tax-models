@@ -125,9 +125,14 @@ def childAllowance12 : Int := 8000
 def childAllowance3 : Int := 10000
 def childAgeLimit : Nat := 19
 
-/-- PHS § 19(3): "Üksikvanema lapse toetuse suurus on 80 eurot." Only for a child whose birth record has no other
-parent or whose parent is a wanted person (§ 19(1)); input flag `otherParentUnrecorded`. -/
+/-- PHS § 19(3) to 31.8.2026: "Üksikvanema lapse toetuse suurus on 80 eurot." Only for a child whose birth record has
+no other parent or whose parent is a wanted person (§ 19(1)); input flag `otherParentUnrecorded`. -/
 def singleParentAllowance : Int := 8000
+
+/-- PHS § 19(3) as amended by RT I, 11.07.2026, 8 (adopted 17.6.2026, in force 1.9.2026; Riigi Teataja terviktekst
+via Global law estonia-law@f5319e08 / 35709bb, law/ee_phs_para-019_gl_20261212.md): "Üksikvanema lapse toetuse
+suurus on 100 eurot." No transitional rule: the months from September 2026 are paid at 100 eurot. -/
+def singleParentAllowanceSep2026 : Int := 10000
 
 /-- PHS § 21(2)-(3): "Lasterikka pere toetuse suurus kolme kuni kuut last kasvatavale perele on 450 eurot";
 "seitset või enamat last kasvatavale perele on 650 eurot." -/
@@ -179,8 +184,15 @@ def hasFamilyExemptions (y : Nat) : Bool := y ≤ 2023
 from 2023 (RT I 2023-01-11 2, applied from 1.1.2023): 80 eurot. Third and later child 100 eurot throughout. -/
 def childAllowance12For (y : Nat) : Int := if y ≤ 2022 then 6000 else childAllowance12
 
-/-- PHS § 19(3): 2022 "Üksikvanema lapse toetuse suurus on 19,18 eurot"; from 2023: 80 eurot. -/
-def singleParentFor (y : Nat) : Int := if y ≤ 2022 then 1918 else singleParentAllowance
+/-- PHS § 19(3), the monthly amount on 1 January of the year: 2022 "Üksikvanema lapse toetuse suurus on 19,18
+eurot"; 2023 to 31.8.2026: 80 eurot; from 1.9.2026: 100 eurot. -/
+def singleParentFor (y : Nat) : Int :=
+  if y ≤ 2022 then 1918 else if y ≤ 2026 then singleParentAllowance else singleParentAllowanceSep2026
+
+/-- PHS § 19(3), a year's allowance per child: 12 monthly amounts, except 2026 = 8 months (January-August) at 80
+eurot + 4 months (September-December) at 100 eurot (RT I, 11.07.2026, 8, in force 1.9.2026). -/
+def singleParentAnnualFor (y : Nat) : Int :=
+  if y = 2026 then 8 * singleParentAllowance + 4 * singleParentAllowanceSep2026 else 12 * singleParentFor y
 
 /-- PHS § 21(2)-(3): 2022 300 / 400 eurot [RT I 2016-12-24 1]; 2023 650 / 850 eurot [RT I 2023-01-11 2]; 2024
 450 / 650 eurot [RT I 2023-07-06 3, in force 1.1.2024]; 2025 as above. -/

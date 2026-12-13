@@ -20,13 +20,19 @@ https://istd.gov.jo/AR/List/قانون_ضريبة_الدخل;SHA256087138529bea8
 namespace JoGlobal.Y2026.Pit
 open TaxKernel JoTax
 
+/-- Income Tax Law 34/2014 (am. 38/2018) art. 12(a)(2): interest "المدفوع لأي شخص من البنوك والشركات المالية في المملكة
+بنسبة (5%) للشخص الطبيعي", a final tax; integer division keeps the existing rounding down. -/
+def joBankInterestPct : Int := 5
+
+def joBankInterestWht (interest : Int) : Int := pos interest * joBankInterestPct / 100
+
 /-- The employee old-age + unemployment share (7.5 %) on wages up to the 2026 ceiling 3,733 a month. -/
 def ssc2026 : Contribution := Contribution.flatCapped "SSC old age + unemployment" 750 (12 * 3733)
 
 -- provenance: property (well-formedness of the parameter record)
 theorem ssc2026_valid : TaxKernel.Contribution.wf ssc2026 = true := by decide
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let rent := c.rentalIncome
   let (ordinaryInterest1, ordinaryInterest2) := JoTax.InterestPayer.ordinaryShares c
   let g1 := grossOf c.adult1 (if c.adult2?.isSome then half1 rent else rent) + ordinaryInterest1
@@ -39,7 +45,7 @@ def out26 (c : Canon) : Out :=
   let ti2 := if c.isCouple then pos (g2 - e2 - u1) else 0
   let tax := taxOn ti1 + taxOn ti2
   let nc := nationalContribution ti1 + nationalContribution ti2
-  let intTax := pos (JoTax.InterestPayer.finalAmount c) * 5 / 100
+  let intTax := joBankInterestWht (JoTax.InterestPayer.finalAmount c)
   let w5 := (c.bool? "w5Contrib").getD true
   let ss := sumInts (c.adults.map fun a => (if w5 then ssc2026 else ssc).amount a.wages)
   Out.make c "JO" "JOD" (tax + intTax) (surtaxes := [("nationalContribution", nc)]) (employeeSocial := ss)
@@ -63,9 +69,16 @@ def evidence : String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssc2026.amount 100000 = 3359 ∧ ssc2025.amount 100000 = 3301
 #guard ssc2026.amount 30000 = ssc2025.amount 30000
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 100000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 100000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 3359 ∧ (JoTax.country.computeWith [] hHi).employeeSocial = 3301
 #guard (k26.computeWith [] hHi).incomeTax = (JoTax.country.computeWith [] hHi).incomeTax
+
+-- provenance: statute (ITL 34/2014 art. 12(a)(2): bank interest to a natural person "(5%)")
+-- 12 345 x 5 % = 617.25 -> 617; 40 000 x 5 % = 2 000; a negative amount gives 0.
+#guard joBankInterestPct == 5
+#guard joBankInterestWht 12345 == 617
+#guard joBankInterestWht 40000 == 2000
+#guard joBankInterestWht (-500) == 0
 
 end JoGlobal.Y2026.Pit

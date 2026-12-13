@@ -38,7 +38,7 @@ cohabiting earners with 300 000 F each pay 2 × 132 000 F a year more than the s
 theorem marriage_bonus : 12 * (monthNet 2 300000 - monthNet 4 300000) = 132000 := by decide
 
 /-- A married couple, each paid 3 600 000 F a year, no children. -/
-def coupleC6 : Canon :=
+def coupleC6 : HouseholdLine :=
   { id := "c6", adults := [{ age := 40, wages := 3600000 }, { age := 40, wages := 3600000 }], married := true }
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
@@ -52,7 +52,7 @@ theorem out_is_eachSpouse : out = outR .eachSpouse := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The readings agree for every household that is not married. -/
-theorem ricf_readings_agree_unmarried (c : Canon) (h : c.married = false) : outR .oneSpouse c = outR .eachSpouse c := by
+theorem ricf_readings_agree_unmarried (c : HouseholdLine) (h : c.married = false) : outR .oneSpouse c = outR .eachSpouse c := by
   simp [outR, h]
 
 end CiTax

@@ -37,6 +37,10 @@ def napsaT : CanonGlobal := { id := "c", entity := .company, household := { id :
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((napsa.run [] napsaT []).map (·.due)) == [20498]
 
+/-- Skills Development Levy Act No. 46 of 2016 s. 4 (1) ("0.5 percent") and s. 6 (1) (b) ("below eight hundred thousand kwacha"). -/
+def sdlRateBp : Int := 50
+def sdlTurnoverLimit : Int := 800000
+
 /-- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b) (held `R4/fetch/zm11/sdl2016.pdf`, sha256
 `e213415d73175bf5a42a2a01c9464a4f7fad18fca545b9d5f88c6de503b6d754`; unchanged in 2025 & 2026, only Acts 13/2017 & 24/2020
 enacted): `"The levy is not payable by— (b) an employer whose annual turnover is below eight hundred thousand kwacha"`.
@@ -45,12 +49,12 @@ kernel 2.7.0 `employerOf`) is explicitly provided and `< 800 000` (leaves ordina
 turnover is omitted). -/
 def sdlExemptTurnover (g : CanonGlobal) : Bool :=
   if g.entity != .company then false
-  else if g.company.turnover > 0 then g.company.turnover < 800000
+  else if g.company.turnover > 0 then g.company.turnover < sdlTurnoverLimit
   else
     match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok cj =>
       match cj.getObjVal? TaxKernel.K.«turnover».name with
-      | .ok (.num _) => g.company.turnover < 800000
+      | .ok (.num _) => g.company.turnover < sdlTurnoverLimit
       | _ => false
     | _ => false
 
@@ -75,7 +79,7 @@ def sdlExemptEntity (g : CanonGlobal) : Bool :=
 def sdlAdultExempt (g : CanonGlobal) (i : Nat) : Bool :=
   -- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (a)-(c): turnover < K800,000 or public-service/local-authority/approved-PBO employer
   let ef := employerOf g i
-  (0 ≤ ef.turnover && ef.turnover < 800000) || sdlHasExemptTag (ef.sectors.getD [])
+  (0 ≤ ef.turnover && ef.turnover < sdlTurnoverLimit) || sdlHasExemptTag (ef.sectors.getD [])
 
 def sdlStatute : String :=
   "Skills Development Levy Act No. 46 of 2016 ss. 4 (1), 6 (1) (a)-(c) (0.5 % of gross emoluments; exempt for public service/local authority, employer annual turnover below K800 000, and approved PBO / income-tax-exempt organisation) as amended by Act No. 13 of 2017 s. 2 and Act No. 24 of 2020 s. 2 (s. 4 (3): employer bears levy, not deductible from employee emoluments; primary Acts held R4/fetch/zm11/sdl2016.pdf & owners/ZM/law/acts/zm_node7333, zm_node8676)"
@@ -86,11 +90,11 @@ def sdl : Family :=
       if g.entity == .company then
         if sdlExemptTurnover g || sdlExemptEntity g || g.company.payroll ≤ 0 then [] else
         [charge .payroll "Skills Development Levy (0,5 % of gross emoluments)" g.company.payroll id
-          (fun x => divR .down (50 * pos x) BP) (event := "payroll") (level := .central) (statute := sdlStatute)]
+          (fun x => divR .down (sdlRateBp * pos x) BP) (event := "payroll") (level := .central) (statute := sdlStatute)]
       else
         (g.household.adults.zipIdx.filter (fun (a, i) => a.wages > 0 && !sdlAdultExempt g i)).map fun (a, i) =>
           charge .payroll "Skills Development Levy (0,5 % of gross emoluments)" a.wages id
-            (fun x => divR .down (50 * pos x) BP) (event := s!"adult {i + 1}")
+            (fun x => divR .down (sdlRateBp * pos x) BP) (event := s!"adult {i + 1}")
             (level := .central) (bearer := .employer) (statute := sdlStatute) }
 
 def sdlT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }

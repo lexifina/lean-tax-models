@@ -98,3 +98,14 @@ def additionalMedicare (h : Household) : Int :=
   additionalMedicareCore h.filing h.wages (seIncome10k (headSeIncome h) + seIncome10k h.seIncomeSpouse)
 
 end TaxCode26.Individual.A
+
+-- B9 statute tests: begin (self-employment tax 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 1402 (a)(12) 92.35 %, § 1401 (a) 12.4 % up to the 2026 contribution and benefit base 184,500
+less wages (§ 1402 (b)(1)), § 1401 (b)(1) 2.9 % (law/usc26_1401_olrc_20261211.txt, usc26_1402_olrc_20261211.txt): net
+earnings 123,457 -> 114,012.54 x 15.3 % = 17,443.92 -> 17,444; 250,000 -> 12.4 % x 184,500 + 2.9 % x 230,875 = 22,878 +
+6,695.38 -> 29,573; 123,457 with 150,000 of wages -> 12.4 % x 34,500 + 2.9 % x 114,012.54 = 4,278 + 3,306.36 -> 7,584. -/
+-- provenance: statute (IRC §§ 1401 (a)-(b)(1), 1402 (a)(12), (b)(1), law/usc26_1402_olrc_20261211.txt, via anchor anchor_TaxCode26_Individual_A_seTaxCore)
+#guard TaxCode26.Individual.A.seTaxCore 123457 0 == 17444
+#guard TaxCode26.Individual.A.seTaxCore 250000 0 == 29573
+#guard TaxCode26.Individual.A.seTaxCore 123457 150000 == 7584
+-- B9 statute tests: end

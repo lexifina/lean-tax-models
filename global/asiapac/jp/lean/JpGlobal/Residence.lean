@@ -117,7 +117,7 @@ def family (y : Nat) : Family :=
          (statute := "所得税法 第百六十四条; 地方税法 第二十四条第一項, 第二十五条の二, 第二百九十四条第一項")] ++ nrCharges g y }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 

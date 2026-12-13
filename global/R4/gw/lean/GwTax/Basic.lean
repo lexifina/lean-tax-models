@@ -113,7 +113,7 @@ def selfTax (x : Int) : Int := if x ≤ 0 then 0 else max 0 ((Rule.downTo 1).ofT
 #guard pensionTax 2400000 = 0 ∧ pensionTax 2400012 = 0 ∧ pensionTax 2401200 = 12
 #guard pensionTax 3600000 = 12 * 4250 ∧ pensionTax 5400000 = 12 * 17083
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w := sumInts (c.adults.map fun a => wageTax a.wages)
   let p := sumInts (c.adults.map fun a => pensionTax a.pension)
   let s := sumInts (c.adults.map fun a => selfTax a.selfEmployment)

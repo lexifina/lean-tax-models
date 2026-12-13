@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KzGlobal.FamilyIds
 
 /-!
 # Kazakhstan 2026: Corporate property tax and art. 592(5)(1) exemption for autonomous educational organisations
@@ -175,7 +176,7 @@ def propCharges (g : CanonGlobal) : List Charge :=
     (statute := propStatute g r)]
 
 def family : Family :=
-  { name := "4100 налог на имущество юридических лиц (2026)", covers := [],
+  { name := "4100 налог на имущество юридических лиц (2026)", id := some KzGlobal.FamilyIds.fam410020262, covers := [],
     run := fun _ g _ => propCharges g }
 
 def unsupported (g : CanonGlobal) : List String :=

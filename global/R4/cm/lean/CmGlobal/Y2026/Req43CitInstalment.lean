@@ -215,28 +215,43 @@ def firstInt? (j : Lean.Json) (keys : List String) : Option Int :=
   | some k => some (pos (intField j k 0))
   | none => none
 
-/-- Exhaustive art. 21(1)(b) production sectors eligible for the 50 % turnover abatement (1.1 % effective). -/
-def isProductionRegulatedSector (s : String) : Bool :=
+/-- L057 (reviewer D5 2026-12-12): the statutory sector of art. 21 (`sector` / `administeredMarginSector` /
+`regulatedMarginSector`, any case, English or French key words); was a String tested by the three predicates below.
+`none` is no sector given; `other` a sector outside the art. 21(1)(b)-(c) lists (general rate, reported). -/
+inductive CmSector where
+  | milling | pharmaceuticals | fertilizers | petroleumGas | press | telecom | none | other (text : String)
+  deriving Repr, BEq, Inhabited
+def CmSector.ofString (s : String) : CmSector :=
   match s.toLower with
-  | "milling" | "minoterie" => true
-  | "pharmaceuticals" | "pharma" | "pharmaceutique" => true
-  | "fertilizers" | "fertilisers" | "engrais" => true
+  | "milling" | "minoterie" => .milling
+  | "pharmaceuticals" | "pharma" | "pharmaceutique" => .pharmaceuticals
+  | "fertilizers" | "fertilisers" | "engrais" => .fertilizers
+  | "petroleum_and_domestic_gas" | "petroleum" | "domestic_gas" | "produits_petroliers" | "gaz_domestique" => .petroleumGas
+  | "press" | "presse" => .press
+  | "telecom" | "telecommunications" | "télécommunications" => .telecom
+  | "" => .none
+  | _ => .other s
+
+/-- Exhaustive art. 21(1)(b) production sectors eligible for the 50 % turnover abatement (1.1 % effective). -/
+def CmSector.production : CmSector → Bool
+  | .milling | .pharmaceuticals | .fertilizers => true
   | _ => false
 
 /-- Exhaustive art. 21(1)(c) distribution product categories eligible for the 14 % gross-margin instalment (15.4 % effective). -/
-def isDistributionRegulatedSector (s : String) : Bool :=
-  match s.toLower with
-  | "petroleum_and_domestic_gas" | "petroleum" | "domestic_gas" | "produits_petroliers" | "gaz_domestique" => true
-  | "milling" | "minoterie" => true
-  | "pharmaceuticals" | "pharma" | "pharmaceutique" => true
-  | "press" | "presse" => true
-  | "fertilizers" | "fertilisers" | "engrais" => true
+def CmSector.distribution : CmSector → Bool
+  | .petroleumGas | .milling | .pharmaceuticals | .press | .fertilizers => true
   | _ => false
 
-def isTelecomSector (s : String) : Bool :=
-  match s.toLower with
-  | "telecom" | "telecommunications" | "télécommunications" => true
-  | _ => false
+def isProductionRegulatedSector (s : String) : Bool := (CmSector.ofString s).production
+def isDistributionRegulatedSector (s : String) : Bool := (CmSector.ofString s).distribution
+def isTelecomSector (s : String) : Bool := CmSector.ofString s == CmSector.telecom
+
+-- provenance: regression (the typed reading accepts the same key words as the String predicates it replaces)
+#guard ["milling", "Minoterie", "pharma", "ENGRAIS", "petroleum", "gaz_domestique", "presse", "telecom", "cement", ""].map
+  (fun s => ((CmSector.ofString s).production, (CmSector.ofString s).distribution, isTelecomSector s)) ==
+  [(true, true, false), (true, true, false), (true, true, false), (true, true, false), (false, true, false),
+   (false, true, false), (false, true, false), (false, false, true), (false, false, false), (false, false, false)]
+
 
 def rateOf (bps : Int) (base : Int) : Int :=
   divR .down (bps * pos base) BP
@@ -248,11 +263,33 @@ def scaleAnnual (annual : Int) (months : Int) : Int :=
   if months == 12 then pos annual
   else divR .down (pos annual * pos months) 12
 
+/-- The instalment regime (CGI 2026 art. 21(1)): `real` (default), `igs` (art. 93 quater), `unregistered` (art. 21(1)(e)),
+`non_resident_digital` (art. 21(1)(f)). L057 (reviewer D4 2026-12-12): was a String matched on literals; a value outside the
+list is `other`, computed as the real regime (as before). -/
+inductive CitRegime where
+  | real | igs | unregistered | nonResidentDigital | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def CitRegime.ofString : String → CitRegime
+  | "real" => .real | "igs" => .igs | "unregistered" => .unregistered | "non_resident_digital" => .nonResidentDigital
+  | s => .other s
+
+/-- The activity for art. 21(1)(b)-(d): `general` (default), `production`, `distribution`. L057 (reviewer D4 2026-12-12): was
+a String; a value outside the list is `other`, computed as general (as before). -/
+inductive CitActivity where
+  | general | production | distribution | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def CitActivity.ofString : String → CitActivity
+  | "general" => .general | "production" => .production | "distribution" => .distribution | s => .other s
+
 structure ParsedInput where
   months : Int
-  regime : String
-  activity : String
-  sector : String
+  regime : CitRegime
+  activity : CitActivity
+  sector : CmSector
+  /-- the sector as given (printed in the notes and citations only) -/
+  sectorText : String
   turnoverBase : Int
   marginBase : Int
   cashReceiptsBase : Int
@@ -278,13 +315,13 @@ def parseInput (j : Lean.Json) (co : Lean.Json) (fallbackTurnover : Int) : Parse
     | some m => if m <= 0 then 1 else m
     | none => 1
   let rawRegime := (firstStr j ["regime", "citInstalmentRegime"] "").toLower
-  let regime :=
+  let regime := CitRegime.ofString <|
     if rawRegime != "" then rawRegime
     else if TaxKernel.K.«nonResidentDigitalRevenue».hasEntry j then "non_resident_digital"
     else "real"
   let sector := firstStr j ["sector", "administeredMarginSector", "regulatedMarginSector"] ""
   let rawActivity := (firstStr j ["activity", "citInstalmentActivity"] "").toLower
-  let activity :=
+  let activity := CitActivity.ofString <|
     if rawActivity != "" then rawActivity
     else if isDistributionRegulatedSector sector && TaxKernel.K.«monthlyGrossMargin».hasEntry j then "distribution"
     else if isDistributionRegulatedSector sector && (TaxKernel.K.«annualGrossMargin».hasEntry j || TaxKernel.K.«grossMargin».hasEntry j || TaxKernel.K.«grossMargin».hasEntry co) then "distribution"
@@ -361,7 +398,7 @@ def parseInput (j : Lean.Json) (co : Lean.Json) (fallbackTurnover : Int) : Parse
       "sector", "administeredMarginSector", "regulatedMarginSector",
       "electOrdinaryRegime", "ordinaryRegimeOption", "telecomCashBasis" ]
   let hasExplicitMainKey := mainKeys.any (hasKey j)
-  { months := monthsRaw, regime, activity, sector, turnoverBase, marginBase,
+  { months := monthsRaw, regime, activity, sector := CmSector.ofString sector, sectorText := sector, turnoverBase, marginBase,
     cashReceiptsBase, hasCashReceipts, nonResidentDigitalBase, procurementInvoice,
     electOrdinary, electedByJan31, enforceFavorable, literalPlusCac,
     forestryNoAuth, telecomCashBasis, totalCredit, cessation,
@@ -409,7 +446,7 @@ def evalDistribution (p : ParsedInput) (ev : String) (regimeTag : String) : List
   let optTotal := optPrincipal + optCac
   let emitMargin (extraNotes : List String) : List Charge × Int × List String :=
     let (cs, ex) := emitWithCac ev p.marginBase id distributionMarginRateBps p.totalCredit
-      s!"CGI 2026 art. 21(1)({regimeTag}), art. 23: acompte mensuel IS pour entreprises de distribution des produits à marge administrée ({p.sector}) : 14 % de la marge brute (gratifications et commissions incluses)"
+      s!"CGI 2026 art. 21(1)({regimeTag}), art. 23: acompte mensuel IS pour entreprises de distribution des produits à marge administrée ({p.sectorText}) : 14 % de la marge brute (gratifications et commissions incluses)"
       "CGI 2026 art. 21(1)(c), Livre II arts. C 82 & C 83(1): centimes additionnels communaux de 10 % sur le principal de l'acompte IS (taux effectif 15,4 % de la marge brute)"
     (cs, ex, extraNotes)
   let emitOption (extraNotes : List String) : List Charge × Int × List String :=
@@ -473,11 +510,11 @@ def evalParsed (p : ParsedInput) : EvalResult :=
       ([], 0, [])
     else
       match p.regime with
-      | "non_resident_digital" =>
+      | .nonResidentDigital =>
           let (cs, ex) := emitNoCac ev p.nonResidentDigitalBase nonResidentDigitalRateBps p.totalCredit
             "CGI 2026 art. 21(1)(f) & art. 23 bis: acompte mensuel de 3 % des revenus bruts générés au Cameroun par les entreprises non résidentes du secteur numérique (sans CAC)"
           (cs, ex, [])
-      | "unregistered" =>
+      | .unregistered =>
           if p.forestryNoAuth then
             let (cs, ex) := emitNoCac ev p.turnoverBase unregisteredForestryRateBps p.totalCredit
               "CGI 2026 art. 21(1)(e): acompte de 20 % du chiffre d'affaires mensuel pour les entreprises forestières non immatriculées ne justifiant pas d'une autorisation d'exploitation (sans CAC)"
@@ -486,19 +523,19 @@ def evalParsed (p : ParsedInput) : EvalResult :=
             let (cs, ex) := emitNoCac ev p.turnoverBase unregisteredRateBps p.totalCredit
               "CGI 2026 art. 21(1)(e): acompte de 10 % du chiffre d'affaires mensuel pour les entreprises ne relevant pas du fichier d'un centre des impôts (sans CAC)"
             (cs, ex, [])
-      | "igs" =>
+      | .igs =>
           let thresh := if p.liberalProfession then igsThresholdLiberal else igsThresholdGeneral
           let threshNote :=
             if p.annualTurnoverRef >= thresh then
               [s!"1200 acompte mensuel IS (CGI 2026 art. 93 quater): chiffre d'affaires annuel ({p.annualTurnoverRef} F CFA) égal ou supérieur au plafond IGS ({thresh} F CFA); régime du réel applicable en principe"]
             else []
-          if p.activity == "distribution" && isDistributionRegulatedSector p.sector then
+          if p.activity == .distribution && p.sector.distribution then
             let (cs, ex, ns) := evalDistribution p ev "d"
             (cs, ex, threshNote ++ ns)
           else
             let sectorNote :=
-              if p.activity == "distribution" && p.sector != "" then
-                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(c)-(d)): secteur '{p.sector}' hors liste limitative des produits à marge administrée; taux général de 2 % + 10 % CAC appliqué"]
+              if p.activity == .distribution && p.sector != CmSector.none then
+                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(c)-(d)): secteur '{p.sectorText}' hors liste limitative des produits à marge administrée; taux général de 2 % + 10 % CAC appliqué"]
               else []
             let (cs, ex) := emitWithCac ev p.turnoverBase id generalRateBps p.totalCredit
               "CGI 2026 art. 21(1)(d): acompte mensuel IGS de 2 % du chiffre d'affaires réalisé au cours du mois"
@@ -516,30 +553,30 @@ def evalParsed (p : ParsedInput) : EvalResult :=
               "CGI 2026 art. 21 bis (nouveau): acompte mensuel IS des entreprises de télécommunications et services numériques assimilés : 2 % des encaissements effectivement réalisés"
               "CGI 2026 art. 21 bis, Livre II arts. C 82 & C 83(1): centimes additionnels communaux de 10 % (taux effectif 2,2 % des encaissements)"
             (cs, ex, cashNote)
-          else if p.activity == "production" then
-            if isProductionRegulatedSector p.sector then
+          else if p.activity == .production then
+            if p.sector.production then
               let optNote :=
                 if p.electOrdinary then
                   ["1200 acompte mensuel IS (CGI 2026 art. 21(1)(b)-(c)): l'option pour le régime de droit commun (2,2 %) n'est pas plus favorable que le régime production à marge administrée (1,1 %); taux de 1,1 % maintenu"]
                 else []
               let abated (b : Int) : Int := divR .down ((BP - productionAbatementBps) * pos b) BP
               let (cs, ex) := emitWithCac ev p.turnoverBase abated generalRateBps p.totalCredit
-                s!"CGI 2026 art. 21(1)(b): acompte mensuel IS pour entreprises de production des secteurs à marge administrée ({p.sector}) : 2 % du chiffre d'affaires après abattement de 50 % (soit 1 % en principal)"
+                s!"CGI 2026 art. 21(1)(b): acompte mensuel IS pour entreprises de production des secteurs à marge administrée ({p.sectorText}) : 2 % du chiffre d'affaires après abattement de 50 % (soit 1 % en principal)"
                 "CGI 2026 art. 21(1)(b), Livre II arts. C 82 & C 83(1): centimes additionnels communaux de 10 % sur le principal (taux effectif 1,1 % du chiffre d'affaires brut)"
               (cs, ex, optNote)
             else
               let sectorNote :=
-                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(b)): secteur de production '{p.sector}' hors liste limitative (minoterie, pharmaceutique, engrais); taux général de 2 % + 10 % CAC appliqué"]
+                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(b)): secteur de production '{p.sectorText}' hors liste limitative (minoterie, pharmaceutique, engrais); taux général de 2 % + 10 % CAC appliqué"]
               let (cs, ex) := emitWithCac ev p.turnoverBase id generalRateBps p.totalCredit
                 "CGI 2026 art. 21(1)(a): acompte mensuel IS de 2 % du chiffre d'affaires réalisé au cours du mois"
                 "CGI 2026 art. 21(1)(a), Livre II arts. C 82 & C 83(1): centimes additionnels communaux de 10 % (taux effectif 2,2 %)"
               (cs, ex, sectorNote)
-          else if p.activity == "distribution" then
-            if isDistributionRegulatedSector p.sector then
+          else if p.activity == .distribution then
+            if p.sector.distribution then
               evalDistribution p ev "c"
             else
               let sectorNote :=
-                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(c)): secteur de distribution '{p.sector}' hors liste limitative (produits pétroliers et gaz domestique, minoterie, pharmaceutique, presse, engrais); taux général de 2 % + 10 % CAC appliqué"]
+                [s!"1200 acompte mensuel IS (CGI 2026 art. 21(1)(c)): secteur de distribution '{p.sectorText}' hors liste limitative (produits pétroliers et gaz domestique, minoterie, pharmaceutique, presse, engrais); taux général de 2 % + 10 % CAC appliqué"]
               let (cs, ex) := emitWithCac ev p.turnoverBase id generalRateBps p.totalCredit
                 "CGI 2026 art. 21(1)(a): acompte mensuel IS de 2 % du chiffre d'affaires réalisé au cours du mois"
                 "CGI 2026 art. 21(1)(a), Livre II arts. C 82 & C 83(1): centimes additionnels communaux de 10 % (taux effectif 2,2 %)"
@@ -748,4 +785,67 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
   ("precompteCredit", Lean.toJson (1500000 : Int))
 ]).charges.map (·.due) == [0, 100000]
 
+
+-- B5 statute tests: begin (F CFA; expected values by arithmetic from the anchored rates and thresholds (Anchors.lean) and the quoted CGI 2026 articles; not the model's output)
+-- provenance: statute (CGI 2026 art. 21 (2): acompte retenu à la source "au taux de 5 %" on public-procurement invoices "de montant inférieur à 5 000 000 F CFA", otherwise the art. 21 (1) (a) rate of 2 %; Livre II arts. C 82 and C 83 (1): centimes additionnels communaux 10 % of the principal, both rounded down to the franc, via anchors anchor_CmGlobal_Y2026_Req43CitInstalment_publicProcurementThreshold, anchor_CmGlobal_Y2026_Req43CitInstalment_publicProcurementRateBps, anchor_CmGlobal_Y2026_Req43CitInstalment_generalRateBps): invoices 1 000 000 / 4 999 999 / 5 000 001 / 20 000 000
+#guard (runCase [("publicProcurementInvoiceAmount", Lean.toJson (1000000 : Int))]).charges.map (·.due) == [50000, 5000]
+#guard (runCase [("publicProcurementInvoiceAmount", Lean.toJson (4999999 : Int))]).charges.map (·.due) == [249999, 24999]
+#guard (runCase [("publicProcurementInvoiceAmount", Lean.toJson (5000001 : Int))]).charges.map (·.due) == [100000, 10000]
+#guard (runCase [("publicProcurementInvoiceAmount", Lean.toJson (20000000 : Int))]).charges.map (·.due) == [400000, 40000]
+-- provenance: statute (CGI 2026 art. 21 (1) (f) and art. 23 bis: acompte mensuel "de 3 %" of the gross revenue earned in Cameroon by non-resident digital enterprises, without CAC, via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_nonResidentDigitalRateBps): monthly revenue 10 000 000 / 33 333 333
+#guard (runCase [("nonResidentDigitalRevenue", Lean.toJson (10000000 : Int))]).charges.map (·.due) == [300000]
+#guard (runCase [("nonResidentDigitalRevenue", Lean.toJson (33333333 : Int))]).charges.map (·.due) == [999999]
+-- B5 statute tests: end
+
 end CmGlobal.Y2026.Req43CitInstalment
+
+-- B6 statute tests: begin (F CFA, 2026; inputs read by parseInput as on the `cmCitInstalment` object; expected values by arithmetic from the anchored rates and thresholds (CmGlobal/Anchors.lean) and the quoted CGI 2026 articles; not the model's output)
+section B6Req43
+open CmGlobal.Y2026.Req43CitInstalment
+/- Art. 21 (1) (a): acompte 2 % of the month's turnover, "majoré de 10 % au titre des centimes additionnels communaux" (C 83 (1)).
+   one month of 10 000 000: 2 % = 200 000; CAC 10 % x 200 000 = 20 000
+   twelve months of 10 000 000 (120 000 000): 2 400 000; CAC 240 000 -/
+-- provenance: statute (CGI 2026 art. 21 (1) (a) "un acompte représentant 2 % du chiffre d'affaires", via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_generalRateBps; Livre II arts. C 82, C 83 (1) CAC 10 %)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("monthlyTurnover", Lean.toJson (10000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [200000, 20000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("monthlyTurnover", Lean.toJson (10000000 : Int)), ("months", Lean.toJson (12 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [2400000, 240000]
+/- Art. 21 (1) (c): distributors of administered-margin products (presse) pay 14 % of the gross margin + 10 % CAC;
+   art. 23: gratuities and commissions are part of the margin.
+   margin 10 000 000: 14 % = 1 400 000; CAC 140 000
+   margin 10 000 000 + commissions 1 000 000: 14 % x 11 000 000 = 1 540 000; CAC 154 000 -/
+-- provenance: statute (CGI 2026 art. 21 (1) (c) "un acompte représentant 14 % de la marge brute", via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_distributionMarginRateBps; art. 23; C 83 (1) CAC 10 %)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyGrossMargin", Lean.toJson (10000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [1400000, 140000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyGrossMargin", Lean.toJson (10000000 : Int)), ("monthlyCommissions", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [1540000, 154000]
+/- Art. 21 (1) (c), option for the ordinary regime notified by 31 January: "l'acompte est calculé au taux de 2,2 %
+   appliqué au chiffre d'affaires". Turnover 100 000 000, margin 10 000 000 (press), option elected:
+   literal reading (input optionRateReading = literal_plus_cac): 2,2 % x 100 000 000 = 2 200 000; CAC 10 % = 220 000
+   default reading (2,2 % CAC included = 2 % + 0,2 %): 2 000 000; CAC 200 000 -/
+-- provenance: statute (CGI 2026 art. 21 (1) (c) "au taux de 2,2 % appliqué au chiffre d'affaires", via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_literalOptionRateBps; art. 21 (1) (a) 2 %, via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_generalRateBps)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyTurnover", Lean.toJson (100000000 : Int)), ("monthlyGrossMargin", Lean.toJson (10000000 : Int)), ("electOrdinaryRegime", Lean.toJson true), ("optionRateReading", Lean.toJson "literal_plus_cac")]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [2200000, 220000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyTurnover", Lean.toJson (100000000 : Int)), ("monthlyGrossMargin", Lean.toJson (10000000 : Int)), ("electOrdinaryRegime", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [2000000, 200000]
+/- Art. 93 quater (1)-(2): the IGS covers an annual turnover "inférieur à" 50 000 000 (30 000 000 for liberal
+   professions); "égal ou supérieur" belongs to the real regime. An IGS line with annual turnover 49 999 999 carries no
+   art. 93 quater note; at 50 000 000 it is reported as belonging to the real regime; liberal: 29 999 999 / 30 000 000.
+   The IGS instalment itself (art. 21 (1) (d)): annual 60 000 000 for one month = 5 000 000 x 2 % = 100 000; CAC 10 000. -/
+-- provenance: statute (CGI 2026 art. 93 quater (1) a. 50 000 000 F CFA, via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_igsThresholdGeneral; (1) b. 30 000 000 F CFA for liberal professions, via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_igsThresholdLiberal; art. 21 (1) (d) 2 % + 10 % CAC)
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("regime", Lean.toJson "igs"), ("annualTurnover", Lean.toJson (49999999 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "1200 acompte mensuel IS (CGI 2026 art. 93 quater)")) == false
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("regime", Lean.toJson "igs"), ("annualTurnover", Lean.toJson (50000000 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "1200 acompte mensuel IS (CGI 2026 art. 93 quater)")) == true
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("regime", Lean.toJson "igs"), ("liberalProfession", Lean.toJson true), ("annualTurnover", Lean.toJson (29999999 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "1200 acompte mensuel IS (CGI 2026 art. 93 quater)")) == false
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("regime", Lean.toJson "igs"), ("liberalProfession", Lean.toJson true), ("annualTurnover", Lean.toJson (30000000 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "1200 acompte mensuel IS (CGI 2026 art. 93 quater)")) == true
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("regime", Lean.toJson "igs"), ("annualTurnover", Lean.toJson (60000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [100000, 10000]
+/- Art. 21 (2): the 5 % withholding is for invoices "de montant inférieur à 5 000 000 F CFA"; an invoice of exactly
+   5 000 000 takes the art. 21 (1) (a) 2 %: 100 000; CAC 10 000. Art. 21 (1) (f), 23 bis: 3 % without CAC on twelve
+   months of 1 000 000 digital revenue = 3 % x 12 000 000 = 360 000. -/
+-- provenance: statute (CGI 2026 art. 21 (2), via anchors anchor_CmGlobal_Y2026_Req43CitInstalment_publicProcurementThreshold / _publicProcurementRateBps; art. 21 (1) (f) and 23 bis 3 %, via anchor anchor_CmGlobal_Y2026_Req43CitInstalment_nonResidentDigitalRateBps)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("publicProcurementInvoiceAmount", Lean.toJson (5000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [100000, 10000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("publicProcurementInvoiceAmount", Lean.toJson (4000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [200000, 20000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("nonResidentDigitalRevenue", Lean.toJson (1000000 : Int)), ("months", Lean.toJson (12 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [360000]
+/- The same at the direct users evalProcurement (art. 21 (2)) and evalDistribution (art. 21 (1) (c)):
+   invoice 4 999 999: 5 % = 249 999,95 -> 249 999 and CAC 24 999; invoice 5 000 000: 2 % = 100 000 and 10 000;
+   margin 10 000 000 (press): 1 400 000 and 140 000; option, literal reading, turnover 100 000 000: 2 200 000 and 220 000. -/
+-- provenance: statute (CGI 2026 art. 21 (2), via anchors anchor_CmGlobal_Y2026_Req43CitInstalment_publicProcurementThreshold / _publicProcurementRateBps; art. 21 (1) (c), via anchors anchor_CmGlobal_Y2026_Req43CitInstalment_distributionMarginRateBps / _literalOptionRateBps; C 83 (1) CAC 10 % rounded down)
+#guard (evalProcurement (parseInput (Lean.Json.mkObj [("publicProcurementInvoiceAmount", Lean.toJson (4999999 : Int))]) (Lean.Json.mkObj []) 0)).map (·.due) == [249999, 24999]
+#guard (evalProcurement (parseInput (Lean.Json.mkObj [("publicProcurementInvoiceAmount", Lean.toJson (5000000 : Int))]) (Lean.Json.mkObj []) 0)).map (·.due) == [100000, 10000]
+#guard (evalDistribution (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyGrossMargin", Lean.toJson (10000000 : Int))]) (Lean.Json.mkObj []) 0) "month" "c").1.map (·.due) == [1400000, 140000]
+#guard (evalDistribution (parseInput (Lean.Json.mkObj [("sector", Lean.toJson "press"), ("monthlyTurnover", Lean.toJson (100000000 : Int)), ("monthlyGrossMargin", Lean.toJson (10000000 : Int)), ("electOrdinaryRegime", Lean.toJson true), ("optionRateReading", Lean.toJson "literal_plus_cac")]) (Lean.Json.mkObj []) 0) "month" "c").1.map (·.due) == [2200000, 220000]
+end B6Req43
+-- B6 statute tests: end

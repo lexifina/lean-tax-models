@@ -19,7 +19,7 @@ import SzGlobal.RoyaltyCoverage
 
 private def withCustomsCoverage (model : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { model with years := model.years.map fun year =>
-      if year.year != "2026" then year else
+      if (toString year.year) != "2026" then year else
         { year with unsupported := fun args entity =>
             let existing := year.unsupported args entity
             existing ++ (SzGlobal.tariff.unknown entity).filter (fun note => !existing.contains note) } }

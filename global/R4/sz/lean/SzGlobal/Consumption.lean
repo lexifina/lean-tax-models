@@ -27,7 +27,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := R4.vatFamily vatX "Value Added Tax Act 2011 s. 24 (3) (rate set by the VAT Regulations); VAT (Rates) Regulations (LN 52 of 2012) reg. 3 (1) as replaced by the VAT (Rates) (Amendment) Regulations 2018 (LN 112 of 2018, from 1 August 2018): 15 %; First Schedule (exempt), Second Schedule (zero-rated)"
+def vat : Family := Family.withFamilyId ( R4.vatFamily vatX "Value Added Tax Act 2011 s. 24 (3) (rate set by the VAT Regulations); VAT (Rates) Regulations (LN 52 of 2012) reg. 3 (1) as replaced by the VAT (Rates) (Amendment) Regulations 2018 (LN 112 of 2018, from 1 August 2018): 15 %; First Schedule (exempt), Second Schedule (zero-rated)") ⟨"SzGlobal.vat"⟩
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -44,10 +44,10 @@ def accises : List R4.Exc :=
     { good := .spirits, name := "Excise duty spirits (whisky)", perUnitNum := 292910, perUnitDen := 1000, vatBp := 1500, onPureAlcohol := true, statute := "Sch. 1 Part 2A 104.23.05 (2208.30.10) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): E292.91 per litre of absolute alcohol" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1089, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 45 of 2024 Part I (deemed in operation from 21 February 2024)): E10.89 per 10 cigarettes" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1140, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): E11.40 per 10 cigarettes" } ]
-def exciseWin : List (String × String) := [("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", "")]
+def exciseWin : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay) := [(none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none)]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
-def excise : Family := exciseRuleFamily "Excise duties (SACU common excise tariff, Schedule No. 1 Part 2A)" accisesD
+def excise : Family := Family.withFamilyId ( exciseRuleFamily "Excise duties (SACU common excise tariff, Schedule No. 1 Part 2A)" accisesD) ⟨"SzGlobal.excise"⟩
 def excT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
@@ -120,6 +120,9 @@ def excT (s : String) : CanonGlobal :=
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1089, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 45 of 2024 Part I (deemed in operation from 21 February 2024)): E10.89 per 10 cigarettes" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1]
 -- Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): E11.40 per 10 cigarettes: 10000 paid for 1 unit(s) at 0 % vol → 1
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1140, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): E11.40 per 10 cigarettes" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1]
+-- provenance: statute (VAT (Rates) (Amendment) Regulations 2018, law/sz_VATRateAmendmentRegulation2018.txt: "The rate of
+-- Value Added Tax shall be fifteen percent (15%)"; VAT on excisable goods is charged at the standard rate: every row 1500 bp)
+#guard accises.all (·.vatBp == 1500)
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else

@@ -168,3 +168,16 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0.amount (6 * kuumaarMonthly 2026) == 1754
 
 end EeGlobal.Social
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in this module's docstring; not the model's output)
+-- provenance: statute (SMS § 7 (1) "33 protsenti"; § 2 (2) "mitte vähem kui ... kuumääralt"; 2025. a riigieelarve seadus § 2 (7) "kuumäär on 820 eurot"; VV määrus RT I 24.09.2024, 4 § 1 (2) "0,8 protsenti"; MKS § 97 to the cent, whole euros half-up, quoted): annual floor 12 x 820 = 9 840 eurot; wages 9 839 / 9 841
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 9839 }], children := [] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [3247, 79]
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 9841 }], children := [] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [3248, 79]
+-- provenance: statute (SMS § 2 (4) p. 3: no floor for a person "kes kasvatab ... alla kolmeaastast last või kolme või enamat alla 19-aastast last", quoted): wages 5 000 eurot; children (2) / (3) / (18, 18, 18) / (19, 18, 18)
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 5000 }], children := [{ age := 2 }] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [1650, 40]
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 5000 }], children := [{ age := 3 }] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [3247, 40]
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 5000 }], children := [{ age := 18 }, { age := 18 }, { age := 18 }] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [1650, 40]
+#guard ((EeGlobal.Social.householdChargesAt 2025 ({ id := "h", year := 2025, household := { id := "h", year := 2025, adults := [{ wages := 5000 }], children := [{ age := 19 }, { age := 18 }, { age := 18 }] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [3247, 40]
+-- provenance: statute (2026. a riigieelarve seadus § 2 (6) "kuumäär on 886 eurot"; SMS § 7 (1) 33 %, quoted): annual floor 12 x 886 = 10 632 eurot; wages 10 631 -> 3 508,56 -> 3 509; UI 85,05 -> 85
+#guard ((EeGlobal.Social.householdChargesAt 2026 ({ id := "h", year := 2026, household := { id := "h", year := 2026, adults := [{ wages := 10631 }], children := [] } } : TaxKernel.Global.CanonGlobal)).map (·.due)) == [3509, 85]
+-- B2 statute tests: end

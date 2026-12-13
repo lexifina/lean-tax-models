@@ -1,3 +1,4 @@
+import DeGlobal.Sub
 import DeGlobal.Pit
 import TaxKernel.Global2
 
@@ -50,14 +51,14 @@ The ordinary tariff applies without an election. A stated other tariff requires 
 Canonical quantity is mL and platoBp is degree Plato times 100. -/
 def standardBeerReady (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
   (g.year == 2025 || g.year == 2026) && s.good == .beer &&
-    (x.sub.isEmpty || x.sub == "standardRate") && x.platoBp > 0
+    ((DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.unstated) || DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«standardRate») && x.platoBp > 0
 
 def standardBeerCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).filterMap fun (s, x) =>
     if standardBeerReady g s x then
       some (charge .excise "Biersteuer (Regelsatz)" s.quantity id
         (fun q => divR .down (pos q * (x.platoBp / 100) * 787) 100000000)
-        (event := if x.sub.isEmpty then "beer; ordinary tariff" else "beer; declared standard tariff") (bearer := .consumer)
+        (event := if (DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.unstated) then "beer; ordinary tariff" else "beer; declared standard tariff") (bearer := .consumer)
         (statute := "BierStG2(1):0.787EUR/hl/wholedegreePlato; https://www.gesetze-im-internet.de/bierstg_2009/__2.html"))
     else none
 
@@ -77,7 +78,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if DeGlobal.ustNeedsDatedSales g then ["5111: UStG § 19 (1) current-year turnover exceeds 100000 EUR with prior-year eligibility: ordinary VAT charged on the turnover above 100000 EUR (supplies from the crossing on); the crossing supply is taxable in full, so dated supplies would give a charge higher by at most that supply's part below the limit"] else []) ++
   (if (consumptionX g).any (fun (s, x) => s.good == .beer && !standardBeerReady g s x) then
     ["Biersteuer: ordinary 2025/2026 tariff requires platoBp; a stated other tariff is not computed"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => standardBeerReady g s x && x.sub.isEmpty) then
+  ++ (if (consumptionX g).any (fun (s, x) => standardBeerReady g s x && (DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.unstated)) then
     ["Biersteuer: ordinary taxable consumption in the national tax territory is assumed; producer relief (BierStG §2(2)-(6)), exemptions and suspension require facts not represented"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["still wine bears no excise; Schaumweinsteuer and Zwischenerzeugnisse not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["cigars, fine-cut and other tobacco not modelled"] else [])
@@ -89,3 +90,27 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard spirits.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 521
 
 end DeGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/tabstg_2.txt: "abzüglich der Umsatzsteuer des Kleinverkaufspreises der zu versteuernden Zigarette; d) für den Zeitraum vom 1. Januar 2025 bis zum 31. Dezember 2025 11,71 Cent je Stück und 19,84 Prozent des Kle", quoted; 11.71 Cent je Stück (plus 19,84 %), 1 January to 31 December 2025): 10,000 sticks x 0.1171 = 1,171.0000
+#guard DeGlobal.Consumption.cigarettes.specific { good := .cigarettes, amount := 0, quantity := 10000000 } == 1171
+-- provenance: statute (law/alkstg_2.txt: "s enthaltenen Alkoholmenge. Sie beträgt für einen Hektoliter reinen Alkohols (hl A), gemessen bei einer Temperatur von 20 Grad Celsius, als Regelsatz 1 303 Euro. (2) Die Steuer ermäßigt sich für", quoted; 1303 Euro per hectolitre of pure alcohol (Regelsatz)): 1,000 l at 40 % vol = 400 l of pure alcohol x 13.03 = 5,212.00
+#guard DeGlobal.Consumption.spirits.specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 5212
+-- B4 excise statute tests: end
+
+-- B9 statute tests: begin (beer, wrong-number detection)
+/- B9: BierStG § 2 (1) (law/bierstg_2.txt): "Die Biersteuer beträgt für einen Hektoliter (hl) Bier 0,787 Euro je Grad
+Plato"; "Bruchteile eines Grades (Nachkommastellen) bleiben außer Betracht". A 2026 line with 1 000 000 l = 10 000 hl of beer
+(no producer facts, ordinary tariff): 12,00 °P -> 10 000 x 12 x 0,787 = 94 440; 12,99 °P -> 12 whole degrees -> 94 440;
+13,00 °P -> 10 000 x 13 x 0,787 = 102 310 EUR (standardBeerCharges had no test). -/
+section B9Beer
+open Lean TaxKernel.Global
+private def b9beer (platoBp : Int) : CanonGlobal :=
+  match Json.parse ("{\"id\":\"b\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"b\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1000,\"quantity\":1000000000,\"platoBp\":" ++ toString platoBp ++ "}]}") with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+-- provenance: statute (BierStG § 2 (1) Sätze 1-2, law/bierstg_2.txt)
+#guard [(1200, 94440), (1299, 94440), (1300, 102310)].all fun (p, due) =>
+  (b9beer p).year == 2026 && (DeGlobal.Consumption.standardBeerCharges (b9beer p)).map (·.due) == [due]
+end B9Beer
+-- B9 statute tests: end

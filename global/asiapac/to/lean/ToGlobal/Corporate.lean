@@ -1,5 +1,6 @@
 import ToGlobal.Pit
 import TaxKernel.WellFormed
+import ToGlobal.FamilyIds
 
 /-!
 # Tonga 2025: company tax and non-resident withholding (1200)
@@ -31,7 +32,7 @@ def wht : Wht :=
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some ToGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
        ++ wht.charges g.company }]
@@ -49,5 +50,12 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 #guard wht.amount { kind := .interest, amount := 1000 } == 150
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
 #guard wht.amount { kind := .services, amount := 1000 } == 150
+
+-- provenance: independent (Income Tax Act Cap. 11.05 non-resident withholding 15 %, read by the registry; non-round amount)
+-- 12 345 x 15 % = 1 851.75 -> rounded down 1 851
+#guard wht.amount { kind := .dividend, amount := 12345 } == 1851
+#guard wht.amount { kind := .interest, amount := 12345 } == 1851
+#guard wht.amount { kind := .royalty, amount := 12345 } == 1851
+#guard wht.amount { kind := .services, amount := 12345 } == 1851
 
 end ToGlobal.Corporate

@@ -26,6 +26,7 @@ def inclusiveAdValorem (rBp vBp amount : Int) : Int :=
 #guard inclusiveAdValorem 10000 500 210 == 100
 #guard inclusiveAdValorem 5000 1500 1725 == 500
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem inclusiveAdValorem_nonneg (r v a : Int) (hr : 0 ≤ r) (hv : 0 ≤ v) : 0 ≤ inclusiveAdValorem r v a := by
   unfold inclusiveAdValorem
   simp only [divR, BP]

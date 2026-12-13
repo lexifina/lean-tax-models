@@ -1,4 +1,5 @@
 import CnGlobal.Social
+import CnGlobal.ChargeIds
 
 /-!
 # China 2026 (Beijing): employer social insurance (2200)
@@ -24,7 +25,7 @@ def fam26 : Family :=
       ((g.household.adults.zipIdx.filter fun (a, k) => CnGlobal.Social.pensionRemuneration g.household a.wages k > 0).map fun (a, k) =>
         charge .sscEmployer "基本养老保险 (employer 16 %)" (CnGlobal.Social.pensionRemuneration g.household a.wages k) base26 (fun b => divR .down (1600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Beijing decree183 arts.12–13 (prior-year assessment); Social Insurance Law art.12; Beijing HRSS historical rates table 2026-11-06; 2026 base-limit notice item1"))
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => CnGlobal.Social.employmentRemuneration g.household a.wages k > 0).map fun (a, k) =>
-        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" (CnGlobal.Social.employmentRemuneration g.household a.wages k) base26 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06; 2026 base-limit notice item 1")) }
+        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" (chargeId := some CnGlobal.ChargeIds.employer05Beijing) (CnGlobal.Social.employmentRemuneration g.household a.wages k) base26 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06; 2026 base-limit notice item 1")) }
 
 def families : List Family := [fam26]
 

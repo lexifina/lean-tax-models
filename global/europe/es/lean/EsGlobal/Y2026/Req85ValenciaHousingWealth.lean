@@ -176,6 +176,12 @@ def isValenciaRegion (s : String) : Bool :=
 
 /-! ## Configuration & JSON parsing -/
 
+/-- The Valencian housing grant's kind: the general grant or the urban regeneration one (`vcGrantKind`; any other text
+reads as general, as before). -/
+inductive VcGrantKind where
+  | general | urbanRegen
+  deriving Repr, BEq, Inhabited
+
 structure Config where
   region : String := ""
   -- Deduction claim amounts (EUR)
@@ -208,7 +214,8 @@ structure Config where
   permanentMentalDisability33 : Bool := false
   disabilityQualifiesFlag : Bool := true
   -- Art. 4.Uno.m grant parameters
-  grantKind : String := "general" -- "general" | "urbanRegen"
+  /-- L057 (reviewer D4 2026-12-12): a closed type (was a String, `"general"` or `"urbanRegen"`) -/
+  grantKind : VcGrantKind := .general
   grantTaxpayers : Nat := 1
   grantImputationYears : Nat := 1
   grantAlsoClaimedKL : Bool := false
@@ -274,7 +281,7 @@ def parseConfig? (g : CanonGlobal) : Option Config :=
   let strictBool := (getBool? objs ["vcStrictArt4DosLiteral"]).getD false
   let strictLiteral := strictBool || readingStr == "literal"
   let grantKindRaw := (trimStr ((getStr? objs ["vcGrantKind"]).getD "general")).toLower
-  let grantKind := if grantKindRaw == "urbanregen" || grantKindRaw == "urban_regen" || grantKindRaw == "urban" then "urbanRegen" else "general"
+  let grantKind := if grantKindRaw == "urbanregen" || grantKindRaw == "urban_regen" || grantKindRaw == "urban" then VcGrantKind.urbanRegen else VcGrantKind.general
   let grantTaxpayers := max 1 ((getInt? objs ["vcGrantTaxpayers"]).getD 1).toNat
   let grantYears := max 1 ((getInt? objs ["vcGrantImputationYears"]).getD 1).toNat
   let sharePct := max 0 (min 100 ((getInt? objs ["vcEnergyOwnershipSharePct"]).getD 100))
@@ -474,7 +481,7 @@ def evaluate (c : Config) (ctx : TaxCtx) (availableAutonomicCuotaEur : Int) : Ou
   let mEligible := c.housingGrantM > 0 && c.paidViaDa16 && !mIncompatible
   let preM :=
     if !mEligible then 0
-    else if c.grantKind == "urbanRegen" then
+    else if c.grantKind == .urbanRegen then
       if ctx.blgCents <= 0 then 0
       else divRoundHalfUp (c.housingGrantM * 100 * ctx.ciaGeneralCents) ctx.blgCents
     else
@@ -616,7 +623,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
             [s!"1100 Comunitat Valenciana Ley 13/1997 art. 4.Dos (literal reading): art. 4.Dos still cites letra j alongside investment deductions k, l, m, o after Ley 27/2018 converted letra j into a non-investment rental-income deduction and DA 16.ª dropped j; literal application denies {centsToEur o.preJ} EUR"]
           else []
         let n2 :=
-          if c.housingGrantM > 0 && c.grantKind == "urbanRegen" then
+          if c.housingGrantM > 0 && c.grantKind == .urbanRegen then
             ["1100 Comunitat Valenciana Ley 13/1997 art. 4.Uno.m (urbanRegen): autonomic general average tax rate computed from the ES model's baseline autonomous scale rather than the separate Ley 13/1997 art. 2 Valencia rate table"]
           else []
         let n3 :=
@@ -687,7 +694,7 @@ private def ctxJointMid : TaxCtx :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (evaluate { region := "ES-VC", housingGrantM := 3000, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 53000 } ctxVc4 3332).appliedEur == 112
 #guard (evaluate { region := "ES-VC", housingGrantM := 3000, grantImputationYears := 4, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 53000 } ctxVc4 3332).appliedEur == 28
-#guard (evaluate { region := "ES-VC", housingGrantM := 5000, grantKind := "urbanRegen", hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 55000 } ctxYoungLow 2000).appliedEur == 400 -- avg rate 2000/25000 = 8 % -> 400 EUR
+#guard (evaluate { region := "ES-VC", housingGrantM := 5000, grantKind := .urbanRegen, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 55000 } ctxYoungLow 2000).appliedEur == 400 -- avg rate 2000/25000 = 8 % -> 400 EUR
 #guard (evaluate { region := "ES-VC", firstHomeYoungK := 5000, housingGrantM := 5000, grantAlsoClaimedKL := true, hasWealthFigures := true, netWealthStart := 50000, netWealthEnd := 60000 } ctxYoungLow 2000).appliedEur == 250 -- k=250, m=0
 
 -- 7. Art. 4.Uno.o: 40 % habitual (max 3,520), 20 % second home (max 1,760), 8,800 EUR base cap, public grant exclusion, CTE exclusion, DA 16.ª
@@ -714,4 +721,44 @@ private def ctxJointMid : TaxCtx :=
 #guard isValenciaRegion "Comunitat Valenciana" == true
 #guard isValenciaRegion "ES-MD" == false
 
+-- O2C pins (Ley 13/1997 Comunitat Valenciana art. 4.Uno j/k/l/o, text as in force 2026): odd base 2,345 EUR keeps cents.
+-- provenance: statute (art. 4.Uno.j/k/l «el 5 %»: 2,345 x 5 % = 117.25 EUR = 11,725 cents)
+#guard (evaluate { region := "ES-VC", rentalGrossIncomeJ := 2345 } ctxVc4 3332).preJ == 11725
+-- provenance: statute (art. 4.Uno.k «el 5 %», age 30 <= 35, BL 25,000 < 27,000: 2,345 x 5 % = 11,725 cents)
+#guard (evaluate { region := "ES-VC", firstHomeYoungK := 2345 } ctxYoungLow 2000).preK == 11725
+-- provenance: statute (art. 4.Uno.l «el 5 %», disability 65 %: 2,345 x 5 % = 11,725 cents)
+#guard (evaluate { region := "ES-VC", disabledHomeL := 2345, disabilityPct := some 65 } ctxYoungLow 2000).preL == 11725
+-- provenance: statute (art. 4.Uno.o «un 40 %», habitual home: 2,345 x 40 % = 938.00 EUR = 93,800 cents)
+#guard (evaluate { region := "ES-VC", energyInstallO := 2345 } ctxVc4 4000).preO == 93800
+private def o2cG (s : String) : Option Config :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => parseConfig? g | .error _ => none
+  | .error _ => none
+-- provenance: property (an ownership share is at most 100 %; absent share = full ownership 100 %)
+#guard ((o2cG "{\"id\":\"o2cv1\",\"household\":{\"id\":\"o2cv1\",\"adults\":[{\"age\":30,\"wages\":20000}],\"region\":\"ES-VC\",\"vcEnergyInstallO\":2345,\"vcEnergyOwnershipSharePct\":150}}").map (·.energyOwnershipSharePct)) == some 100
+-- provenance: property (absent ownership share = 100 %)
+#guard ((o2cG "{\"id\":\"o2cv2\",\"household\":{\"id\":\"o2cv2\",\"adults\":[{\"age\":30,\"wages\":20000}],\"region\":\"ES-VC\",\"vcEnergyInstallO\":2345}}").map (·.energyOwnershipSharePct)) == some 100
+
 end EsGlobal.Y2026.Req85ValenciaHousingWealth
+
+-- B7 statute tests: begin (euro cents, 2026; expected values by arithmetic from the anchored Ley 13/1997 (Comunitat Valenciana) amounts (EsGlobal/Anchors.lean); not the model's output)
+/- Ley 13/1997 art. 4.Cuatro (in force 2026): the housing deductions need the base liquidable general + del ahorro at most
+   30.000 euros (individual) / 47.000 (joint), in full to 27.000 / 44.000 and reduced in between by
+   (base - 27.000) / 3.000 (joint: - 44.000). A deduction of 100 euros (10.000 cents): base 26.000 -> 10.000;
+   28.500 -> 5.000; 30.000 -> 0 (100 x (30.000 - 30.000) / 3.000); 30.000,01 -> 0; joint 45.500 -> 5.000; 47.000,01 -> 0. -/
+-- provenance: statute (Ley 13/1997 (C. Valenciana) art. 4.Cuatro, via anchors anchor_Es_Req85_cap_a21 / anchor_Es_Req85_cap_blJointCapCents_a21 / anchor_Es_Req85_phase_a21 / anchor_Es_Req85_phase_blJointFullCents_a21 / anchor_Es_Req85_phase_blPhaseBandCents_a21)
+#guard [EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 2600000 false,
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 2850000 false,
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 3000000 false,
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 3000001 false,
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 4550000 true,
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.applyBlPhaseOutCents 10000 4700001 true] == [10000, 5000, 0, 0, 5000, 0]
+/- Art. 4.Uno.l): persons "con un grado de discapacidad igual o superior al 65 %; o un grado de discapacidad intelectual o
+   mental reconocido de manera permanente igual o superior al 33 %": 65 % -> yes, 64 % -> no; intellectual 33 % -> yes,
+   32 % -> no. -/
+-- provenance: statute (Ley 13/1997 (C. Valenciana) art. 4.Uno.l), via anchors anchor_Es_Req85_l_disabledGeneralMinPctL_a21 / anchor_Es_Req85_l_disabledMentalMinPctL_a21)
+#guard [EsGlobal.Y2026.Req85ValenciaHousingWealth.qualifiesDisabilityL { (default : EsGlobal.Y2026.Req85ValenciaHousingWealth.Config) with disabilityPct := some 65 },
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.qualifiesDisabilityL { (default : EsGlobal.Y2026.Req85ValenciaHousingWealth.Config) with disabilityPct := some 64 },
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.qualifiesDisabilityL { (default : EsGlobal.Y2026.Req85ValenciaHousingWealth.Config) with intellectualMentalDisabilityPct := some 33 },
+  EsGlobal.Y2026.Req85ValenciaHousingWealth.qualifiesDisabilityL { (default : EsGlobal.Y2026.Req85ValenciaHousingWealth.Config) with intellectualMentalDisabilityPct := some 32 }] == [true, false, true, false]
+-- B7 statute tests: end

@@ -41,7 +41,7 @@ def ifi : WealthTax :=
     exemptKinds := [.listedShares, .unlistedShares, .bonds, .deposits, .business, .pensionFund, .vehicle, .other],
     -- CGI964 (2018-01-01 onward): "supérieure à 1 300 000 €".
     -- The kernel uses an inclusive entry with integer EUR; equality is untaxed.
-    entryThreshold := 1300001,
+    entryThreshold := some 1300001,
     sched := Schedule.ofList [(0, 0), (800000, 50), (1300000, 70), (2570000, 100), (5000000, 125), (10000000, 150)] }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -84,7 +84,7 @@ def rpAssets (as : List Asset) : List Asset :=
      else (acc.1 ++ [a], acc.2)) ([], false)).1
 
 /-- art. 979 I: reduced by the excess of (IFI + taxes on the income) over 75 % of the income. -/
-def ifiCap : WealthTax := { ifi with capBp := 7500 }
+def ifiCap : WealthTax := { ifi with capBp := some 7500 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem ifiCap_valid : TaxKernel.Global.WealthTax.wf ifiCap = true := by decide
@@ -122,7 +122,7 @@ def ifiCapped (args : List String) (g : CanonGlobal) : Int :=
   -- Use supplied prior-year facts when complete; otherwise the diagnosed legacy path.
   -- Do not truncate the percentage
   -- or the uncapped amount before the single CGI1724 final rounding.
-  divR .halfUp (min (ifiTicks (rpAssets g.assets)) (pos (ifiCap.capBp * pos inc - BP * t))) BP
+  divR .halfUp (min (ifiTicks (rpAssets g.assets)) (pos (ifiCap.capBp.getD 0 * pos inc - BP * t))) BP
 
 def chargesCapped (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) ||
@@ -173,3 +173,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ifiCap.capped 10000 9000 10000 == 0
 
 end FrGlobal.Wealth
+
+-- B6 statute tests: begin (euros, IFI; expected values by arithmetic from the anchored décote (FrGlobal/Anchors.lean) and the quoted CGI articles; not the model's output)
+/- CGI art. 977: 0,5 % from 800 000 to 1 300 000, 0,7 % to 2 570 000; décote 17 500 - 1,25 % x P for P from 1 300 000 to
+   1 400 000; art. 964: taxable above 1 300 000. Real estate (not the main home) worth 1 350 000: 2 500 + 350 = 2 850, less
+   17 500 - 16 875 = 625: 2 225; 1 400 000: 2 500 + 700 = 3 200, no décote; 1 300 000: not taxable. -/
+-- provenance: statute (CGI art. 977 décote, via anchor anchor_FrGlobal_Wealth_decoteTicks; art. 964)
+#guard FrGlobal.Wealth.ifiTax [{ kind := .realEstate, value := 1350000 }] == 2225
+#guard FrGlobal.Wealth.ifiTax [{ kind := .realEstate, value := 1400000 }] == 3200
+#guard FrGlobal.Wealth.ifiTax [{ kind := .realEstate, value := 1300000 }] == 0
+#guard FrGlobal.Wealth.ifiTicks [{ kind := .realEstate, value := 1350000 }] == 2225 * 10000
+-- B6 statute tests: end

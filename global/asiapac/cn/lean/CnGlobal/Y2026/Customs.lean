@@ -14,15 +14,15 @@ namespace CnGlobal.Y2026.Customs
 open TaxKernel TaxKernel.Global
 
 def whisky0 : TariffLine :=
-  { hs := "220830", adValoremBp := 1000, validTo := "2026-02-02",
+  { hs := "220830", adValoremBp := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 2 2),
     statute := "2208.30 (national line 22083000): MFN 10.0% (Customs Tariff of the PRC 2026), to 1 February 2026" }
 
 def whisky1 : TariffLine :=
-  { hs := "220830", adValoremBp := 500, validFrom := "2026-02-02",
+  { hs := "220830", adValoremBp := 500, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 2 2),
     statute := "2208.30 (national line 22083000): provisional rate 5.0% from 2 February 2026 (Customs Tariff Commission announcement 2026 No. 1)" }
 
 def lines26 : List TariffLine :=
-  CnGlobal.Customs.tariff.lines.flatMap fun l => if l.hs == "220830" then [whisky0, whisky1] else [l]
+  CnGlobal.Customs.tariff.lines.flatMap fun l => if l.hs == HsCode.ofText "220830" then [whisky0, whisky1] else [l]
 
 def tariff26 : TariffRule :=
   { CnGlobal.Customs.tariff with lines := lines26, statute := "Customs Tariff of the PRC (2026): MFN rates equal to the WTO IDB 2025 lines of the pack (reviewer H2, A); whisky provisional 5 % from 2.2.2026" }
@@ -31,7 +31,7 @@ def families : List Family := [customsFamily [tariff26] "5123 customs import dut
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard lines26.length == CnGlobal.Customs.tariff.lines.length + 1
-#guard (lines26.filter fun l => l.hs == "220830").map (fun l => (l.adValoremBp, l.validFrom, l.validTo)) == [(1000, "", "2026-02-02"), (500, "2026-02-02", "")]
-#guard (CnGlobal.Customs.tariff.lines.filter fun l => l.hs == "220830").map (fun l => l.adValoremBp) == [1000]
+#guard (lines26.filter fun l => l.hs == HsCode.ofText "220830").map (fun l => (l.adValoremBp, l.validFrom, l.validTo)) == [(1000, none, (some (TaxKernel.Global.CalDay.ymd 2026 2 2))), (500, (some (TaxKernel.Global.CalDay.ymd 2026 2 2)), none)]
+#guard (CnGlobal.Customs.tariff.lines.filter fun l => l.hs == HsCode.ofText "220830").map (fun l => l.adValoremBp) == [1000]
 
 end CnGlobal.Y2026.Customs

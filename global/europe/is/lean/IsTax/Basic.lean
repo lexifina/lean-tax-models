@@ -261,7 +261,7 @@ def jointUnit (o : Opts) (pa pb : Person) (k : Capital) : UnitResult :=
     creditLapsed := left - min left (ceilDiv (cc * capCreditDen) capCreditNum), bandShift := shift }
 
 /-- Read the options from the command line and the household line. -/
-def optsOf (args : List String) (c : Canon) : Opts :=
+def optsOf (args : List String) (c : HouseholdLine) : Opts :=
   let avg := args.contains "--average-utsvar" || c.str? "region" == some "average"
   let a25 := args.contains "--levies-assessment-2025" || c.str? "levies" == some "assessment2025"
   let q := yearP c.year
@@ -296,7 +296,7 @@ def unsupportedList : List String :=
    "joint taxation chosen by cohabitants is assumed whenever `cohabiting` is set (it never costs: Theorems)"]
 
 /-- The household. -/
-def compute (args : List String) (c : Canon) : Out :=
+def compute (args : List String) (c : HouseholdLine) : Out :=
   if c.str? "mode" == some "stadgreidsla" then
     let (base, tax, w) := withholdMonth ((c.int? "monthlyWage").getD 0) ((c.int? "sereignBp").getD 0)
       ((c.int? "creditPct").getD 100) ((c.int? "spouseCreditPct").getD 0)

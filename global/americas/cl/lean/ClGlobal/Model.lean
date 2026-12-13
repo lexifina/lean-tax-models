@@ -1,3 +1,4 @@
+import ClGlobal.Sub
 import ClGlobal.Pit
 import ClGlobal.Consumption
 import ClGlobal.Corporate
@@ -17,6 +18,7 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
+    inputNotes := ClGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside ClSub, reported
     families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ [ClGlobal.K3Records14.family25] ++ [ClGlobal.G3Property10.family25],
     absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent,
     notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes,
@@ -31,7 +33,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ClTax.country.computeWith args c).toJson :=
   conservative_pit model ClTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

@@ -1,5 +1,6 @@
 import VnGlobal.OwnerRent26
 import TaxKernel.Keys
+import VnGlobal.FamilyIds
 
 /-!
 # Viet Nam 2026: small domestic-enterprise income exemption
@@ -59,14 +60,14 @@ def amendFamily (f : Family) : Family :=
       if !exempt g then charges else charges.map fun c =>
         if c.oecd == .cit && c.bearer == .entity then
           charge .cit c.tax c.base (fun _ => 0) (fun _ => 0)
-            (event := c.event) (level := c.level) (bearer := c.bearer)
+            (event := c.event) (eventTag := c.eventTag) (level := c.level) (bearer := c.bearer)
             (statute := exemptionStatute)
         else c }
 
 def amend (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == "1200 corporate income tax and withholding" then amendFamily f else f,
+      if f.id == some VnGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then amendFamily f else f,
     unsupported := fun args g => m.unsupported args g ++
       (if exempt g then
          ["2026 CIT exemption assumes company.turnover is the preceding tax period's total sales, financial and other revenue and the enterprise is incorporated in Vietnam; nonQualifyingAffiliate flags the statutory group exception"]

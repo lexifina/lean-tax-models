@@ -554,7 +554,7 @@ Age 64 with a birthday on 1 January needs an exact start-age input, absent from 
 def classOf (p : Person) (hasChild : Bool) : TaxClass :=
   if hasChild || p.age ≥ 65 then .c1a else .c1
 
-def units (c : Canon) (individual : Bool) : List Unit' :=
+def units (c : HouseholdLine) (individual : Bool) : List Unit' :=
   let kids := c.nChildren > 0
   let ps := c.adults.zipIdx.map fun (a, i) =>
     { Person.ofAdult a with monthlyCissmC := LuTax.MonthlyWageCredit.annualCredit? c i }
@@ -582,7 +582,7 @@ def units (c : Canon) (individual : Bool) : List Unit' :=
 
 /-- Test probes (extra input fields, for the validation harness): `luRIA` (euros, a rounded RIA) gives the cote and the
 cote + majoration of each class; `luGross` gives the CIS and CI-CO2 (cents); `luRIAC` (cents) gives the CIM (cents). -/
-def probe (c : Canon) : List (String × Lean.Json) :=
+def probe (c : HouseholdLine) : List (String × Lean.Json) :=
   (match c.int? "luRIA" with
    | some x => [TaxClass.c1, .c1a, .c2].flatMap fun k =>
        [Out.d ("cote_" ++ k.name) (cote k x), Out.d ("tax_" ++ k.name) (taxWithFE k x)]
@@ -596,7 +596,7 @@ def probe (c : Canon) : List (String × Lean.Json) :=
 
 /-- Under art. 3ter (2) each spouse with professional income gets 2 250 of abattement (art. 129b (1)); applied here as a
 reduction of the RIA through `Unit'.assess` would need the other spouse's income: added after the fact. -/
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let indiv := args.contains "--individual"
   let eurostat := args.contains "--eurostat"
@@ -663,10 +663,61 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "LU", name := "Luxembourg", currency := "EUR", year := "2026", compute := out,
     computeWith := outWith }
 
 end LuTax26
+
+-- B5 statute tests: begin (cents, 2026; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted L.I.R. / CSS provisions, rounded up to the cent; not the model's output)
+-- provenance: statute (L.I.R. art. 139bis (2): CIS "de 936 euros à 11.265 euros ... [300 + (salaire brut - 936) x 0,029]", 600 euros to 40.000 euros, "[600 - (salaire brut - 40.000) x 0,015]" to 79.999 euros, none from 80.000 euros, via anchors anchor_LuTax26_cisInRateM, anchor_LuTax26_cisOutRateM10): gross wage 935 / 936 / 11.265 / 20.000 / 50.000 / 79.999 / 80.000 euros
+#guard LuTax26.cisC 935 == 0
+#guard LuTax26.cisC 936 == 30000
+#guard LuTax26.cisC 11265 == 59955
+#guard LuTax26.cisC 20000 == 60000
+#guard LuTax26.cisC 50000 == 45000
+#guard LuTax26.cisC 79999 == 2
+#guard LuTax26.cisC 80000 == 0
+-- provenance: statute (L.I.R. art. 154quater (2) (text in force 1.1.2026): CI-CO2 "de 936 euros à 40.000 euros ... 216 euros par an"; "[216 - (salaire brut - 40.000) x 0,0054]" to 79.999 euros, via anchors anchor_LuTax26_co2Full, anchor_LuTax26_co2OutRateM10): gross wage 935 / 936 / 40.000 / 50.000 / 80.000 euros
+#guard LuTax26.co2C 935 == 0
+#guard LuTax26.co2C 936 == 21600
+#guard LuTax26.co2C 40000 == 21600
+#guard LuTax26.co2C 50000 == 16200
+#guard LuTax26.co2C 80000 == 0
+-- provenance: statute (L.I.R. art. 154ter (2) (L. 20.12.24 n° 589): CIM "inférieur à 60 000 euros ... 3 504 euros"; "[3 504 - (revenu imposable ajusté - 60 000) x 0,0612]" to 105 000 euros; 750 euros above, via anchor anchor_LuTax26_cimRateM10): RIA 59 999,99 / 60 000 / 70 000 / 105 000 / 105 000,01 euros
+#guard LuTax26.cimC 5999999 == 350400
+#guard LuTax26.cimC 6000000 == 350400
+#guard LuTax26.cimC 7000000 == 289200
+#guard LuTax26.cimC 10500000 == 75000
+#guard LuTax26.cimC 10500001 == 75000
+-- provenance: statute (L.I.R. art. 139quater (3): CISSM "de 1 800 euros à 3 000 euros ... 81 euros par mois"; "81 / 600 x [3 600 - salaire brut mensuel]" from 3 000 to 3 600 euros; not granted below 1 800 or from 3 600 euros, via anchor anchor_LuTax26_cissmFull): monthly wage 1 799,99 / 1 800 / 3 000 / 3 300 / 3 600 euros
+#guard LuTax26.cissmMonthC 179999 == 0
+#guard LuTax26.cissmMonthC 180000 == 8100
+#guard LuTax26.cissmMonthC 300000 == 8100
+#guard LuTax26.cissmMonthC 330000 == 4050
+#guard LuTax26.cissmMonthC 360000 == 0
+-- provenance: statute (CSS art. 275 (1): allocation de rentrée scolaire "115 euros pour l'enfant âgé de plus de six ans; 235 euros pour l'enfant âgé de plus de douze ans", via anchor anchor_LuTax26_rentree_2026): ages 5 / 7 / 13 / 18
+#guard LuTax26.rentreeC 5 == 0
+#guard LuTax26.rentreeC 7 == 11500
+#guard LuTax26.rentreeC 13 == 23500
+#guard LuTax26.rentreeC 18 == 0
+-- provenance: statute (CSS art. 238 (5), 240 1) as in force 2026: pension 17 %, insured half 8,5 %; art. 29 / 32: soins de santé 5,60 %, half 2,80 %; prestations en espèces 0,50 %, half 0,25 %; art. 241 (3) maximum cotisable 13.518,68 euros a month (January to May 2026) and 13.856,63 (from June); self-employed pension 17 % and health 5,60 % + 0,50 %; art. 376 (2) dépendance 1,4 % on income less a quarter of the SSM 2.703,74 / 2.771,33 euros, via anchors anchor_LuTax26_pensionRate, anchor_LuTax26_healthRate, anchor_LuTax26_cashRate, anchor_LuTax26_sePensionRate, anchor_LuTax26_seHealthRate, anchor_LuTax26_maxCot1C, anchor_LuTax26_ssm1C, anchor_LuTax26_depRate): wage 60 000 euros (below the ceiling) and 300 000 euros (above it), 12 equal months
+#guard LuTax26.wageSocialDedC 60000 == 693000
+#guard LuTax26.wageSocialDedC 300000 == 1901012
+#guard LuTax26.seSocialDedC 60000 == 1386000
+#guard LuTax26.pensionSocialDedC 60000 == 168000
+#guard LuTax26.depC 60000 == 72479
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (euro cents, tax year 2026, one person with net rental income 10 000 euros; expected values by arithmetic from the anchored values (LuGlobal/Anchors.lean) and the quoted L.I.R. articles; not the model's output)
+/- L.I.R. art. 111bis (7): prévoyance-vieillesse deductible up to 4 500 euros a taxpayer from 2026 (3 200 before); art. 109 (1) 3.:
+   gifts deductible up to 20 % of total net income (here 2 000); art. 113: at least the 480 euros forfait.
+   premiums 5 000, gifts 5 000: 4 500 + 2 000 = 6 500; premiums 4 000, gifts 5 000: 4 000 + 2 000 = 6 000;
+   no premiums, gifts 1 000: 480 + 1 000 = 1 480. -/
+-- provenance: statute (L.I.R. art. 111bis (7) 4 500 euros (2026), via anchor anchor_LuTax26_prevoyanceCapY_2026; art. 109 (1) 3. 20 %, via anchor anchor_LuTax26_giftPct; art. 113 480 euros)
+#guard (LuTax26.Unit'.assess { (default : LuTax26.Unit') with persons := [default], year := 2026, rental := 10000, charitable := 5000, pensionContrib := 5000 } false).dsC == 650000
+#guard (LuTax26.Unit'.assess { (default : LuTax26.Unit') with persons := [default], year := 2026, rental := 10000, charitable := 5000, pensionContrib := 4000 } false).dsC == 600000
+#guard (LuTax26.Unit'.assess { (default : LuTax26.Unit') with persons := [default], year := 2026, rental := 10000, charitable := 1000 } false).dsC == 148000
+-- B6 statute tests: end

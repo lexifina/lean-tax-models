@@ -1,6 +1,7 @@
 import LbTax.Legacy
 import TaxKernel.Global
 import LbGlobal.Consumption
+import LbGlobal.Sub
 import LbGlobal.Corporate
 import LbGlobal.Social
 import LbGlobal.Payroll
@@ -22,6 +23,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry LbTax.country) with
+    inputNotes := LbGlobal.subNotes,  -- L057 (reviewer D20): sub-categories outside LbSub, reported
     families := [consumption, corporate, socialEmployee, social, transfers, capitalIncome, builtProperty, vehiclesFamily, recordsFamily],
     unsupported := unsupported,
     absent := otherAbsent,
@@ -29,7 +31,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (LbTax.country.computeWith args c).toJson :=
   conservative_pit model LbTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

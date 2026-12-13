@@ -1,3 +1,4 @@
+import ChGlobal.Place
 import ChGlobal.Pit
 import TaxKernel.Global2
 
@@ -41,7 +42,7 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
 def p13chZhCcm : QtyTable := QtyTable.ofCeilings [(1200, 69), (1400, 88), (1600, 108), (1800, 128), (2000, 148), (2500, 208), (3000, 358), (3500, 508), (4000, 658), (4500, 808), (5000, 958), (5500, 1108), (6000, 1258), (7000, 1558), (8000, 1858), (9000, 2158), (10000, 2458)] 2758
 def p13chZhKg : QtyTable := QtyTable.ofCeilings [(1200, 50), (1400, 70), (1600, 100), (1800, 130), (2000, 160), (2200, 190), (2400, 310), (2600, 430), (2800, 550), (3000, 670), (3200, 790)] 930
 def p13chZhVeh : List VehicleTax :=
-  [ { name := "Verkehrsabgabe (Kanton Zürich)", kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],     when := [(.engineCcm, -1, 11000), (.massKg, -1, 3500)], parts := [(.engineCcm, p13chZhCcm), (.massKg, p13chZhKg)], level := .local,     statute := "Verkehrsabgabengesetz ZH (LS 741.1), Verkehrsabgabenverordnung (LS 741.11): Hubraum + Gesamtgewicht" } ]
+  [ { name := "Verkehrsabgabe (Kanton Zürich)", kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],     when := [(.engineCcm, -1, 11000), (.massKg, -1, 3500)], parts := [(.engineCcm, p13chZhCcm), (.massKg, p13chZhKg)], level := .local,     statute := "Verkehrsabgabengesetz ZH (LS 741.1), Verkehrsabgabenverordnung (LS 741.11): Hubraum + Gesamtgewicht" } ]
 
 /-- Cantone Ticino, Imposta di circolazione per automobili (LITC, RL 760.300; formula del Gran Consiglio
 11.12.2023, in vigore dal 01.01.2024, applies 2024-2026; verified on
@@ -53,7 +54,7 @@ Idrogeno 0.7, Altri carburanti 2.7. Input massKg is read as massa a vuoto for TI
 Each Kv is stored as 10*Kv and scaled by multiplierBp := 1000 (x 0.1), rounded half-up to CHF 1. -/
 def p13chTiRule (fuel : VehicleFuel) (kv10 : Int) : VehicleTax :=
   { name := "Imposta di circolazione (Cantone Ticino)",
-    kinds := ["car"],
+    kinds := [.car],
     fuels := [fuel],
     region := "TI",
     when := [(.massKg, -1, -1), (.engineKw, -1, -1)],
@@ -89,11 +90,11 @@ def notes : List String := ["CH 5200 Verkehrsabgabe (Kanton Zürich) pass 13: zh
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  let nonTi := g.vehicles.any (fun v => v.region != "TI")
+  let nonTi := g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti)
   (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe / Imposta di circolazione: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (grade C)"] else [])
   ++ (if nonTi then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every non-TI vehicle"] else [])
-  ++ (if g.vehicles.any (fun v => v.region != "TI" && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (grade C)"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1984, massKg := 1950, firstRegYear := 2019 } == 308

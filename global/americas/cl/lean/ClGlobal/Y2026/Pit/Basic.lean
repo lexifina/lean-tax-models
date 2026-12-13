@@ -153,12 +153,18 @@ def afpArt17Year (annual : Int) (profile : ClTax.PensionPayroll) : Int :=
     let b := min (monthOf annual i) (ufCap (topeUFTenthsOfMonth i) (at! ufPrev i))
     acc + divR .halfUp (b * rateAFP) BP) 0
 
+/-- DL 3.500 art. 20 O inc. 1: "el equivalente al quince por ciento de lo ahorrado" (15 % = 1500 bp). -/
+def apvBonusBp : Int := 1500
+/-- DL 3.500 art. 20 O: "la bonificación no podrá ser superior a seis unidades tributarias mensuales". -/
+def apvBonusCapUtm : Int := 6
+/-- DL 3.500 art. 20 O: savings "que no superen en su conjunto la suma equivalente a diez veces el total de cotizaciones" (art. 17 inc. 1). -/
+def apvQualMult : Int := 10
 /-- DL 3.500 art. 20 O (version 2026-11-30): APV Régimen A 15 % fiscal bonus, capped at 6 Dec UTM (436,812)
 and qualifying savings capped at 10x annual art. 17 inc. 1 mandatory AFP contributions. -/
 def apvRegimeABonus (apvA wage : Int) (profile : ClTax.PensionPayroll) : Int :=
   if apvA ≤ 0 then 0 else
-  let qual := min apvA (10 * afpArt17Year wage profile)
-  min (divR .halfUp (qual * 1500) BP) (6 * utm.getLast!)
+  let qual := min apvA (apvQualMult * afpArt17Year wage profile)
+  min (divR .halfUp (qual * apvBonusBp) BP) (apvBonusCapUtm * utm.getLast!)
 
 def wageMonth (cm : Int) (g : Int) (i : Nat) (pensionOffset : Int) (profile : ClTax.PensionPayroll)
     (apvB : Int := 0) : Int × Int :=
@@ -233,7 +239,7 @@ being the "Value up to 18 June" (note 1; 2024 table: UTM 65 967, UTA 791 604, fi
 def oecdCommission : Int := 115
 def julyUTA : Int := 12 * at! utm 5
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let reliq := args.contains "--reliquidar" || (c.bool? "reliquidar").getD false
   let oecd := args.contains "--oecd"
   let cm := (c.int? "clAfpCommission").getD (if oecd then oecdCommission else 0)
@@ -362,22 +368,31 @@ def country : Country :=
 #guard art55TerHalf 1 == 91304 && art55TerHalf 3 == 273913
 #guard afPerChild26 500000 == 268836 && afPerChild26 750000 == 164980 && afPerChild26 1200000 == 52124 && afPerChild26 2000000 == 0
 #guard
-  let c0 : Canon := { id := "sp0", year := 2026, adults := [{ age := 35, wages := 24934820 }], children := [] }
-  let c3 : Canon := { c0 with id := "sp3", children := [{ age := 10 }, { age := 8 }, { age := 6 }] }
+  let c0 : HouseholdLine := { id := "sp0", year := 2026, adults := [{ age := 35, wages := 24934820 }], children := [] }
+  let c3 : HouseholdLine := { c0 with id := "sp3", children := [{ age := 10 }, { age := 8 }, { age := 6 }] }
   let o0 := out [] c0
   let o3 := out [] c3
   o0.incomeTax == 360883 && o3.incomeTax == 0 && o3.benefits == 0
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
-  let cA : Canon := { id := "m75", year := 2026, adults := [{ age := 35, wages := 18701115 }, { age := 35, wages := 6233705 }], children := [{ age := 10 }, { age := 8 }, { age := 6 }] }
-  let cB : Canon := { cA with id := "m25", adults := [{ age := 35, wages := 6233705 }, { age := 35, wages := 18701115 }] }
+  let cA : HouseholdLine := { id := "m75", year := 2026, adults := [{ age := 35, wages := 18701115 }, { age := 35, wages := 6233705 }], children := [{ age := 10 }, { age := 8 }, { age := 6 }] }
+  let cB : HouseholdLine := { cA with id := "m25", adults := [{ age := 35, wages := 6233705 }, { age := 35, wages := 18701115 }] }
   let oA := out [] cA
   let oB := out [] cB
   oA.incomeTax == 0 && oA.benefits == 806508 && oA.incomeTax == oB.incomeTax && oA.benefits == oB.benefits
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard
-  let cHi : Canon := { id := "hi", year := 2026, adults := [{ age := 40, wages := 45000000 }], children := [{ age := 10 }, { age := 8 }] }
-  let cHi0 : Canon := { cHi with id := "hi0", children := [] }
+  let cHi : HouseholdLine := { id := "hi", year := 2026, adults := [{ age := 40, wages := 45000000 }], children := [{ age := 10 }, { age := 8 }] }
+  let cHi0 : HouseholdLine := { cHi with id := "hi0", children := [] }
   (out [] cHi).incomeTax == (out [] cHi0).incomeTax && (out [] cHi).benefits == 0
 
 end ClTax26
+
+-- B6 statute tests: begin (pesos, January 2026 (month index 0, UF of the prior month-end 39 727,96); expected values by arithmetic from the anchored rate and cap (ClGlobal/Anchors.lean) and the quoted provision; not the model's output)
+/- DL 3.500 art. 85: health contribution 7 % of the taxable pay up to 60 UF. 60 x 39 727,96 = 2 383 677,6 -> 2 383 678.
+   pay 1 000 000: 70 000; pay 2 383 678 (the cap): 7 % = 166 857,46 -> 166 857; pay 5 000 000: capped, 166 857. -/
+-- provenance: statute (DL 3.500 art. 85 7 % up to 60 UF, via anchors anchor_ClTax26_ratePensionHealth / anchor_ClTax26_pensionCapUFTenths)
+#guard ClTax26.pensionContrib 1000000 0 == 70000
+#guard ClTax26.pensionContrib 2383678 0 == 166857
+#guard ClTax26.pensionContrib 5000000 0 == 166857
+-- B6 statute tests: end

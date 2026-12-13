@@ -48,7 +48,7 @@ open TaxKernel TaxKernel.Global
 
 /-- Vägtrafikskattelag (2006:227) 2 kap. 8-10 §§ (öre a year; multiplierBp 100 gives kronor) -/
 def p10seCar (fs : List VehicleFuel) (f t : Nat) (fixed : Int) (co2 : QtyTable) (st : String) : VehicleTax :=
-  { name := "Fordonsskatt", kinds := ["car"], fuels := fs, regFrom := f, regTo := t, fixed := fixed,   parts := [(.co2GKm, co2)], multiplierBp := 100, statute := st }
+  { name := "Fordonsskatt", kinds := [.car], fuels := fs, regFrom := f, regTo := t, fixed := fixed,   parts := [(.co2GKm, co2)], multiplierBp := 100, statute := st }
 def p10seNonDiesel : List VehicleFuel := [.petrol, .hybrid, .pluginHybrid, .electric, .lpg, .hydrogen, .other]
 def p10seVeh : List VehicleTax :=
   [p10seCar [.cng] 2006 0 36000 { steps := [(111, 1100)] } "2 kap. 7-9 §§: grundbelopp 360 kr, 11 kr per g CO2/km above 111 (gas other than LPG)",  p10seCar p10seNonDiesel 2023 0 36000 { steps := [(75, 10700), (125, 13200)] } "2 kap. 7, 8, 9 a §§: first three years: 360 kr, 107 kr per g above 75 to 125, 132 kr per g above 125",  p10seCar [.diesel] 2023 0 61000 { steps := [(0, 1352), (75, 12052), (125, 14552)] } "2 kap. 7, 8, 9 a, 10 §§: first three years, diesel: 360 kr + 107 / 132 kr per g + bränsletillägg 13,52 kr per g + miljötillägg 250 kr",  p10seCar p10seNonDiesel 2006 2022 36000 { steps := [(111, 2200)] } "2 kap. 7-9 §§: grundbelopp 360 kr, 22 kr per g CO2/km above 111",  p10seCar [.diesel] 2018 2022 61000 { steps := [(0, 1352), (111, 3552)] } "2 kap. 7 § tredje stycket, 8-10 §§: diesel of fordonsår 2018 or later: 360 kr + 22 kr per g above 111 + bränsletillägg 13,52 kr per g + miljötillägg 250 kr",  p10seCar [.diesel] 2008 2017 110320 { steps := [(111, 5214)] } "2 kap. 7 § andra stycket, 8-10 §§: diesel: (360 kr + 22 kr per g above 111) x bränslefaktor 2,37 + miljötillägg 250 kr",  p10seCar [.diesel] 2006 2007 135320 { steps := [(111, 5214)] } "2 kap. 7 § andra stycket, 8-10 §§: diesel: (360 kr + 22 kr per g above 111) x 2,37 + miljötillägg 500 kr (taxable before the end of 2007)"]
@@ -79,7 +79,7 @@ def statutoryVehicleYear (v : Vehicle) (j : Lean.Json) : Nat :=
 
 def veteranAge (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
   let y := statutoryVehicleYear v j
-  (g.year == 2025 || g.year == 2026) && v.kind == "car" && 0 < y && y + 30 ≤ g.year
+  (g.year == 2025 || g.year == 2026) && v.kind == .car && 0 < y && y + 30 ≤ g.year
 
 def professionalTraffic (j : Lean.Json) : Option Bool :=
   (j.getObjValAs? Bool "seProfessionalTraffic").toOption
@@ -92,7 +92,7 @@ def ordinaryVehicleTax (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
 -- older El/Hybrid/2005 cars use the CO2 branch; the vehicle year governs the split.
 def co2Category (v : Vehicle) (j : Lean.Json) : Option Bool :=
   let y := statutoryVehicleYear v j
-  if v.kind != "car" || y == 0 then none else if 2006 ≤ y then some true else
+  if v.kind != .car || y == 0 then none else if 2006 ≤ y then some true else
   if [.electric, .hybrid, .pluginHybrid].contains v.fuel then some true else
   match (TaxKernel.K.«seEnvironmentalClass».str j).toLower with
   | "2005" | "2005 pm" | "el" | "hybrid" => some true
@@ -170,7 +170,7 @@ def vehicleProfile (v : Vehicle) (j : Lean.Json) : Option (Vehicle × List Vehic
         then p17seVeh else ordinaryCo2Rules gas)
 
 def annualNonLiable (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
-  (g.year == 2025 || g.year == 2026) && v.kind == "car" &&
+  (g.year == 2025 || g.year == 2026) && v.kind == .car &&
     (TaxKernel.K.«seOffRoadAllYear».bool j false || TaxKernel.K.«seTemporaryRegistrationAllYear».bool j false)
 
 -- National Sweden, both 2025/2026: VTSL 2 kap. 11 §, 5 kap. 2 § and bilaga 1;
@@ -189,10 +189,10 @@ def listedRegisterMunicipality (j : Lean.Json) : Bool :=
 
 -- Part-year assessments and changes of register address need their payment events.
 def fullAnnualMunicipalityScope (g : CanonGlobal) (v : Vehicle) : Bool :=
-  (g.year == 2025 || g.year == 2026) && v.kind == "car" && v.months == 12 &&
+  (g.year == 2025 || g.year == 2026) && v.kind == .car && v.months == 12 &&
   0 < v.firstRegYear && v.firstRegYear < g.year &&
-  (v.heldFrom == "" || v.heldFrom == s!"{g.year}-01-01") &&
-  (v.heldTo == "" || v.heldTo == s!"{g.year}-12-31")
+  (v.heldFrom == .absent || v.heldFrom.isDay g.year 1 1) &&
+  (v.heldTo == .absent || v.heldTo.isDay g.year 12 31)
 
 def municipalityCharge (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) (c : Charge) : Charge :=
   if !listedRegisterMunicipality j || !fullAnnualMunicipalityScope g v then c else

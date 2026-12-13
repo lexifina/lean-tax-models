@@ -68,26 +68,34 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -96,7 +104,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -279,7 +287,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -326,13 +334,13 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- KSL §§ 49 A(3)(1), 49 D(1); AMBL §§ 1, 2(1)(4). Both fields denote gross
 ordinary qualifying employer payments, not pension distributions or transfers. -/
-def employerPensionLevy (key : String) (year : Nat) : Rule :=
+def employerPensionLevy (key : TaxKernel.InputKey) (year : Nat) : Rule :=
   { key, who := .adult, name := "AM-bidrag af arbejdsgiverindbetalt pensionsbidrag",
     statute := "Kildeskatteloven §§ 49 A, stk. 3, nr. 1 og 49 D; arbejdsmarkedsbidragsloven §§ 1 og 2, stk. 1, nr. 4: 8 pct. af grundlaget; lov nr. 96/2025 § 1: 0 pct. til og med det indkomstår, hvor personen fylder 17 år, fra 2026",
     taxable := fun adult _ =>
       let age := (adult.getObjValAs? Nat "age").toOption.getD 40
-      if (year >= 2026 && age < 18) || (key == "employerPension" && TaxKernel.K.«employerPensionContribution».int adult > 0)
-      then 0 else pos (num adult key),
+      if (year >= 2026 && age < 18) || (key.name == TaxKernel.K.«employerPension».name && TaxKernel.K.«employerPensionContribution».int adult > 0)
+      then 0 else pos (num adult key.name),
     acts := [.levy .pit .entity .central "Arbejdsmarkedsbidrag (8 %)" 800] }
 
 /-! model review, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
@@ -346,46 +354,46 @@ def kidAll (c : Json) : Int := kidDiv c + kidOrd c
 /-- Kildeskatteloven § 5, stk. 1: a child is taxed independently; stk. 2: income of a gift from the parents to a child
 under 18 is taxed on the giver. The gift is stated by `incomeFromParentGift` on the child. -/
 def dkKidParent (c : Json) : Bool := TaxKernel.K.«age».int c < 18 && TaxKernel.K.«incomeFromParentGift».bool c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Afkast af gave fra forældre til barn under 18 år (beskattes hos giveren) (interest)",
     statute := "kildeskatteloven § 5, stk. 2",
-    taxable := fun c _ => if kidLead c k && (dkKidParent c) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (dkKidParent c) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Afkast af gave fra forældre til barn under 18 år (beskattes hos giveren) (dividends)",
     statute := "kildeskatteloven § 5, stk. 2",
-    taxable := fun c _ => if kidLead c k && (dkKidParent c) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (dkKidParent c) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "Barnets egen skat af kapital- og aktieindkomst",
     statute := "kildeskatteloven § 5, stk. 1 (barnet beskattes selvstændigt); personskatteloven §§ 4, 4 a, 8 a, 10, stk. 2 (personfradrag for personer under 18 år)",
-    taxable := fun c _ => if kidLead c k && (!dkKidParent c) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (!dkKidParent c) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rulesFor (year : Nat) : List Rule := kidRules ++ [
-  { key := "employeeShareBenefit", who := .adult, name := "Aktier og købeoptioner i ansættelsesforhold",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Aktier og købeoptioner i ansættelsesforhold",
     statute := "ligningsloven § 28 (værdien er personlig indkomst); § 7 P (ordning efter aftale: beskattes først ved afståelse som aktieindkomst)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "Skat og AM-bidrag af fratrædelsesgodtgørelse",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Skat og AM-bidrag af fratrædelsesgodtgørelse",
     statute := "ligningsloven § 7 U (fratrædelsesgodtgørelse skattefri med 8.000 kr), personskatteloven § 3; arbejdsmarkedsbidragsloven § 2",
-    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 8000), acts := [.add "wages" .income] },
+    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 8000), acts := [.add TaxKernel.K.«wages» .income] },
   -- AMBL § 1: the contribution is a separate state levy, not the change in local income tax.
-  { key := "employerPensionContribution", who := .adult, name := "Skattevirkning af arbejdsgiverindbetalt pensionsbidrag i årsberegningen",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Skattevirkning af arbejdsgiverindbetalt pensionsbidrag i årsberegningen",
     statute := "pensionsbeskatningsloven § 19 (bidrag til arbejdsgiveradministreret ordning medregnes ikke i indkomsten); ligningsloven §§ 9 J, 9 L (fradragsgrundlag omfatter kvalificerende pensionsbidrag)",
     taxable := fun adult _ =>
       let gross := TaxKernel.K.«employerPensionContribution».int adult
       if gross > 0 then gross - TaxKernel.K.«employerPension».int adult else 0,
-    acts := [.alias "employerPension"] },
-  employerPensionLevy "employerPensionContribution" year,
-  employerPensionLevy "employerPension" year,
-  { key := "homeLoanInterest", who := .household, name := "Renteudgifter i kapitalindkomst",
+    acts := [.alias TaxKernel.K.«employerPension»] },
+  employerPensionLevy TaxKernel.K.«employerPensionContribution» year,
+  employerPensionLevy TaxKernel.K.«employerPension» year,
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Renteudgifter i kapitalindkomst",
     statute := "personskatteloven § 4 (1) nr. 1; § 11 (negativ nettokapitalindkomst, 50.000 kr pr. person, ægtefælleoverførsel); kommuneskat efter native bopæl",
-    taxable := fun h _ => -TaxKernel.K.«homeLoanInterest».int h, acts := [.add "interest" .income] },
-  { key := "investmentLoanInterest", who := .household, name := "Renteudgifter i kapitalindkomst",
+    taxable := fun h _ => -TaxKernel.K.«homeLoanInterest».int h, acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Renteudgifter i kapitalindkomst",
     statute := "personskatteloven § 4 (1) nr. 1; § 11 (netto med øvrige renter, 50.000 kr pr. person, ægtefælleoverførsel)",
-    taxable := fun h _ => -TaxKernel.K.«investmentLoanInterest».int h, acts := [.add "interest" .income] },
-  { key := "childEarnings", who := .child, name := "Barnets egen skat og AM-bidrag",
+    taxable := fun h _ => -TaxKernel.K.«investmentLoanInterest».int h, acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Barnets egen skat og AM-bidrag",
     statute := "kildeskatteloven § 1, personskatteloven § 3; arbejdsmarkedsbidragsloven § 2",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Fri bolig",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Fri bolig",
     statute := "LL § 16, stk. 1 og 3: almindelig helårsbolig, skattepligtig markedsleje efter egenbetaling. AMBL § 2, stk. 2, nr. 6 omfatter bolig efter LL § 16, stk. 9, ikke denne almindelige bolig. Særreglerne i stk. 7–9 beregnes ikke her.",
-    taxable := fun adult _ => pos (TaxKernel.K.«employerHousingValue».int adult), acts := [.alias "ordinaryHousingIncome"] } ]
+    taxable := fun adult _ => pos (TaxKernel.K.«employerHousingValue».int adult), acts := [.alias TaxKernel.K.«ordinaryHousingIncome»] } ]
 
 def rules25 : List Rule := rulesFor 2025
 def rules26 : List Rule := rulesFor 2026

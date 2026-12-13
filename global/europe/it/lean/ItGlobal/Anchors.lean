@@ -1,12 +1,15 @@
 import ItGlobal.Consumption
 import ItGlobal.Corporate
 import ItGlobal.HouseholdConcepts
+import ItGlobal.Other
 import ItGlobal.Property
 import ItGlobal.Social
 import ItGlobal.Y2026.Consumption
 import ItGlobal.Y2026.Irap
+import ItGlobal.Y2026.Model
 import ItGlobal.Y2026.Pit.Irpef
 import ItGlobal.Y2026.Pit.Params
+import ItGlobal.Y2026.Social
 
 /-!
 # ItGlobal: parameters anchored in the in-force text
@@ -272,3 +275,63 @@ theorem anchor_ITTax26_iseePenCap : ITTax26.iseePenCap = 100000 := by decide
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/dpcm159-all1_gl_20260101.txt (sha256 0c93114a89f3211b, offset 241), in force: DPCM 159/2013 Allegato 1 (scala di equivalenza), Normattiva version 2026-01-01 (italy-law@6039fa40); parameters x 100: "Numero componenti Parametro 1 1,00 2 1,57 3 2,04 4 2,46 5 2,85 Il parametro della scala di equivalenza e' incrementato di 0,35 per ogni ulteriore componente.". Reviewed. -/
 theorem anchor_A11_ITTax26_scalaBase : ITTax26.scalaBase 1 = 100 ∧ ITTax26.scalaBase 2 = 157 ∧ ITTax26.scalaBase 3 = 204 ∧ ITTax26.scalaBase 4 = 246 ∧ ITTax26.scalaBase 5 = 285 ∧ ITTax26.scalaBase 6 = 285 + 35 ∧ ITTax26.scalaBase 8 = 285 + 3 * 35 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l199_2025_art1_italy-law_3249e7d0724a.md (sha256 9c34dafab94c37e4, offset 78450), in force: Global law italy-law@3249e7d (Normattiva text of L. 199/2025, legge di bilancio 2026, art. 1, saved as it/law/l199_2025_art1_italy-law_3249e7d0724a.md): the comma replacing the excise rule from 1.1.2026 (benzina -4,05 cent, gasolio +4,05 cent): TUA All. I rates "rideterminate nella seguente identica misura": benzina 672,90 EUR per 1 000 l (cents per 1 000 l = num x 1 000 x 100 / den): "a decorrere dal 1° gennaio 2026 e' applicata una riduzione dell'accisa sulle benzine nella misura di 4,05 centesimi di euro per litro e un aumento, nella medesima misura, dell'accisa applicata al gasolio impiegato come carburante. Conseguentemente le aliquote di accisa sulle benzine e sul gasolio impiegato come carburante di cui all'allegato I al testo unico delle disposizioni legislative concerne". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_Consumption_petrol_a21 : ItGlobal.Y2026.Consumption.petrol.perUnitNum * 1000 * 100 / ItGlobal.Y2026.Consumption.petrol.perUnitDen = 67290 ∧ ItGlobal.Y2026.Consumption.petrol.validFrom = none := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l199_2025_art1_italy-law_3249e7d0724a.md (sha256 9c34dafab94c37e4, offset 78450), in force: Global law italy-law@3249e7d (Normattiva text of L. 199/2025, legge di bilancio 2026, art. 1, saved as it/law/l199_2025_art1_italy-law_3249e7d0724a.md): the comma replacing the excise rule from 1.1.2026 (benzina -4,05 cent, gasolio +4,05 cent): TUA All. I rates "rideterminate nella seguente identica misura": gasolio usato come carburante 672,90 EUR per 1 000 l (cents per 1 000 l = num x 1 000 x 100 / den): "a decorrere dal 1° gennaio 2026 e' applicata una riduzione dell'accisa sulle benzine nella misura di 4,05 centesimi di euro per litro e un aumento, nella medesima misura, dell'accisa applicata al gasolio impiegato come carburante. Conseguentemente le aliquote di accisa sulle benzine e sul gasolio impiegato come carburante di cui all'allegato I al testo unico delle disposizioni legislative concerne". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_Consumption_diesel_a21 : ItGlobal.Y2026.Consumption.diesel.perUnitNum * 1000 * 100 / ItGlobal.Y2026.Consumption.diesel.perUnitDen = 67290 ∧ ItGlobal.Y2026.Consumption.diesel.validFrom = none := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/it_inps_circolare_6_2026-01-30_20261126.txt (sha256 9532d9b000e3e173, offset 15518), in force: INPS circolare n. 6 del 30 gennaio 2026, §§ 5-6 (inps.it, copied by A24 from exchange/law/IT + ARCHIVE_INDEX): for 2026 prima fascia di retribuzione pensionabile 56.224,00 euro (DL 384/1992 art. 3-ter) and massimale annuo della base contributiva 122.295,00 euro (L. 335/1995 art. 2 c. 18); model in cents: "Posto che la prima fascia di retribuzione pensionabile è stata determinata, per l'anno 2026, in 56.224,00 euro, l'aliquota aggiuntiva dell’1% deve essere applicata sulla quota di retribuzione eccedente il predetto tetto retributivo che, rapportato a dodici mesi, è pari a 4.685,00 euro. Si rammenta, infatti, che ai fini del versamento del contributo aggiuntivo in questione deve essere osservato il ". Reviewed. -/
+theorem anchor_ITTax26_inpsBandY_a24 : ITTax26.inpsBandY 2026 = 56224 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/it_inps_circolare_6_2026-01-30_20261126.txt (sha256 9532d9b000e3e173, offset 17311), in force: INPS circolare n. 6 del 30 gennaio 2026, §§ 5-6 (inps.it, copied by A24 from exchange/law/IT + ARCHIVE_INDEX): for 2026 prima fascia di retribuzione pensionabile 56.224,00 euro (DL 384/1992 art. 3-ter) and massimale annuo della base contributiva 122.295,00 euro (L. 335/1995 art. 2 c. 18); model in cents: "è pari, per l'anno 2026, a 122.295,40 euro, che arrotondato all’unità di euro è pari a 122.295,00 euro. Anno 2026 Euro Massimale annuo della base contributiva 122.295,00". Reviewed. -/
+theorem anchor_ITTax26_inpsMaxY_a24 : ITTax26.inpsMaxY 2026 = 122295 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/it_inps_circolare_6_2026-01-30_20261126.txt (sha256 9532d9b000e3e173, offset 17311), in force: INPS circolare n. 6 del 30 gennaio 2026, §§ 5-6 (inps.it, copied by A24 from exchange/law/IT + ARCHIVE_INDEX): for 2026 prima fascia di retribuzione pensionabile 56.224,00 euro (DL 384/1992 art. 3-ter) and massimale annuo della base contributiva 122.295,00 euro (L. 335/1995 art. 2 c. 18); model in cents (the 2026 IVS contribution ceiling, euro): "è pari, per l'anno 2026, a 122.295,40 euro, che arrotondato all’unità di euro è pari a 122.295,00 euro. Anno 2026 Euro Massimale annuo della base contributiva 122.295,00". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_Social_c0_a24 : ItGlobal.Y2026.Social.c0.ceiling = 122295 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs174_2024_all_art74_italy-law_3249e7d0724a.md (sha256 cb8c2529469c977b, offset 101), in force: D.Lgs. 174/2024 Allegato art. 74 c. 1 (in force 29.11.2024; italy-law mirror at 3249e7d0, current text); rate in bp: "applicando l'aliquota del 3 per cento all'ammontare dei ricavi tassabili". Reviewed. -/
+theorem anchor_ItGlobal_Other_dstRateBp_o8 : ItGlobal.Other.dstRateBp = 3 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs174_2024_all_art64_italy-law_3249e7d0724a.md (sha256 9dc09c55cc0767ce, offset 382), in force: D.Lgs. 174/2024 Allegato art. 64 c. 1 (in force 29.11.2024); whole euros (company inputs in whole units): "ricavi ovunque realizzati non inferiore a 750 milioni di euro". Reviewed. -/
+theorem anchor_ItGlobal_Other_dstWorldThreshold_o8 : ItGlobal.Other.dstWorldThreshold = 750 * 1000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs174_2024_all_art74_italy-law_3249e7d0724a.md (sha256 cb8c2529469c977b, offset 101), in force: D.Lgs. 174/2024 Allegato artt. 64, 74; dstF reads dstRateBp and dstWorldThreshold: "applicando l'aliquota del 3 per cento all'ammontare dei ricavi tassabili". Reviewed. -/
+theorem anchor_ItGlobal_Other_dstF_params_o8 : ItGlobal.Other.dstRateBp = 300 ∧ ItGlobal.Other.dstWorldThreshold = 750000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dpr642_1972_tariffa_art13_vig20260701.txt (sha256 e9ec003fecbbcbd6, offset 9115), in force: DPR 642/1972 Tariffa parte I art. 13 c. 2-ter, Normattiva testo in vigore dal 23-5-2026 al 31-12-2026; 2 per mille = 20 bp: "1,5 per mille per l'anno 2013 e 2 per mille a decorrere dall' anno 2014". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_bolloFinRateBp_o8 : ItGlobal.Y2026.bolloFinRateBp = 2 * 10 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dpr642_1972_tariffa_art13_vig20260701.txt (sha256 e9ec003fecbbcbd6, offset 9115), in force: DPR 642/1972 Tariffa art. 13 c. 2-ter (vigente 23-5-2026 to 31-12-2026): 1 234 567 x 2/1000 = 2 469,134 -> 2 469 (half up): "1,5 per mille per l'anno 2013 e 2 per mille a decorrere dall' anno 2014". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_bolloFinDue_o8 : ItGlobal.Y2026.bolloFinDue 1234567 = 2469 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dpr642_1972_tariffa_art13_vig20260701.txt (sha256 e9ec003fecbbcbd6, offset 6099), in force: DPR 642/1972 Tariffa art. 13 nota 3-bis, vigente 23-5-2026 to 31-12-2026; whole euros: "il valore medio di giacenza risultante dagli estratti e dai libretti è complessivamente non superiore a euro 5.000". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_bolloDepositExemptMax_o8 : ItGlobal.Y2026.bolloDepositExemptMax = 5000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dpr642_1972_tariffa_art13_vig20260701.txt (sha256 e9ec003fecbbcbd6, offset 5616), in force: DPR 642/1972 Tariffa art. 13 c. 2-bis lett. a) euro 34,20 (model: 34 whole euros, rounded down to the Out whole-unit contract; 0,20 EUR not represented) and nota 3-bis 5.000: "a) se il cliente è persona fisica b) se il cliente è soggetto diverso da persona fisica euro 34,20 euro 118,00". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_bolloDeposits_o8 : ItGlobal.Y2026.bolloDepositDuty = 34 ∧ ItGlobal.Y2026.bolloDepositExemptMax = 5000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs148_2015_art23_vig20261201.txt (sha256 50b23e6062fc5e38, offset 2415), in force: D.Lgs. 148/2015 art. 23 c. 1, Normattiva vigente 2026-12-01; 0,60 % = 60 bp: "di cui 0,60 per cento a carico dell'impresa". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_Social_cigsEmployerRateBp_o8 : ItGlobal.Y2026.Social.cigsEmployerRateBp = 60 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs148_2015_art23_vig20261201.txt (sha256 50b23e6062fc5e38, offset 2415), in force: D.Lgs. 148/2015 art. 23 c. 1 (0,60 % employer) and art. 20 c. 1 (mediamente più di quindici dipendenti; thousandths): "di cui 0,60 per cento a carico dell'impresa". Reviewed. -/
+theorem anchor_ItGlobal_Y2026_Social_declaredSchemeRate_o8 : ItGlobal.Y2026.Social.cigsEmployerRateBp = 60 ∧ ItGlobal.Y2026.Social.cigsMinMeanMilli = 15 * 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l845_1978_art25_vig20260701.txt (sha256 f7b5bcca38eebee8, offset 2922), in force: L. 845/1978 art. 25 c. 1 (testo in vigore dal 5-5-2023): contributo integrativo 0,30 per cento: "0,30 per cento delle retribuzioni soggette all'obbligo contributivo". Reviewed. -/
+theorem anchor_ItGlobal_Social_c4_o8 : ItGlobal.Social.c4.sched = TaxKernel.Schedule.flat 30 := by decide

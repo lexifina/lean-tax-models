@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import HuGlobal.ChargeIds
 
 /-!
 # HU 2025: Általános forgalmi adó (5111) and published excise rates (5121)
@@ -82,14 +83,14 @@ def businessChargesFor (v : Vat) (st : String) (g : CanonGlobal) : List Charge :
     then [v.businessCharge g.company st] else []
   else
   [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := "Áfa tv. 188. § (1)-(2), 191. § (2); 2025 Decree 5/2025 (I.25.) §§ 1-4: 18m; 2026 Act LXXXIV/2025 § 14: 20m; valid domestic election, prior/current turnover within limit, no input deduction")]
 def businessCharges (g : CanonGlobal) : List Charge := businessChargesFor vat vatStatute g
 
 def excise : Excise :=
   { rates := [
       { good := .petrol, name := "Excise duty on petrol", perUnitNum := 1588, perUnitDen := 10, statute := "Jöt. 110. § (1) a) aa), (4)-(5); NAV 2025 I-IV: 158 800 Ft/ezer liter benzin" }, -- Jöt. 110. §; NAV 2025: "158 800 Ft/ezer liter benzin"
-      { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 323, perUnitDen := 10, adValoremBp := 2400, minNum := 226, minDen := 5, statute := "TEDB HU manufactured tobacco (1.7.2025): 32300 HUF per 1 000 cigarettes + 24.0 % of the retail selling price, at least 45200 HUF per 1 000" },
+      { good := .cigarettes, name := "Excise duty on cigarettes", chargeId := some HuGlobal.ChargeIds.ExciseDutyOnCigarettes, perUnitNum := 323, perUnitDen := 10, adValoremBp := 2400, minNum := 226, minDen := 5, statute := "TEDB HU manufactured tobacco (1.7.2025): 32300 HUF per 1 000 cigarettes + 24.0 % of the retail selling price, at least 45200 HUF per 1 000" },
       { good := .beer, name := "Excise duty on beer", perUnitNum := 1870, onPureAlcohol := true, statute := "TEDB HU beer (1.7.2025): 1870 HUF per hl and % vol (= per litre of pure alcohol)" },
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB HU still wine (1.7.2025): 0 HUF per hl of product" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 29452, perUnitDen := 5, onPureAlcohol := true, statute := "TEDB HU ethyl alcohol (1.7.2025): 589040 HUF per hl of pure alcohol" }] }
@@ -134,3 +135,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 235616
 
 end HuGlobal.Consumption
+
+-- B7 statute tests: begin (forint, 2026 company lines; expected values by arithmetic from the anchored Áfa tv. 188. § limit (HuGlobal/Anchors.lean); not the model's output)
+section B7Small
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Áfa tv. 188. § (2) (2026, Act LXXXIV/2025 § 14): alanyi adómentesség up to 20 000 000 Ft of annual supplies (prior and
+   current year); 191. § (2): a supply whose consideration exceeds the limit is taxable. Elected exemption, prior year
+   15 000 000: supplies of 20 000 000 -> exempt (0); one supply of 20 000 001 -> taxable at the 27 % standard rate
+   (Áfa tv. 82. § (1)): 27 % x 20 000 001 = 5 400 000,27 -> 5 400 000. -/
+-- provenance: statute (Áfa tv. 188. § (1)-(2), 191. § (2), via anchor anchor_HuGlobal_Consumption_smallLimit_a21)
+#guard (HuGlobal.Consumption.businessChargesFor HuGlobal.Consumption.vat HuGlobal.Consumption.vatStatute (b7g "{\"id\":\"h\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000000,\"vatSmallEnterprise\":true,\"vatPreviousYearTurnover\":15000000,\"sales\":[{\"good\":\"other\",\"net\":20000000}]}}")).map (·.due) == [0]
+#guard (HuGlobal.Consumption.businessChargesFor HuGlobal.Consumption.vat HuGlobal.Consumption.vatStatute (b7g "{\"id\":\"h\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000001,\"vatSmallEnterprise\":true,\"vatPreviousYearTurnover\":15000000,\"sales\":[{\"good\":\"other\",\"net\":20000001}]}}")).map (·.due) == [5400000]
+end B7Small
+-- B7 statute tests: end

@@ -47,26 +47,26 @@ theorem excise26_valid : TaxKernel.Global.Excise.wf excise26 = true := by decide
 (petrol 4,79 kr per litre, diesel 3 961 kr per m3) to 30.4.2026; SFS 2026:371 from 1.5.2026 (3,97 / 3 642), SFS 2026:1226 amending SFS2026:373 from
 1.10.2026 (2,39 / 1 561), SFS 2026:1227 from 1.12.2026 (4,79 / 3 961). Heating oil: Skatteverket2026datedtables publish markedheatingoil318+3642=3960SEK/m3 throughout2026. July-September petrol/diesel rates are1570/1242SEK/m3. -/
 def fuelRules26 : List ExciseRule :=
-  [{ good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 4790, perUnitDen := 1000, validTo := "2026-05-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2025 (table in force from 1.7.2025)): petrol to 30.4.2026 4790 SEK / m3 (research se 3, A)" },
-   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 3970, perUnitDen := 1000, validFrom := "2026-05-01", validTo := "2026-07-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:371): petrol 1.5.-30.6.2026 3970 SEK / m3 (research se 3, A)" },
-   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 1570, perUnitDen := 1000, validFrom := "2026-07-01", validTo := "2026-10-01", statute := "LSE1994:1776 2kap1; Skatteverket Skatt på bränsle,1juli-30september2026: petrolmiljöklass1 1570SEK/m3; originalquote:1 kronor 57 öre per liter; fetched26November2026" },
-   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 2390, perUnitDen := 1000, validFrom := "2026-10-01", validTo := "2026-12-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1226): petrol 1.10.-30.11.2026 2390 SEK / m3 (research se 3, A)" },
-   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 4790, perUnitDen := 1000, validFrom := "2026-12-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1227): petrol from 1.12.2026 4790 SEK / m3 (research se 3, A)" },
-   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3961, perUnitDen := 1000, validTo := "2026-05-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2025 (table in force from 1.7.2025)): diesel to 30.4.2026 3961 SEK / m3 (research se 3, A)" },
-   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3642, perUnitDen := 1000, validFrom := "2026-05-01", validTo := "2026-07-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:371): diesel 1.5.-30.6.2026 3642 SEK / m3 (research se 3, A)" },
-   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 1242, perUnitDen := 1000, validFrom := "2026-07-01", validTo := "2026-10-01", statute := "LSE1994:1776 2kap1; Skatteverket Skatt på bränsle,1juli-30september2026: dieselmiljöklass1 1242SEK/m3; originalquote:831 kronor per kubikmeter / 411 kronor per kubikmeter / 1 242 kronor per kubikmeter; fetched26November2026" },
-   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 1561, perUnitDen := 1000, validFrom := "2026-10-01", validTo := "2026-12-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1226): diesel 1.10.-30.11.2026 1561 SEK / m3 (research se 3, A)" },
-   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3961, perUnitDen := 1000, validFrom := "2026-12-01", statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1227): diesel from 1.12.2026 3961 SEK / m3 (research se 3, A)" }]
+  [{ good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 4790, perUnitDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 5 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2025 (table in force from 1.7.2025)): petrol to 30.4.2026 4790 SEK / m3 (research se 3, A)" },
+   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 3970, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 5 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:371): petrol 1.5.-30.6.2026 3970 SEK / m3 (research se 3, A)" },
+   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 1570, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "LSE1994:1776 2kap1; Skatteverket Skatt på bränsle,1juli-30september2026: petrolmiljöklass1 1570SEK/m3; originalquote:1 kronor 57 öre per liter; fetched26November2026" },
+   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 2390, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 12 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1226): petrol 1.10.-30.11.2026 2390 SEK / m3 (research se 3, A)" },
+   { good := .petrol, name := "Energi- och koldioxidskatt (bensin, miljöklass 1)", perUnitNum := 4790, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 12 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1227): petrol from 1.12.2026 4790 SEK / m3 (research se 3, A)" },
+   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3961, perUnitDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 5 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2025 (table in force from 1.7.2025)): diesel to 30.4.2026 3961 SEK / m3 (research se 3, A)" },
+   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3642, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 5 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:371): diesel 1.5.-30.6.2026 3642 SEK / m3 (research se 3, A)" },
+   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 1242, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := "LSE1994:1776 2kap1; Skatteverket Skatt på bränsle,1juli-30september2026: dieselmiljöklass1 1242SEK/m3; originalquote:831 kronor per kubikmeter / 411 kronor per kubikmeter / 1 242 kronor per kubikmeter; fetched26November2026" },
+   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 1561, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 12 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1226): diesel 1.10.-30.11.2026 1561 SEK / m3 (research se 3, A)" },
+   { good := .diesel, name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)", perUnitNum := 3961, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 12 1), statute := "LSE 1994:1776 2 kap. 1 § (SFS 2026:1227): diesel from 1.12.2026 3961 SEK / m3 (research se 3, A)" }]
 
 /-- SFS2026:3712kap1row3a (from1May),373 (from1Oct) as amended1226 and1227
 all print marked heatingoil318+3642=3960SEK/m3. Skatteverket2026January-April table independently prints the same amount.
 Official Svenskforfattningssamling PDFs actuallyread; SFS373 commencement1October2026. -/
 def heatingRules26 : List ExciseRule :=
   [{ good := .heatingOil, name := "Energi- och koldioxidskatt (eldningsolja)",
-     perUnitNum := 3960, perUnitDen := 1000, validTo := "2026-05-01",
+     perUnitNum := 3960, perUnitDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 5 1),
      statute := "LSE1994:1776 2kap1row3a; Skatteverket Skatt på bränsle,1januari-30april2026: markedheatingoil318energy+3642CO2=3960SEK/m3; originalquote:318 kronor per kubikmeter / 3 642 kronor per kubikmeter / 3 960 kronor per kubikmeter; fetched26November2026" },
    { good := .heatingOil, name := "Energi- och koldioxidskatt (eldningsolja)",
-     perUnitNum := 3960, perUnitDen := 1000, validFrom := "2026-05-01",
+     perUnitNum := 3960, perUnitDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 5 1),
      statute := "LSE1994:1776 2kap1row3a:SFS2026:371 from1May2026;SFS2026:373 as amended1226 from1Oct2026;SFS2026:1227 from1Dec2026, markedheatingoil318energy+3642CO2=3960SEK/m3" }]
 
 def gl (s : String) : CanonGlobal :=
@@ -98,8 +98,8 @@ def vatFamily (v : Vat) (st : String) : Family :=
 
 def families : List Family :=
   [Family.dated "5111 mervärdesskatt" [.vat, .excise]
-    (versions [("2026-01-01", vatFamily vat (vatStatute ++ "; 2026: 9 kap. as in force to 2026-03-31")),
-               ("2026-04-01", vatFamily vatApr vatStatuteApr)])]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), vatFamily vat (vatStatute ++ "; 2026: 9 kap. as in force to 2026-03-31")),
+               ((TaxKernel.Global.CalDay.ymd 2026 4 1), vatFamily vatApr vatStatuteApr)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -143,3 +143,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (exciseRuleCharges fuelRules26 (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"date\":\"2026-08-01\"}")).map (·.due) == []
 
 end SeGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (tobacco 2026 at a large quantity, wrong-number detection)
+/- B9: the existing guards (1 000 cigarettes at 5 000 kr, 20 at 69 kr) leave the 1 % part a whole number or below 1 kr.
+Lag (2022:155) om tobaksskatt 2 kap. 2 § (law/tobaksskatt_2022_155_kap2_2_gl_b9_20261212.md: "... per styck och 1 procent av
+detaljhandelspriset") with förordning (2025:885) 1 § 1 for 2026 (law/sfs2025_885_1_gl_b9_20261212.md: "2 kronor och 8 öre per
+styck"): 1 000 000 cigarettes at 987 654 kr -> 2 080 000 + 9 876,54 -> 2 089 876 kr (rounded down). -/
+-- provenance: statute (Lag (2022:155) om tobaksskatt 2 kap. 2 §, SFS 2025:885 1 § 1, law/sfs2025_885_1_gl_b9_20261212.md)
+#guard SeGlobal.Y2026.Consumption.cigaretteDue2026 { good := .cigarettes, amount := 987654, quantity := 1000000000 } == 2089876
+-- B9 statute tests: end

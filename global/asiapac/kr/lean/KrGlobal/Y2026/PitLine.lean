@@ -28,7 +28,7 @@ def k26 : Country :=
     compute := fun c => KrTax26.country.compute { c with year := 2026 }
     computeWith := fun args c => KrTax26.country.computeWith args { c with year := 2026 } }
 
-def pitLine26 (args : List String) (c : Canon) : Json := (k26.computeWith args c).toJson
+def pitLine26 (args : List String) (c : HouseholdLine) : Json := (k26.computeWith args c).toJson
 
 def evidence : String :=
   "소득세법 §55, §47, §50, §59 in the version in force 2026-07-01 unchanged (research kr.json pit); 2026 employee premiums: 국민연금 4.75 % (국민연금법 부칙 제4조①1), 기준소득월액 400 000-6 370 000 Jan-Jun and 410 000-6 590 000 Jul-Dec (보건복지부고시 제2026-31호), 건강보험 3.595 % (시행령 제44조①), 장기요양 0.4724 % (시행령 제4조), 고용보험 0.9 % unchanged (errata 2026-11-22, A); 자녀세액공제, 장려금, 아동수당 not re-read (2025 rules kept)"
@@ -46,10 +46,10 @@ def evidence : String :=
 /- The copy for 2025 is the 1.x. -/
 #guard (KrTax26.social 40 60000000 0 2025).total = 5642460
 /- Through the PIT line: employee 60 m (2026 vs 2025); a pensioner with dividends only: nothing changed. -/
-def hW : Canon := { id := "w", adults := [{ age := 40, wages := 60000000 }] }
+def hW : HouseholdLine := { id := "w", adults := [{ age := 40, wages := 60000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hW).employeeSocial = 5830440 ∧ (KrTax.country.computeWith [] hW).employeeSocial = 5642460
-def hD : Canon := { id := "d", adults := [{ age := 70 }], dividends := 10000000 }
+def hD : HouseholdLine := { id := "d", adults := [{ age := 70 }], dividends := 10000000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hD).incomeTax = (KrTax.country.computeWith [] hD).incomeTax
 

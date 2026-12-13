@@ -1,5 +1,6 @@
 import HuGlobal.Pit
 import TaxKernel.WellFormed
+import HuGlobal.ChargeIds
 
 /-!
 # HU 2025: Társasági adó (1200) and withholding on payments abroad
@@ -32,7 +33,7 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   -- Tao. tv. 17. § (2), 2025 and 2026: eligible prior losses reduce the base
   -- only up to "adóévi adóalap 50 százalékáig" (NAV 41, § 5.1).
-  { name := "Társasági adó", sched := Schedule.flat 900, lossFull := 0,
+  { name := "Társasági adó", chargeId := some HuGlobal.ChargeIds.TarsasagiAdo, sched := Schedule.flat 900, lossFull := 0,
     lossExcessBp := 5000 } -- Tao. tv. 17. § (2): "adóévi adóalap 50 százalékáig"
 
 -- provenance: property (well-formedness of the parameter record)

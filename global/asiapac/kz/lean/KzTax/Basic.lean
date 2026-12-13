@@ -85,11 +85,11 @@ def adultRow (a : Adult) (large : Bool) (ownMedical : Int := 0) (ownPension : In
 
 /-- SC248(3)(1), OSMS26(1)(7),28(7)(1): legacy profile with declared retirement facts.
 Receipt activates the supported profile; SC207(1) age remains the OPV exemption test. -/
-def retirementRulesFor (c : Canon) (a : Adult) (enabled : Bool) : Bool :=
+def retirementRulesFor (c : HouseholdLine) (a : Adult) (enabled : Bool) : Bool :=
   -- Social Code art. 248(3)(1) with art. 207(1): at 63 either sex has reached the age, so the exemption needs no further fact.
   enabled || a.pension > 0 || a.age >= 63 || TaxKernel.K.«kzPensionEmployerCategory».str c.raw "" == "retirementAge"
 
-def out (c : Canon) (retirementRules : Bool := false) : Out :=
+def out (c : HouseholdLine) (retirementRules : Bool := false) : Out :=
   let large := c.childrenUnder 18 ≥ 4
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => adultRow a (large && i = 0) (OwnSocial.medicalFor c a i) (OwnSocial.pensionFor c a i) (OwnSocial.adultRaw c i) (retirementRulesFor c a retirementRules)
   let earnTax := sumInts (rows.map (·.1))

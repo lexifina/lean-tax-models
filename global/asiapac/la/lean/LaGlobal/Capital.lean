@@ -31,4 +31,8 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .rent, amount := 100000 }] } []).map (·.due) == [10000]
 
+/- 10 % of the gross: dividends 123,456,789 -> 12,345,678; interest 98,765,432 -> 9,876,543 (rounded down). -/
+-- provenance: statute (Law on Income Tax 67/NA (2019) art. 39(5): «ອັດຕາ ສິບ ສວນຮ້ອຍ (10%) ຂອງລາຍໄດ້ທັງຫນົດ» for dividends, loan interest, rent; law/la_ita2019_67NA_ocr.txt)
+#guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 123456789 }, { kind := .interest, amount := 98765432 }] } []).map (·.due) == [12345678, 9876543]
+
 end LaGlobal.Capital

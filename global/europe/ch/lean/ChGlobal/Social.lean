@@ -17,11 +17,11 @@ Source: fedlex consolidations kept by the 1.x model (`germanic/ch/law/ahvg_2025-
 namespace ChGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "AHV/IV/EO-Beitrag Arbeitgeber", sched := Schedule.flat 530, ceiling := -1 }
+def c0 : Contribution := Contribution.withContribId ( { name := "AHV/IV/EO-Beitrag Arbeitgeber", sched := Schedule.flat 530, ceiling := -1 }) ⟨"ChGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
-def c1 : Contribution := { name := "ALV-Beitrag Arbeitgeber", sched := Schedule.flat 110, ceiling := 148200 }
+def c1 : Contribution := Contribution.withContribId ( { name := "ALV-Beitrag Arbeitgeber", sched := Schedule.flat 110, ceiling := 148200 }) ⟨"ChGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
@@ -127,9 +127,9 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- AHVG Art.21(1): "Personen, die das 65. Altersjahr vollendet haben".
       -- age66+ puts the reference-age month before this calendar year.
       -- Ages64/65 need the birthday/transition date; their existing treatment is retained.
-      let alvExempt := a.age >= 66 && c.name == c1.name
+      let alvExempt := a.age >= 66 && c.isContrib c1
       -- AHVV6quater: apply each employer's declared activity/election allowance.
-      let ahvProfile := c.name == c0.name && a.age >= 66
+      let ahvProfile := c.isContrib c0 && a.age >= 66
       charge o c.name a.wages
         (fun x => if ahvProfile then employerAhvBasis g i a else x)
         -- Equal5.3% employer share on the reduced base; wholeCHF output uses
@@ -420,3 +420,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c1.amount 200000 == 1630
 
 end ChGlobal.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/avig3_gl_20200926.txt, AVIG Art. 3 (2)-(3): "Bis zum massgebenden ... Höchstbetrag des versicherten Verdienstes der obligatorischen Unfallversicherung beträgt der Beitragssatz 2,2 Prozent. Arbeitgeber und Arbeitnehmer tragen den Beitrag je zur Hälfte" and law/uvv22_gl_20220101.txt, UVV Art. 22 (1): "Der Höchstbetrag des versicherten Verdienstes beläuft sich auf 148 200 Franken im Jahr", quoted): ceiling 148,200, rate 1.1 %: ticks (rate bp x earnings) at 148,199 / 148,200 / 148,201 = 16,301,890 / 16,302,000 / 16,302,000; earnings above 148,200 add nothing, 148,199 counts less
+#guard ChGlobal.Social.c1.ticks 148199 == 16301890
+#guard ChGlobal.Social.c1.ticks 148200 == 16302000
+#guard ChGlobal.Social.c1.ticks 148201 == 16302000
+#guard ChGlobal.Social.c1.ticks 148201 == ChGlobal.Social.c1.ticks 148200 && ChGlobal.Social.c1.ticks 296400 == ChGlobal.Social.c1.ticks 148200
+#guard decide (ChGlobal.Social.c1.ticks 148199 < ChGlobal.Social.c1.ticks 148200)
+-- B4 contribution ceiling statute tests: end

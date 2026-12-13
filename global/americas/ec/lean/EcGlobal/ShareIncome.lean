@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AmerCommon.Basic
 
 /-!
 Ecuador,national income tax,2025/2026. Original official Gazette3S587,
@@ -83,8 +84,8 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
   { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
-    c.tax == "Impuesto a la renta (sociedades)"
+  c.oecd == .cit && c.bearer == .entity && c.level == .central &&
+    c.isId AmerCommon.corpCitId  -- L057 (reviewer D11): by the id corpFamily sets (was: event "year" and the tax text)
 
 /-- Runtime ordinary-profile qualification; source checks are external. -/
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) (base : Int) : Bool :=
@@ -128,7 +129,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1200 uncomputed: separate share-income treatment requires all verified resident-society, direct Ecuador-domiciled legal-share, actual non-restructuring sale, outside-exchange-relief, final fiscal-gain, gain-already-in-profit and complete ordinary-accounting facts, one matching positive unlisted sale and a compatible ordinary company assessment. Stake/holding alone do not establish source or exemption; loss, mixed, valuation-adjusted and special profiles need separate treatment."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f) ++ [finalTaxFamily m]
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

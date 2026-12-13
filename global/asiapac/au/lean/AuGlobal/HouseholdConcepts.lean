@@ -74,7 +74,7 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   /-- AU s.82-10(3) maximum rate, ordinary assessment for supported within-cap payments. -/
@@ -82,14 +82,14 @@ inductive Act where
   /-- ITRA1986Sch7PartIcl1(aa), MLA1986s.8B: above-cap annual component. -/
   | auEtpExcess (name : String) (incomeRateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
@@ -98,13 +98,18 @@ inductive Act where
   /-- FBTAA 1986 s.5B(1C): retain the exact statutory fraction through final tax rounding. -/
   | levyFraction (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (numerator denominator : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -124,7 +129,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -182,7 +187,7 @@ def auAnnualTerminationTotal (year : Int) (p : Json) : Option Int :=
     if TaxKernel.K.«terminationPayment».has p && auWholeAmount p "terminationPayment" != some total then none else some total
 
 def auAnnualTerminationInput (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
-  let yr : Int := (m.year.toNat?.getD 2025)
+  let yr : Int := (m.year)
   let h := hhJ g
   if TaxKernel.K.«year».has h && TaxKernel.K.«year».int h != yr then g else
   let ads := ((TaxKernel.K.«adults».arr h).toList).map fun p =>
@@ -192,8 +197,8 @@ def auAnnualTerminationInput (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :
   withHh g (h.setObjVal! TaxKernel.K.«adults».name (Json.arr ads.toArray))
 
 def auAnnualTerminationUnknown (m : GlobalModel) (rs : List Rule) (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(rs.any (fun r => r.key == "terminationPayment")) then [] else
-  let yr : Int := (m.year.toNat?.getD 2025)
+  if g.entity == .company || !(rs.any (fun r => r.key.name == TaxKernel.K.«terminationPayment».name)) then [] else
+  let yr : Int := (m.year)
   (((TaxKernel.K.«adults».arr (hhJ g)).toList).zipIdx).filterMap fun (p, i) =>
     if !TaxKernel.K.«terminationPayments».has p then none else
     if (TaxKernel.K.«year».has (hhJ g) && TaxKernel.K.«year».int (hhJ g) != yr) || (auAnnualTerminationTotal yr p).isNone then
@@ -354,7 +359,7 @@ def auEtpForeignStatute : String :=
   "; ITRA1986Sch7PtIIcl1: ordinary nonresident30/37/45%, ETP remainder45%; ITAA1997s82-10 maximum15/30%; ITAA1936ss251T(a),251U(1)(d)/(2),MLA1986s8B(1): qualified full-year prescribed status, no Medicare/MLS"
 
 def auEtpForeignUnknown (rs : List Rule) (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(rs.any (fun r => r.key == "terminationPayment")) then [] else
+  if g.entity == .company || !(rs.any (fun r => r.key.name == TaxKernel.K.«terminationPayment».name)) then [] else
   (((TaxKernel.K.«adults».arr (hhJ g)).toList).zipIdx).filterMap fun (p, i) =>
     if p.getObjValD TaxKernel.K.«taxResident».name != Json.bool false ||
         (!TaxKernel.K.«terminationPayment».has p && !TaxKernel.K.«terminationPayments».has p) || auEtpForeignSimple g p then none else
@@ -526,7 +531,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     -- AU ITAA1997 s.82-10(4)(c),(5): cap uses this taxpayer's other taxable income,
     -- after deductions and non-assessable receipts; preserve per-adult allocation.
     let pForTax :=
-      if r.key == "terminationPayment" && r.who == .adult &&
+      if r.key.name == TaxKernel.K.«terminationPayment».name && r.who == .adult &&
           (st.g.household.year == 2025 || st.g.household.year == 2026) then
         let c := AuGlobal.Stack.freezeSbitoCanon (m.route st.g)
         let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length st.g)
@@ -570,7 +575,7 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
 
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
-  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key || (r.key == "terminationPayment" && TaxKernel.K.«terminationPayments».has p))) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
+  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key || (r.key.name == TaxKernel.K.«terminationPayment».name && TaxKernel.K.«terminationPayments».has p))) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
 
 /-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
 (the first such rule's `std`), taken from the first such rule's `against`. -/
@@ -594,9 +599,9 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
   -- Ordinary income adjustments and pooled deductions precede ETP cap valuation.
-  let st := (rs.filter (fun r => r.key != "terminationPayment")).foldl (runRule m args (hhJ g)) st
+  let st := (rs.filter (fun r => r.key.name != TaxKernel.K.«terminationPayment».name)).foldl (runRule m args (hhJ g)) st
   let st := if st.pool.isEmpty then st else runPool m args (hhJ g) st
-  ((rs.filter (fun r => r.key == "terminationPayment")).foldl (runRule m args (hhJ g)) st).out
+  ((rs.filter (fun r => r.key.name == TaxKernel.K.«terminationPayment».name)).foldl (runRule m args (hhJ g)) st).out
 
 def familyName : String := "household concepts (optional inputs)"
 
@@ -620,7 +625,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -724,25 +729,25 @@ def auEtpCap (a : Json) (etpCap : Int) : Int :=
     min available (pos (180000 - other))
 
 def auRules (lct grBase grPer etpCap : Int) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (preservation age or over)",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "ETP taxable component within the cap (preservation age or over)",
     statute := "ITAA 1997 s. 82-130 (life benefit ETP), s. 82-10 (2) and (4) (taxable component taxed at no more than 15 % within the ETP cap at or above preservation age; 30 % below it), s. 83-170 (tax-free part of a genuine redundancy payment); Medicare levy 2 %",
     taxable := fun a _ => if TaxKernel.K.«age».int a ≥ 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
     fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtp "Tax on employment termination payment (within cap)" 1500] },
-  { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (below preservation age)",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "ETP taxable component within the cap (below preservation age)",
     statute := "ITAA 1997 s. 82-10 (3) (taxable component taxed at no more than 30 % within the ETP cap below preservation age); Medicare levy 2 %",
     taxable := fun a _ => if TaxKernel.K.«age».int a < 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
     fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtp "Tax on employment termination payment (within cap)" 3000] },
-  { key := "terminationPayment", who := .adult, name := "ETP taxable component above the cap",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "ETP taxable component above the cap",
     statute := "ITRA 1986 s. 3 and Schedule 7 Part I clause 1(aa), ITAA 1997 s. 82-10 (top marginal rate 45 % on the taxable component above the applicable cap: ETP cap 245,000 AUD in 2024-25 and 260,000 AUD in 2025-26, whole-of-income cap 180,000 AUD for non-excluded ETPs); Medicare levy 2 %",
     taxable := fun a _ => pos (auEtp a grBase grPer - auEtpCap a etpCap),
     fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtpExcess "Tax on employment termination payment (above cap)" 4500] },
-  { key := "businessRevenue", who := .adult, name := "Business income",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Business income",
     statute := "ITAA 1997 s. 6-5 (ordinary income), s. 8-1 (general deductions)",
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "retirementLumpSum", who := .adult, name := "Superannuation lump sum before age 60",
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Superannuation lump sum before age 60",
     statute := "ITAA 1997 s. 301-10 (60 or over: not assessable), s. 301-35 (below preservation age, 60 from 1 July 2024: taxable component taxed at no more than 20 % plus Medicare levy 2 %)",
     taxable := fun a _ => if TaxKernel.K.«age».int a < 60 then TaxKernel.K.«retirementLumpSum».int a else 0,
     acts := [.flat "Tax on superannuation lump sum" 2200] },
@@ -751,14 +756,14 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
   -- No member-cap limit on the receiving complying fund's contribution income.
   -- Official 2025-01-01 / 2026-07-01 copies, hashes and URLs:
   -- jobs/ownau/law_fetches.md (the same sources as AuTax.Person.contribTaxC).
-  { key := "employerPensionContribution", who := .adult, name := "Contributions tax on employer contributions",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Contributions tax on employer contributions",
     statute := "ITAA 1997 s. 295-160, table item 1; ITRA 1986 s. 26(1)(a) (15 % in the complying fund)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a), acts := [.flat "Contributions tax (15 %)" 1500] },
-  { key := "employerPensionContribution", who := .adult, name := "Excess concessional contributions",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Excess concessional contributions",
     statute := "ITAA 1997 s. 291-15 (excess included in assessable income with a 15 % offset)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - 30000),
-    acts := [.add "wages" .pit, .credit "Excess concessional contributions offset" 1500 (-1) false] },
-  { key := "employerPensionContribution", who := .adult, name := "Division 293 tax",
+    acts := [.add TaxKernel.K.«wages» .pit, .credit "Excess concessional contributions offset" 1500 (-1) false] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Division 293 tax",
     statute := "ITAA 1997 Div 293, s. 293-20 (15 % on concessional contributions above the 250,000 AUD threshold)",
     -- ITAA 1997 s.291-15(a): excess "is included in your assessable income";
     -- s.293-20(1): "income for surcharge purposes" + low tax contributions, "exceeds $250,000".
@@ -784,25 +789,25 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
         else if ordinary && !mixed && housing > 2000 then housing * 100 / 53 else 0
       min x (pos (TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a + excess + reportable + x - 250000)),
       acts := [.flat "Division 293 tax" 1500] },
-  { key := "companyCarListPrice", who := .adult, name := "Fringe benefits tax: car (statutory formula)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Fringe benefits tax: car (statutory formula)",
     statute := "FBTAA 1986 s. 9 (20 % of the base value), s. 5B (type 1 gross-up 2.0802), s. 5 (47 %); s. 8A (zero or low emission cars below the luxury car tax threshold exempt)",
     taxable := fun a _ => let p := TaxKernel.K.«companyCarListPrice».int a;
       if TaxKernel.K.«carFuelType».str a == "electric" && p ≤ lct then 0 else bp p 2000,
     acts := [.levy .pit .employer .central "Fringe benefits tax (car)" 9777] },
-  { key := "employeeShareBenefit", who := .adult, name := "Discount on ESS interests",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Discount on ESS interests",
     statute := "ITAA 1997 s. 83A-25 (discount included in assessable income), s. 83A-35 (1)-(2) (1,000 AUD reduction for taxed-upfront schemes when adjusted taxable income does not exceed 180,000 AUD)",
     taxable := fun a _ =>
       let x := TaxKernel.K.«employeeShareBenefit».int a
       let ati := TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a + TaxKernel.K.«pension».int a + x
       if TaxKernel.K.«employeeShareScheme».bool a && ati ≤ 180000 then pos (x - 1000) else x,
-    acts := [.add "wages" .pit] },
-  { key := "farmIncome", who := .adult, name := "Primary production income",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Primary production income",
     statute := "ITAA 1997 s. 6-5 (business income), Div 392 (averaging of primary producers' income, not applied)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "Interest on a home loan",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Interest on a home loan",
     statute := "ITAA 1997 s. 8-1 (2) (b) (losses or outgoings of a private or domestic nature not deductible)",
     taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Interest on money borrowed to earn assessable income",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Interest on money borrowed to earn assessable income",
     statute := "ITAA 1997 s. 8-1 (1) (deductible, also against other income); deducted from assessable income of every kind (s. 4-15: taxable income is assessable income less deductions; a net capital gain enters after the 50 % discount, s. 102-5); franked dividends not used as a base here (gross-up and offset, Div 207)",
     -- ITAA1997s8-1(1)(a): the individual who incurred the qualified cost gets the deduction.
     -- 2025/2026 core assessment reads the equal-owner household shares and separate adult costs;
@@ -812,37 +817,37 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     taxable := fun h _ => let y := if TaxKernel.K.«year».has h then TaxKernel.K.«year».int h else 2025
       if y == 2025 || y == 2026 then 0 else TaxKernel.K.«investmentLoanInterest».int h, acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest", "capitalGains*5000"] },
-  { key := "childInvestmentIncome", who := .child, name := "Unearned income of a minor",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Unearned income of a minor",
     statute := "ITAA 1936 Div 6AA, s. 102AC (eligible income of a person under 18); Income Tax Rates Act 1986 Sch. 11",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.alias "unearnedIncome"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income (excepted income)",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.alias TaxKernel.K.«unearnedIncome»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income (excepted income)",
     statute := "ITAA 1936 s. 102AE (2) (a) (employment income of a minor taxed at ordinary rates)",
     -- model review, 2 Dec 2026 (key request AU childReasonableWage; X-7f4b15b0): ITAA 1997 s. 26-35 (4) (Compilation No. 265):
     -- "To the extent that subsection (1) stops you deducting an amount, the amount is neither assessable income, nor
     -- exempt income, of the related entity": the part of the wage above `childReasonableWage` is not the child's income.
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«childReasonableWage».has c
-      then min (TaxKernel.K.«childEarnings».int c) (pos (TaxKernel.K.«childReasonableWage».int c)) else TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
+      then min (TaxKernel.K.«childEarnings».int c) (pos (TaxKernel.K.«childReasonableWage».int c)) else TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Wages paid to the child deducted from the parent's business",
     -- s. 26-35 (1): "you can only deduct so much of the amount as the Commissioner considers reasonable": with
     -- `childReasonableWage` on the child the deduction stops at that amount (absent: the whole wage, as before).
     statute := "ITAA 1997 s. 8-1, s. 26-35 (1) (payments to related entities deductible only to the extent reasonable: childReasonableWage)",
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then
       (if TaxKernel.K.«childReasonableWage».has c then min (TaxKernel.K.«childEarnings».int c) (pos (TaxKernel.K.«childReasonableWage».int c)) else TaxKernel.K.«childEarnings».int c) else 0,
-    acts := [.sub "selfEmployment" .pit] },
+    acts := [.sub TaxKernel.K.«selfEmployment» .pit] },
   -- model review, 2 Dec 2026 (key request AU adults[].wagesPaidBySpouseBusiness; X-0185ea75). s. 26-35 (1), (2) (a) (a relative
   -- is a related entity), (4). The payer's record states `relatedPartyWagesPaid` (the wage its business paid to the
   -- spouse or relative, already taken off `selfEmployment`) with `relatedPartyReasonableAmount`: the excess is added
   -- back. The recipient's record states `wagesPaidBySpouseBusiness` (part of its `wages`) with
   -- `wagesReasonableAmount`: the excess is not its assessable income.
-  { key := "relatedPartyWagesPaid", who := .adult, name := "Wage paid to a related entity above the reasonable amount: not deductible",
+  { key := TaxKernel.K.«relatedPartyWagesPaid», who := .adult, name := "Wage paid to a related entity above the reasonable amount: not deductible",
     statute := "ITAA 1997 s. 26-35 (1), (2) (a)",
     taxable := fun a _ => if TaxKernel.K.«relatedPartyReasonableAmount».has a then pos (TaxKernel.K.«relatedPartyWagesPaid».int a - pos (TaxKernel.K.«relatedPartyReasonableAmount».int a)) else 0,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "wagesPaidBySpouseBusiness", who := .adult, name := "Wage from the spouse's business above the reasonable amount: not assessable",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«wagesPaidBySpouseBusiness», who := .adult, name := "Wage from the spouse's business above the reasonable amount: not assessable",
     statute := "ITAA 1997 s. 26-35 (4)",
     taxable := fun a _ => if TaxKernel.K.«wagesReasonableAmount».has a then pos (TaxKernel.K.«wagesPaidBySpouseBusiness».int a - pos (TaxKernel.K.«wagesReasonableAmount».int a)) else 0,
-    acts := [.sub "wages" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Fringe benefits tax: housing",
+    acts := [.sub TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Fringe benefits tax: housing",
     -- FBTAA s.5B(1C): type 2 aggregate / (1 - FBT rate); FBT Act s.6: "is 47%".
     -- Both 2025 and 2026: 0.47 / (1 - 0.47) = 47/53, with no rounded intermediate rate.
     -- Held official versions and hashes: jobs/ownaub/fbt-law-*.txt.
@@ -855,13 +860,13 @@ def rules25 : List Rule := auRules 89332 12524 6264 245000
 def rules26 : List Rule := auRules 91387 13100 6552 260000
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "CGT market value substitution",
+  { key := TaxKernel.K.«buyerConnected», name := "CGT market value substitution",
     statute := "ITAA 1997 s. 116-30 (2) (b) (capital proceeds replaced by market value when the parties did not deal at arm's length)",
     rw := connectedRw 0 false },
-  { key := "acquiredBy", name := "Cost base of a CGT asset received by gift, on death or from a spouse",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost base of a CGT asset received by gift, on death or from a spouse",
     statute := "ITAA 1997 s. 112-20 (gift: market value), s. 128-15 (4) (inherited post-CGT asset: the deceased's cost base)",
     rw := basisRw true false true },
-  { key := "donatedToCharity", name := "Gift of property to a deductible gift recipient",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gift of property to a deductible gift recipient",
     statute := "ITAA 1997 s. 116-30 (CGT event at market value), s. 30-15 item 4 (deduction of the market value of property valued over 5,000 AUD)",
     rw := charityRw false true } ]
 

@@ -89,4 +89,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := trainingNot
 #guard (inss false).amount 1000000 == 215000
 #guard inatec.amount 1000000 == 20000
 
+-- provenance: statute (Decreto 975 art. 11 (2) as reformed by Decreto 06-2019, copy law/decreto_06_2019_leybook22702.txt (not an
+-- official site): employer 22.5 % from 50 workers, 21.5 % below; company payroll 1,234,567: 50 employees -> per-employee
+-- 24,691 x 22.5 % = 5,555.475 -> 5,555 x 50 = 277,750; 49 employees -> 25,195 x 21.5 % = 5,416.9 -> 5,416 x 49 = 265,384;
+-- household adult with employerEmployees 50: 1,234,567 x 22.5 % = 277,777.6 -> 277,777; 49: 7,654,321 x 21.5 % = 1,645,679.0)
+#guard ((sscF.run [] (match Lean.Json.parse "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"payroll\":1234567,\"employees\":50}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default) []).map (·.due)) == [277750]
+#guard ((sscF.run [] (match Lean.Json.parse "{\"id\":\"c\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"payroll\":1234567,\"employees\":49}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default) []).map (·.due)) == [265384]
+#guard ((sscF.run [] (match Lean.Json.parse "{\"id\":\"h\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"household\",\"household\":{\"adults\":[{\"wages\":1234567,\"employerEmployees\":50.0},{\"wages\":7654321,\"employerEmployees\":49.0}]}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default) []).map (·.due)) == [277777, 1645679]
+
 end NiGlobal.Social

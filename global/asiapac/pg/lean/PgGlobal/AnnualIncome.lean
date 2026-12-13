@@ -22,7 +22,7 @@ withdrawals are separate. No amount is attributed to the other adult from a pers
 namespace PgGlobal.AnnualIncome
 open TaxKernel TaxKernel.Global Lean
 
-def adultJson (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
+def adultJson (c : HouseholdLine) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
 
 def excludedPension (j : Json) : Bool :=
   TaxKernel.K.«pensionExempt».bool j || TaxKernel.K.«pensionKind».str j == "capitalWithdrawal"
@@ -31,7 +31,7 @@ def taxablePension (a : Adult) (j : Json) : Int :=
   if excludedPension j then 0 else pos a.pension
 
 /-- Income records are additional to the canonical amounts, assigned to their recipient. -/
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.companyOnly then c else
   let js := TaxKernel.K.«incomes».arr g.raw
@@ -82,7 +82,7 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
       let j := js[n]?.getD Json.null
       r.person == i && r.kind == .interest && !r.foreign && TaxKernel.K.«payer».str j == "bank" &&
       TaxKernel.K.«payerResident».bool j && !TaxKernel.K.«exempt».bool j
-    (if m.year == "2026" then isum (rs.map fun (r, _) => pos r.amount) else 0) +
+    (if m.year == 2026 then isum (rs.map fun (r, _) => pos r.amount) else 0) +
       (if TaxKernel.K.«payer».str interestMeta == "bank" && TaxKernel.K.«payerResident».bool interestMeta &&
         !TaxKernel.K.«foreign».bool interestMeta then aggregate i else 0)
   let rawAdults := c.adults.zipIdx.map fun (_, i) =>
@@ -91,18 +91,18 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
       (toJson a.selfEmployment)).setObjVal! TaxKernel.K.«pension».name (toJson a.pension)).setObjVal!
       TaxKernel.K.«annualRecordRent».name (toJson (ofKind i .rent)) |>.setObjVal! TaxKernel.K.«annualSalaryTaxPaid».name (toJson (paid i))
     -- ITA 2025 Sch.3 Part IV(1)(d): "the first PGK200.00 for a tax year" of a resident individual's financial-institution interest.
-    let bankExempt := if m.year == "2026" then min (pos (200 - pos (TaxKernel.K.«pgBankInterestExemptionUsed».int (adultJson c i)))) (bankAmount i) else 0
+    let bankExempt := if m.year == 2026 then min (pos (200 - pos (TaxKernel.K.«pgBankInterestExemptionUsed».int (adultJson c i)))) (bankAmount i) else 0
     let interest := pos (aggregate i + isum ((ordinaryInterest i).map fun r => pos r.amount) - bankExempt)
     (j.setObjVal! TaxKernel.K.«annualRecordInterest».name (toJson interest)).setObjVal!
       TaxKernel.K.«annualInterestTaxPaid».name (toJson (aggregatePaid i + isum ((ordinaryInterest i).map fun r => pos r.withheld)))
   { c with adults, raw := c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr rawAdults.toArray) }
 
-def rentShare (c : Canon) (i : Nat) : Int :=
+def rentShare (c : HouseholdLine) (i : Nat) : Int :=
   (if c.adults.length == 1 then c.rentalIncome else
     if i == 0 then half1 c.rentalIncome else half2 c.rentalIncome) +
     TaxKernel.K.«annualRecordRent».int (adultJson c i)
 
-def otherIncome (c : Canon) (a : Adult) (i : Nat) : Int :=
+def otherIncome (c : HouseholdLine) (a : Adult) (i : Nat) : Int :=
   (if TaxKernel.K.«smallBusinessTaxApplies».bool (adultJson c i) then 0 else a.selfEmployment) + rentShare c i +
     TaxKernel.K.«annualRecordInterest».int (adultJson c i)
 
@@ -115,18 +115,18 @@ at 22% (resident 0%); Part I(4) gives the same for a non-resident employee's sal
 22% of the first K20,000 on top of the resident scale. Whole kina, down. -/
 def nrBand (x : Int) : Int := min (pos x) 20000 * 22 / 100
 
-def needsAssessment (c : Canon) : Bool :=
+def needsAssessment (c : HouseholdLine) : Bool :=
   c.adults.zipIdx.any fun (a, i) => a.pension != 0 || a.selfEmployment != 0 ||
     rentShare c i != 0 || TaxKernel.K.«annualRecordInterest».int (adultJson c i) != 0 ||
     TaxKernel.K.«annualSalaryTaxPaid».int (adultJson c i) != 0 ||
     (c.year == 2026 && nonResident (adultJson c i))
 
 /-- One combined liability per person, not the wage-only liability plus a second full scale. -/
-def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+def output (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   if !needsAssessment c then m.pit args c else Id.run do
     let perAdult := c.adults.zipIdx.map fun (a, i) =>
       let j := adultJson c i
-      let nr := m.year == "2026" && nonResident j
+      let nr := m.year == 2026 && nonResident j
       if !nr && !TaxKernel.K.«resident».bool j true then (0, 0, 0)
       else
         let employment := pos a.wages + taxablePension a j
@@ -139,7 +139,7 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
         (wageTax, gross, taxableInc)
     -- ITA 2025 ss.11(5)(a), 56, Sch.1 Part II(8)-(12): dependant tax credit for 2026 resident individuals,
     -- offset first against assessed income tax before withholding credits. 2025 unchanged.
-    let depCredits := if m.year == "2026" then
+    let depCredits := if m.year == 2026 then
       PgGlobal.Y2026.dependantCredits26 c (perAdult.map (·.2.1)) (perAdult.map (·.2.2))
     else c.adults.map (fun _ => 0)
     let mut total := 0
@@ -151,7 +151,7 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
     let mut notes : List String := []
     for (a, i) in c.adults.zipIdx do
       let j := adultJson c i
-      let nr := m.year == "2026" && nonResident j
+      let nr := m.year == 2026 && nonResident j
       if !nr && !TaxKernel.K.«resident».bool j true then
         notes := notes ++ [s!"adult {i + 1}: non-resident individual assessment not computed by the resident annual family"]
       else
@@ -177,13 +177,13 @@ def output (m : GlobalModel) (args : List String) (c : Canon) : Json :=
           notes := notes ++ [s!"adult {i + 1}: capital superannuation withdrawal not computed as an ordinary periodic pension"]
         if TaxKernel.K.«smallBusinessTaxApplies».bool j then
           notes := notes ++ [s!"adult {i + 1}: small-business tax requires gross turnover and statutory eligibility; net profit is not the turnover base"]
-    let statute := if m.year == "2026" then
+    let statute := if m.year == 2026 then
       "Income Tax Act 2025 ss.11,13(7),17,18,19(2)(g),23,24,29,55,56,151(4),160(2),161 and Sch.1 Part I(1) & Part II(8)-(12); ordinary resident annual assessment with s.56 dependant tax credit; net business/rent after accepted deductions; ordinary aggregate interest and confirmed domestic resident-company/bank records included per recipient; Sch.3 Part IV(1)(d) bank exemption; actual withholding credit per person; employment tax counted once"
       else "Income Tax Act 1959 ss.4(1)(e),46(1)(a),46C,65I,65J,66,186(1),(3),219BB; Rates Act 1984 s.3, Sch.1 Table 5 (No.13/2022, continued by No.24/2023); ordinary nonexempt resident interest included per recipient, actual eligible withholding credit; existing whole-kina annual-equivalent convention; new exemption-specific 2025 classifications not determined from the March 2018 held principal copy"
     let uncomputed := ["superannuation employee contribution (Superannuation (General Provisions) Act): not read; employeeSocial = 0"] ++ notes ++
       (if c.dividends != 0 || c.capitalGains != 0 then
         ["investment annual assessment and final-tax classification remain separate from ordinary business/rent/pension assessment"] else [])
-    let detailFields := if m.year == "2026" then
+    let detailFields := if m.year == 2026 then
       [Out.d "salaryOrWagesTax" salaryTax, Out.d "grossOrdinaryIncomeTax" grossTax,
         Out.d "dependantTaxCredit" depCreditTotal,
         Out.d "salaryTaxCreditUsed" paidTax, Out.d "interestTaxCreditUsed" interestCredit, Out.dStr "note" statute]

@@ -1,3 +1,4 @@
+import SkGlobal.Sub
 import SkGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -64,14 +65,14 @@ def selectedGood (gd : Good) : Bool := gd == .medicines || gd == .hotels || gd =
 
 def explicitBp (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
-  if x.sub == "" then some (vat.rate (vat.classOf s.good)) else
+  if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.unstated then some (vat.rate (vat.classOf s.good)) else
   match s.good with
-  | .books => if x.sub == "qualifyingPrintedBook" then some 500 else if x.sub == "advertisingOver50Percent" then some 2300 else none
-  | .newspapers => if x.sub == "qualifyingFrequentPress" then some 500 else if x.sub == "advertisingOver50Percent" || x.sub == "eroticOver10Percent" then some 2300 else none
-  | .food => if x.sub == "freshPotatoes" then some 500 else if x.sub == "chocolate" then some 1900 else none
-  | .restaurants => if x.sub == "foodOnly" then some 500 else if x.sub == "nonAlcoholicBeverage" then some 1900 else if x.sub == "alcoholOverHalfPercent" then some 2300 else none
-  | .health => if x.sub == "regulatedFacility" then some 0 else none
-  | .education => if x.sub == "statutoryProvider" then some 0 else none
+  | .books => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«qualifyingPrintedBook» then some 500 else if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«advertisingOver50Percent» then some 2300 else none
+  | .newspapers => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«qualifyingFrequentPress» then some 500 else if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«advertisingOver50Percent» || SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«eroticOver10Percent» then some 2300 else none
+  | .food => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«freshPotatoes» then some 500 else if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«chocolate» then some 1900 else none
+  | .restaurants => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«foodOnly» then some 500 else if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«nonAlcoholicBeverage» then some 1900 else if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«alcoholOverHalfPercent» then some 2300 else none
+  | .health => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«regulatedFacility» then some 0 else none
+  | .education => if SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«statutoryProvider» then some 0 else none
   -- f33 (2026-11-26): a good whose rate does not turn on a `sub` (every good but the six above) keeps its own rate
   -- when the line carries one: the `sub` of a cigarette line ("ordinary") is an excise fact, not a VAT one. Zákon
   -- 222/2004 Z. z. § 27 (1), as in force from 1.1.2025 (held `sk/law/dph_20250101.txt`): "Základná sadzba dane na
@@ -80,7 +81,7 @@ def explicitBp (s : Spend) (x : SpendX) : Option Int :=
   | _ => some (vat.rate (vat.classOf s.good))
 
 def productRoute (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (s,x) => selectedGood s.good || x.sub != "")
+  (consumptionX g).any (fun (s,x) => selectedGood s.good || SkGlobal.SkSub.ofText x.sub != SkGlobal.SkSub.unstated)
 
 /-- Calendar validation for the dated2025 product interface. -/
 def productDateValid (date : String) : Bool :=
@@ -95,7 +96,7 @@ def productDateValid (date : String) : Bool :=
 
 def productReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (consumptionC g).all (fun (s,x,c) =>
-    c.origin == "" && (x.date == "" || (productDateValid x.date))
+    c.origin == TaxKernel.Global.OriginIn.absent && (x.date == TaxKernel.Global.DateIn.absent || (productDateValid x.date.text))
     && (explicitBp s x).isSome)
 
 def basketCharges (g : CanonGlobal) : List Charge :=
@@ -106,7 +107,7 @@ def basketCharges (g : CanonGlobal) : List Charge :=
     let r := (explicitBp s x).getD 0
     divR .down (s.amount * r) (BP+r))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := productSource)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := productSource)]
 
 def excise : Excise :=
   { rates := [

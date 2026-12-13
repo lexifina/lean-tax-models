@@ -41,7 +41,7 @@ def carFeeOf26 (v : Vehicle) : Option Int := if v.listPrice ≥ 0 then carFee26 
 
 def vehicleCharges26 (v : Vehicle) (k : Nat) : List Charge :=
   let ev := s!"vehicle {k + 1} ({v.source})"
-  if v.kind == "car" then
+  if v.kind == .car then
     match carFeeOf26 v with
     | some f =>
       let grp := priceGroup ((groupBounds26 v.firstRegYear).getD []) v.listPrice
@@ -50,7 +50,7 @@ def vehicleCharges26 (v : Vehicle) (k : Nat) : List Charge :=
        charge .useOfGoods "תוספת אגרה לתאגיד השידור (licence fee addition, s. 84)" v.listPrice pos (fun _ => 139) (event := ev)
          (statute := "Transport Ordinance s. 84; KT 11753 from 1 April 2025, NIS 139; carried forward, 2026 unverified") ]
     | none => []
-  else if v.kind == "motorcycle" then
+  else if v.kind == .motorcycle then
     match motoFee26 v with
     | some f => [charge .useOfGoods "אגרת רישיון אופנוע (licence fee, motorcycle)" (max v.engineCcm 0) pos (fun _ => f) (event := ev)
          (statute := s!"Transport Regulations First Schedule part ג item 5 (by cm³; electric 5(ב)); {windowNote26 v.firstRegMonth}")]
@@ -64,10 +64,10 @@ def families : List Family := [vehicles26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (g.vehicles.zipIdx.filterMap fun (v, k) =>
-    if v.kind == "car" then
+    if v.kind == .car then
       if (carFeeOf26 v).isSome then none
       else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): needs listPrice and a first registration 2017-2026 (older price-group tables not read) (grade C)"
-    else if v.kind == "motorcycle" then
+    else if v.kind == .motorcycle then
       if (motoFee26 v).isSome then none else some s!"5200 licence fee: vehicle {k + 1} ({v.source}): motorcycle engineCcm not given (grade C)"
     else some s!"5200 licence fee: vehicle {k + 1} ({v.source}, {v.kind}): commercial and other vehicle fees not modelled (grade C)")
   ++ (if g.vehicles.isEmpty then [] else

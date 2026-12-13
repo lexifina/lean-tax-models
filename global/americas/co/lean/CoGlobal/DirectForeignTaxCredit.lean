@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.Corporate
 
 /-! # Qualified national-company direct foreign income tax credit, 2025/2026
 
@@ -92,7 +93,7 @@ def inputQualified (g : CanonGlobal) : Bool :=
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central &&
-    c.event == "year" && c.tax == "Impuesto sobre la renta (personas jurídicas)"
+    c.isId CoGlobal.Corporate.citId  -- L057 (reviewer D11): by the id its making rule sets (was: event "year" and the tax text)
 
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   match ((m.computeGlobal args g).charges.filter (fun c => c.oecd == .cit && c.bearer == .entity)) with
@@ -105,7 +106,7 @@ def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   inputQualified g && compatible m args g
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   let families := m.families.map fun f =>
     { f with run := fun args g previous =>
       let original := f.run args g previous

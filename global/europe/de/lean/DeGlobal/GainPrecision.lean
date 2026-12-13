@@ -24,7 +24,7 @@ already present in annual PIT. ELSTER2025 Anlage KAP Zeile26: repaid interest
 versions/hashes/conditions: owners/DE/NET_INTEREST27_LAW_READY.json.
 Negative net interest, dividend/rent records, household aggregates and disposal
 losses retain their previous context; no new loss-bucket or carryforward rule. -/
-def assessmentHousehold (g : CanonGlobal) : Canon :=
+def assessmentHousehold (g : CanonGlobal) : HouseholdLine :=
   let c := g.household
   let interest := IncomeRecords.recordAmount g .interest
   let otherKinds : List IncomeKind := [.dividend, .rent]
@@ -37,7 +37,7 @@ def assessmentHousehold (g : CanonGlobal) : Canon :=
 
 /-- Subtract the exact assessment decimals before the existing whole-unit
 ledger conversion. Retain the previous computation if decimal fields are absent. -/
-def stacked (pit : Canon → Json) (c : Canon) (add : HouseholdAdd) : Int :=
+def stacked (pit : HouseholdLine → Json) (c : HouseholdLine) (add : HouseholdAdd) : Int :=
   let full := pit (addToRaw c add)
   let baseline := pit c
   (IncomeRecords.preciseDifference full baseline).getD

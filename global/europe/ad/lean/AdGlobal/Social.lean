@@ -26,7 +26,7 @@ def gxc0 : Contribution := { name := "Cotització CASS, branca general (empresa)
 
 -- provenance: property (well-formedness of the parameter record)
 theorem gxc0_valid : TaxKernel.Contribution.wf gxc0 = true := by decide
-def gxc1 : Contribution := { name := "Cotització CASS, branca jubilació (empresa)", sched := Schedule.flat 850 }
+def gxc1 : Contribution := Contribution.withContribId ( { name := "Cotització CASS, branca jubilació (empresa)", sched := Schedule.flat 850 }) ⟨"AdGlobal.Social.gxc1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem gxc1_valid : TaxKernel.Contribution.wf gxc1 = true := by decide
@@ -40,7 +40,7 @@ def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     gxContribs.map fun (c, o, st) =>
       let retired := AdTax.retiredWages g.household i a.wages
-      let base := if c.name == gxc1.name then a.wages - retired else a.wages
+      let base := if c.isContrib gxc1 then a.wages - retired else a.wages
       let st := if retired > 0 then st ++ "; art205(3): salaris durant la percepció de jubilació, només branca general" else st
       charge o c.name base id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

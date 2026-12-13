@@ -77,7 +77,7 @@ def person (wage pension se rent divs extraClaim : Int) : Person :=
   let snp := divR .halfUp (pos wage * snpRate) BP
   { quinta, cuartaNet, fixedDed, extraDed, netWork, workTax, capitalBase := rentNet, capitalTax, dividendTax, snp }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let extra := (c.int? "peDeductibleExpenses").getD 0
@@ -115,3 +115,20 @@ def country : Country :=
 #guard (person 100000 0 0 0 0 0).netWork == 100000 - 37450
 
 end PeTax
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/lir_capvii.txt: "LIR art. 53 (Ley 30296, desde 2015): Hasta 5 UIT 8% Más de 5 UIT hasta 20 UIT 14% Más de 20 UIT hasta 35 UIT 17% Más de 35 UIT hasta 45 UIT 20% Más de 45 UIT 30%", quoted; unit value law/elperuano_ds260-2024-ef.txt: "D.S. 260-2024-EF art. 1: Durante el año 2025, el valor de la Unidad Impositiva Tributaria (UIT) ... será de Cinco Mil Trescientos Cincuenta Soles y 00/100 (S/ 5 350,00)", quoted): renta de trabajo y de fuente extranjera 2025; band starts x 5,350; expected ticks (rate bp x amount) = band arithmetic at each start - 1 / = / + 1 and 10 % above the top start
+#guard PeTax.art53.ticks 26749 == 21399200
+#guard PeTax.art53.ticks 26750 == 21400000
+#guard PeTax.art53.ticks 26751 == 21401400
+#guard PeTax.art53.ticks 106999 == 133748600
+#guard PeTax.art53.ticks 107000 == 133750000
+#guard PeTax.art53.ticks 107001 == 133751700
+#guard PeTax.art53.ticks 187249 == 270173300
+#guard PeTax.art53.ticks 187250 == 270175000
+#guard PeTax.art53.ticks 187251 == 270177000
+#guard PeTax.art53.ticks 240749 == 377173000
+#guard PeTax.art53.ticks 240750 == 377175000
+#guard PeTax.art53.ticks 240751 == 377178000
+#guard PeTax.art53.ticks 264825 == 449400000
+-- B4 unit-scaled statute tests: end

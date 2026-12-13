@@ -216,7 +216,9 @@ structure AdultEval where
   hbNewCents : Int
   loanStatus : String
   reading : String
-  disqualReason : String
+  /-- why the person does not qualify (`none`: qualifies). L057 (reviewer D4 2026-12-12): was a String with `""` for none;
+  only its presence is a condition, its text is output (the event label) -/
+  disqualReason : Option String
   deriving Repr, Inhabited
 
 /-- Compute `CYTax26` household PIT (whole EUR, matching `CYTax26R.outJson` + `legacyCharges`) for a list of persons. -/
@@ -243,7 +245,7 @@ private def primaryAdultIdx (o : CYTax26.Opts) (psBase : List CYTax26.Person) (a
 def evaluate (args : List String) (g : CanonGlobal) :
     CYTax26.Opts × List CYTax26.Person × List AdultEval :=
   let raw := g.household.raw
-  let c26 : Canon := { g.household with year := 2026 }
+  let c26 : HouseholdLine := { g.household with year := 2026 }
   let o := CYTax26.optsOf args c26
   let ps0 := CYTax26.people c26
   let fam0 := CYTax26.familyIncome ps0
@@ -252,7 +254,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
   let kdLimit : Int := if na ≤ 2 then limit0to2Cents else if na ≤ 4 then limit3to4Cents else limit5plusCents
   let kdPer : Int :=
     if o.year != 2026 || nk == 0 || fam0 > kdLimit || CYTax26.allNonResidentCy raw then 0 else
-    let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
+    let base : Int := (if nk ≥ 1 then CYTax26.kdFirst else 0) + (if nk ≥ 2 then CYTax26.kdSecond else 0) + CYTax26.kdThirdPlus * pos (nk - 2)
     if ps0.length == 1 then 2 * base else base
   let psBase := ps0.map fun x => { x with kd := kdPer }
   -- Existing `Pit/Basic.lean` 2026 housing & green deduction baseline (`hbOld`).
@@ -276,7 +278,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
     let aSub := subObj a "homeLoan14B"
     let cyInt := pos (CYTax26.centsOf a "cyHomeLoanInterest")
     let rent := pos (CYTax26.centsOf a "cyMainResidenceRent")
-    let green := min 100000 (pos (CYTax26.centsOf a "cyGreenCapex"))
+    let green := min CYTax26.hbGreenCap (pos (CYTax26.centsOf a "cyGreenCapex"))
     let housingOld := min capCents (cyInt + rent)
     let hbOld := if hbOkOld then housingOld + green else 0
     let (grossInt, grant) : Int × Int :=
@@ -340,7 +342,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
       else ""
     { idx, grossInterestCents := grossInt, publicGrantCents := grant, netInterestCents := netInt,
       eligibleInterestCents := eligibleInt, hbOldCents := hbOld, hbNewCents := hbNew,
-      loanStatus := status, reading, disqualReason := reason }
+      loanStatus := status, reading, disqualReason := if reason == "" then none else some reason }
   (o, psBase, evals)
 
 /-- Compute incremental 2026 PIT charges for ITL art. 14B(1)(β)(i) home-loan interest.
@@ -360,10 +362,9 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     let baseEur := divR .halfUp e.grossInterestCents 100
     let relievedEur := divR .halfUp e.eligibleInterestCents 100
     let ev :=
-      if e.disqualReason == "" then
-        s!"adult {e.idx + 1} home-loan interest ({e.loanStatus}, {e.reading})"
-      else
-        s!"adult {e.idx + 1} home-loan interest ({e.disqualReason})"
+      match e.disqualReason with
+        | none => s!"adult {e.idx + 1} home-loan interest ({e.loanStatus}, {e.reading})"
+        | some r => s!"adult {e.idx + 1} home-loan interest ({r})"
     let stat :=
       "ITL art. 14B(1)(β)(i), (2), (3)(ε) (Law 244(I)/2025 s. 10, eff. 2026-01-01): up to €2,000 performing home-loan interest deduction (combined with rent), net of public grants, subject to family-income ceilings (€40k/€100k/€150k/€200k); art. 14B(3)(ε) defines non-performing rather than performing loan"
     if delta < 0 then
@@ -410,3 +411,38 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard hasReq77Input (Json.mkObj [("homeLoanInterest", 2000), ("adults", Json.arr #[Json.mkObj [("wages", 35000)]])]) == true
 
 end CyGlobal.Y2026.Req77HomeLoan14B
+
+-- B7 statute tests: begin (euro cents, tax year 2026; expected values by arithmetic from the anchored art. 14B amounts (CyGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7HomeLoan
+open Lean
+/-- a resident household of 2026: adults with wages (euros), each with `key` = `amount`, and children of the given ages -/
+private def b7hh (wages : List Nat) (kids : List Nat) (key : String) (amount : Nat) : TaxKernel.Global.CanonGlobal :=
+  match TaxKernel.Global.parseGlobal (Json.mkObj [("id", "c"), ("year", (2026 : Nat)), ("household", Json.mkObj [
+    ("adults", Json.arr (wages.map (fun (w : Nat) => Json.mkObj [("age", toJson (40 : Nat)), ("wages", toJson w), (key, toJson amount)])).toArray),
+    ("children", Json.arr (kids.map (fun (a : Nat) => Json.mkObj [("age", toJson a)])).toArray)])]) with
+  | .ok g => g
+  | .error _ => default
+private def b7int (r : CYTax26.Opts × List CYTax26.Person × List CyGlobal.Y2026.Req77HomeLoan14B.AdultEval) : List Int :=
+  r.2.2.map (·.eligibleInterestCents)
+/- ITL art. 14Β(1) (Ν. 244(Ι)/2025 art. 10, from 2026) for a resident whose family income does not exceed (γ) €40 000
+   (single person), (α) / (β)(i) €100 000 (no children / up to two), (β)(ii) €150 000 (three or four), (β)(iii) €200 000
+   (five or more); (β)(i): up to €2 000 to each spouse or single person for interest on a performing main-home loan.
+   Single, wages 30 000, interest 3 000: 2 000 (200 000 cents); interest 1 500: 150 000; wages 40 000: 200 000;
+   wages 40 001: income above €40 000, 0.
+   Couple with two children, wages 60 000 + 40 000 = 100 000, interest 2 500 each: 200 000 each; 60 000 + 40 001: 0 each.
+   Three children: 100 000 + 50 000 = 150 000: 200 000 each; +1: 0. Five children: 120 000 + 80 000 = 200 000: 200 000
+   each; +1: 0. -/
+-- provenance: statute (ITL art. 14Β(1) (β)(i), (γ), via anchors anchor_CyGlobal_Y2026_Req77HomeLoan14B_capCents / _limitSingleCents)
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [30000] [] "homeLoanInterest" 3000)) == [200000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [30000] [] "homeLoanInterest" 1500)) == [150000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [40000] [] "homeLoanInterest" 3000)) == [200000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [40001] [] "homeLoanInterest" 3000)) == [0]
+-- provenance: statute (ITL art. 14Β(1) (β)(i)-(iii), via anchors anchor_CyGlobal_Y2026_Req77HomeLoan14B_limit0to2Cents / _limit3to4Cents / _limit5plusCents)
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [60000, 40000] [5, 8] "homeLoanInterest" 2500)) == [200000, 200000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [60000, 40001] [5, 8] "homeLoanInterest" 2500)) == [0, 0]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [100000, 50000] [5, 8, 12] "homeLoanInterest" 2500)) == [200000, 200000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [100000, 50001] [5, 8, 12] "homeLoanInterest" 2500)) == [0, 0]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [120000, 80000] [2, 5, 8, 12, 15] "homeLoanInterest" 2500)) == [200000, 200000]
+#guard b7int (CyGlobal.Y2026.Req77HomeLoan14B.evaluate [] (b7hh [120000, 80001] [2, 5, 8, 12, 15] "homeLoanInterest" 2500)) == [0, 0]
+end B7HomeLoan
+-- B7 statute tests: end

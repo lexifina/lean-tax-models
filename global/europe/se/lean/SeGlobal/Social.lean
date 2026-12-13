@@ -166,3 +166,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c1.amount 200000 == 23240
 
 end SeGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/alf_wb20241211.txt: "cket gäller inte den som bara ska betala ålderspensionsavgift enligt 3 kap. 15 eller 16 § socialavgiftslagen. Lag (2024:543) . 3 § Allmän löneavgift tas ut med 11,62 procent av underlaget och tillfall", quoted; allmän löneavgift 11,62 %): earnings 10,000 and 50,000, below any ceiling, bear 1,162 and 5,810
+#guard SeGlobal.Social.c1.amount 10000 == 1162
+#guard SeGlobal.Social.c1.amount 50000 == 5810
+-- B3 social statute tests: end

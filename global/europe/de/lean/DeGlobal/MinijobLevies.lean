@@ -44,8 +44,8 @@ namespace DeGlobal.MinijobLevies
 open TaxKernel TaxKernel.Global
 
 /-- Published U2: 0,22 Prozent for both calendar years, quoted above. -/
-def u2 : Contribution :=
-  { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }
+def u2 : Contribution := Contribution.withContribId (
+  { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }) ⟨"DeGlobal.Social.mU2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem u2_valid : TaxKernel.Contribution.wf u2 = true := by decide
@@ -63,7 +63,7 @@ def supportedYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 def levy (g : CanonGlobal) (c : Contribution) (w : Int) (ev : String) (n : Int := 1) : Charge :=
   charge .sscEmployer c.name (n * w) id (fun _ => n * c.amount w)
     (event := ev) (level := .social) (bearer := .employer)
-    (statute := if c.name == u2.name then
+    (statute := if c.isContrib u2 then
       "AAG §§ 1(2), 7(1)-(2), 11(2); Minijob-Zentrale Abgabenentwicklung: U2 0,22 Prozent ab 1.1.2025 und ab 1.1.2026; confirmed ordinary commercial participation"
       else if g.year == 2026 then
         "AAG §§ 1(1), 3, 7(1)-(2), 11; Minijob-Zentrale Abgabenentwicklung: U1 0,8 Prozent ab 1.1.2026; confirmed participation and regular-pay assessment base"

@@ -26,7 +26,7 @@ def capF : Family := stackFamily pitOf "1.x model income tax on household intere
 def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax : Disposal → Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.disposals.zipIdx.filter fun (d, _) => taxable d).map fun (d, i) =>
-    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (statute := statute)
+    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (disposal := some i) (statute := statute)
 
 def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFund
 
@@ -65,7 +65,7 @@ def cgtChargesNet (name statute : String) (g : CanonGlobal) : List Charge :=
     let netTax := divR .down (1500 * netBase) BP
     let totalProceeds := isum (ds.map (·.proceeds))
     [charge .pit (name ++ " (neto de pérdidas art. 31 bis)") totalProceeds (fun _ => netBase) (fun _ => netTax)
-      (event := "disposals (net)") (statute := statute ++ "; Ley 7092 art. 31 bis (4) y DE 43198-H art. 54 (compensación de ganancias y pérdidas de capital del período)")]
+      (event := "disposals (net)") (onDisposal := true) (statute := statute ++ "; Ley 7092 art. 31 bis (4) y DE 43198-H art. 54 (compensación de ganancias y pérdidas de capital del período)")]
 
 /-- Ley 7092 art. 1 (territorial), art. 27 ter (2)(a)(ii), art. 29 bis, art. 31 ter: domestic household royalty / IP income is movable capital income taxed at 15 % gross. -/
 def royaltyCharges (g : CanonGlobal) : List Charge :=
@@ -132,7 +132,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 100,000,000 - 60,000,000 = 40,000,000; 15 % = 6,000,000; bought 2010: min(6,000,000, 2.25 % x 100,000,000)

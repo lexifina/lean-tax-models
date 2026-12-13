@@ -29,12 +29,12 @@ namespace DzGlobal
 open TaxKernel TaxKernel.Global
 
 def vignetteBand (lo hi : Int) (a b c d : Int) (what : String) : VehicleTax :=
-  { name := "قسيمة السيارات (vignette automobile)", kinds := ["car"], when := [(.fiscalHp, lo, hi)],
+  { name := "قسيمة السيارات (vignette automobile)", kinds := [.car], when := [(.fiscalHp, lo, hi)],
     parts := [(.age, QtyTable.ofCeilings [(2, a), (6, b), (10, c)] d)], proRata := false,
     statute := s!"Code du timbre art. 299, 300 (as amended by LF 2025 art. 55), 304: tourist cars {what}" }
 
 def vignetteGas : VehicleTax :=
-  { name := "قسيمة السيارات (vignette automobile)", kinds := ["car"], fuels := [.lpg, .cng], proRata := false,
+  { name := "قسيمة السيارات (vignette automobile)", kinds := [.car], fuels := [.lpg, .cng], proRata := false,
     statute := "Code du timbre art. 302 (vehicles running on LPG or natural gas: exempt)" }
 
 /-- exemption first (applied with `firstOnly`) -/

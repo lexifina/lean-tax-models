@@ -51,7 +51,7 @@ def cnssYear (w : Int) : Int := sumInts (months.map fun m => cnssMonth (monthOf 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cnssTravBp + 625 = 1150 ∧ cnssTravBp ≤ pensionDedCap ∧ cnssMonth 500000 = 26250 ∧ cnssMonth 900000 = 26250
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := min maxChildren (c.children.filter (·.age ≤ childMaxAge)).length
   let married := c.married && c.adults.length == 2
   let ws := c.adults.map (·.wages)

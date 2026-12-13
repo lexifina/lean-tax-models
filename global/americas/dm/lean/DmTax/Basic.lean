@@ -58,7 +58,7 @@ def person (a : Adult) : Person :=
   let chargeable := pos (assessable - allowance)
   { ss := ss, chargeable := chargeable, tax := sched.tax Rule.unitDown chargeable }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.map person
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then

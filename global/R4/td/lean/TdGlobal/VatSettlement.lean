@@ -222,7 +222,7 @@ private def period (g : CanonGlobal) : Except String (Option String) := do
   return common
 
 private def settle (g : CanonGlobal) (entry : Charge) : Option Charge × Option String := Id.run do
-  if g.entity != .company || entry.event != "supplies" || entry.oecd != .vat then return (some entry, none)
+  if g.entity != .company || !entry.isEvent .supplies || entry.oecd != .vat then return (some entry, none)
   let co := R4.companyJson g
   let fuel := fuelExclusions g
   if fuel.toOption.isNone then return (none, none)
@@ -262,7 +262,7 @@ def family (original : Family) : Family :=
   { original with run := fun args g previous =>
       let assessed := (original.run args (view g) previous).filterMap fun entry => (settle g entry).1
       if g.consumption.isEmpty || missingAttestation g || (!(InvoiceMentions.exclusions g).toOption.any (!·.isEmpty) && !(PurchaseExpense.excluded g).toOption.any (!·.isEmpty) && !(supplierExclusions g).toOption.any (!·.isEmpty) && !(cashExclusions g).toOption.any (!·.isEmpty) && !(fuelExclusions g).toOption.any (!·.isEmpty)) then assessed else
-        let supplies := fun (entry : Charge) => entry.oecd == .vat && entry.event == "supplies"
+        let supplies := fun (entry : Charge) => entry.oecd == .vat && entry.isEvent .supplies
         (original.run args g previous).filter (fun entry => !supplies entry) ++ assessed.filter supplies }
 
 def notes (original : Family) (args : List String) (g : CanonGlobal) : List String :=

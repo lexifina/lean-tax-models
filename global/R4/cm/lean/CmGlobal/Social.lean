@@ -45,3 +45,20 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end CmGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Décret n° 2016/072 du 15 février 2016 art. 2 a), 4, 7 (CNPS compilation 2022; rates 'revisable every two years' (art. 11): no later decree held, flagged); rate 7 %, ceiling 9 000 000 a year = 9,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CmGlobal.cnpsPf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 89999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6299999300]
+#guard ((CmGlobal.cnpsPf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 90000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6300000000]
+#guard ((CmGlobal.cnpsPf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 90000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6300000000]
+-- provenance: statute (Décret n° 2016/072 art. 3, 4 (CNPS compilation 2022, flagged as above); rate 4,2 %, ceiling 9 000 000 a year = 9,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CmGlobal.cnpsPvid.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 89999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3779999580]
+#guard ((CmGlobal.cnpsPvid.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 90000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3780000000]
+#guard ((CmGlobal.cnpsPvid.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 90000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3780000000]
+-- provenance: statute (Décret n° 2016/072 art. 7-8 (CNPS compilation 2022, flagged as above); rate 1,75 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((CmGlobal.cnpsAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [17500]
+#guard ((CmGlobal.cnpsAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [1750000000]
+-- provenance: statute (Law on the CFC and FNE contributions as annexed to the CGI 2024 (art. 6: CFC 1 % employee / 1,5 % employer, FNE 1 %); rate 2,5 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((CmGlobal.cfcFne.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25000]
+#guard ((CmGlobal.cfcFne.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3086419]
+-- B2 payroll tests: end

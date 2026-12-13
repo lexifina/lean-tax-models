@@ -18,3 +18,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end MzGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (INSS Moçambique, page 'Taxa contributiva TCO' (fetched 2026-11-20); Regulamento de Segurança Social Obrigatória (Decreto 51/2017, republished by Decreto 56/2024; rate 4 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((MzGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [40000]
+#guard ((MzGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4000000000]
+-- B2 payroll tests: end

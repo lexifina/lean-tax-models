@@ -22,7 +22,7 @@ Tax Authority 2016 compilation prints Law 20/1428 as replaced by Law
 10/1430: "اشتراك بنسبة 1% يستقطع من إجمالى دخول العاملين كافة".
 The conflict and the solidarity charge's 2026 force are unresolved. -/
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let (workT, profT) := LyGlobal.coupleWorkProfTax c kids
   let intTax := LyGlobal.bankDepositInterestTax c
@@ -47,14 +47,14 @@ def evidence : String :=
   "Law 7/2010 arts. 36, 58 as in Tax Authority official 2016 compilation; Parliament Gazette Law 1/2025 art. 1 amends art. 25 only (issued 23.1.2025, published 28.4.2025; public 2025-26 Gazette issue index through 25.11.2026 has no later tax-titled act, grade B); Law 44/1970 charge uncomputed: primary cancellation instrument and 2026 status unread; Fund live table read 26.11.2026, Decision 270/2014 conflict unresolved; solidarity 2026 status unread; Y2026/Pit.lean"
 
 /- Guards: ordinary income tax and employee social contribution retain their dated computation. -/
-def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
+def hJ : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hJ).incomeTax == (LyGlobal.country25.computeWith [] hJ).incomeTax
 #guard (k26.computeWith [] hJ).incomeTax == (LyTax.country.computeWith [] hJ).incomeTax
 #guard (k26.computeWith [] hJ).employeeSocial == (LyTax.country.computeWith [] hJ).employeeSocial
 #guard (k26.computeWith [] hJ).surtaxes == [] ∧ (LyGlobal.country25.computeWith [] hJ).surtaxes == []
 -- a couple with two children and unclassified interest: dated income tax equal in both years
-def hC : Canon :=
+def hC : HouseholdLine :=
   { id := "b"
     adults := [{ age := 40, wages := 60000 }, { age := 38, wages := 12000 }]
     married := true

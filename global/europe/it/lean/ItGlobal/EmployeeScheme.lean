@@ -5,7 +5,7 @@ import ITTax.EmployeeScheme
 namespace ItGlobal.EmployeeScheme
 open TaxKernel TaxKernel.Global Lean
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if (ITTax.EmployeeScheme.cigsCovered g.year g.raw).isNone then c else
   match c.raw with

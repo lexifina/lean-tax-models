@@ -1,4 +1,5 @@
 import RuGlobal.G3Gains0
+import RuGlobal.FamilyIds
 
 /-! Tax Code210(6),224(1.1),225(1.1): disposal bases belong to each individual.
 Both2025/2026; official source versions, quotes and conditions:
@@ -18,7 +19,7 @@ def splitNeeded (g : CanonGlobal) : Bool :=
   g.entity != .company && inYear g && validPeople g && (people g).length > 1
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != RuGlobal.G3Gains0.name then f else
+  if (f.id != some RuGlobal.FamilyIds.fam1100AgentG3) then f else
   { f with run := fun args g prev =>
       if !splitNeeded g then f.run args g prev else
       (people g).flatMap fun i =>

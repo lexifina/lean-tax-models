@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AuGlobal.FamilyIds
 
 /-!
 # Australia: optional statutory inputs (absent by default)
@@ -428,14 +429,23 @@ def contractAdj (g : CanonGlobal) : Int :=
   let onC := TaxKernel.K.«contractProfitOnCompletion».int (coRaw g)
   mulBp onC r
 
+/-- PRRT Imposition (Excise) / (Customs) Acts 2012 s. 5: "The rate of tax in respect of the taxable profit of a person of a year of tax in relation to a petroleum project is 40%." (bp) -/
+def prrtRate : Int := 4000
+
 def prrt (c : Json) : Int :=
   let rec_ := pos (TaxKernel.K.«prrtReceipts».int c)
   let carried := pos (TaxKernel.K.«prrtCarried».int c)
   let up := carried + mulBp carried (TaxKernel.K.«prrtUpliftBp».int c)
   let ded0 := pos (TaxKernel.K.«prrtExpenditure».int c) + up
   let ded := if TaxKernel.K.«lngProject».bool c then min ded0 (rec_ * 9000 / 10000) else ded0
-  mulBp (pos (rec_ - ded)) 4000
+  mulBp (pos (rec_ - ded)) prrtRate
 
+/-- WET Act 1999 s 19-15 (2)-(3): producer rebates capped at $350,000 a financial year (a producer or a group of
+associated producers) for the income years of the 2025 and 2026 keys (2024-25, 2025-26). Act No. 12, 2026 Sch 6
+item 1 substitutes $400,000 (in force 1.4.2026), but item 2 applies it only "to assessable dealings made on or
+after 1 July 2026", i.e. from 2026-27 (the 2027 key, which carries no optional-input layer). Texts:
+law/wet_act_s19-15_v2017_gl_20261212.md, law/wet_act_s19-15_gl_20261212.md,
+law/fedleg/au_act_C2026A00012_asmade_20261212.txt. -/
 def wet (c : Json) : Int :=
   let v := pos (TaxKernel.K.«wineWholesaleValue».int c)
   let t := mulBp v 2900
@@ -562,8 +572,8 @@ def adjustDisposals (g : CanonGlobal) : CanonGlobal :=
   { g with disposals := (g.disposals.zipIdx.map fun (d, i) => adjustGain (rs.getD i Json.null) d) }
 
 def wrap (f : Family) : Family :=
-  if f.name == "1100 income stacked on the 1.x income tax" then { f with run := fun a g p => f.run a (adjustDisposals g) p }
-  else if f.name == "1200 corporate income tax and withholding" then
+  if (f.id == some TaxKernel.Global.stackFamilyId) then { f with run := fun a g p => f.run a (adjustDisposals g) p }
+  else if f.id == some AuGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then
     { f with run := fun a g p => if g.entity == .company && noCompanyTax g then [] else f.run a g p }
   else f
 

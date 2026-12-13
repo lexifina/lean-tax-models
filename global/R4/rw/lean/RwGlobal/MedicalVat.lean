@@ -3,6 +3,7 @@ import Std.Time.Date.PlainDate
 import R4Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RwGlobal.FamilyIds
 
 namespace RwGlobal.MedicalVat
 open Lean TaxKernel TaxKernel.Global
@@ -55,7 +56,7 @@ private def basket (vat : Vat) (entity : CanonGlobal) (statute : String) : Charg
   if items.all (fun item => item.2 == .ordinary) then vat.basketCharge entity.consumption statute else
     charge .vat vat.name (isum (entity.consumption.map (·.amount))) id
       (fun _ => vat.basket (items.filterMap fun (item, exempt) => if exempt == .ordinary then some item else none))
-      (event := "basket") (bearer := .consumer) (statute := authorityFor statute (items.any fun item => item.2 == .medicalService) (items.any fun item => item.2 == .cereal))
+      (eventTag := some .basket) (bearer := .consumer) (statute := authorityFor statute (items.any fun item => item.2 == .medicalService) (items.any fun item => item.2 == .cereal))
 
 private def business (vat : Vat) (entity : CanonGlobal) (statute : String) : Charge :=
   let company := entity.company
@@ -77,7 +78,7 @@ private def business (vat : Vat) (entity : CanonGlobal) (statute : String) : Cha
     let output := vat.outputTax (sales.filterMap fun (item, exempt) => if exempt == .ordinary then some item else none)
     let input := vat.inputTax (inputs.filterMap fun (item, exempt) => if exempt == .ordinary then some item else none)
     charge .vat vat.name total id (fun _ => if below && !registeredSupply then 0 else
-      output - divR .down (input * share) BP) (event := "supplies") (bearer := .consumer)
+      output - divR .down (input * share) BP) (eventTag := some .supplies) (bearer := .consumer)
       (statute := authorityFor authority medicalLines cerealLines)
 
 def family (vat : Vat) (statute : String) : Family :=
@@ -252,20 +253,20 @@ private def invoiceCase (year : String) (entity : CanonGlobal) : Option (Except 
   return some (periodBalance year raw)
 
 private def inputRoute (year : String) (family : Family) : Family :=
-  if family.name != "5111 Value Added Tax" then family else
+  if (family.id != some RwGlobal.FamilyIds.fam5111ValueAddedTax) then family else
   { family with run := fun args entity prior =>
       let rows := family.run args entity prior
       match invoiceCase year entity with
       | none => rows
       | some (.ok ⟨0, 0, _, _, _, _⟩) => rows ++ [charge .vat "Value Added Tax" 0 id (fun _ => 0)
-          (event := "supplies") (bearer := .consumer)
+          (eventTag := some .supplies) (bearer := .consumer)
           (statute := "Law 049/2023 arts. 25(1–2) and 28(1–5): no current output or input VAT on the declared empty ledgers; filing remains required")]
       | some result => rows.filterMap fun row =>
-        if row.oecd != .vat || row.event != "supplies" then some row else
+        if row.oecd != .vat || !row.isEvent .supplies then some row else
         match result with
         | .error _ => none
         | .ok ⟨output, credit, isQuarter, timed, following, shifted⟩ => some (charge .vat row.tax row.base id (fun _ => (output : Int)) (credit := min output credit)
-            (event := row.event) (level := row.level) (bearer := row.bearer)
+            (event := row.event) (record := row.record) (eventTag := row.eventTag) (level := row.level) (bearer := row.bearer)
             (statute := row.statute ++ "; Law 049/2023 arts. 4(b), 17, 19(a), 20(d): documented local invoices; 40% of VAT denied for inseparable business and personal use" ++
               (if isQuarter then "; arts. 2(e), 28(1–4): calendar quarter at annual turnover not exceeding RWF 200,000,000" else "") ++
               (if following then "; art. 17(5)–(6): original document first held in the immediately following VAT period after the original declaration" else if timed then "; art. 17(5): original-period input credit depends on possession of the required document at filing; later entitlement is separate" else "") ++
@@ -273,13 +274,28 @@ private def inputRoute (year : String) (family : Family) : Family :=
               (if credit > output then "; arts. 25 and 26: eligible input covers the current output; surplus is separate from the current charge" else ""))) }
 
 private def inputModel (model : GlobalModel) : GlobalModel :=
-  { model with families := model.families.map (inputRoute model.year), unsupported := fun args entity =>
-      model.unsupported args entity ++ (match invoiceCase model.year entity with
+  { model with families := model.families.map (inputRoute (toString model.year)), unsupported := fun args entity =>
+      model.unsupported args entity ++ (match invoiceCase (toString model.year) entity with
         | some (.error reason) => ["Domestic input VAT: " ++ reason ++ "; net VAT on the company's supplies is not assessed. The amount is not zero by default."]
         | some (.ok ⟨output, credit, _, _, _, _⟩) => if credit > output then
             [s!"Domestic VAT surplus: eligible input VAT {credit} RWF, offset against this period's output {output} RWF, surplus {credit - output} RWF; cash repayment or carry-forward is not assessed."] else []
         | _ => []) }
 
 def datedInputs (model : DatedModel) : DatedModel := { model with base := inputModel model.base, years := model.years.map inputModel }
+
+/-! Exact-value pins (O5D, 13 Dec 2026): Law 049/2023 on VAT art. 28 ("within 15 days after the end of the"
+period; held law/fetch/vat2023.txt line 1681-1688), with the model's next-working-day rule (weekend, 15 August). -/
+-- provenance: statute (art. 28, 15 days; 15 Jan 2026 is a Thursday): day 15
+#guard ordinaryFilingDay 20260115 == 15
+-- provenance: statute (art. 28; 15 Mar 2026 is a Sunday, next working day Monday 16)
+#guard ordinaryFilingDay 20260315 == 16
+-- provenance: statute (art. 28; 15 Nov 2025 is a Saturday, next working day Monday 17)
+#guard ordinaryFilingDay 20251115 == 17
+-- provenance: statute (art. 28; 15 Aug 2025 is a Friday and a public holiday, next working day Monday 18)
+#guard ordinaryFilingDay 20250815 == 18
+-- provenance: statute (art. 28; 15 Aug 2026 is a Saturday, then holiday rule: 17 + 1 = 18)
+#guard ordinaryFilingDay 20260815 == 18
+-- provenance: property (month index = year × 12 + month: 2026 × 12 + 3 = 24,315)
+#guard calendarMonth 20260315 == 24315
 
 end RwGlobal.MedicalVat

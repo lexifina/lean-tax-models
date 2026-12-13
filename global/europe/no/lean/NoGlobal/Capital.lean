@@ -23,7 +23,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 3784).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.all (·.kind == .bonds) then [] else
-  [charge .pit "Gevinst på aksjer (oppjustert 1,72 x 22 %) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Skatteloven § 10-31 (oppjusteringsfaktor 1,72) and § 15-1 (22 %): 37,84 % on gains on shares")]
+  [charge .pit "Gevinst på aksjer (oppjustert 1,72 x 22 %) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "Skatteloven § 10-31 (oppjusteringsfaktor 1,72) and § 15-1 (22 %): 37,84 % on gains on shares")]
 
 private def verifiedBond (g : CanonGlobal) (disposal : Disposal) (raw : Json) : Bool :=
   disposal.kind == .bonds && g.entity == .household && g.household.adults.length == 1 &&
@@ -50,10 +50,10 @@ def cryptoCharges (g : CanonGlobal) : List Charge :=
   let gain := isum ((rawDisposals g).filterMap fun (d, raw) => if isCrypto raw then some d.gain else none)
   if gain ≤ 0 then [] else
   [charge .pit "Gevinst ved realisasjon av virtuell valuta (alminnelig inntekt 22 %)" gain id
-    (fun b => divR .down (2200 * b) BP) (event := "disposals of virtual currency")
+    (fun b => divR .down (2200 * b) BP) (event := "disposals of virtual currency") (onDisposal := true)
     (statute := "Skatteloven § 5-1 (2) (gain on realisation of a capital asset outside business), § 9-3 (1) a not applicable, § 15-1; Stortingets skattevedtak 2026: ordinary income 22 %")]
 
-def routeBondDisposals (g : CanonGlobal) (c : Canon) : Canon :=
+def routeBondDisposals (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.disposals.isEmpty then c else
     let gain := isum ((rawDisposals g).filterMap fun (disposal, raw) =>
       if verifiedBond g disposal raw then some disposal.gain else none)

@@ -21,7 +21,7 @@ open TaxKernel TaxKernel.Global HrGlobal.Consumption
 
 def cig26 : ExciseRule :=
   { good := .cigarettes, name := "Trošarina na cigarete", perUnitNum := 5910, perUnitDen := 100000, adValoremBp := 3400,
-    minNum := 13060, minDen := 100000, validFrom := "2026-01-01",
+    minNum := 13060, minDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
     statute := "Zakon o trošarinama čl. 87 st. 1, 3, 7, čl. 89 st. 1 (NN 106/18); Uredba o visini trošarine na duhanske prerađevine i duhanske proizvode čl. 3, 4, 8 (NN 158/2025, od 1.1.2026.): 59,10 EUR / 1 000 + 34 % maloprodajne cijene, min. 130,60 EUR / 1 000" }
 
 def excise26 : Excise :=

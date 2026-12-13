@@ -15,6 +15,10 @@ namespace JpTax26
 /-- What one adult has, after the household has been split into persons. -/
 structure PersonIn where
   retirementForBasic : Int := 0
+  /-- the person's age **on 31 December of the tax year** (所得税法第85条第1項・第3項: 扶養親族・控除対象配偶者等の判定
+  は「その年12月31日の現況による」; the 老年者 / 特定扶養 / 年金 age tests read it), in whole years. L012 (reviewer D4
+  2026-12-12): the type admits any Int; the input's `"age"` is taken as this age, and an age that is absent (read as 40),
+  negative or above 130 is reported in the answer's `"assumedInputs"` (kernel `TaxKernel.Global.assumedInputs`). -/
   age : Int
   wages : Int            -- 給与等の収入金額
   business : Int         -- 事業所得の金額 (net profit, 白色申告: no 青色申告特別控除)

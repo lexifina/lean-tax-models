@@ -13,12 +13,12 @@ open TaxKernel TaxKernel.Global Lean
 inductive Status | taxable | exempt | unsupported
   deriving DecidableEq, BEq
 
-def items (c : Canon) : List IncomeItem :=
+def items (c : HouseholdLine) : List IncomeItem :=
   let g := { CanonGlobal.ofCanon c with
     incomes := (TaxKernel.K.«incomes».arr c.raw).toList.map parseIncome }
   incomeItems g .interest
 
-def residentRecipient (c : Canon) : Bool :=
+def residentRecipient (c : HouseholdLine) : Bool :=
   c.adults.length == 1 &&
     match ((TaxKernel.K.«adults».arr c.raw)[0]?.getD Json.null).getObjVal? TaxKernel.K.«resident».name with
     | .ok (.bool b) => b
@@ -56,7 +56,7 @@ def status (year : Nat) (it : IncomeItem) : Status :=
 2026TC363(1): “до 8500-кратного ... 10 процентов”, “15 процентов” above;
 Budget239art7(4): “месячный расчетный показатель – 4 325 тенге”.
 TC440(2) applies the scale to the corresponding source-withheld income. -/
-def amount (c : Canon) : Int :=
+def amount (c : HouseholdLine) : Int :=
   if !residentRecipient c then 0 else
   let base := sumInts ((items c).filterMap fun it =>
     if status c.year it == .taxable then some it.amount else none)
@@ -66,14 +66,14 @@ def amount (c : Canon) : Int :=
     divR .halfUp (1000 * min base edge + 1500 * pos (base - edge)) BP
   else 0
 
-def notes (c : Canon) : List String :=
+def notes (c : HouseholdLine) : List String :=
   if (items c).isEmpty then [] else
   ["resident ordinary loan-interest withholding: one recipient/borrower annual profile, principal and securities separate; final reconciliation across reviewers and interest social deductions unsupported"] ++
   (if !residentRecipient c then ["interest recipient residence or attribution outside the supported single-resident profile; no amount inferred"] else []) ++
   ((items c).filterMap fun it => if status c.year it == .unsupported then
     some (it.event ++ ": interest payer, domestic status or instrument absent/unsupported; no bank exemption or taxable amount inferred") else none)
 
-def add (c : Canon) (o : Out) : Out :=
+def add (c : HouseholdLine) (o : Out) : Out :=
   let due := amount c
   { o with
     incomeTax := o.incomeTax + due,
@@ -83,7 +83,7 @@ def add (c : Canon) (o : Out) : Out :=
 
 /-- Forward the existing global payer records, preserving household raw age,
 sex, own-payment and deduction facts. No computed tax amount is an input. -/
-def route (g : CanonGlobal) : Canon :=
+def route (g : CanonGlobal) : HouseholdLine :=
   if g.entity == .company then g.household else
   let raw := match g.household.raw with | .obj _ => g.household.raw | _ => Json.mkObj []
   let payers := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with | .ok x => x | _ => Json.null

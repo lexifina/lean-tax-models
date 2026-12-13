@@ -32,6 +32,12 @@ def electedDividends (g : CanonGlobal) : Int :=
     subtotal.getInt?).toOption.getD 0
   if g.company.flags.contains "lvArt42AllMembersIndividuals" && 0 < amount && amount ≤ g.company.dividendsPaid then amount else 0
 
+/-- UIN likums 4.² panta otrā daļa: dala ar koeficientu 0,85 (85/100). -/
+def distributionCoeffPct : Int := 85
+
+/-- UIN likums 3. panta piektā daļa: alternatīvā nodokļa likme ir 15 procenti. -/
+def alternativeRatePct : Int := 15
+
 def distributionFamily : Family :=
   { name := "1200 UIN (sadalītā peļņa)", covers := [.cit], run := fun _ g _ =>
       if g.entity != .company || g.company.dividendsPaid ≤ 0 then [] else
@@ -39,7 +45,7 @@ def distributionFamily : Family :=
       let ordinary := g.company.dividendsPaid - elected
       (if ordinary > 0 then [LvGlobal.Corporate.ordinaryDistributionCharge ordinary] else []) ++
       (if elected > 0 then [charge .cit "Uzņēmumu ienākuma nodoklis (4.² pants)" elected
-        (fun paid => divR .down (paid * 100) 85) (fun base => divR .down (base * 15) 100)
+        (fun paid => divR .down (paid * 100) distributionCoeffPct) (fun base => divR .down (base * alternativeRatePct) 100)
         (statute := "UIN likums 3. panta piektā daļa: alternatīvā nodokļa likme ir 15 procenti; 4.² panta otrā daļa: dala ar koeficientu 0,85")]
        else []) }
 
@@ -98,7 +104,7 @@ def taxableGift (g : CanonGlobal) (i : Nat) : Int :=
   pos (isum vals - 1425)
 
 /-- The household the 2026 PIT line sees: each adult's taxable gifts as `lvGiftsTaxable` (read by `LvTax26.lvGift`). -/
-def withGifts (g : CanonGlobal) (c : Canon) : Canon :=
+def withGifts (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.entity == .company || g.transfers.isEmpty then c else
   let as := (TaxKernel.K.«adults».arr c.raw).toList
   let xs : List Int := as.zipIdx.map fun p => taxableGift g p.2
@@ -113,7 +119,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end LvGlobal.Y2026
 

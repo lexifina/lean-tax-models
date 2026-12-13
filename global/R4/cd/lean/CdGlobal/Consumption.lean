@@ -63,4 +63,21 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["DR Congo: Code des impôts 2023; reduced 8 % list and exemptions not read", "fuel prices in the DRC are administered (structure des prix): the region's ad valorem convention (value before excise and VAT) is applied", "the 'titrant 6°' threshold is read as 6 % vol", "mineral waters 5 %, other non-alcoholic drinks 15 % not separated"]
 
+-- provenance: statute (Ordonnance-loi TVA art. 35: « taux normal : 16% »; LF 2025 n 24/011 art. 13 annexe XVIII bières 30 % / 35 %; Code des accises 2018 art. 28 17) 18) 22) 31) 33) 75): 10/60/80/25/45 %)
+-- arithmetic: VAT embedded in 1234567 = floor(1234567*1600/11600) = 170285
+-- arithmetic: excise base: net of VAT floor(1234567*10000/11600) = 1064281; base = floor(1064281*10000/(10000+adv)); due = floor(adv*base/10000)
+-- beer 30 %: base 818677 -> 245603; beer 35 %: 788356 -> 275924; wine 45 %: 733986 -> 330293; spirits 80 %: 591267 -> 473013;
+-- sugared drinks 10 %: 967528 -> 96752; cigarettes 60 %: 665175 -> 399105; petrol and diesel 25 %: 851424 -> 212856
+-- boundary: « titrant moins de 6° » up to 599 bp (5.99 % vol), « 6° et plus » from 600 bp
+#guard vatX.embedded { good := .other, amount := 1234567 } == 170285
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 1234567, quantity := 1000, abvBp := 500 }] []).map (·.due) == [245603]
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 1234567, quantity := 1000, abvBp := 599 }] []).map (·.due) == [245603]
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 1234567, quantity := 1000, abvBp := 600 }] []).map (·.due) == [275924]
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 1234567, quantity := 1000, abvBp := 1200 }] []).map (·.due) == [330293]
+#guard (R4.exciseCharges accises [{ good := .spirits, amount := 1234567, quantity := 1000, abvBp := 4000 }] []).map (·.due) == [473013]
+#guard (R4.exciseCharges accises [{ good := .nonAlcoholic, amount := 1234567, quantity := 1000, abvBp := 0 }] []).map (·.due) == [96752]
+#guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 1234567, quantity := 1000, abvBp := 0 }] []).map (·.due) == [399105]
+#guard (R4.exciseCharges accises [{ good := .petrol, amount := 1234567, quantity := 1000, abvBp := 0 }] []).map (·.due) == [212856]
+#guard (R4.exciseCharges accises [{ good := .diesel, amount := 1234567, quantity := 1000, abvBp := 0 }] []).map (·.due) == [212856]
+
 end CdGlobal

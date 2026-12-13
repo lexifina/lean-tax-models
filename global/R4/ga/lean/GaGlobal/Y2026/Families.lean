@@ -69,7 +69,7 @@ def exciseName : String := "droits d'accises (CGI art. 249-250), RUR (art. 366)"
 
 def excise26 : Family :=
   Family.dated ("5121 " ++ exciseName) [.excise]
-    (versions [("2026-01-01", R4.exciseFamily exciseName accLF26), ("2026-07-17", R4.exciseFamily exciseName accLFR26)])
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), R4.exciseFamily exciseName accLF26), ((TaxKernel.Global.CalDay.ymd 2026 7 17), R4.exciseFamily exciseName accLFR26)])
 
 -- local beer, 1 l for 1 180 F (VAT incl.): 2025 20 F + 22 % = 196; LF 2026 40 F + 22 % of 786 = 212; LFR 2026 120 F + 158 = 278
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

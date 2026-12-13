@@ -1,3 +1,4 @@
+import IeGlobal.Place
 import IeGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -131,7 +132,7 @@ def families : List Family :=
    { name := "4400 Stamp duty on stocks or marketable securities", covers := [.transactions],
      run := fun _ g _ =>
        ot9ShareDuty.charges (g.purchases.filter fun p =>
-         p.region == "" || p.region == "IE" || p.region == "Ireland")
+         IeGlobal.IePlace.ofText p.region == IeGlobal.IePlace.unstated || IeGlobal.IePlace.ofText p.region == IeGlobal.IePlace.ireland || IeGlobal.IePlace.ofText p.region == IeGlobal.IePlace.ireland)
          "SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale of stocks or marketable securities (1 %)" },
    { name := "4100 local property tax (2025)", covers := [.propertyRecurrent], run := fun _ g _ => lptCharges g }]
 

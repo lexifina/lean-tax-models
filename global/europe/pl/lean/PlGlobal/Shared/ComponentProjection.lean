@@ -11,15 +11,17 @@ structure Component where
   oecd : Oecd
   bearer : Bearer
   level : Level
-  tax : Option String := none
+  /-- L057 (reviewer D18): the typed charge id the component is limited to (`none`: every charge of the oecd/bearer/level);
+  read through `Charge.isId`, never through the printed `tax` label -/
+  chargeId : Option ChargeId := none
   deriving BEq
 
 def Component.matches (s : Component) (c : Charge) : Bool :=
-  s.oecd == c.oecd && s.bearer == c.bearer && s.level == c.level && s.tax.all (· == c.tax)
+  s.oecd == c.oecd && s.bearer == c.bearer && s.level == c.level && s.chargeId.all c.isId
 
 def Component.overlaps (a b : Component) : Bool :=
   a.oecd == b.oecd && a.bearer == b.bearer && a.level == b.level &&
-    (a.tax.isNone || b.tax.isNone || a.tax == b.tax)
+    (a.chargeId.isNone || b.chargeId.isNone || a.chargeId == b.chargeId)
 
 structure Group where
   name : String

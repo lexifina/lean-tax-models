@@ -41,7 +41,7 @@ Sources (qanoon.om transcriptions of the Official Gazette, read 2026-11-20; `om/
 namespace OmTax
 open TaxKernel
 
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 def ceiling : Int := 3000 * 12
 -- RD 52/2023 art. 52: "وتحتسب الاشتراكات من الأجر الشهري"; art. 70(2): "(٧٫٥٪) سبعة ونصف".
@@ -59,7 +59,7 @@ def jobSecurity : Contribution := { name := "jobSecurity", sched := Schedule.fla
 -- provenance: property (well-formedness of the parameter record)
 theorem jobSecurity_valid : TaxKernel.Contribution.wf jobSecurity = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   let ws := if nat = "national" then c.adults.map (·.wages) else []
   let cappedAtSource := (c.bool? "annualContributionSettlement").getD false ||

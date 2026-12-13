@@ -1383,7 +1383,7 @@ def uiParams26 (st : String) : Option (Int × Int) :=
   match UsGlobal.PayrollParams26.enabled.find? (fun p => p.1 == st) with
   | none => none
   | some (_, pp) =>
-    match pp.contribs.find? (fun c => c.program == "ui" && c.employer) with
+    match pp.contribs.find? (fun c => c.program == .ui && c.employer) with
     | none => none
     | some c => some (c.wageBase, c.rateE8)
 
@@ -1486,9 +1486,10 @@ def r_uiTransferCredit (g : CanonGlobal) : List Charge :=
 -- 3. New York 14-day nonresident employer wage-withholding safe harbor (20 NYCRR § 171.6(b); TSB-M-12(5)I)
 -- TSB-M-12(5)I: "employer withholding on the wages paid to certain nonresident employees whose primary work location
 -- is outside of New York State and who are expected to work 14 days or fewer in New York State during the calendar year."
-def nyNrWhCalc (days nyWages : Int) : Int :=
-  if days ≤ 14 then 0
-  else progTaxBp (pos nyWages) [(8500, 400), (11700, 450), (13900, 525), (80650, 550), (215400, 600)] 685
+-- N.Y. Tax Law § 601(c)(1)(B)(vi) (2023-2025) and (vii) ("after two thousand twenty-five and before two thousand
+-- twenty-seven": 3.90 %, 4.40 %, 5.15 %, 5.40 %, 5.90 %, 6.85 %, 9.65 %, 10.30 %, 10.90 %).
+def nyNrWhCalc (days nyWages : Int) (y : Nat := 2025) : Int :=
+  if days ≤ 14 then 0 else PayrollEngine26.stepTax (PayrollEngine26.nyRows y) nyWages
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nyNrWhCalc 10 6000 == 0
@@ -1505,7 +1506,7 @@ def r_nyNrWithholding14d (g : CanonGlobal) : List Charge :=
     let nyWages :=
       if TaxKernel.K.«annualNyWages».has o then pos (TaxKernel.K.«annualNyWages».int o)
       else divR .halfUp (pos (TaxKernel.K.«wages».int o) * days) totDays
-    let wh := nyNrWhCalc days nyWages
+    let wh := nyNrWhCalc days nyWages g.year
     [charge .pit "New York nonresident employer wage withholding" nyWages
       (fun _ => if days ≤ 14 then 0 else nyWages) (fun _ => wh) (level := .state)
       (statute := s!"20 NYCRR § 171.6(b); TSB-M-12(5)I: NY 14-day nonresident employer withholding safe harbor ({days} days); TY {g.year}")]

@@ -444,18 +444,18 @@ def charges (_args : List String) (g : CanonGlobal) (_prev : List Charge) : List
       else ""
     let mainCharges : List Charge :=
       [flatCharge .vat "IBS — aquisição de automóvel (LC 214/2025 art. 149)"
-         res.ibsDue (event := "basket") (level := .state) (bearer := .consumer) (base := res.totalTaxableBase)
+         res.ibsDue (eventTag := some .basket) (level := .state) (bearer := .consumer) (base := res.totalTaxableBase)
          (statute := s!"LC 214/2025 art. 343 (IBS {inp.ibsRateBp} bp), art. 348 III 'a'; {stNote}{accSuffix}{waiverSuffix}"),
        flatCharge .vat "CBS — aquisição de automóvel (LC 214/2025 art. 149)"
-         res.cbsDue (event := "basket") (level := .central) (bearer := .consumer) (base := res.totalTaxableBase)
+         res.cbsDue (eventTag := some .basket) (level := .central) (bearer := .consumer) (base := res.totalTaxableBase)
          (statute := s!"LC 214/2025 art. 346 (CBS {inp.cbsRateBp} bp), art. 348 III 'a'; {stNote}{accSuffix}{waiverSuffix}")]
     let recaptureCharges : List Charge :=
       if res.ibsRecapture > 0 || res.cbsRecapture > 0 then
         [flatCharge .vat "IBS — recolhimento por alienação antecipada (LC 214/2025 art. 155)"
-           res.ibsRecapture (event := "basket") (level := .state) (bearer := .consumer) (base := res.exemptBase)
+           res.ibsRecapture (eventTag := some .basket) (level := .state) (bearer := .consumer) (base := res.exemptBase)
            (statute := s!"LC 214/2025 art. 155 caput & art. 152 II (LC 227/2026): recapture of exempted IBS ({inp.ibsRateBp} bp on R$ {res.exemptBase}) on resale within 3 years to non-eligible buyer"),
          flatCharge .vat "CBS — recolhimento por alienação antecipada (LC 214/2025 art. 155)"
-           res.cbsRecapture (event := "basket") (level := .central) (bearer := .consumer) (base := res.exemptBase)
+           res.cbsRecapture (eventTag := some .basket) (level := .central) (bearer := .consumer) (base := res.exemptBase)
            (statute := s!"LC 214/2025 art. 155 caput & art. 152 II (LC 227/2026): recapture of exempted CBS ({inp.cbsRateBp} bp on R$ {res.exemptBase}) on resale within 3 years to non-eligible buyer")]
       else []
     mainCharges ++ recaptureCharges

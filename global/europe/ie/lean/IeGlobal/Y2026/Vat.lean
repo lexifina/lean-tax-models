@@ -1,3 +1,4 @@
+import IeGlobal.Sub
 import IeGlobal.Consumption
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -26,7 +27,7 @@ def st2 : String := "VATCA 2010 s. 46 (1) (cb) 9 % as substituted by Finance Act
 def vat26With (thr : Int) : DatedVat :=
   { periods := [
       { vat := { IeGlobal.Consumption.vat with threshold := thr }, statute := st1 },
-      { start := "2026-07-01", vat := { vatFromJuly with threshold := thr }, statute := st2 }] }
+      { start := some (TaxKernel.Global.CalDay.ymd 2026 7 1), vat := { vatFromJuly with threshold := thr }, statute := st2 }] }
 
 def vat26 : DatedVat := vat26With 85000
 
@@ -51,7 +52,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
         && g.company.turnover <= IeGlobal.Consumption.limit g
       if exempt then
         [charge .vat "Value-added tax" (isum (g.company.sales.map (·.net))) id (fun _ => 0)
-          (event := "supplies") (bearer := .consumer)
+          (eventTag := some .supplies) (bearer := .consumer)
           (statute := "VATCA 2010 ss. 2(1), 6(1)(c)-(d), FA 2024 s. 78, SI 69/2025 reg. 5: eligible 90% goods €85,000, services €42,500; previous/current calendar year")]
       else
         (vat26With 0).businessCharges { g with company := { g.company with turnover := max 1 g.company.turnover } }
@@ -79,10 +80,10 @@ def subRate (v : Vat) (gd : Good) (sub : String) : Int :=
   | _, _ => v.rateOf gd
 
 def subNote (xs : List (Spend × SpendX)) : String :=
-  (if xs.any (fun (s, x) => s.good == .clothing && x.sub == "childrens") then "; children's clothing (line sub-category): Sch. 2 para. 10, zero rate" else "")
-  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "bakery") then "; bakery product outside the definition of bread (line sub-category): Sch. 2 para. 8 (1), Sch. 3 para. 3, reduced rate" else "")
-  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "confectionery") then "; chocolate-covered biscuits and confectionery (line sub-category): outside Sch. 3 para. 3, s. 46 (1) (a) standard rate" else "")
-  ++ (if xs.any (fun (s, x) => s.good == .food && x.sub == "hotTakeaway") then "; hot takeaway food (line sub-category): the catering rate, s. 46 (1) (c) to 30 June 2026, (cb) from 1 July 2026" else "")
+  (if xs.any (fun (s, x) => s.good == .clothing && IeGlobal.IeSub.ofText x.sub == IeGlobal.IeSub.«childrens») then "; children's clothing (line sub-category): Sch. 2 para. 10, zero rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && IeGlobal.IeSub.ofText x.sub == IeGlobal.IeSub.«bakery») then "; bakery product outside the definition of bread (line sub-category): Sch. 2 para. 8 (1), Sch. 3 para. 3, reduced rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && IeGlobal.IeSub.ofText x.sub == IeGlobal.IeSub.«confectionery») then "; chocolate-covered biscuits and confectionery (line sub-category): outside Sch. 3 para. 3, s. 46 (1) (a) standard rate" else "")
+  ++ (if xs.any (fun (s, x) => s.good == .food && IeGlobal.IeSub.ofText x.sub == IeGlobal.IeSub.«hotTakeaway») then "; hot takeaway food (line sub-category): the catering rate, s. 46 (1) (c) to 30 June 2026, (cb) from 1 July 2026" else "")
 
 /-- VATCA 2010 ss. 37(1), 46(1)-(2): consolidate identical goods before
 whole-euro output. Retain fractional VAT and fractional shares of undated
@@ -117,7 +118,7 @@ def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
     let note := if undated && d != n then dv.splitNote d n else ""
     let base := isum ((dv.linesIn g.year xs i).map (·.amount))
     let ch := charge .vat p.vat.name base id (fun _ => due)
-      (event := "basket") (bearer := .consumer)
+      (eventTag := some .basket) (bearer := .consumer)
       (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): identical goods consolidated before whole-euro output" ++ subNote xs)
     (totals, st.2 ++ [ch])) initial
   out

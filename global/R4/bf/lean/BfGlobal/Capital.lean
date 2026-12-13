@@ -27,8 +27,8 @@ def ircmIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ircmInt.run [] ircmIntT []).map (·.due)) == [125000]
 
-def irf : Family :=
-  R4.incomeBandFamily .rent "Impôt sur les revenus fonciers (18 % / 25 % on monthly rent after a 50 % abatement)" 5000 [(100000, 1800)] 2500 12 "CGI 2023 art. 125-126 (edition at 2023; LF 2024/LFR 2024 checked; LF 2025 not held)"
+def irf : Family := Family.withFamilyId (
+  R4.incomeBandFamily .rent "Impôt sur les revenus fonciers (18 % / 25 % on monthly rent after a 50 % abatement)" 5000 [(100000, 1800)] 2500 12 "CGI 2023 art. 125-126 (edition at 2023; LF 2024/LFR 2024 checked; LF 2025 not held)") ⟨"BfGlobal.irf"⟩
 
 def irfT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .rent, amount := 4800000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

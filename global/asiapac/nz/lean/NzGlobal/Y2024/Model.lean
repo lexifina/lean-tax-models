@@ -27,7 +27,7 @@ def brightLine24 : StackRule :=
 
 /-- The stacked family of key 2024, only for disposals dated from 1 July 2024. -/
 def stacked24 : List Family :=
-  ((NzGlobal.model0.withStack [brightLine24]).families.filter (·.name == "1100 income stacked on the 1.x income tax")).map fun f =>
+  ((NzGlobal.model0.withStack [brightLine24]).families.filter (·.id == some TaxKernel.Global.stackFamilyId)).map fun f =>
     { f with run := fun a g p => if eventDate g < "2024-07-01" then [] else f.run a g p }
 
 def blLine (s : String) : CanonGlobal :=
@@ -82,7 +82,9 @@ def plan : YearPlan :=
 def model : GlobalModel := NzGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2024"
+#guard model.year == 2024
 #guard (NzGlobal.model.families.filter (!plan.isUnknown ·)).map (·.name) == ["1200 corporate income tax and withholding", "1100 income stacked on the 1.x income tax"]
 
+-- provenance: property (L057 reviewer D13: on these family lists, picking the kernel stacking family by its typed id (stackFamilyId) selects exactly the families its printed name did)
+#guard (NzGlobal.model0.withStack [NzGlobal.Y2024.brightLine24]).families.all fun f => (f.name == "1100 income stacked on the 1.x income tax") == (f.id == some TaxKernel.Global.stackFamilyId)
 end NzGlobal.Y2024

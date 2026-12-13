@@ -25,3 +25,12 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end BjGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (CNSS Bénin, page 'Recouvrement' (taux de cotisation; Code de sécurité sociale, loi n° 98-019 du 21 mars 2003), held copy w5/bj_cnss_recouvrement.html; rate 9 % + 6.4 % + 1 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((BjGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [164000]
+#guard ((BjGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [16400000000]
+-- provenance: statute (CGI 2023 art. 191, 194; rate 4 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((BjGlobal.vps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [40000]
+#guard ((BjGlobal.vps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4938271]
+-- B2 payroll tests: end

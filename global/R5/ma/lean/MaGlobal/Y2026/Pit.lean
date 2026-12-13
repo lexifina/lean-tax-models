@@ -38,7 +38,7 @@ open TaxKernel TaxKernel.Global R5Common MaTax
 
 def familyReduction26 (n : Nat) : Int := min 3600 (600 * n)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let a1 := c.adult1
   let kids := c.childrenUnder 28
   let basic := !((c.bool? "maPensionComplementary").getD false)
@@ -149,7 +149,7 @@ def corporateUnsupported26 (_ : CanonGlobal) : List String := []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard familyReduction26 3 = 1800 ∧ familyReduction 3 = 1500 ∧ familyReduction26 7 = 3600 ∧ familyReduction 7 = 3000
 /- A basic-scheme pension of 240,000: 5,040 in 2025 (half of 10,080), 0 in 2026. -/
-def hP : Canon := { id := "p", adults := [{ age := 65, pension := 240000 }] }
+def hP : HouseholdLine := { id := "p", adults := [{ age := 65, pension := 240000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hP).incomeTax = 0 ∧ (MaTax.country.computeWith [] hP).incomeTax = 5040
 /- IS: 200,000 of profit at 20 % = 40,000 in 2026; the 2025 code gives 17,50 % = 35,000 on the same company. -/
@@ -171,9 +171,9 @@ def hP : Canon := { id := "p", adults := [{ age := 65, pension := 240000 }] }
 
 /- CGI art. 74-I/II (2026): sole earner receives spouse and child family reductions regardless of adult order;
    ordinary dual-earner couples and 2025 computations remain unchanged. -/
-def hL172a : Canon := { id := "qa1", married := true, adults := [{ age := 45, wages := 100000 }, { age := 45, wages := 0 }] }
-def hL172b : Canon := { id := "qa2", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 100000 }] }
-def hOrd : Canon := { id := "ord", married := true, adults := [{ age := 40, wages := 100000 }, { age := 40, wages := 67000 }], children := [{ age := 8 }, { age := 5 }] }
+def hL172a : HouseholdLine := { id := "qa1", married := true, adults := [{ age := 45, wages := 100000 }, { age := 45, wages := 0 }] }
+def hL172b : HouseholdLine := { id := "qa2", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 100000 }] }
+def hOrd : HouseholdLine := { id := "ord", married := true, adults := [{ age := 40, wages := 100000 }, { age := 40, wages := 67000 }], children := [{ age := 8 }, { age := 5 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out26 hL172a).incomeTax = 3303 ∧ (out26 hL172b).incomeTax = 3303
 #guard (out26 hOrd).incomeTax = 2103

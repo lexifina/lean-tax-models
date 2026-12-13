@@ -5,6 +5,7 @@ import CoGlobal.Y2026.Consumption
 import CoGlobal.Y2026.Social
 import CoGlobal.Y2026.Capital
 import CoGlobal.Y2026.Transfers
+import CoGlobal.FamilyIds
 
 /-!
 # Colombia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -67,8 +68,23 @@ def model : GlobalModel := CoGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CoGlobal.model.families.all fun f => (f.name == "1200 Impuesto sobre la renta (personas jurídicas)") == (f.id == some CoGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasJurid)
+#guard model.families.all fun f => (f.name == "1200 Impuesto sobre la renta (personas jurídicas)") == (f.id == some CoGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasJurid)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CoGlobal.model.families.all fun f => (f.name == "2200 employer pension and health contributions") == (f.id == some CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut)
+#guard model.families.all fun f => (f.name == "2200 employer pension and health contributions") == (f.id == some CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut)
+#guard CoGlobal.model.families.all fun f => (f.name == "3000 aportes parafiscales (Caja, SENA, ICBF)") == (f.id == some CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf)
+#guard model.families.all fun f => (f.name == "3000 aportes parafiscales (Caja, SENA, ICBF)") == (f.id == some CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf)
+#guard CoGlobal.model.families.all fun f => (f.name == "4200 impuesto al patrimonio") == (f.id == some CoGlobal.FamilyIds.fam4200ImpuestoAlPatrimonio)
+#guard model.families.all fun f => (f.name == "4200 impuesto al patrimonio") == (f.id == some CoGlobal.FamilyIds.fam4200ImpuestoAlPatrimonio)
+#guard CoGlobal.model.families.all fun f => (f.name == "4300 Ganancia ocasional (herencias, legados y donaciones) (reviewer F1)") == (f.id == some CoGlobal.FamilyIds.fam4300GananciaOcasionalHerenciasLegados)
+#guard model.families.all fun f => (f.name == "4300 Ganancia ocasional (herencias, legados y donaciones) (reviewer F1)") == (f.id == some CoGlobal.FamilyIds.fam4300GananciaOcasionalHerenciasLegados)
+#guard CoGlobal.model.families.all fun f => (f.name == "1100 ganancias ocasionales (ET arts. 300, 311-1, 314)") == (f.id == some CoGlobal.FamilyIds.fam1100GananciasOcasionales)
+#guard model.families.all fun f => (f.name == "1100 ganancias ocasionales (ET arts. 300, 311-1, 314)") == (f.id == some CoGlobal.FamilyIds.fam1100GananciasOcasionales)
+#guard model.families.any fun f => f.id == some CoGlobal.FamilyIds.fam1100GananciasOcasionales
 end CoGlobal.Y2026
 
 namespace CoGlobal

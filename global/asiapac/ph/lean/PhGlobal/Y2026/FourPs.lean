@@ -148,7 +148,7 @@ def rule : BenefitRule :=
 
 /-- Apply 4Ps only to the 2026 model, leaving the 2025 base model byte-for-byte untouched. -/
 def dated (d : DatedModel) : DatedModel :=
-  { d with years := d.years.map fun m => if m.year == "2026" then m.withBenefits [rule] else m }
+  { d with years := d.years.map fun m => if (toString m.year) == "2026" then m.withBenefits [rule] else m }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem dated_base (d : DatedModel) : (dated d).base = d.base := rfl

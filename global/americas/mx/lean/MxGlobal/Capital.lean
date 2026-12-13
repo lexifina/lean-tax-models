@@ -71,12 +71,12 @@ def reParts (g : CanonGlobal) : List (Nat × Int × Int) :=
     some (p, a, isum (ds.map gainMx) - a)
 
 /-- The 1.x persons are all in the general regime (else the accumulable part would meet RESICO: grade C). -/
-def regimeOk (c : Canon) : Bool := (MxTax.personsOf c).all (·.regime == "general")
+def regimeOk (c : HouseholdLine) : Bool := (MxTax.personsOf c).all (·.regime == .general)
 
 /-- Art. 120 fr. III a): the tarifa of art. 152 on the person's ingresos acumulables (accumulable part included) less the
 deductions other than art. 151 fr. I-III (in the 1.x model: fr. V), divided by that amount, times the non-accumulable
 part `n` (pesos); result in centavos. -/
-def nonAccCents (c' : Canon) (p : Nat) (n : Int) : Int :=
+def nonAccCents (c' : HouseholdLine) (p : Nat) (n : Int) : Int :=
   let pin := (MxTax.personsOf c').getD p default
   let o := MxTax.personTax pin
   let b := o.acumulables - o.ppr
@@ -128,7 +128,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- art. 124: land 200,000 + construction 800,000 x 70 % = 760,000 (> 10 % of 3,000,000); gain 2,240,000; / 10 years
@@ -147,3 +147,16 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard (reF.run [] { gx with disposals := [{ kind := .home, proceeds := 3000000, cost := 1000000, heldMonths := 120, mainHome := true }] } []).length == 0
 
 end MxGlobal.Capital
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): LISR art. 124 fr. I-II and art. 121 fr. I (law/LISR.txt), by hand. Real estate bought for
+1,000,000 and sold for 2,000,000 after 30 full years (INPC factor 1): land "el 20% del costo total" = 200,000; the
+construction 800,000 "deberá disminuirse a razón del 3% anual" but not below "20% del costo inicial": 100 % - 90 % < 20 %
+-> 160,000; cost 360,000. After 10 years: 800,000 x 70 % = 560,000 -> 760,000. Bought for 100,000 (36,000 by fr. I-II):
+"el costo actualizado será cuando menos 10% del monto de la enajenación" -> 200,000. Land alone keeps its whole cost. -/
+-- provenance: statute (LISR arts. 121 fr. I, 124 fr. I-II, law/LISR.txt)
+#guard MxGlobal.Capital.costMx { kind := .realEstate, cost := 1000000, proceeds := 2000000, heldMonths := 360, indexBp := 10000 } == 360000
+#guard MxGlobal.Capital.costMx { kind := .realEstate, cost := 1000000, proceeds := 2000000, heldMonths := 120, indexBp := 10000 } == 760000
+#guard MxGlobal.Capital.costMx { kind := .realEstate, cost := 100000, proceeds := 2000000, heldMonths := 360, indexBp := 10000 } == 200000
+#guard MxGlobal.Capital.costMx { kind := .land, cost := 1000000, proceeds := 2000000, heldMonths := 360, indexBp := 10000 } == 1000000
+-- B8 statute tests: end

@@ -17,7 +17,7 @@ def select (dm : DatedModel) (ps : Periods) (lawDate : Option String) (line : St
     | some 2026 =>
       if Property.statedResidential { g with year := 2026 } then
         { dm with years := dm.years.map fun m =>
-            if m.year == "2026" then m.withFamily Property.residentialFamily else m }
+            if (toString m.year) == "2026" then m.withFamily Property.residentialFamily else m }
       else dm
     | _ => dm
 

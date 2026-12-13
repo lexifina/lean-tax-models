@@ -35,7 +35,7 @@ def cigStatute26 : String :=
 
 def cigCharges26 (g : CanonGlobal) : List Charge :=
   ((consumptionX g).zipIdx.filter fun ((s, _), _) => s.good == .cigarettes).map fun ((s, x), i) =>
-    charge .excise "ضريبة الجدول (السجائر)" s.amount id (fun _ => cigTax26 s.amount s.quantity x.imported (dayOfYear? g.year x.date))
+    charge .excise "ضريبة الجدول (السجائر)" s.amount id (fun _ => cigTax26 s.amount s.quantity x.imported (dayOfYear? g.year x.date.text))
       (event := s!"cigarettes {i + 1}") (bearer := .consumer) (statute := cigStatute26)
 
 def consumption26 : Family :=

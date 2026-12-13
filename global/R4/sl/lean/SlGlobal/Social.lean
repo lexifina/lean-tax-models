@@ -18,3 +18,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end SlGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (NASSIT, page 'Contributions' (nassit.org.sl, fetched 2026-11-21, R4/fetch/sl11); National Social Security and Insurance Trust Act 2001 not read; rate 10 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((SlGlobal.nassit.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [100000]
+#guard ((SlGlobal.nassit.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10000000000]
+-- B2 payroll tests: end

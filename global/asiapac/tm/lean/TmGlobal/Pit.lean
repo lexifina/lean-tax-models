@@ -17,7 +17,7 @@ open TaxKernel TmTax Lean
 /-- art. 192 (1) 10 % on individuals' dividends (art. 184 (1) a)). -/
 def divRate25 : Int := 1000
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let bv? := c.int? "baseValue"
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let deps : Int := if i = 0 then (c.childrenUnder 18 : Int) else 0
@@ -67,6 +67,22 @@ def country25 : Country := { TmTax.country with compute := out25, computeWith :=
 #guard (out25 { id := "m", adults := [{ wages := 36000 }], dividends := 1000 }).incomeTax == 3700
 #guard (TmTax.out { id := "m", adults := [{ wages := 36000 }], dividends := 1000 }).incomeTax == 3750
 #guard (out25 { id := "m", adults := [{ wages := 36000 }] }).incomeTax == (TmTax.out { id := "m", adults := [{ wages := 36000 }] }).incomeTax
+/- Statute check, art. 192(1) 10 % on individuals' dividends, rounding art. 193(4) (50 tenge and more up).
+Two adults, no wages, dividends 123457: 123457 × 10 % = 12345.7, rounded 12346. -/
+-- provenance: statute (Tax Code art. 184(1)(a), 192(1), 193(4); lawget turkmenistan-law kodeksler/salgytlar-bitewi-kanuny)
+#guard (out25 { id := "m", adults := [{}, {}], dividends := 123457 }).incomeTax == 12346
+
+/- Statute check, art. 188(1) monthly deduction of one base value in each month of the tax period, with art. 192(1) 10 %.
+Single adult, wages 87653, baseValue 1234 a month: deduction 12 × 1234 = 14808; base 87653 − 14808 = 72845;
+tax 7284.5, rounded 7285 (art. 193(4)). -/
+-- provenance: statute (Tax Code art. 188(1) "salgyt döwrüniň her aýynda", 192(1), 193(4))
+#guard (out25 { id := "m", adults := [{ wages := 87653 }], raw := Lean.Json.mkObj [("baseValue", Lean.toJson (1234 : Int))] }).incomeTax == 7285
+
+/- Statute check, unused annual deduction carried to the same person's dividends (single taxpayer, one base).
+Wages 10000, baseValue 1234, dividends 23456: deduction 12 × 1234 = 14808; wage base 0; unused 14808 − 10000 = 4808;
+dividend base 23456 − 4808 = 18648; tax 1864.8, rounded 1865. -/
+-- provenance: statute (Tax Code art. 188(1), 192(1), 193(4))
+#guard (out25 { id := "m", adults := [{ wages := 10000 }], dividends := 23456, raw := Lean.Json.mkObj [("baseValue", Lean.toJson (1234 : Int))] }).incomeTax == 1865
 end TmGlobal
 
 namespace TmGlobal
@@ -76,6 +92,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end TmGlobal

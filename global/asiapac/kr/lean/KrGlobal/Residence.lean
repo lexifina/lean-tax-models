@@ -106,7 +106,7 @@ def family (y : Nat) : TaxKernel.Global.Family :=
          (statute := "소득세법 제121조, 제122조; 조세특례제한법 제100조의3, 제100조의28")] ++ nrCharges y g }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 

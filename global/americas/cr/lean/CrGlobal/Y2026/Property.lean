@@ -38,7 +38,7 @@ def crCar26 (a : Nat) (kinds : List String) (ded : Bool) : VehicleTax :=
 
 def crMoto26 (a : Nat) : VehicleTax :=
   let r := 10000 - crDepMoto.getD a 8031
-  { name := s!"Impuesto a la propiedad de vehículos (período 2026, motorcycle, age {a})", kinds := ["motorcycle"],
+  { name := s!"Impuesto a la propiedad de vehículos (período 2026, motorcycle, age {a})", kinds := [.motorcycle],
     fuels := crFuels, regTo := 2025, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr26 r)],
     statute := crSt26 ++ s!" (motorcycles): depreciation {10000 - r} bp" }
 
@@ -52,27 +52,27 @@ def crCarEv26 (a : Nat) (kinds : List String) (isAuto : Bool) : VehicleTax :=
 
 def crMotoEv26 (a : Nat) : VehicleTax :=
   let r := 10000 - crDepMoto.getD a 8031
-  { name := s!"Impuesto a la propiedad de vehículos (período 2026, motorcycle electric, age {a})", kinds := ["motorcycle"],
+  { name := s!"Impuesto a la propiedad de vehículos (período 2026, motorcycle electric, age {a})", kinds := [.motorcycle],
     fuels := [.electric], regTo := 2025, «when» := crAgeWhen a 10, fixed := 3000, parts := [(.value, crTable crMotoTr26 r)],
     ageFactors := evAgeFactors,
     statute := crSt26 ++ evSt ++ s!" (motorcycles): depreciation {10000 - r} bp" }
 
 def crBus26 : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2026, bus)", kinds := ["bus", "taxi"], fuels := crFuels, regTo := 2025, fixed := 9200,
+  { name := "Impuesto a la propiedad de vehículos (período 2026, bus)", kinds := [.bus, .taxi], fuels := crFuels, regTo := 2025, fixed := 9200,
     statute := crSt26 ++ "; taxis, buses, heavy goods: 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
 
 def crBusEv26 : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2026, bus electric)", kinds := ["bus", "taxi"], fuels := [.electric], regTo := 2025, fixed := 9200,
+  { name := "Impuesto a la propiedad de vehículos (período 2026, bus electric)", kinds := [.bus, .taxi], fuels := [.electric], regTo := 2025, fixed := 9200,
     ageFactors := evAgeFactors,
     statute := crSt26 ++ evSt ++ "; taxis, buses: 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
 
 def crHeavyTruck26 : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy)", kinds := ["truck"], fuels := crFuels,
+  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy)", kinds := [.truck], fuels := crFuels,
     regTo := 2025, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200,
     statute := crSt26 ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
 
 def crHeavyTruckEv26 : VehicleTax :=
-  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy electric)", kinds := ["truck"], fuels := [.electric],
+  { name := "Impuesto a la propiedad de vehículos (período 2026, truck heavy electric)", kinds := [.truck], fuels := [.electric],
     regTo := 2025, «when» := [(.massKg, 7999, VehicleTax.noBound)], fixed := 9200, ageFactors := evAgeFactors,
     statute := crSt26 ++ evSt ++ "; Ley 9078 art. 2 inc. 127 (carga pesada >= 8 t): 2 % of a salario base, ₡9.200 (Decreto 44867 art. 3)" }
 

@@ -58,7 +58,7 @@ def person (age : Nat) (wages se rent interest : Int) (donation wealthZakat : In
   let ti := pos (wages + se + rent + pos (interest - interestExempt) + otherIncome - pens - donation - wealthZakat)
   { ti, tax := sched.tax roundR ti, pens }
 
-def computeWithReceiptIncome (c : Canon) (gains dividends interest pensions royalties rent business : Option (List Int)) : Out :=
+def computeWithReceiptIncome (c : HouseholdLine) (gains dividends interest pensions royalties rent business : Option (List Int)) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
@@ -84,12 +84,18 @@ def computeWithReceiptIncome (c : Canon) (gains dividends interest pensions roya
         "capital gains (ss. 30-34) not modelled; charitable donations deducted in full (the s. 19 cap is not modelled)"),
       "pension contribution applies to Maldivian employees under the Pension Act; expatriate coverage not modelled"])
 
-def compute (c : Canon) : Out := computeWithReceiptIncome c none none none none none none none
+def compute (c : HouseholdLine) : Out := computeWithReceiptIncome c none none none none none none none
 
 def country : Country :=
   { code := "MV", name := "Maldives (tax year 2025)", currency := "MVR", year := "2025", compute := compute }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
+
+-- provenance: statute (Pension Act s. 14 (ހ) «%7», ages «16 އަހަރާއި 65 އަހަރާ ދެމެދުގެ»; ITA s. 12 interest exempt «5,000 (ފަސް ހާސް)»: wages 1,234,567 x 7 % = 86,419.69 -> 86,420 half-up; ti 1,234,567 + (12,345 - 5,000) - 86,420 = 1,155,492; age 15 and 65: no contribution)
+#guard (person 30 1234567 0 0 12345 0 0 none).pens == 86420
+#guard (person 30 1234567 0 0 12345 0 0 none).ti == 1155492
+#guard (person 16 1234567 0 0 0 0 0 none).pens == 86420 && (person 64 1234567 0 0 0 0 0 none).pens == 86420
+#guard (person 15 1234567 0 0 0 0 0 none).pens == 0 && (person 65 1234567 0 0 0 0 0 none).pens == 0
 
 end MvTax

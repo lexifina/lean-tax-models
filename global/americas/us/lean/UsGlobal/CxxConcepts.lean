@@ -132,15 +132,20 @@ structure AcqRule where
   name : String
   statute : String
   kinds : List AssetKind
-  /-- acquired before this date (YYYY-MM-DD) -/
-  before : String
-  /-- and on or after this date ("" = no lower bound) -/
-  onOrAfter : String := ""
+  /-- acquired before this day. L057 (reviewer D4 2026-12-12): a typed calendar day checked when the table is built (was a
+  `YYYY-MM-DD` String, compared as text; `iso` gives the same text) -/
+  before : TaxKernel.Global.CalDay
+  /-- and on or after this day (`none` = no lower bound; L057, reviewer D4: was a String, `""` for none) -/
+  onOrAfter : Option TaxKernel.Global.CalDay := none
   /-- only holdings below this stake (bp; −1 = any) -/
   stakeBelowBp : Int := -1
   kind : AcqKind := .exempt
   deriving Inhabited
 
+/-- The cross-border and time rules of one model (inbound regimes, work abroad (`ForeignWork`), non-residents, exit,
+acquisition dates). **Year (L055, reviewer D4 2026-12-12):** the year is not a field: `wrapModel` asks `rules m.year` for
+the year of each model of the dated model, and in this model `rules` ignores the year, so one rule set holds for every
+year it answers (the 2025 base and its year plans); a rule that changes with the year must branch in `rules`. -/
 structure Rules where
   inbound : List Inbound := []
   foreignWork : Option ForeignWork := none
@@ -278,7 +283,7 @@ def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
         | .obj _ => (r.setObjVal! TaxKernel.K.«heldMonths».name (toJson hm)).setObjVal! TaxKernel.K.«acquiredYear».name (toJson ay)
         | _ => r
       let stake := (optInt r [TaxKernel.K.«stakeBp».name]).getD d.stakeBp
-      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before) && (x.onOrAfter == "" || decide (a ≥ x.onOrAfter))
+      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before.iso) && x.onOrAfter.all (fun d => decide (a ≥ d.iso))
           && (decide (x.stakeBelowBp < 0) || decide (stake < x.stakeBelowBp))) with
       | none => (d1, r1)
       | some x =>
@@ -329,8 +334,8 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
       | _ => cs }
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
-  let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  let rs := rules (toString m.year)
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family (toString m.year) m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end UsGlobal.CxxConcepts

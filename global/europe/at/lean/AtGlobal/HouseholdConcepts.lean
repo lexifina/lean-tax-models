@@ -75,31 +75,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -107,6 +112,9 @@ structure Rule where
   taxable : Json → Json → Int
   acts : List Act
   itemizeEmployer : Bool := false
+  /-- L057 (reviewer D17): the ordinary share-benefit rule (EStG § 3 (1) Z 15 lit. b), which is not bound to the ASVG
+  special-payment schedule; a typed flag instead of a read of `name`. -/
+  ordinaryShareBenefit : Bool := false
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -118,7 +126,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -286,7 +294,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
         else deductOn g ai r.against x
       -- EStG § 16 Abs. 1 Z 1: this interest has already reduced the positive rent in the repriced household.
-      let g' := if r.key == "investmentLoanInterest" && r.against == ["rentalIncome"] && TaxKernel.K.«atRentalCurrentLossOffsetConfirmed».bool h then
+      let g' := if r.key.name == TaxKernel.K.«investmentLoanInterest».name && r.against == ["rentalIncome"] && TaxKernel.K.«atRentalCurrentLossOffsetConfirmed».bool h then
         withHh g' ((hhJ g').setObjVal! TaxKernel.K.«atRentalCurrentLossOffsetConfirmed».name (.bool false)) else g'
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
@@ -419,7 +427,7 @@ def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List 
   let st := runDisp m args ds { g := initial }
   let st := rs.foldl (runRule m args (hhJ g)) st
   let final := if st.pool.isEmpty then st else runPool m args (hhJ g) st
-  final.out ++ TerminationAssessment.charges m.year args g final.g ++ ShareAward.charges m.year args g
+  final.out ++ TerminationAssessment.charges (toString m.year) args g final.g ++ ShareAward.charges (toString m.year) args g
 
 /-- EStG § 67 Abs. 6: explicit confirmation that the entire amount qualifies
 for 6% and that no contribution deduction is required. -/
@@ -488,9 +496,9 @@ def familyName : String := "household concepts (optional inputs)"
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
-      let terms := rs.filter fun r => (r.key != "terminationPayment" || terminationYearOk g) &&
-        (r.key != "atPensionConvertedWages" || pensionSplitYearOk g) &&
-        (r.key != "employeeShareBenefit" || r.name == "Mitarbeiterbeteiligung über dem Freibetrag" || shareSpecialSchedule args g)
+      let terms := rs.filter fun r => (r.key.name != TaxKernel.K.«terminationPayment».name || terminationYearOk g) &&
+        (r.key.name != TaxKernel.K.«atPensionConvertedWages».name || pensionSplitYearOk g) &&
+        (r.key.name != TaxKernel.K.«employeeShareBenefit».name || r.ordinaryShareBenefit || shareSpecialSchedule args g)
       runAll m terms ds args g }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -504,10 +512,10 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun a => TaxKernel.K.«terminationPayment».int a > 0 &&
-          !(terminationYearOk g && terminationSixEligible a) && (TerminationAssessment.amount m.year args g a).isNone) then
+          !(terminationYearOk g && terminationSixEligible a) && (TerminationAssessment.amount (toString m.year) args g a).isNone) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun a => TaxKernel.K.«atShareSpecialConfirmed».bool a && TaxKernel.K.«employeeShareBenefit».int a > 0) then
-        ShareAward.notice m.year args g else []) ++
+        ShareAward.notice (toString m.year) args g else []) ++
       (if ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (fun a => TaxKernel.K.«atShareSpecialConfirmed».bool a && TaxKernel.K.«employeeShareBenefit».int a > 0 &&
           !(shareSpecialSchedule args g && shareSpecialEligible a (hhJ g))) then
         ["ASVG §§ 49, 54; FLAG § 41; KommStG § 9: special share benefit outside the confirmed contribution scope is not computed"] else []) ++
@@ -544,7 +552,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -598,53 +606,66 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Austria (EStG 1988, ASVG, Sachbezugswerteverordnung; ris.bka.gv.at) -/
 
+/-- Sachbezugswerteverordnung § 4 (1) Z 2 lit. a: "Der CO2-Emissionswert von 141 Gramm pro Kilometer gilt im
+Kalenderjahr 2020 ... und verringert sich beginnend ab dem Kalenderjahr 2021 bis zum Kalenderjahr 2025 um jährlich
+3 Gramm" (so 126 g/km from 2025; the limit of the year of first registration applies). -/
+def atCo2Base : Int := 141
+/-- Sachbezugswerteverordnung § 4 (1) Z 2 lit. a: yearly reduction "um jährlich 3 Gramm" (2021 to 2025). -/
+def atCo2Step : Int := 3
+/-- Sachbezugswerteverordnung § 4 (1) Z 1: "ein Sachbezug von 2% der tatsächlichen Anschaffungskosten ...
+maximal 960 Euro monatlich" (rate in basis points, cap in euros). -/
+def atCarPctHigh : Int := 200
+def atCarCapHigh : Int := 960
+/-- Sachbezugswerteverordnung § 4 (1) Z 2: "ein Sachbezug von 1,5% der tatsächlichen Anschaffungskosten ...
+maximal 720 Euro monatlich". -/
+def atCarPctLow : Int := 150
+def atCarCapLow : Int := 720
+/-- Sachbezugswerteverordnung § 4 (2): half value when the monthly distance "im Jahr nachweislich nicht mehr als
+500 km" (modelled as at most 12 x 500 km private kilometres a year). -/
+def atCarHalfKmMonth : Int := 500
+
 /-- Sachbezugswerteverordnung § 4: 2 % of the acquisition cost a month (at most 960 EUR), 1.5 % (at most 720 EUR) up to
-126 g/km CO2, nil for cars without CO2 emissions. -/
+the CO2 limit of the year of first registration (141 g/km in 2020, 3 g/km less each year to 126 g/km in 2025), nil
+for cars without CO2 emissions. -/
 def atCo2Lim (a : Json) : Int :=
-  if !TaxKernel.K.«carAcquiredDate».has a then 126 else
+  if !TaxKernel.K.«carAcquiredDate».has a then atCo2Base - 5 * atCo2Step else
   match ((TaxKernel.K.«carAcquiredDate».str a).splitOn "-").head? >>= (·.toInt?) with
-  | some y0 =>
-    if y0 ≤ 2020 then 141
-    else if y0 == 2021 then 138
-    else if y0 == 2022 then 135
-    else if y0 == 2023 then 132
-    else if y0 == 2024 then 129
-    else 126
-  | none => 126
+  | some y0 => atCo2Base - atCo2Step * (min 2025 (max 2020 y0) - 2020)
+  | none => atCo2Base - 5 * atCo2Step
 
 def atCar (a : Json) : Int :=
   let p := TaxKernel.K.«companyCarListPrice».int a
   let fuel := TaxKernel.K.«carFuelType».str a
   if fuel == "electric" || fuel == "hydrogen" || (TaxKernel.K.«carCo2».has a && TaxKernel.K.«carCo2».int a == 0) then 0
   else
-    let half := TaxKernel.K.«carPrivateKm».has a && TaxKernel.K.«carPrivateKm».int a ≤ 6000
+    let half := TaxKernel.K.«carPrivateKm».has a && TaxKernel.K.«carPrivateKm».int a ≤ 12 * atCarHalfKmMonth
     let lowCo2 := TaxKernel.K.«carCo2».has a && TaxKernel.K.«carCo2».int a ≤ atCo2Lim a
     let mVal :=
-      if lowCo2 then (if half then min 360 (bp p 75) else min 720 (bp p 150))
-      else (if half then min 480 (bp p 100) else min 960 (bp p 200))
+      if lowCo2 then (if half then min (atCarCapLow / 2) (bp p (atCarPctLow / 2)) else min atCarCapLow (bp p atCarPctLow))
+      else (if half then min (atCarCapHigh / 2) (bp p (atCarPctHigh / 2)) else min atCarCapHigh (bp p atCarPctHigh))
     12 * mVal
 
 def atRules (hbgl : Int) : List Rule := [
-  { key := "farmIncome", who := .adult, name := "Einkünfte aus Land- und Forstwirtschaft",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Einkünfte aus Land- und Forstwirtschaft",
     statute := "EStG 1988 § 21 (Einkünfte aus Land- und Forstwirtschaft), § 17 (Pauschalierung nach der LuF-PauschVO, nicht angewendet)",
     -- EStG § 21 and BSVG § 2: use the farm PIT base without estimating GSVG contributions.
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "atFarmPitAmount" .pit] },
-  { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«atFarmPitAmount» .pit] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
     statute := "EStG 1988 § 20 (2) (Aufwendungen in Zusammenhang mit Kapitaleinkünften zum Sondersteuersatz nicht abzugsfähig)",
     taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Vermietung und Verpachtung",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Schuldzinsen bei Vermietung und Verpachtung",
     statute := "EStG 1988 § 16 Abs. 1 Z 1 (gezahlte Schuldzinsen im wirtschaftlichen Zusammenhang mit Vermietung und Verpachtung)",
     -- Attests current-year payment, the rental link, and that the expense is not already deducted.
     taxable := fun h _ =>
       if TaxKernel.K.«atRentalLoanInterestConfirmed».bool h && pos (TaxKernel.K.«investmentLoanInterest».int h) ≤ pos (TaxKernel.K.«rentalIncome».int h)
       then pos (TaxKernel.K.«investmentLoanInterest».int h) else 0,
     acts := [.deduct], against := ["rentalIncome"] },
-  { key := "terminationPayment", who := .adult, name := "Freiwillige Abfertigung: bestätigter 6%-Betrag",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Freiwillige Abfertigung: bestätigter 6%-Betrag",
     statute := "EStG 1988 § 67 Abs. 6, 11, 12; ASVG § 49 Abs. 3 Z 7",
     -- The caller confirms that the entire payment qualifies and needs no contribution deduction.
     taxable := fun a _ => if terminationSixEligible a then pos (TaxKernel.K.«terminationPayment».int a) else 0,
     acts := [.flat "Lohnsteuer 6 % (§ 67 (6))" 600] },
-  { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
     itemizeEmployer := true, -- ASVG § 51 Abs. 3: distinguish each employer contribution on the restored wage.
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
     -- EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 1, Abs. 3 Z 18 lit. b: contributions in lieu of wages
@@ -656,40 +677,40 @@ def atRules (hbgl : Int) : List Rule := [
             (a.getObjValD TaxKernel.K.«atPensionWageConversionTaxable».name != Json.bool false &&
               a.getObjValD TaxKernel.K.«atPensionAdditionalDomesticFundConfirmed».name != Json.bool true))
       then pos (TaxKernel.K.«employerPensionContribution».int a) else 0,
-    acts := [.add "wages" .income] },
-  { key := "atPensionConvertedWages", who := .adult, name := "Gesondert bezifferter Arbeitslohn für Pensionskassenbeiträge",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«atPensionConvertedWages», who := .adult, name := "Gesondert bezifferter Arbeitslohn für Pensionskassenbeiträge",
     itemizeEmployer := true,
     statute := "EStG 1988 § 26 Z 7 lit. a; ASVG § 49 Abs. 1 und Abs. 3 Z 18 lit. b",
     taxable := fun a _ => if pensionSplitValid a then TaxKernel.K.«atPensionConvertedWages».int a else 0,
-    acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Sachbezug Dienstwagen",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Sachbezug Dienstwagen",
     statute := "EStG 1988 § 15 (2); Sachbezugswerteverordnung § 4 (1)-(1a) (2 % der Anschaffungskosten monatlich, höchstens 960 EUR; 1,5 % bis 126 g/km, höchstens 720 EUR; 0 für Fahrzeuge ohne CO2-Emission); ASVG § 49",
-    taxable := fun a _ => atCar a, acts := [.add "wages" .income] },
-  { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligung über dem Freibetrag",
+    taxable := fun a _ => atCar a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Mitarbeiterbeteiligung über dem Freibetrag", ordinaryShareBenefit := true,
     statute := "EStG 1988 § 3 (1) Z 15 lit. b (unentgeltliche oder verbilligte Abgabe von Beteiligungen an alle Arbeitnehmer: 3.000 EUR jährlich steuerfrei), § 15 (2) Z 1; ASVG § 49 (1), (3) Z 18 lit. c; FLAG 1967 § 41 (4) lit. c; KommStG 1993 § 5 (2) lit. c",
     taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«atShareSpecialConfirmed».bool a then 0 else if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 3000) else x,
-    acts := [.add "wages" .income] },
-  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitnehmerbeiträge",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitnehmerbeiträge",
     statute := "ASVG §§ 49 Abs. 2 und Abs. 3 Z 18 lit. c, 51 Abs. 3, 54; AMPFG § 2 Abs. 2, 3; EStG § 3 Abs. 1 Z 15 lit. b",
     taxable := fun a h => if shareSpecialEligible a h then shareSpecialCap h else 0,
     acts := [.levy .sscEmployee .entity .social "SV Sonderzahlung Arbeitnehmer" 1707] },
-  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitgeberbeiträge",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Arbeitgeberbeiträge",
     statute := "ASVG §§ 49 Abs. 2 und Abs. 3 Z 18 lit. c, 51, 54; AMPFG § 2 Abs. 2, 3; IESG § 12; EStG § 3 Abs. 1 Z 15 lit. b",
     taxable := fun a h => if shareSpecialEligible a h then shareSpecialCap h else 0,
     acts := [.levy .sscEmployer .employer .social "SV Sonderzahlung Arbeitgeber" 2048] },
-  { key := "employeeShareBenefit", who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Lohnsummenabgaben",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Bestätigte Sonderzahlung aus Mitarbeiterbeteiligung: Lohnsummenabgaben",
     statute := "FLAG § 41 Abs. 3, 4 lit. c, 5; KommStG §§ 5 Abs. 2 lit. c, 9; EStG § 3 Abs. 1 Z 15 lit. b",
     taxable := fun a h => if shareSpecialEligible a h then pos (TaxKernel.K.«employeeShareBenefit».int a - 3000) else 0,
     acts := [.levy .payroll .employer .social "DB und Kommunalsteuer Sonderzahlung" 670] },
-  { key := "childInvestmentIncome", who := .child, name := "Kapitalertragsteuer des Kindes",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Kapitalertragsteuer des Kindes",
     statute := "EStG 1988 § 1 (jede natürliche Person ist steuerpflichtig), § 27a (27,5 %, 25 % für Geldeinlagen)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Lohnsteuer und Beiträge des Kindes",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Lohnsteuer und Beiträge des Kindes",
     statute := "EStG 1988 §§ 1, 25; ASVG § 49",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Sachbezug Dienstwohnung",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Sachbezug Dienstwohnung",
     statute := "EStG 1988 § 15 (2); Sachbezugswerteverordnung § 2; ASVG § 49 (geldwerter Vorteil aus der Überlassung von Wohnraum)",
-    taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a), acts := [.add "wages" .income] },
+    taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a), acts := [.add TaxKernel.K.«wages» .income] },
   -- EStG 1988 § 108g (RIS, version in force since 20.07.2024). Abs. 1: for contributions to a Zukunftsvorsorgeeinrichtung
   -- income tax is refunded "mit einem Pauschalbetrag, der sich nach einem Prozentsatz der im jeweiligen Kalenderjahr
   -- geleisteten Prämie bemisst. Der Prozentsatz beträgt 2,75% zuzüglich des nach § 108 Abs. 1 ermittelten
@@ -699,7 +720,7 @@ def atRules (hbgl : Int) : List Rule := [
   -- (euros paid in the year). The § 108 percentage follows the bond yield of the year before and is published each
   -- year; its floor of 1,5 is used (4,25 % in all), unless the adult states `atBausparPraemieBp` (150 to 400).
   -- The conditions of Abs. 1 Z 1-3 (no statutory old-age pension, ten-year waiver) are taken as met.
-  { key := "atZukunftsvorsorgeContributions", who := .adult, name := "Prämienbegünstigte Zukunftsvorsorge: Erstattung (Prämie)",
+  { key := TaxKernel.K.«atZukunftsvorsorgeContributions», who := .adult, name := "Prämienbegünstigte Zukunftsvorsorge: Erstattung (Prämie)",
     statute := "EStG 1988 § 108g Abs. 1-2, § 108 Abs. 1: 2,75 % plus the building-savings percentage (1,5 to 4 %; floor used) of the year's contributions, up to 1,53 % of 36 times the monthly Höchstbeitragsgrundlage",
     taxable := fun a _ =>
       let room := 153 * 36 * hbgl / 10000
@@ -710,11 +731,16 @@ def atRules (hbgl : Int) : List Rule := [
 def rules25 : List Rule := atRules 6450
 def rules26 : List Rule := atRules 6930
 
+-- provenance: property (the typed flag marks exactly the rule the former name test selected)
+#guard (rules25.filter (·.ordinaryShareBenefit)).map (·.name) == ["Mitarbeiterbeteiligung über dem Freibetrag"]
+#guard (rules26.filter (·.ordinaryShareBenefit)).map (·.name) == ["Mitarbeiterbeteiligung über dem Freibetrag"]
+#guard rules25.all (fun r => r.ordinaryShareBenefit == (r.name == "Mitarbeiterbeteiligung über dem Freibetrag"))
+
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Anschaffungskosten bei unentgeltlichem Erwerb",
+  { key := TaxKernel.K.«acquiredBy», name := "Anschaffungskosten bei unentgeltlichem Erwerb",
     statute := "EStG 1988 § 27a (4) Z 1 (Kapitalvermögen) und § 30 (1) S. 3, (3) (Grundstücke): bei unentgeltlichem Erwerb die Anschaffungskosten des Rechtsvorgängers",
     rw := basisRw false false false },
-  { key := "donatedToCharity", name := "Sachzuwendung an eine begünstigte Einrichtung",
+  { key := TaxKernel.K.«donatedToCharity», name := "Sachzuwendung an eine begünstigte Einrichtung",
     statute := "EStG 1988 § 18 (1) Z 7 (nur Geldzuwendungen aus dem Privatvermögen absetzbar); die Schenkung ist keine Veräußerung (§ 27 (3), § 30 (1))",
     rw := charityRw2 true 0 } ]
 
@@ -724,6 +750,30 @@ def disp26 : List DispRule := disp25
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard atCar (Json.mkObj [("companyCarListPrice", toJson (40000 : Int)), ("carCo2", toJson (150 : Int))]) == 9600
 #guard atCar (Json.mkObj [("companyCarListPrice", toJson (40000 : Int)), ("carFuelType", Json.str "electric")]) == 0
+-- provenance: statute (Sachbezugswerteverordnung § 4 (1) Z 2 lit. a: 141 g/km in 2020, minus 3 g a year to 2025)
+-- 2020 -> 141; 2023 -> 141 - 3*3 = 132; 2031 -> 141 - 3*5 = 126; no date -> 126
+#guard atCo2Lim (Json.mkObj [("carAcquiredDate", Json.str "2019-03-02")]) == 141
+#guard atCo2Lim (Json.mkObj [("carAcquiredDate", Json.str "2023-07-14")]) == 132
+#guard atCo2Lim (Json.mkObj [("carAcquiredDate", Json.str "2031-01-09")]) == 126
+#guard atCo2Lim (Json.mkObj []) == 126
+-- provenance: statute (Sachbezugswerteverordnung § 4 (1) Z 1, Z 2, (2); amounts in whole euros, cut down)
+-- list price 37 345, CO2 150 g (> 126): 2 % = 746,90 -> 746 a month (cap 960 not reached), 12 x 746 = 8 952
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (37345 : Int)), ("carCo2", toJson (150 : Int))]) == 8952
+-- list price 61 337, CO2 150: 2 % = 1 226,74 > 960 cap -> 12 x 960 = 11 520
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (61337 : Int)), ("carCo2", toJson (150 : Int))]) == 11520
+-- list price 37 345, CO2 130, first registered 2022 (limit 141 - 2*3 = 135): 1,5 % = 560,175 -> 560, 12 x 560 = 6 720
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (37345 : Int)), ("carCo2", toJson (130 : Int)), ("carAcquiredDate", Json.str "2022-04-01")]) == 6720
+-- same car first registered 2024 (limit 129 < 130): 2 % -> 746, 12 x 746 = 8 952
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (37345 : Int)), ("carCo2", toJson (130 : Int)), ("carAcquiredDate", Json.str "2024-04-01")]) == 8952
+-- list price 61 337, CO2 120: 1,5 % = 920,055 > 720 cap -> 12 x 720 = 8 640
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (61337 : Int)), ("carCo2", toJson (120 : Int))]) == 8640
+-- § 4 (2) half value: 5 999 km a year (<= 12 x 500): CO2 150, 1 % of 37 345 = 373,45 -> 373, 12 x 373 = 4 476
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (37345 : Int)), ("carCo2", toJson (150 : Int)), ("carPrivateKm", toJson (5999 : Int))]) == 4476
+-- 6 001 km a year (> 6 000): full 2 % -> 8 952
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (37345 : Int)), ("carCo2", toJson (150 : Int)), ("carPrivateKm", toJson (6001 : Int))]) == 8952
+-- half caps: list price 104 711, CO2 150, 3 000 km: 1 % = 1 047,11 > 480 -> 12 x 480 = 5 760; CO2 110: 0,75 % = 785,33 > 360 -> 12 x 360 = 4 320
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (104711 : Int)), ("carCo2", toJson (150 : Int)), ("carPrivateKm", toJson (3000 : Int))]) == 5760
+#guard atCar (Json.mkObj [("companyCarListPrice", toJson (104711 : Int)), ("carCo2", toJson (110 : Int)), ("carPrivateKm", toJson (3000 : Int))]) == 4320
 
 end AtGlobal.HouseholdConcepts
 

@@ -648,7 +648,11 @@
     "scope": "Reviewed for income years 2025-26 and 2026-27 (until is review horizon, not repeal); cases: oecd_cfc_mu_2026_present. Safe-harbour thresholds in s. 90A(2)(a)(i) are statutorily denominated in EUR (EUR 750,000 accounting profits and EUR 75,000 non-trading income, not MUR), so exemptProfitMax and exemptNonTradingMax are omitted rather than entered as MUR. S. 90A(2)(a)(ii) excludes cost of goods sold outside the CFC state and payments to associated enterprises from operating costs (s. 90A(2)(b)); s. 90A(5) aggregates participation rights with associated enterprises (25% link) and includes foreign permanent establishments; s. 90A(1)(a) applies where the Director-General considers non-genuine arrangements were put in place for the essential purpose of obtaining a tax benefit.",
     "addedBy": "eng44",
     "read": "ENG44: s. 90A read in the held copy world/B09-southern-africa/mu/law/ITAConsolidated.pdf: more than 50 per cent of participation rights; not applied where profits are less than 10 per cent of operating costs or the foreign rate is more than 50 per cent of the Mauritius rate; commencement 1 July 2020 (endnote)",
-    "request": "E-651bff9e"
+    "request": "E-651bff9e",
+    "exemptProfitMax": 750000,
+    "exemptNonTradingMax": 75000,
+    "exemptCurrency": "EUR",
+    "mq2Note": "MQ2 12 Dec 2026 (the review queue L019 MU): s. 90A(2)(a)(i) «accounting profits are not more than EUR 750 000, and non-trading income is not more than EUR 75 000» (mu/law/ITAConsolidated_20261211, consolidated through Finance Act 2026) entered with the new row-only field exemptCurrency 'EUR' (no other row has it: their amounts are in the country's own currency, as MT/IE/LU in EUR). This supersedes the scope sentence that omitted them. A reader of exemptProfitMax / exemptNonTradingMax must convert the CFC's MUR figures to EUR (or the thresholds to MUR) for the income year before comparing; one that ignores exemptCurrency compares MUR with 750 000 / 75 000 and so exempts fewer CFCs than the Act, never more."
    }
   ]
  }

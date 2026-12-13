@@ -2,6 +2,7 @@ import TaxKernel.Global2
 import MdGlobal.Model
 import MdGlobal.Y2026.Consumption
 import MdGlobal.Y2026.Texts
+import MdGlobal.FamilyIds
 
 /-!
 # MD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -19,6 +20,12 @@ individuals (1100), the wealth tax (4200), the state duty on real-estate transfe
 levied), the farm, 4 % and IT-park regimes (1200), employer contributions on a company's payroll (2200), road tax on
 lorries, buses and road tractors (5200); medicines and gas at 8 % and books exempt from VAT (`Y2026/Consumption.lean`).
 Taxes still not computed are listed on the line, never charged 0.
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D14 2026-12-12): in 1 arm(s) every tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's family does not reach (agentD14/vac6.py: agentD12/vac3.py / vac4.py R1-R7, with an inline family taken as its own struct literal, structure fields and local binders not counted as references, and no use of the earlier charges by the family), so the filter kept every charge.
+
+L057 (reviewer D15 2026-12-12): the tax-prefix drop of the arm "1200 Impozitul pe venit (persoane juridice)" is removed: theorem dropVacuous2 (section L057D15) proves it kept every charge for all inputs.
 -/
 
 namespace MdGlobal.Y2026
@@ -34,10 +41,10 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1200 Impozitul pe venit (persoane juridice)" => .replace (List.map MdGlobal.Y2026.Texts.regimes <| (MdGlobal.model.families.filter (·.name == "1200 Impozitul pe venit (persoane juridice)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026). (Reviewer R15; builder B13, B)" } })
-  | "1200 Impozit reținut la sursă (servicii) (pass 9)" => .replace ((MdGlobal.model.families.filter (·.name == "1200 Impozit reținut la sursă (servicii) (pass 9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026). (Reviewer R15; builder B13, B)" } })
+  | "1200 Impozitul pe venit (persoane juridice)" => .replace (List.map MdGlobal.Y2026.Texts.regimes <| (MdGlobal.model.families.filter ((·.id == some MdGlobal.FamilyIds.fam1200ImpozitulPeVenitPersoaneJuridice))).map fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026). (Reviewer R15; builder B13, B)" } })
+  | "1200 Impozit reținut la sursă (servicii) (pass 9)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027 (Laws 214/2024, 187/2025, 139/2025, 140/2025, 228/2025, 318/2025, 12/2026, 41/2026, 54/2026, 111/2026, 112/2026, 235/2026, 247/2026). (Reviewer R15; builder B13, B)" } })
   | "4100 impozitul pe bunurile imobiliare (Codul fiscal art. 280)" => .same "Codul fiscal, consolidated text of 20.11.2026: art. 280 alin. (1) lit. b) 0,3 % unchanged; the 2026 amendments change only procedure (reviewer R15, A) (kernel maintainer K2b)"
   | "1200 withholding on payments abroad (pass 6)" =>
     .same "Codul fiscal consolidated text of 20.11.2026 (MF link) screened article by article for amendment notes in force 2025-2027: art. 91 (1) 12 % on non-resident income of art. 71, 6 % on dividends, no note in force 2025-27 (research md 4, reviewer R15, A). The family's charge booked under 1100 (payments to individuals abroad) is the same art. 91 withholding (entry 4); entry 0 (gains of individuals, 2025 grade C) is unchanged too (research md 0, reviewer R15, A: arts. 39-42 carry no 2026 note) (builder B16)"
@@ -63,7 +70,47 @@ def model : GlobalModel := MdGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Impozit reținut la sursă (servicii) (pass 9)"].all fun n => (MdGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MdGlobal.model.families.all fun f => (f.name == "1200 Impozitul pe venit (persoane juridice)") == (f.id == some MdGlobal.FamilyIds.fam1200ImpozitulPeVenitPersoaneJuridice)
+#guard model.families.all fun f => (f.name == "1200 Impozitul pe venit (persoane juridice)") == (f.id == some MdGlobal.FamilyIds.fam1200ImpozitulPeVenitPersoaneJuridice)
+section L057D15
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the tax-prefix drop that reviewer D14 removed from the arm "1200 Impozit reținut la sursă (servicii) (pass 9)" on a static analysis (agentD14/vac6.py) is vacuous for all inputs: every family the arm rewrites keeps all its charges under that drop, so the plan with and without it is the same. -/
+theorem dropVacuous1 : ∀ f ∈ MdGlobal.model.families, f.name = "1200 Impozit reținut la sursă (servicii) (pass 9)" →
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [MdGlobal.Capital.families, MdGlobal.Consumption.families, MdGlobal.Corporate.families, MdGlobal.Other.families, MdGlobal.Property.families, MdGlobal.Social.families, MdGlobal.Wealth.families, MdGlobal.base, MdGlobal.model, GlobalModel.ofCountry, List.forall_mem_append, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, true_and]
+  repeat' apply And.intro
+  all_goals intro hn
+  all_goals (try (exfalso; revert hn; decide))
+  all_goals (intro a g p; apply List.filter_taxPrefix_vacuous)
+  all_goals (try simp only [List.forall_mem_map, List.not_mem_nil, false_implies, implies_true, and_true, List.forall_mem_ite, Wht.charges])
+  all_goals (try simp [Wht.chargeOf_tax, MdGlobal.Corporate.p9wht2])
+  all_goals (try (intros; simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.p9wht2]))
+  all_goals (try (intros; split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.p9wht2]))
+  all_goals (try (intros; split <;> split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.p9wht2]))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the tax-prefix drop of the arm "1200 Impozitul pe venit (persoane juridice)" (left by reviewer D14) is vacuous for all inputs: every family the arm rewrites keeps all its charges under it, so the drop is removed and the plan is the same. -/
+theorem dropVacuous2 : ∀ f ∈ MdGlobal.model.families, f.id = some MdGlobal.FamilyIds.fam1200ImpozitulPeVenitPersoaneJuridice →
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["withholding tax on payments abroad", "Taxa pe valoarea adăugată"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [MdGlobal.Capital.families, MdGlobal.Consumption.families, MdGlobal.Corporate.families, MdGlobal.Other.families, MdGlobal.Property.families, MdGlobal.Social.families, MdGlobal.Wealth.families, MdGlobal.base, MdGlobal.model, GlobalModel.ofCountry, List.forall_mem_append, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, true_and]
+  repeat' apply And.intro
+  all_goals intro hn
+  all_goals (try (exfalso; revert hn; decide))
+  all_goals (intro a g p; apply List.filter_taxPrefix_vacuous)
+  all_goals (try simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, List.forall_mem_ite])
+  all_goals (try simp [CorpRegime.citCharge_tax, MdGlobal.Corporate.cit])
+  all_goals (try (intros; simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.cit]))
+  all_goals (try (intros; split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.cit]))
+  all_goals (try (intros; split <;> split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, MdGlobal.Corporate.cit]))
+
+end L057D15
 
 end MdGlobal.Y2026
 

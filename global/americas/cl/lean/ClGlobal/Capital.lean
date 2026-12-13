@@ -1,4 +1,5 @@
 import ClGlobal.Pit
+import ClGlobal.FamilyIds
 
 /-!
 # Chile 2025: 1100 mayor valor (pilot, unchanged)
@@ -42,8 +43,12 @@ def gains (args : List String) (g : CanonGlobal) : GainsResult :=
     gcIncome, gcTax := st gcIncome,
     listed := pos (isum ((ds.filter isListed107).map gainOf)) }
 
+/-- L057 (reviewer D11): the typed identity of the IGC "mayor valor" charge (other gains), set by its making rules
+(here and Y2026/Capital); SpousalShareIncome selects it by this id. -/
+def gcOtherGainsId : ChargeId := ⟨"cl.gcOtherGains"⟩
+
 def capitalGains : Family :=
-  { name := "1100 mayor valor", covers := [],
+  { name := "1100 mayor valor", id := some ClGlobal.FamilyIds.fam1100MayorValor, covers := [],
     run := fun args g _ =>
       if g.entity == .company || g.disposals.isEmpty then [] else
       let r := gains args g
@@ -52,8 +57,8 @@ def capitalGains : Family :=
          r.reLong (fun x => pos (x - ufToPesos 8000)) (fun _ => if electSole then r.sole10 else r.gcOnExcess)
          (event := "real estate held > 1 year")
          (statute := "LIR art. 17 N° 8 b) ii)-iii): 8.000 UF exempt; excess: 10 % or global complementario, the seller's election (cheaper taken)"),
-       charge .pit "Global complementario (mayor valor)" r.gcIncome id (fun _ => r.gcTax) (event := "other gains")
-         (statute := "LIR art. 17 N° 8 a) vi) (≤ 10 UTA exempt), b) iv) (real estate held ≤ 1 year): stacked on the 1.x global complementario"),
+       (charge .pit "Global complementario (mayor valor)" r.gcIncome id (fun _ => r.gcTax) (event := "other gains")
+         (statute := "LIR art. 17 N° 8 a) vi) (≤ 10 UTA exempt), b) iv) (real estate held ≤ 1 year): stacked on the 1.x global complementario")).withId ClGlobal.Capital.gcOtherGainsId,
        charge .pit "Impuesto único art. 107" r.listed id (fun x => divR .down (1000 * x) BP) (event := "listed shares")
          (statute := "LIR art. 107 N° 1 (Ley 21.420): 10 %")] }
 

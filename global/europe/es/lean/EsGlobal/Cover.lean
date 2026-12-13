@@ -506,3 +506,81 @@ example : EsGlobal.Cover.bp 12345 10000 = 12345 := by decide
 -- provenance: property (independent expected value: 1 bp of 10,000 is 1)
 example : EsGlobal.Cover.bp 10000 1 = 1 := by decide
 -- B1 helper tests: end
+
+-- B7 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored TRLIRNR rates (EsGlobal/Anchors.lean); not the model's output)
+section B7IrnrRent
+open Lean
+private def b7m : TaxKernel.Global.GlobalModel := { code := "ES", currency := "EUR", year := 2026, pit := fun _ _ => Json.mkObj [("incomeTax", toJson (0 : Int))] }
+private def b7c (rent pension : Int) : TaxKernel.HouseholdLine :=
+  { id := "n", year := 2026, raw := Json.mkObj [(EsGlobal.Cover.irnrRouteKey, toJson [rent, pension])] }
+/- TRLIRNR art. 25.1 a): rent of a non-resident «el 24 por 100»; b): pensions 8 % to 12.000, 30 % to 18.700, 40 % above.
+   Rent 10.000 euros: 2.400; rent 10.000 and pension 20.000: 2.400 + 960 + 2.010 + 520 = 5.890. -/
+-- provenance: statute (TRLIRNR art. 25.1 a), b), via anchor anchor_EsGlobal_Cover_irnrRentDue)
+#guard ((EsGlobal.Cover.wrapArt93 b7m).pit [] (b7c 1000000 0)).getObjValD "incomeTax" == ESTax.jc 240000
+#guard ((EsGlobal.Cover.wrapArt93 b7m).pit [] (b7c 1000000 2000000)).getObjValD "incomeTax" == ESTax.jc 589000
+end B7IrnrRent
+-- B7 statute tests: end
+
+-- O2C statute tests: begin (cents, 2026; expected values worked by hand from the statute tables, not from the model)
+/- LIRPF art. 93.2.e) 1.º (BOE-A-2006-20764, consolidated text fetched 2026-12-11, law/lirpf_boe_20261211.txt):
+   «Hasta 600.000 euros. 24 / Desde 600.000,01 euros en adelante. 47».
+   2.º savings table «0 0 6.000 19 / 6.000,00 1.140 44.000 21 / 50.000,00 10.380 150.000 23 / 200.000,00 44.880 100.000 27 /
+   300.000,00 71.880 En adelante 30». Worked (cuota íntegra form, cents, round half up):
+   general 543,22: 543,22*24 % = 130,37; general 600.543,22: 144.000 + 543,22*47 % = 144.255,31;
+   general 600.012,40: 144.000 + 12,40*47 % = 5,83 -> 144.005,83.
+   savings 123,46*19 % = 23,46; 6.123,46: 1.140 + 123,46*21 % = 1.165,93; 50.214,63: 10.380 + 214,63*23 % = 10.429,36;
+   50.012,55: 10.380 + 12,55*23 % = 10.382,89; 200.123,46: 44.880 + 123,46*27 % = 44.913,33;
+   200.000,36: 44.880 + 0,36*27 % = 44.880,10; 300.133,59: 71.880 + 133,59*30 % = 71.920,08; 300.012,41: 71.880 + 3,72 = 71.883,72. -/
+-- provenance: statute (LIRPF art. 93.2.e) 1.º and 2.º, 2026 consolidated text)
+#guard EsGlobal.Cover.art93Due 54322 0 == 13037
+#guard EsGlobal.Cover.art93Due 60054322 0 == 14425531
+#guard EsGlobal.Cover.art93Due 60001240 0 == 14400583
+#guard EsGlobal.Cover.art93Due 0 12346 == 2346
+#guard EsGlobal.Cover.art93Due 0 612346 == 116593
+#guard EsGlobal.Cover.art93Due 0 5021463 == 1042936
+#guard EsGlobal.Cover.art93Due 0 5001255 == 1038289
+#guard EsGlobal.Cover.art93Due 0 20012346 == 4491333
+#guard EsGlobal.Cover.art93Due 0 20000036 == 4488010
+#guard EsGlobal.Cover.art93Due 0 30013359 == 7192008
+#guard EsGlobal.Cover.art93Due 0 30001241 == 7188372
+/- TRLIRNR art. 25.1 b) (BOE-A-2004-4527, law/trlirnr_boe_20261211.txt): pensions «12.000 … 8», «6.700 … 30», «18.700 … En adelante … 40».
+   43,22*8 % = 3,46; 12.043,22: 960 + 43,22*30 % = 972,97; 18.743,22: 960 + 2.010 + 43,22*40 % = 2.987,29;
+   18.712,36: 2.970 + 12,36*40 % = 2.974,94. -/
+-- provenance: statute (TRLIRNR art. 25.1 b), 2026 consolidated text)
+#guard EsGlobal.Cover.irnrPensionDue 4322 == 346
+#guard EsGlobal.Cover.irnrPensionDue 1204322 == 97297
+#guard EsGlobal.Cover.irnrPensionDue 1874322 == 298729
+#guard EsGlobal.Cover.irnrPensionDue 1871236 == 297494
+section O2CIrnr
+open Lean
+private def o2m : TaxKernel.Global.GlobalModel := { code := "ES", currency := "EUR", year := 2026, pit := fun _ _ => Json.mkObj [("incomeTax", toJson (0 : Int))] }
+private def o2c (bases : List Int) : TaxKernel.HouseholdLine :=
+  { id := "n", year := 2026, raw := Json.mkObj [(EsGlobal.Cover.irnrRouteKey, toJson bases)] }
+/- TRLIRNR art. 25.1 f) 3.º «El 19 por ciento … transmisiones de elementos patrimoniales» and 25.1 a) «Con carácter general el 24 por 100».
+   gain 12.345,67*19 % = 2.345,68; wages 23.456,71*24 % = 5.629,61; total 7.975,29.
+   Five-base route [wages, pension, interest, exempt, service]: wages 23.456,71*24 % = 5.629,61; interest 12.345,67*19 %
+   (art. 25.1 f) 2.º) = 2.345,68; service 9.876,53*24 % = 2.370,37; total 10.345,66. With the EU/EEA rate (art. 25.1 a) «19 por ciento»)
+   the wage part is 23.456,71*19 % = 4.456,77 and the total 9.172,82. -/
+-- provenance: statute (TRLIRNR art. 25.1 a), f) 2.º and 3.º, 2026 consolidated text)
+#guard ((EsGlobal.Cover.wrapArt93 o2m).pit [] (o2c [1234567, 2345671, 0])).getObjValD "incomeTax" == ESTax.jc 797529
+#guard ((EsGlobal.Cover.wrapArt93 o2m).pit [] (o2c [2345671, 0, 1234567, 0, 987653])).getObjValD "incomeTax" == ESTax.jc 1034566
+#guard ((EsGlobal.Cover.wrapArt93 o2m).pit [] (o2c [2345671, 0, 1234567, 0, 987653, 1900])).getObjValD "incomeTax" == ESTax.jc 917282
+end O2CIrnr
+-- O2C statute tests: end
+
+namespace EsGlobal.Cover
+section O2CIrnrEu
+open Lean TaxKernel.Global
+private def o2eu : CanonGlobal :=
+  match Lean.Json.parse "{\"id\":\"eu\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"eu\",\"adults\":[{\"id\":\"a\",\"age\":70,\"taxResident\":false,\"residenceCountry\":\"FR\",\"pension\":14321.09,\"wages\":23456.71}],\"children\":[]}}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => { id := "x", household := default })
+  | .error _ => { id := "x", household := default }
+/- TRLIRNR art. 25.1 a): «el tipo de gravamen será el 19 por ciento cuando se trate de contribuyentes residentes en otro Estado
+   miembro de la Unión Europea» (resident of FR); art. 25.1 b) pension scale. Wages 23.456,71*19 % = 4.456,77;
+   pension 14.321,09: 960 + 2.321,09*30 % = 696,327 -> 1.656,33 (half up on the whole pension part); total 6.113,10. -/
+-- provenance: statute (TRLIRNR art. 25.1 a) EU/EEA 19 % and b), 2026 consolidated text)
+#guard irnrRoutedBases o2eu == some [2345671, 1432109, 0, 0, 0, 1900]
+#guard ((wrapArt93 { code := "ES", currency := "EUR", year := 2026, pit := fun _ _ => Json.mkObj [("incomeTax", toJson (0 : Int))] }).pit []
+    { id := "eu", year := 2026, raw := Json.mkObj [(irnrRouteKey, toJson ((irnrRoutedBases o2eu).getD []))] }).getObjValD "incomeTax" == ESTax.jc 611310
+end O2CIrnrEu
+end EsGlobal.Cover

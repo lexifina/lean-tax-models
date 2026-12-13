@@ -15,12 +15,13 @@ open TaxKernel TaxKernel.Global
 def name : String := "Health and Citizen Security Levy (import)"
 def statute : String := "Health and Citizen Security Levy Act, Cap. 15.44 ss. 3–5, 15 and Scheds. 1/3; Act 21/2023 s. 4; S.I. 95/2023 reg. 2: HS 2203, 2.5 % of declared customs value"
 
-def domestic (facts : CustomsX) : Bool := facts.origin == "LC" || facts.origin == "domestic"
+def domestic (facts : CustomsX) : Bool := facts.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.LC) || facts.origin == TaxKernel.Global.OriginIn.domestic
 
 def imported (extras : SpendX) (facts : CustomsX) : Bool :=
-  extras.imported || (facts.origin.length == 2 && !domestic facts)
+  -- L057 (reviewer D6 2026-12-12): a foreign origin is a code (or text that is not one, reported by the tariff), not 2 letters
+  extras.imported || ((match facts.origin with | .code _ | .bad _ => true | _ => false) && !domestic facts)
 
-def heading (facts : CustomsX) : Bool := (hsNormalize facts.hsRaw).any (hsCovers "2203")
+def heading (facts : CustomsX) : Bool := (facts.hsRaw.code?).any (hsCovers "2203")
 
 def charges (g : CanonGlobal) : List Charge :=
   (consumptionC g).zipIdx.filterMap fun ((spend, extras, facts), index) =>
@@ -34,7 +35,7 @@ def unsupported (g : CanonGlobal) : List String :=
     let label := s!"{name}: line {index + 1}"
     if !imported extras facts || (spend.amount == 0 && facts.customsValue ≤ 0) then none
     else if domestic facts then some (label ++ ": conflicting import and origin fields")
-    else if facts.hsRaw.isEmpty then some (label ++ ": HS heading not given")
+    else if (facts.hsRaw == TaxKernel.Global.HsIn.absent) then some (label ++ ": HS heading not given")
     else if !heading facts then some (label ++ ": HS heading outside the modelled scope (HS 2203)")
     else if facts.customsValue < 0 then some (label ++ ": declared customs value not given")
     else none
@@ -46,5 +47,9 @@ def attach (model : GlobalModel) : GlobalModel :=
 
 def dated (model : DatedModel) : DatedModel :=
   { base := attach model.base, years := model.years.map attach }
+
+-- provenance: statute (Act 21/2023 s. 4 "two point five per cent ad valorem on the customs value", HS 2203: beer from the US, customs value 12,345 -> 2.5 % = 308.625 -> 308)
+#guard (charges (match Lean.Json.parse "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":15000,\"hs\":\"2203\",\"origin\":\"US\",\"customsValue\":12345}]}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default)).map (·.due) == [308]
 
 end LcGlobal.CustomsLevy

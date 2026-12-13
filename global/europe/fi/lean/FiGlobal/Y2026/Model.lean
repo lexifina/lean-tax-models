@@ -4,6 +4,9 @@ import FiGlobal.Y2026.Consumption
 import FiGlobal.Y2026.Social
 import FiGlobal.Y2026.Wealth
 import FiGlobal.Y2026.Other
+import FiGlobal.Social
+import FiGlobal.Y2026.Pit.Assess
+import FiGlobal.FamilyIds
 
 /-!
 # Finland: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -58,8 +61,36 @@ def model : GlobalModel := FiGlobal.Cover.wrapModel 2026 (FiGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard FiGlobal.model0.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Social.c0.name) == c.isContrib FiGlobal.Social.c0
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Social.c0.name) == c.isContrib FiGlobal.Social.c0
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Social.c0.name) == c.isContrib FiGlobal.Social.c0
+#guard FiGlobal.Social.c0.id.isSome
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Social.c1.name) == c.isContrib FiGlobal.Social.c1
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Social.c1.name) == c.isContrib FiGlobal.Social.c1
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Social.c1.name) == c.isContrib FiGlobal.Social.c1
+#guard FiGlobal.Social.c1.id.isSome
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Social.c2.name) == c.isContrib FiGlobal.Social.c2
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Social.c2.name) == c.isContrib FiGlobal.Social.c2
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Social.c2.name) == c.isContrib FiGlobal.Social.c2
+#guard FiGlobal.Social.c2.id.isSome
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Y2026.Social.c0_26.name) == c.isContrib FiGlobal.Y2026.Social.c0_26
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c0_26.name) == c.isContrib FiGlobal.Y2026.Social.c0_26
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c0_26.name) == c.isContrib FiGlobal.Y2026.Social.c0_26
+#guard FiGlobal.Y2026.Social.c0_26.id.isSome
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Y2026.Social.c1_26.name) == c.isContrib FiGlobal.Y2026.Social.c1_26
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c1_26.name) == c.isContrib FiGlobal.Y2026.Social.c1_26
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c1_26.name) == c.isContrib FiGlobal.Y2026.Social.c1_26
+#guard FiGlobal.Y2026.Social.c1_26.id.isSome
+#guard [FiGlobal.Social.c0, FiGlobal.Social.c1, FiGlobal.Social.c2, FiGlobal.Y2026.Social.c0_26, FiGlobal.Y2026.Social.c1_26, FiGlobal.Y2026.Social.c2_26, FiTax26.dailyContribution].all fun c => (c.name == FiGlobal.Y2026.Social.c2_26.name) == c.isContrib FiGlobal.Y2026.Social.c2_26
+#guard (FiGlobal.Social.contribs.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c2_26.name) == c.isContrib FiGlobal.Y2026.Social.c2_26
+#guard (FiGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == FiGlobal.Y2026.Social.c2_26.name) == c.isContrib FiGlobal.Y2026.Social.c2_26
+#guard FiGlobal.Y2026.Social.c2_26.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard FiGlobal.model0.families.all fun f => (f.name == "1100 Luovutusvoittovero (pääomatulo)") == (f.id == some FiGlobal.FamilyIds.fam1100LuovutusvoittoveroPaaomatulo)
+#guard model.families.all fun f => (f.name == "1100 Luovutusvoittovero (pääomatulo)") == (f.id == some FiGlobal.FamilyIds.fam1100LuovutusvoittoveroPaaomatulo)
 end FiGlobal.Y2026
 
 namespace FiGlobal

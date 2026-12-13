@@ -31,6 +31,15 @@ def coveredUnits (facts : Receipts) (cap : Int) : Option Int :=
   | some quarters => some (sumInts (quarters.map fun gross => min (3 * gross) (4 * cap)))
   | none => if 3 * facts.annual ≤ 4 * cap then some (3 * facts.annual) else none
 
+/-- 49 MIRC ch. 1 s. 103 (k): covered earnings "ten thousand dollars (US$10,000)" a quarter. -/
+def retirementQuarterCap : Int := 10000
+/-- 49 MIRC ch. 1 ss. 129 (1)(d), 130 (d): 8 % worker + 8 % employer, both paid by the self-employed worker. -/
+def retirementPct : Int := 16
+/-- 7 MIRC ch. 2 s. 202 (h): "maximum of five thousand dollars (US$5,000)" a quarter. -/
+def healthQuarterCap : Int := 5000
+/-- 7 MIRC ch. 2 ss. 216 (1), 217 (1): "three and one half per cent" each, both paid by the self-employed worker. -/
+def healthPct : Int := 7
+
 def fund (facts : Receipts) (cap pct : Int) (label event statute : String) : List Charge × List String :=
   match coveredUnits facts cap with
   | none => ([], [s!"Sole trade, {event}: {label} requires quarterly receipts because the quarterly ceiling could bind."])
@@ -55,9 +64,9 @@ def assessment (g : CanonGlobal) (adult : Adult) (index : Nat) : List Charge × 
   let retirement := if (accounts.getObjVal? TaxKernel.K.«retirementExcluded».name).isOk && (jsonBool? accounts "retirementExcluded").isNone then
       unpriced "retirement exclusion status unreadable."
     else if TaxKernel.K.«retirementExcluded».bool accounts then ([], []) else
-      fund facts 10000 16 "Sole-trader retirement contributions" event "49 MIRC ch. 1 §§103(k),(kk),104,129(1)(d),130(d): 75% of gross receipts by quarter; both 8% shares borne by the owner"
+      fund facts retirementQuarterCap retirementPct "Sole-trader retirement contributions" event "49 MIRC ch. 1 §§103(k),(kk),104,129(1)(d),130(d): 75% of gross receipts by quarter; both 8% shares borne by the owner"
   let health := match HealthFund.coverage record with
-    | .ordinary => fund facts 5000 7 "Sole-trader Health Fund contributions" event "7 MIRC ch. 2 §§202(h),(gg),(kk),204,216,217: 75% of gross receipts by quarter; both 3.5% shares borne by the owner"
+    | .ordinary => fund facts healthQuarterCap healthPct "Sole-trader Health Fund contributions" event "7 MIRC ch. 2 §§202(h),(gg),(kk),204,216,217: 75% of gross receipts by quarter; both 3.5% shares borne by the owner"
     | .excluded => ([], [])
     | .unknown reason => unpriced ("Health Fund: " ++ reason)
   return (retirement.1 ++ health.1, retirement.2 ++ health.2)

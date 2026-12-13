@@ -1,8 +1,11 @@
+import AdGlobal.Place
 import AdGlobal.Model
 import AdGlobal.Y2026.Consumption
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AdGlobal.Social
+import AdGlobal.FamilyIds
 
 /-!
 # AD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -16,6 +19,10 @@ Employer contribution evidence refreshed from `owners/AD/ad_cfg.json` by `owners
 | IGI, IRNR, IS, CASS employer | unchanged (A) | same |
 | PIT | unchanged (A) | |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 3 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace AdGlobal.Y2026
@@ -32,12 +39,9 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Impost general indirecte (pass 9)" => .replace AdGlobal.Y2026.Consumption.families
-  | "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRNR withholding rates (Llei 94/2010 art. 15) unchanged for 2026: research ad.json, BOPA enactment list 2025-26 read (A)" } })
-  | "1200 Impost sobre societats (pass 9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre societats (pass 9)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IS 10 % and 30 % minimum (Llei 95/2010 art. 41.1, 43.2) unchanged for 2026: Llei 1/2026 amends only art. 8 (exemptions) (research ad.json, A)" } })
-  | "2200 employer contributions (gap pass)" => .replace ((AdGlobal.model.families.filter (·.name == "2200 employer contributions (gap pass)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CASS2026 employer: ordinary7% general+8.5% retirement; eligible working retirement beneficiaries7% general only. Llei17/2008 arts100,103,205(3); no2025/2026 rate amendment; owners/AD/RETIREE_REVIEW.md" } })
+  | "1200 Impost sobre la renda dels no-residents fiscals (retenció) (pass 9)" => .same "IRNR withholding rates (Llei 94/2010 art. 15) unchanged for 2026: research ad.json, BOPA enactment list 2025-26 read (A)"
+  | "1200 Impost sobre societats (pass 9)" => .same "IS 10 % and 30 % minimum (Llei 95/2010 art. 41.1, 43.2) unchanged for 2026: Llei 1/2026 amends only art. 8 (exemptions) (research ad.json, A)"
+  | "2200 employer contributions (gap pass)" => .same "CASS2026 employer: ordinary7% general+8.5% retirement; eligible working retirement beneficiaries7% general only. Llei17/2008 arts100,103,205(3); no2025/2026 rate amendment; owners/AD/RETIREE_REVIEW.md"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -66,7 +70,7 @@ names another parish is not computed (its ordinance is not held). The 40 % weigh
 and storerooms is not applied. -/
 def adAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
-def adCapital (a : Asset) : Bool := ["", "Andorra la Vella", "andorra-la-vella", "andorra la vella"].contains a.region
+def adCapital (a : Asset) : Bool := [AdGlobal.AdPlace.unstated, AdGlobal.AdPlace.alv, AdGlobal.AdPlace.alvLower].contains (AdGlobal.AdPlace.ofText a.region)
 
 /-- Rate in thousandths of a euro per square metre. -/
 def adPropertyRate (area : Int) (mainSole : Bool) : Int :=
@@ -144,8 +148,15 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (AdGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [AdGlobal.Social.gxc0, AdGlobal.Social.gxc1].all fun c => (c.name == AdGlobal.Social.gxc1.name) == c.isContrib AdGlobal.Social.gxc1
+#guard (AdGlobal.Social.gxContribs.map (·.1)).all fun c => (c.name == AdGlobal.Social.gxc1.name) == c.isContrib AdGlobal.Social.gxc1
+#guard AdGlobal.Social.gxc1.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard AdGlobal.model.families.all fun f => (f.name == "5111 Impost general indirecte (pass 9)") == (f.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9)
+#guard model.families.all fun f => (f.name == "5111 Impost general indirecte (pass 9)") == (f.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9)
 end AdGlobal.Y2026
 
 namespace AdGlobal

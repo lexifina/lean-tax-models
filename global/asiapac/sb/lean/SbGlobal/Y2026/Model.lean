@@ -1,5 +1,6 @@
 import TaxKernel.Global2
 import SbGlobal.Model
+import SbGlobal.FamilyIds
 
 /-!
 # SB: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -11,6 +12,12 @@ from `y2026/build/b1/sb_cfg.json`.
 |---|---|
 | 4400 stamp duty on transfers | same (B): IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 not |
 | 5112 Sales tax (Cap. 125) | same (B): IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 not |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D14 2026-12-12): in 1 arm(s) every tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's family does not reach (agentD14/vac6.py: agentD12/vac3.py / vac4.py R1-R7, with an inline family taken as its own struct literal, structure fields and local binders not counted as references, and no use of the earlier charges by the family), so the filter kept every charge.
 -/
 
 namespace SbGlobal.Y2026
@@ -23,13 +30,21 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
     fun ch => ["Non-resident withholding tax (Cap. 123 s. 34, s. 36)", "Income tax on companies"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (grade C)"
 
+/-- L057 (reviewer D15 2026-12-12): the drop of the company income tax and of the non-resident withholding from the
+stamp-duty family, restored by typed id (reviewer D14 removed the tax-prefix drop on agentD14/vac6.py's static analysis
+only; no Lean proof of its vacuity was found): `SbGlobal.Corporate.citId` on every CIT charge (`cit` and its
+higher-rate copy), `whtId` on every rule of the three withholding records, the kernel's `noWhtRuleId` on a payment
+no rule matches (only these three records make withholding charges in this model). The `#guard`s below check that
+it selects the same charges as the tax-prefix test on a probe that makes both taxes. -/
+def d15DropTyped (ch : Charge) : Bool :=
+  ch.isId SbGlobal.Corporate.citId || ch.isId SbGlobal.Corporate.whtId || ch.isId noWhtRuleId
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "4400 stamp duty on transfers" => .replace ((SbGlobal.model.families.filter (·.name == "4400 stamp duty on transfers")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Non-resident withholding tax (Cap. 123 s. 34, s. 36)", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 notices announce only a draft Tax Policy Work Programme 2026-2028 (proposals, none enacted). Stamp Duty Act Cap. 126 not amended. (builder B12, B)" } })
-  | "5112 Sales tax (Cap. 125)" => .replace ((SbGlobal.model.families.filter (·.name == "5112 Sales tax (Cap. 125)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Non-resident withholding tax (Cap. 123 s. 34, s. 36)", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 notices announce only a draft Tax Policy Work Programme 2026-2028 (proposals, none enacted). Sales Tax Act Cap. 125 not amended. (builder B12, B)" } })
+  | "4400 stamp duty on transfers" => .rework (fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !d15DropTyped ch).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 notices announce only a draft Tax Policy Work Programme 2026-2028 (proposals, none enacted). Stamp Duty Act Cap. 126 not amended. (builder B12, B)" } })
+  | "5112 Sales tax (Cap. 125)" => .same "IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 notices announce only a draft Tax Policy Work Programme 2026-2028 (proposals, none enacted). Sales Tax Act Cap. 125 not amended. (builder B12, B)"
   | "1200 corporate income tax and withholding" =>
     .same "List screen (reviewer R9): Parliament's Acts-by-year data lists for 2025 and 2026 only appropriation Acts and the National Building Standards, Public Service and Special Economic Zones Acts 2025 (zone incentives, not modelled); IRD's tax legislation page holds no instrument after 2019 besides the Tax Administration Act 2022, and IRD's 2025-26 notices announce only a draft Tax Policy Work Programme 2026-2028 (proposals, none enacted). Customs and excise orders not screened. Grade B. Company income tax (30 %) not amended. (research sb 3, 4, 5, reviewer R9, B; builder B14)"
   | "1100 Withholding on resident dividends and interest (Income Tax Act Cap. 123 ss. 36, 36B) (reviewer Y3)" => .replace [SbGlobal.Y3Income5.family26]
@@ -51,10 +66,34 @@ def plan : YearPlan :=
 
 def model : GlobalModel := SbGlobal.model.forYear plan
 
+/-- L057 (reviewer D15): company lines with two payments abroad of each kind (to a company and to an individual),
+ordinary, approved-mining and foreign-incorporated, 2025 and 2026. -/
+private def d15Probe : List TaxKernel.Global.CanonGlobal :=
+  (["dividend", "interest", "royalty", "services", "rent", "other"].flatMap fun k =>
+    [2025, 2026].flatMap fun y => ["[]", "[\"sbApprovedMiningCompany\"]", "[\"sbIncorporatedAbroad\"]"].map fun fl =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40}],\"children\":[]},\"company\":\{\"turnover\":1300000,\"profit\":200000,\"flags\":{fl},\"paymentsAbroad\":[\{\"kind\":\"{k}\",\"amount\":10000,\"toCompany\":true},\{\"kind\":\"{k}\",\"amount\":10000,\"toCompany\":false}]}}").filterMap fun l =>
+    match (Lean.Json.parse l).bind TaxKernel.Global.parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+private def d15DropPrefix (ch : Charge) : Bool :=
+  ["Non-resident withholding tax (Cap. 123 s. 34, s. 36)", "Income tax on companies"].any fun t => ch.tax.startsWith t
+
+-- provenance: property (L057 reviewer D15: on d15Probe the typed drop and the tax-prefix drop it replaced select the same charges of every family of the 2025 and 2026 models, and the probe makes charges of both taxes, the no-rule withholding placeholder included)
+#guard d15Probe.length == 36 && [SbGlobal.model, model].all fun m => d15Probe.all fun g =>
+  (m.families.flatMap fun f => f.run [] g []).all fun ch => d15DropTyped ch == d15DropPrefix ch
+#guard [SbGlobal.model, model].all fun m => let cs := d15Probe.flatMap fun g => m.families.flatMap fun f => f.run [] g []
+  cs.any (fun ch => ch.isId SbGlobal.Corporate.citId) && cs.any (fun ch => ch.isId SbGlobal.Corporate.whtId) && cs.any (fun ch => ch.isId noWhtRuleId)
+
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SbGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["4400 stamp duty on transfers"].all fun n => (SbGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard SbGlobal.model.families.all fun f => (f.name == "1100 Withholding on resident dividends and interest (Income Tax Act Cap. 123 ss. 36, 36B) (reviewer Y3)") == (f.id == some SbGlobal.FamilyIds.fam1100WithholdingOnResidentDividendsAnd)
+#guard model.families.all fun f => (f.name == "1100 Withholding on resident dividends and interest (Income Tax Act Cap. 123 ss. 36, 36B) (reviewer Y3)") == (f.id == some SbGlobal.FamilyIds.fam1100WithholdingOnResidentDividendsAnd)
 end SbGlobal.Y2026
 
 namespace SbGlobal

@@ -26,7 +26,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ErTax.country.computeWith args c).toJson :=
   conservative_pit model ErTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

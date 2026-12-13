@@ -69,8 +69,15 @@ def model : GlobalModel := ZaGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ZaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard ZaGlobal.model.families.all fun f => (f.name == ZaGlobal.sdl.name) == f.isFamily ZaGlobal.sdl
+#guard model.families.all fun f => (f.name == ZaGlobal.sdl.name) == f.isFamily ZaGlobal.sdl
+-- provenance: property (L057 reviewer D13: on these family lists, picking the kernel stacking family by its typed id (stackFamilyId) selects exactly the families its printed name did)
+#guard ZaGlobal.model.families.all fun f => (f.name == "1100 income stacked on the 1.x income tax") == (f.id == some TaxKernel.Global.stackFamilyId)
+#guard model.families.all fun f => (f.name == "1100 income stacked on the 1.x income tax") == (f.id == some TaxKernel.Global.stackFamilyId)
+#guard ZaGlobal.Y2026.stackProbe26.families.all fun f => (f.name == "1100 income stacked on the 1.x income tax") == (f.id == some TaxKernel.Global.stackFamilyId)
 end ZaGlobal.Y2026
 
 namespace ZaGlobal

@@ -3,6 +3,7 @@ import AoGlobal.Y2026.Pit
 import TaxKernel.Global2
 import AoGlobal.Y2026.Families
 import AoGlobal.Y2026.Customs
+import AoGlobal.FamilyIds
 
 /-!
 # Angola: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -15,6 +16,10 @@ from `y2026/build/b1/ao_cfg.json`.
 | INSS employer 8 % | same (A): DP 227/18 art. 12 (reviewer R4 ao 1) |
 | IAC dividends, deposit interest, share gains 10 % | same (B as 2025): CIAC art. 27 n. 2 untouched by Lei 14/25 (reviewer R4 ao 5, 6, 7) |
 | PIT, IVA, IEC, Imposto Industrial, Selo, Predial, customs | unknown (grade C): 2026 not built (OGE 2026 leads for entries 8, 12) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 4 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace AoGlobal.Y2026
@@ -31,21 +36,17 @@ set_option linter.unusedVariables false in
 /-- AO 10 (Imposto Industrial, CIT) is not read for 2026 (secondary only): its charges, dropped from the 1200 family, are
 listed grade C (builder B6). -/
 def droppedCit (args : List String) (g : CanonGlobal) : List String :=
-  (((AoGlobal.model.families.filter (·.name == "1200 Imposto Industrial")).flatMap fun f => f.run args g []).filter
+  (((AoGlobal.model.families.filter ((·.id == some AoGlobal.FamilyIds.fam1200ImpostoIndustrial))).flatMap fun f => f.run args g []).filter
     fun ch => ch.tax.startsWith "Imposto Industrial").map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (grade C)"
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "2200 INSS employer contribution (8 %)" => .replace ((AoGlobal.model.families.filter (·.name == "2200 INSS employer contribution (8 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenções sobre pagamentos a não residentes (Imposto Industrial e IAC)", "Imposto Predial on holding a non-let urban building (0,1 % to Kz 5 m; Kz 5 000 to 6 m; 0,5 % of the excess over 5 m)", "Imposto Predial on let buildings (25 % of rent less 40 %)", "Imposto Predial on the transfer of immovable property (2 %)", "Imposto do Selo on the acquisition of immovable property (Tabela verba 1: 0,3 % of the value, on the acquirer)", "Imposto sobre o Valor Acrescentado", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: DP 227/18 art. 12 employer 8 %: every Decreto Presidencial of 2025-26 (to 20.8.2026) and every 2025-26 law and DLP on lex.ao screened; the social-protection decrees 15/25, 151/25, 253/25, 11/26, 95/26 read: none changes the rates (DP 151/25 restates 8 %; its 2025 waiver for damaged firms is not held, as in 2025); acts after 20.8.2026 not on lex.ao (reviewer R4 ao 1, A; builder B4)" } })
-  | "1100 Imposto sobre a Aplicação de Capitais on dividends (10 %)" => .replace ((AoGlobal.model.families.filter (·.name == "1100 Imposto sobre a Aplicação de Capitais on dividends (10 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenções sobre pagamentos a não residentes (Imposto Industrial e IAC)", "Imposto Predial on holding a non-let urban building (0,1 % to Kz 5 m; Kz 5 000 to 6 m; 0,5 % of the excess over 5 m)", "Imposto Predial on let buildings (25 % of rent less 40 %)", "Imposto Predial on the transfer of immovable property (2 %)", "Imposto do Selo on the acquisition of immovable property (Tabela verba 1: 0,3 % of the value, on the acquirer)", "Imposto sobre o Valor Acrescentado", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 5, A; 2025 grade B kept; builder B4)" } })
-  | "1100 Imposto sobre a Aplicação de Capitais on bank deposit interest (10 %)" => .replace ((AoGlobal.model.families.filter (·.name == "1100 Imposto sobre a Aplicação de Capitais on bank deposit interest (10 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenções sobre pagamentos a não residentes (Imposto Industrial e IAC)", "Imposto Predial on holding a non-let urban building (0,1 % to Kz 5 m; Kz 5 000 to 6 m; 0,5 % of the excess over 5 m)", "Imposto Predial on let buildings (25 % of rent less 40 %)", "Imposto Predial on the transfer of immovable property (2 %)", "Imposto do Selo on the acquisition of immovable property (Tabela verba 1: 0,3 % of the value, on the acquirer)", "Imposto sobre o Valor Acrescentado", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 6, A; 2025 grade B kept; builder B4)" } })
-  | "1100 Imposto sobre a Aplicação de Capitais on gains from shares (10 %)" => .replace ((AoGlobal.model.families.filter (·.name == "1100 Imposto sobre a Aplicação de Capitais on gains from shares (10 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenções sobre pagamentos a não residentes (Imposto Industrial e IAC)", "Imposto Predial on holding a non-let urban building (0,1 % to Kz 5 m; Kz 5 000 to 6 m; 0,5 % of the excess over 5 m)", "Imposto Predial on let buildings (25 % of rent less 40 %)", "Imposto Predial on the transfer of immovable property (2 %)", "Imposto do Selo on the acquisition of immovable property (Tabela verba 1: 0,3 % of the value, on the acquirer)", "Imposto sobre o Valor Acrescentado", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 7, A; 2025 grade B kept; builder B4)" } })
+  | "2200 INSS employer contribution (8 %)" => .same "DP 227/18 art. 12 employer 8 %: every Decreto Presidencial of 2025-26 (to 20.8.2026) and every 2025-26 law and DLP on lex.ao screened; the social-protection decrees 15/25, 151/25, 253/25, 11/26, 95/26 read: none changes the rates (DP 151/25 restates 8 %; its 2025 waiver for damaged firms is not held, as in 2025); acts after 20.8.2026 not on lex.ao (reviewer R4 ao 1, A; builder B4)"
+  | "1100 Imposto sobre a Aplicação de Capitais on dividends (10 %)" => .same "CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 5, A; 2025 grade B kept; builder B4)"
+  | "1100 Imposto sobre a Aplicação de Capitais on bank deposit interest (10 %)" => .same "CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 6, A; 2025 grade B kept; builder B4)"
+  | "1100 Imposto sobre a Aplicação de Capitais on gains from shares (10 %)" => .same "CIAC art. 27 n. 2 (10 %) untouched in 2026: Lei 14/25 (OGE 2026, in force 1.1.2026) art. 41 n. 3 revokes only the art. 27 n. 3 reduced rates (5 % on listed debt securities and listed-share dividends of 2014-2019), which the model does not apply; all 2025-26 laws and DLPs on lex.ao screened to 19.8.2026 (reviewer R4 ao 7, A; 2025 grade B kept; builder B4)"
   | "4400 Imposto do Selo on the acquisition of immovable property (Tabela verba 1: 0,3 % of the value, on the acquirer)" =>
     .same "art. 35.º adds an IVA and Selo exemption for BNA-authorised mobile instant-payment transactions; verba 1 is not touched. (Reviewer R5; bulk builder, B)"
   | "4100 Imposto Predial on let buildings (25 % of rent less 40 %)" =>
@@ -55,8 +56,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Imposto Especial de Consumo" => .replace [AoGlobal.Y2026.excise26]
   | "4400 Imposto Predial on the transfer of immovable property (2 %)" => .replace [AoGlobal.Y2026.ipTransmissao26]
   | "5111 Imposto sobre o Valor Acrescentado" => .same "Código do IVA (Lei 7/19 as republished by Lei 14/23) art. 19.º n.º 1: 14 / 7 / 5 / 1 % untouched in 2026; Lei 14/25 (OGE 2026) art. 23.º repeats the OGE 2025 5 % on industrial equipment (not modelled), art. 35.º newly exempts mobile instant-payment transactions (not an input, listed); every 2025-26 law and DLP on lex.ao screened to 19.8.2026 (reviewer R5 ao 8, A; builder B5)"
-  | "1200 Imposto Industrial" => .replace ((AoGlobal.model.families.filter (·.name == "1200 Imposto Industrial")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Imposto Industrial" then "; 2026: reviewer C3 brief pass: PwC corporate significant developments (last reviewed 24 June 2026) lists no change to the corporate income tax rate for 2025-26; Imposto Industrial 25 % as in the 2025 model assumed. SECONDARY (B). CII art. 64.º itself: OGE 2026 (Lei 14/25) read against OGE 2025 (Lei 18/24), no change, and no other 2025-26 act touches the code (lex.ao screen to 19.8.2026; reviewer R5 ao 11, cited on the same family). (research B; builder B16: charges no longer dropped)" else "; 2026: OGE 2026 (Lei 14/25, in force 1.1.2026) read against OGE 2025 (Lei 18/24): no change to CII art. 64.º or CIAC art. 27.º n.ºs 1-2 (art. 41.º n.º 3 revokes only the 5 % reduced IAC rate, not charged here); lex.ao screen of every 2025-26 law and Decreto Legislativo Presidencial to 19.8.2026: no other act touches the codes (reviewer R5 ao 11, A; builder B6)") } })
+  | "1200 Imposto Industrial" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Imposto Industrial" then "; 2026: reviewer C3 brief pass: PwC corporate significant developments (last reviewed 24 June 2026) lists no change to the corporate income tax rate for 2025-26; Imposto Industrial 25 % as in the 2025 model assumed. SECONDARY (B). CII art. 64.º itself: OGE 2026 (Lei 14/25) read against OGE 2025 (Lei 18/24), no change, and no other 2025-26 act touches the code (lex.ao screen to 19.8.2026; reviewer R5 ao 11, cited on the same family). (research B; builder B16: charges no longer dropped)" else "; 2026: OGE 2026 (Lei 14/25, in force 1.1.2026) read against OGE 2025 (Lei 18/24): no change to CII art. 64.º or CIAC art. 27.º n.ºs 1-2 (art. 41.º n.º 3 revokes only the 5 % reduced IAC rate, not charged here); lex.ao screen of every 2025-26 law and Decreto Legislativo Presidencial to 19.8.2026: no other act touches the codes (reviewer R5 ao 11, A; builder B6)") } })
   | "5123 customs import duties" => .replace [AoGlobal.Y2026.customs26]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
 
@@ -74,8 +75,13 @@ def model : GlobalModel := AoGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (AoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Imposto Industrial"].all fun n => (AoGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard AoGlobal.model.families.all fun f => (f.name == "1200 Imposto Industrial") == (f.id == some AoGlobal.FamilyIds.fam1200ImpostoIndustrial)
+#guard model.families.all fun f => (f.name == "1200 Imposto Industrial") == (f.id == some AoGlobal.FamilyIds.fam1200ImpostoIndustrial)
 end AoGlobal.Y2026
 
 namespace AoGlobal

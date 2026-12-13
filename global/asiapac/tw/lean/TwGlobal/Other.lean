@@ -1,3 +1,4 @@
+import TwGlobal.Place
 import TwGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -15,7 +16,7 @@ namespace TwGlobal.Other
 open TaxKernel TaxKernel.Global
 
 def pOt9privateCar : VehicleTax :=
-  { name := "使用牌照稅", kinds := ["car"],
+  { name := "使用牌照稅", kinds := [.car],
     fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],
     parts := [(.engineCcm, QtyTable.ofCeilings
       [(500, 1620), (600, 2160), (1200, 4320), (1800, 7120), (2400, 11230),
@@ -37,11 +38,11 @@ def companyVehicleScope (g : CanonGlobal) : Bool :=
     | .ok co => TaxKernel.K.«twPrivatePassengerVehiclesFullYearTaxable».bool co false
     | .error _ => false
   confirmed && g.vehicles.all (fun v =>
-    v.kind == "car" && pOt9privateCar.fuels.contains v.fuel && v.fuel != .other &&
+    v.kind == .car && pOt9privateCar.fuels.contains v.fuel && v.fuel != .other &&
     decide (0 < v.engineCcm && 0 < v.seats && v.seats ≤ 9) &&
-    v.region != "" && v.months == 12 && !v.newReg &&
-    (v.heldFrom == "" || v.heldFrom == s!"{g.year}-01-01") &&
-    (v.heldTo == "" || v.heldTo == s!"{g.year}-12-31"))
+    TwGlobal.TwPlace.ofText v.region != TwGlobal.TwPlace.unstated && v.months == 12 && !v.newReg &&
+    (v.heldFrom == .absent || v.heldFrom.isDay g.year 1 1) &&
+    (v.heldTo == .absent || v.heldTo.isDay g.year 12 31))
 
 def companyPrivateCar : VehicleTax :=
   { pOt9privateCar with

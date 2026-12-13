@@ -1,6 +1,7 @@
 import NaGlobal.CompensationAssessment
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.Vet
 open Lean TaxKernel TaxKernel.Global
@@ -182,7 +183,7 @@ def employerPayroll (input : CanonGlobal) : Except String Rat := do
   return gross - repaid
 
 def family (original : Family) : Family :=
-  if original.name == NaGlobal.vetLevy.name then
+  if (original.id == some NaGlobal.FamilyIds.fam3000VocationalEducationAndTrainingLev) then
     { original with run := fun args input previous =>
         if input.entity != .company then original.run args input previous
         else if companyExempt input != some false then []
@@ -193,7 +194,7 @@ def family (original : Family) : Family :=
             let lines := original.run args { input with company := { input.company with payroll := payroll.floor } } previous
             if payroll == gross then lines else lines.map fun line =>
                 { line with statute := line.statute ++ "; GN 67/2021 para. 1; Income Tax Act, Schedule 2 Part I para. 1, remuneration exclusion (v): whole repayments of actual employee expenditure in the course of employment excluded" } }
-  else if original.name == NaGlobal.vetLevyHh.name then
+  else if (original.id == some NaGlobal.FamilyIds.fam3000VetLevyEmployerOfHouseholdWages) then
     { original with run := fun args input previous =>
         let proven := (checkedShares input).zipIdx.filterMap fun (part, index) =>
           if part.reachesThreshold then some s!"adult {index + 1} wages" else none
@@ -228,6 +229,6 @@ def model26 (original : GlobalModel) : GlobalModel :=
       return existing ++ ((compensation :: missingPayroll).filter fun note => !existing.contains note) }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base, years := models.years.map fun entry => if entry.year == "2026" then model26 entry else entry }
+  { base := model models.base, years := models.years.map fun entry => if (toString entry.year) == "2026" then model26 entry else entry }
 
 end NaGlobal.Vet

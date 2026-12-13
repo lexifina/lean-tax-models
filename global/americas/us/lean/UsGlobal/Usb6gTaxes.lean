@@ -1,6 +1,7 @@
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.Global2.Basket
 
 /-!
 # MD, NC: rules added by builder usb6g (30 Nov 2026)
@@ -300,10 +301,13 @@ def r_3d78f0e5 (g : CanonGlobal) : List Charge :=
     let m := TaxKernel.K.«month».int o
     let preJuly2025 := g.year == 2025 && m > 0 && m < 7
     let rate := if preJuly2025 then 600 else 650
-    let allowTradeIn := if preJuly2025 || price <= 15000 then min tradeIn price else 0
+    -- O1B 12 Dec 2026: § 13-809(a)(3)(i) "less an allowance for trade–in" (no price limit in the current text);
+    -- § 13-809(c)(3)(iii) "the minimum tax imposed under this section shall be $100" (applied from 1 July 2025).
+    let allowTradeIn := min tradeIn price
     let floor := if TaxKernel.K.«privateUsedSale».bool o then (if TaxKernel.K.«trailerOrMotorcycle».bool o then 320 else 640) else 0
     let base := max (price - allowTradeIn) floor
-    [charge .excise s!"Maryland vehicle titling tax with trade-in cap" base id (fun x => bpOf x rate)
+    let minTax : Int := if preJuly2025 then 0 else 100
+    [charge .excise s!"Maryland vehicle titling tax with trade-in allowance" base id (fun x => max (bpOf x rate) minTax)
        (level := .state) (statute := s!"Md. Code, Transp. § 13-809(a)(2)-(4); {g.year}")]
 
 -- snippet 3dc0ee50
@@ -968,15 +972,47 @@ def r_a9e30f24 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"Md. Code, Tax-Prop. § 12-103(c), (d); {g.year}")]
 
 -- snippet b0b33916
--- USC-NC-b0b33916 | N.C. Gen. Stat. § 105-449.80
+-- USC-NC-b0b33916 | N.C. Gen. Stat. § 105-449.80; S.L. 2026-62
+/-- N.C. Gen. Stat. § 105-449.80 rate in mills (tenths of a cent) per gallon, as the Secretary notifies it under
+§ 105-449.80(c): NCDOR Motor Fuels Tax Rates (law/nc_dor_motor_fuels_tax_rates_20261211.txt) "01/01/26 - 12/31/26 41.0",
+"01/01/25 - 12/31/25 40.3" (cents per gallon). -/
+def ncMotorFuelMills (year : Nat) : Int := if year == 2025 then 403 else 410
+
+/-- S.L. 2026-62 (signed 9 October 2026), as the NCDOR Excise Tax Division notice of 12 October 2026 states it
+(law/nc_dor_motor_fuel_suspension_notice_20261211_body.txt): "Effective October 10, 2026, through November 30, 2026, the
+motor fuel excise tax rate is zero cents (0¢) per gallon or gallon equivalent." As days of 2026 counted from 1 January = 0
+(`dayOfYear?`): 10 October = 282 (first day of the suspension), 1 December = 334 (first day after it). -/
+def ncFuelSuspensionFirstDay : Nat := 282
+def ncFuelSuspensionEndDay : Nat := 334
+
+/-- Gallons taxed at the § 105-449.80 rate. A dated quantity (`date` on the input, else on the line) is taxed at 0¢
+when its day falls in the S.L. 2026-62 suspension, at the full rate otherwise; an undated quantity is spread evenly over
+2026, the kernel's convention for an undated line under a dated rule (`ExciseRule.scaled`): 313 of 365 days taxed. -/
+def ncTaxedGallonsOn (year : Nat) (day : Option Nat) (gallons : Int) : Int :=
+  if year != 2026 then gallons else
+  match day with
+  | some d => if ncFuelSuspensionFirstDay ≤ d ∧ d < ncFuelSuspensionEndDay then 0 else gallons
+  | none => scaleDays gallons (daysInYear year - (ncFuelSuspensionEndDay - ncFuelSuspensionFirstDay)) (daysInYear year)
+
 def r_b0b33916 (g : CanonGlobal) : List Charge :=
   match input g TaxKernel.K.«ncMotorFuelExcise» with
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let millsPerGal := if g.year == 2025 then 403 else 410
-    [charge .excise s!"North Carolina motor fuel excise tax" (pos (TaxKernel.K.«gallons».int o)) id (fun x => x * millsPerGal / 1000)
-       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-449.80; {g.year}")]
+    let gallons := pos (TaxKernel.K.«gallons».int o)
+    let own := TaxKernel.K.«date».str o
+    let day := dayOfYear? g.year (if own == "" then TaxKernel.K.«date».str g.raw else own)
+    let taxed := ncTaxedGallonsOn g.year day gallons
+    let note := if g.year != 2026 then "" else
+      if day.isSome then "; S.L. 2026-62: 0¢ from 10 Oct to 30 Nov 2026"
+      else "; S.L. 2026-62: 0¢ from 10 Oct to 30 Nov 2026; undated gallons spread over the year (313/365 taxed)"
+    [charge .excise s!"North Carolina motor fuel excise tax" gallons id (fun _ => taxed * ncMotorFuelMills g.year / 1000)
+       (level := .state) (statute := s!"N.C. Gen. Stat. § 105-449.80; {g.year}{note}")]
+
+-- provenance: regression (the date strings of the S.L. 2026-62 window map to the day numbers above)
+#guard dayOfYear? 2026 "2026-10-10" == some ncFuelSuspensionFirstDay
+#guard dayOfYear? 2026 "2026-12-01" == some ncFuelSuspensionEndDay
+#guard dayOfYear? 2026 "2026-11-30" == some (ncFuelSuspensionEndDay - 1)
 
 -- snippet b7304159
 -- USC-NC-b7304159 | N.C. Gen. Stat. § 105-164.4(a)(15)
@@ -1038,10 +1074,12 @@ def r_c23961c9 (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
-    let m := TaxKernel.K.«month».int o
-    let rate := if g.year == 2025 && m > 0 && m < 6 then 2000 else 2500
+    -- Md. Code, State Gov't § 9-1A-27(d)(1) (current text, mgaleg.maryland.gov, fetched 2026-12-11 and 2026-12-12): "Each video
+    -- lottery operation licensee shall retain 80% of the proceeds of table games" (5 % local + 15 % Education Trust Fund):
+    -- 20 % for every month; the 25 % from June 2025 had no basis in the in-force text (A21, 12 Dec 2026)
+    let rate := 2000
     [charge .excise s!"Maryland table game proceeds tax" (pos (TaxKernel.K.«tableGameProceeds».int o)) id (fun x => bpOf x rate)
-       (level := .state) (statute := s!"Md. Code, State Gov't § 9-1A-27(d)(1); {g.year}")]
+       (level := .state) (statute := s!"Md. Code, State Gov't § 9-1A-27(d)(1): licensee retains 80 %; {g.year}")]
 
 -- snippet c8c3fdd0
 -- USC-NC-c8c3fdd0 | N.C. Gen. Stat. § 105-164.4(a)(1)
@@ -1138,13 +1176,17 @@ def r_d96b182c (g : CanonGlobal) : List Charge :=
 
 -- snippet d9c800a3
 -- USC-NC-d9c800a3 | N.C. Gen. Stat. § 105-120.2(b)
+-- Law fix (A14, 12 Dec 2026): § 105-120.2(b) as in force for taxable years beginning on or after 1 Jan 2025 charges
+-- "$1.50 per $1,000 of its tax base with a maximum of five hundred dollars ($500.00) for the first one million dollars"
+-- (us/law/nc_gs_0105-0120-0002_gl_20261212.txt); the $500 cap on the first $1,000,000 was missing.
 def r_d9c800a3 (g : CanonGlobal) : List Charge :=
   match input g TaxKernel.K.«ncHoldingCompanyFranchiseTax» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     let nw := pos (TaxKernel.K.«ncNetWorth».int o)
-    [charge .other s!"North Carolina holding company franchise tax" nw id (fun x => min (max (bpOf x 15) 200) 150000)
+    [charge .other s!"North Carolina holding company franchise tax" nw id
+       (fun x => min (max (min 500 (bpOf (min x 1000000) 15) + bpOf (pos (x - 1000000)) 15) 200) 150000)
        (level := .state) (statute := s!"N.C. Gen. Stat. § 105-120.2(b); {g.year}")]
 
 -- snippet db0fb820
@@ -1203,8 +1245,11 @@ def r_e178fbc7 (g : CanonGlobal) : List Charge :=
     let preJuly2025 := g.year == 2025 && m > 0 && m < 7
     let cents :=
       if gvw <= 7000 then
-        let w := if sw > 0 then sw else gvw
-        if w <= 3500 then 9375 else if w <= 3700 then 9875 else 13875
+        -- O1B 12 Dec 2026: § 13-917 is by "maximum gross vehicle weight": 3,500 or less; more than 3,500 but not
+        -- more than 5,000; more than 5,000 ($83.75/$93.75/$108.75 before 1 July 2025; $93.75/$98.75/$138.75 after).
+        let _ := sw
+        if preJuly2025 then (if gvw <= 3500 then 8375 else if gvw <= 5000 then 9375 else 10875)
+        else if gvw <= 3500 then 9375 else if gvw <= 5000 then 9875 else 13875
       else
         let units := (max gvw 10000 + 999) / 1000
         let rateCents :=
@@ -1609,3 +1654,23 @@ def hiConveyanceF : Family :=
 def families : List Family := [family, hiPropertyF, hiConveyanceF]
 
 end UsGlobal.Usb6gTaxes
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored rate and suspension window (UsGlobal/Anchors.lean); not the model's output)
+section B7NcFuel
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7ncg (date : String) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"NC\",\"adults\":[\{\"age\":40}],\"ncMotorFuelExcise\":\{\"gallons\":1000,\"date\":\"{date}\"}}}"
+private def b7nc (date : String) : List Int :=
+  ((UsGlobal.Usb6gTaxes.r_b0b33916 (b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"NC\",\"adults\":[\{\"age\":40}],\"ncMotorFuelExcise\":\{\"gallons\":1000,\"date\":\"{date}\"}}}")).filter (·.tax == "North Carolina motor fuel excise tax")).map (·.due)
+/- N.C. Gen. Stat. § 105-449.80: 41.0 cents a gallon for 2026; S.L. 2026-62 (NCDOR notice of 12 October 2026): "Effective
+   October 10, 2026, through November 30, 2026, the motor fuel excise tax rate is zero cents". 1,000 gallons:
+   1 May -> 410; 9 October -> 410; 10 October -> 0; 30 November -> 0; 1 December -> 410. -/
+-- provenance: statute (N.C. Gen. Stat. § 105-449.80, S.L. 2026-62, via anchors anchor_UsGlobal_Usb6gTaxes_ncMotorFuelMills / anchor_UsGlobal_Usb6gTaxes_ncTaxedGallonsOn_2026)
+#guard ["2026-05-01", "2026-10-09", "2026-10-10", "2026-11-30", "2026-12-01"].map (fun d => ((UsGlobal.Usb6gTaxes.r_b0b33916 (b7ncg d)).filter (·.tax == "North Carolina motor fuel excise tax")).map (·.due)) == [[410], [410], [0], [0], [410]]
+-- provenance: regression (L057 reviewer D16: the helper b7nc, otherwise unused, gives the same figures as the guard above)
+#guard ["2026-05-01", "2026-10-10", "2026-12-01"].map b7nc == [[410], [0], [410]]
+end B7NcFuel
+-- B7 statute tests: end

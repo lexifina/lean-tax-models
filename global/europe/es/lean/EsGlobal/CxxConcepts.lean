@@ -45,12 +45,12 @@ def optStr (j : Json) (ks : List String) : Option String :=
 def adultsJ (g : CanonGlobal) : List Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
-def withoutEmployment (c : Canon) (i : Nat) (w : Int) : Canon :=
+def withoutEmployment (c : HouseholdLine) (i : Nat) (w : Int) : HouseholdLine :=
   let c' := withWages c i (-w)
   let as := TaxKernel.K.«adults».arr c'.raw
   if i < as.size then
@@ -148,15 +148,20 @@ structure AcqRule where
   name : String
   statute : String
   kinds : List AssetKind
-  /-- acquired before this date (YYYY-MM-DD) -/
-  before : String
-  /-- and on or after this date ("" = no lower bound) -/
-  onOrAfter : String := ""
+  /-- acquired before this day. L057 (reviewer D4 2026-12-12): a typed calendar day checked when the table is built (was a
+  `YYYY-MM-DD` String, compared as text; `iso` gives the same text) -/
+  before : TaxKernel.Global.CalDay
+  /-- and on or after this day (`none` = no lower bound; L057, reviewer D4: was a String, `""` for none) -/
+  onOrAfter : Option TaxKernel.Global.CalDay := none
   /-- only holdings below this stake (bp; −1 = any) -/
   stakeBelowBp : Int := -1
   kind : AcqKind := .exempt
   deriving Inhabited
 
+/-- The cross-border and time rules of one model (inbound regimes, work abroad (`ForeignWork`), non-residents, exit,
+acquisition dates). **Year (L055, reviewer D4 2026-12-12):** the year is not a field: `wrapModel` asks `rules m.year` for
+the year of each model of the dated model, and in this model `rules` ignores the year, so one rule set holds for every
+year it answers (the 2025 base and its year plans); a rule that changes with the year must branch in `rules`. -/
 structure Rules where
   inbound : List Inbound := []
   foreignWork : Option ForeignWork := none
@@ -192,7 +197,7 @@ def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int) : Op
       && (!r.election || elected || (decide (r.autoAbove ≥ 0) && decide (w > r.autoAbove)))
       && (!r.foreignersOnly || !isNational cc a)
 
-def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def inboundCharges (cc : String) (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let c := g.household
   let child := c.children.any (fun k => decide (k.age < 18))
   let year : Int := (optInt g.raw [TaxKernel.K.«year».name]).getD ((optInt c.raw [TaxKernel.K.«year».name]).getD 2025)
@@ -207,7 +212,7 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a [TaxKernel.K.«yearsNonResidentBefore».name]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
-def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def foreignWorkCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
   | some f =>
@@ -225,7 +230,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
-def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def nonResidentCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
   | none => []
   | some n =>
@@ -243,7 +248,7 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
       let reconciliation := s!"; ajuste: cuota del trabajo {t} EUR menos cuota ordinaria del trabajo ya incluida {scale} EUR; no es una retención ni una devolución" -- TRLIRNR arts. 25–26: the signed difference is not a payment on account.
       some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := gross) (statute := n.statute ++ reconciliation))
 
-def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def exitCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.exit with
   | none => []
   | some e =>
@@ -296,7 +301,7 @@ def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
         | .obj _ => (r.setObjVal! TaxKernel.K.«heldMonths».name (toJson hm)).setObjVal! TaxKernel.K.«acquiredYear».name (toJson ay)
         | _ => r
       let stake := (optInt r [TaxKernel.K.«stakeBp».name]).getD d.stakeBp
-      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before) && (x.onOrAfter == "" || decide (a ≥ x.onOrAfter))
+      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before.iso) && x.onOrAfter.all (fun d => decide (a ≥ d.iso))
           && (decide (x.stakeBelowBp < 0) || decide (stake < x.stakeBelowBp))) with
       | none => (d1, r1)
       | some x =>
@@ -343,7 +348,7 @@ def ex (_yr : String) : Exit :=
 def rules (_yr : String) : Rules :=
   { nonResident := some (nr _yr), exit := some (ex _yr) }
 
-def family (yr : String) (pit : List String → Canon → Json) : Family :=
+def family (yr : String) (pit : List String → HouseholdLine → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "ES" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
@@ -355,8 +360,8 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
       | _ => cs }
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
-  let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year (bookedPit m)] }
+  let rs := rules (toString m.year)
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family (toString m.year) (bookedPit m)] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end EsGlobal.CxxConcepts
@@ -415,3 +420,40 @@ example : EsGlobal.CxxConcepts.bandsTax [(0, 0), (10000, 2000)] 15000 = 1000 := 
 #guard EsGlobal.CxxConcepts.monthsBetween "2025-6-1" "2026-01-01" == 0
 #guard EsGlobal.CxxConcepts.monthsBetween "2025-01-01" "2026-6-1" == 0
 -- B1 helper tests: end
+
+-- B10 2026 figures: begin (TRLIRNR art. 25.1 a; LIRPF arts. 66, 76, 95 bis; texts law/trlirnr_boe_20261211.txt, law/lirpf_boe_20261211.html)
+namespace EsGlobal.CxxConcepts.B10
+open Lean
+private def zeroPit : List String → HouseholdLine → Json := fun _ _ => Json.mkObj [("incomeTax", toJson (0 : Int))]
+private def nrDue (cc : String) : List Int :=
+  match Json.parse ("{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":34567,\"taxResident\":false,\"residenceCountry\":\"" ++ cc ++ "\"}]}}") with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (nonResidentCharges (rules "2026") zeroPit [] g).map (·.due)
+    | .error _ => [])
+  | .error _ => []
+private def exDue (yrs value cost stake : Int) : List Int :=
+  match Json.parse ("{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":50,\"wages\":0,\"departureDate\":\"2026-06-30\",\"yearsResident\":" ++ toString yrs ++ "}]},\"assets\":[{\"kind\":\"unlistedShares\",\"value\":" ++ toString value ++ ",\"person\":0,\"cost\":" ++ toString cost ++ ",\"stakeBp\":" ++ toString stake ++ "}]}") with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (exitCharges (rules "2026") zeroPit [] g).map (·.due)
+    | .error _ => [])
+  | .error _ => []
+private def exBands : List (Int × Int) := match (ex "2026").kind with | .bands bs => bs | _ => []
+-- provenance: statute (TRLIRNR art. 25.1 a): «a) Con carácter general el 24 por 100. No obstante, el tipo de gravamen será el 19 por ciento cuando se trate de contribuyentes residentes en otro Estado miembro de la Unión Europea o del Espacio Económico Europeo». Wages 34,567, income tax stand-in 0: FR 34,567 x 19 % = 6,567.73 -> 6,568; US 34,567 x 24 % = 8,296.08 -> 8,296
+#guard nrDue "FR" == [6568]
+#guard nrDue "NO" == [6568]
+#guard nrDue "US" == [8296]
+-- provenance: statute (LIRPF art. 66.1, 76: savings scale 2026 state + regional halves 9.5+9.5 / 10.5+10.5 / 11.5+11.5 / 13.5+13.5 / 15+15 %, bands 6,000 / 50,000 / 200,000 / 300,000). Hand: 6,003 = 6,000 x 19 % 1,140 + 3 x 21 % 0.63 -> 1 = 1,141; 50,003 = 1,140 + 44,000 x 21 % 9,240 + 3 x 23 % -> 1 = 10,381; 200,002 = 10,380 + 150,000 x 23 % 34,500 + 2 x 27 % -> 1 = 44,881; 300,002 = 44,880 + 27,000 + 2 x 30 % -> 1 = 71,881; 345,678 = 71,880 + 45,678 x 30 % 13,703.4 -> 13,703 = 85,583
+#guard bandsTax exBands 6003 == 1141
+#guard bandsTax exBands 50003 == 10381
+#guard bandsTax exBands 200002 == 44881
+#guard bandsTax exBands 300002 == 71881
+#guard bandsTax exBands 345678 == 85583
+-- provenance: statute (LIRPF art. 95 bis.1 and .3: «hubieran tenido su residencia fiscal en España durante al menos diez de los quince períodos impositivos anteriores»; «el valor de mercado de las acciones o participaciones ... exceda, conjuntamente, de 4.000.000 de euros» or «el porcentaje de participación en la entidad sea superior al 25 por ciento, siempre que el valor de mercado de las acciones o participaciones ... exceda de 1.000.000 de euros»). 10 years and EUR 4,000,001 (gain 4,000,001 - 3,654,323 = 345,678 -> 85,583); 9 years none; EUR 4,000,000 with stake 25 % none; EUR 1,000,001 with stake 25.01 % charged (gain 345,678 -> 85,583); stake exactly 25 % or value exactly 1,000,000 none
+#guard exDue 10 4000001 3654323 0 == [85583]
+#guard exDue 9 4000001 3654323 0 == []
+#guard exDue 10 4000000 3654322 2500 == []
+#guard exDue 10 1000001 654323 2501 == [85583]
+#guard exDue 10 1000001 654323 2500 == []
+#guard exDue 10 1000000 654322 2501 == []
+end EsGlobal.CxxConcepts.B10
+-- B10 2026 figures: end

@@ -1,3 +1,4 @@
+import SdGlobal.Sub
 import SdGlobal.Model
 import SdGlobal.CxeConcepts
 import SdGlobal.HouseholdConcepts
@@ -62,7 +63,7 @@ def consumption26 : Family :=
         (if (registeredDomesticSales global && companyHasLicensedEducation global) ||
             (originLines global).any (fun ((spend, _), line, _) => licensedEducation spend.good line) then [education] else []) ++
         (if global.consumption.any (fun spend => spend.good == .food) then [food] else []) ++
-        (if (consumptionX global).any (fun (spend, facts) => spend.good == .food && facts.sub == "butter") then [butter] else []) ++
+        (if (consumptionX global).any (fun (spend, facts) => spend.good == .food && SdGlobal.SdSub.ofText facts.sub == SdGlobal.SdSub.«butter») then [butter] else []) ++
         (if (registeredDomesticSales global && companyHasProduct global livestockOrMeat) ||
             (consumptionX global).any (fun (spend, facts) => livestockOrMeat spend.good facts.sub) then [livestock] else []) ++
         (if (registeredDomesticSales global && companyHasProduct global adultPoultry) ||
@@ -95,7 +96,7 @@ def plan : YearPlan :=
       else [] }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end SdGlobal.Y2026
 

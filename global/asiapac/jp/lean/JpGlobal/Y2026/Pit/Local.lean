@@ -250,3 +250,21 @@ theorem localTax_pref_nonneg (i : LocalIn) : 0 ≤ (localTax i).pref := by
   · exact trunc100_nonneg _
 
 end JpTax26
+
+-- B7 statute tests: begin (yen; expected values by arithmetic from the anchored 地方税法 調整控除 amounts (JpGlobal/Anchors.lean); not the model's output)
+section B7Chosei
+private def b7f (g : Int) : JpTax26.ChoseiFacts :=
+  { g := g, spouseKojo := false, spouseOld := false, spouseSpecialIncome := none, fuyoIppan := 0, fuyoTokutei := 0,
+    fuyoRojin := 0, hitorioyaFather := false, hitorioyaMother := false }
+/- 地方税法 第37条 / 第314条の6: the 調整控除 base is, with 合計課税所得金額 at most 2,000,000 円, the smaller of the 人的控除額の差
+   (50,000 plus the table: 控除対象配偶者 50,000 to 合計所得 9,000,000, 特定扶養親族 180,000) and the taxable income; above
+   2,000,000, the difference less the excess over 2,000,000, at least 50,000; none above 合計所得 25,000,000.
+   Single, taxable 1,500,000: 50,000; 2,500,000: 50,000. With a 控除対象配偶者: 100,000. With one 特定扶養親族, taxable
+   2,100,000: 230,000 - 100,000 = 130,000; taxable 30,000: 30,000. 合計所得 25,000,001: 0. -/
+-- provenance: statute (地方税法 第37条, 第314条の6, via anchor anchor_JpTax26_choseiH)
+#guard [JpTax26.choseiBase (b7f 5000000) 1500000, JpTax26.choseiBase (b7f 5000000) 2500000] == [50000, 50000]
+#guard JpTax26.choseiBase { b7f 5000000 with spouseKojo := true } 1500000 == 100000
+#guard [JpTax26.choseiBase { b7f 5000000 with fuyoTokutei := 1 } 2100000, JpTax26.choseiBase { b7f 5000000 with fuyoTokutei := 1 } 30000] == [130000, 30000]
+#guard JpTax26.choseiBase (b7f 25000001) 1500000 == 0
+end B7Chosei
+-- B7 statute tests: end

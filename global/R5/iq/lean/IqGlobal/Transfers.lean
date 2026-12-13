@@ -37,7 +37,7 @@ def transfers : Family :=
     run := fun _ g _ =>
       (g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
         charge .transactions "ضريبة نقل ملكية العقار (المالك الناقل)" d.proceeds (fun b => pos (b - 50000000)) transferBands
-          (event := s!"disposal {i + 1}")
+          (event := s!"disposal {i + 1}") (onDisposal := true)
           (statute := "Income Tax Law 113/1982 art. 2(4)(a)-(b) as added by Law 48/2015 art. 1 First (repealing RCC decision 120/2002, art. 3): owner; first IQD 50 000 000 exempt; 3/4/5/6 % bands at 50/100/150 million on excess") }
 
 def transfersUnsupported (g : CanonGlobal) : List String :=

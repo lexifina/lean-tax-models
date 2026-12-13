@@ -162,13 +162,13 @@ def withheld (w : Int) (ntmM : Int) (reliefsYear : Int) : Int :=
   let ssm := cents (eeRate * wm)
   12 * cents (wageRate * pos (wm - ssm - ntmM - divR .down (pos reliefsYear) 12))
 
-def regimeOf (c : Canon) : Nat :=
+def regimeOf (c : HouseholdLine) : Nat :=
   match c.str? "lvSeRegime" with
   | some "micro" => 1
   | some "royalty" => 2
   | _ => 0
 
-def inEdu (c : Canon) : Bool := (c.bool? "childrenInEducation").getD true
+def inEdu (c : HouseholdLine) : Bool := (c.bool? "childrenInEducation").getD true
 
 /-- VSPL 6. panta 2. daļa: a child aged 1 to 15, or 16 to 19 at a general or vocational school. -/
 def benefitChild (edu : Bool) (age : Nat) : Bool := (1 ≤ age && age < 16) || (edu && 16 ≤ age && age < 20)
@@ -176,24 +176,24 @@ def benefitChild (edu : Bool) (age : Nat) : Bool := (1 ≤ age && age < 16) || (
 def reliefChild (edu : Bool) (age : Nat) : Bool := age < 18 || (edu && 18 ≤ age && age < 24)
 
 /-- Number of children for whom the family benefit is paid. -/
-def nBenefit (c : Canon) : Nat := (c.children.filter fun k => benefitChild (inEdu c) k.age).length
+def nBenefit (c : HouseholdLine) : Nat := (c.children.filter fun k => benefitChild (inEdu c) k.age).length
 /-- Number of children who give the dependants' relief. -/
-def nRelief (c : Canon) : Nat := (c.children.filter fun k => reliefChild (inEdu c) k.age).length
+def nRelief (c : HouseholdLine) : Nat := (c.children.filter fun k => reliefChild (inEdu c) k.age).length
 
 /-- IIN 13. panta 1. daļas 1. punkts l), m), n): a non-working spouse who has in their care a child under 3, or
 three or more children (under 18, or to 24 in education) at least one under 7, or five children. -/
-def spouseChildTest (c : Canon) : Bool :=
+def spouseChildTest (c : HouseholdLine) : Bool :=
   let ks := c.children.filter fun k => reliefChild (inEdu c) k.age
   c.children.any (fun k => k.age < 3) || (ks.length ≥ 3 && ks.any (fun k => k.age < 7)) || ks.length ≥ 5
 
 /-- A spouse who can be a dependant: married, no wages, self-employment or pension (13. panta 1. daļas
 1. punkts: "ja šai personai nav piešķirta pensija"; "nestrādājošu laulāto"; 7. daļa: not registered in business),
 own taxable income not above the relief (13. panta 3. un 6. daļa: 3 000 euro a year). -/
-def dependentSpouse (c : Canon) (a : Adult) (inv : Int) : Bool :=
+def dependentSpouse (c : HouseholdLine) (a : Adult) (inv : Int) : Bool :=
   let investmentForLimit := if c.year == 2025 || c.year == 2026 then eur inv else inv
   c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && investmentForLimit ≤ depYear && spouseChildTest c
 
-def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
+def mkPerson (c : HouseholdLine) (a : Adult) (share : Int → Int) : Person :=
   { wages := eur a.wages, se := eur a.selfEmployment, pension := eur a.pension,
     pensioner := (c.bool? "lvPensioner").getD false,
     interest := eur (share c.interest), gains := eur (share c.capitalGains), rent := eur (share c.rentalIncome),
@@ -205,7 +205,7 @@ def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
 
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   match c.adults with
   | [a] => [mkPerson c a id]
   | a :: b :: _ => [mkPerson c a half1, mkPerson c b half2]
@@ -213,7 +213,7 @@ def persons (c : Canon) : List Person :=
 
 /-- Household result for a given split: adult 1 gets `j` children's reliefs (and the spouse relief `s1`), adult 2
 the rest. -/
-def splitRes (c : Canon) (j : Nat) (claimed : Option Nat := none) : List Res :=
+def splitRes (c : HouseholdLine) (j : Nat) (claimed : Option Nat := none) : List Res :=
   let k := claimed.getD (nRelief c)
   match c.adults, persons c with
   | [_], [p] => [personRes p (depYear * k)]
@@ -228,13 +228,13 @@ def splitRes (c : Canon) (j : Nat) (claimed : Option Nat := none) : List Res :=
 def totalTaxes (rs : List Res) : Int := sumInts (rs.map Res.taxes)
 
 /-- The split of the children's reliefs that makes the household's income tax lowest (first found on ties). -/
-def bestJ (c : Canon) : Nat :=
+def bestJ (c : HouseholdLine) : Nat :=
   if c.adults.length < 2 then nRelief c
   else
     (List.range (nRelief c + 1)).foldl
       (fun best j => if totalTaxes (splitRes c j) < totalTaxes (splitRes c best) then j else best) (nRelief c)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let (j, second) := LvTax.ChildRelief.counts c (nRelief c) (fun _ => bestJ c) -- IIN 13(1)(1), 14(1)–(2)
   let k := j + second
   let rs := splitRes c j (some k)

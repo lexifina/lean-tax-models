@@ -31,7 +31,7 @@ def forward (g : CanonGlobal) : CanonGlobal :=
 /-- Preserve the existing model and each captured concept model; their reruns receive
 the same scoped household as the main PIT calculation. -/
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     route := fun g => m.route (forward g)
     families := m.families.map (fun f => { f with run := fun args g prev => f.run args (forward g) prev }),

@@ -54,7 +54,7 @@ theorem vat2_valid : TaxKernel.Global.Vat.wf vat2 = true := by decide
 
 def roVat : DatedVat :=
   { periods := [{ vat := vat1, statute := "Codul fiscal art. 291 (1) b) 19 %, (2) 9 %, (3) 5 % (to 31.7.2025)" },
-                { start := "2025-08-01", vat := vat2, statute := "Codul fiscal art. 291 (1) 21 %, (2) 11 % (Legea 141/2025, from 1.8.2025)" }],
+                { start := some (TaxKernel.Global.CalDay.ymd 2025 8 1), vat := vat2, statute := "Codul fiscal art. 291 (1) 21 %, (2) 11 % (Legea 141/2025, from 1.8.2025)" }],
     undatedSupplies := .split }
 
 /-- An explicit valid domestic small-enterprise VAT status, effective for every represented supply.
@@ -123,26 +123,26 @@ def acc25 : List ExciseRule :=
   -- Consumer amount is the declared tax-inclusive retail selling price, art. 343(8)-(11).
   [{ good := .cigarettes, name := "Acciza (țigarete)", perUnitNum := 54381, perUnitDen := 100000,
      adValoremBp := 1100, minNum := 67292, minDen := 100000,
-     validFrom := "2025-01-01", validTo := "2025-04-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 4 1),
      statute := "Codul fiscal art. 343(2), (4)c), (5)-(6); Ordinul MF 265/2024 art. 1: 543,81 lei/1000 + 11% preț cu amănuntul, minim 672,92 lei/1000 (anexa 1 pct. 6)" },
    { good := .cigarettes, name := "Acciza (țigarete)", perUnitNum := 56086, perUnitDen := 100000,
      adValoremBp := 1000, minNum := 67292, minDen := 100000,
-     validFrom := "2025-04-01", validTo := "2025-08-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 4 1), validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1),
      statute := "Codul fiscal art. 343(2), (4)d), (5)-(6); Ordinul MF 485/2025 art. 1: 560,86 lei/1000 + 10% preț cu amănuntul, minim 672,92 lei/1000 (anexa 1 pct. 6)" },
    { good := .cigarettes, name := "Acciza (țigarete)", perUnitNum := 57636, perUnitDen := 100000,
      adValoremBp := 1000, minNum := 70347, minDen := 100000,
-     validFrom := "2025-08-01", validTo := "2026-01-01",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Codul fiscal art. 343(2), (4)d), (6); Legea 141/2025 art. V(2): 576,360 lei/1000 + 10% preț cu amănuntul, minim 703,47 lei/1000 (anexa 1 pct. 6)" }] ++
-  [{ good := .beer, name := "Acciza (bere)", perPlatoNum := 482, perPlatoDen := 10000, validTo := "2025-08-01", minAbvBp := 50, statute := "Codul fiscal art. 342 (1), anexa 1 pct. 1: 4,82 lei/hl/grad Plato (MF tabel 1, 1.1.2025)" },
-   { good := .wine, name := "Acciza (vinuri liniștite)", validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 0 lei/hl (MF tabel 1, 1.1.2025)" },
-   { good := .spirits, name := "Acciza (alcool etilic)", perUnitNum := 483346, perUnitDen := 10000, onPureAlcohol := true, validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 5: 4833,46 lei/hl alcool pur (MF tabel 1, 1.1.2025)" },
-   { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 252876, perUnitDen := 100000, validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 6: 2528,76 lei/1 000 l (MF tabel 1, 1.1.2025)" },
-   { good := .diesel, name := "Acciza (motorină)", perUnitNum := 231759, perUnitDen := 100000, validTo := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 7: 2317,59 lei/1 000 l (MF tabel 1, 1.1.2025)" }] ++
-  [{ good := .beer, name := "Acciza (bere)", perPlatoNum := 530, perPlatoDen := 10000, validFrom := "2025-08-01", minAbvBp := 50, statute := "Codul fiscal art. 342 (1), anexa 1 pct. 1: 5,30 lei/hl/grad Plato (MF tabel 1, from 1.8.2025)" },
-   { good := .wine, name := "Acciza (vinuri liniștite)", perUnitNum := 10, perUnitDen := 100, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 10 lei/hl (MF tabel 1, from 1.8.2025; 2025 fix, errata reviewer L2 ro 2)" },
-   { good := .spirits, name := "Acciza (alcool etilic)", perUnitNum := 531681, perUnitDen := 10000, onPureAlcohol := true, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 5: 5316,81 lei/hl alcool pur (MF tabel 1, from 1.8.2025)" },
-   { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 278164, perUnitDen := 100000, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 6: 2781,64 lei/1 000 l (MF tabel 1, from 1.8.2025)" },
-   { good := .diesel, name := "Acciza (motorină)", perUnitNum := 254935, perUnitDen := 100000, validFrom := "2025-08-01", statute := "Codul fiscal anexa 1 pct. 7: 2549,35 lei/1 000 l (MF tabel 1, from 1.8.2025)" }]
+  [{ good := .beer, name := "Acciza (bere)", perPlatoNum := 482, perPlatoDen := 10000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1), minAbvBp := 50, statute := "Codul fiscal art. 342 (1), anexa 1 pct. 1: 4,82 lei/hl/grad Plato (MF tabel 1, 1.1.2025)" },
+   { good := .wine, name := "Acciza (vinuri liniștite)", validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 0 lei/hl (MF tabel 1, 1.1.2025)" },
+   { good := .spirits, name := "Acciza (alcool etilic)", perUnitNum := 483346, perUnitDen := 10000, onPureAlcohol := true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 5: 4833,46 lei/hl alcool pur (MF tabel 1, 1.1.2025)" },
+   { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 252876, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 6: 2528,76 lei/1 000 l (MF tabel 1, 1.1.2025)" },
+   { good := .diesel, name := "Acciza (motorină)", perUnitNum := 231759, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 7: 2317,59 lei/1 000 l (MF tabel 1, 1.1.2025)" }] ++
+  [{ good := .beer, name := "Acciza (bere)", perPlatoNum := 530, perPlatoDen := 10000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), minAbvBp := 50, statute := "Codul fiscal art. 342 (1), anexa 1 pct. 1: 5,30 lei/hl/grad Plato (MF tabel 1, from 1.8.2025)" },
+   { good := .wine, name := "Acciza (vinuri liniștite)", perUnitNum := 10, perUnitDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 2.1: vinuri liniștite 10 lei/hl (MF tabel 1, from 1.8.2025; 2025 fix, errata reviewer L2 ro 2)" },
+   { good := .spirits, name := "Acciza (alcool etilic)", perUnitNum := 531681, perUnitDen := 10000, onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 5: 5316,81 lei/hl alcool pur (MF tabel 1, from 1.8.2025)" },
+   { good := .petrol, name := "Acciza (benzină fără plumb)", perUnitNum := 278164, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 6: 2781,64 lei/1 000 l (MF tabel 1, from 1.8.2025)" },
+   { good := .diesel, name := "Acciza (motorină)", perUnitNum := 254935, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 8 1), statute := "Codul fiscal anexa 1 pct. 7: 2549,35 lei/1 000 l (MF tabel 1, from 1.8.2025)" }]
 
 -- 2025 fix: 100 l of still wine, 10 lei/hl from 1.8.2025, 0 before
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -159,7 +159,7 @@ def cigaretteDue2025 (s : Spend) (x : SpendX) : Int :=
   let jan := cigaretteNumerator2025 s 54381 1100 67292
   let apr := cigaretteNumerator2025 s 56086 1000 68797
   let aug := cigaretteNumerator2025 s 57636 1000 70347
-  match dayOfYear? 2025 x.date with
+  match dayOfYear? 2025 x.date.text with
   | some day => divR .down (if day < 90 then jan else if day < 212 then apr else aug) 100000000
   | none => divR .down (jan * 90 + apr * 122 + aug * 153) (365 * 100000000)
 
@@ -208,13 +208,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- 2025 fix guards (builder 5): 100 l of 12 degree Plato beer 57,84 -> 57 (to 31.7) / 63,60 -> 63 (from 1.8); 1 l spirits at
 -- 40 %: 19,33 / 21,26; 100 l petrol 252 / 278; 100 l diesel 231 / 254
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-07-31", platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-07-31", platoBp := 1200 }) == [57]
-#guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-08-01", platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := "2025-08-01", platoBp := 1200 }) == [63]
-#guard (acc25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-03-01" })).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-03-01" }) == [19]
-#guard (acc25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-09-01" })).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2025-09-01" }) == [21]
-#guard (acc25.filter (·.appliesTo 2025 { good := .petrol, amount := 0, quantity := 100000 } { date := "2025-03-01" })).map (·.dutyOn { good := .petrol, amount := 0, quantity := 100000 } { date := "2025-03-01" }) == [252]
-#guard (acc25.filter (·.appliesTo 2025 { good := .petrol, amount := 0, quantity := 100000 } { date := "2025-09-01" })).map (·.dutyOn { good := .petrol, amount := 0, quantity := 100000 } { date := "2025-09-01" }) == [278]
-#guard (acc25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } { date := "2025-03-01" })).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } { date := "2025-03-01" }) == [231]
-#guard (acc25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } { date := "2025-09-01" })).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } { date := "2025-09-01" }) == [254]
+#guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 7 31)), platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 7 31)), platoBp := 1200 }) == [57]
+#guard (acc25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 8 1)), platoBp := 1200 })).map (·.dutyOn { good := .beer, amount := 0, quantity := 100000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 8 1)), platoBp := 1200 }) == [63]
+#guard (acc25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) })).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) }) == [19]
+#guard (acc25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) })).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) }) == [21]
+#guard (acc25.filter (·.appliesTo 2025 { good := .petrol, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) })).map (·.dutyOn { good := .petrol, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) }) == [252]
+#guard (acc25.filter (·.appliesTo 2025 { good := .petrol, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) })).map (·.dutyOn { good := .petrol, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) }) == [278]
+#guard (acc25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) })).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)) }) == [231]
+#guard (acc25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) })).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) }) == [254]
+
+-- O3C statute test: Codul fiscal art. 310 alin. (1) (held law/cf_20261211.txt, in force 2026): "nu depășește plafonul de
+-- 395.000 lei, poate aplica scutirea de taxă".
+-- provenance: statute (Codul fiscal art. 310 alin. (1), in force 2026)
+#guard smallEnterpriseLimit { id := "c", year := 2026, household := { id := "c" } } == 395000
 
 end RoGlobal.Consumption

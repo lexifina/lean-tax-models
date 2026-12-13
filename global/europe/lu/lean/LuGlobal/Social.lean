@@ -33,24 +33,24 @@ FT review 5 (2026-11-21), Dataset round 3 R3-2:
 namespace LuGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Assurance pension (part patronale)", sched := Schedule.flat 800, ceiling := 160905 }
+def c0 : Contribution := Contribution.withContribId ( { name := "Assurance pension (part patronale)", sched := Schedule.flat 800, ceiling := 160905 }) ⟨"LuGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
-def c1 : Contribution := { name := "Assurance maladie - soins de santé (part patronale)", sched := Schedule.flat 280, ceiling := 160905 }
+def c1 : Contribution := Contribution.withContribId ( { name := "Assurance maladie - soins de santé (part patronale)", sched := Schedule.flat 280, ceiling := 160905 }) ⟨"LuGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
-def c2 : Contribution := { name := "Assurance maladie - prestations en espèces (part patronale)", sched := Schedule.flat 25, ceiling := 160905 }
+def c2 : Contribution := Contribution.withContribId ( { name := "Assurance maladie - prestations en espèces (part patronale)", sched := Schedule.flat 25, ceiling := 160905 }) ⟨"LuGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
-def c3 : Contribution := { name := "Assurance accident", sched := Schedule.flat 70, ceiling := 160905 }
+def c3 : Contribution := Contribution.withContribId ( { name := "Assurance accident", sched := Schedule.flat 70, ceiling := 160905 }) ⟨"LuGlobal.Social.c3"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 /-- Mutualité des employeurs, class 2 (Statuts art. 6), 2025: 0,99 % (CCSS, taux au 01.01.2025). -/
-def c4 : Contribution := { name := "Mutualité des employeurs (classe 2)", sched := Schedule.flat 99, ceiling := 160905 }
+def c4 : Contribution := Contribution.withContribId ( { name := "Mutualité des employeurs (classe 2)", sched := Schedule.flat 99, ceiling := 160905 }) ⟨"LuGlobal.Social.c4"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
@@ -80,7 +80,7 @@ def employerContribs (j : Lean.Json) (cs : List (Contribution × Oecd × String)
   | some k =>
     if k == 2 then cs else
     cs.map fun (c, o, st) =>
-      if c.name == c4.name then
+      if c.isContrib c4 then
         let rate := ((rates.find? (fun r => r.1 == k)).map (·.2)).getD 99
         ({ c with name := s!"Mutualité des employeurs (classe {k})", sched := Schedule.flat rate }, o,
           s!"CSS arts.52-55; Statuts de la Mutualité arts.3-8: assigned annual class supplied; CCSS official table updated29May2026, {year} classe{k}, {rate} basis points")

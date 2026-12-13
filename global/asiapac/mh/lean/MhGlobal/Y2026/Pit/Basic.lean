@@ -86,7 +86,7 @@ def person (reading : String) (usc cap : Bool) (a : Adult) : Person :=
   let w := pos a.wages
   { wages := w, tax := if usc then divR .down (usContractorRate * w) BP else wageTax reading w, ss := ssEmployee cap w }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- Y2026: the 2026 reading switch (the 2025 mhReading has no 2026 effect)
   let reading := (c.str? "mhExemption2026").getD "bandsOnGross"
   let usc := (c.bool? "mhUSContractor").getD false
@@ -129,3 +129,10 @@ theorem sched2024_progressive : sched2024.progressive = true := by decide
 #guard ssEmployee true 50000 = 3200
 
 end MhTax26
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored rate (MhGlobal/Anchors.lean); not the model's output)
+/- Income Tax Act 1989 (48 MIRC Ch. 1) s. 103 (2) (P.L. 2025-34): "a tax of five percent (5%) on all wages and salaries
+   received by United States contractor personnel": wages 100 000 -> 5 000; 40 000 -> 2 000. -/
+-- provenance: statute (48 MIRC s. 103 (2), via anchor anchor_MhTax26_usContractorRate_a21)
+#guard [(MhTax26.person "certification" true true { wages := 100000 }).tax, (MhTax26.person "certification" true true { wages := 40000 }).tax] == [5000, 2000]
+-- B7 statute tests: end

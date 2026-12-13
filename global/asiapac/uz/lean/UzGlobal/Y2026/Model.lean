@@ -77,7 +77,16 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard UzGlobal.model.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
+
+/- State duty law ЎРҚ-600, annex item 4 (а) (lex.uz/docs/4680944, version 14.11.2026, held
+law/lex_4680944_state_duty_uz_20261213.html): «агар кўчмас мол-мулк Тошкент, Нукус шаҳарларида ва вилоят марказларида
+жойлашган бўлса — БҲМнинг 1 баравари агар кўчмас мол-мулк бошқа аҳоли пунктларида жойлашган бўлса — БҲМнинг 50 фоизи».
+BHM 412 000 (UP-91 cl. 3(б)(ii), law/lex_7553336_mrot_ru.html, from 1 Aug 2025; the 440 000 from 1 Sep 2026 is not
+applied, the purchase date is not an input). Outside a regional centre: 50 % × 412 000 = 206 000; in one: 412 000. -/
+-- provenance: statute (State duty law ЎРҚ-600 annex item 4 (а); UP-91 BHM)
+#guard ((notarialDuty26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 734567891 }], raw := (Lean.Json.parse "{\"purchases\":[{\"uzOutsideRegionalCentre\":true}]}").toOption.getD Lean.Json.null } []).map (·.due)) == [206000]
+#guard ((notarialDuty26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 734567891 }], raw := (Lean.Json.parse "{\"purchases\":[{\"uzOutsideRegionalCentre\":false}]}").toOption.getD Lean.Json.null } []).map (·.due)) == [412000]
 
 end UzGlobal.Y2026
 

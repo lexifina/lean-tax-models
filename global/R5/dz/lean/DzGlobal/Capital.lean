@@ -3,6 +3,7 @@ import R5Common
 import DzTax.Basic
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DzGlobal.ChargeIds
 
 /-!
 # Algeria 2025: IRG on capital gains of individuals (1100: real property and company shares)
@@ -74,13 +75,13 @@ def capital : Family :=
         if d.kind.isRealEstate then
           some (charge .pit "IRG: plus-value de cession immobilière" (dzPropertyGain d)
             (fun v => v - v * dzAbatementBp d.heldMonths / 10000) (fun b => dzPropertyTax g d b)
-            (event := s!"disposal {i + 1}")
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "CIDTA art. 77, 78, 79 (5 % a year from the 3rd year, at most 50 %), 104-5-a (15 % final; 50 % less for the only home; LF 2025 art. 8)"))
         else if d.kind.isShares && !TaxKernel.K.«businessAsset».bool facts &&
             (dzDomesticResidentSale g d facts || (d.kind == .unlistedShares && !d.listed)) then
           let qualified := dzDomesticResidentSale g d facts && TaxKernel.K.«qualifiedReinvestmentCommitment».bool facts
           some (charge .pit "IRG: plus-value de cession d'actions" (pos (d.proceeds - d.cost - d.costs)) pos
-            (DzTax.shareGainIRG qualified) (event := s!"disposal {i + 1}")
+            (DzTax.shareGainIRG qualified) (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "CIDTA arts. 77 bis, 79 bis, 104 II.5(b): 15 % final; 5 % avec engagement de réinvestir (LF 2025 art. 8; LF 2026 art. 11)"))
         else none }
 
@@ -215,7 +216,8 @@ def dzDividendCharges (year : String) (g : CanonGlobal) : List Charge :=
     if domBase > 0 then
       let gross := divR .down (domBase * rateBp) 10000
       [charge .pit domTaxName domBase pos (fun _ => gross) (credit := min gross domExtWht) (refundable := false)
-        (event := "household dividends") (statute := domStatute)]
+        (event := "household dividends") (statute := domStatute)
+        (chargeId := if nr then none else some DzGlobal.ChargeIds.DividendFinalWhtResident)]
     else []
   let forCh : List Charge :=
     if nr then [] else

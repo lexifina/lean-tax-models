@@ -24,12 +24,18 @@ def nationalityOm (g : CanonGlobal) : String := (g.str? "nationality").getD ((g.
 
 def omCap : Int := 3000 * 12
 
+/-- Employer rate on the capped wage: art. 70(1) old age, disability and death 11 % plus art. 90 work injury 1 %. -/
+def employerCappedBp : Int := 1100 + 100
+
+/-- Employer rate on the whole wage: art. 116(1) job security 0.5 % plus art. 128 maternity leave 1 %. -/
+def employerUncappedBp : Int := 50 + 100
+
 def social : Family :=
   { name := "2200 Social Protection Fund (employer)", covers := [.sscEmployer],
     run := fun _ g _ =>
       if nationalityOm g != "national" then [] else
-      employerOn "old age, disability, death + work injury (employer)" "Social Protection Law art. 70(1) (11 %), 90 (1 %), 52 (OMR 3,000 a month)" 1200 omCap g
-      ++ employerOn "job security + maternity leave (employer)" "Social Protection Law art. 116(1) (0.5 %), 128 (1 %)" 150 (-1) g }
+      employerOn "old age, disability, death + work injury (employer)" "Social Protection Law art. 70(1) (11 %), 90 (1 %), 52 (OMR 3,000 a month)" employerCappedBp omCap g
+      ++ employerOn "job security + maternity leave (employer)" "Social Protection Law art. 116(1) (0.5 %), 128 (1 %)" employerUncappedBp (-1) g }
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) || nationalityOm g == "national" then [] else

@@ -18,3 +18,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end StGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (REPSO (DL 19/2022, amended by DL 25/2022 and DL 7/2023), arts. 101(3), 102(1),(3)(g)-(h): employer 6% on contributory gross including qualifying holiday and oth; rate 6% with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((StGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [60000]
+#guard ((StGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6000000000]
+-- B2 payroll tests: end

@@ -2,6 +2,7 @@ import UsGlobal.Pit
 import UsGlobal.StatePitUsbA2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 /-!
 # Rules between states: Virginia credit for income tax paid to another state (usbaws1, 30 Nov 2026)
 
@@ -35,7 +36,7 @@ def vaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let h := hr g
   if !yearOk g || TaxKernel.K.«usState».str h != "VA" then [] else
   if TaxKernel.K.«otherStateGrantsReverseCredit».bool h then [] else
-  match prev.find? (fun c => c.tax == "Virginia income tax") with
+  match prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .VA)) with
   | none => []
   | some c =>
     -- § 58.1-332 C 2: pass-through entity tax paid under a law of another state substantially similar to
@@ -79,7 +80,7 @@ Tax otherwise due = the Delaware charge's `due` (regular tax less personal credi
 def deCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let h := hr g
   if !yearOk g || TaxKernel.K.«usState».str h != "DE" then [] else
-  match prev.find? (fun c => c.tax == "Delaware resident single regular income tax" || c.tax == "Delaware income tax") with
+  match prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .DE)) with
   | none => []
   | some c =>
     let paid := pos (TaxKernel.K.«otherStateTaxPaid».int h)
@@ -102,7 +103,7 @@ income earned outside Iowa and taxed there - input; total income = the Iowa char
 def iaCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let h := hr g
   if !yearOk g || TaxKernel.K.«usState».str h != "IA" then [] else
-  match prev.find? (fun c => c.tax == "Iowa resident single regular income tax" || c.tax == "Iowa income tax") with
+  match prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .IA)) with
   | none => []
   | some c =>
     let ptet := if TaxKernel.K.«otherStatePtetStatement».bool h then pos (TaxKernel.K.«otherStatePtetPaid».int h) else 0
@@ -130,7 +131,7 @@ def ilCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let h := hr g
   if !yearOk g || TaxKernel.K.«usState».str h != "IL" then [] else
   if (h.getObjValD TaxKernel.K.«resident».name) == Json.bool false || TaxKernel.K.«otherStateTaxDeducted».bool h then [] else
-  match prev.find? (fun c => c.tax == "Illinois income tax") with
+  match prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .IL)) with
   | none => []
   | some c =>
     -- 35 ILCS 5/201(p)(7) (ilga.gov via an archived copy 2025-04-21, tax years beginning prior to Jan 1, 2026 -> year 2025):
@@ -174,7 +175,7 @@ def mdCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   if !yearOk g || effMdSt != "MD" then [] else
   if (h.getObjValD TaxKernel.K.«resident».name) == Json.bool false || TaxKernel.K.«nonresident».bool h || TaxKernel.K.«partYear».bool h
     || TaxKernel.K.«otherStateGrantsReverseCredit».bool h then [] else
-  match prev.find? (fun c => c.tax == "Maryland income tax") with
+  match prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .MD)) with
   | none => []
   | some c =>
     let married := g.household.married
@@ -262,7 +263,7 @@ def ndCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let married := g.household.married
   let mfs := married && TaxKernel.K.«marriedFilingSeparately».bool h
   let hoh := !married && g.household.children.any (fun c => c.age < 19)
-  let ndOpt := prev.find? (fun c => c.tax == "North Dakota income tax")
+  let ndOpt := prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .ND))
   let ti := match ndOpt with | some c => pos c.relieved | none => 0
   let baseDue := match ndOpt with | some c => pos c.due | none => 0
 
@@ -560,7 +561,7 @@ def orCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let penInc := if TaxKernel.K.«pensionIncome».hasEntry h then pos (TaxKernel.K.«pensionIncome».int h) else adultPen
   let agi := nonPenInc + penInc
   let maxAge := max (pos (TaxKernel.K.«age».int h)) (g.household.adults.foldl (fun m a => max m a.age) 0)
-  let orPitOpt := prev.find? (fun c => c.tax == "Oregon income tax")
+  let orPitOpt := prev.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .OR))
   let orTaxDue := match orPitOpt with | some c => pos c.due | none => 0
   -- 1. ORS 291.349 personal surplus kicker (2025 only: 9.863% of 2024 tax liability)
   let kicker :=

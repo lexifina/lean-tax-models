@@ -1,0 +1,96 @@
+import LrGlobal.BeverageExcise
+import LrGlobal.Consumption
+import LrGlobal.Corporate
+import LrGlobal.Social
+import LrGlobal.TobaccoExcise
+import LrGlobal.Y2026.Consumption
+import LrGlobal.Y2026.Model
+
+/-!
+# LrGlobal: parameters anchored in the in-force text
+
+Each theorem states that a model parameter equals the number printed in the saved official text,
+times the model unit (money x1, rates x100 per percentage point). The expected value is computed from the
+text by the anchoring tool, never copied from the model, so a wrong number in the model breaks the build.
+Text, file and SHA-256 are in each docstring; `the anchor check` re-verifies them against the saved files.
+-/
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_revenue_code_as_amended_2020_20261127.txt (sha256 daeb9948a500265b, offset 152586), in force: Liberia Consolidated Revenue Code as amended (2020), copied by A26 from exchange/law/LR + ARCHIVE_INDEX; s. 200 is not among the sections amended by the Tax Amendment Act of December 2024 (lr_tax_amendment_act_dec2024_gl_20261212.md) or of December 2025 (lr_tax_amendment_act_dec2025_preamble_gl_20261212.md); limit: no other amending act after 2020 is in the exchange or Global law liberia-law: s. 200 (b) (2) (C) 25 %: "(C) For income of other legal persons, a regular tax of 25% or a minimum tax of 2% of gross income, whichever is greater.". Reviewed. -/
+theorem anchor_LrGlobal_citR_a26 : LrGlobal.citR.sched = TaxKernel.Schedule.flat (25 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_revenue_code_as_amended_2020_20261127.txt (sha256 daeb9948a500265b, offset 152586), in force: Liberia Consolidated Revenue Code as amended (2020), copied by A26 from exchange/law/LR + ARCHIVE_INDEX; s. 200 is not among the sections amended by the Tax Amendment Act of December 2024 (lr_tax_amendment_act_dec2024_gl_20261212.md) or of December 2025 (lr_tax_amendment_act_dec2025_preamble_gl_20261212.md); limit: no other amending act after 2020 is in the exchange or Global law liberia-law: s. 200 (b) (2) (C) minimum tax 2 % of gross income: "(C) For income of other legal persons, a regular tax of 25% or a minimum tax of 2% of gross income, whichever is greater.". Reviewed. -/
+theorem anchor_LrGlobal_minT_a26 : LrGlobal.minT.bp = 2 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_s806_s1000_s1021_gl_20261212.md (sha256 9b3555017646d4aa, offset 68), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026, printed 1.4.2026; OCR of the LRA PDF in Global law liberia-law@0befbd1; saved by A26 + ARCHIVE_INDEX), s. 806 (b) as amended: 15 % on interest, dividends and royalties to non-residents (the services rule, s. 906, is not part of this anchor): "(b) Interest, Dividends, Royalties, License Fees, and Similar Payments. A payor who makes a payment to a non-resident of Liberia-source non-exempt interest, dividends, royalties, license fees, a payment in respect of mineral rights, or other income (except rent) derived from rights in property (including any form of intellectual property) or from the sale of software is required to withhold tax at". Reviewed. -/
+theorem anchor_LrGlobal_whtR_a26 : (LrGlobal.whtR.rules.map (·.rateBp)).drop 1 = [15 * 100, 15 * 100, 15 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_s806_s1000_s1021_gl_20261212.md (sha256 9b3555017646d4aa, offset 890), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026, printed 1.4.2026; OCR of the LRA PDF in Global law liberia-law@0befbd1; saved by A26 + ARCHIVE_INDEX), s. 1000 (b) (3) goods tax and s. 1021 (b) (1) services tax 13 %: "(3) The rate of goods tax is 13 percent of the Section 1004 taxable amount, except that if the supply is an export of goods, the rate of tax is zero (0) percent. Section 1021: Service Tax Imposed (a) Imposition of Services Tax. A tax (to be known as the “services tax”) is hereby imposed on every supply of taxable services in Liberia by a registered services provider. (b) Rate of Tax. (1) General R". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_vatX26_a26 : LrGlobal.Y2026.vatX26.standard = 13 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_s806_s1000_s1021_gl_20261212.md (sha256 9b3555017646d4aa, offset 890), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26): s. 1000 (b) (3) goods tax 13 % from 1.4.2026 (12 % before, Dec-2024 text not held): "(3) The rate of goods tax is 13 percent of the Section 1004 taxable amount". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_gstRates_o3 : LrGlobal.Y2026.gstRate26 = 13 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 17666), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26): s. 1021 (b) (2) surtax 5 % on telecommunications on top of the 13 % general rate of s. 1021 (b) (1) = 18 % (model class .reduced = communication): "An additional 5 percent surtax applies to telecommunications services specified in Section 1022(a) (2).". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_vatX26_reduced_o3 : LrGlobal.Y2026.vatX26.reduced = (13 + 5) * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 19326), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2203 beer US$1.00/L and (same line for HS 2204-2206) wine and other fermented beverages US$1.00/L, imported and local (model: US cents x rate 1/1): "2203 Beer made from malt $0.80 /L $0.30/L $1.00/L $1.00/L". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_accisesUsd26_beer_o3 : ((LrGlobal.Y2026.accisesUsd26 { currency := .USD, num := 1, den := 1, source := "", date := "" }).map (·.perUnitNum)).take 2 = [100, 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20000), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2208 spirits US$3.00/L imported and local: "2208 beverages. $1.50/L $0.50/L $3.00 /L $3.00 /L". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_accisesUsd26_spirits_o3 : ((LrGlobal.Y2026.accisesUsd26 { currency := .USD, num := 1, den := 1, source := "", date := "" }).map (·.perUnitNum)).drop 2 = [300] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 19326), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: Current columns (in force 1.1.2026-31.3.2026, Dec-2024 schedule; dec2024 text in law/ confirms 'Beer made from malt US$0.80/Liter'): beer and wine imported US$0.80/L, local US$0.30/L: "2203 Beer made from malt $0.80 /L $0.30/L $1.00/L $1.00/L". Reviewed. -/
+theorem anchor_LrGlobal_accisesUsd_beer_o3 : ((LrGlobal.accisesUsd { currency := .USD, num := 1, den := 1, source := "", date := "" }).map (·.perUnitNum)).take 4 = [80, 30, 80, 30] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20000), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: Current columns (to 31.3.2026): HS 2208 spirits imported US$1.50/L, local US$0.50/L: "2208 beverages. $1.50/L $0.50/L $3.00 /L $3.00 /L". Reviewed. -/
+theorem anchor_LrGlobal_accisesUsd_spirits_o3 : ((LrGlobal.accisesUsd { currency := .USD, num := 1, den := 1, source := "", date := "" }).map (·.perUnitNum)).drop 4 = [150, 50] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20746), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2402 cigarettes US$0.40 per pack of 20 (Current, to 31.3.2026) and US$0.50 per pack of 20 (Proposed = enacted, from 1.4.2026), imported and local; model unit US cents: "$0.40 / pack of $0.40/pack of $0.50/pack $0.50/ pack Cigarettes, of tobacco or tobacco substitutes 20 sticks 20 sticks of 20 stick". Reviewed. -/
+theorem anchor_LrGlobal_exciseUsd_cig_o3 : LrGlobal.cigaretteCents25 = 40 ∧ LrGlobal.Y2026.cigaretteCents26 = 50 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20168), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2009 juices US$0.45/L imported, US$0.05/L local (Current), US$0.45/L both (enacted); model unit US cents: "2009 matter. $0.45 /L $0.05 /L $0.45 /L $0.45/L". Reviewed. -/
+theorem anchor_LrGlobal_BeverageExcise_juice_o3 : LrGlobal.BeverageExcise.Kind.cents .juice false true = 45 ∧ LrGlobal.BeverageExcise.Kind.cents .juice false false = 5 ∧ LrGlobal.BeverageExcise.Kind.cents .juice true true = 45 ∧ LrGlobal.BeverageExcise.Kind.cents .juice true false = 45 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20568), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2202 other non-alcoholic beverages US$0.30/L imported, US$0.02/L local (Current), US$0.45/L both (enacted): "2202 of heading 2009. $0.30/L $0.02 /L $0.45 /L $0.45 /L". Reviewed. -/
+theorem anchor_LrGlobal_BeverageExcise_other_o3 : LrGlobal.BeverageExcise.Kind.cents .otherDrink false true = 30 ∧ LrGlobal.BeverageExcise.Kind.cents .otherDrink false false = 2 ∧ LrGlobal.BeverageExcise.Kind.cents .otherDrink true true = 45 ∧ LrGlobal.BeverageExcise.Kind.cents .otherDrink true false = 45 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 20689), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2401 unmanufactured tobacco US$0.40/kg (Current) and US$25.00/kg (enacted); HS 2403 also US$25.00/kg enacted (same constant): "2401 heading 2401. $0.40/Kg $0.40/Kg $25.00/Kg $25.00/Kg". Reviewed. -/
+theorem anchor_LrGlobal_TobaccoExcise_2401_o3 : LrGlobal.TobaccoExcise.centsUnmanufactured25 = 40 ∧ LrGlobal.TobaccoExcise.centsPerKg26 = 2500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 21019), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2402 others US$0.25 per stick (enacted; 80 % ad valorem before, not computed by the model): "2402 Others of heading 2402. 80% 80% $0.25 /stick $0.25 / stick". Reviewed. -/
+theorem anchor_LrGlobal_TobaccoExcise_2402_o3 : LrGlobal.TobaccoExcise.centsOtherRolled26 = 25 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 21135), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2403 other manufactured tobacco US$25.00/kg (enacted): "2403 substitutes 80% 80% $25.00/Kg $25.00 / Kg". Reviewed. -/
+theorem anchor_LrGlobal_TobaccoExcise_2403_o3 : LrGlobal.TobaccoExcise.centsPerKg26 = 25 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_tax_amendment_act_dec2025_lra_20261212_ocr.txt (sha256 2c7145bbfff76b91, offset 21376), in force: Liberia Tax Amendment Act of December 2025 (approved 24.3.2026; Part 3: in force on publication to handbill, printed 1.4.2026), LRA scan (law/ OCR by A26), Schedule 1 Excise Tariff, columns Current imported / Current local / Proposed imported / Proposed local; the Proposed columns are the rates enacted by the Act, the Current columns the Dec-2024 schedule in force until 31.3.2026: HS 2404 products for inhalation / nicotine intake US$15.00/kg (enacted): "2404 intake of nicotine into the human body - : $15.00/Kg". Reviewed. -/
+theorem anchor_LrGlobal_TobaccoExcise_2404_o3 : LrGlobal.TobaccoExcise.centsNicotine26 = 15 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_revenue_code_as_amended_2020_20261127.txt (sha256 daeb9948a500265b, offset 706964), in force: Liberia Consolidated Revenue Code as amended 2020 (LRA PDF), real property tax on buildings and improvements: business or commercial use 1.5 % of assessed value (model applies it to rented realEstate, an approximation of 'commercial use'); no later amendment of this rate in the Dec-2024 or Dec-2025 Acts held: "When such buildings and other improvements are being used for business or commercial purposes, in whole or in part, a tax of one and one half percent of assessed value.". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_realProperty_comm_o3 : LrGlobal.Y2026.realPropertyCommercialBp = 150 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_revenue_code_as_amended_2020_20261127.txt (sha256 daeb9948a500265b, offset 707331), in force: Liberia Consolidated Revenue Code as amended 2020 (LRA PDF), real property tax: exclusively residential use 0.25 % of assessed value; not amended by the Dec-2024 or Dec-2025 Acts held: "When such buildings and other improvements are being used exclusively for residential purposes, a tax of one fourth of one percent (0.25%) of assessed value.". Reviewed. -/
+theorem anchor_LrGlobal_Y2026_realProperty_res_o3 : LrGlobal.Y2026.realPropertyResidentialBp = 25 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lr_nasscorp_act_2016_20261213.txt (sha256 b9858c208728100d, offset 18339), in force: Executive Law Chapter 89 (NASSCORP Act, approved 27.12.2016, published 13.2.2017) s. 89.16 (a), in force 2026 (no later amendment found): employer 4 % pension + 2 % employment injury = 6 %: "total 10% of total gross remuneration of each employee; 2% under the Employment Injury Scheme payable by the employer; 4% employer contribution and 4% employee contribution". Reviewed. -/
+theorem anchor_LrGlobal_nasscorp_o3 : LrGlobal.nasscorpBp = (2 + 4) * 100 := by decide

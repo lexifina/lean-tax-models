@@ -4,6 +4,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import VuGlobal.Sub
 
 /-!
 # Vanuatu 2025: Value Added Tax (5111); excise not modelled
@@ -52,10 +53,10 @@ def exciseRules : List ExciseRule :=
      statute := "Excise Act Cap. 290 (Consolidated Edition 2015) Schedule, 2208 spirits under 37 % vol: 420 VT per litre" },
    { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 1200, minAbvBp := 3699,
      statute := "Excise Act Cap. 290 (Consolidated Edition 2015) Schedule, 2208 spirits of 37 % vol or more: 1 200 VT per litre" },
-   { good := .other, sub := "preparedCerealSnack", name := "Excise tax (prepared cereal snacks)",
+   { good := .other, sub := VuGlobal.VuSub.«preparedCerealSnack».text, name := "Excise tax (prepared cereal snacks)",
      perKgNum := 20,
      statute := "Excise Act Cap. 290 Schedule item 72 as subdivided by Excise (Amendment) Act No. 34 of 2021 items 72A and 73A: tariff 1904.10.10/1904.20.10 snacks, 20 VT/kg" },
-   { good := .other, sub := "preparedCerealOther", name := "Excise tax (other prepared cereal products)",
+   { good := .other, sub := VuGlobal.VuSub.«preparedCerealOther».text, name := "Excise tax (other prepared cereal products)",
      perKgNum := 20,
      statute := "Excise Act Cap. 290 Schedule item 72 as subdivided by Excise (Amendment) Act No. 34 of 2021 items 72B and 73B: tariff 1904.10.90/1904.20.90 other, 20 VT/kg" }]
 
@@ -87,14 +88,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def dx (y : Nat) (s : Spend) (x : SpendX) : List Int := (exciseRules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 20 cigarettes x 25 VT = 500; 10 l of beer: 9,99 % x 140 = 1400, 10 % x 300 = 3000; 1 l of wine 300
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 20000 } { date := "2025-09-01" } == [500]
-#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 999 } { date := "2025-09-01" } == [1400]
-#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 1000 } { date := "2025-09-01" } == [3000]
-#guard dx 2025 { good := .wine, amount := 0, quantity := 1000, abvBp := 1200 } { date := "2025-09-01" } == [300]
+#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 20000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [500]
+#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 999 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [1400]
+#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [3000]
+#guard dx 2025 { good := .wine, amount := 0, quantity := 1000, abvBp := 1200 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [300]
 -- 1 l of spirits: 36,99 % x 420, 37 % x 1 200
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 3699 } { date := "2025-09-01" } == [420]
-#guard dx 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 3700 } { date := "2025-09-01" } == [1200]
+#guard dx 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 3699 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [420]
+#guard dx 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 3700 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [1200]
 #guard dx 2026 { good := .other, amount := 0 } { massG := 1000, sub := "preparedCerealSnack" } == [20]
 #guard dx 2026 { good := .other, amount := 0 } { massG := 1000, sub := "preparedCerealOther" } == [20]
 #guard vat.embedded { good := .rent, amount := 11500 } == 0

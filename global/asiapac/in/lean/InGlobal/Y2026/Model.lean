@@ -4,6 +4,7 @@ import InGlobal.Y2026.Social
 import InGlobal.Y2026.Req94TgProfTax
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import InGlobal.FamilyIds
 
 /-!
 # India: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -57,6 +58,21 @@ def cgF26 : Family :=
       let t := gainTax + pos (without - withG)
       [charge .pit "Tax on listed-equity gains (s. 111A 20 %, s. 112A 12.5 %, cess 4 %)" (st + lt) id (fun _ => t + t * 4 / 100)
         (statute := "Income-tax Act 2025 ss. 196 (1)-(2), 198 (2)-(3) (gains less the unused 4,00,000 basic exemption of s. 202 (1)), s. 156 (rebate tested on the total income including the gains, at most the tax on the other income; the rebate the PIT line gave on the other income alone is withdrawn here); cess 4 % (Finance Act 2026 s. 3 (15))")] }
+
+/- O3C (wrong-number detection), Income-tax Act 2025 (law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+s. 196 (1) (i) "income-tax calculated on such short-term capital gains at the rate of 20%", s. 198 (2) (a) "long-term
+capital gains exceeding ₹ 125000 at the rate of 12.5%", s. 202 (1) table row 1 "Upto ₹400000 Nil", s. 2 (101) (short-term
+when held not more than twelve months); cess 4 % (Finance Act 2026 s. 3 (15)).
+Case 1, no other income: listed shares held 12 months, gain 523457 (short-term); held 13 months, gain 1234567.
+Unused basic exemption 400000 set against the short-term gain: 123457 x 20 % = 24691 (down);
+(1234567 - 125000) x 12.5 % = 1109567 x 0.125 = 138695 (down); 163386 + cess 6535 = 169921.
+Case 2, wages 1075000 (s. 19 standard deduction 75000 -> other income 1000000, tax 20000 + 20000 = 40000, rebated to 0):
+short-term gain 100000 x 20 % = 20000; rebate under s. 156 at most the tax on the other income, so no rebate on the
+gains tax: 20000 + cess 800 = 20800. -/
+-- provenance: statute (Income-tax Act 2025 ss. 2 (101), 196 (1), 198 (2), 202 (1); Finance Act 2026 s. 3 (15))
+#guard (cgF26.run [] { id := "c", year := 2026, household := { id := "c", adults := [{ age := 40 }] }, disposals := [{ kind := .listedShares, listed := true, heldMonths := 12, proceeds := 1523457, cost := 1000000 }, { kind := .listedShares, listed := true, heldMonths := 13, proceeds := 2234567, cost := 1000000 }] } []).map (·.due) == [169921]
+-- provenance: statute (Income-tax Act 2025 ss. 19, 156, 196 (1), 202 (1); Finance Act 2026 s. 3 (15))
+#guard (cgF26.run [] { id := "c", year := 2026, household := { id := "c", adults := [{ age := 40, wages := 1075000 }] }, disposals := [{ kind := .listedShares, listed := true, heldMonths := 6, proceeds := 1100000, cost := 1000000 }] } []).map (·.due) == [20800]
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
@@ -153,8 +169,13 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard InGlobal.model.families.all fun f => (f.name == "1100 capital gains on listed equity (s. 111A, 112A)") == (f.id == some InGlobal.FamilyIds.fam1100CapitalGainsOnListedEquityS111A11)
+#guard model.families.all fun f => (f.name == "1100 capital gains on listed equity (s. 111A, 112A)") == (f.id == some InGlobal.FamilyIds.fam1100CapitalGainsOnListedEquityS111A11)
+#guard InGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some InGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some InGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
 end InGlobal.Y2026
 
 namespace InGlobal
@@ -176,3 +197,11 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end InGlobal
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Income-tax Act 2025 s. 197 (1) (b) (law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt:
+"income-tax calculated on such long-term capital gains at the rate of 12.5%") on a listed bond held 13 months, sold for
+2000000 after costing 1000000 (gain 1000000): 125000, plus Finance Act 2026 s. 3 (15) cess 4 % = 5000 -> 130000. -/
+-- provenance: statute (Income-tax Act 2025 s. 197 (1) (b); Finance Act 2026 s. 3 (15), law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+#guard (InGlobal.Y2026.bondsF26.run [] { id := "b", year := 2026, household := { id := "b", adults := [{ age := 40 }] }, disposals := [{ kind := .bonds, listed := true, heldMonths := 13, proceeds := 2000000, cost := 1000000 }] } []).map (·.due) == [130000]
+-- B8 statute tests: end

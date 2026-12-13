@@ -75,7 +75,7 @@ def prsiClassJThresholdYear : Int := 52 * 38
 -- (explicit iePrsiBirthYear < 1958, or implied mathematically when year - age <= 1957: age >= 68 in 2025, >= 69 in 2026);
 -- (5) attained pensionable age (66) and awarded State pension (contributory) (art. 88(1)(a)(ii)).
 -- Persons aged 66-69 born on/after 1 Jan 1958 without an SPC award continue in Class A under s. 12(1)(a)(ii).
-def isHouseholdClassJ (year : Int) (h : Canon) (i : Nat) (w : Int) : Bool :=
+def isHouseholdClassJ (year : Int) (h : HouseholdLine) (i : Nat) (w : Int) : Bool :=
   let ageClassJ := match h.adults[i]? with
     | some a =>
       if a.age < 16 || a.age ≥ 70 then true

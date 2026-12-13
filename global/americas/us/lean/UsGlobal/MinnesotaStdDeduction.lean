@@ -34,27 +34,27 @@ namespace UsGlobal.MinnesotaStdDeduction
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.StatePitB3 (adultBool)
 
-def baseStd (filing : String) : Int :=
-  if filing == "mfj" then 30600 else if filing == "hoh" then 23000 else 15300
+def baseStd (filing : StateEngine26.StFiling) : Int :=
+  if filing == UsGlobal.StateEngine26.StFiling.mfj then 30600 else if filing == UsGlobal.StateEngine26.StFiling.hoh then 23000 else 15300
 
 /-- § 290.0123 subd. 5 (2026 amounts): the reduction of a standard deduction `std` at federal AGI `agi`. -/
-def reduction (filing : String) (agi std : Int) : Int :=
-  let (t1, t2) : Int × Int := if filing == "mfs" then (122200, 168900) else (244400, 337800)
+def reduction (filing : StateEngine26.StFiling) (agi std : Int) : Int :=
+  let (t1, t2) : Int × Int := if filing == UsGlobal.StateEngine26.StFiling.mfs then (122200, 168900) else (244400, 337800)
   let cap := divR .down (std * 80) 100
   if agi > 1107750 then cap
   else if agi ≤ t1 then 0
   else min cap (divR .halfUp ((min agi t2 - t1) * 3 + pos (agi - t2) * 10) 100)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard reduction "single" 250000 15300 == 168
-#guard reduction "single" 240000 15300 == 0
-#guard reduction "mfj" 400000 30600 == 9022
-#guard reduction "single" 2000000 15300 == 12240
+#guard reduction UsGlobal.StateEngine26.StFiling.single 250000 15300 == 168
+#guard reduction UsGlobal.StateEngine26.StFiling.single 240000 15300 == 0
+#guard reduction UsGlobal.StateEngine26.StFiling.mfj 400000 30600 == 9022
+#guard reduction UsGlobal.StateEngine26.StFiling.single 2000000 15300 == 12240
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
   if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "MN" then [] else
-  if StateParams26.pMN.stdRule != "none" then [] else
+  if StateParams26.pMN.stdRule != .noStd then [] else
   if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
   match StateEngine26.engineCompute StateParams26.pMN g with
   | none => []

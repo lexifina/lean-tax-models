@@ -55,7 +55,7 @@ def cgtF : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.disposals.zipIdx.filter fun (d, k) => inScope d && !immovable d && !exempt d && classifiedCapital g d k).map fun (d, k) =>
         charge .pit "Capital gains tax (20 %)" (pos d.gain) (fun _ => cgtBase d) (fun b => divR .down (2000 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := cgtSt ++
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := cgtSt ++
             (if [AssetKind.listedShares, .unlistedShares, .bonds].contains d.kind then
               "; Direct shares, bonds and securities are investment assets under art. 3(4)(c), effective under art. 18(1). Article 18(3) concerns indirect capital transfers, which are not computed. Full art. 10 share-base and retained-income adjustments are not computed."
              else "; Articles 5, 7-9 and 18(1): direct leases, goodwill, intellectual property and foreign currency; actual documented allowable costs. Asset classification and special cases remain partial."))) }

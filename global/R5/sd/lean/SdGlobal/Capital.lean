@@ -84,4 +84,10 @@ def capitalUnsupported (global : CanonGlobal) : List String :=
       ["1100 capital gains: any gain accrued or received before death is outside this assessment (Capital Gains Tax Act 1986 art. 13)"]
     else [])
 
+-- provenance: statute (Capital Gains Tax Act 1986 Schedule II: «تدفع الضريبة بنسبة 2% من الربح الناتج عن بيع الأصل الرأسمالي»;
+-- vehicle sold for 1,234,567, cost 234,560: gain 1,000,007; 2 % = 20,000.14, down 20,000)
+#guard (match Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"vehicle\",\"proceeds\":1234567,\"cost\":234560}]}" with
+  | .ok j => (match parseGlobal j with | .ok g => (capital.run {} g []).map (·.due) == [20000] | .error _ => false)
+  | .error _ => false)
+
 end SdGlobal

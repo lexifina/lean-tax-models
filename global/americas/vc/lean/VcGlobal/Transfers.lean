@@ -55,5 +55,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard propTax 50000 == 10
 #guard propTax 1000000 == 800
+-- provenance: statute (IRD Property Tax Rates page, law/ird_property_tax_rates_live_20261212.html: "Properties Values $50,000 or less 10.00 p.a"; urban 0.08 %)
+/- value 50,001 is above $50,000, so 0.08 %: 50,001 x 8 / 10,000 = 40.0008 -> 40 (down); at 50,000 the flat 10.00 applies -/
+#guard propTax 50001 == 40 && propTax 50000 == 10
 
 end VcGlobal.Transfers

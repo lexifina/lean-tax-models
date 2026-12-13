@@ -83,7 +83,7 @@ def family : TaxKernel.Global.Family :=
       let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
       let r := pos g.household.rentalIncome + sumK g "rent"
       let i := pos g.household.interest + sumK g "interest"
-      let resIT := isum ((prev.filter (fun c => c.oecd == .pit && c.tax == "incomeTax")).map (·.due))
+      let resIT := isum ((prev.filter (fun c => c.oecd == .pit && c.isId legacyIncomeTaxId)).map (·.due))
       [flatCharge .pit "Income tax computed with a resident's exemptions (art. 9 A), not a non-resident's" (-resIT)
          (statute := "Income Tax Law 34/2014 art. 9 A, D"),
        flatCharge .pit "Income tax of a non-resident natural person: art. 11 A rates, no art. 9 exemptions (pay and rent)"
@@ -94,5 +94,11 @@ def family : TaxKernel.Global.Family :=
 def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
+
+/- Art. 11 A bands on a non-resident's pay and rent (same arithmetic as JoTax.taxOn tests):
+   1,000,003 -> 247,500 + 0.9 -> 247,500; others worked in JoTax/Basic.lean. -/
+-- provenance: statute (ITL 34/2014 art. 11 A as amended by Law 38/2018; law/itl_p2.txt)
+#guard scale 4999 = 249 ∧ scale 9999 = 749 ∧ scale 10013 = 751 ∧ scale 14999 = 1499 ∧ scale 19999 = 2499
+#guard scale 20020 = 2505 ∧ scale 123457 = 28364 ∧ scale 1234567 = 317870 ∧ scale 1000003 = 247500 ∧ scale 1000020 = 247506
 
 end JoGlobal.Residence

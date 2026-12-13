@@ -56,6 +56,10 @@ structure CorpRegime where
   /-- kernel 2.3.0: the small-business schedule also needs `company.employees ≤ smallEmployees` (−1: no employee
   test, as before). With `smallTurnover = −1` the employee test alone decides. -/
   smallEmployees : Int := -1
+  /-- L057 (reviewer D13 2026-12-12): the typed id of the CIT charge this regime makes (`citCharge` and every other maker
+  of the regime's charge set it); a rule that later picks the CIT charge tests `isId`, never the `name` text, which
+  stays the printed tax. `none`: no rule picks it. Not printed. -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 namespace CorpRegime
@@ -112,7 +116,12 @@ def citTax (r : CorpRegime) (co : Company) : Int := max (r.regularTax co) (r.min
 /-- The CIT as a charge (base = profit before losses, relieved = taxable profit). -/
 def citCharge (r : CorpRegime) (co : Company) (statute : String) (credit : Int := 0) : Charge :=
   charge .cit r.name (r.beforeLosses co) (fun _ => r.taxableProfit co) (fun _ => r.citTax co) credit
-    (statute := statute)
+    (statute := statute) (chargeId := r.chargeId)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D13): the CIT charge carries its regime's typed id. -/
+theorem citCharge_chargeId (r : CorpRegime) (co : Company) (statute : String) (credit : Int) :
+    (r.citCharge co statute credit).chargeId = r.chargeId := rfl
 
 end CorpRegime
 

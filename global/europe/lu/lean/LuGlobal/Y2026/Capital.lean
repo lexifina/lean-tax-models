@@ -15,12 +15,12 @@ window (all of 2026 is under them), so an undated disposal is priced as of 2026.
 namespace LuGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global Lean LuGlobal.Capital
 
-def base26 : GlobalModel := GlobalModel.ofLine "LU" "Luxembourg" "EUR" "2026" LuGlobal.Y2026.pitLine26
+def base26 : GlobalModel := GlobalModel.ofLine "LU" "Luxembourg" "EUR" 2026 LuGlobal.Y2026.pitLine26
 
 def ev : String :=
   "; 2026: L.I.R. arts. 99bis (1) 1., 99ter, 100, 130, 131 (1) c untouched by the laws of 1.7.2025-22.11.2026 (reviewer L2 lu 0, 1, A: loi du 3.2.2026 only art. 99bis al. 1a and 132 (3)); quarter rate (loi 22.5.2024 art. 14) ended 30.9.2025; art. 102 (6) coefficient = the disposal's index; on the 2026 income tax"
 
-def undated (r : StackRule) : StackRule := { r with dateFrom := "", dateTo := "", statute := r.statute ++ ev }
+def undated (r : StackRule) : StackRule := { r with dateFrom := none, dateTo := none, statute := r.statute ++ ev }
 
 def stack26 (married : Bool) : List StackRule :=
   [undated p10luMov, undated p17luRe5, undated (p17luReH married), undated (p14luSub married)]

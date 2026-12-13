@@ -27,7 +27,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
-/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
+/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the HouseholdLine, its raw line and the
 household object of the global line). -/
 def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
   let upd (a : Adult) : Adult :=
@@ -71,9 +71,9 @@ def coverF (m : GlobalModel) (y : Nat) : Family :=
         let v := pos (TaxKernel.K.«stepUpValue».int d)
         let gain := TaxKernel.K.«proceeds».int d - TaxKernel.K.«cost».int d
         let cut := min (pos gain) (pos (v - TaxKernel.K.«cost».int d))
-        [flatCharge .pit "Imposta sostitutiva: rivalutazione" (if TaxKernel.K.«stepUpThisYear».bool d true then bp v 1800 else 0) (event := s!"disposal {i + 1}")
+        [flatCharge .pit "Imposta sostitutiva: rivalutazione" (if TaxKernel.K.«stepUpThisYear».bool d true then bp v 1800 else 0) (event := s!"disposal {i + 1}") (onDisposal := true)
            (statute := "L. 448/2001 arts. 5, 7; L. 207/2024 art. 1 c. 778: 18 % of the appraised value (perizia)"),
-         flatCharge .pit "Imposta sostitutiva sui redditi diversi: gain on the stepped-up cost" (-(bp cut 2600)) (event := s!"disposal {i + 1}")
+         flatCharge .pit "Imposta sostitutiva sui redditi diversi: gain on the stepped-up cost" (-(bp cut 2600)) (event := s!"disposal {i + 1}") (onDisposal := true)
            (statute := "TUIR art. 68 c. 6 (cost = the appraised value), D.Lgs. 461/1997 art. 5 (26 %)")] }
 
 def forTransfers (g : CanonGlobal) : CanonGlobal :=
@@ -83,7 +83,7 @@ def forTransfers (g : CanonGlobal) : CanonGlobal :=
       if TaxKernel.K.«governmentBondsValue».has j then { t with assessed := pos (t.statutoryValue - TaxKernel.K.«governmentBondsValue».int j) } else t }
 
 def wrapFam (f : Family) : Family :=
-  if f.name.startsWith "4300" then { f with run := fun a g p => if keyed g then f.run a (forTransfers g) p else f.run a g p } else f
+  if f.covers.contains .estate then { f with run := fun a g p => if keyed g then f.run a (forTransfers g) p else f.run a g p } else f
 
 
 /-- A 2025 acquirer share transfer with explicit issuer, market and transaction facts. -/

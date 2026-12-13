@@ -21,7 +21,7 @@ global/asiapac/kp/law/.
 namespace KpTax
 open TaxKernel
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   Out.make c "KP" "KPW" 0 (employeeSocial := 0)
     (detail := [Out.dStr "note" "Official Constitution art. 25 states taxes have disappeared; 2025/2026 force is unverified. Foreign-person PIT under the 2020 tax-law text remains unsupported."])
     (unsupported := [

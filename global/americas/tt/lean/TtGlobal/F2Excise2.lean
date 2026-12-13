@@ -1,3 +1,4 @@
+import TtGlobal.Sub
 import TaxKernel.Global2
 
 /-!
@@ -26,10 +27,10 @@ def gl (s : String) : CanonGlobal :=
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 def rules25 : List ExciseRule :=
-  [{ good := .spirits, name := "Duty on rum and spirits", perUnitNum := 317, perUnitDen := 4, onPureAlcohol := true, validTo := "2025-10-14", statute := "Customs Act Chap. 78:01 First Schedule: rum and spirits TTD 79.25 per litre of alcohol to 13.10.2025, 158.50 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (to 2025-10-14)" },
-   { good := .spirits, name := "Duty on rum and spirits", perUnitNum := 317, perUnitDen := 2, onPureAlcohol := true, validFrom := "2025-10-14", statute := "Customs Act Chap. 78:01 First Schedule: rum and spirits TTD 79.25 per litre of alcohol to 13.10.2025, 158.50 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (from 2025-10-14)" },
-   { good := .cigarettes, name := "Duty on cigarettes", perUnitNum := 263, perUnitDen := 1000, validTo := "2025-10-14", statute := "Customs Act Chap. 78:01 First Schedule: cigarettes TTD 5.26 per pack of 20 to 13.10.2025, 10.52 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (to 2025-10-14)" },
-   { good := .cigarettes, name := "Duty on cigarettes", perUnitNum := 263, perUnitDen := 500, validFrom := "2025-10-14", statute := "Customs Act Chap. 78:01 First Schedule: cigarettes TTD 5.26 per pack of 20 to 13.10.2025, 10.52 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (from 2025-10-14)" }]
+  [{ good := .spirits, name := "Duty on rum and spirits", perUnitNum := 317, perUnitDen := 4, onPureAlcohol := true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 10 14), statute := "Customs Act Chap. 78:01 First Schedule: rum and spirits TTD 79.25 per litre of alcohol to 13.10.2025, 158.50 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (to 2025-10-14)" },
+   { good := .spirits, name := "Duty on rum and spirits", perUnitNum := 317, perUnitDen := 2, onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 14), statute := "Customs Act Chap. 78:01 First Schedule: rum and spirits TTD 79.25 per litre of alcohol to 13.10.2025, 158.50 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (from 2025-10-14)" },
+   { good := .cigarettes, name := "Duty on cigarettes", perUnitNum := 263, perUnitDen := 1000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 10 14), statute := "Customs Act Chap. 78:01 First Schedule: cigarettes TTD 5.26 per pack of 20 to 13.10.2025, 10.52 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (to 2025-10-14)" },
+   { good := .cigarettes, name := "Duty on cigarettes", perUnitNum := 263, perUnitDen := 500, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 14), statute := "Customs Act Chap. 78:01 First Schedule: cigarettes TTD 5.26 per pack of 20 to 13.10.2025, 10.52 from 14.10.2025 (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect) (from 2025-10-14)" }]
 
 def rules26 : List ExciseRule :=
   [{ good := .spirits, name := "Duty on rum and spirits", perUnitNum := 317, perUnitDen := 2, onPureAlcohol := true, statute := "Customs Act Chap. 78:01 First Schedule: rum and spirits TTD 158.50 per litre of alcohol (Budget 2026 (Provisional Collection / Finance Act 2025, not read): budget statement 13.10.2025, immediate effect)" },
@@ -49,7 +50,7 @@ def lacks (e : ExciseRule) (s : Spend) (x : SpendX) : Option String :=
 def excl : List (Good × String) := []
 
 def sel (rules : List ExciseRule) (g : CanonGlobal) (s : Spend) (x : SpendX) : List ExciseRule :=
-  (rules.filter fun e => e.appliesTo g.year s x && !empty s && (e.sub != "" || !(excl.contains (s.good, x.sub))))
+  (rules.filter fun e => e.appliesTo g.year s x && !empty s && (TtGlobal.TtSub.ofText e.sub != TtGlobal.TtSub.unstated || !(excl.contains (s.good, x.sub))))
 
 /-- A line of such a sub-category that no rule takes (its strength is not in the table): listed, never charged. -/
 def unmatched (rules : List ExciseRule) (g : CanonGlobal) : List String :=

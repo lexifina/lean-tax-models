@@ -1,3 +1,4 @@
+import PsGlobal.Place
 import TaxKernel.Global
 import R5Common
 
@@ -30,7 +31,7 @@ def property : Family :=
   { name := "4100 ضريبة الأبنية والأراضي", covers := [.propertyRecurrent],
     run := fun _ g _ =>
       (g.assets.zipIdx.filterMap fun (a, i) =>
-        if a.region != "" then none
+        if PsGlobal.PsPlace.ofText a.region != PsGlobal.PsPlace.unstated then none
         else if (a.kind == .home || a.kind == .realEstate) && a.annualValue ≥ 0 then
           some (charge .propertyRecurrent "ضريبة الأبنية" a.annualValue pos buildingTax (event := s!"property {i + 1}")
             (level := .local) (statute := "Law 11/1954 art. 7(1), 13(1) (10 % of the net annual rental value = rent less 1/5)"))
@@ -43,7 +44,7 @@ def property : Family :=
     Official MOLG copies and original Arabic: owners/PS/PROPERTY_SCOPE_REVIEW.md. -/
 def propertyRegionNotes (g : CanonGlobal) : List String :=
   g.assets.zipIdx.filterMap fun (a, i) =>
-    if a.kind.isRealEstate && a.region != "" then
+    if a.kind.isRealEstate && PsGlobal.PsPlace.ofText a.region != PsGlobal.PsPlace.unstated then
       some s!"Property {i + 1}: location {a.region} is not modelled; municipal property tax is not computed"
     else none
 
@@ -56,5 +57,9 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard buildingTax 10000 == 800
 #guard landTax 1000000 == 3000
+
+-- provenance: statute (law/ps_maqam_buildings_land_tax_1954.txt, art. 13(1): "عشرة في المائة من صافي قيمة الإيجار السنوي", net value four fifths of rent, art. 7(1)): rent 123,450 -> net 98,760 -> 10 % = 9,876; land art. 7(3)+13(2): value 1,234,000 -> 6 % = 74,040 -> 5 % = 3,702
+#guard buildingTax 123450 == 9876
+#guard landTax 1234000 == 3702
 
 end PsGlobal

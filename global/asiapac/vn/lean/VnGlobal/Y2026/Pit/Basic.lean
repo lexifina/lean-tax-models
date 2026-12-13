@@ -113,30 +113,30 @@ def luongCoSo : Int := 2340000
 /-- PIT Law109/2025 art8(2): deduct contributions borne on the insured cash wage.
 Law41/2024 art31(1)(b) defines contractual regular pay. A separate employer-paid
 third-party housing benefit is added only to PIT income, retaining this wage base. -/
-def contributoryWages (c : Canon) (i : Nat) (w : Int) : Int :=
+def contributoryWages (c : HouseholdLine) (i : Nat) (w : Int) : Int :=
   let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := (adults[i]?).getD Lean.Json.null
   let base := (a.getObjValAs? Int "vnContributoryWages").toOption.getD w
   if 0 ≤ base && base ≤ w then base else w
 
-def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def siForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else siWith p w
 
-def uiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def uiForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else uiWith p w
 
 /-- Law51/2024 art1(11), Health Insurance Law art13(5)(d), effective
 1 July 2025 under art3(1): "tham gia theo đối tượng do cơ quan bảo hiểm xã hội đóng".
 The declared full-year old-age pension gives Fund coverage priority throughout 2026. -/
-def hiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def hiForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else hiWith p w
 
 -- PIT Law109 art8(2): only contributions assessed in this participation
 -- profile are deductible; Fund-paid coverage is not a payroll deduction.
-def insForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+def insForAdult (c : HouseholdLine) (i : Nat) (p : Params) (w : Int) : Int :=
   siForAdult c i p w + hiForAdult c i p w + uiForAdult c i p w
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let idx := List.range c.adults.length
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x

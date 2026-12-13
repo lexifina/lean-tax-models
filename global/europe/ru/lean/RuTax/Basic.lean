@@ -56,7 +56,7 @@ def childDeduction (inc : Int) (nKids : Nat) : Int :=
 
 def taxOn (s : Schedule) (x : Int) : Int := s.tax Rule.unitHalfUp (pos x)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let kids := c.childrenUnder 18

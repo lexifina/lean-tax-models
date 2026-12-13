@@ -1,6 +1,7 @@
 import TzGlobal.MF
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TzGlobal.FamilyIds
 
 /-!
 Mainland Tanzania, resident individuals, 2025 and 2026.
@@ -136,11 +137,11 @@ def notes (g : CanonGlobal) : List String :=
 def oldTax : String := "Final withholding tax on interest to resident individuals (10 %)"
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map (fun f =>
-      if f.name == "1100 " ++ oldTax then { f with run := fun _ _ _ => [] }
-      else if f.name == "statutory corrections (household heads)" then
+      if f.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents then { f with run := fun _ _ _ => [] }
+      else if f.id == some TzGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads then
         { f with run := fun args g prev => (f.run args g prev).filter (fun c => c.tax != oldTax) }
       else f) ++ [{ name := "1100 Resident interest assessment", covers := [], run := fun _ g _ => charges g }],
     unsupported := fun args g => m.unsupported args g ++ notes g }

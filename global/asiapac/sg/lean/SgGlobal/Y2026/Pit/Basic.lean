@@ -123,7 +123,7 @@ The birth year distinguishes a birthday this year from one passed last year;
 whole-year age alone does not determine the birthday boundary. The existing annual
 calculation annualises twelve equal ordinary-wage months at this snapshot rate;
 it does not simulate a calendar-year birthday transition. -/
-def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
+def cpfTimingKnown (c : HouseholdLine) (i : Nat) : Bool :=
   let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
@@ -131,7 +131,7 @@ def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
   boolField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "sgAgeAttainedBeforeYear" ||
   decide (1 ≤ birth ∧ birth ≤ 12 ∧ 1 ≤ paid ∧ paid ≤ 12 ∧ 0 < birthYear ∧ birthYear ≤ 2026)
 
-def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
+def cpfAgeForMonth (c : HouseholdLine) (i : Nat) (a : Adult) : Nat :=
   let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
@@ -156,7 +156,7 @@ contributions are taxable." Both year keys; current ordinary domestic contributi
 net of refunds, excluding special medical/overseas contribution arrangements.
 The entered amount is total employer CPF paid; the existing ordinary-wage model
 computes its compulsory share. It is separate from cash CPF wages. -/
-def employerCpfTaxable (c : Canon) (i : Nat) (a : Adult) : Int :=
+def employerCpfTaxable (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let j := (arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null
   let paid := pos (intField j TaxKernel.K.«employerPensionContribution».name)
   let compulsory := if boolField j TaxKernel.K.«foreigner».name then 0
@@ -187,7 +187,7 @@ in Singapore" and licensed finance companies are exempt. Debt securities are
 exempt except partnership ownership or trading inventory. Foreign company or
 business interest is exempt except partnership income; a Singapore branch is
 Singapore-sourced. interestSource and the exception fields state these facts. -/
-def classifiedInterest (c : Canon) : Option Int :=
+def classifiedInterest (c : HouseholdLine) : Option Int :=
   let amount := pos c.interest
   let partnership := boolField c.raw TaxKernel.K.«interestOwnedByPartnership».name
   let source := match c.raw.getObjVal? TaxKernel.K.«interestSource».name with
@@ -220,7 +220,7 @@ def medisave26 (age nti : Int) : Int :=
   else if nti ≤ 18000 then divR .halfUp (r * (2 * nti - 18000)) BP
   else divR .halfUp (r * min nti 96000) BP
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
@@ -398,7 +398,7 @@ children, QCR $8,000 to share). Before: all QCR to the higher earner, tax 68 -> 
 Now, hand check at 24 428: adult 1 reliefs EIR 1 000, chargeable 23 428 - r; spouse EIR 1 000 + CPF 5 328 = 6 328,
 chargeable 20 312 - (8 000 - r). Taking r = 3 428 puts adult 1 at 20 000 and the spouse at 15 740: both in the 0 %
 band, tax 0 (any split leaves 35 740 of chargeable income in all, and two $20,000 zero bands cover it). -/
-private def sgFam (se : Int) : Canon :=
+private def sgFam (se : Int) : HouseholdLine :=
   { id := "s", married := true, children := [{ age := 5 }, { age := 12 }],
     adults := [{ age := 40, selfEmployment := se }, { age := 38, wages := 26640 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -416,5 +416,39 @@ private def sgFam (se : Int) : Canon :=
 #guard (out { id := "se2", adults := [{ age := 55, selfEmployment := 100080 }] }).incomeTax = 3810
 #guard (out { id := "se3", adults := [{ age := 45, wages := 96000, selfEmployment := 100000 }] }).incomeTax = 15066
 #guard (out { id := "se4", adults := [{ age := 45, selfEmployment := 6000 }] }).incomeTax = 0
+
+/- O5C 13 Dec 2026: exact-value pins of the 2026 CPF, MediSave and non-resident literals. -/
+-- provenance: statute (CPF Act 1953 First Schedule; CPF Board Table 1 from 1 Jan 2026, held law/cpf_rates_from1jan2026_20261213.txt sha256 8cf6df334805ecac…: "> $50 to $500 17% (TW)", "17% (TW) + 0.6 (TW - $500)", "[37% (OW)]", "16%", "12.5%", "9%", "7.5%"; total rounded to the nearest dollar, employee share down; in force 2026)
+-- arithmetic: 612/12=51 > 50: 17%*51=8.67 -> 9, *12=108; 600/12=50 "or less Nil" -> 0; 3600/12=300: 17%*300=51 -> 612
+-- arithmetic: 6012/12=501: total 17%*501 + 0.6*1 = 85.77 -> 86, employee 0.6*1 -> 0, employer 86*12=1032
+-- arithmetic: 8400/12=700: total 119+120=239, employee 0.6*200=120, employer 119*12=1428
+-- arithmetic: 9012/12=751: total 37%*751=277.87 -> 278, employee 20%*751=150.2 -> 150, employer 128*12=1536
+-- arithmetic: 120000/12=10000 capped at OW ceiling 8000: 37%*8000 - 20%*8000 = 1360, *12 = 16320
+#guard employerCpfAnnual 40 612 = 108 ∧ employerCpfAnnual 40 600 = 0 ∧ employerCpfAnnual 40 3600 = 612
+#guard employerCpfAnnual 40 6012 = 1032 ∧ employerCpfAnnual 40 8400 = 1428 ∧ employerCpfAnnual 40 9012 = 1536 ∧ employerCpfAnnual 40 120000 = 16320
+-- arithmetic (3600/12=300): 55: 17% -> 51 -> 612; 56 and 60: 16% -> 48 -> 576; 61 and 65: 12.5% -> 37.5 -> 38 -> 456;
+--   66 and 70: 9% -> 27 -> 324; 71: 7.5% -> 22.5 -> 23 -> 276
+#guard employerCpfAnnual 55 3600 = 612 ∧ employerCpfAnnual 56 3600 = 576 ∧ employerCpfAnnual 60 3600 = 576 ∧ employerCpfAnnual 61 3600 = 456
+#guard employerCpfAnnual 65 3600 = 456 ∧ employerCpfAnnual 66 3600 = 324 ∧ employerCpfAnnual 70 3600 = 324 ∧ employerCpfAnnual 71 3600 = 276
+-- arithmetic: age 71, 751/mo: total 12.5%*751=93.875 -> 94, employee 5%*751=37.55 -> 37, employer 57*12=684
+#guard employerCpfAnnual 71 9012 = 684
+-- provenance: statute (CPF Board Table 1 from 1 Jan 2026, employee share: "Above 55 - 60": "0.54 (TW - $500)", "[18% (OW)]"; "55 & below" "[20% (OW)]"; rounded down; in force 2026)
+-- arithmetic: 9012/12=751: 18%*751=135.18 -> 135, *12=1620; 8988/12=749: 0.54*249=134.46 -> 134, *12=1608
+-- arithmetic: 6000/12=500 -> nil; 6012/12=501: 0.6*1 -> 0; 120000: 20%*8000=1600, *12=19200; monthly 501 -> 0, 3000 -> 600
+#guard cpfAnnual 58 9012 = 1620 ∧ cpfAnnual 58 8988 = 1608 ∧ cpfAnnual 40 6000 = 0 ∧ cpfAnnual 40 6012 = 0 ∧ cpfAnnual 40 120000 = 19200
+#guard cpfMonthlyAt 40 501 = 0 ∧ cpfMonthly 3000 = 600
+-- provenance: statute (CPF Board MediSave contribution rates for self-employed persons 2026, held law/cpf_marates2026_20261211.txt sha256 07592401b0df600c…: "$6,000 and below" nil; 4.00/4.50/5.00/5.25 % to $12,000; "[540+0.1800(NTI-12000)]"; "(Maximum $7,680)", "(Maximum $8,640)", "(Maximum $9,600)", "(Maximum $10,080)"; in force 2026)
+-- arithmetic: NTI 100000 capped 96000: 8%=7680 (age 34), 9%=8640 (35), 10%=9600 (49), 10.5%=10080 (50)
+-- arithmetic: age 40: 6000 -> 0; 6001: 4.5%*6001=270.045 -> 270; 12000: 540; 12001: 9%*(24002-18000)=540.18 -> 540;
+--   18001: 9%*18001=1620.09 -> 1620; 96001 capped 96000: 8640
+#guard medisave26 34 100000 = 7680 ∧ medisave26 35 100000 = 8640 ∧ medisave26 49 100000 = 9600 ∧ medisave26 50 100000 = 10080
+#guard medisave26 40 6000 = 0 ∧ medisave26 40 6001 = 270 ∧ medisave26 40 12000 = 540 ∧ medisave26 40 12001 = 540
+#guard medisave26 40 18001 = 1620 ∧ medisave26 40 96001 = 8640
+-- provenance: statute (ITA 1947 s. 43(1)(b)(ii) "for the year of assessment 2024 and subsequent years of assessment, tax at the rate of 24% on every dollar"; s. 40C(2)(a) "15% on every dollar of the chargeable income"; held SSO 1-14 Nov 2024 sha256 6551e0c0…; in force YA 2026)
+-- arithmetic: non-resident pension 123457 * 24% = 29629.68 -> 29629
+-- arithmetic: non-resident, SRS withdrawal only 123457: 15% = 18518.55 -> 18518; resident scale on 123457
+--   = 200+350+2800+4600+15%*3457 (518.55) = 8468.55 < 18518, so 18518
+#guard (out { id := "nrp", adults := [{ age := 40, pension := 123457 }], raw := json% {"adults": [{"taxResident": false}]} }).incomeTax = 29629
+#guard (out { id := "nrs", adults := [{ age := 40 }], raw := json% {"adults": [{"taxResident": false, "srsTaxableWithdrawal": 123457}]} }).incomeTax = 18518
 
 end SgTax26

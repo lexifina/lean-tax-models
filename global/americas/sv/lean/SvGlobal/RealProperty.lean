@@ -43,4 +43,8 @@ def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 #guard dues (hh 2025 "") == []
 #guard (notes (hh 2025 "")).length == 1
 
+-- provenance: statute (D.L. 552 arts. 2-4 / D.L. 534 art. 1, as cited in `transfers`: 3 % on the part above US$ 28,571):
+-- price 128,571: 3 % x 100,000 = 3,000; price 28,572: 3 % x 1 = 0.03 -> 0 (whole dollars)
+#guard dues (hh 2026 "{\"transfers\":[{\"price\":128571}]}") == [3000]
+
 end SvGlobal.RealProperty

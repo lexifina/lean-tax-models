@@ -24,9 +24,18 @@ inductive Shape where
       (relations : List (String × String)) (requiresWhen : List (String × String × List String)) (calendarMonth : Bool)
   | array (item : Shape) (lo hi : Nat) (uniqueBy : Option String)
 
+/-- L057 (reviewer D10 2026-12-12): the kind of a validation issue, closed (made by the validator, never read from input;
+was its text "invalid" / "unknown"); `name` prints the same text. -/
+inductive IssueKind where
+  | invalid | unknown
+  deriving BEq, Repr, DecidableEq
+
+def IssueKind.name : IssueKind → String
+  | .invalid => "invalid" | .unknown => "unknown"
+
 structure Issue where
   path : String
-  kind : String
+  kind : IssueKind
   message : String
   deriving BEq, Repr
 
@@ -38,9 +47,9 @@ structure Validation where
 def Validation.json (v : Validation) : Json :=
   Json.mkObj [("presence", toJson (if v.present then "present" else "absent")),
     ("issues", toJson (v.issues.map fun i => Json.mkObj
-      [("path", toJson i.path), ("kind", toJson i.kind), ("message", toJson i.message)]))]
+      [("path", toJson i.path), ("kind", toJson i.kind.name), ("message", toJson i.message)]))]
 
-def issue (path message : String) (kind : String := "invalid") : List Issue :=
+def issue (path message : String) (kind : IssueKind := .invalid) : List Issue :=
   [⟨path, kind, message⟩]
 
 def getNumber (j : Json) : Option JsonNumber :=
@@ -88,7 +97,7 @@ def calendarIssues (j : Json) (year : Int) (path : String) : List Issue :=
   | _, _ => []
 
 partial def validateNode (shape : Shape) (j : Json) (year : Int) (path : String) : List Issue :=
-  if j == .null then issue path "required fact missing" "unknown" else
+  if j == .null then issue path "required fact missing" .unknown else
   match shape with
   | .integer lo hi =>
     match getInteger j, getNumber j with

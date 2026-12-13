@@ -75,7 +75,7 @@ def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
     | .ok c => c
     | .error _ => Lean.Json.null
   let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
-  x.recipientState == "CH" && x.treaty == some true &&
+  x.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CH) && x.treaty == some true &&
     (p.getObjValAs? Bool "subjectToTax").toOption == some true &&
     -- Art. VII(6) / Cap. 149 s. 50(1): explicit PE income is resolved first.
     (p.getObjValAs? Bool "attributableToPE").toOption != some true &&
@@ -110,7 +110,7 @@ def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
     | .ok c => c
     | .error _ => Lean.Json.null
   let p := (TaxKernel.K.«paymentsAbroad».arr cj).toList.getD i Lean.Json.null
-  x.recipientState == "CH" && x.treaty == some true &&
+  x.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CH) && x.treaty == some true &&
     (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
     (p.getObjValAs? Bool "commercialProfit").toOption == some true &&
     -- Art. III(2) / Cap. 149 s. 50(1): explicit PE income is resolved first.
@@ -252,7 +252,7 @@ def swissRoyaltyStatus (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
     let x := paymentXOf g i
-    when (p.kind == .royalty && x.recipientState == "CH" && x.treaty == some true &&
+    when (p.kind == .royalty && x.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CH) && x.treaty == some true &&
       !peAttributedWhtEligible g i p.kind p.toCompany && !swissRoyaltyEligible g i)
       "Swiss treaty royalty exemption under Art. VII(1),(2),(4),(6) is not applied: subjectToTax, armLength or articleVIIRoyalty is absent or does not meet the provision; domestic withholding booked"
 
@@ -260,7 +260,7 @@ def swissBusinessProfitStatus (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
     let x := paymentXOf g i
-    when (p.kind == .services && p.toCompany && x.recipientState == "CH" &&
+    when (p.kind == .services && p.toCompany && x.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CH) &&
       x.treaty == some true && !peAttributedWhtEligible g i p.kind p.toCompany &&
       !swissBusinessProfitEligible g i)
       "Swiss treaty business-profit treatment under Art. III(2) is not applied: Third Schedule technical-fee class or commercial-profit class is absent or does not meet the provision"

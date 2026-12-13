@@ -4,7 +4,7 @@ import TaxKernel.Keys
 namespace LvTax.ChildRelief
 open TaxKernel
 
-def registered? (household : Canon) (eligible : Nat) : Option (Nat × Nat) := do
+def registered? (household : HouseholdLine) (eligible : Nat) : Option (Nat × Nat) := do
   let entries ← ((household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).bind (·.getArr?)).toOption
   let [first, second] := entries.toList | none
   let firstCount ← first.getNat?.toOption
@@ -16,13 +16,13 @@ def registered? (household : Canon) (eligible : Nat) : Option (Nat × Nat) := do
 apgādniekiem»; 13. panta 3.2 daļa: where the parents «kopīgi īsteno aizgādību», to the parent they agree on (else the
 one the bāriņtiesa names). Marriage plays no part, so the estimate used without lvRegisteredChildReliefs is the same for
 married and unmarried two-wage parents (OWN5, 29 Nov 2026, LR7 REVIEW a658844bd59d; both keys use this file). -/
-def ordinaryWageParents (household : Canon) : Bool :=
+def ordinaryWageParents (household : HouseholdLine) : Bool :=
   household.adults.length == 2 &&
   household.adults.all (fun adult => 0 < adult.wages && adult.selfEmployment == 0 && adult.pension == 0) &&
   !(household.bool? "lvPensioner").getD false && household.interest == 0 && household.dividends == 0 &&
   household.capitalGains == 0 && household.rentalIncome == 0 && household.charitable == 0 && household.pensionContributions == 0
 
-def counts (household : Canon) (eligible : Nat) (otherSplit : Unit → Nat) : Nat × Nat :=
+def counts (household : HouseholdLine) (eligible : Nat) (otherSplit : Unit → Nat) : Nat × Nat :=
   if eligible == 0 then (0, 0)
   else if (household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).isOk then
     (registered? household eligible).getD (0, 0)
@@ -33,7 +33,7 @@ def counts (household : Canon) (eligible : Nat) (otherSplit : Unit → Nat) : Na
       else let firstCount := min eligible (otherSplit ()); (firstCount, eligible - firstCount)
     | _ => (eligible, 0)
 
-def notes (household : Canon) (eligible : Nat) : List String :=
+def notes (household : HouseholdLine) (eligible : Nat) : List String :=
   if (household.raw.getObjVal? TaxKernel.K.«lvRegisteredChildReliefs».name).isOk then
     if (registered? household eligible).isSome then [] else
       ["IIN 13, 14: invalid lvRegisteredChildReliefs. Supply two nonnegative whole-year registered counts in adult order, together no greater than the eligible children. No child relief applied."]

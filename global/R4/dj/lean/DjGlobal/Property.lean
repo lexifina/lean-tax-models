@@ -184,4 +184,28 @@ def propertyNotes (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && decide (a.annualValue < 0)) then ["4100: recurrent property tax requires annual value"] else []) ++
   (if !(g.assets.isEmpty && g.transfers.isEmpty) then ["4200: net wealth tax status not established"] else [])
 
+/- Wrong-number pins (O9B, 13 Dec 2026), CGI refonte Loi n° 42/AN/08/6ème L, held law/dj_cgi_2008.txt (sha256 cb682bce315ce0ec);
+   LF 2026 (Loi n° 203/AN/25) Title II changes none of these figures, so in force 2026.
+   art. 62 (2) (offset 41324): «dont la contribution des patentes est inférieure à 120.000 FD est égal au montant dù en
+   matière de la contribution des patentes»; a patente of exactly 120,000 is not below, so art. 60 applies:
+   max(120,000, 1 % × 50,000,000 = 500,000) = 500,000. -/
+-- provenance: statute (CGI art. 60, 62 (2); patente 120,000, turnover 50,000,000 -> 500,000)
+#guard DjGlobal.imfOf (Lean.Json.mkObj [("patente", Lean.toJson (120000 : Int)), ("turnover", Lean.toJson (50000000 : Int))]) == some 500000
+/- art. 56 (1) «toute fraction de bénéfice inférieur à 1.000 FD est négligée», (2) «25 % du bénéfice net imposable»;
+   art. 61 (1) the minimum is due «s'il est supérieur au montant de l'impôt sur les bénéfices».
+   Profit 4,000,999 -> 4,000,000 × 25 % = 1,000,000. Turnover 100,000,100: IMF 1 % = 1,000,001 > 1,000,000 -> 1,000,001.
+   Turnover 99,950,000: IMF 999,500 < 1,000,000 -> the IBP line 1,000,000. -/
+-- provenance: statute (CGI art. 56, 60, 61 (1); hand arithmetic above)
+#guard (DjGlobal.ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := 4000999 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("turnover", Lean.toJson (100000100 : Int))]])] } } []).map (·.due) == [1000001]
+-- provenance: statute (CGI art. 56, 60, 61 (1); hand arithmetic above)
+#guard (DjGlobal.ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := 4000999 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("turnover", Lean.toJson (99950000 : Int))]])] } } []).map (·.due) == [1000000]
+/- Décret n° 2013-055/PR/MTRA art. 9 (held law/dj_decret2013-055_cnss.txt, sha256 cf37ee8df40d5ff7), class 7: monthly base
+   80 000, annual contribution 67 200; annual base 12 × 80,000 = 960,000 (= 67,200 × 100 / 7). -/
+-- provenance: statute (Décret 2013-055 art. 7 (7 %), art. 9 class 7: base 80,000 a month)
+#guard (DjGlobal.ibpPersons.run [] { id := "t", household := { id := "t", adults := [{ selfEmployment := 0 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("patenteClass", Lean.toJson (7 : Int))]])] } } []).map (fun c => (c.due, c.base)) == [(67200, 12 * 80000)]
+/- art. 66 5° (offset 44203): «les personnes dont la plus-value nette imposable ne dépasse pas 100.000 FD par an» are exempt;
+   100,001 exceeds it: art. 67 a) 100,001 -> 100,000, LF 2022 art. 16 rate 10 % -> 10,000. -/
+-- provenance: statute (CGI art. 66 5°, 67 a); LF 2022 art. 16: 100,001 -> 10,000)
+#guard (DjGlobal.plusValueTitres.run [] { id := "t", household := { id := "t", capitalGains := 100001 } } []).map (·.due) == [10000]
+
 end DjGlobal

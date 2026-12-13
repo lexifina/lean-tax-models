@@ -100,7 +100,7 @@ private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String 
 
 /-- CGI arts. 121–124: the canonical household aggregate denotes domestic long-held listed shares unless
 further classified. Global detail events are additional disposals, not a breakdown of this amount. -/
-private def capitalGainsKind (c : Canon) : String :=
+private def capitalGainsKind (c : HouseholdLine) : String :=
   match c.raw.getObjVal? TaxKernel.K.«capitalGainsKind».name with
   | .error _ => "listedShares"
   | .ok (.str kind) => kind
@@ -109,7 +109,7 @@ private def capitalGainsKind (c : Canon) : String :=
 /-- CGI arts. 121–124, 128–129: the household supplies the net gain on a private disposal for consideration.
 Art. 123(2°): « cessions de parts ou actions d’OPCVM et de toute autre forme de placement collectif agréée
 [...] effectuées par leurs adhérents »; `approvedCollectiveUnits` denotes a qualifying member disposal. -/
-private def aggregateShareTax (c : Canon) : Except String Int := do
+private def aggregateShareTax (c : HouseholdLine) : Except String Int := do
   if c.capitalGains == 0 then return 0
   let flag := fun (key : String) (fallback : Bool) => match c.raw.getObjVal? key with
     | .error _ => some fallback
@@ -121,7 +121,7 @@ private def aggregateShareTax (c : Canon) : Except String Int := do
   | "approvedCollectiveUnits" => return 0
   | _ => throw "capitalGains: asset outside the ordinary direct-share rate or unspecified; not assessed"
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let kids : Int := c.childrenUnder childAgeLimit
   let married := c.married && c.adults.length == 2

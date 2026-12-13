@@ -1,3 +1,4 @@
+import IqGlobal.Sub
 import IqTax.Legacy
 import TaxKernel.Global
 import IqGlobal.Consumption
@@ -18,12 +19,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry IqTax.country) with
+    inputNotes := IqGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside IqSub, reported
     families := [consumption, corporate, social, property, transfers] ++ [IqGlobal.F3Stack0.family25 (GlobalModel.ofCountry IqTax.country)], unsupported := fun a g => unsupported a g ++ IqGlobal.F3Stack0.notes25 (GlobalModel.ofCountry IqTax.country) a g, absent := otherAbsent,
     notes := ["Iraq 2025, kernel 2.0 (global/R5/iq); statutes cited per charge"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (IqTax.country.computeWith args c).toJson :=
   conservative_pit model IqTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

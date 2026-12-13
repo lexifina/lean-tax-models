@@ -1,5 +1,7 @@
 import MyGlobal.Pit
 import TaxKernel.Keys
+import MyGlobal.FamilyIds
+import MyGlobal.ChargeIds
 
 /-!
 # Malaysia 2025: employer SOCSO, EIS and the HRD levy (2200, 3000)
@@ -171,19 +173,19 @@ def employerEpfCharges (g : CanonGlobal) : List Charge :=
 def employerEpfUnpriced (_ : CanonGlobal) : List String := []
 
 def legacyFam0 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer],
+  { name := "2200 employer social contributions", id := some MyGlobal.FamilyIds.fam2200EmployerSocialContributions, covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "SOCSO (employer 1.75 %)" a.wages (fun w => min (pos w) 72000) (fun b => divR .down (175 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employees' Social Security Act 1969 Third Schedule"))
+        charge .sscEmployer "SOCSO (employer 1.75 %)" (chargeId := some MyGlobal.ChargeIds.SOCSOEmployer175) a.wages (fun w => min (pos w) 72000) (fun b => divR .down (175 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employees' Social Security Act 1969 Third Schedule"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "EIS (employer 0.2 %)" a.wages (fun w => min (pos w) 72000) (fun b => divR .down (20 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Employment Insurance System Act 2017 Second Schedule")) ++ employerEpfCharges g }
 
-def fam0 : Family :=
+def fam0 : Family := Family.withFamilyId (
   { legacyFam0 with covers := [.sscEmployer,.sscSelf], run := fun args g ts =>
       let prior := legacyFam0.run args g ts
       (if socsoDeclared g then
-        socsoTableCharges g ++ prior.filter (fun c => !c.tax.startsWith "SOCSO")
-      else prior) ++ hawkerCharges g }
+        socsoTableCharges g ++ prior.filter (fun c => !c.isId MyGlobal.ChargeIds.SOCSOEmployer175)
+      else prior) ++ hawkerCharges g }) MyGlobal.FamilyIds.fam2200EmployerSocialContributions
 
 def legacyHrdF : Family :=
   { name := "3000 HRD levy", covers := [.payroll],
@@ -242,5 +244,21 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard employerEpfAnnual 240000 == 28800
 #guard employerEpfAnnual 250000 == 30000
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 100000 }] } } []).map (·.due) == [1260, 144, 4032] -- Part E: 8 334 a month, band to 8 400, 336 x 12
+
+-- Act 4 Third Schedule Part I (first category) employer column and Part III (second category), AGC online 2026
+-- text `law/my_socso1969_act4_online2026_agc.txt` l. 4053-4130 and l. 4136+: rows 1-65, e.g. "1. Wages up to RM30 ... 40 sen",
+-- "64. When wages exceed RM5,900 but not RM6,000 ... RM104.15", "65. When wages exceed RM6,000 ... RM104.15";
+-- Part III "1. Wages up to RM30 ... 30 sen" ... "RM74.40". Input = RM1 below each row's upper bound (inside the row),
+-- last input RM6,543 (row 65). Expected sen values were parsed from the statute text by a separate script, not the model.
+-- provenance: statute (Act 4 Third Schedule paras 2 and 4, AGC online 2026)
+#guard [(29, 40), (49, 70), (69, 110), (99, 150), (139, 210), (199, 295), (299, 435), (399, 615), (499, 785), (599, 965), (699, 1135), (799, 1315), (899, 1485), (999, 1665), (1099, 1835), (1199, 2015), (1299, 2185), (1399, 2365), (1499, 2535), (1599, 2715), (1699, 2885), (1799, 3065), (1899, 3235), (1999, 3415), (2099, 3585), (2199, 3765), (2299, 3935), (2399, 4115), (2499, 4285), (2599, 4465), (2699, 4635), (2799, 4815), (2899, 4985), (2999, 5165), (3099, 5335), (3199, 5515), (3299, 5685), (3399, 5865), (3499, 6035), (3599, 6215), (3699, 6385), (3799, 6565), (3899, 6735), (3999, 6915), (4099, 7085), (4199, 7265), (4299, 7435), (4399, 7615), (4499, 7785), (4599, 7965), (4699, 8135), (4799, 8315), (4899, 8485), (4999, 8665), (5099, 8835), (5199, 9015), (5299, 9185), (5399, 9365), (5499, 9535), (5599, 9715), (5699, 9885), (5799, 10065), (5899, 10235), (5999, 10415), (6543, 10415)].all fun (w, s) => socsoMonthlySen w 1 = s
+-- provenance: statute (Act 4 Third Schedule para 4 Part III, AGC online 2026)
+#guard [(29, 30), (49, 50), (69, 80), (99, 110), (139, 150), (199, 210), (299, 310), (399, 440), (499, 560), (599, 690), (699, 810), (799, 940), (899, 1060), (999, 1190), (1099, 1310), (1199, 1440), (1299, 1560), (1399, 1690), (1499, 1810), (1599, 1940), (1699, 2060), (1799, 2190), (1899, 2310), (1999, 2440), (2099, 2560), (2199, 2690), (2299, 2810), (2399, 2940), (2499, 3060), (2599, 3190), (2699, 3310), (2799, 3440), (2899, 3560), (2999, 3690), (3099, 3810), (3199, 3940), (3299, 4060), (3399, 4190), (3499, 4310), (3599, 4440), (3699, 4560), (3799, 4690), (3899, 4810), (3999, 4940), (4099, 5060), (4199, 5190), (4299, 5310), (4399, 5440), (4499, 5560), (4599, 5690), (4699, 5810), (4799, 5940), (4899, 6060), (4999, 6190), (5099, 6310), (5199, 6440), (5299, 6560), (5399, 6690), (5499, 6810), (5599, 6940), (5699, 7060), (5799, 7190), (5899, 7310), (5999, 7440), (6543, 7440)].all fun (w, s) => socsoMonthlySen w 2 = s
+-- Ceiling RM6,000 a month (Act A1724; Third Schedule row 64/65): annual cap 12 x 6,000 = 72,000 on wages 98,765.
+-- SOCSO 1.75 % x 72,000 = 1,260; EIS 0.2 % x 72,000 = 144 (model's rate form; Part I row 64 table amount is RM104.15 x 12 =
+-- RM1,249.80, EIS row 64 RM11.90 x 12 = RM142.80: rate-vs-table difference recorded as open in the O3C report).
+-- Employer EPF Part A: 98,765 / 12 = 8,230.42 -> band "From 8,200.01 to 8,300.00" 12 % x 8,300 = 996.00; x 12 = 11,952.
+-- provenance: property (cap: wages above 12 x RM6,000 give the cap amount; ceiling RM6,000 from Act 4 Third Schedule row 64/65 and Act 800 Second Schedule row 64/65 per Act A1725; EPF figure from Act 452 Third Schedule Part A row read above)
+#guard (legacyFam0.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 98765 }] } } []).map (·.due) == [1260, 144, 11952]
 
 end MyGlobal.Social

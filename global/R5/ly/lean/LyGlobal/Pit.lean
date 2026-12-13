@@ -19,7 +19,7 @@ part-year apportionment and other non-wage income remain outside this wage calcu
 version is corroborated by official Parliament Gazette Law 1/2025, art. 1 (only art. 25 amended),
 https://parliament.ly/wp-content/uploads/2025/04/العدد-الأول-السنة-الثالثة-من-الجريدة-الرسمية.pdf,
 SHA-256 70814b3b6c5a824e18c219cd144d26cb94807faadba438289c96e908d2d9f0c1. -/
-def exemption25 (c : Canon) (kids : Nat) : Int :=
+def exemption25 (c : HouseholdLine) (kids : Nat) : Int :=
   (if c.married || ((c.bool? "lyWidowedOrDivorcedSoleParent").getD false && decide (kids > 0))
    then 2400 else 1800) + 300 * kids
 
@@ -34,16 +34,16 @@ leaves account class unknown. lyNonSavingsBankDepositInterest=true states that
 all interest comes from bank deposits outside savings accounts. Mixed or unspecified
 interest remains unclassified. The 2016 rate and provision interaction were not
 separately read for 2025 or 2026. -/
-def bankDepositInterest (c : Canon) : Bool :=
+def bankDepositInterest (c : HouseholdLine) : Bool :=
   (c.bool? "lyBankDepositInterest").getD false
 
-def nonSavingsBankDepositInterest (c : Canon) : Bool :=
+def nonSavingsBankDepositInterest (c : HouseholdLine) : Bool :=
   (c.bool? "lyNonSavingsBankDepositInterest").getD false
 
-def bankDepositInterestTax (c : Canon) : Int :=
+def bankDepositInterestTax (c : HouseholdLine) : Int :=
   if nonSavingsBankDepositInterest c then pos c.interest * 5 / 100 else 0
 
-def bankDepositInterestNotes (c : Canon) : List String :=
+def bankDepositInterestNotes (c : HouseholdLine) : List String :=
   if c.interest ≤ 0 then []
   else if nonSavingsBankDepositInterest c then
     ["non-savings bank-deposit interest: Law 7/2010 arts. 61–62, 5 % in official 2016 text; 2025/2026 figure-year publication unread"]
@@ -66,12 +66,12 @@ PDF p. 20, SHA-256 2bbd8962f6d55ac6a2f7306b36e8e99dc80b4a7e25a210c50c7cd0f35d433
 "(2400) ... إذا كان متزوجاً وليس له أطفال يعولهم فضلا عن تمتعه بإعفاء قدره (300) ... عن كل طفل أو طفلة من
 أطفاله القصر ... ولا يجوز أن يتمتع الشخص بالإعفاء المشار إليه أكثر من مرة واحدة في السنة الضريبية".
 The 300 LYD minor-child exemption belongs to the supporting parent once per tax year, not by adult list
-position. Because `Canon` does not identify spouse sex or a designated claimant, for a two-adult household
+position. Because `HouseholdLine` does not identify spouse sex or a designated claimant, for a two-adult household
 the minor-child exemption (`exemption25 c kids`) is allocated to whichever adult yields the lower combined
 work + professional income tax (with the other adult receiving `exemption c.married 0`), breaking ties by
 lower `workIncomeTax` (art. 36 and Exec. Reg. Decision 592/2010 art. 66, PDF p. 57:
 "يستنزل مبلغ الإعفاء من وعاء الضريبة الأقل سعراً"). -/
-def coupleWorkProfTax (c : Canon) (kids : Nat) : Int × Int :=
+def coupleWorkProfTax (c : HouseholdLine) (kids : Nat) : Int × Int :=
   let a1 := c.adult1
   let exWithKids := exemption25 c kids
   let exNoKids := exemption c.married 0
@@ -90,7 +90,7 @@ def coupleWorkProfTax (c : Canon) (kids : Nat) : Int × Int :=
     let totB := wB + pB
     if totA < totB || (totA == totB && wA ≤ wB) then (wA, pA) else (wB, pB)
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let (workT, profT) := coupleWorkProfTax c kids
   let intTax := bankDepositInterestTax c
@@ -107,7 +107,7 @@ def out25 (c : Canon) : Out :=
 /-- The dated 2025 PIT line with Law 44/1970 current-year amount uncomputed. -/
 def country25 : Country := { LyTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
-def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
+def hJ : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 24000, pension := 1200 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hJ).incomeTax == (LyTax.country.computeWith [] hJ).incomeTax
 #guard (country25.computeWith [] hJ).employeeSocial == (LyTax.country.computeWith [] hJ).employeeSocial
@@ -117,22 +117,27 @@ def hJ : Canon := { id := "a", adults := [{ age := 40, wages := 24000, pension :
 #guard professionTax 28800 (exemptionLeft 0 1800) = 4050 ∧ professionTax 72000 (exemptionLeft 0 1800) = 10530
 #guard professionTax 28800 (exemptionLeft 24000 1800) = 4320 ∧ exemptionLeft 1000 1800 = 837
 -- art. 36: minor-child exemption is symmetric under swapping the two adults
-def hSwapA : Canon :=
+def hSwapA : HouseholdLine :=
   { id := "qa", adults := [{ age := 45, selfEmployment := 3000 }, { age := 45 }],
     married := true, children := [{ age := 10 }] }
-def hSwapB : Canon :=
+def hSwapB : HouseholdLine :=
   { id := "qa", adults := [{ age := 45 }, { age := 45, selfEmployment := 3000 }],
     married := true, children := [{ age := 10 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hSwapA).incomeTax = 45 ∧
        (country25.computeWith [] hSwapB).incomeTax = 45
-def hOrdA : Canon :=
+def hOrdA : HouseholdLine :=
   { id := "ord", adults := [{ age := 40, wages := 60000 }, { age := 38, wages := 12000 }],
     married := true, children := [{ age := 8 }, { age := 5 }] }
-def hOrdB : Canon :=
+def hOrdB : HouseholdLine :=
   { id := "ord", adults := [{ age := 38, wages := 12000 }, { age := 40, wages := 60000 }],
     married := true, children := [{ age := 8 }, { age := 5 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.computeWith [] hOrdA).incomeTax = 5332 ∧
        (country25.computeWith [] hOrdB).incomeTax = 5332
+/- O6C pin (13 Dec 2026). arts. 61-62: 5 % on non-savings bank-deposit interest: 123,457 x 5 / 100 = 6,172.85 -> 6,172;
+   without the input flag no charge. -/
+-- provenance: statute (Law 7/2010 arts. 61-62, Tax Authority 2016 compilation m2016.pdf)
+#guard bankDepositInterestTax { id := "i", adults := [{ age := 40 }], interest := 123457, raw := Lean.Json.mkObj [("lyNonSavingsBankDepositInterest", Lean.Json.bool true)] } = 6172
+#guard bankDepositInterestTax { id := "i", adults := [{ age := 40 }], interest := 123457 } = 0
 end LyGlobal

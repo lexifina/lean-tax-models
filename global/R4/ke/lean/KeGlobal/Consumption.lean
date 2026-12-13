@@ -1,3 +1,4 @@
+import KeGlobal.Sub
 import R4Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -91,7 +92,7 @@ def keDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def keScopedStatute : String := "KenyaVATAct35/2013ss5/34/36,FirstSchedulePartII1/2/3/4/7/8/12/13;qualifieddomestic16percent/exemptservicesandregistration; https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2025-07-01"
 
 def keBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ke"
+  (consumptionX g).any fun (_,x) => KeGlobal.KeScope.ofText x.sub == .scoped
 
 def keBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -111,7 +112,7 @@ def keBasket (g : CanonGlobal) : List Charge :=
   else if !keBasketReady g then [] else
     [charge .vat vatK.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((keBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := keScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := keScopedStatute)]
 
 def keRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def keBusinessActive (g : CanonGlobal) : Bool := (keRegime g).startsWith "ke"
@@ -149,7 +150,7 @@ def keBusiness (g : CanonGlobal) : List Charge :=
   if !keBusinessReady g then [] else
   [charge .vat vatK.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if keSmallReady g then 0 else isum ((keBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := keScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := keScopedStatute)]
 
 def vat : Family :=
   { (R4.vatFamily vatK "VAT Act 2013 s. 5 (2) (16 %); First Schedule (exempt), Second Schedule para 27 (LPG zero-rated)") with
@@ -217,3 +218,15 @@ end KeGlobal
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(KeGlobal.keDate "2025-13-01") && !(KeGlobal.keDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B2 statute tests: begin (expected values hand-computed from the Excise Duty Act First Schedule rates quoted in `excises` and VAT Act s. 5 (2); not the model's output)
+-- provenance: statute (Excise Duty Act 2015 First Schedule: beer and wines "KSh 22.50 per cl of pure alcohol"; spirits "KSh 10 per cl of pure alcohol, as printed"; waters and non-alcoholic beverages "Shs 6.41 per litre"; cigarettes "KSh 4,100 per mille"; 2710.12.20 "21,953.02 per 1000 l"; 2710.19.31 "11,370.99 per 1000 l"; VAT Act 2013 s. 5 (2) 16 %, quoted): 1,000 l of beer at 5 %, wine at 12 %, spirits at 40 %; 1,000 l of soft drinks; 1,000 cigarettes; 100,000 l of petrol and gas oil; a price of 116,000 incl. VAT
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .beer, amount := 0, quantity := 1000000, abvBp := 500 }]).map (·.due) == [112500]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .wine, amount := 0, quantity := 1000000, abvBp := 1200 }]).map (·.due) == [270000]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 }]).map (·.due) == [400000]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .nonAlcoholic, amount := 0, quantity := 1000000 }]).map (·.due) == [6410]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .cigarettes, amount := 0, quantity := 1000000 }]).map (·.due) == [4100]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .petrol, amount := 0, quantity := 100000000 }]).map (·.due) == [2195302]
+#guard (R4.exciseCharges KeGlobal.excises [{ good := .diesel, amount := 0, quantity := 100000000 }]).map (·.due) == [1137099]
+#guard KeGlobal.vatK.embedded { good := .other, amount := 116000 } == 16000
+-- B2 statute tests: end

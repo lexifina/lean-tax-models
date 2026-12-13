@@ -51,7 +51,7 @@ def basketCharges (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
   let v := vat.basket g.consumption
   [vat.basketCharge g.consumption vatStatute,
-   charge .goodsOther "城市维护建设税" v id (fun x => divR .down (x * urbanBp) BP) (event := "basket") (level := .local)
+   charge .goodsOther "城市维护建设税" v id (fun x => divR .down (x * urbanBp) BP) (eventTag := some .basket) (level := .local)
      (bearer := .consumer) (statute := "城市维护建设税法 第二条, 第四条 (一) (市区 7 %; VAT inside the basket)")]
 
 /-- Valid small-scale status, for one complete month/quarter of ordinary domestic goods.
@@ -67,13 +67,23 @@ def smallMonths (g : CanonGlobal) : Int := TaxKernel.K.«vatTaxPeriodMonths».in
 
 def smallSales (g : CanonGlobal) : Int := isum (g.company.sales.map (·.net))
 
+/-- 起征点 per month, 元: 公告2026年第10号 一(一) “起征点为月销售额10万元” (2026-01-01 to 2027-12-31);
+2025: 公告2023年第19号 “10万元以下（含本数）”. A quarter (“季度销售额30万元”) = 3 months x 100000. -/
+def smallMonthlyThreshold : Int := 100000
+
+/-- 公告2026年第10号 三(三)6: “依照3%征收率减按1%征收率征收增值税” (bp). -/
+def smallReducedRateBp : Int := 100
+
+/-- 增值税法 第十一条: “征收率为百分之三” (bp). -/
+def smallLevyRateBp : Int := 300
+
 /-- 2025: 公告2023年第19号 I “10万元以下（含本数）”.
 2026: 增值税法 art23 “未达到起征点” / “达到起征点 ... 全额”; 公告2026年第10号
 I(1) “月销售额10万元” / “季度销售额30万元”, effective2026-01-01.
 https://szs.mof.gov.cn/zhengcefabu/202601/t20260131_3983036.htm -/
 def smallBelowLimit (g : CanonGlobal) : Bool :=
-  if g.year == 2026 then decide (smallSales g < 100000 * smallMonths g)
-  else decide (smallSales g <= 100000 * smallMonths g)
+  if g.year == 2026 then decide (smallSales g < smallMonthlyThreshold * smallMonths g)
+  else decide (smallSales g <= smallMonthlyThreshold * smallMonths g)
 
 def smallReady (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && (smallMonths g == 1 || smallMonths g == 3)
@@ -84,17 +94,17 @@ def smallReady (g : CanonGlobal) : Bool :=
 
 def smallVatDue (g : CanonGlobal) : Int :=
   if smallBelowLimit g && !smallFlag g "vatExemptionWaived" then 0 else
-  divR .down (smallSales g * (if smallFlag g "vatRateReductionWaived" then 300 else 100)) BP
+  divR .down (smallSales g * (if smallFlag g "vatRateReductionWaived" then smallLevyRateBp else smallReducedRateBp)) BP
 
 def smallCharges (g : CanonGlobal) : List Charge :=
   if !smallReady g then [] else
   let v := smallVatDue g
-  [charge .vat "增值税 (small-scale)" (smallSales g) id (fun _ => v) (event := "supplies")
+  [charge .vat "增值税 (small-scale)" (smallSales g) id (fun _ => v) (eventTag := some .supplies)
      (bearer := .consumer) (statute := if g.year == 2026 then
        "增值税法 arts8/9/11/14/17/22/23/27/30; MOF/STA2026no10 I(1),III(3)(6),VI: below month100000/quarter300000;1% or valid3% election; no input deduction; https://szs.mof.gov.cn/zhengcefabu/202601/t20260131_3983036.htm"
        else "增值税暂行条例 arts11-12; MOF/SAT2023no19 paras1-3; SAT2023no1 paras1/4/5/8: month100000/quarter300000, inclusive;1% or valid3% election; no input deduction"),
    charge .goodsOther "城市维护建设税" v id (fun x => divR .down (pos x * 350) BP)
-     (event := "supplies") (level := .local) (bearer := .consumer)
+     (eventTag := some .supplies) (level := .local) (bearer := .consumer)
      (statute := "城市维护建设税法 arts2/4(1): urban7%; MOF/SAT2023no12 para2: small-scale half rate through2027; https://www.gov.cn/zhengce/zhengceku/202308/content_6896379.htm")]
 
 /-- 2025 VATReg art4: “其不足部分可以结转下期继续抵扣”.
@@ -118,8 +128,8 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   if smallActive g then smallCharges g else
   if g.entity == .company && !g.company.sales.isEmpty then
     let n := generalVatDue g.company
-    [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => n) (event := "supplies") (bearer := .consumer) (statute := vatStatute),
-     charge .goodsOther "城市维护建设税" n id (fun x => divR .down (pos x * urbanBp) BP) (event := "supplies") (level := .local)
+    [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => n) (eventTag := some .supplies) (bearer := .consumer) (statute := vatStatute),
+     charge .goodsOther "城市维护建设税" n id (fun x => divR .down (pos x * urbanBp) BP) (eventTag := some .supplies) (level := .local)
        (bearer := .consumer) (statute := "城市维护建设税法 第二条, 第四条 (一) (市区 7 %)")]
   else []
 

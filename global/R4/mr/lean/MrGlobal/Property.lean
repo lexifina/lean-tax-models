@@ -7,8 +7,8 @@ Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %) (CGI 2023 
 namespace MrGlobal
 open TaxKernel TaxKernel.Global
 
-def mutImm : Family :=
-  R4.transferDutyFamily "Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %)" 200 [.home, .realEstate, .land] "CGI 2023 art. 312, 313 (LFI 2021)"
+def mutImm : Family := Family.withFamilyId (
+  R4.transferDutyFamily "Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %)" 200 [.home, .realEstate, .land] "CGI 2023 art. 312, 313 (LFI 2021)") ⟨"MrGlobal.mutImm"⟩
 
 def mutImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

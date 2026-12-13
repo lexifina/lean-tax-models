@@ -14,13 +14,13 @@ namespace PeGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon PeGlobal PeGlobal.Capital Lean
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (PeGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (PeGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (PeTax26: UIT 2026 S/ 5,500, D.S. 301-2025-EF; LIR rates as read for 2025, B) on household interest, dividends, rentalIncome, capitalGains (stackedTax)" with name := capF.name }
 
 /-- Guard household parsed from JSON (the 2026 PIT reads the line's JSON): one adult aged 40, wages `w`. -/
-def hj (w : Nat) : Canon := match parseCanon (PeGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
+def hj (w : Nat) : HouseholdLine := match parseCanon (PeGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 300000 }, { kind := .rent, amount := 100000 }] }
 

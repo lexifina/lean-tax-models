@@ -52,13 +52,13 @@ def p9deCar (fs : List VehicleFuel) (ccm co2 : QtyTable) (f t : Nat) (st : Strin
   let cents (table : QtyTable) : QtyTable := { table with
     bands := table.bands.map fun (bound, amount) => (bound, 100 * amount)
     steps := table.steps.map fun (bound, amount) => (bound, 100 * amount) }
-  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := fs, regFrom := f, regTo := t,
+  { name := "Kraftfahrzeugsteuer", kinds := [.car], fuels := fs, regFrom := f, regTo := t,
     parts := [(.engineCcm, cents ccm), (.co2GKm, cents co2)], multiplierBp := BP / 100,
     statute := st ++ "; KraftStG §11(5): Jahressteuer in vollen Euro" }
 def p9dePetrol : List VehicleFuel := [.petrol, .lpg, .cng]
 /-- KraftStG section 9(1) no. 2(a): pre-2009 car rates per started 100 cm3, selected by Euro class. -/
 def p9deOldCar (fs : List VehicleFuel) (lo hi rate : Int) : VehicleTax :=
-  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := fs, regTo := 2008,
+  { name := "Kraftfahrzeugsteuer", kinds := [.car], fuels := fs, regTo := 2008,
     when := [(.euroClass, lo, hi)], parts := [(.engineCcm, { step := 100, steps := [(0, rate)], den := 10000 })],
     statute := "KraftStG section 9(1) no. 2(a); https://www.gesetze-im-internet.de/kraftstg/__9.html" }
 def p9deOldCars : List VehicleTax :=
@@ -66,13 +66,13 @@ def p9deOldCars : List VehicleTax :=
    p9deOldCar p9dePetrol 1 2 736, p9deOldCar [.diesel] 1 2 1605,
    p9deOldCar p9dePetrol 0 1 1513, p9deOldCar [.diesel] 0 1 2735]
 def p9deVeh : List VehicleTax :=
-  [p9deCar p9dePetrol p9deCcmP p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Fremdzündung)",  p9deCar [.diesel] p9deCcmD p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Selbstzündung)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Fremdzündung, über 95 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Selbstzündung, über 95 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Fremdzündung, über 110 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Selbstzündung, über 110 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Fremdzündung, über 120 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Selbstzündung, über 120 g/km)",  { name := "Kraftfahrzeugsteuer", kinds := ["car"], fuels := [.electric], regFrom := 2016,    statute := "KraftStG § 3d (1): Elektrofahrzeuge first registered 18.5.2011-31.12.2030 exempt for ten years (to 31.12.2035 at most)" }] ++ p9deOldCars
+  [p9deCar p9dePetrol p9deCcmP p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Fremdzündung)",  p9deCar [.diesel] p9deCcmD p9deCo2c 2021 0 "KraftStG § 9 (1) Nr. 2 c (Selbstzündung)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Fremdzündung, über 95 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 95) 2014 2020 "KraftStG § 9 (1) Nr. 2 b cc (Selbstzündung, über 95 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Fremdzündung, über 110 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 110) 2012 2013 "KraftStG § 9 (1) Nr. 2 b bb (Selbstzündung, über 110 g/km)",  p9deCar p9dePetrol p9deCcmP (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Fremdzündung, über 120 g/km)",  p9deCar [.diesel] p9deCcmD (p9deCo2b 120) 2009 2011 "KraftStG § 9 (1) Nr. 2 b aa (Selbstzündung, über 120 g/km)",  { name := "Kraftfahrzeugsteuer", kinds := [.car], fuels := [.electric], regFrom := 2016,    statute := "KraftStG § 3d (1): Elektrofahrzeuge first registered 18.5.2011-31.12.2030 exempt for ten years (to 31.12.2035 at most)" }] ++ p9deOldCars
 
 private def hybridTaxInput (year : Nat) (kindKey : String) (record : Lean.Json) : Lean.Json := Id.run do
   let fuel := VehicleFuel.ofString (TaxKernel.K.«fuel».str record)
   if fuel != .hybrid && fuel != .pluginHybrid then return record
   let vehicle := Vehicle.ofJson record year (kindKey := kindKey)
-  if vehicle.kind != "car" || vehicle.firstRegYear == 0 || vehicle.firstRegYear > year then return record
+  if vehicle.kind != .car || vehicle.firstRegYear == 0 || vehicle.firstRegYear > year then return record
   -- KraftStG §9(1) Nr.2: the combustion engine's ignition, not the presence of an electric motor, selects the tariff.
   -- Reclassify hybrid fuel before any early return so pre-2009 hybrids also get correct fuel.
   let record := match TaxKernel.K.«ignitionType».str record with
@@ -131,3 +131,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p9deOldCar p9dePetrol 1 2 736).amount 2025 { kind := "car", engineCcm := 1395, fuel := .petrol, firstRegYear := 2005, euroClass := 2 } == 103
 #guard (p9deOldCar [.diesel] 0 1 2735).amount 2025 { kind := "car", engineCcm := 1329, fuel := .diesel, firstRegYear := 2000, euroClass := 1 } == 382
 end DeGlobal.Other
+
+-- B9 statute tests: begin (Kraftfahrzeugsteuer CO2 bands, wrong-number detection)
+/- B9: the existing guards stop at 150 g/km, so the 2,90 / 3,40 / 4,00 EUR bands and the 155 / 175 / 195 g edges had no test.
+KraftStG § 9 (1) Nr. 2 c (law/kraftstg___9_20261211.txt: "über 95 g/km bis zu 115 g/km 2,00 EUR, über 115 g/km bis zu 135 g/km
+2,20 EUR, über 135 g/km bis zu 155 g/km 2,50 EUR, über 155 g/km bis zu 175 g/km 2,90 EUR, über 175 g/km bis zu 195 g/km 3,40 EUR,
+über 195 g/km 4,00 EUR"): 155 -> 40 + 44 + 50 = 134; 165 -> 134 + 29 = 163; 175 -> 192; 195 -> 192 + 68 = 260; 196 -> 264;
+250 -> 260 + 55 x 4 = 480 (euros, values chosen whole). -/
+-- provenance: statute (KraftStG § 9 (1) Nr. 2 c, law/kraftstg___9_20261211.txt, via anchor anchor_DeGlobal_Other_p9deCo2c)
+#guard [(155, 134), (165, 163), (175, 192), (195, 260), (196, 264), (250, 480)].all fun (g, a) => DeGlobal.Other.p9deCo2c.amount g == a
+-- B9 statute tests: end

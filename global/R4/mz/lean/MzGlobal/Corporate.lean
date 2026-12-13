@@ -1,6 +1,7 @@
 import R4Common
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import MzGlobal.FamilyIds
 
 /-!
 # Mozambique 2025: corporate income tax (1200) and withholding (generated from `R4/specs/mz.json`)
@@ -14,6 +15,10 @@ Lei n.º 4/2012, art. 62 (Taxa de retenção na fonte): "2. Tratando-se de rendi
 
 namespace MzGlobal
 open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D9): the 10 % CIT of agriculture, aquaculture and urban transport (CIRPC art. 61, Lei 20/2022, to 31 Dec 2025); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def citSector10Id : ChargeId := ⟨"mz.cit.sector10"⟩
+
 
 def citR : CorpRegime :=
   { name := "Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", sched := Schedule.flat 3200, lossFull := -1, lossExcessBp := 10000 }
@@ -43,15 +48,16 @@ def minS0 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 general rule; an absent sector: `general` (declared here). -/
 def citSec : SectorCorp :=
   { general := { regime := citR }, statute := "Código do IRPC (Lei n.º 34/2007 de 31 de Dezembro) art. 61 n.º 1 (32 %); not amended by Lei n.º 4/2012 or 19/2013 (n.º 1 '...'); Lei n.º 20/2022 adds 10 % for agriculture, aquaculture and urban transport to 31 Dec 2025", ifAbsent := .general,
-    bySector := [{ sectors := ["agriculture", "aquaculture", "urbanTransport"], rule := { regime := citS0 }, statute := "CIRPC art. 61 as amended by Lei n.º 20/2022 (agriculture, aquaculture and urban transport 10 % to 31 Dec 2025; enacted text not held: CPO opinion n.º 09/2022 on the bill and Lei n.º 12/2025's list of amending laws, B)" }] }
+    bySector := [{ sectors := ["agriculture", "aquaculture", "urbanTransport"], rule := { regime := citS0 }, statute := "CIRPC art. 61 as amended by Lei n.º 20/2022 (agriculture, aquaculture and urban transport 10 % to 31 Dec 2025; enacted text not held: CPO opinion n.º 09/2022 on the bill and Lei n.º 12/2025's list of amending laws, B)", chargeId := some citSector10Id }] }
 
-/-- The minimum tax that goes with the rule `citSec.pick` chose (the rules are told apart by their provision). -/
-def citMinFor (st : String) : R4.MinTax :=
-  if st == "CIRPC art. 61 as amended by Lei n.º 20/2022 (agriculture, aquaculture and urban transport 10 % to 31 Dec 2025; enacted text not held: CPO opinion n.º 09/2022 on the bill and Lei n.º 12/2025's list of amending laws, B)" then minS0 else minT
+/-- The minimum tax that goes with the rule `citSec.pick` chose (the rules are told apart by their typed id, `pickId`;
+L057, reviewer D9: was by their provision text). -/
+def citMinFor (i : Option ChargeId) : R4.MinTax :=
+  if i == some citSector10Id then minS0 else minT
 
 def citSecCharges (g : CanonGlobal) : List Charge :=
   match citSec.pick g with
-  | some (r, st) => [R4.citCharge r.regime (citMinFor st) g.company st (step := 1)]
+  | some (r, st) => [(R4.citCharge r.regime (citMinFor (citSec.pickId g)) g.company st (step := 1)).withIdOpt (citSec.pickId g)]
   | none => []
 def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-mz-agr\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"agriculture\"}}" with
@@ -80,7 +86,7 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 200000
 def corporate : Family :=
-  { name := "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", covers := [.cit],
+  { name := "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", id := some MzGlobal.FamilyIds.fam1200ImpostoSobreORendimentoDasPessoas, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=

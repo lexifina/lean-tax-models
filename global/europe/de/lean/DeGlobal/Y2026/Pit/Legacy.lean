@@ -256,13 +256,14 @@ def scaled (j : Json) (key : String) (k : Nat) : Int :=
     | .error _ => 0
   | .error _ => 0
 
-/-- `--pap`: one PAP 2025 input per line (names as in the XML; ZKF, KVZ as decimals) → the PAP's outputs. -/
+/-- `--pap`: one PAP 2026 input per line (names as in the XML; ZKF, KVZ as decimals) → the PAP's outputs. -/
 def runPap (j : Json) : Json :=
   let g (k : String) : Int := fieldByName j k
   let n (k : String) : Nat := (g k).toNat
   let i : Pap.In :=
     { LZZ := n "LZZ", RE4 := g "RE4", STKL := n "STKL", ZKF10 := scaled j "ZKF" 1,
-      KRV := n "KRV", KVZbp := scaled j "KVZ" 2, PKV := n "PKV", PKPV := g "PKPV", PVS := n "PVS", PVZ := n "PVZ",
+      KRV := n "KRV", ALV := n "ALV", KVZbp := scaled j "KVZ" 2, PKV := n "PKV", PKPV := g "PKPV",
+      PKPVAGZ := g "PKPVAGZ", PVS := n "PVS", PVZ := n "PVZ",
       PVA := g "PVA", R := n "R", ALTER1 := n "ALTER1", AJAHR := g "AJAHR", LZZFREIB := g "LZZFREIB",
       LZZHINZU := g "LZZHINZU" }
   let o := Pap.run i
@@ -299,3 +300,16 @@ def legacyMain (args : List String) : IO Unit := do
   if args.contains "--pap" then loopPap input out else loop o input out
 
 end DeTax26R
+
+-- B7 statute tests: begin (euro cents, 2026; expected values from the anchored EStG § 33b Abs. 3 amounts (DeGlobal/Anchors.lean); not the model's output)
+/- EStG § 33b Abs. 3 (2026): Grad der Behinderung 20: 384, 30: 620, 40: 860, 50: 1 140, 60: 1 440, 70: 1 780, 80: 2 120,
+   90: 2 460, 100: 2 840 EUR; Satz 3: helpless or blind 7 400 EUR; Abs. 5: a child's amount passes to the parents.
+   Children with GdB 50: 1 140; GdB 100 and a blind child: 2 840 + 7 400 = 10 240; GdB 45 (the 40 row): 860; GdB 10: 0. -/
+-- provenance: statute (EStG § 33b Abs. 3, 5, via anchor anchor_DeTax26_behindertenPauschbetrag33b)
+#guard (DeTax26R.parseHousehold (Lean.Json.mkObj [("id", "k"), ("year", (2026 : Nat)), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat))]]),
+  ("children", Lean.Json.arr #[Lean.Json.mkObj [("age", (10 : Nat)), ("disabilityDegree", (50 : Nat))]])])).childDisabilityPauschC == 114000
+#guard (DeTax26R.parseHousehold (Lean.Json.mkObj [("id", "k"), ("year", (2026 : Nat)), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat))]]),
+  ("children", Lean.Json.arr #[Lean.Json.mkObj [("age", (10 : Nat)), ("disabilityDegree", (100 : Nat))], Lean.Json.mkObj [("age", (5 : Nat)), ("blind", true)]])])).childDisabilityPauschC == 1024000
+#guard (DeTax26R.parseHousehold (Lean.Json.mkObj [("id", "k"), ("year", (2026 : Nat)), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat))]]),
+  ("children", Lean.Json.arr #[Lean.Json.mkObj [("age", (10 : Nat)), ("disabilityDegree", (45 : Nat))], Lean.Json.mkObj [("age", (8 : Nat)), ("disabilityDegree", (10 : Nat))]])])).childDisabilityPauschC == 86000
+-- B7 statute tests: end

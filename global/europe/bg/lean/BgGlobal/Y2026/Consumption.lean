@@ -42,8 +42,8 @@ theorem excise26_valid : TaxKernel.Global.Excise.wf excise26 = true := by decide
 at least 222 BGN, from 1. 1. 2026 (72,09 / 113,51 EUR by ЗВЕРБ чл. 13); ДВ 69/2026: 77 EUR per 1 000 + 21 %, at least 120 EUR,
 from 1. 8. 2026. -/
 def cig26 : List ExciseRule :=
-  [{ good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 7209, perUnitDen := 100000, adValoremBp := 2150, minNum := 11351, minDen := 100000, validTo := "2026-08-01", statute := "ЗАДС чл. 39 (ДВ 26/2025) ал. 1 т. 1 б), т. 2 б), ал. 2 т. 2: 141 BGN (72,09 EUR) per 1 000 + 21,5 % of the retail price, at least 222 BGN (113,51 EUR) per 1 000, 1. 1.-31. 7. 2026 (ЗВЕРБ чл. 13)" },
-   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 77, perUnitDen := 1000, adValoremBp := 2100, minNum := 120, minDen := 1000, validFrom := "2026-08-01", statute := "ЗАДС чл. 39 (ДВ 69/2026) ал. 1 т. 1 а), т. 2 а), ал. 2 т. 1: 77 EUR per 1 000 + 21 % of the retail price, at least 120 EUR per 1 000, from 1. 8. 2026" }]
+  [{ good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 7209, perUnitDen := 100000, adValoremBp := 2150, minNum := 11351, minDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 8 1), statute := "ЗАДС чл. 39 (ДВ 26/2025) ал. 1 т. 1 б), т. 2 б), ал. 2 т. 2: 141 BGN (72,09 EUR) per 1 000 + 21,5 % of the retail price, at least 222 BGN (113,51 EUR) per 1 000, 1. 1.-31. 7. 2026 (ЗВЕРБ чл. 13)" },
+   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 77, perUnitDen := 1000, adValoremBp := 2100, minNum := 120, minDen := 1000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 8 1), statute := "ЗАДС чл. 39 (ДВ 69/2026) ал. 1 т. 1 а), т. 2 а), ал. 2 т. 1: 77 EUR per 1 000 + 21 % of the retail price, at least 120 EUR per 1 000, from 1. 8. 2026" }]
 
 /-- Beer: 0,77 EUR per hl and degree Plato (1,5 BGN, ЗВЕРБ чл. 13; TEDB BG 4051, 1. 7. 2026). -/
 def beer26 : ExciseRule :=

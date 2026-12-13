@@ -1,3 +1,4 @@
+import ItGlobal.Place
 import ItGlobal.Pit
 import TaxKernel.WellFormed
 
@@ -55,15 +56,14 @@ represented. No location retains the existing Roma profile; another stated
 place receives no substituted municipal tariff.
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160~art1!vig=2026-11-26 -/
 def representedImuRegion (r : String) : Bool :=
-  ["", "roma", "rome", "roma capitale", "lazio / roma capitale"].contains
-    r.trimAscii.toString.toLower
+  match ItGlobal.ItPlace.ofText r with | .unstated | .roma => true | _ => false
 
 def missingImuRegion (a : Asset) : Bool :=
   (a.kind == .realEstate || a.kind == .land) &&
-    !(a.region.startsWith "FOREIGN:") && !representedImuRegion a.region
+    !(ItGlobal.ItPlace.ofText a.region).isForeign && !representedImuRegion a.region
 
 def imuCharges (as : List Asset) : List Charge :=
-  (as.zipIdx.filter fun (a, _) => (a.kind == .realEstate || a.kind == .land) && !(a.region.startsWith "FOREIGN:") && representedImuRegion a.region).map fun (a, i) =>
+  (as.zipIdx.filter fun (a, _) => (a.kind == .realEstate || a.kind == .land) && !(ItGlobal.ItPlace.ofText a.region).isForeign && representedImuRegion a.region).map fun (a, i) =>
     charge .propertyRecurrent "IMU (Roma)" (baseImu a) (fun v => v) (fun v => imuRoma v)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := "L. 160/2019 art. 1 c. 740, 745, 746, 754, 755; Delibera Assemblea Capitolina n. 182/2024 (1,14 %)")

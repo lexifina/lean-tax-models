@@ -190,3 +190,19 @@ def childBenefitSingle : Int := 7330
 def childBenefitAgeLimit : Nat := 17
 
 end FiTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/lahdeverolaki_wb2025.txt: "momentin soveltamiseksi rajoitetusti verovelvollisen on esitettävä Verohallinnolle asuinvaltionsa veroviranomaisen antama todistus 1 momentin 1 kohdassa tarkoitetuista tuloista. 15 § ( 4.11.2005/856 ) Pääomatulosta suoritetaan tuloveroa 30 prosentin mukaan. Siltä osin kuin verovelvollisen verotettavan pääomatulon määrä ylittää 30 000 euroa, pääomatulosta suoritetaan veroa 34 prosentin m", quoted; bands as printed: from 0: 30 %; from 30,000: 34 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard FiTax26.capitalSchedule.ticks 2999999 == 8999997000
+#guard FiTax26.capitalSchedule.ticks 3000000 == 9000000000
+#guard FiTax26.capitalSchedule.ticks 3000001 == 9000003400
+#guard FiTax26.capitalSchedule.ticks 3300000 == 10020000000
+-- provenance: statute (law/tvl_cons_fin20251141.txt: "ys on 18 prosenttia 1 momentissa tarkoitettujen tulojen määrästä. Vähennyksen enimmäismäärä on kuitenkin 3 225 euroa. Verovelvollisen puhtaan ansiotulon ylittäessä 24 250 euroa vähennyksen määrä pienenee 2,22 prosentilla puhtaan ansiotulon 24 250 euroa ylittävältä osalta. Siltä osin kuin verovelvollisen puhdas ansiotulo ylittää 42 550 euroa, vähennyksen määrä kuitenkin pienenee 3,44 pros", quoted; bands as printed: from 0: 0 %; from 24,250: 2.22 %; from 42,550: 3.44 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard FiTax26.workCreditTaper.ticks 2424999 == 0
+#guard FiTax26.workCreditTaper.ticks 2425000 == 0
+#guard FiTax26.workCreditTaper.ticks 2425001 == 222
+#guard FiTax26.workCreditTaper.ticks 4254999 == 406259778
+#guard FiTax26.workCreditTaper.ticks 4255000 == 406260000
+#guard FiTax26.workCreditTaper.ticks 4255001 == 406260344
+#guard FiTax26.workCreditTaper.ticks 4680500 == 552632000
+-- B3 band statute tests: end

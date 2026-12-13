@@ -77,33 +77,42 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | fundedPension (ceiling : Int)
   | occupationalCapital
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- The child's investment income as one amount, split by `childLine` into dividends (the child's own dividends, up to
+the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`). -/
+def interestDividendsSplitKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "split target: dividends then interest", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -121,7 +130,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -440,7 +449,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- EStG §§8(2),6(1) Nr.4,34(1) S.2 (2025/2026): ordinary car pay belongs
     -- to the "verbleibende zu versteuernde Einkommen" in both tariff probes.
     -- Only this assessment view is converted; the existing car ledger is retained.
-    let carPerson := if r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+    let carPerson := if r.key.name == TaxKernel.K.«terminationPayment».name && field == "rentalIncome" && n == 5 &&
         (g.year == 2025 || g.year == 2026) && ((TaxKernel.K.«adults».arr h).toList).length == 1 &&
         TaxKernel.K.«terminationPaymentQualifiesForRelief».bool person && !(TaxKernel.K.«terminationPaymentNoRelief».bool person)
       then ordinaryCarWages? person else none
@@ -457,7 +466,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- restricted path avoids assumptions about other assessment components.
     let separateGain := separateGainWithCompensation g person
     let scope := if separateGain.isSome then withHh { g with disposals := [] } (TaxKernel.K.«capitalGains».setInt h 0) else g
-    let simple := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+    let simple := r.key.name == TaxKernel.K.«terminationPayment».name && field == "rentalIncome" && n == 5 &&
       simpleTermination args scope person
     let basePit := (m.computeGlobal args g).pit
     let unit := ((arr (basePit.getObjValD TaxKernel.K.«detail».name) TaxKernel.K.«units».name).getD 0 Json.null)
@@ -531,7 +540,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let eligibility := person.getObjValD TaxKernel.K.«terminationPaymentQualifiesForRelief».name
     -- EStG §§19,24 Nr.1(a): compensation is taxable at ordinary tariff;
     -- absent relief flag = no relief = same as explicit false.
-    let ordinary := r.key == "terminationPayment" && (TaxKernel.K.«terminationPaymentNoRelief».bool person ||
+    let ordinary := r.key.name == TaxKernel.K.«terminationPayment».name && (TaxKernel.K.«terminationPaymentNoRelief».bool person ||
       (((TaxKernel.K.«adults».arr h).toList).length == 1 && eligibility != Json.bool true) ||
       (isolatedTermination args g person && eligibility != Json.bool true))
     -- EStG §§19,24,9a: add gross taxable compensation to employment income;
@@ -543,7 +552,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- income use each person's own zvE; accept when only rentalIncome differs.
     let separateRentalOk := simpleSeparateTerm args g ||
       (TaxKernel.K.«rentalIncome».int h != 0 && simpleSeparateTerm args (withHh g (TaxKernel.K.«rentalIncome».setInt h 0)))
-    let separate := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+    let separate := r.key.name == TaxKernel.K.«terminationPayment».name && field == "rentalIncome" && n == 5 &&
       separateRentalOk && TaxKernel.K.«zvE».int singleProbeUnit == singleTarget && carNeutral
     let t := if ordinary then (if ordinaryTerminationSupported args g person then ordinaryTax else 0)
       else if separate then singleTotal
@@ -598,7 +607,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .levy o br lv name rate =>
     -- EStG §40a(2): the flat wage tax follows the existing equal-monthly-pay
     -- convention; round monthly to cents and the annual charge to euros.
-    let t := if r.key == "minijobFlatTax" then
+    let t := if r.key.name == TaxKernel.K.«minijobFlatTax».name then
       DeGlobal.Social.minijobAmount { name := name, sched := Schedule.flat rate } x
       else bp x rate
     if t == 0 then st else
@@ -667,7 +676,7 @@ One joint compensation assessment; §9a uses each adult's remaining allowance,
 §10c is already in the baseline; §32a(5) and SolzG §§3–4 use joint parameters.
 Both 2025 and 2026 reuse their existing statutory tariff and surcharge figures. -/
 def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule) : Option (List Charge) :=
-  if r.key != "terminationPayment" then none else
+  if r.key.name != TaxKernel.K.«terminationPayment».name then none else
   let g := jointCarAssessment st.g
   let h := hhJ g
   let persons := (TaxKernel.K.«adults».arr h).toList
@@ -751,7 +760,7 @@ def ordinarySeparateAssessment (year : Int) (args : List String) (home : Json) :
     TaxKernel.K.«deOrdinaryTerminationIncome».setInt person (TaxKernel.K.«terminationPayment».int person)).toArray), gross)
 
 def separateCompensation (m : GlobalModel) (args : List String) (g : CanonGlobal) (r : Rule) : Option (List Charge) :=
-  if r.key != "terminationPayment" then none else
+  if r.key.name != TaxKernel.K.«terminationPayment».name then none else
   if let some (assessed, gross) := if g.incomes.isEmpty && g.disposals.isEmpty then
       ordinarySeparateAssessment g.year args (hhJ g) else none then
     some (delta m args g (withHh g assessed) .pit "Entlassungsentschädigung ohne Tarifermäßigung"
@@ -764,7 +773,7 @@ def separateCompensation (m : GlobalModel) (args : List String) (g : CanonGlobal
     let single := (home.setObjVal! TaxKernel.K.«married».name (.bool false)).setObjVal! TaxKernel.K.«adults».name (.arr #[person])
     let base := withHh g single
     if jointTerminationRelief person then
-      (runAct m args r 0 person amount { g := base } (.spread "rentalIncome" 5)).out
+      (runAct m args r 0 person amount { g := base } (.spread TaxKernel.K.«rentalIncome» 5)).out
     else
       let assessed := withHh base (mapIdx single "adults" 0 (fun adult => TaxKernel.K.«deOrdinaryTerminationIncome».addInt adult amount))
       delta m args base assessed .pit "Entlassungsentschädigung ohne Tarifermäßigung"
@@ -904,7 +913,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -954,7 +963,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -980,7 +989,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end DeGlobal.HouseholdConcepts
 
@@ -997,11 +1006,11 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Kapitalerträge des Kindes (eigene Veranlagung)",
     statute := "EStG §§ 1 (1), 20 (1) Nr. 1, 7, 32d (1), (6) (das Kind ist selbst steuerpflichtig; keine Zurechnung bei den Eltern); § 20 (9) (Sparer-Pauschbetrag 1.000 EUR); AO § 39",
-    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (true) then kidAll c else 0, acts := [.own interestDividendsSplitKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
   -- model review, 2 Dec 2026 (X-b0ade94e). EStG § 3 Nr. 21 (in force 1.1.2026; gesetze-im-internet.de): "Einnahmen aus
@@ -1011,43 +1020,43 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
   -- ... SGB VI zu entrichten hat". Read: an employee aged 67 or more (the limit, 66 years and 2-4 months for those born
   -- 1959-60, was reached before the year), wages above the Minijob limit (a Minijob pays the flat § 172 (3) contribution, not
   -- § 172 (1)). Income tax only; contributions are unchanged. 2026 only (the 2026 list is the one with bbg 101400).
-  { key := "wages", who := .adult, name := "Aktivrente: steuerfreier Arbeitslohn nach Erreichen der Regelaltersgrenze",
+  { key := TaxKernel.K.«wages», who := .adult, name := "Aktivrente: steuerfreier Arbeitslohn nach Erreichen der Regelaltersgrenze",
     statute := "EStG § 3 Nr. 21 (ab 1.1.2026: Arbeitslohn bis 24 000 Euro im Jahr für Leistungen nach Erreichen der Regelaltersgrenze, wenn der Arbeitgeber Beiträge nach § 172 Abs. 1 SGB VI entrichtet)",
     taxable := fun a _ => if bbg == 101400 && TaxKernel.K.«age».int a ≥ 67 && TaxKernel.K.«wages».int a > minijobLimit then min (TaxKernel.K.«wages».int a) 24000 else 0,
     acts := [.deduct], against := ["wages"] },
-  { key := "assessmentUnit", who := .household, name := "Einzelveranlagung von Ehegatten",
+  { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Einzelveranlagung von Ehegatten",
     statute := if bbg == 101400 then
       "EStG §§ 26 (1)-(2), 26a (1), 24b (3), 31 S. 4, 32 (6) S. 1 (Einzelveranlagung von Ehegatten: Grundtarif § 32a (1), halbe Kinderfreibeträge, kein Entlastungsbetrag für Alleinerziehende); SGB XI § 55 (3) (Elterneigenschaft für beide Ehegatten); RBStV § 2 (1) (ein Rundfunkbeitrag je Wohnung)"
     else
       "EStG § 26 (1) und (2) (Ehegatten wählen zwischen Einzelveranlagung und Zusammenveranlagung), § 26a (1) (Einzelveranlagung: jedem Ehegatten sind die von ihm bezogenen Einkünfte zuzurechnen; Grundtarif, § 32a (1)); die Kinder dem ersten Ehegatten zugeordnet",
     taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "separate" && TaxKernel.K.«married».bool h then 1 else 0,
     acts := [.separate] },
-  { key := "businessRevenue", who := .adult, name := "Gewinn aus Gewerbebetrieb oder selbständiger Arbeit",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Gewinn aus Gewerbebetrieb oder selbständiger Arbeit",
     statute := "EStG § 4 (3) (Überschuss der Betriebseinnahmen über die Betriebsausgaben), §§ 15, 18; Kleinunternehmerregelung UStG § 19 betrifft nur die Umsatzsteuer",
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; r - TaxKernel.K.«businessCosts».int a, acts := [.add "selfEmployment" .pit] },  -- EStG §2(3): Verlustausgleich (losses offset other income for PIT); SGB IV §14: social floor in Assess.lean
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; r - TaxKernel.K.«businessCosts».int a, acts := [.add TaxKernel.K.«selfEmployment» .pit] },  -- EStG §2(3): Verlustausgleich (losses offset other income for PIT); SGB IV §14: social floor in Assess.lean
   -- EStG §34(1) sentence 2: taxable share remuneration enters remaining income first.
-  { key := "employeeShareBenefit", who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
     statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",
     taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 2000) else x,
-    acts := [.add "wages" .income] },
+    acts := [.add TaxKernel.K.«wages» .income] },
   -- EStG §34(1) Satz 2: assess ordinary noncash pay before comparing the remaining taxable income.
-  { key := "employerHousingValue", who := .adult, name := "Wohnung vom Arbeitgeber (Sachbezug)",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Wohnung vom Arbeitgeber (Sachbezug)",
     statute := "EStG § 8 (2) S. 1 (ortsübliche Miete); SvEV § 2 (4) (Wohnung mit dem ortsüblichen Mietpreis)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "Einkommensteuer auf Entlassungsentschädigung (Fünftelregelung)",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Einkommensteuer auf Entlassungsentschädigung (Fünftelregelung)",
     statute := "EStG §§ 19, 24 Nr. 1 a, 34 (1) (außerordentliche Einkünfte: das Fünffache der Steuer auf ein Fünftel); keine Beiträge (Abfindung für den Verlust des Arbeitsplatzes ist kein Arbeitsentgelt, SGB IV § 14)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.spread "rentalIncome" 5] },
-  { key := "retirementLumpSum", who := .adult, name := "Einkommensteuer auf Kapitalauszahlung der betrieblichen Altersversorgung",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.spread TaxKernel.K.«rentalIncome» 5] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Einkommensteuer auf Kapitalauszahlung der betrieblichen Altersversorgung",
     statute := "EStG § 22 Nr. 5 S. 1 (Leistungen aus Pensionsfonds, Pensionskassen und Direktversicherungen aus steuerfreien Beiträgen sind voll steuerpflichtig), § 9a S. 1 Nr. 3 (Werbungskosten-Pauschbetrag 102 EUR)",
     taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a), acts := [.occupationalCapital] },
-  { key := "employerPensionContribution", who := .adult, name := "Laufender Arbeitgeberbeitrag zur kapitalgedeckten betrieblichen Altersversorgung",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Laufender Arbeitgeberbeitrag zur kapitalgedeckten betrieblichen Altersversorgung",
     statute := "EStG §3 Nr.63 Satz 1; SvEV §1 Abs.1 Satz 1 Nr.9: laufende Beiträge aus dem ersten Dienstverhältnis",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a), acts := [.fundedPension bbg] },
-  { key := "companyCarListPrice", who := .adult, name := "Dienstwagen (geldwerter Vorteil)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Dienstwagen (geldwerter Vorteil)",
     statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2 (1 % des Listenpreises im Monat, 0,03 % je km; Elektro- und Hybridfahrzeuge ein Viertel oder die Hälfte); SvEV § 1",
     -- EStG §8(2): a single car represented by two field names is valued once.
-    taxable := fun a _ => if TaxKernel.K.«carListPrice».has a then 0 else TaxKernel.K.«companyCarListPrice».int a, acts := [.alias "carListPrice"] },
-  { key := "minijobFlatTax", who := .adult, name := "Einheitliche Pauschsteuer bei geringfügiger Beschäftigung",
+    taxable := fun a _ => if TaxKernel.K.«carListPrice».has a then 0 else TaxKernel.K.«companyCarListPrice».int a, acts := [.alias TaxKernel.K.«carListPrice»] },
+  { key := TaxKernel.K.«minijobFlatTax», who := .adult, name := "Einheitliche Pauschsteuer bei geringfügiger Beschäftigung",
     statute := "EStG §40a(2), §40(3): gewählte einheitliche Pauschsteuer einschließlich Solidaritätszuschlag und Kirchensteuer, vom Arbeitgeber getragen",
     taxable := fun a h =>
       -- EStG §§8(2),40a(2); SGB IV §§8,14: the same car-inclusive pay sets eligibility and the tax base.
@@ -1057,7 +1066,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
       let y := TaxKernel.K.«year».int h
       if TaxKernel.K.«minijobFlatTax».bool a && (y == 0 || y == 2025 || y == 2026) && 0 < remuneration && remuneration ≤ minijobLimit then remuneration else 0,
     acts := [.levy .pit .employer .central "Einheitliche Pauschsteuer" 200] },
-  { key := "farmIncome", who := .adult, name := "Einkommensteuer auf Einkünfte aus Land- und Forstwirtschaft",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Einkommensteuer auf Einkünfte aus Land- und Forstwirtschaft",
     statute := "EStG § 13 (1), (3) S. 1-3 (Freibetrag 900 EUR, wenn die Summe der Einkünfte 30.700 EUR nicht übersteigt; bei Zusammenveranlagung verdoppelt auf 1.800 EUR und 61.400 EUR); Alterssicherung der Landwirte gesondert",
     taxable := fun a h =>
       let x := TaxKernel.K.«farmIncome».int a
@@ -1072,25 +1081,25 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
       else
         let sumE := aEink a + (if ads.length ≤ 1 then TaxKernel.K.«rentalIncome».int h else TaxKernel.K.«rentalIncome».int h / 2)
         if sumE ≤ 30700 then pos (x - 900) else x,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
     statute := "EStG § 20 (9) S. 1 (Abzug der tatsächlichen Werbungskosten ausgeschlossen; nur der Sparer-Pauschbetrag)",
     taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [] },
-  { key := "tuitionPaid", who := .household, name := "Schulgeld als Sonderausgabe",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Schulgeld als Sonderausgabe",
     statute := "EStG § 10 (1) Nr. 9 (30 % des Schulgelds für ein Kind mit Kindergeld, höchstens 5.000 EUR je Kind); vom Gesamtbetrag der Einkünfte abgezogen (§ 2 (4); Kapitalerträge nach § 32d ausgenommen, § 2 (5b)); anstelle des Sonderausgaben-Pauschbetrags (§ 10c: 36 EUR, bei Zusammenveranlagung 72 EUR), soweit ihn Zuwendungen (§ 10b) nicht schon übersteigen",
     taxable := fun h _ => let n := (((TaxKernel.K.«children».arr h).toList).filter (fun c => TaxKernel.K.«age».int c < 25)).length; min (bp (TaxKernel.K.«tuitionPaid».int h) 3000) (5000 * n),
     acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent"],
     std := some (fun h _ => pos (36 * (if TaxKernel.K.«married».bool h then 2 else 1) - TaxKernel.K.«charitable».int h)) },
-  { key := "childInvestmentIncome", who := .child, name := "Kapitalertragsteuer des Kindes (eigene Veranlagung)",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Kapitalertragsteuer des Kindes (eigene Veranlagung)",
     statute := "EStG §§ 1, 20, 32d (das Kind ist selbst steuerpflichtig; Sparer-Pauschbetrag 1.000 EUR, § 20 (9))",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Lohnsteuer und Beiträge des Kindes",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Lohnsteuer und Beiträge des Kindes",
     statute := "EStG §§ 1, 19 (das Kind ist selbst steuerpflichtig); SGB IV § 14",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Arbeitslohn an das Kind als Betriebsausgabe des Elternteils",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Arbeitslohn an das Kind als Betriebsausgabe des Elternteils",
     statute := "EStG § 4 (4) (Arbeitsverhältnis mit Angehörigen, fremdüblich vereinbart und durchgeführt)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub "selfEmployment" .pit] } ]
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub TaxKernel.K.«selfEmployment» .pit] } ]
 
 def rules25 : List Rule := deRules 96600 DeGlobal.Social.minijobAnnual
 def rules26 : List Rule := deRules 101400 DeGlobal.Y2026.Social.minijobAnnual
@@ -1104,10 +1113,10 @@ def deCharity (d : Json) : Option Json × Int :=
   charityRw2 true (if taxable then 1 else 2) d
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Anschaffungskosten bei unentgeltlichem Erwerb",
+  { key := TaxKernel.K.«acquiredBy», name := "Anschaffungskosten bei unentgeltlichem Erwerb",
     statute := "EStG § 20 (4) S. 6, § 23 (1) S. 3, § 17 (2) S. 5 (bei unentgeltlichem Erwerb: Anschaffung und Anschaffungskosten des Rechtsvorgängers)",
     rw := basisRw false false false },
-  { key := "donatedToCharity", name := "Sachspende an eine gemeinnützige Körperschaft",
+  { key := TaxKernel.K.«donatedToCharity», name := "Sachspende an eine gemeinnützige Körperschaft",
     statute := "EStG § 10b (1) (Zuwendungen bis 20 % des Gesamtbetrags der Einkünfte), (3) S. 1-4 (Sachspende aus dem Privatvermögen: keine Veräußerung; gemeiner Wert, höchstens die Anschaffungskosten, wenn die Veräußerung steuerbar wäre)",
     rw := deCharity } ]
 
@@ -1115,7 +1124,7 @@ def disp26 : List DispRule := disp25
 
 /-! Value of an inherited family home satisfying the donor-occupancy, acquirer-use and area conditions. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Qualifying family home value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Qualifying family home value",
     statute := "ErbStG § 13 Abs. 1 Nr. 4b-4c, https://www.gesetze-im-internet.de/erbstg_1974/__13.html (inherited family home occupied by the deceased and promptly used by the heir; children and qualifying grandchildren limited to 200 square metres, continued use for ten years)",
     rw := fun _ xs => xs.map (fun j =>
       let eligible := TaxKernel.K.«kind».str j == "inheritance" &&
@@ -1168,3 +1177,46 @@ example : DeGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+
+-- B9 statute tests: begin (household rules 2026, wrong-number detection)
+/- B9: the 2026 household rules (rules26) had no test; each guard calls the rule's `taxable` on the person and household
+objects (euros). Hand arithmetic from the saved in-force texts:
+* EStG § 3 Nr. 21 (law/estg___3.txt, from 1.1.2026: "bis zu einer Höhe von insgesamt 24 000 Euro im Jahr"): aged 67 in 2026
+  (born 1959, Regelaltersgrenze 66 years 2 months reached in 2025), wages 30 000 -> 24 000; wages at the 2026 Minijob limit
+  12 x 603 = 7 236 (SGB IV § 8 (1a): 13,90 x 130 / 3 = 602,33 -> 603; a Minijob pays § 172 (3) SGB VI, not § 172 (1)) -> 0;
+  7 237 -> 7 237.
+* EStG § 3 Nr. 39 (law/estg___3.txt: "soweit der Vorteil insgesamt 2 000 Euro im Kalenderjahr nicht übersteigt"): benefit 3 500
+  under a scheme offered to all employees -> 1 500 taxable; outside a scheme -> 3 500.
+* EStG § 13 (3) (law/estg___13_gl_20261212.md: 900 Euro; Summe der Einkünfte not above 30 700 Euro; doubled when spouses are
+  assessed jointly) with § 9a S. 1 Nr. 1 a 1 230 and Nr. 3 102 Euro (law/estg___9a_20261211.txt): farm 5 000 + wages 26 930
+  (26 930 - 1 230 + 5 000 = 30 700) -> 4 100; wages 26 931 (30 701) -> 5 000; pension 25 802 (25 802 - 102 + 5 000 = 30 700) ->
+  4 100; 25 803 -> 5 000; married: farm 3 000 + wages 30 000 and spouse wages 30 860 (31 770 + 29 630 = 61 400) -> 1 200,
+  spouse 30 861 -> 3 000; each spouse farm 1 000 (second spouse, the first used 1 000 of the joint 1 800) -> 200.
+* EStG § 10 (1) Nr. 9 (law/estg___10_20261211.txt: 30 Prozent des Entgelts, "höchstens 5 000 Euro" a child with Kindergeld,
+  here under 25) and § 10c (36 / 72 Euro): 12 345 for one child -> 3 703 (3 703,50 down); 40 000 for children 10, 24, 25 ->
+  2 x 5 000 = 10 000; the Pauschbetrag it replaces: married with 30 of gifts -> 72 - 30 = 42, single -> 36. -/
+section B9Hh
+open Lean
+private def b9j (s : String) : Json := match Json.parse s with | .ok j => j | .error _ => Json.null
+-- provenance: statute (EStG § 3 Nr. 21, SGB IV § 8 (1a), law/estg___3.txt)
+#guard [("{\"age\":67,\"wages\":30000}", 24000), ("{\"age\":70,\"wages\":7236}", 0), ("{\"age\":70,\"wages\":7237}", 7237)].all fun (a, x) =>
+  (DeGlobal.HouseholdConcepts.rules26.find? (·.name == "Aktivrente: steuerfreier Arbeitslohn nach Erreichen der Regelaltersgrenze")).map (fun r => r.taxable (b9j a) (b9j "{}")) == some x
+-- provenance: statute (EStG § 3 Nr. 39, law/estg___3.txt)
+#guard [("{\"employeeShareBenefit\":3500,\"employeeShareScheme\":true}", 1500), ("{\"employeeShareBenefit\":3500,\"employeeShareScheme\":false}", 3500)].all fun (a, x) =>
+  (DeGlobal.HouseholdConcepts.rules26.find? (·.name == "Lohnsteuer und Beiträge auf Vermögensbeteiligungen")).map (fun r => r.taxable (b9j a) (b9j "{}")) == some x
+-- provenance: statute (EStG § 13 (3), § 9a S. 1 Nr. 1 a, Nr. 3, law/estg___13_gl_20261212.md, law/estg___9a_20261211.txt)
+#guard [("{\"farmIncome\":5000,\"wages\":26930}", "{\"adults\":[{\"farmIncome\":5000,\"wages\":26930}]}", 4100),
+    ("{\"farmIncome\":5000,\"wages\":26931}", "{\"adults\":[{\"farmIncome\":5000,\"wages\":26931}]}", 5000),
+    ("{\"farmIncome\":5000,\"pension\":25802}", "{\"adults\":[{\"farmIncome\":5000,\"pension\":25802}]}", 4100),
+    ("{\"farmIncome\":5000,\"pension\":25803}", "{\"adults\":[{\"farmIncome\":5000,\"pension\":25803}]}", 5000),
+    ("{\"farmIncome\":3000,\"wages\":30000}", "{\"married\":true,\"adults\":[{\"farmIncome\":3000,\"wages\":30000},{\"wages\":30860}]}", 1200),
+    ("{\"farmIncome\":3000,\"wages\":30000}", "{\"married\":true,\"adults\":[{\"farmIncome\":3000,\"wages\":30000},{\"wages\":30861}]}", 3000),
+    ("{\"farmIncome\":1000,\"wages\":20000}", "{\"married\":true,\"adults\":[{\"farmIncome\":1000},{\"farmIncome\":1000,\"wages\":20000}]}", 200)].all fun (a, h, x) =>
+  (DeGlobal.HouseholdConcepts.rules26.find? (·.name == "Einkommensteuer auf Einkünfte aus Land- und Forstwirtschaft")).map (fun r => r.taxable (b9j a) (b9j h)) == some x
+-- provenance: statute (EStG § 10 (1) Nr. 9, § 10c, law/estg___10_20261211.txt)
+#guard [("{\"tuitionPaid\":12345,\"children\":[{\"age\":10}]}", 3703), ("{\"tuitionPaid\":40000,\"children\":[{\"age\":10},{\"age\":24},{\"age\":25}]}", 10000)].all fun (h, x) =>
+  (DeGlobal.HouseholdConcepts.rules26.find? (·.name == "Schulgeld als Sonderausgabe")).map (fun r => r.taxable (b9j h) (b9j "{}")) == some x
+#guard [("{\"married\":true,\"charitable\":30}", 42), ("{\"charitable\":0}", 36)].all fun (h, x) =>
+  (DeGlobal.HouseholdConcepts.rules26.find? (·.name == "Schulgeld als Sonderausgabe")).map (fun r => r.std.map (fun f => f (b9j h) (b9j "{}"))) == some (some x)
+end B9Hh
+-- B9 statute tests: end

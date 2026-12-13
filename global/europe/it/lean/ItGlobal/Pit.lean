@@ -14,9 +14,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   | .ok c => if args.contains "--euro" then (ITTax.country.computeWith args c).toJson
              else ITTax.toJsonCents (ITTax.out args c)
 
-def base : GlobalModel := GlobalModel.ofLine "IT" "Italy" "EUR" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "IT" "Italy" "EUR" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end ItGlobal

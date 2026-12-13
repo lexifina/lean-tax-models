@@ -35,7 +35,7 @@ def lcRow (st : String) (fuels : List VehicleFuel) (mult : Int) (rf rt : Nat) (a
     (fees : List Int) (openLast : Bool) (extra : List (VehicleAttr × Int × Int)) : List VehicleTax :=
   fees.zipIdx.map fun (fee, i) =>
     let last := openLast && i + 1 == fees.length
-    { name := lcNm, kinds := ["car"], fuels := fuels, regFrom := rf, regTo := rt, multiplierBp := mult,
+    { name := lcNm, kinds := [.car], fuels := fuels, regFrom := rf, regTo := rt, multiplierBp := mult,
       «when» := [(a, lo, hi), (.age, (i : Int) - 1, if last then VehicleTax.noBound else (i : Int))] ++ extra, fixed := fee,
       statute := s!"Cap. 368 Fourth Schedule {st}: {fee} EUR, year {i}{if last then "+" else ""}{if mult == 10000 then "" else ", autogas -10 %"}" }
 def lcTable (st : String) (fuels : List VehicleFuel) (mult : Int) (rf rt : Nat) (a : VehicleAttr) (edges : List Int)
@@ -84,7 +84,7 @@ def lcF (rules : List VehicleTax) : Family :=
 def lcNotes (noVeh : List String) (g : CanonGlobal) : List String :=
   if g.vehicles.isEmpty then noVeh else
   vehicleTaxUnknown lcNm lc25 g
-  ++ (if g.vehicles.any (fun v => v.kind != "car") then ["5200 circulation licence fee: vehicles other than M1 (motorcycles item 3, goods vehicles, buses) not computed (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind != .car) then ["5200 circulation licence fee: vehicles other than M1 (motorcycles item 3, goods vehicles, buses) not computed (grade C)"] else [])
   ++ ["5200 circulation licence fee: electric (item 11) and hybrid cars, diesel 2009-2020 below Euro 5, cars before 2009 older than year 19 not computed (C); year = tax year - year of first registration; a used import from 2021 read under item 1B (B)"]
 /-- guards: the sum over the rules that compute vehicle `v` in year `y` -/
 def lcSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=

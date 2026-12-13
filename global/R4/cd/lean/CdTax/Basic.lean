@@ -77,7 +77,7 @@ def ipr (r : Int) (deps : Nat) : Int :=
   let reduced := t - pct (perDependant * d) t
   max (12 * minMonth) reduced
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let socIn := (c.int? "cnssEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && socIn == 0
@@ -168,7 +168,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard ipr 600000 0 = 30000
 
 -- Y2025 O.-L. 69/009 arts. 63 §2, 89–90 symmetry guards: swapping spouses must not change household IPR
-private def qaMarried25 (w0 w1 : Int) (nCh : Nat) (raw : Lean.Json := Lean.Json.null) : Canon :=
+private def qaMarried25 (w0 w1 : Int) (nCh : Nat) (raw : Lean.Json := Lean.Json.null) : HouseholdLine :=
   { id := "qa", year := 2025, married := true, children := List.replicate nCh { age := 10 },
     adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }], raw := raw }
 

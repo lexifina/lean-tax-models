@@ -82,7 +82,7 @@ def charges (cs : List DCls) (g : CanonGlobal) : List Charge :=
       if ds.isEmpty then [] else
       (if c.perDisposal then ds.map (fun d => [d]) else [ds]).map fun part =>
         charge .pit c.tax (isum (part.map (·.gain))) (fun _ => divR .down (gainsOf c part * c.ratioNum) c.ratioDen) (fun v => r.due v)
-          (event := "disposals") (statute := c.statute)
+          (event := "disposals") (onDisposal := true) (statute := c.statute)
     | _, _ => []
 
 def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=

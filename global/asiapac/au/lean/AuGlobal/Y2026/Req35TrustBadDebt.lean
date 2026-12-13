@@ -159,14 +159,21 @@ structure Input where
   commissionerStakeDiscretion : Bool := false
   passesControlTest : Bool := false
   rateBp : Int := 4500
+  /-- L018 (reviewer D4 2026-12-12): the facts the reader took as a default because the input does not give them (or gives
+  a value outside the list), one note each (`readInput`) -/
+  assumed : List String := []
   deriving BEq, Repr
 
-/-- Result of evaluating ITAA 1936 s. 63G and Sch 2F ss. 267-25 and 267-65. -/
+/-- Result of evaluating ITAA 1936 s. 63G and Sch 2F ss. 267-25 and 267-65. `assumed` (L018, reviewer D4 2026-12-12): the
+input facts the result rests on that were not given and were read as a default (the trust's type, the provision, the
+control test, the beneficiary rate). Until now the result could not say that a denial rested on an absent fact (an
+absent control test reads as failed, so the deduction is denied); each is now reported in `unsupported`. -/
 structure Eval where
   deniedEarlier : Int := 0
   deniedCurrent : Int := 0
   deniedLastDay : Int := 0
   allowedCurrentUnlisted : Int := 0
+  assumed : List String := []
   deriving BEq, Repr
 
 def Eval.totalDenied (e : Eval) : Int :=
@@ -218,7 +225,7 @@ def evaluate (inp : Input) : Eval :=
     if inp.debtLastDay && cAmt > 0 then (cAmt, 0) else (0, cAmt)
   -- Sch 2F ss. 267-25 and 267-65 apply only to non-fixed trusts that are not excepted trusts throughout the test period.
   if !inp.isNonFixed || inp.isExcepted then
-    { deniedLastDay := deniedLD }
+    { deniedLastDay := deniedLD, assumed := inp.assumed }
   else
     let deniedE :=
       if eAmt > 0 && inScope267_25 inp.provision && !passes267_25 inp then eAmt else 0
@@ -229,7 +236,7 @@ def evaluate (inp : Input) : Eval :=
       else
         (0, remCurr)
     { deniedEarlier := deniedE, deniedCurrent := deniedC,
-      deniedLastDay := deniedLD, allowedCurrentUnlisted := allowedUnlisted }
+      deniedLastDay := deniedLD, allowedCurrentUnlisted := allowedUnlisted, assumed := inp.assumed }
 
 /-- Default and override tax rates in basis points (ITRA 1986 ss. 12(9), 23(2), 23AA). -/
 def resolveRateBp (co : Lean.Json) : Int :=
@@ -289,7 +296,24 @@ def readInput (g : CanonGlobal) : Input :=
     passesStakeTest := TaxKernel.K.«passesStakeTest».bool co,
     commissionerStakeDiscretion := TaxKernel.K.«commissionerStakeDiscretion».bool co,
     passesControlTest := passesCtrl,
-    rateBp := resolveRateBp co }
+    rateBp := resolveRateBp co,
+    assumed :=
+      (if !(TaxKernel.K.«nonFixedTrust».has co) && !(["nonFixed", "discretionary", "fixed", "family", "excepted"].contains tType)
+          && !hasNonFixedFlag && !hasFixedFlag then
+        ["trust type not given (nonFixedTrust, trustType, flags): read as a fixed trust, so Sch 2F ss. 267-25 and 267-65 are not applied"]
+       else []) ++
+      (let pv := TaxKernel.K.«badDebtProvision».str co
+       if pv == "" then ["badDebtProvision not given: read as ITAA 1997 s. 25-35"]
+       else if parseProvision pv == .itaa1997_25_35 && !(["itaa1997_25_35", "s25-35", "25-35"].contains pv) then
+         [s!"badDebtProvision \"{pv}\" not recognised: read as ITAA 1997 s. 25-35"]
+       else []) ++
+      (if !(TaxKernel.K.«passesControlTest».has co) && !(TaxKernel.K.«controlChanged».has co) then
+        ["control test not given (passesControlTest, controlChanged): read as failed (s. 267-45 / 267-75 not met)"]
+       else []) ++
+      (if !(TaxKernel.K.«trustTaxRateBp».has co)
+          && !(["companyBre", "company"].contains (TaxKernel.K.«trustBeneficiaryType».str co)) then
+        ["beneficiary not given (trustTaxRateBp, trustBeneficiaryType): taxed at the 45 % s. 99A trustee rate (ITRA 1986 s. 12(9))"]
+       else []) }
 
 def statuteNote (e : Eval) (rateBp : Int) : String :=
   let parts : List String :=
@@ -335,7 +359,7 @@ def unsupported (g : CanonGlobal) : List String :=
     if e.totalDenied > 0 then
       ["ITAA 1936 Sch 2F Div 269/270 & Div 6: pattern/stake/control test flags taken as inputs; Div 270 income-injection test and individual beneficiary bracket allocation are not modelled"]
     else []
-  n1 ++ n2
+  n1 ++ n2 ++ (if e.totalDenied > 0 || e.allowedCurrentUnlisted > 0 then e.assumed.map (s!"assumed input: " ++ ·) else [])
 
 -- Unit verification guards
 -- 1. Non-fixed trust, earlier-year bad debt ($100,000), fails control test → denied under s. 267-25, 45% s. 99A rate = $45,000.
@@ -414,6 +438,12 @@ def unsupported (g : CanonGlobal) : List String :=
                       currentYearBadDebt := 100000, provision := .itaa1997_25_35,
                       debtLastDay := true }
   e.deniedLastDay == 100000 && taxDue e.totalDenied 4500 == 45000
+
+-- 12. L018 (reviewer D4): a reader default the result rests on is carried into the result (and reported in `unsupported`).
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard
+  let e := evaluate { isTrust := true, isNonFixed := true, earlierYearBadDebt := 100000, assumed := ["x"] }
+  e.deniedEarlier == 100000 && e.assumed == ["x"]
 
 -- 11. Corporate beneficiary rate (BRE 25% = $25,000; non-BRE 30% = $30,000).
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -25,30 +25,36 @@ every undated line, every `"year"` line, every date inside the same period for a
 namespace TaxKernel.Global
 open Lean TaxKernel
 
-/-- A heading (its OECD code as printed, e.g. `"1200"`), or one family of it: the charges whose tax name starts with
-`family`. -/
+/-- A heading (its OECD heading, e.g. `.cit`; L057 D5: was its code as a String), or one family of it: the charges
+whose typed id is one of `familyIds` (L057 D18; was: whose tax name starts with `family`). -/
 structure HeadingSel where
-  oecd : String
+  oecd : Oecd
+  /-- the family's printed label (JSON `family`; never read by `hits`) -/
   family : Option String := none
+  /-- L057 D18: the family's typed charge ids (`hits` reads these when `family` is set; was `c.tax.startsWith family`) -/
+  familyIds : List ChargeId := []
   deriving Repr, Inhabited, DecidableEq
 
 /-- The charge belongs to the heading (or family). -/
 def HeadingSel.hits (s : HeadingSel) (c : Charge) : Bool :=
-  c.oecd.code == s.oecd && (match s.family with | none => true | some f => c.tax.startsWith f)
+  c.oecd == s.oecd && (match s.family with | none => true | some _ => s.familyIds.any c.isId)
 
 /-- The annual period (`YYYYMMDD`, both ends included) of one heading or family in one key. -/
 structure HeadingPeriod where
   key : Nat
-  oecd : String
+  /-- L057 D5: the heading (was its code as a String) -/
+  oecd : Oecd
   family : Option String := none
   annualFrom : Nat
   annualTo : Nat
+  /-- L057 D18: the family's typed charge ids (see `HeadingSel.familyIds`) -/
+  familyIds : List ChargeId := []
   deriving Repr, Inhabited, BEq
 
 /-- A model's heading periods (headings not listed follow the key's annual period). -/
 abbrev HeadingPeriods := List HeadingPeriod
 
-def HeadingPeriod.sel (h : HeadingPeriod) : HeadingSel := { oecd := h.oecd, family := h.family }
+def HeadingPeriod.sel (h : HeadingPeriod) : HeadingSel := { oecd := h.oecd, family := h.family, familyIds := h.familyIds }
 
 /-- The headings and families with periods: families first (a family wins over its whole heading). -/
 def headingSels (hs : HeadingPeriods) : List HeadingSel :=
@@ -187,11 +193,14 @@ def headingsOut (base : GlobalModel) (ms : YearModels) (args : List String) (ss 
     charges := headingPart ss om none ++ ss.flatMap (fun s => headingPart ss (og s) (some s))
       ++ (match oe with | some o => o.charges.filter (·.byEvent) | none => []),
     benefits := match om with | some o => o.benefits | none => 0,
-    covered := (covA om (fun x => !ss.any (fun s => s.family.isNone && s.oecd == x.code && moved s))
-      ++ ss.flatMap (fun s => if s.family.isNone then covA (og s) (fun x => x.code == s.oecd) else [])
+    covered := (covA om (fun x => !ss.any (fun s => s.family.isNone && s.oecd == x && moved s))
+      ++ ss.flatMap (fun s => if s.family.isNone then covA (og s) (fun x => x == s.oecd) else [])
       ++ (match oe with | some o => o.covered.filter (·.byEvent) | none => [])).eraseDups,
     absent := match om with | some o => o.absent | none => (match oe with | some o => o.absent | none => []),
     notes := (nts om ++ ss.flatMap (fun s => nts (og s)) ++ nts oe).eraseDups,
+    assumed := (base.inputNotes ga ++ (match om with | some o => o.assumed | none => [])
+      ++ ss.flatMap (fun s => match og s with | some o => o.assumed | none => [])
+      ++ (match oe with | some o => o.assumed | none => [])).eraseDups,
     unsupported := (uns om ++ ss.flatMap (fun s => uns (og s)) ++ uns oe).eraseDups
       ++ headingMissing base ms args ga ss k.annual (lab k.annual) none
       ++ (ss.flatMap (fun s => headingMissing base ms args ga ss (hk s) (lab (hk s)) (some s))).eraseDups
@@ -327,7 +336,7 @@ def headingsJson (o : OutGlobal) (k : KeyWhen) (ss : List HeadingSel) (hk : Head
   let st (x : Option Nat) : Json := Json.str (match keyModel ms x, x with
     | some _, some y => toString y
     | _, _ => "not modelled")
-  let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd)] ++
+  let row (s : HeadingSel) : Json := Json.mkObj ([("oecd", Json.str s.oecd.code)] ++
     (match s.family with | some f => [("family", Json.str f)] | none => []) ++
     [("taxYear", match hk s with | some y => toJson y | none => Json.null), ("rules", st (hk s))])
   (datedJsonK o k ms).setObjVal! TaxKernel.K.«rulesOfHeadings».name
@@ -400,7 +409,7 @@ theorem headingsLine_undated (base : GlobalModel) (ms : YearModels) (ps : Period
     (fun j g hp hg s _ => headingKey_undated ps hs lawDate g s (h j g hp hg))
 
 def HeadingPeriod.toJson (h : HeadingPeriod) : Json :=
-  Json.mkObj ([("key", Lean.toJson h.key), ("oecd", Json.str h.oecd)] ++
+  Json.mkObj ([("key", Lean.toJson h.key), ("oecd", Json.str h.oecd.code)] ++
     (match h.family with | some f => [("family", Json.str f)] | none => []) ++
     [("annual", Json.arr #[Json.str (ymdString h.annualFrom), Json.str (ymdString h.annualTo)])])
 
@@ -418,7 +427,7 @@ def headingsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (hs : Head
   let (lawDate, rest) := dateArg (args.filter (· != "--global"))
   if rest.contains "--version" then
     IO.println (Json.compress (Json.mkObj [("country", Json.str base.code), ("name", Json.str base.name),
-      ("currency", Json.str base.currency), ("year", Json.str base.year), ("kernel", Json.str kernelVersionGlobal),
+      ("currency", Json.str base.currency), ("year", Json.str (base.yearLabel.getD (toString base.year))), ("kernel", Json.str kernelVersionGlobal),
       ("schema", Json.str "global/2.0")]))
     return 0
   if rest.contains "--years" then

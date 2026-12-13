@@ -1,3 +1,4 @@
+import EtGlobal.Sub
 import EtTax.Legacy
 import EtGlobal.Consumption
 import EtGlobal.Corporate
@@ -16,6 +17,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry EtTax.country) with
+    inputNotes := EtGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside EtSub, reported
     families := [vat, excise, corporate, stampTitle, divTax, intTax, shareGainFamily, typedRentFamily, poessa], unsupported,
     notes := ["Ethiopia 2025 (R4): VAT Proclamation No. 1341/2024 (Federal Negarit Gazette No. 61, 21 August 2024); tax year EFY 2018 (8 July 2025 - 7 July 2026), the fiscal year beginning in 2025 (Proclamation 1395/2025 art. 4: income derived as of July 8, 2025); EFY 2017 (8 July 2024 - 7 July 2025) is in no key"] }
 
@@ -27,7 +29,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (EtTax.country.computeWith args c).toJson :=
   conservative_pit model EtTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

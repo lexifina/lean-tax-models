@@ -29,14 +29,14 @@ def stB : String := "Ley 6927 Anexo arts. 3, 5-11 as substituted by Ley 6948, fr
 
 def iibbF26 : Family :=
   Family.dated "5112 impuesto sobre los ingresos brutos (CABA)" [.salesTax]
-    (versions [("2026-01-01", famWith 2004000000 364000000 stA), ("2026-06-01", famWith 2154300000 391128000 stB)])
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), famWith 2004000000 364000000 stA), ((TaxKernel.Global.CalDay.ymd 2026 6 1), famWith 2154300000 391128000 stB)])
 
 def cedEv : String := "; 2026: art. 98 c) unchanged by Ley 27.802; art. 99 real-estate gains exempt for sales from 1.1.2026 (art. 26 n))"
 
 def cedF26 : Family :=
   { ArGlobal.Capital.cedF with
     run := fun a g p =>
-      ((ArGlobal.Capital.cedF.run a g p).filter fun ch => ch.statute.startsWith "LIG (t.o. 2019) art. 98 c)").map
+      ((ArGlobal.Capital.cedF.run a g p).filter fun ch => ch.isId ArGlobal.Capital.cedSharesId).map
         fun ch => { ch with statute := ch.statute ++ cedEv } }
 
 def notes26 (g : CanonGlobal) : List String :=

@@ -24,11 +24,11 @@ def withSelfNote (s : String) (o : Out) : Out :=
 def selfNote25 : String :=
   "self-employment: this PIT line excludes the income; a separate global 1100 charge may apply under Ley 181/2025 art. 49.1; see global unsupported messages for scope and uncomputed amounts"
 
-def out25 (c : Canon) : Out := withSelfNote selfNote25 (CuTax.out c)
+def out25 (c : HouseholdLine) : Out := withSelfNote selfNote25 (CuTax.out c)
 
 def country25 : Country := { CuTax.country with compute := out25, computeWith := fun _ c => out25 c }
 
-def hh (w se : Int) : Canon := { id := "t", adults := [{ wages := w, selfEmployment := se }] }
+def hh (w se : Int) : HouseholdLine := { id := "t", adults := [{ wages := w, selfEmployment := se }] }
 -- without self-employment the line is the 1.x line; with it only the note differs
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh 0 0, hh 60000 0, hh 600000 0].all fun c => (out25 c).toJson == (CuTax.out c).toJson
@@ -39,6 +39,6 @@ def hh (w se : Int) : Canon := { id := "t", adults := [{ wages := w, selfEmploym
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end CuGlobal

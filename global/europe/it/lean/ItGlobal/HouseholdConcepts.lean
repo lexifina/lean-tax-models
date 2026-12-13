@@ -74,34 +74,42 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | businessSocial (ordinary : Bool)
   | employerPensionIncome
   | principalHomeInterest
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -119,7 +127,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -141,7 +149,7 @@ def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
 
 def pitOf (cs : List Charge) : Int := isum ((cs.filter (fun c => c.oecd == .pit)).map (·.due))
 
-def personalCreditRoom (model : GlobalModel) (args : List String) (household : Canon) (index : Nat) : Int :=
+def personalCreditRoom (model : GlobalModel) (args : List String) (household : HouseholdLine) (index : Nat) : Int :=
   let details := (model.pit args household).getObjValD TaxKernel.K.«detail».name
   match (details.getObjValD s!"adult{index + 1}").getObjValD TaxKernel.K.«impostaNetta».name with
   | .num amount => pos (divR .halfUp amount.mantissa ((10 : Int) ^ amount.exponent))
@@ -313,7 +321,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let assessed := withHh g (h.setObjVal! TaxKernel.K.«itAssessPrincipalHomeInterest».name (toJson true))
     { st with g := assessed, out := st.out ++ delta m args g assessed .pit r.name r.statute x } -- TUIR arts. 11(3), 15(1)(b): carry the claimant's remaining national IRPEF forward.
   | .employerPensionIncome =>
-    let year := if m.year == "2026" then 2026 else 2025
+    let year := if m.year == 2026 then 2026 else 2025
     let excess := ITTax.PensionCoord.employerExcessCents year x
     if excess == 0 then st else
       let updated := withHh g (mapIdx h "adults" ai (fun adult => adult.setObjVal! TaxKernel.K.«itPayrollPensionInEmploymentBase».name (toJson true)))
@@ -330,7 +338,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let updated := if ordinary then withHh g (mapIdx (addTo h ai "selfEmployment" x) "adults" ai
           (fun adult => TaxKernel.K.«itOrdinaryProfessionalComponent».addInt adult x)) else g
       let income := if ordinary then delta m args g updated .pit r.name r.statute x else []
-      let social := professionalCharges m.year person (ai + 1) x cents
+      let social := professionalCharges (toString m.year) person (ai + 1) x cents
       { st with g := updated, out := st.out ++ income ++ social }
   | .deduct =>
     match r.std with
@@ -482,7 +490,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -574,38 +582,38 @@ def itRules (y26 : Bool) : List Rule :=
     then "TUIR art. 15 c. 1 lett. e-bis) (19 % delle spese per la frequenza scolastica fino a 1.000 EUR per alunno, L. 207/2024 art. 1 c. 13), c. 3-bis; art. 16-ter c. 1-3, 5-bis"
     else "TUIR art. 15 c. 1 lett. e-bis) (19 % delle spese per la frequenza scolastica fino a 1.000 EUR per alunno, L. 207/2024 art. 1 c. 13), c. 3-bis; art. 16-ter c. 1-3"
   [
-  { key := "employeeShareBenefit", who := .adult, name := "Azioni assegnate ai dipendenti",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Azioni assegnate ai dipendenti",
     statute := "TUIR art. 51 c. 1 e c. 2 lett. g) (azioni offerte alla generalità dei dipendenti esenti fino a 2.065,83 EUR; altrimenti reddito di lavoro dipendente)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 2065) else x, acts := [.add "wages" .income] },
-  { key := "investmentLoanInterest", who := .household, name := "Interessi passivi su finanziamenti per investimenti",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 2065) else x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Interessi passivi su finanziamenti per investimenti",
     statute := "TUIR art. 45 c. 1 (il reddito di capitale è costituito dagli interessi e proventi senza alcuna deduzione)",
     taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [] },
-  { key := "retirementLumpSum", who := .adult, name := "Prestazione in capitale della previdenza complementare",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Prestazione in capitale della previdenza complementare",
     statute := "D.Lgs. 252/2005 art. 11 c. 6 (ritenuta a titolo d'imposta del 15 %, ridotta di 0,30 punti per ogni anno oltre il quindicesimo di partecipazione, fino al 9 %)",
     taxable := fun a _ => bp (TaxKernel.K.«retirementLumpSum».int a) (max 900 (1500 - 30 * pos (TaxKernel.K.«serviceYears».int a - 15))),
     acts := [.flat "Ritenuta sulla prestazione in capitale" 10000] },
-  { key := "employerPensionContribution", who := .adult, name := "IRPEF: contributi alla previdenza complementare oltre il limite deducibile",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "IRPEF: contributi alla previdenza complementare oltre il limite deducibile",
     statute := penCite,
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a), acts := [.employerPensionIncome] },
-  { key := "employerPensionContribution", who := .adult, name := "Contributo di solidarietà INPS (previdenza complementare)",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Contributo di solidarietà INPS (previdenza complementare)",
     statute := "D.Lgs. 252/2005 art. 16 c. 1; D.L. 103/1991 art. 9-bis conv. L. 166/1991 (contributo di solidarietà del 10 % a carico del datore di lavoro sulle contribuzioni alla previdenza complementare)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a),
     acts := [.levy .sscEmployer .employer .social "Contributo di solidarietà INPS" 1000] },
-  { key := "businessRevenue", who := .adult, name := "Reddito d'impresa o di lavoro autonomo (regime ordinario)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Reddito d'impresa o di lavoro autonomo (regime ordinario)",
     statute := "TUIR artt. 54, 56, 66 (ricavi o compensi meno spese)",
     taxable := fun a household => if itForf a household then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
     acts := [.businessSocial true] },
-  { key := "businessRevenue", who := .adult, name := "Imposta sostitutiva del regime forfetario",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Imposta sostitutiva del regime forfetario",
     statute := "L. 190/2014 art. 1 cc. 54, 57, 64, 71 (anno precedente: compensi ragguagliati 85.000 EUR e spese di lavoro indicate 20.000 EUR; cessazione nell'anno oltre 100.000 EUR; allegato 4: commercio 40 %, professioni 78 %, altre attività 67 %; imposta sostitutiva 15 %)",
     taxable := fun a household => if itForf a household then bp (TaxKernel.K.«businessRevenue».int a) (itCoeff a) else 0,
     acts := [.flat "Imposta sostitutiva (regime forfetario)" 1500, .businessSocial false] },
-  { key := "employerHousingValue", who := .adult, name := "Fabbricato concesso in uso al dipendente",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Fabbricato concesso in uso al dipendente",
     statute := "TUIR art. 51 c. 4 lett. c) (rendita catastale o canone di locazione, meno quanto trattenuto); art. 51 c. 1",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Detrazione interessi mutuo abitazione principale",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Detrazione interessi mutuo abitazione principale",
     statute := homeCite ++ "; TUIR art. 11 c. 3; D.Lgs. 446/1997 art. 49: onere qualificato del primo contribuente",
     taxable := fun h _ => pos (TaxKernel.K.«homeLoanInterest».int h), acts := [.principalHomeInterest] },
-  { key := "tuitionPaid", who := .household, name := "Detrazione spese di istruzione",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Detrazione spese di istruzione",
     statute := tuitCite,
     taxable := fun h _ =>
       let inc := itInc (((TaxKernel.K.«adults».arr h).toList).getD 0 Json.null)
@@ -616,12 +624,12 @@ def itRules (y26 : Bool) : List Rule :=
       let cutUsed := if TaxKernel.K.«homeLoanInterest».has h then min 440 (bp (min (pos (TaxKernel.K.«homeLoanInterest».int h)) 4000) 1900) else 0
       if y26 && inc > 200000 then pos (c0 - (440 - cutUsed)) else c0,
     acts := [.credit "Detrazione spese di istruzione" 10000 (-1) false] },
-  { key := "childInvestmentIncome", who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale)",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale)",
     statute := "TUIR art. 4 c. 1 lett. c) (i redditi dei figli minori soggetti all'usufrutto legale sono imputati per metà a ciascun genitore)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "Reddito di lavoro del figlio (tassazione propria)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Reddito di lavoro del figlio (tassazione propria)",
     statute := "TUIR art. 4 c. 1 lett. c) (esclusi i redditi di lavoro del minore); Cod. Civ. art. 324; TUIR art. 49",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 /-! model review, 2 Dec 2026. Income stated on a child under the ordinary income keys `dividends`, `interest` or
 `unearnedIncome` (before: read by no rule, so the income was untaxed; only `childInvestmentIncome` was read). One rule
@@ -631,26 +639,26 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale) (interest)",
     statute := "TUIR art. 4 c. 1 lett. c) (i redditi dei figli minori soggetti all'usufrutto legale sono imputati per metà a ciascun genitore); Cod. Civ. art. 324",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Redditi del figlio minore imputati ai genitori (usufrutto legale) (dividends)",
     statute := "TUIR art. 4 c. 1 lett. c) (i redditi dei figli minori soggetti all'usufrutto legale sono imputati per metà a ciascun genitore); Cod. Civ. art. 324",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "Redditi di capitale del figlio maggiorenne (tassazione propria)",
     statute := "TUIR art. 2 (soggetti passivi), art. 4 c. 1 lett. c) (solo i figli minori)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ itRules false
 def rules26 : List Rule := kidRules ++ itRules true
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Costo dei beni acquisiti per successione o donazione",
+  { key := TaxKernel.K.«acquiredBy», name := "Costo dei beni acquisiti per successione o donazione",
     statute := "TUIR art. 68 c. 1 e c. 6 (successione: valore definito o dichiarato ai fini dell'imposta di successione; donazione: costo del donante)",
     rw := basisRw false true false },
-  { key := "donatedToCharity", name := "Erogazione liberale in natura a un ente del Terzo settore",
+  { key := TaxKernel.K.«donatedToCharity», name := "Erogazione liberale in natura a un ente del Terzo settore",
     statute := "D.Lgs. 117/2017 art. 83 (detrazione 30 % fino a 30.000 EUR o deduzione nel limite del 10 % del reddito); DM 28 novembre 2019 (valore normale); la donazione non è una cessione a titolo oneroso (TUIR art. 67)",
     rw := charityRw true true } ]
 
@@ -703,3 +711,21 @@ example : ItGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+
+-- B7 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored TUIR art. 16-ter ceilings (ItGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Oneri
+open Lean
+private def b7h (inc : Nat) (kids : Nat) (tuition : Nat) : Json :=
+  Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Nat)), ("wages", toJson inc)]]),
+    ("children", Json.arr ((List.replicate kids (Json.mkObj [("age", toJson (10 : Nat))])).toArray)), ("tuitionPaid", toJson tuition)]
+/- TUIR art. 15 c. 1 lett. e-bis): 19 % of school expenses up to 1.000 euro a pupil; c. 3-bis: the 19 % credits fall
+   from 120.000 euro of income to nil at 240.000; art. 16-ter (L. 207/2024): above 75.000 euro the expenses are capped at
+   14.000 (to 100.000) or 8.000 euro times 0,50 / 0,70 / 0,85 / 1 (no / one / two / three or more children).
+   Income 150.000, ten children, 10.000 paid: 10.000 capped at 8.000, x 90.000 / 120.000 = 6.000, 19 % = 1.140;
+   income 90.000, ten children: 14.000 does not bind: 19 % x 10.000 = 1.900; income 150.000, two children, 3.000 paid:
+   2.000 (cap 6.800), x 0,75 = 1.500, 19 % = 285; income 250.000: nil. -/
+-- provenance: statute (TUIR art. 15 c. 1 lett. e-bis), c. 3-bis, art. 16-ter, via anchor anchor_ItGlobal_HouseholdConcepts_itOneriCeil)
+#guard [b7h 150000 10 10000, b7h 90000 10 10000, b7h 150000 2 3000, b7h 250000 2 3000].map (fun h =>
+  ((ItGlobal.HouseholdConcepts.itRules true).find? (·.name == "Detrazione spese di istruzione")).map (fun r => r.taxable h Json.null)) == [some 1140, some 1900, some 285, some 0]
+end B7Oneri
+-- B7 statute tests: end

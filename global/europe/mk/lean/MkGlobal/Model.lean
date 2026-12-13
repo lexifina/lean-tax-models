@@ -1,3 +1,4 @@
+import MkGlobal.Sub
 import MkGlobal.Pit
 import MkGlobal.Consumption
 import MkGlobal.Corporate
@@ -16,6 +17,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := MkGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside MkSub, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families ++ [MkGlobal.F2Gains0.family25],
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: NEEDS25 (reviewer R22): Not levied in 2025 and 2026: Zakon za danocite na imot cl. 1 (the property taxes are the property tax, the inheritance and gift tax and the real-estate transfer tax) and the north-macedonia-law act list at HEAD 16.11.2026, which holds no act creating a net wealth tax; PwC North Macedonia 2025 and 2026 list no such tax. (reviewer F1)" }],
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -23,7 +25,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MkTax.country.computeWith args c).toJson :=
   conservative_pit model MkTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

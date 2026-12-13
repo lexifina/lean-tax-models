@@ -23,8 +23,8 @@ namespace AmGlobal
 open TaxKernel TaxKernel.Global
 
 /-- tax in AMD × 100 per (hp × 100): rates by art. 244(1)-(2); `hp100` = horsepower × 100 -/
-def vptFull (kind : String) (seats : Int) (hp100 : Int) : Int :=
-  if kind == "motorcycle" then 40 * hp100
+def vptFull (kind : VehicleKind) (seats : Int) (hp100 : Int) : Int :=
+  if kind == .motorcycle then 40 * hp100
   else if seats ≥ 10 then (if hp100 ≤ 20000 then 100 * hp100 else 200 * hp100)
   else if hp100 ≤ 12000 then 200 * hp100
   else if hp100 ≤ 25000 then 300 * hp100 + 1000 * pos (hp100 - 15000)
@@ -38,7 +38,7 @@ def vptAgePct (y r : Nat) : Int :=
 def vptAmount (y : Nat) (v : Vehicle) : Int :=
   divR .down (vptFull v.kind v.seats (v.engineKw * 136) * vptAgePct y v.firstRegYear * (v.months : Int)) (100 * 100 * 12)
 
-def vptApplies (v : Vehicle) : Bool := v.kind == "car" || v.kind == "motorcycle"
+def vptApplies (v : Vehicle) : Bool := v.kind == .car || v.kind == .motorcycle
 
 def vptReady (v : Vehicle) : Bool := v.engineKw > 0 && v.firstRegYear > 0
 
@@ -94,15 +94,15 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
 
 -- 100 kW = 136 hp car (≤ 10 seats), released 2020, tax year 2025: 136 × 300 = 40 800 at 70 % = 28 560
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard vptFull "car" 5 13600 == 4080000
+#guard vptFull .car 5 13600 == 4080000
 #guard vptAgePct 2025 2020 == 70
 #guard vptAgePct 2025 2010 == 50
 #guard vptAgePct 2025 2023 == 100
 -- 200 hp car: 200 × 300 + 50 × 1 000 = 110 000; 300 hp: 300 × 500 + 150 × 1 000 = 300 000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard vptFull "car" 5 20000 == 11000000
-#guard vptFull "car" 5 30000 == 30000000
-#guard vptFull "car" 5 12000 == 2400000
+#guard vptFull .car 5 20000 == 11000000
+#guard vptFull .car 5 30000 == 30000000
+#guard vptFull .car 5 12000 == 2400000
 -- environmental tax: 136 hp, produced 2020, 2025 = 6th year: 10 x 1,6 = 16 per hp -> 2 176; 27,2 hp in its 2nd year: 2,5 -> 68
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard envBase10 13600 == 100

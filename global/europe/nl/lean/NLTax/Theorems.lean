@@ -126,6 +126,7 @@ theorem levy_step_middle (x : Int) (h1 : 4307300 ≤ x) (h2 : x + 1 ≤ t210.b2)
 /-- 50,327 % > 49,50 %: the middle band's combined rate exceeds the top rate. -/
 theorem middle_exceeds_top : 37480 + ahkRate + akRateD > 10 * t210.r3 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem levy_step_top (x : Int) (h1 : 7682008 ≤ x) (h2 : x + 1 ≤ 12907700) :
     levyNum (x + 1) - levyNum x = 49500 + akRateD := by
   dsimp only [levyNum, y2025, Table3.ticks, t210, pAOW, pAnw, pWlz, ahkNum, akNum, ahkMax, ahkRate, ahkStart, akRateA, akCapA,

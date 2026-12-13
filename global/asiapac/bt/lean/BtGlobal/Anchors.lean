@@ -1,5 +1,8 @@
+import BtGlobal.Social
+import BtGlobal.Y2026.Capital
 import BtGlobal.Y2026.Consumption
 import BtGlobal.Y2026.Corporate
+import BtGlobal.Y2026.Gst
 
 /-!
 # BtGlobal: parameters anchored in the in-force text
@@ -37,3 +40,27 @@ theorem anchor_BtGlobal_Y2026_passengerRate26 : ["87031010", "87031020", "870310
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/bt_excise_tax_act_2025.txt (sha256 b8857035ba97306f, offset 198090), in force: Excise Tax Act of Bhutan 2025 Schedule 1 headings 87.01-87.06 and 87.11 (50 codes); rates parsed from the text by a parser and the six rows the parser missed read by hand: "87.01 Tractors (other than tractors of heading 87.09). 8701.10.00 - Single axle tractors NMB 0% Road tractors for semi-trailers: 8701.21.00 With only compression-ignition in- NMB 0% ternal com- bustion piston engine (diesel or semi-diesel) 8701.22.00 With both compression-ignition in- NMB 0% ternal com- bustion piston engine (diesel or semi-diesel) and electric motor as motors for propulsion 8701.". Reviewed. -/
 theorem anchor_BtGlobal_Y2026_transportRate26 : ["87021000", "87022000", "87023000", "87024000", "87029000", "87041000", "87042100", "87042200", "87042300", "87043100", "87043200", "87044100", "87044200", "87044300", "87045100", "87045200", "87046000", "87049000", "87011000", "87012100", "87012200", "87012300", "87012400", "87012900", "87013000", "87019100", "87019200", "87019300", "87019400", "87019500", "87051000", "87052000", "87053000", "87054000", "87059000", "87060010", "87060020", "87060030", "87060040", "87060050", "87091100", "87091900", "87111000", "87112000", "87113000", "87114000", "87115000", "87116000", "87119020", "87119090"].map BtGlobal.Y2026.transportRate26 = [some 900, some 500, some 500, some 0, some 900, some 900, some 500, some 900, some 900, some 500, some 900, some 500, some 500, some 500, some 500, some 500, some 0, some 900, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 0, some 500, some 500, some 0, some 500, some 500, some 500, some 500, some 1800, some 900, some 500, some 0, some 500, some 900, some 900, some 2300, some 2700, some 4500, some 0, some 900, some 4500] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bt_drc_notif_20251216_ita2025.txt (sha256 ba34f1f9682bb10b, offset 2546), in force: DRC public notification 16.12.2025 on the Income Tax Act of Bhutan 2025 (Chapter 11), para 2 TDS table items 2-5; operative 1 January 2026: "Service fees and contractual 2% for residents​ income 5% for non-residents Government, Royalty income 5% for resident and 3 Semi-Government, Company, non-residents Business, Non-Government Rental income 5% for resident and non-resident Organisations (NGO’s), and Persons/Individuals Other investment income 5% for resident and (other than interest and non-residents dividend) 4 Financial Institutions". Reviewed.B. -/
+theorem anchor_BtGlobal_Y2026_Corporate_wht26 : BtGlobal.Y2026.Corporate.wht26.rules.map (·.rateBp) = [10 * 100, 10 * 100, 5 * 100, 5 * 100, 5 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bt_gst_act2020_consol_drc.txt (sha256 270925caa93a7178, offset 143961), in force: GST Act of Bhutan 2020 as amended by the GST (Amendment) Act of Bhutan 2025 (DRC consolidation), Schedule I para 1 and Schedule II para 1; in force 1 January 2026: "imports of goods and services shall be 5%. [Amended by section 67 of the GST (Amendment) Act of Bhutan 2025] SCHEDULE II GST REGISTRATION THRESHOLD Paragraph Description No. 1. The registration turnover threshold shall be Ngultrum 5,000,000 per annum" -- text 5 x 100 = 500. Reviewed.B. -/
+theorem anchor_BtGlobal_Y2026_Gst_gst_standard : (BtGlobal.Y2026.Gst.gst.standard) = 500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bt_gst_act2020_consol_drc.txt (sha256 270925caa93a7178, offset 143961), in force: GST Act of Bhutan 2020 as amended by the GST (Amendment) Act of Bhutan 2025 (DRC consolidation), Schedule I para 1 and Schedule II para 1; in force 1 January 2026: "imports of goods and services shall be 5%. [Amended by section 67 of the GST (Amendment) Act of Bhutan 2025] SCHEDULE II GST REGISTRATION THRESHOLD Paragraph Description No. 1. The registration turnover threshold shall be Ngultrum 5,000,000 per annum" -- text 5000000 x 1 = 5000000. Reviewed.B. -/
+theorem anchor_BtGlobal_Y2026_Gst_gst_threshold : (BtGlobal.Y2026.Gst.gst.threshold) = 5000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bt_reg_working_conditions2022_moice.txt (sha256 adc9e53f4e22718a, offset 79721), in force: Regulation on Working Conditions 2022 s.225 (MoICE), commenced 1 January 2022, no later amendment found; applies 2026: "225. The employer and employee shall each contribute a minimum of 5% of an employee’s monthly basic wage to the credit of an employee’s provident fund account.". Reviewed.B. -/
+theorem anchor_BtGlobal_Social_employerPf : BtGlobal.Social.employerPf { id := "a", adults := [{ wages := 1234567 }] } 0 = 61728 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ita2025_drc_20261211.txt (sha256 ee346deeac7553fe, offset 643235), in force: Income Tax Act of Bhutan 2025, Schedule 3 para 9; in force 1 January 2026: "9. Dividend received up to Nu. 300,000.00 by an individual not being a business in an Income Year." -- text 300000 x 1 = 300000. Reviewed.B. -/
+theorem anchor_BtGlobal_Y2026_Capital_dividendExempt : BtGlobal.Y2026.Capital.dividendExempt = 300000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ita2025_drc_20261211.txt (sha256 ee346deeac7553fe, offset 643108), in force: Income Tax Act of Bhutan 2025, Schedule 3 para 8; in force 1 January 2026: "8. Income from interest received from fixed deposit up to Nu. 400,000 in an Income Year by an individual not being a business." -- text 400000 x 1 = 400000. Reviewed.B. -/
+theorem anchor_BtGlobal_Y2026_Capital_interestExempt : BtGlobal.Y2026.Capital.interestExempt = 400000 := by decide

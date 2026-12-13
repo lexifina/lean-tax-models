@@ -1,6 +1,8 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-! # Declared surviving-spouse cash succession, 2025 and 2026
 
@@ -94,13 +96,13 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
     ["Spousal cash succession: confirmed complete assignment to one resident surviving spouse. ET303(1) actual nominal COP cash; ET307(3) one3250current-yearUVTcap, ET314 ordinary15% above it. No ET307(4) inheritance20% exemption for the surviving spouse. Other estate/property/recipient qualifications and declaration/payment precision not inferred."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   let families := m.families.map (fun f =>
-    if f.name == "4300 Ganancia ocasional (herencias, legados y donaciones) (reviewer F1)" then
+    if (f.id == some CoGlobal.FamilyIds.fam4300GananciaOcasionalHerenciasLegados) then
       { f with run := fun args g prior =>
           let old := f.run args g prior
           if !qualified m g then old else old.map (fun c =>
-            if c.event != "inheritance 1" then c else
+            if !(c.isId CoGlobal.ChargeIds.InheritanceTransfer && c.transfer == some 0) then c else  -- L057 (reviewer D18): typed id and transfer index, not the event text
             let taxable := pos (c.base - 3250 * uvt g.year)
             let amount := divR .down (1500 * taxable) BP
             let statute := "ET302/303(1)/307(3)/314; Law2277/2022arts30/33: confirmed complete nominal-COP-cash assignment to one resident surviving spouse,3250UVTpersonalcap,15% remaining gain. ET307(4) excludes surviving spouse from its inheritance20% branch. Res193/2024art1 UVT2025=49799; Res238/2025art1 UVT2026=52374. Official sources/conditions owners/CO/FIXES.md candidate16"

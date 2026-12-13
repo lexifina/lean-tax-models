@@ -89,14 +89,14 @@ def citCharge (g : CanonGlobal) : Charge :=
   let co := g.company
   let gift := charitableGift g
   if turnoverExempt g == some true then
-    charge .cit cit.name (cit.beforeLosses co) (fun _ => 0) (fun _ => 0) 0
+    charge .cit cit.name (chargeId := cit.chargeId) (cit.beforeLosses co) (fun _ => 0) (fun _ => 0) 0
       (statute := "Income Tax Act (Cap. 35) s. 10(4),(5): income exempt when complete basis-period gross turnover does not exceed BND 1000000")
   else if giftConfirmed co && gift > 0 then
     let (base, relieved, due) := qualifiedGiftTax co gift
-    charge .cit cit.name base (fun _ => relieved) (fun _ => due) 0
+    charge .cit cit.name (chargeId := cit.chargeId) base (fun _ => relieved) (fun _ => due) 0
       (statute := citStatute ++ "; s. 30(2)(c): eligible cash gifts limited to one-sixth of statutory income after losses; statutory qualification asserted by caller")
   else
-    charge .cit cit.name (cit.beforeLosses co) (fun _ => cit.taxableProfit co)
+    charge .cit cit.name (chargeId := cit.chargeId) (cit.beforeLosses co) (fun _ => cit.taxableProfit co)
       (fun _ => citTax co) 0 (statute := citStatute)
 
 def wht : Wht :=
@@ -144,5 +144,33 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .interest, amount := 1000 } == 25
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
+
+-- provenance: independent (hand arithmetic on the rule as cited, Cap. 35 text not held: s. 35(1)(f), (4), (5): 18.5 %; first BND 100 000 charged at one quarter, next BND 150 000 at one half)
+-- Profit 387 643: 100 000 x 4.625 % = 4 625; 150 000 x 9.25 % = 13 875; 137 643 x 18.5 % = 25 463.955;
+-- total 43 963.955, rounded down to 43 963.
+#guard citTax { profit := 387643 } == 43963
+-- provenance: independent (hand arithmetic on the rule as cited, Cap. 35 text not held: s. 35(7): qualifying company in its first three assessment years, first BND 100 000 exempt)
+-- Profit 213 457, qualifying: 0 + 113 457 x 9.25 % = 10 494.7725, rounded down to 10 494.
+#guard citTax { profit := 213457, flags := ["bnQualifyingCompanyFirstThreeYA"] } == 10494
+-- provenance: independent (hand arithmetic on the rule as cited, Cap. 35 text not held: s. 35(2), s. 9(4): 2.5 % of gross interest; s. 35(2A), s. 9(5): 10 %)
+-- 123 480 x 2.5 % = 3 087; 76 540 x 10 % = 7 654; 48 210 x 10 % = 4 821; 31 770 x 10 % = 3 177.
+#guard wht.amount { kind := .interest, amount := 123480 } == 3087
+#guard wht.amount { kind := .royalty, amount := 76540 } == 7654
+#guard wht.amount { kind := .services, amount := 48210 } == 4821
+#guard wht.amount { kind := .rent, amount := 31770 } == 3177
+
+-- provenance: independent (hand arithmetic on Cap. 35 2024 ed., held at global/officialaudit/go12/evidence/bn_income_tax_act_cap35_2024ed.txt, sha256 dce197e9825597266fbd37d56b3a0b1a134cfa98df582e615afda4ffedc98859, in force for YA 2025 and 2026; s. 35(4)(a) "for every dollar of the first $100,000 of the chargeable income, only 25 per cent shall be charged with tax", (b) "the next $150,000 ... only 50 per cent", s. 35(1)(f) "18.5 per cent", s. 30(2)(c) gift "not exceeding one-sixth of the net statutory income")
+-- Gift 12 345 (below one-sixth of every profit used); chargeable income n = profit - 12 345.
+-- (1) profit 387 572: n = 375 227; 100 000 x 4.625 % = 4 625; 150 000 x 9.25 % = 13 875; 125 227 x 18.5 % = 23 166.995;
+--     total 41 666.995, rounded down 41 666 (the fraction sits 0.005 below the next dollar, so the band edges count).
+#guard (qualifiedGiftTax { profit := 387572, flags := ["bnCashGiftIncludedInAddBacks"] } 12345) == (387572, 375227, 41666)
+-- (2) profit 387 518: n = 375 173; 4 625 + 13 875 + 125 173 x 18.5 % = 23 157.005; total 41 657.005, rounded down 41 657.
+#guard (qualifiedGiftTax { profit := 387518, flags := ["bnCashGiftIncludedInAddBacks"] } 12345) == (387518, 375173, 41657)
+-- (3) profit 226 118: n = 213 773 (inside the half-charged band); 4 625 + 113 773 x 9.25 % = 10 524.0025; total 15 149.0025, rounded down 15 149.
+#guard (qualifiedGiftTax { profit := 226118, flags := ["bnCashGiftIncludedInAddBacks"] } 12345) == (226118, 213773, 15149)
+-- provenance: statute (Cap. 35 2024 ed., same held file, s. 10(4): exempt "if its gross sales or turnover during the basis period does not exceed $1,000,000"; in force for YA 2015 onwards, so 2026)
+-- Turnover 1 000 000 is exempt; 1 000 000.5 exceeds the limit.
+#guard turnoverExempt { id := "c", year := 2026, entity := .company, household := { id := "c" }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("bnGrossTurnover", Lean.toJson (1000000 : Int))])] } == some true
+#guard turnoverExempt { id := "c", year := 2026, entity := .company, household := { id := "c" }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("bnGrossTurnover", Lean.Json.num ⟨10000005, 1⟩)])] } == some false
 
 end BnGlobal.Corporate

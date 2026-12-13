@@ -1,6 +1,8 @@
+import AdGlobal.Sub
 import AdGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import AdGlobal.FamilyIds
 
 /-!
 # AD 2025: Consumption family not reached (grade C)
@@ -82,12 +84,12 @@ theorem excise25_valid : TaxKernel.Global.Excise.wf excise25 = true := by decide
 
 def exciseCharges25 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
-    if s.good == .heatingOil && x.sub != "markedFossilHeatingDiesel"
+    if s.good == .heatingOil && AdGlobal.AdSub.ofText x.sub != AdGlobal.AdSub.«markedFossilHeatingDiesel»
     then excise.charges [s] else excise25.charges [s]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 Impost general indirecte (pass 9)", covers := [.vat, .excise],
+  [{ name := "5111 Impost general indirecte (pass 9)", id := some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9, covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])

@@ -3,6 +3,7 @@ import BeGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import BeGlobal.ChargeIds
 
 /-!
 # BE 2025: Impôt des sociétés (1200) and withholding on payments abroad
@@ -27,7 +28,7 @@ namespace BeGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Impôt des sociétés", sched := Schedule.flat 2500,
+  { name := "Impôt des sociétés", chargeId := some BeGlobal.ChargeIds.ImpotDesSocietes, sched := Schedule.flat 2500,
     lossFull := 1000000, lossExcessBp := 7000 }
 
 -- provenance: property (well-formedness of the parameter record)

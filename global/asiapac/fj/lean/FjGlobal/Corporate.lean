@@ -1,5 +1,6 @@
 import FjGlobal.Pit
 import TaxKernel.WellFormed
+import FjGlobal.ChargeIds
 
 /-!
 # Fiji 2025: company income tax (1200)
@@ -15,7 +16,7 @@ open TaxKernel TaxKernel.Global
 def rateOf (co : Company) : Int := if co.flags.contains "listed" then 2000 else 2500
 
 def cit (co : Company) : CorpRegime :=
-  { name := "Income tax on companies",
+  { name := "Income tax on companies", chargeId := some FjGlobal.ChargeIds.IncomeTaxOnCompanies,
     sched := Schedule.flat (rateOf co) }
 
 def citStatute : String := "Income Tax Act 2015 Schedule (as amended by the 2023 budget)"

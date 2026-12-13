@@ -1,3 +1,4 @@
+import OmGlobal.Sub
 import OmTax.Legacy
 import TaxKernel.Global
 import OmGlobal.Consumption
@@ -17,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry OmTax.country) with
+    inputNotes := OmGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside OmSub, reported
     families := [consumption, corporate, social, property, transfers], unsupported := unsupported, absent := otherAbsent,
     notes := ["Oman 2025, kernel 2.0 (global/R5/om); statutes cited per charge"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (OmTax.country.computeWith args c).toJson :=
   conservative_pit model OmTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

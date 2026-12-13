@@ -60,4 +60,8 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard (R4.exciseCharges accises26 [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) != (R4.exciseCharges MwGlobal.accises [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due)
 #guard (R4.exciseCharges accises26 [{ good := .petrol, amount := 10000, quantity := 1000 }] []).map (·.due) == (R4.exciseCharges MwGlobal.accises [{ good := .petrol, amount := 10000, quantity := 1000 }] []).map (·.due)
 
+-- provenance: statute (Eleventh Schedule para (c) 30 % and (c)(ii) additional 10 % above K5 billion, Act No. 36 of 2025 s. 6 (a); MRA notice 30.12.2025 "below K5 billion ... 30 percent and those in excess of K5 billion at 40 percent")
+-- profit 7,000,000,123: 30 % x 5,000,000,000 = 1,500,000,000; 40 % x 2,000,000,123 = 800,000,049.2; total 2,300,000,049 (kwacha down)
+#guard R4.corpTax citR26 MwGlobal.minT { profit := 7000000123, turnover := 100000000000, lossesForward := 0 } 1 == 2300000049
+
 end MwGlobal.Y2026.Corp

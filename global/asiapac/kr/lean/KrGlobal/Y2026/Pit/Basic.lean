@@ -167,6 +167,12 @@ def pensionCeilH2 : Int := 6370000
 def childAllowanceMonthly : Int := 100000
 def childAllowanceMaxAge : Nat := 7
 
+/-- 아동수당법 부칙 <법률 제21489호, 2026. 3. 20.> 제2조①: "2026년부터 2029년까지는 다음 각 호의 연도별 구분에 따른
+연령으로 한다. 1. 2026년: 9세" (so 제4조① reads "9세 미만" for 2026), and 제2조②: "2017년도에 출생한 아동에게는
+2026년부터 2029년까지 나이 도래와 관계없이 ... 매월 아동수당을 지급한다". With the model's age-at-year-end input,
+children born 2018 or later are aged 8 or less and the 2017 cohort is aged 9, so the 2026 bound is "age ≤ 9". -/
+def childAllowanceMaxAge2026 : Nat := 9
+
 /-! ## Tax year 2024 (tests round 2, `improve-emerging/IMPROVE.md`)
 
 Everything above also governs 2024 income except:

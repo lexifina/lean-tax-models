@@ -53,9 +53,11 @@ def importStatus (line : Lean.Json) (declaredGoods : List String) (good : Good) 
   | .error _ =>
     if declaredGoods.contains good.name then some true else
     let origin := (CustomsX.ofJson line).origin
-    if ["domestic", "MH", "MHL"].contains origin then some false
-    else if [2, 3].contains origin.length && origin.toList.all (fun c => 'A' ≤ c && c ≤ 'Z') then some true
-    else none
+    -- L057 (reviewer D6 2026-12-12): read as OriginIn (the kernel reads "MHL" as MH); text that is not a code: none, as before
+    match origin with
+    | .domestic | .code .MH => some false
+    | .code _ => some true
+    | _ => none
 
 def specificLines (g : CanonGlobal) : List (Spend × Option Bool) :=
   let raw := (TaxKernel.K.«consumption».arr g.raw).toList

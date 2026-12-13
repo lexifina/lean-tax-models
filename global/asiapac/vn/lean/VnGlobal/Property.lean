@@ -1,3 +1,4 @@
+import VnGlobal.Place
 import VnGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -24,7 +25,7 @@ def landTaxAssets (g : CanonGlobal) : List Asset :=
 def flatLandProfile (g : CanonGlobal) : Bool :=
   match landTaxAssets g with
   | [a] => (g.year == 2025 || g.year == 2026) && a.assessed > 0 &&
-      !a.region.isEmpty && TaxKernel.K.«vnLandTaxFlatProfileConfirmed».bool g.raw
+      VnGlobal.VnPlace.ofText a.region != VnGlobal.VnPlace.unstated && TaxKernel.K.«vnLandTaxFlatProfileConfirmed».bool g.raw
   | _ => false
 
 def prop0 : PropertyTax :=

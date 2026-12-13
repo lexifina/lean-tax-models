@@ -40,12 +40,12 @@ def families : List Family := [deptF deptRules26]
 def bebidas26 : ExciseRule :=
   { bebidas with sugarBands := [(0, 0, 1), (5000, 400, 1), (9000, 680, 1)], statute :="ET art. 513-1, 513-3, 513-4 (Ley 2277 de 2022 art. 54): 2026 per 100 ml: under 5 g added sugar $0; 5 g to under 9 g $40; 9 g or more $68 (Res. DIAN 000247 de 2025 art. 1; errata reviewer L2 co 6, A)" }
 def r26 : String := "DIAN Res. 000003 de 2026 art. "
-def gas26 : ExciseRule := fuelRule .petrol ingNac 80127 "2026-02-01" "" (r26 ++ "1 (Ley 1607 art. 168, Ley 1819 art. 219 par. 1): gasolina corriente $801,27 per gallon from 1 Feb 2026")
-def acpm26 : ExciseRule := fuelRule .diesel ingNac 76693 "2026-02-01" "" (r26 ++ "1: ACPM $766,93 per gallon from 1 Feb 2026")
-def cGas26 : ExciseRule := fuelRule .petrol carbono 21000 "2026-02-01" "" (r26 ++ "2 (Ley 1819 art. 222 par. 1, Ley 2277 art. 48): gasolina $210,00 per gallon from 1 Feb 2026")
-def cAcpm26 : ExciseRule := fuelRule .diesel carbono 23734 "2026-02-01" "" (r26 ++ "2: ACPM $237,34 per gallon from 1 Feb 2026")
+def gas26 : ExciseRule := fuelRule .petrol ingNac 80127 (some (TaxKernel.Global.CalDay.ymd 2026 2 1)) none (r26 ++ "1 (Ley 1607 art. 168, Ley 1819 art. 219 par. 1): gasolina corriente $801,27 per gallon from 1 Feb 2026")
+def acpm26 : ExciseRule := fuelRule .diesel ingNac 76693 (some (TaxKernel.Global.CalDay.ymd 2026 2 1)) none (r26 ++ "1: ACPM $766,93 per gallon from 1 Feb 2026")
+def cGas26 : ExciseRule := fuelRule .petrol carbono 21000 (some (TaxKernel.Global.CalDay.ymd 2026 2 1)) none (r26 ++ "2 (Ley 1819 art. 222 par. 1, Ley 2277 art. 48): gasolina $210,00 per gallon from 1 Feb 2026")
+def cAcpm26 : ExciseRule := fuelRule .diesel carbono 23734 (some (TaxKernel.Global.CalDay.ymd 2026 2 1)) none (r26 ++ "2: ACPM $237,34 per gallon from 1 Feb 2026")
 /-- A 2025 rate (Res. 000008 de 2025) closed on 31 Jan 2026. -/
-def to26 (r : ExciseRule) : ExciseRule := { r with validTo := "2026-02-01", statute := r.statute ++ ", to 31 Jan 2026 (Res. 000003 de 2026)" }
+def to26 (r : ExciseRule) : ExciseRule := { r with validTo := (some (TaxKernel.Global.CalDay.ymd 2026 2 1)), statute := r.statute ++ ", to 31 Jan 2026 (Res. 000003 de 2026)" }
 def fuelRules26 : List ExciseRule := [to26 gas25, gas26, to26 acpm25, acpm26, to26 cGas25, cGas26, to26 cAcpm25, cAcpm26]
 def evNat26 : String := "; 2026: unchanged (DIAN consolidated texts 2026-11; errata reviewer L2 co 4, 5, A)"
 
@@ -68,7 +68,7 @@ def exciseF26 : Family :=
 #guard cGas26.dutyOn { good := .petrol, amount := 0, quantity := 334000 } {} == 18529
 #guard cAcpm26.dutyOn { good := .diesel, amount := 0, quantity := 334000 } {} == 20941
 #guard (to26 gas25).dutyOn { good := .petrol, amount := 0, quantity := 31000 } {} == 6243
-#guard (to26 gas25).validTo == "2026-02-01" && gas26.validFrom == "2026-02-01"
+#guard (to26 gas25).validTo == (some (TaxKernel.Global.CalDay.ymd 2026 2 1)) && gas26.validFrom == (some (TaxKernel.Global.CalDay.ymd 2026 2 1))
 -- sugary drinks, 2 l: $68 x 20 = 1 360 at 10 g, $40 x 20 = 800 at 6 g (2025: 1 300, 760)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bebidas26.dutyOn { good := .nonAlcoholic, amount := 9000, quantity := 2000 } { sugarMg100ml := 10000 } == 1360

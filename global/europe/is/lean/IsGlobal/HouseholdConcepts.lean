@@ -73,26 +73,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -110,7 +115,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -356,7 +361,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -402,34 +407,41 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Iceland (lög um tekjuskatt nr. 90/2003; althingi.is, lagasafn) -/
 
 def rules25 : List Rule := [
-  { key := "childEarnings", who := .child, name := "Tekjuskattur barns innan 16 ára á launatekjur (4 %)",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Tekjuskattur barns innan 16 ára á launatekjur (4 %)",
     statute := "Lög um tekjuskatt nr. 90/2003, 6. gr. og 64. gr. 2. mgr. (launatekjur barns innan 16 ára skattlagðar sérstaklega hjá því), 66. gr. (4 % af tekjum umfram 180.000 kr., án persónuafsláttar); útsvar barna not modelled",
     taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then pos (TaxKernel.K.«childEarnings».int c - 180000) else 0,
     acts := [.flat "Tekjuskattur barns (4 %)" 400] },
-  { key := "childEarnings", who := .child, name := "Eigin skattur barns 16 ára eða eldra",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Eigin skattur barns 16 ára eða eldra",
     statute := "Lög um tekjuskatt nr. 90/2003, 1. gr. og 6. gr. (barn 16 ára eða eldra er sjálfstæður skattaðili)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own "wages"] },
-  { key := "childInvestmentIncome", who := .child, name := "Fjármagnstekjur barns innan 16 ára taldar með tekjum foreldris",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Fjármagnstekjur barns innan 16 ára taldar með tekjum foreldris",
     statute := "Lög um tekjuskatt nr. 90/2003, 6. gr. (barn innan 16 ára á framfæri foreldra er ekki sjálfstæður skattaðili), 64. gr. 1. mgr. (tekjur barnsins teljast með tekjum þess foreldris sem hærri hefur tekjur)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Eigin skattur barns 16 ára eða eldra á fjármagnstekjur",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Eigin skattur barns 16 ára eða eldra á fjármagnstekjur",
     statute := "Lög um tekjuskatt nr. 90/2003, 1. gr. og 6. gr. (barn 16 ára eða eldra er sjálfstæður skattaðili)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own "interest"] } ]
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own TaxKernel.K.«interest»] } ]
+
+-- provenance: statute (lög nr. 90/2003 66. gr. 2. mgr.: "skal vera 4% af tekjum umfram 300.000 kr.", Lagasafn 158a as at 2026-10-01)
+/-- 2026 child income-tax rate (bp) under lög nr. 90/2003 66. gr. 2. mgr. -/
+def childRate26Bp : Int := 400
+-- provenance: statute (lög nr. 90/2003 66. gr. 2. mgr.: "4% af tekjum umfram 300.000 kr.", Lagasafn 158a as at 2026-10-01)
+/-- 2026 child tax-free amount (kr) under lög nr. 90/2003 66. gr. 2. mgr. -/
+def childAllowance26 : Int := 300000
 
 def rules26 : List Rule := [
-  { key := "childEarnings", who := .child, name := "Tekjuskattur barns innan 16 ára á launatekjur (4 %)",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Tekjuskattur barns innan 16 ára á launatekjur (4 %)",
     statute := "Lög um tekjuskatt nr. 90/2003, 6. gr., 64. gr. 2. mgr. og 66. gr. 2. mgr. (L. 103/2025 2. gr., Lagasafn 158a: 4 % af tekjum umfram 300.000 kr., án persónuafsláttar); útsvar barna not modelled",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then pos (TaxKernel.K.«childEarnings».int c - 300000) else 0,
-    acts := [.flat "Tekjuskattur barns (4 %)" 400] },
-  { key := "childEarnings", who := .child, name := "Eigin skattur barns 16 ára eða eldra",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then pos (TaxKernel.K.«childEarnings».int c - childAllowance26) else 0,
+    acts := [.flat "Tekjuskattur barns (4 %)" childRate26Bp] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Eigin skattur barns 16 ára eða eldra",
     statute := "Lög um tekjuskatt nr. 90/2003, 1. gr. og 6. gr. (barn 16 ára eða eldra er sjálfstæður skattaðili)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own "wages"] },
-  { key := "childInvestmentIncome", who := .child, name := "Fjármagnstekjur barns innan 16 ára taldar með tekjum foreldris",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Fjármagnstekjur barns innan 16 ára taldar með tekjum foreldris",
     statute := "Lög um tekjuskatt nr. 90/2003, 6. gr. (barn innan 16 ára á framfæri foreldra er ekki sjálfstæður skattaðili), 64. gr. 1. mgr. (tekjur barnsins teljast með tekjum þess foreldris sem hærri hefur tekjur)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Eigin skattur barns 16 ára eða eldra á fjármagnstekjur",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Eigin skattur barns 16 ára eða eldra á fjármagnstekjur",
     statute := "Lög um tekjuskatt nr. 90/2003, 1. gr. og 6. gr. (barn 16 ára eða eldra er sjálfstæður skattaðili)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own "interest"] } ]
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 16 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own TaxKernel.K.«interest»] } ]
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

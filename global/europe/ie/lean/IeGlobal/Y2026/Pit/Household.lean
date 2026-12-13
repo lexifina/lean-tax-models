@@ -30,7 +30,7 @@ def euros (c : Int) : Int := divR .halfUp c 100
 /-- Declared SI312/1996 art.88 employment, all represented wages for the year.
 Concurrent-job, short-time, birth/pension and subsidiary-employment conditions
 are caller facts; absent/false leaves ordinary employment contributions active. -/
-def prsiClassJEmployment (c : Canon) (i : Nat) : Bool :=
+def prsiClassJEmployment (c : HouseholdLine) (i : Nat) : Bool :=
   if c.year != 2025 && c.year != 2026 then false else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
@@ -39,14 +39,14 @@ def prsiClassJEmployment (c : Canon) (i : Nat) : Bool :=
 TCA19/983/984/472: Schedule E and eligible employee-credit emoluments.
 USC531AM(1)(a)(I), SI312/1996 art.50A(b): excluded from USC/PRSI.
 Receipt asserts SWCA173 entitlement; only this benefit type, years2025/2026. -/
-def oneParentFamilyPayment (c : Canon) (i : Nat) : Int :=
+def oneParentFamilyPayment (c : HouseholdLine) (i : Nat) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   pos (((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«ieOneParentFamilyPayment».name).getInt?.toOption.getD 0)
 
 /-- The Class J flag declares eligibility but does not identify the statutory basis.
 No eligibility is inferred from annual pay, including below the weekly-pay boundary. -/
-def classJUnsupported (c : Canon) : List String :=
+def classJUnsupported (c : HouseholdLine) : List String :=
   if c.adults.zipIdx.any (fun (_, i) => prsiClassJEmployment c i) then
     ["Class J statutory basis not represented (S.I.312/1996 art.88(1)): pension/age, subsidiary employment (art.89 and Schedule C), employment of inconsiderable extent (arts.90,91,95), or prescribed course (SWCA71(10)). Results are conditional on the declared qualification. Annual pay does not establish weekly aggregate earnings, concurrent employment or systematic short-time conditions."] else []
 
@@ -54,25 +54,25 @@ def classJUnsupported (c : Canon) : List String :=
 care, a qualifying dependent other than the partner, residence/proximity,
 sole claim and joint assessment. Neither wages nor child count proves these.
 The one-year s.466A(7) history is an actual previous credit, not an inferred award. -/
-def homeCarerStatus (c : Canon) : String :=
+def homeCarerStatus (c : HouseholdLine) : String :=
   -- FA2000s12/TCA466A(1)-(2): the same actual-care declaration for each represented year.
   if c.year < 2022 || c.year > 2026 then "" else
   let s := (c.str? "ieHomeCarerStatus").getD ""
   if s == "qualified" || s == "notQualified" then s else ""
 
-def homeCarerSpouse (c : Canon) : Option Nat :=
+def homeCarerSpouse (c : HouseholdLine) : Option Nat :=
   if homeCarerStatus c != "qualified" then none else
   match c.int? "ieHomeCarerSpouse" with
   | some 0 => some 0
   | some 1 => some 1
   | _ => none
 
-def homeCarerPreviousCredit (c : Canon) : Int :=
+def homeCarerPreviousCredit (c : HouseholdLine) : Int :=
   if homeCarerStatus c != "qualified" || (homeCarerSpouse c).isNone then 0
   else if (c.str? "ieHomeCarerPreviousCreditMethod").getD "" != "ordinary" then 0
   else pos ((c.int? "ieHomeCarerPreviousCreditCents").getD 0)
 
-def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
+def homeCarerUnsupported (c : HouseholdLine) (r : HHResult) : List String :=
   if c.year < 2022 || c.year > 2026 then [] else
   let status := homeCarerStatus c
   if status == "notQualified" then []
@@ -89,7 +89,7 @@ def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
 
 /-- Actual business capital allowances already deducted from represented Case I/II
 profits, whole EUR. Missing/negative is unknown; zero asserts none. -/
-def businessCapitalAllowances (c : Canon) (i : Nat) : Option Int :=
+def businessCapitalAllowances (c : HouseholdLine) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   match ((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«iePrsiBusinessCapitalAllowances».name).getInt?.toOption with
@@ -98,14 +98,14 @@ def businessCapitalAllowances (c : Canon) (i : Nat) : Option Int :=
 
 /-- Ordinary business qualification is conditional on unrepresented exceptions.
 The threshold includes earnings and adds back actual business capital allowances. -/
-def classSBusinessUnsupported (c : Canon) : List String :=
+def classSBusinessUnsupported (c : HouseholdLine) : List String :=
   if c.year != 2025 && c.year != 2026 then [] else
   if c.adults.any (fun a => a.selfEmployment > 0) then
     ["Class S business qualification (SWCA20/21, Schedule1 Part3 paras3/4; SI312/1996 art.92): ordinary wages and occupational pensions count toward the EUR5,000 threshold, but only represented reckonable income is charged. Actual business capital allowances already deducted from profits can be supplied per adult; absent/invalid amounts are unknown, so a below-threshold result may change. Ordinary insurance, residence and absence of prescribed-relative, pre-retirement or special-employment exceptions are conditional. Post-pensionable-age Class S requires separate actual birth-year and State-pension-award facts; without valid facts the age66 stop remains conditional. WFP excludes Class S contributions from its statutory deductions; allocation of income tax to Schedule E and claim-period income remain conditional. Zero/loss business with deductions and PAYE-director timing require further facts."] else []
 
-def aggregateCapitalGainsUnsupported (c : Canon) : List String :=
+def aggregateCapitalGainsUnsupported (c : HouseholdLine) : List String :=
   if c.year == 2026 && c.capitalGains > 0 then
-    ["2026 aggregate capital-gains rate: Revenue's current guidance differs from the inherited rate for some disposal types; the later amending statutory provision is not verified. The inherited calculation is retained conditionally. Actual disposal date, type and relief facts are needed."] else []
+    ["2026 aggregate capital gains (household capitalGains): TCA 1997 s. 28(3) 33 % for disposals to 6.10.2026, 31 % for disposals on or after 7.10.2026 (Financial Resolution No. 3 of 6.10.2026; Finance (No. 2) Bill 2026 s. 41); the aggregate takes the rate of the line's \"date\" (undated: 33 %, the event date 1 July). Gains made on both sides of 7.10.2026 need disposal records with their dates; asset type and relief facts are not modelled."] else []
 
 /-- gfr1b (2026-11-30): TCA 1997 s. 1032 (Revenue Notes for Guidance, Part 45, Finance Act 2025 edition): "In general,
 non-resident individuals are not entitled to any of the normal personal allowances, deductions and reliefs (as set out
@@ -116,7 +116,7 @@ personal allowances, reliefs, etc. are available if the Irish sourced income is 
 All income this model reads is Irish, so the portion is the whole: an adult declared non-resident (`resident` or
 `taxResident` false) loses every credit only when neither the `nationality` (or `national` true) nor the
 `residenceCountry` (ISO alpha-2) is Irish, an EU state's or the UK's. -/
-def ieNoCredits (c : Canon) (i : Nat) : Bool :=
+def ieNoCredits (c : HouseholdLine) (i : Nat) : Bool :=
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let a := adults[i]?.getD Json.null
   let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
@@ -129,7 +129,7 @@ def ieNoCredits (c : Canon) (i : Nat) : Bool :=
   nr && !s1032
 
 /-- Actual birth year, only for the researched rule years. -/
-def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
+def prsiBirthYear (c : HouseholdLine) (i : Nat) : Option Nat :=
   if c.year != 2025 && c.year != 2026 then none else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   match ((adults[i]?.getD Json.null).getObjValD TaxKernel.K.«iePrsiBirthYear».name).getInt?.toOption with
@@ -138,12 +138,12 @@ def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
 
 /-- Explicit false asserts no contributory State-pension award before or during
 the full represented year. Unknown and mid-year transitions are not reconstructed. -/
-def statePensionContributoryAwarded (c : Canon) (i : Nat) : Option Bool :=
+def statePensionContributoryAwarded (c : HouseholdLine) (i : Nat) : Option Bool :=
   if c.year != 2025 && c.year != 2026 then none else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "ieStatePensionContributoryAwarded").toOption
 
-def continuingPrsiUnsupported (c : Canon) : List String :=
+def continuingPrsiUnsupported (c : HouseholdLine) : List String :=
   if c.year != 2025 && c.year != 2026 then [] else
   if c.adults.any (fun a => a.age ≥ 66 && (a.wages > 0 || a.selfEmployment > 0 ||
       c.interest > 0 || c.dividends > 0 || c.rentalIncome > 0)) then
@@ -151,7 +151,7 @@ def continuingPrsiUnsupported (c : Canon) : List String :=
 
 /-- A declared non-Class-A employment is outside this selected component
 comparison. Historical statutory Class J eligibility is not established. -/
-def euromodPrsiClassJ (c : Canon) (i : Nat) (args : List String) : Bool :=
+def euromodPrsiClassJ (c : HouseholdLine) (i : Nat) (args : List String) : Bool :=
   if !(args.contains "--euromod-prsi") || c.year < 2022 || c.year > 2025 then false else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
@@ -159,19 +159,19 @@ def euromodPrsiClassJ (c : Canon) (i : Nat) (args : List String) : Bool :=
 /-- Actual full eligibility under TCA531AN(3), at some point in the year.
 This is not a GP-only card, an income-derived HSE decision or a partner's card.
 Only the researched2025/2026 rule years accept this optional boolean fact. -/
-def uscFullMedicalCardEligible (c : Canon) (i : Nat) : Option Bool :=
+def uscFullMedicalCardEligible (c : HouseholdLine) (i : Nat) : Option Bool :=
   if c.year != 2025 && c.year != 2026 then none else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "ieUscFullMedicalCardEligible").toOption
 
-def uscMedicalCardUnsupported (c : Canon) : List String :=
+def uscMedicalCardUnsupported (c : HouseholdLine) : List String :=
   if c.year != 2025 && c.year != 2026 then [] else
   ["USC full medical-card eligibility (TCA531AN(3)): adult.ieUscFullMedicalCardEligible=true declares full eligibility under HealthAct1970 sections45/45A or Regulation883/2004 at some point in the represented year, not merely a GP visit card. HSE means, residence, dependency and EU entitlement are not calculated. Unknown/invalid facts give no medical-card reduction; an adult's eligibility is not transferred to a partner. Reduced rates apply for the whole year only while the represented aggregate USC income does not exceed EUR60000. Above that limit ordinary USC applies. Week53/extra-pay-date band expansion under531AN(5)-(8) requires actual payment facts and is not represented."]
 
 /-- An actual valid TCA473B claim and its qualifying annual payments, cents.
 The amount excludes subsidies/reimbursement, services, repairs and deposits,
 and is apportioned to the represented year. Qualification is not inferred. -/
-def rentQualifyingPayments (c : Canon) (i : Nat) : Option Int :=
+def rentQualifyingPayments (c : HouseholdLine) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let adults := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
   let adult := adults[i]?.getD Json.null
@@ -180,11 +180,11 @@ def rentQualifyingPayments (c : Canon) (i : Nat) : Option Int :=
   | some amount => if amount ≥ 0 then some amount else none
   | none => none
 
-def rentTaxCreditUnsupported (c : Canon) : List String :=
+def rentTaxCreditUnsupported (c : HouseholdLine) : List String :=
   if c.year != 2025 && c.year != 2026 then [] else
   ["Rent tax credit (TCA473B): actual adult.ieRentTaxCreditClaimValid=true plus nonnegative integer ieRentQualifyingPaymentsCents declares a valid claim and annual qualifying payments. No credit is inferred from rentalIncome, rent costs or unknown/invalid facts. The declaration asserts a State dwelling, qualifying residence/work/course use, a registered tenancy or landlord-consented qualifying licence, no excluded public/approved landlord or supported-tenant status, applicable relative restrictions, no s.836/114 double relief, and claim/evidence compliance. Child-course claims also require the statutory age/course/relationship conditions. Payments exclude reimbursement/subsidy, services, repairs and deposits and are apportioned to this year. These legal and payment facts are not independently computed. Joint assessment aggregates the partners' qualifying payments with one joint cap; single assessments have individual caps. The credit reduces only income tax after other credits/reliefs, never USC/PRSI or DIRT, and cannot exceed remaining ordinary income tax."]
 
-def mkHH (c : Canon) (args : List String := []) : HH :=
+def mkHH (c : HouseholdLine) (args : List String := []) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
   let sh (x : Int) (i : Nat) : Int :=
@@ -206,6 +206,7 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
     ({ age := a.age, wages := toCents a.wages, pension := toCents a.pension, se := toCents a.selfEmployment,
        dividends := toCents (sh (c.dividends + ndi) i), rent := toCents (sh c.rentalIncome i),
        interest := toCents (sh (c.interest - ndi) i), gains := toCents (sh c.capitalGains i),
+       cgtDate := TaxKernel.K.«date».str c.raw,  -- Y2026 (MQ3): the line's date sets the s. 28(3) rate (cgtRateOn)
        director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i || euromodPrsiClassJ c i args,
        oneParentPayment := toCents (oneParentFamilyPayment c i),
        prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i,
@@ -235,7 +236,7 @@ def itJson (r : ITResult) : Json := Json.mkObj ([
 /-- SWCA 2005 s. 227; S.I. 142/2007 art. 175, substituted by S.I. 447/2012 art. 6(b),
 with S.I. 634/2019 art. 5: 38 paid employee hours per fortnight, employment expected to continue
 at least three months; listed employment programmes are excluded. Minutes preserve fractional hours. -/
-def wfpEmploymentDeclared (c : Canon) : Bool :=
+def wfpEmploymentDeclared (c : HouseholdLine) : Bool :=
   let adults := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok v => v.getArr?.toOption.getD #[]
     | .error _ => #[]
@@ -244,7 +245,7 @@ def wfpEmploymentDeclared (c : Canon) : Bool :=
     (a.getObjVal? TaxKernel.K.«employmentExpectedMonths».name).isOk ||
     (a.getObjVal? TaxKernel.K.«employmentProgramme».name).isOk
 
-def wfpEmploymentEligible (c : Canon) : Bool :=
+def wfpEmploymentEligible (c : HouseholdLine) : Bool :=
   let adults := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok v => v.getArr?.toOption.getD #[]
     | .error _ => #[]
@@ -258,7 +259,7 @@ def wfpEmploymentEligible (c : Canon) : Bool :=
     else n) 0
   minutes >= 2280
 
-def euromodPrsiUnsupported (args : List String) (c : Canon) : List String :=
+def euromodPrsiUnsupported (args : List String) (c : HouseholdLine) : List String :=
   if !(args.contains "--euromod-prsi") then [] else
   if c.year < 2022 || c.year > 2025 then
     [s!"EUROMOD PRSI comparison: published system for {c.year} unread; ordinary PRSI and other selected readings retained."]
@@ -268,7 +269,7 @@ def euromodPrsiUnsupported (args : List String) (c : Canon) : List String :=
 /-- Actual declaration of the published `IsInEducation` predicate. The optional
 comparison scenario flag supplies missing older-child declarations only;
 explicit false/invalid values are never overridden. No education is inferred. -/
-def euromodChildEducation (c : Canon) (i : Nat) (args : List String) : Option Bool :=
+def euromodChildEducation (c : HouseholdLine) (i : Nat) (args : List String) : Option Bool :=
   let children := (c.raw.getObjValD TaxKernel.K.«children».name).getArr?.toOption.getD #[]
   let child := children[i]?.getD Json.null
   match child.getObjVal? TaxKernel.K.«ieEuromodIsInEducation».name with
@@ -281,7 +282,7 @@ IE_2025: `140#m * (54/52)`. `#m` is monthly, annualized by12.
 Source dependent-child condition: under16, or IsInEducation and under18
 in2022/23, under19 in2024/25. Separate2023 `bch_lump_s` is excluded.
 Source family/award scope and immutable source hash: owner LAW_NOTES. -/
-def euromodChildCore (c : Canon) (args : List String) : Option Int :=
+def euromodChildCore (c : HouseholdLine) (args : List String) : Option Int :=
   if c.year < 2022 || c.year > 2025 || c.adults.isEmpty || c.adults.length > 2 then none else
   let ageLimit : Nat := if c.year ≤ 2023 then 18 else 19
   let count : Option Nat := c.children.zipIdx.foldl (fun total (child, i) =>
@@ -302,7 +303,7 @@ def euromodChildCore (c : Canon) (args : List String) : Option Int :=
       else (if c.year == 2024 then 14 else 13) * 14000 * (n : Int)
     some amount
 
-def euromodChildCoreUnsupported (args : List String) (c : Canon) : List String :=
+def euromodChildCoreUnsupported (args : List String) (c : HouseholdLine) : List String :=
   if !(args.contains "--euromod-child-core") then [] else
   if c.year < 2022 || c.year > 2025 then
     [s!"EUROMOD child core comparison: published system for {c.year} unread; no comparison component emitted; actual benefits unchanged."]
@@ -332,11 +333,11 @@ def euromodEmployerNumerator (year age : Nat) (annualWages : Int) : Int :=
 
 /-- Separate published employer component on represented household wages.
 No company payroll, actual insurance class or fund entitlement is inferred. -/
-def euromodEmployer (c : Canon) : Option Int :=
+def euromodEmployer (c : HouseholdLine) : Option Int :=
   if c.year < 2022 || c.year > 2025 || c.adults.isEmpty || c.adults.length > 2 then none else
   some (divR .halfUp (sumL (c.adults.map fun a => euromodEmployerNumerator c.year a.age a.wages)) 10000)
 
-def euromodEmployerUnsupported (args : List String) (c : Canon) : List String :=
+def euromodEmployerUnsupported (args : List String) (c : HouseholdLine) : List String :=
   if !(args.contains "--euromod-employer") then [] else
   if c.year < 2022 || c.year > 2025 then
     [s!"EUROMOD employer comparison: published system for {c.year} unread; no comparison field; actual employer charges unchanged."]
@@ -345,7 +346,7 @@ def euromodEmployerUnsupported (args : List String) (c : Canon) : List String :=
     (if (euromodEmployer c).isNone then
       ["EUROMOD employer comparison: household outside the represented one/two-adult profile; no comparison field emitted."] else [])
 
-def outOf (args : List String) (c : Canon) : Out :=
+def outOf (args : List String) (c : HouseholdLine) : Out :=
   let h := mkHH c args
   let childCore := if args.contains "--euromod-child-core" then euromodChildCore c args else none
   let employerProfile := if args.contains "--euromod-employer" then euromodEmployer c else none

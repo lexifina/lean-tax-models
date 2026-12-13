@@ -23,7 +23,7 @@ def zaCgt26 : StackRule :=
 def stackBase26 : GlobalModel := GlobalModel.ofCountry Pit.k26
 def stackProbe26 : GlobalModel := stackBase26.withStack [zaCgt26]
 def stacked26 : List Family :=
-  stackProbe26.families.filter (·.name == "1100 income stacked on the 1.x income tax")
+  stackProbe26.families.filter (·.id == some TaxKernel.Global.stackFamilyId)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stacked26.length == 1
 

@@ -22,7 +22,7 @@ def giftF26 : Family :=
       else [] }
 
 def giftFamilies26 : List Family :=
-  [Family.dated "1100 PIT on inheritances and gifts" [.pit] (versions [("2026-01-01", VnGlobal.Capital.giftF), ("2026-07-01", giftF26)])]
+  [Family.dated "1100 PIT on inheritances and gifts" [.pit] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), VnGlobal.Capital.giftF), ((TaxKernel.Global.CalDay.ymd 2026 7 1), giftF26)])]
 
 def gg : CanonGlobal := { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 110000000, relation := .unrelated }] }
 -- Unclassified assets lack the facts needed for a PIT assessment.

@@ -38,6 +38,20 @@ Not modelled: Central Holiday Fund (8 %, exempt when employer grants paid leave 
 namespace CyGlobal
 open TaxKernel TaxKernel.Global R5Common
 
+/-- Employer Social Insurance share, basis points: official portal (businessincyprus.gov.cy, modified 2024-08-12,
+law/bic_si_contrib_20261213.txt): "το 8,8% καταβάλλεται από τον μισθωτό, το 8,8% από τον εργοδότη". -/
+def employerSiRate : Int := 880
+/-- GHS Law 89(Ι)/2001 art. 19(1)(β): "κάθε εργοδότης σε ποσοστό 2,90%". -/
+def employerGesyRate : Int := 290
+/-- Official portal: "ποσοστό 1,2% στο Ταμείο Πλεονάζοντος Προσωπικού". -/
+def redundancyFundRate : Int := 120
+/-- Official portal: "0,5% στο Ταμείο Ανάπτυξης Ανθρώπινου Δυναμικού". -/
+def hrdaFeeRate : Int := 50
+/-- Official portal: "2% στο Ταμείο Κοινωνικής Συνοχής". -/
+def cohesionFundRate : Int := 200
+/-- SIL 59(Ι)/2010 art. 2: ordinary pensionable age "εξήντα πέντε (65) ετών". -/
+def siPensionableAge : Nat := 65
+
 /-- Social Insurance Law 59(I)/2010 art. 16: "καμιά εισφορά δεν
 καταβάλλεται ... για ... περίοδο ... μεταγενέστερη ... τη συντάξιμη ηλικία";
 art. 2: ordinary pensionable age is "εξήντα πέντε (65) ετών". The age-65+
@@ -53,11 +67,11 @@ def employerContributions (si ghs redundancy hrda cohesion : String) (cap : Int)
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (adult, _) => adult.wages > 0).flatMap fun (adult, index) =>
     let funds : List (String × String × Int × Bool) :=
-      (if adult.age < 65 then [("Κοινωνικές Ασφαλίσεις (εργοδότης)", si, 880, true)] else []) ++
-      [("ΓεΣΥ (εργοδότης)", ghs, 290, false),
-       ("Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)", redundancy, 120, true),
-       ("Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)", hrda, 50, true),
-       ("Ταμείο Κοινωνικής Συνοχής (εργοδότης)", cohesion, 200, false)]
+      (if adult.age < siPensionableAge then [("Κοινωνικές Ασφαλίσεις (εργοδότης)", si, employerSiRate, true)] else []) ++
+      [("ΓεΣΥ (εργοδότης)", ghs, employerGesyRate, false),
+       ("Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)", redundancy, redundancyFundRate, true),
+       ("Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)", hrda, hrdaFeeRate, true),
+       ("Ταμείο Κοινωνικής Συνοχής (εργοδότης)", cohesion, cohesionFundRate, false)]
     let (_, reversed) := funds.foldl (fun (subtotal, charges) (name, statute, rateBp, capped) =>
       let line := charge .sscEmployer name adult.wages
         (fun wages => if capped then min wages cap else wages)
@@ -84,5 +98,20 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard (employerContributions "" "" "" "" "" 66612
   { id := "t", household := { id := "t", adults := [{ age := 40, wages := 100000 }] } }).map (·.relieved)
     == [66612, 100000, 66612, 66612, 100000]
+
+/- Exact-value check from the law, wages €81.237 (age 40), cap €66.612. Cumulative halfUp rounding:
+SI 8,8 % x 66 612 = 5 861,856 -> 5 862; +GESY 2,90 % x 81 237 = 2 355,873: cumulative 8 217,729 -> 8 218, line 2 356;
++1,2 % x 66 612 = 799,344: cumulative 9 017,073 -> 9 017, line 799; +0,5 % x 66 612 = 333,06: cumulative 9 350,133 -> 9 350,
+line 333; +2 % x 81 237 = 1 624,74: cumulative 10 974,873 -> 10 975, line 1 625. -/
+-- provenance: statute (businessincyprus.gov.cy "8,8% από τον εργοδότη", "1,2%", "0,5%", "2%"; GHS Law art. 19(1)(β) "2,90%")
+#guard (employerContributions "" "" "" "" "" 66612
+  { id := "t", household := { id := "t", adults := [{ age := 40, wages := 81237 }] } }).map (·.due)
+    == [5862, 2356, 799, 333, 1625]
+
+/- At age 65 (SIL art. 2 "εξήντα πέντε (65) ετών", art. 16) no SI line: GESY 2,90 % x 81 237 = 2 355,873 -> 2 356 first. -/
+-- provenance: statute (SIL 59(Ι)/2010 art. 2 and 16; GHS Law art. 19(1)(β))
+#guard (employerContributions "" "" "" "" "" 66612
+  { id := "t", household := { id := "t", adults := [{ age := 65, wages := 81237 }] } }).map (·.due)
+    == [2356, 799, 333, 1625]
 
 end CyGlobal

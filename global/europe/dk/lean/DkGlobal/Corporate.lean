@@ -61,8 +61,10 @@ def families : List Family :=
        -- f29 correction (2026-11-26): tax and collection kept apart on the dividend charge. due = the tax of SEL § 2,
        -- stk. 8, 2. pkt. (22 pct.); gross = what the payer withholds under KSL § 65, stk. 1 (27 pct.); credit = the
        -- excess withheld, refunded to the recipient on claim.
-       (if g.entity == .company then (p8wht.charges g.company).map (fun ch =>
-          if (ch.event.splitOn "(dividend)").length > 1 && ch.due > 0 then
+       -- L057 (reviewer D19): the dividend payment is read from the payment's typed kind (`Wht.charges` makes one charge per
+       -- payment, in order), not from the "(dividend)" text of the event.
+       (if g.entity == .company then (g.company.paymentsAbroad.zip (p8wht.charges g.company)).map (fun (p, ch) =>
+          if p.kind == .dividend && ch.due > 0 then
             let w := divR .down (2700 * ch.base) BP
             { ch with gross := w, credit := w - ch.due } else ch) else []) },
    { name := "1200 Kildeskat, personer (udbytte, renter, royalty, tjenesteydelser) (pass 9)", covers := [.cit],

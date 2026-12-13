@@ -1,3 +1,4 @@
+import MzGlobal.Sub
 import MzTax.Legacy
 import MzGlobal.Consumption
 import MzGlobal.Corporate
@@ -17,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry MzTax.country) with
+    inputNotes := MzGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside MzSub, reported
     families := [vat, excise, corporate, isv, inss, sisa] ++ [MzGlobal.X4Property4.family25], unsupported := fun a g => unsupported a g ++ MzGlobal.X4Property4.notes25 g,
     notes := ["Mozambique 2025 (R4): Código do IVA as amended by Lei n.º 22/2022 (from 2023) and Código do ICE approved by Lei n.º 19/2022 (rate table 2023-2025), both from the AT legislation library (at.gov.mz /api/documents); Código do IRPC (Lei n.º 34/2007) art. 61 n.º 1 and art. 62 n.º 2 as amended by Lei n.º 4/2012 (n.º 2 restated at 20 %), Lei n.º 19/2013 (n.º 1-2 unchanged) and Lei n.º 20/2022 (sector measures to 31 Dec 2025 only); Lei n.º 12/2025 applies from 1 Jan 2026"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MzTax.country.computeWith args c).toJson :=
   conservative_pit model MzTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

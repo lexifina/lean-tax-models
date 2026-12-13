@@ -11,6 +11,10 @@ from `y2026/build/b1/bn_cfg.json`.
 | PIT | none (Brunei levies no personal income tax) |
 | 5121 Excise duties | same (B): no amendment after 17.5.2023 on customs.gov.bn (research K) |
 | 1200 corporate income tax and withholding | unknown (grade C) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace BnGlobal.Y2026
@@ -26,8 +30,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5121 Excise duties" => .replace ((BnGlobal.model.families.filter (·.name == "5121 Excise duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: customs.gov.bn media library (searches excise/duties/tariff/order/amendment/tobacco; uploads re-posted 3-4.2026) holds no duty amendment after the 17.5.2023 release (research K bn 1, B): cigarettes $0.25 per stick, beer $30 per decalitre" } })
+  | "5121 Excise duties" => .same "customs.gov.bn media library (searches excise/duties/tariff/order/amendment/tobacco; uploads re-posted 3-4.2026) holds no duty amendment after the 17.5.2023 release (research K bn 1, B): cigarettes $0.25 per stick, beer $30 per decalitre"
   | "1200 corporate income tax and withholding" =>
     .same "Income Tax Act (Cap. 35), Revised Edition 2024, sections 10 and 35: https://www.agc.gov.bn/wp-content/uploads/2026/07/CAP-35-2024-ED-INCOME-TAX-ACT.pdf; official index and latest listed amendment reviewed for 2026"
   | _ => .unknown
@@ -46,7 +49,7 @@ def model : GlobalModel := BnGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end BnGlobal.Y2026
 

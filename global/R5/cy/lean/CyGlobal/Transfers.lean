@@ -35,6 +35,16 @@ def dlsFee (v : Int) : Int :=
   let b3 := max 0 (v - 170000)
   divR .down (300 * b1 + 500 * b2 + 800 * b3) 20000
 
+/- Stamp Duty Law 19/1963 First Schedule (law/cy_stamp.html.txt, sha256 ce8a84ea8fb9c64e…): "€5.001 μέχρι €170.000, για
+κάθε ποσό €1.000 ή μέρος των €1.000 … €1,50"; "πέραν των 170.000 … €2 με μέγιστο ποσό χαρτοσήμου €20.000". Whole euros,
+the cent part dropped (model convention).
+- 5 001: first band 1 started thousand × 1,50 = 1,50 → 1.
+- 7 000: 2 000 above 5 000 = 2 thousands × 1,50 = 3,00 → 3.
+- 170 500: (170 000 − 5 000) = 165 × 1,50 = 247,50; 500 above = 1 started thousand × 2 = 2; 249,50 → 249.
+- 10 050 500: 247,50 + 9 881 × 2 = 20 009,50, above the €20.000 maximum → 20 000. -/
+-- provenance: statute (Stamp Duty Law 19/1963 First Schedule, contracts; arithmetic above)
+#guard stampDuty 5001 == 1 && stampDuty 7000 == 3 && stampDuty 170500 == 249 && stampDuty 10050500 == 20000
+
 def landRegistryFees : Family :=
   { name := "4400 τέλη μεταβίβασης ακινήτων", covers := [.transactions],
     run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate).map fun (p, i) =>

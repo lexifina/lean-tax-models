@@ -44,4 +44,11 @@ def eps26 : Family :=
 #guard (eps26.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [20387]
 #guard (InGlobal.Social.fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [14994]
 
+/- O3C: wages 250000 a year, the model's period weights (88/30 months at 833/10000 and 78/30 at 1/12 under the
+15000 monthly ceiling, 194/30 at 1/12 under the 25000 ceiling, as stated in the docstring above):
+low = min 250000 180000 = 180000, high = min 250000 300000 = 250000;
+(180000 x 414912 + 250000 x 485000) / 10800000 = (74684160000 + 121250000000) / 10800000 = 18142.05 -> 18142. -/
+-- provenance: independent (arithmetic on the S.O.3580(E) / S.O.5109(E) period weights stated in the docstring)
+#guard epsDue26 250000 == 18142
+
 end InGlobal.Y2026

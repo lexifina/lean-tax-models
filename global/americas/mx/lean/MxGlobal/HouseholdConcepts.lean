@@ -78,26 +78,31 @@ def Heads.sel : Heads → Charge → Bool
   | .imss, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -348,10 +353,10 @@ def giftCharges (g : CanonGlobal) (gifts : List (Nat × Int)) : List Charge :=
   if gifts.isEmpty then [] else
   let exempt := 3 * (MxTax26.mxYearAll g.year).umaAnnual
   if g.year == 2026 then
-    giftChargesFor (MxTax26.personsOf g.household) (·.regime == "general") (fun person gross taxable =>
+    giftChargesFor (MxTax26.personsOf g.household) (·.regime == .general) (fun person gross taxable =>
       (MxTax26.personTax { person with acquisitionGross := gross, acquisitionTaxable := taxable }).isrPesos) gifts exempt
   else
-    giftChargesFor (MxTax.personsOf g.household) (·.regime == "general") (fun person gross taxable =>
+    giftChargesFor (MxTax.personsOf g.household) (·.regime == .general) (fun person gross taxable =>
       (MxTax.personTax { person with acquisitionGross := gross, acquisitionTaxable := taxable }).isrPesos) gifts exempt
 
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
@@ -452,7 +457,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -505,44 +510,44 @@ def resicoRate (r : Int) : Int :=
 def resico (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a ≤ 3500000
 
 def mxRules (umaC umaA : Int) : List Rule := [
-  { key := "retirementLumpSum", who := .adult, name := "ISR sobre retiro en una sola exhibición",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "ISR sobre retiro en una sola exhibición",
     statute := "LISR art. 93 fr. XIII (exentos hasta 90 veces la UMA por cada año de cotización), art. 95",
-    taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a - 90 * umaC * TaxKernel.K.«serviceYears».int a / 100), acts := [.add "pension" .pit] },
-  { key := "terminationPayment", who := .adult, name := "ISR sobre indemnización por separación",
+    taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a - 90 * umaC * TaxKernel.K.«serviceYears».int a / 100), acts := [.add TaxKernel.K.«pension» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "ISR sobre indemnización por separación",
     statute := "LISR art. 93 fr. XIII (exentos hasta 90 veces la UMA por cada año de servicio), art. 95 (tasa del último sueldo)",
-    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 90 * umaC * TaxKernel.K.«serviceYears».int a / 100), acts := [.add "wages" .pit] },
-  { key := "farmIncome", who := .adult, name := "ISR sobre ingresos de actividades agrícolas, ganaderas, silvícolas o pesqueras",
+    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 90 * umaC * TaxKernel.K.«serviceYears».int a / 100), acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "ISR sobre ingresos de actividades agrícolas, ganaderas, silvícolas o pesqueras",
     statute := "LISR art. 74 párrafos 11 y 12 (personas físicas: exentos hasta 40 UMA anuales; reducción del 40 % del impuesto hasta 423 UMA)",
     taxable := fun a _ => let x := TaxKernel.K.«farmIncome».int a;
       bp (min (pos (x - 40 * umaA)) (383 * umaA)) 6000 + pos (x - 423 * umaA),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "ISR de actividades empresariales y profesionales (régimen general)",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "ISR de actividades empresariales y profesionales (régimen general)",
     statute := "LISR art. 100, 109 (ingresos menos deducciones autorizadas)",
     taxable := fun a _ => if resico a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "ISR del Régimen Simplificado de Confianza",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "ISR del Régimen Simplificado de Confianza",
     statute := "LISR art. 113-E (ingresos hasta 3 500 000 pesos), art. 113-F (1 %, 1.1 %, 1.5 %, 2 % o 2.5 % del total de los ingresos)",
     taxable := fun a _ => if resico a then bp (TaxKernel.K.«businessRevenue».int a) (resicoRate (TaxKernel.K.«businessRevenue».int a)) else 0,
     acts := [.flat "ISR RESICO" 10000] },
-  { key := "tuitionPaid", who := .household, name := "Deducción de colegiaturas",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Deducción de colegiaturas",
     statute := "Decreto de estímulos fiscales DOF 26/12/2013 art. 1.8 (colegiaturas: límite anual de 24 500 pesos por alumno de bachillerato, menor en otros niveles); en el cálculo anual (LISR art. 152)",
     taxable := fun h _ => min (TaxKernel.K.«tuitionPaid».int h) (24500 * max 1 ((TaxKernel.K.«children».arr h).toList).length), acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "interest", "incomes:interest", "rentalIncome*6500", "incomes:rent*6500"] },
-  { key := "childInvestmentIncome", who := .child, name := "ISR del hijo sobre intereses (contribuyente propio)",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "ISR del hijo sobre intereses (contribuyente propio)",
     statute := "LISR art. 1 (personas físicas residentes), art. 133-134 (intereses)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "ISR del hijo sobre salarios",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "ISR del hijo sobre salarios",
     statute := "LISR art. 1, art. 94",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules25 : List Rule := mxRules 11314 41274
 def rules26 : List Rule := mxRules 11731 42795
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Operación con parte relacionada",
+  { key := TaxKernel.K.«buyerConnected», name := "Operación con parte relacionada",
     statute := "LISR art. 90 penúltimo párrafo (las personas físicas que realicen operaciones con partes relacionadas consideran los precios que hubieran utilizado partes independientes)",
     rw := connectedRw 0 false },
-  { key := "acquiredBy", name := "Costo de bienes adquiridos por herencia, legado o donación",
+  { key := TaxKernel.K.«acquiredBy», name := "Costo de bienes adquiridos por herencia, legado o donación",
     statute := "LISR art. 124 último párrafo (se considera el costo que pagó el autor de la sucesión o el donante)",
     rw := basisRw false false false } ]
 

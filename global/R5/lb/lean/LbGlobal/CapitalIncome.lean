@@ -116,14 +116,14 @@ def domesticEarnedIncomesCharges (g : CanonGlobal) : List Charge :=
   if dom.isEmpty then [] else
   let h0 := g.household
   let baseTax := (LbTax.out h0).incomeTax
-  let addToAdult (c : Canon) (person : Nat) (isWage : Bool) (amt : Int) : Canon :=
+  let addToAdult (c : HouseholdLine) (person : Nat) (isWage : Bool) (amt : Int) : HouseholdLine :=
     let idx := if person == 1 && c.adults.length >= 2 then 1 else 0
     let adults' := c.adults.zipIdx.map fun (a, i) =>
       if i == idx then
         if isWage then { a with wages := a.wages + amt } else { a with selfEmployment := a.selfEmployment + amt }
       else a
     { c with adults := adults' }
-  let (h1, seSum, wSum) := dom.foldl (fun (acc : Canon × Int × Int) inc =>
+  let (h1, seSum, wSum) := dom.foldl (fun (acc : HouseholdLine × Int × Int) inc =>
     let (c, seA, wA) := acc
     let amt := pos inc.amount
     if inc.kind == .wages then (addToAdult c inc.person true amt, seA, wA + amt)
@@ -180,7 +180,7 @@ def capitalIncome : Family :=
           let t := hhRealEstateGainTax d
           if t == 0 then none else
           some (charge .pit "ضريبة أرباح التفرغ عن العقارات (المادة 45-ج)" (pos d.gain) id (fun _ => t)
-            (event := s!"disposal {i + 1}")
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "DL 144/1959 art. 45(3)(c) (Law 64/2017: 8 %/yr abatement, exempt >= 12 yrs & principal residence) & Budget Law 324/2024 art. 86 (1 % until 31/12/2026)"))
       intCharge ++ divCharge ++ incCharges ++ domesticEarnedIncomesCharges g ++ dispCharges }
 

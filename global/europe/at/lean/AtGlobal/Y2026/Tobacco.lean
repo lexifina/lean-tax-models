@@ -23,9 +23,53 @@ def drop25 : List String :=
    "Dienstgeberbeitrag zum FLAF", "Kommunalsteuer", "Grundsteuer (Wien)", "Grunderwerbsteuer", "Tabaksteuer (Zigaretten)",
    "Motorbezogene Versicherungssteuer", "Normverbrauchsabgabe"]
 
-def base : List Family :=
-  AtGlobal.Y2026.Consumption.families.map fun f =>
-    { f with run := fun a g p => (f.run a g p).filter fun ch => !(drop25.any fun t => ch.tax.startsWith t) }
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D17): every charge of an `Excise` table carries the name of one of its rates. -/
+theorem excise_charges_tax (x : Excise) (xs : List Spend) : ∀ c ∈ x.charges xs, ∃ r ∈ x.rates, c.tax = r.name := by
+  intro c hc
+  simp only [Excise.charges, List.mem_map, List.mem_filter] at hc
+  obtain ⟨s, ⟨_, hs⟩, rfl⟩ := hc
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp hs
+  refine ⟨r, List.mem_of_find?_eq_some (by simpa [Excise.rateFor] using hr), ?_⟩
+  simp [hr, charge_tax]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem excise26_names : ∀ r ∈ AtGlobal.Y2026.Consumption.excise26.rates, (drop25.any fun t => r.name.startsWith t) = false := by
+  have h : AtGlobal.Y2026.Consumption.excise26.rates.map (·.name) =
+      ["Mineralölsteuer (Benzin)", "Mineralölsteuer (Gasöl)", "Alkoholsteuer", "Weinsteuer",
+       "Mineralölsteuer (gekennzeichnetes Gasöl)"] := by decide
+  intro r hr
+  have hm : r.name ∈ AtGlobal.Y2026.Consumption.excise26.rates.map (·.name) := List.mem_map_of_mem hr
+  rw [h] at hm
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+  rcases hm with hm | hm | hm | hm | hm <;> rw [hm] <;> simp [drop25]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D17 2026-12-12): the tax-prefix drop `drop25` this arm once applied to the 2026 consumption family is
+vacuous for all inputs (the family books only Umsatzsteuer, the `excise26` rates and Biersteuer), so `base` is the
+family unchanged. -/
+theorem dropVacuous : ∀ f ∈ AtGlobal.Y2026.Consumption.families, ∀ a g p,
+    ((f.run a g p).filter fun ch => !(drop25.any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  intro f hf a g p
+  simp only [AtGlobal.Y2026.Consumption.families, List.mem_cons, List.not_mem_nil, or_false] at hf
+  subst hf
+  apply List.filter_taxPrefix_vacuous
+  intro c hc
+  simp only [List.mem_append] at hc
+  rcases hc with ((hc | hc) | hc) | hc
+  · split at hc
+    · simp at hc
+    · simp only [List.mem_singleton] at hc; subst hc; simp [Vat.basketCharge_oecd_tax, vat, drop25]
+  · split at hc
+    · simp only [List.mem_singleton] at hc; subst hc; simp [Vat.businessCharge_oecd_tax, vat, drop25]
+    · simp at hc
+  · obtain ⟨r, hr, ht⟩ := excise_charges_tax _ _ c hc
+    rw [ht]; exact excise26_names r hr
+  · obtain ⟨r, hr, ht⟩ := exciseRuleCharges_tax _ _ _ c hc
+    simp only [List.mem_singleton] at hr; subst hr
+    rw [ht]; simp [beerRule, drop25]
+
+def base : List Family := AtGlobal.Y2026.Consumption.families
 
 def cig26 : Excise :=
   { rates := [{ good := .cigarettes, name := "Tabaksteuer (Zigaretten)", perUnitNum := 855, perUnitDen := 10000, adValoremBp := 3200,
@@ -44,7 +88,7 @@ def cigaretteDue26 (s : Spend) (early : Bool) : Int :=
 def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     if s.good != .cigarettes then [] else
-    let early := dateKey x.date < dateKey "2026-02-01"
+    let early := dateKey x.date.text < dateKey "2026-02-01"
     [charge .excise "Tabaksteuer (Zigaretten)" s.quantity id
       (fun _ => cigaretteDue26 s early) (event := "cigarettes") (bearer := .consumer)
       (statute := "Read officialRIS Gesetz10004877 versions1January/26November2026 sections4(1)1d/e,(3),(4),(7),43(10): January83.50EUR/1000+32%, minimum175.2828EUR/1000 using2024WAP298; from1February85.50EUR/1000+32%, minimum181.8214EUR/1000 using2025WAP312.6,98%ceil4decimals/floor180. WAPactualvalues readEC TEDB4047 July2025/July2026. Ordinaryshortcigarettes/retailprice assumed; longsticks andreliefs uncomputed.")]
@@ -66,7 +110,7 @@ def gl (s : String) : CanonGlobal :=
 def cigD (d : String) : CanonGlobal :=
   gl ("{\"id\":\"h\",\"schema\":\"global/2.0\",\"date\":\"" ++ d ++ "\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]}," ++
       "\"consumption\":[{\"good\":\"cigarettes\",\"amount\":3000,\"quantity\":10000000}]}")
-def tab (g : CanonGlobal) : List Int :=
+def tabDues (g : CanonGlobal) : List Int :=
   ((families.flatMap fun f => f.run [] g []).filter (·.tax.startsWith "Tabaksteuer")).map (·.due)
 
 -- 10 000 cigarettes for 3 000 EUR: 32 % = 960 plus 85,50 x 10 = 855 (2026) against 835 (2025 rate)
@@ -74,9 +118,9 @@ def tab (g : CanonGlobal) : List Int :=
 #guard cig26.duty { good := .cigarettes, amount := 3000, quantity := 10000000 } == 960 + 855
 #guard excise.duty { good := .cigarettes, amount := 3000, quantity := 10000000 } == 960 + 835
 -- Read February boundary and statutory minimum, independent of the old July-only omission.
-#guard tab (cigD "2026-07-01") == [1818]
-#guard tab (cigD "2026-11-22") == [1818]
-#guard tab (cigD "2026-03-01") == [1818]
+#guard tabDues (cigD "2026-07-01") == [1818]
+#guard tabDues (cigD "2026-11-22") == [1818]
+#guard tabDues (cigD "2026-03-01") == [1818]
 #guard notes26 (cigD "2026-03-01") == []
 #guard notes26 (cigD "2026-07-01") == []
 -- the rest of the family unchanged: the same charges as the 2026 key's family on a line without cigarettes

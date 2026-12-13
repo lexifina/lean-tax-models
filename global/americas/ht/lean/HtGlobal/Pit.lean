@@ -24,7 +24,7 @@ def person25 (a : Adult) : HtTax.Person :=
   let p := HtTax.person a
   { p with tax := sched2005.tax Rule.unitDown p.base }
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let ps := c.adults.map person25
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
@@ -56,6 +56,23 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end HtGlobal
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/dgi_decret_ir_2005_consolide.txt: "sur le revenu imposable des personnes physiques et l’impôt des sociétés seront calculés sur l’ensemble des revenus du contribuable ou de la société d’après les barèmes ci-après: A. Personnes physiques Pour la fraction du revenu allant de: De A Taux 1.00 60,000.00 0% 60,001.00 240,000.00 10% 240,001.00 480,000.00 15% 480,001.00 1,000,000.00 25% Au delà de 1,000,000.00 30% B. Personnes mo", quoted; bands as printed: from 0: 0 %; from 60,000: 10 %; from 240,000: 15 %; from 480,000: 25 %; from 1,000,000: 30 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard HtGlobal.sched2005.ticks 59999 == 0
+#guard HtGlobal.sched2005.ticks 60000 == 0
+#guard HtGlobal.sched2005.ticks 60001 == 1000
+#guard HtGlobal.sched2005.ticks 239999 == 179999000
+#guard HtGlobal.sched2005.ticks 240000 == 180000000
+#guard HtGlobal.sched2005.ticks 240001 == 180001500
+#guard HtGlobal.sched2005.ticks 479999 == 539998500
+#guard HtGlobal.sched2005.ticks 480000 == 540000000
+#guard HtGlobal.sched2005.ticks 480001 == 540002500
+#guard HtGlobal.sched2005.ticks 999999 == 1839997500
+#guard HtGlobal.sched2005.ticks 1000000 == 1840000000
+#guard HtGlobal.sched2005.ticks 1000001 == 1840003000
+#guard HtGlobal.sched2005.ticks 1100000 == 2140000000
+-- B3 band statute tests: end

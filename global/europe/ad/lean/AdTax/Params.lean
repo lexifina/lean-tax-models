@@ -15,7 +15,7 @@ separate laws, each read for the articles used here; copies in `../src/`):
 namespace AdTax
 open TaxKernel
 
-/-- Llei 5/2014 art. 41: "El tipus de gravamen de l'impost és el 10 per cent." -/
+/-- Llei 5/2014 art. 43: "El tipus de gravamen de l'impost és el 10 per cent." -/
 def rate : Int := 1000
 /-- Art. 35.1: "reducció per mínim personal exempt, en un import de 24.000 euros"; "s'incrementa a 40.000 euros quan
 el cònjuge ... no percebi cap tipus de renda". -/
@@ -33,7 +33,7 @@ de la base de tributació general ..., minorada en la quantitat de 24.000 euros"
 euros". -/
 def bonusShare : Int := 5000
 def bonusCap : Int := 800
-/-- Art. 39 (savings base): "La base de tributació de l'estalvi es redueix en un import de 3.000 euros". -/
+/-- Art. 37 (savings base): "La base de tributació de l'estalvi es redueix en un import de 3.000 euros". -/
 def savingsMin : Int := 3000
 
 /-- Llei 17/2008 art. 100.1, general branch, as replaced by Llei 2/2016, del 10 de març, del pressupost per a l'exercici

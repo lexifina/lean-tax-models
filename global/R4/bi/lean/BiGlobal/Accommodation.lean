@@ -1,3 +1,4 @@
+import BiGlobal.Sub
 import BiGlobal.VehicleAnnual
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -42,15 +43,15 @@ def rawFactsSupported (g : CanonGlobal) (i : Nat) : Bool :=
          | _ => false))
 
 def inputSupported (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  (g.year == 2025 || g.year == 2026) && s.amount >= 0 && !x.imported && x.sub == "" &&
-    (x.date == "" || validDate g.year x.date)
+  (g.year == 2025 || g.year == 2026) && s.amount >= 0 && !x.imported && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.unstated &&
+    (x.date == TaxKernel.Global.DateIn.absent || validDate g.year x.date.text)
 
 def rule (g : CanonGlobal) : ExciseRule :=
   -- « taxe de consommation de services de5% ... tarifs d'hébergement hors toute taxe »;
   -- TVA art19: « dix pour cent (10%) ... services ... établissements hôteliers ».
   { good := .hotels, name := "Taxe de consommation des services d'hébergement",
     adValoremBp := 500, valueBase := .beforeTax, vatBp := 1000, roundOnce := true,
-    validFrom := if g.year == 2025 then "2025-07-01" else "",
+    validFrom := if g.year == 2025 then (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) else none,
     statute := if g.year == 2025 then
       "Loi1/12du24June2025 arts69/84/240: accommodation tariff excluding every tax,5%; effective1July2025; VAT law1/10du16November2020 arts16/19:10% on levy-inclusive tariff; owners/BI/ACCOMMODATION_LAW.md"
     else
@@ -67,14 +68,14 @@ def notes (g : CanonGlobal) : List String :=
     if s.good != .hotels then [] else
     if !rawFactsSupported g i || !inputSupported g s x then
       ["Accommodation consumption tax: year, date, amount, location or subclass outside supported domestic accommodation; not computed"]
-    else if g.year == 2025 && (x.date == "" || x.date < "2025-07-01") then
+    else if g.year == 2025 && (x.date == TaxKernel.Global.DateIn.absent || x.date.text < "2025-07-01") then
       ["Accommodation consumption tax: January-June2025 law unread; that period not computed. An undated2025 basket allocates184/365 to the read July-December period by convention"]
     else []
 
 def extend (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == BiGlobal.excise.name then
+      if f.isFamily BiGlobal.excise then
         { f with run := fun a g p => f.run a g p ++ charges g }
       else f
     unsupported := fun a g => m.unsupported a g ++ notes g }

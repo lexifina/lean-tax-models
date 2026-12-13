@@ -132,7 +132,7 @@ ordinary private rate before excluding employer SIPA. Independent-category contr
 and automatic composer derivation remain separate; other personal subsystems retain their
 existing base/rates. Both years use the non-indexed exclusion and art11 personal11%.
 -/
-def excludedPartnerWages (c : Canon) (i : Nat) : Int :=
+def excludedPartnerWages (c : HouseholdLine) (i : Nat) : Int :=
   let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := rawAdults.getD i Lean.Json.null
   let ad := c.adults.getD i default
@@ -169,7 +169,7 @@ Conditions: age >= 18 (modelled); national Annex I coverage (default true when j
 opt-out via arLaw24018=false for provincial or non-Annex-I posts); additional vs wage-subset pay
 (arJudicialSalaryAdditional overrides; when omitted, subset if judgeAppointedYear is supplied and
 judicialSalary <= wages, otherwise additional). PIT interaction and health regimes are separate. -/
-def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
+def judicialContribCents (c : HouseholdLine) (i : Nat) (w5 : Bool) : Int :=
   let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := rawAdults.getD i Lean.Json.null
   let ad := c.adults.getD i default
@@ -206,12 +206,12 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
   (annualTax25 ti, ti, contrib)
 
 /-- Scope of the national partner pension rules, Ley24.241 arts2(d)(1.1),3(a)(2),10. -/
-def partnerSipaNotes (c : Canon) : List String :=
+def partnerSipaNotes (c : HouseholdLine) : List String :=
   if (List.range c.adults.length).any (fun i => excludedPartnerWages c i > 0) then
     ["Ley24.241 arts2(d)(1.1),3(a)(2): personal dependent pension excluded for the declared partner wages. Global employer SIPA exclusion additionally requires all wages from that payer and arPartnerEmployerRateBp declaring the applicable ordinary private rate, 1800 or 2040 bp, in 2025 or 2026 (Ley27.541arts19/20); an explicit global arHigherEmployerRate must agree. Full ordinary employer contributions remain charged when the ownership or no-voluntary-affiliation condition fails. Partial or conflicting employer profiles, other personal/employer subsystems and autonomous category/period liability remain unverified; retained amounts are not a complete assessment."]
   else []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let w5 := (c.bool? "w5Contrib").getD true

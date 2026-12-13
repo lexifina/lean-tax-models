@@ -22,14 +22,14 @@ def pitCharges (j : Json) : List Charge :=
   let investment := TaxKernel.K.«interestDividends_art30a».int (j.getObjValD TaxKernel.K.«detail».name)
   if investment == 0 then legacyCharges j else
     (legacyCharges j).map (fun c =>
-      if c.tax == "incomeTax" then { c with base := c.base - investment, relieved := c.relieved - investment, gross := c.gross - investment, due := c.due - investment } else c)
+      if c.isId legacyIncomeTaxId then { c with base := c.base - investment, relieved := c.relieved - investment, gross := c.gross - investment, due := c.due - investment } else c)
     ++ [flatCharge .pit "PIT od odsetek i dywidend (art. 30a)" investment
           (event := "capital income") (statute := "ustawa o PIT art. 30a ust. 1 pkt 1-4, ust. 7")]
 
 def base : GlobalModel :=
-  { GlobalModel.ofLine "PL" "Poland" "PLN" "2025" pitLine with pitCharges := pitCharges }
+  { GlobalModel.ofLine "PL" "Poland" "PLN" 2025 pitLine with pitCharges := pitCharges }
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end PlGlobal

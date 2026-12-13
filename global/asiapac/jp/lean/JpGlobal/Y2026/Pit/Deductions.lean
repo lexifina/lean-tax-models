@@ -215,3 +215,16 @@ def douitsuLimitY (y : Int) : Int :=
   else if 2020 ≤ y ∧ y ≤ 2024 then 480000 else douitsuLimit
 
 end JpTax26
+
+-- B6 statute tests: begin (yen, 2026 合計所得金額; expected values by arithmetic from the anchored amounts (JpGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- 所得税法第86条 (2026: 62万円 to 2,350万円, then 48 / 32 / 16万円, none above 2,500万円) and 租税特別措置法第41条の16の2
+   (2026 addition 42万円 to 489万円, 5万円 above, only to 655万円): 4,890,000 -> 1,040,000; 4,890,001 -> 670,000;
+   6,550,000 -> 670,000; 6,550,001 -> 620,000; 23,500,001 -> 480,000; 25,000,001 -> 0. -/
+-- provenance: statute (所得税法第86条, 措置法第41条の16の2 (2026), via anchors anchor_JpTax26_kiso86_2026 / anchor_JpTax26_kisoAddition2026)
+#guard JpTax26.kisoKojo2026 4890000 == 1040000
+#guard JpTax26.kisoKojo2026 4890001 == 670000
+#guard JpTax26.kisoKojo2026 6550000 == 670000
+#guard JpTax26.kisoKojo2026 6550001 == 620000
+#guard JpTax26.kisoKojo2026 23500001 == 480000
+#guard JpTax26.kisoKojo2026 25000001 == 0
+-- B6 statute tests: end

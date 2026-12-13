@@ -1,3 +1,4 @@
+import GaGlobal.Place
 import GaGlobal.Other
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -25,7 +26,7 @@ def patenteArchitectScope25 (g : CanonGlobal) : Bool :=
   g.year == 2025 && g.entity == .company && !patenteSoleMining25 g &&
     TaxKernel.K.«gaArchitectOfficeScopeConfirmed».bool cj &&
     g.company.employees > 2 &&
-    (g.company.region == "Libreville" || g.company.region == "Port-Gentil")
+    (GaGlobal.GaPlace.ofText g.company.region == GaGlobal.GaPlace.libreville || GaGlobal.GaPlace.ofText g.company.region == GaGlobal.GaPlace.portGentil)
 
 def scopedPatente : Family :=
   { patente with run := fun args g prev =>

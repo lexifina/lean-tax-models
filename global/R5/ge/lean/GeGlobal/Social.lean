@@ -40,4 +40,7 @@ def social : Family :=
 #guard (employerPension { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 67, wages := 50000 }] } }).map (·.due) == [1000]
 #guard (employerPension { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 68, wages := 50000 }] } }).map (·.due) == []
 
+-- provenance: statute (Law on Funded Pensions art. 3(6)(ა), employer 2 %, law/ge_gitlaw_3303_art3_20261212.txt; floor(123457*200/10000)=2469)
+#guard (employerPension { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 40 }] }, incomes := [{ kind := .wages, amount := 123457 }] }).map (·.due) == [2469]
+
 end GeGlobal

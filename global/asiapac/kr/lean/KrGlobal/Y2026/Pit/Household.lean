@@ -49,10 +49,10 @@ structure HhOut where
   childAllowance : Int
   deriving Repr
 
-def kidAges (c : Canon) : List Nat := (c.children.filter (fun k => k.age ≤ childMaxAge)).map (·.age)
+def kidAges (c : HouseholdLine) : List Nat := (c.children.filter (fun k => k.age ≤ childMaxAge)).map (·.age)
 
 /-- Birth order of children born in the year (age 0), counting the older children first. -/
-def birthOrders (c : Canon) : List Nat :=
+def birthOrders (c : HouseholdLine) : List Nat :=
   let older := (c.children.filter (fun k => k.age > 0)).length
   let born := (c.children.filter (fun k => k.age = 0)).length
   (List.range born).map (fun i => older + i + 1)
@@ -69,23 +69,23 @@ from the 보건복지부 guidance as reported in OECD TaxBEN Korea 2025 §4.3.2)
 paidJanuary-Decemberretroactively. The existing yearendage convention makes that
 cohort age9, hence ages0-9receive12months. Regional supplements and birthdate
 proration are outside this Seoul/yearendage convention. -/
-def childBenefits (c : Canon) : Int :=
+def childBenefits (c : HouseholdLine) : Int :=
   let home := (c.bool? "krHomeCare").getD false
   (c.children.map fun k =>
-    (if k.age ≤ (if c.year = 2026 then 9 else childAllowanceMaxAge) then childAllowanceMonthly * (if c.year = 2022 ∧ k.age = 7 then 9 else 12) else 0)
+    (if k.age ≤ (if c.year = 2026 then childAllowanceMaxAge2026 else childAllowanceMaxAge) then childAllowanceMonthly * (if c.year = 2022 ∧ k.age = 7 then 9 else 12) else 0)
     + (if c.year = 2022 ∨ c.year = 2023 then 0 else if k.age = 0 then 1000000 * 12 else if k.age = 1 then 500000 * 12 else 0)
     + (if home ∧ 2 ≤ k.age ∧ k.age ≤ 7 then 100000 * 12 else 0)).foldl (· + ·) 0
 
 /-- 소득세법 §50①·③, §59의2①, 소득세법 시행령 §106①·②2: 공제대상부양가족이 둘 이상의 거주자에게 해당하고
 신고서 지정(`krClaimant`)이 없는 경우 해당 과세기간의 종합소득금액이 가장 많은 거주자의 공제대상부양가족으로 한다. -/
-def defaultClaimant (c : Canon) : Nat :=
+def defaultClaimant (c : HouseholdLine) : Nat :=
   match c.adult2? with
   | none => 0
   | some a2 =>
     let inv := c.interest / 2 + c.dividends / 2
     if depIncome a2 inv > depIncome c.adult1 inv then 1 else 0
 
-def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Bool) : HhOut :=
+def household (c : HouseholdLine) (claimant : Nat) (std : Option Bool) (incentives : Bool) : HhOut :=
   let a1 := c.adult1
   let couple := c.isCouple
   let kids := kidAges c
@@ -256,3 +256,18 @@ def HhOut.social (h : HhOut) : Int := (h.persons.map (fun (_, o) => o.soc.total)
 def HhOut.net (h : HhOut) (gross : Int) : Int := gross - h.incomeTax - h.localTax - h.social + h.childAllowance
 
 end KrTax26
+
+-- B5 statute tests: begin (won; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (소득세법 §50①3나: 직계비속 "20세 이하", via anchor anchor_KrTax26_childMaxAge): children aged 20, 21 and 5
+#guard KrTax26.kidAges { id := "k", year := 2026, children := [{ age := 20 }, { age := 21 }, { age := 5 }] } == [20, 5]
+-- provenance: statute (아동수당법 §4①: 아동수당 "매월 10만원", via anchor anchor_KrTax26_childAllowanceMonthly; §4⑤ with 시행령 §2① 부모급여 "1세 미만의 아동: 매월 100만원", "1세 이상 2세 미만의 아동: 매월 50만원"): a year for one child aged 0 / 1 / 5 / 10, 2026
+#guard KrTax26.childBenefits { id := "k", year := 2026, children := [{ age := 0 }] } == 13200000
+#guard KrTax26.childBenefits { id := "k", year := 2026, children := [{ age := 1 }] } == 7200000
+#guard KrTax26.childBenefits { id := "k", year := 2026, children := [{ age := 5 }] } == 1200000
+#guard KrTax26.childBenefits { id := "k", year := 2026, children := [{ age := 10 }] } == 0
+-- provenance: statute (조세특례제한법 §100의28①2 자녀장려금 "연간 총소득의 합계액이 7천만원 미만", via anchor anchor_KrTax26_ctcLimit; §100의3①2 근로장려금 총소득기준금액 단독가구 2천200만원, 홑벌이 3천200만원, 맞벌이 4천400만원, via anchor anchor_KrTax26_eitcLimit): income year 2026
+#guard KrTax26.ctcLimitY 2026 == 70000000
+#guard KrTax26.eitcLimitY 2026 0 == 22000000
+#guard KrTax26.eitcLimitY 2026 1 == 32000000
+#guard KrTax26.eitcLimitY 2026 2 == 44000000
+-- B5 statute tests: end

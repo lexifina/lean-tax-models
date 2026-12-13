@@ -12,7 +12,7 @@ open TaxKernel
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F1. The allmän pensionsavgift floor (lag 1994:1744 4 §): one more krona of pay at 24 899 kr costs 1 700 kr.
-Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_pensionFee_2025`, `anchor_SETax_grundavdrag_2025`, `anchor_SETax_jobbskatteavdrag_2025`, `anchor_SETax_fiCredit_2025` (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f1_fee_notch :
     (person p2025 false 40 24899 0 0 0 0).total = 0 ∧ (person p2025 false 40 24900 0 0 0 0).total = 1700 := by
   decide
@@ -39,7 +39,7 @@ theorem f2_young_low_earner :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F3. 67 kap. 2 § does not say which tax a two-tax credit consumes first. Pay 55 000 kr and 20 000 kr of
 interest: municipal first (Skatteverket's table method) 10 122 kr; state first 6 602 kr; 3 520 kr apart.
-Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_pensionFee_2025`, `anchor_SETax_grundavdrag_2025`, `anchor_SETax_jobbskatteavdrag_2025`, `anchor_SETax_fiCredit_2025`, `anchor_SETax_p2025_capitalRate` (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f3_credit_order :
     (person p2025 false 40 55000 0 0 20000 0).total = 10122 ∧
     (person p2025 true 40 55000 0 0 20000 0).total = 6602 := by
@@ -51,7 +51,7 @@ a 70-year-old with 115 600 kr of pension pays 64 kr less than with 115 500 kr. -
 theorem f4_extra_jump : extraN 58800 115543 - extraN 58800 115542 = 2338367000 := by decide
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
-/-- Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+/-- Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_grundavdrag66_2025`, `anchor_SETax_fiCredit_2025` (pension income: no fee, no jobbskatteavdrag; the 1,965 pbb notch is one of the anchored points) (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f4_negative_marginal :
     (person p2025 false 70 0 0 115500 0 0).total = 11812 ∧ (person p2025 false 70 0 0 115600 0 0).total = 11748 := by
   decide
@@ -70,7 +70,7 @@ theorem f13_gifts :
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F10. Individual taxation: 1 300 000 kr of pay on one return costs 479 878 kr; split equally 2 × 150 523.
-Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_pensionFee_2025`, `anchor_SETax_grundavdrag_2025`, `anchor_SETax_jobbskatteavdrag_2025`, `anchor_SETax_fiCredit_2025` (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f10_spouse_split :
     (person p2025 false 40 1300000 0 0 0 0).total = 479878 ∧ (person p2025 false 40 650000 0 0 0 0).total = 150523 := by
   decide
@@ -80,7 +80,7 @@ theorem f10_spouse_split :
 arbetsgivaravgifter): 100 000 kr more pay, taxes 126 171 − (at 475 100) ...; as dividend above the gränsbelopp (20,6 %
 bolagsskatt, then inkomstslaget tjänst without jobbskatteavdrag or pensionsavgift, IL 57 kap. 20 §): 104 346 kr.
 Net to the owner: 448 929 kr by salary, 451 958 kr by dividend.
-Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_pensionFee_2025`, `anchor_SETax_grundavdrag_2025`, `anchor_SETax_jobbskatteavdrag_2025`, `anchor_SETax_fiCredit_2025` (the 104 346 kr after 20,6 % bolagsskatt and the 31,42 % payroll framing are the statement's own inputs; the dividend enters as tjänst income without fee or jobbskatteavdrag) (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f14_owner_dividend_beats_salary :
     575100 - (person p2025 false 40 575100 0 0 0 0).total = 448929 ∧
     475100 + 104346 - (person p2025 false 40 475100 0 104346 0 0).total = 451958 := by
@@ -88,7 +88,7 @@ theorem f14_owner_dividend_beats_salary :
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F15. Löneväxling: above the brytpunkt (643 100 kr) 10 000 kr less pay saves 5 067 kr now (50,67 %).
-Rests on the parameter record `p2025` and figures written into the model's functions (`person`, `total`), not yet anchored in the in-force text (C2's line named `N`, the model's 10⁻⁷ kr unit constant, not a legal parameter). -/
+Inputs anchored in the in-force text (2025): `anchor_SETax_p2025_base_amounts`, `anchor_SETax_p2025_stockholm`, `anchor_SETax_p2025_publicService`, `anchor_SETax_pensionFee_2025`, `anchor_SETax_grundavdrag_2025`, `anchor_SETax_jobbskatteavdrag_2025`, `anchor_SETax_fiCredit_2025` (Skatteverket SKV 433 for 2025 and its 2025 municipal-rate file; `N` is the model's 10⁻⁷ kr unit, not a legal parameter; the functions are checked at one or more points in every band of the 2025 formulas, the order of the credits is 67 kap. 2 §). Checked by hand, A19. -/
 theorem f15_salary_sacrifice :
     (person p2025 false 40 653100 0 0 0 0).total - (person p2025 false 40 643100 0 0 0 0).total = 5067 := by
   decide

@@ -32,8 +32,9 @@ structure WRule where
   floor : Int := 0
   cap : Int := -1
   risk : List String := []
-  fromDate : String := ""
-  toDate : String := ""
+  /-- L057 D5: typed days (were ISO text compared as text) -/
+  fromDate : Option TaxKernel.Global.CalDay := none
+  toDate : Option TaxKernel.Global.CalDay := none
   statute : String := ""
 
 inductive WField where
@@ -55,9 +56,9 @@ def WField.of (f : WField) (a : Adult) : Int :=
 /-- The first rule that applies: unconditional, or the adult's employer risk class is one of its classes (an absent class makes a
 conditional rate unknown, never presumed). -/
 def pick (l : WLevy) (g : CanonGlobal) (i : Nat) : Option WRule × Bool :=
-  let risk := (employerOf g i).riskClass
+  let risk := (employerOf g i).riskClass.text
   let d := eventDate g
-  match l.rules.find? (fun r => (r.risk.isEmpty || r.risk.contains risk) && (r.fromDate == "" || !decide (d < r.fromDate)) && (r.toDate == "" || decide (d < r.toDate))) with
+  match l.rules.find? (fun r => (r.risk.isEmpty || r.risk.contains risk) && (match r.fromDate with | none => true | some b => !TaxKernel.Global.CalDay.textBefore d b) && (match r.toDate with | none => true | some b => TaxKernel.Global.CalDay.textBefore d b)) with
   | some r => (some r, false)
   | none => (none, l.rules.any fun r => !r.risk.isEmpty)
 
@@ -67,8 +68,8 @@ def baseOf (r : WRule) (amt : Int) : Int :=
 
 def levies25 : List WLevy :=
   [{ name := "Self-employed National Insurance, levies and Health Service Contribution", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 17, rateDen := 100, cap := 63360, statute := "National Insurance and Social Security Act Cap. 47, rates as published by the National Insurance Office: self-employed 17 % of insurable earnings (National Insurance 13.50, Non-Contributory 2.00, Training Levy 0.50, Health Service Contribution 1.00) up to the monthly ceiling (BBD 5,280 a month in 2025)" }] },
-   { name := "Resilience and Regeneration Fund (Catastrophe Fund to 31.3.2025), self-employed", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 1, rateDen := 1000, toDate := "2025-04-01", statute := "National Insurance Office contribution table (Budgetary Proposals March 2025): Catastrophe Fund 0.10 % of gross earnings to 31.3.2025, no ceiling" },
-     { rateNum := 1, rateDen := 400, fromDate := "2025-04-01", statute := "National Insurance Office contribution table (Budgetary Proposals March 2025): Resilience and Regeneration Fund 0.25 % of gross earnings from 1.4.2025, no ceiling" }] }]
+   { name := "Resilience and Regeneration Fund (Catastrophe Fund to 31.3.2025), self-employed", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 1, rateDen := 1000, toDate := (some (TaxKernel.Global.CalDay.ymd 2025 4 1)), statute := "National Insurance Office contribution table (Budgetary Proposals March 2025): Catastrophe Fund 0.10 % of gross earnings to 31.3.2025, no ceiling" },
+     { rateNum := 1, rateDen := 400, fromDate := (some (TaxKernel.Global.CalDay.ymd 2025 4 1)), statute := "National Insurance Office contribution table (Budgetary Proposals March 2025): Resilience and Regeneration Fund 0.25 % of gross earnings from 1.4.2025, no ceiling" }] }]
 
 def levies26 : List WLevy :=
   [{ name := "Self-employed National Insurance, levies and Health Service Contribution", oecd := .sscSelf, level := .social, bearer := .entity, field := .selfEmployment, rules := [{ rateNum := 17, rateDen := 100, cap := 64320, statute := "National Insurance and Social Security Act Cap. 47, rates as published by the National Insurance Office: self-employed 17 % of insurable earnings (National Insurance 13.50, Non-Contributory 2.00, Training Levy 0.50, Health Service Contribution 1.00) up to the monthly ceiling (BBD 5,360 a month from 1.1.2026, NIO notice)" }] },

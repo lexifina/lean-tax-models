@@ -74,26 +74,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -111,7 +116,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -361,7 +366,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -419,38 +424,38 @@ def nzEsctCents (a : Json) : Int :=
   x * r / 100
 
 def rules25 : List Rule := [
-  { key := "farmIncome", who := .adult, name := "Income from a farming business",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Income from a farming business",
     statute := "Income Tax Act 2007 s. CB 1 (business income), s. DA 1 (deductions); income equalisation scheme (Part EH) not applied",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Income tax on a redundancy or termination payment",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Income tax on a redundancy or termination payment",
     statute := "Income Tax Act 2007 s. CE 1 (1) (employment income includes a payment for leaving employment)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adultGroup, name := "Employer's superannuation contribution tax",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adultGroup, name := "Employer's superannuation contribution tax",
     statute := "Income Tax Act 2007 s. RD 67(a), s. YA 1 and Schedule 1 Part D cl. 1 (ESCT on the contribution at the rate for the statutory threshold)",
     taxable := fun _ h => (((TaxKernel.K.«adults».arr h).toList).map nzEsctCents).sum / 100, -- RD 67(a): sum employee taxes in cents before whole-dollar reporting.
     acts := [.flat "Employer's superannuation contribution tax" 10000] },
-  { key := "companyCarListPrice", who := .adult, name := "Fringe benefit tax: motor vehicle",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Fringe benefit tax: motor vehicle",
     statute := "Income Tax Act 2007 s. CX 6, s. RD 50 (20 % of the cost price a year), Sch. 1 Part C (single rate 63.93 %)",
     taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) 2000, acts := [.levy .pit .employer .central "Fringe benefit tax (motor vehicle)" 6393] },
-  { key := "employeeShareBenefit", who := .adult, name := "Benefit under an employee share scheme",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Benefit under an employee share scheme",
     statute := "Income Tax Act 2007 ss. CE 2, CE 7B (value at the share scheme taxing date less the amount paid)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "Interest on a home loan",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Interest on a home loan",
     statute := "Income Tax Act 2007 s. DA 2 (1) (private or domestic expenditure not deductible)",
     taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Interest on money borrowed to derive income",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Interest on money borrowed to derive income",
     statute := "Income Tax Act 2007 s. DB 6, DB 7 (interest deductible); subpart DH (residential rental interest, 100 % from 1 April 2025); deducted from income of every kind (s. BC 4: net income is assessable income less deductions); dividends not used as a base here (imputation credits, subpart LE)",
     taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.deduct],
     against := ["interest", "incomes:interest", "rentalIncome", "incomes:rent", "wages", "selfEmployment", "pension"] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on interest",
     statute := "Income Tax Act 2007 s. BB 1, BC 1 (income of each person, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act 2007 s. CE 1, BC 1",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Accommodation provided by the employer",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Accommodation provided by the employer",
     statute := "Income Tax Act 2007 s. CE 1 (1) (b) and s. CE 5 (market rental value of accommodation is employment income)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] } ]
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

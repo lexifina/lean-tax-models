@@ -83,7 +83,7 @@ the employee. Each amount belongs to the adult and tax year on this input; it is
 not a pension-fund contribution or an employer contribution. Rates, coverage,
 monthly minimum bases and payment evidence are supplied facts, not inferred.
 The same non-indexed deduction provision is used on the 2025 and 2026 keys. -/
-def employeeContributions (c : Canon) (i : Nat) : Int :=
+def employeeContributions (c : HouseholdLine) (i : Nat) : Int :=
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
   | some a =>
@@ -97,7 +97,7 @@ def employeeContributions (c : Canon) (i : Nat) : Int :=
 
 /-- The registered adult tax-residence fact; absence is the resident profile.
 The composer supplies false on a GQ-source wage line for a nonresident. -/
-def adultTaxResident (c : Canon) (i : Nat) : Bool :=
+def adultTaxResident (c : HouseholdLine) (i : Nat) : Bool :=
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => true
   -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
@@ -113,7 +113,7 @@ age/provider inference or benefit calculation. Cap to this same pension,
 never wages or another adult. Fixed 2025 rule carried on 2026, unverified.
 Held BOE19November2024, https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
-def stateSocialPensionExempt (c : Canon) (i : Nat) (a : Adult) : Int :=
+def stateSocialPensionExempt (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
   | some j => min (pos a.pension) (pos (TaxKernel.K.«gqStateSocialSecurityPensionAmount».int j))
@@ -129,7 +129,7 @@ contribution amount until final tax rounding. Fixed 2025 provision carried on
 2026, amendments unverified. Held BOE19November2024,
 https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
-def expatFundDeductionTwice (c : Canon) (i : Nat) : Int :=
+def expatFundDeductionTwice (c : HouseholdLine) (i : Nat) : Int :=
   if !(adultTaxResident c i) then 0 else
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
@@ -146,7 +146,7 @@ def issTaxTwice (base : Int) : Int :=
 /-- Ley 1/2024 arts. 126(1)(b), 130(3): ordinary nonresident GQ-source
 employment income is withheld at "15% de los ingresos brutos". The resident
 branch keeps the annual net-income scale and art. 129 deductions. -/
-def employmentTax (c : Canon) (i : Nat) (a : Adult) : Int :=
+def employmentTax (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let taxable := a.wages + a.pension - stateSocialPensionExempt c i a
   if adultTaxResident c i then
     let base := taxable - employeeContributions c i
@@ -159,7 +159,7 @@ arrendamientos percibidos" and "5%". Existing rentalIncome is ordinary domestic
 net rent received before this withholding. Amounts already included in taxable
 CIT/IBN business profits are an exception, not an additional IRCI base.
 Both keys use the fixed provision; 2026 amendments remain unverified. -/
-def rentalTax (c : Canon) : Int :=
+def rentalTax (c : HouseholdLine) : Int :=
   if TaxKernel.K.«rentalIncomeIncludedInBusinessProfit».bool c.raw then 0
   else pos c.rentalIncome * 5 / 100
 
@@ -177,7 +177,7 @@ applies art. 116(4)'s sale-price floor. No inflation index or annual loss offset
 is inferred. Fixed 2025 provision carried on 2026; consolidation unverified.
 Held BOE, 19 November 2024, https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
-def propertySaleReason (c : Canon) (j : Lean.Json) : String :=
+def propertySaleReason (c : HouseholdLine) (j : Lean.Json) : String :=
   let d := TaxKernel.Global.parseDisposal j
   if d.person >= max 1 c.adults.length then "seller outside household; not modelled"
   else if TaxKernel.K.«foreign».bool j then "foreign-property nexus and credits; not modelled"
@@ -189,17 +189,17 @@ def propertySaleReason (c : Canon) (j : Lean.Json) : String :=
   else if d.costs != 0 then "mixed acquisition/selling costs not classified under art. 116(3); not modelled"
   else ""
 
-def propertySales (c : Canon) : List Lean.Json :=
+def propertySales (c : HouseholdLine) : List Lean.Json :=
   (TaxKernel.K.«disposals».arr c.raw).toList.filter fun j =>
     (TaxKernel.Global.parseDisposal j).kind.isRealEstate
 
-def propertyGainTax (c : Canon) : Int :=
+def propertyGainTax (c : HouseholdLine) : Int :=
   sumInts ((propertySales c).map fun j =>
     let d := TaxKernel.Global.parseDisposal j
     if !(propertySaleReason c j).isEmpty then 0
     else pos (max d.proceeds (TaxKernel.K.«marketValue».int j (-1)) - d.cost) * 10 / 100)
 
-def propertyGainNotes (c : Canon) : List String :=
+def propertyGainNotes (c : HouseholdLine) : List String :=
   if (propertySales c).isEmpty then [] else
   ["IRCI property sales (Ley 1/2024 arts. 110-120): ordinary domestic private direct sales at 10% positive deed-price gain using supplied statutory acquisition basis; known five-year habitual-home exemption; no annual loss offset or indexation; acquisition/improvement evidence, missing market floor, indirect interests, DGRA and payment procedure not modelled; fixed 2025 rule carried on 2026, amendments unverified"] ++
   ((propertySales c).zipIdx.filterMap fun (j, i) =>
@@ -218,7 +218,7 @@ def isSecuritySale (j : Lean.Json) : Bool :=
   let k := (TaxKernel.Global.parseDisposal j).kind
   k.isShares || k == .bonds
 
-def securitiesSales (c : Canon) : List Lean.Json :=
+def securitiesSales (c : HouseholdLine) : List Lean.Json :=
   (TaxKernel.K.«disposals».arr c.raw).toList.filter isSecuritySale
 
 /-- Art. 102(5): securities of a company listed on BVMAC. An ordinary
@@ -233,7 +233,7 @@ def issuerBvmac (j : Lean.Json) : Bool :=
 of the third following year. Unclassified reported carry-forward or a possible
 same-seller loss requires eligibility/age/order facts; no offset is denied by
 charging all positive sales without those facts. -/
-def securitiesLossUnresolved (c : Canon) (person : Nat) : Bool :=
+def securitiesLossUnresolved (c : HouseholdLine) (person : Nat) : Bool :=
   c.capitalGains < 0 || TaxKernel.K.«capitalLossBroughtForward».int c.raw > 0 ||
     (match (TaxKernel.K.«adults».arr c.raw)[person]? with
      | none => false
@@ -244,7 +244,7 @@ def securitiesLossUnresolved (c : Canon) (person : Nat) : Bool :=
         d.proceeds < d.cost && !(issuerBvmac j) &&
         !(TaxKernel.K.«includedInBusinessProfit».bool j))
 
-def securitiesSaleReason (c : Canon) (j : Lean.Json) : String :=
+def securitiesSaleReason (c : HouseholdLine) (j : Lean.Json) : String :=
   let d := TaxKernel.Global.parseDisposal j
   if d.person >= max 1 c.adults.length then "seller outside household; not modelled"
   else if !(adultTaxResident c d.person) then "nonresident GQ-issuer nexus, 183-day holding or 25% stake (art. 103(2)); not modelled"
@@ -257,13 +257,13 @@ def securitiesSaleReason (c : Canon) (j : Lean.Json) : String :=
   else if securitiesLossUnresolved c d.person then "possible securities-loss offset requires eligible class, age and sequence (art. 104(9)); not modelled"
   else ""
 
-def securitiesGainTax (c : Canon) : Int :=
+def securitiesGainTax (c : HouseholdLine) : Int :=
   sumInts ((securitiesSales c).map fun j =>
     let d := TaxKernel.Global.parseDisposal j
     if !(securitiesSaleReason c j).isEmpty then 0
     else pos (d.proceeds - d.cost) * 10 / 100)
 
-def securitiesGainNotes (c : Canon) : List String :=
+def securitiesGainNotes (c : HouseholdLine) : List String :=
   (if (securitiesSales c).isEmpty then [] else
     ["IRCM securities sales (Ley 1/2024 arts. 96-108): ordinary domestic private resident listed/unlisted shares and bonds at 10% positive actual-price/net-basis gain; BVMAC issuer and taxable business-profit inclusion exceptions; generic capitalGains unclassified; reported loss offsets require eligibility/age/sequence, foreign credits/nonresident nexus/indirect or gratuitous transactions/DGRA not modelled; fixed 2025 provision carried on 2026, amendments unverified"] ++
     ((securitiesSales c).zipIdx.filterMap fun (j, i) =>
@@ -276,24 +276,24 @@ def securitiesGainNotes (c : Canon) : List String :=
 /-- Actual parsed capital receipts retained by the native global route. The
 existing MF route still includes their amounts in gross aggregates. No tax
 amount, new confirmation flag or recipient-residence inference is supplied. -/
-def capitalRecordRows (c : Canon) : List Lean.Json :=
+def capitalRecordRows (c : HouseholdLine) : List Lean.Json :=
   (TaxKernel.K.«_gqCapitalRecords».arr c.raw).toList
 
-def capitalRecordTotal (c : Canon) (kind : String) : Int :=
+def capitalRecordTotal (c : HouseholdLine) (kind : String) : Int :=
   sumInts ((capitalRecordRows c).filterMap fun j =>
     if TaxKernel.K.«kind».str j == kind then some (TaxKernel.K.«amount».int j) else none)
 
-def scalarCapitalAmount (c : Canon) (kind : String) : Int :=
+def scalarCapitalAmount (c : HouseholdLine) (kind : String) : Int :=
   (if kind == "dividend" then c.dividends else c.interest) - capitalRecordTotal c kind
 
 /-- A household scalar has no recipient allocation. A uniform residence class
 is sufficient; mixed residence requires the existing person-tagged records. -/
-def scalarCapitalRate (c : Canon) : Int :=
+def scalarCapitalRate (c : HouseholdLine) : Int :=
   if c.adults.zipIdx.all (fun (_, i) => adultTaxResident c i) then 10
   else if c.adults.zipIdx.all (fun (_, i) => !(adultTaxResident c i)) then 15
   else 0
 
-def capitalRecordReason (c : Canon) (j : Lean.Json) : String :=
+def capitalRecordReason (c : HouseholdLine) (j : Lean.Json) : String :=
   let i := TaxKernel.K.«person».nat j
   if i >= c.adults.length then "recipient outside household; not modelled"
   else if TaxKernel.K.«amount».int j < 0 then "negative capital receipt/correction; not classified"
@@ -303,7 +303,7 @@ def capitalRecordReason (c : Canon) (j : Lean.Json) : String :=
     "foreign capital tax credit requires convention and eligible paid tax under art. 104(10); not modelled"
   else ""
 
-def capitalRecordRate (c : Canon) (j : Lean.Json) : Int :=
+def capitalRecordRate (c : HouseholdLine) (j : Lean.Json) : Int :=
   if !(capitalRecordReason c j).isEmpty then 0
   else if adultTaxResident c (TaxKernel.K.«person».nat j) then 10 else 15
 
@@ -318,7 +318,7 @@ National GQ, fixed 2025 provision carried on 2026, amendments unverified.
 Held official BOE 19 November 2024,
 https://jonesandsacristan.es/assets/uploads/leytributaria.pdf,
 SHA256442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27. -/
-def capitalIncomeTax (c : Canon) : Int :=
+def capitalIncomeTax (c : HouseholdLine) : Int :=
   sumInts (["dividend", "interest"].flatMap fun kind =>
     [10, 15].map fun rate =>
       let scalar := if scalarCapitalRate c == rate then pos (scalarCapitalAmount c kind) else 0
@@ -327,7 +327,7 @@ def capitalIncomeTax (c : Canon) : Int :=
           some (pos (TaxKernel.K.«amount».int j)) else none)
       (scalar + records) * rate / 100)
 
-def capitalIncomeNotes (c : Canon) : List String :=
+def capitalIncomeNotes (c : HouseholdLine) : List String :=
   (if scalarCapitalRate c == 0 &&
       (scalarCapitalAmount c "dividend" > 0 || scalarCapitalAmount c "interest" > 0) then
     ["IRCM scalar dividend/interest in a mixed-residence household: recipient allocation missing; use person-tagged income records; no rate assigned to the unallocated amount"] else []) ++
@@ -343,7 +343,7 @@ anuales sea igual o inferior a Treinta Millones (30.000.000) de FCFA »: a net p
 receipts within that line, so it is under the IBN; a smaller profit is under the IBN when `gqIbn` is true on the adult
 (option of art. 91 (2)), otherwise it stays uncomputed (REAM / Patente Tributario Único table not read). The 1,5 %
 minimum of art. 87 (3) / 75 (3) needs the receipts and is applied when `businessRevenue` is given on the adult. -/
-def ibn (c : Canon) (i : Nat) (a : Adult) : Int :=
+def ibn (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let j := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   let rev := pos (TaxKernel.K.«businessRevenue».int j)
   if a.selfEmployment ≤ 0 then 0
@@ -367,7 +367,7 @@ schedule (https://www.inseso.org/prestacion/prestaciones-familiares, © 2026 INS
 - Art. 78(1) & INSESO Q07: when both spouses are insured, only one receives the allowance.
 - Art. 81(2) & Ley 1/2024 art. 124(4)(a): exempt from income tax and contributions.
 - Guarded to `c.year ≥ 2026`; 2025 outputs are unchanged. -/
-def adultInsuredInseso (c : Canon) (i : Nat) : Bool :=
+def adultInsuredInseso (c : HouseholdLine) (i : Nat) : Bool :=
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | some a =>
     if (a.getObjVal? TaxKernel.K.«insesoEmployeeContributions».name).toOption.isSome then
@@ -375,7 +375,7 @@ def adultInsuredInseso (c : Canon) (i : Nat) : Bool :=
     else (c.adults.getD i {}).wages > 0
   | none => (c.adults.getD i {}).wages > 0
 
-def childQualifiesForSubsidio (c : Canon) (i : Nat) (ch : Child) : Bool :=
+def childQualifiesForSubsidio (c : HouseholdLine) (i : Nat) (ch : Child) : Bool :=
   if ch.age < 14 then true
   else if ch.age ≤ 19 then
     match (TaxKernel.K.«children».arr c.raw)[i]? with
@@ -393,7 +393,7 @@ def subsidioFamiliarPoints (married : Bool) (k : Nat) : Int :=
   else if k ≤ 9 then (10 + 3 * (k - 4) : Nat)
   else (25 + 5 * (k - 9) : Nat)
 
-def subsidioFamiliar (c : Canon) : Int :=
+def subsidioFamiliar (c : HouseholdLine) : Int :=
   if c.year < 2026 then 0
   else if !(c.adults.zipIdx.any fun (_, i) => adultInsuredInseso c i) then 0
   else
@@ -406,15 +406,15 @@ def subsidioFamiliar (c : Canon) : Int :=
 #guard [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map (subsidioFamiliarPoints false) =
   [6, 7, 8, 10, 13, 16, 19, 22, 25, 30, 35]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard subsidioFamiliar ({ id := "t25", year := 2025, married := true, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 0
-#guard subsidioFamiliar ({ id := "t26s0", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [] } : Canon) = 0
-#guard subsidioFamiliar ({ id := "t26m0", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [] } : Canon) = 60000
-#guard subsidioFamiliar ({ id := "t26s3", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 96000
-#guard subsidioFamiliar ({ id := "t26m3", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : Canon) = 96000
-#guard subsidioFamiliar ({ id := "t26u", year := 2026, married := true, adults := [{ wages := 0 }, {}], children := [{ age := 4 }] } : Canon) = 0
-#guard subsidioFamiliar ({ id := "t26age14", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 14 }] } : Canon) = 0
+#guard subsidioFamiliar ({ id := "t25", year := 2025, married := true, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : HouseholdLine) = 0
+#guard subsidioFamiliar ({ id := "t26s0", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [] } : HouseholdLine) = 0
+#guard subsidioFamiliar ({ id := "t26m0", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [] } : HouseholdLine) = 60000
+#guard subsidioFamiliar ({ id := "t26s3", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : HouseholdLine) = 96000
+#guard subsidioFamiliar ({ id := "t26m3", year := 2026, married := true, adults := [{ wages := 5000000 }, {}], children := [{ age := 4 }, { age := 7 }, { age := 10 }] } : HouseholdLine) = 96000
+#guard subsidioFamiliar ({ id := "t26u", year := 2026, married := true, adults := [{ wages := 0 }, {}], children := [{ age := 4 }] } : HouseholdLine) = 0
+#guard subsidioFamiliar ({ id := "t26age14", year := 2026, married := false, adults := [{ wages := 5000000 }], children := [{ age := 14 }] } : HouseholdLine) = 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ibnTax := sumInts (c.adults.zipIdx.map fun (a, i) => ibn c i a)
   let iss := sumInts (c.adults.zipIdx.map fun (a, i) => employmentTax c i a)
   let social := sumInts (c.adults.zipIdx.map fun (_, i) => employeeContributions c i)
@@ -467,3 +467,60 @@ def country : Country := { code := "GQ", name := "Equatorial Guinea", currency :
 theorem baremo_progressive : baremo.progressive = true := by decide
 
 end GqTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/gq_ley1-2024_boe_print_ocr.txt: "e e Articulo 130.-1) El Impuesto sobre los Sueldos y Salarios gravara el total de la renta neta anual imponible con arreglo al siguiente baremo: - Tramo de la Renta Neta Imponible Tipo de Impuesto Gravamen - De 0 a 1.400.000 0% Exento De 1.400.001 a 5.000.000 10% 360.000 - De 5.000.001 a 12.500.000 15% 1.485.000 De 12.500.001 a 20.000.000 20% 2.985.000 Mas de 20.000.000 25% 3) Para los c", quoted; bands as printed: from 0: 0 %; from 1,400,000: 10 %; from 5,000,000: 15 %; from 12,500,000: 20 %; from 20,000,000: 25 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard GqTax.baremo.ticks 1399999 == 0
+#guard GqTax.baremo.ticks 1400000 == 0
+#guard GqTax.baremo.ticks 1400001 == 1000
+#guard GqTax.baremo.ticks 4999999 == 3599999000
+#guard GqTax.baremo.ticks 5000000 == 3600000000
+#guard GqTax.baremo.ticks 5000001 == 3600001500
+#guard GqTax.baremo.ticks 12499999 == 14849998500
+#guard GqTax.baremo.ticks 12500000 == 14850000000
+#guard GqTax.baremo.ticks 12500001 == 14850002000
+#guard GqTax.baremo.ticks 19999999 == 29849998000
+#guard GqTax.baremo.ticks 20000000 == 29850000000
+#guard GqTax.baremo.ticks 20000001 == 29850002500
+#guard GqTax.baremo.ticks 22000000 == 34850000000
+-- B3 band statute tests: end
+
+-- O2B step-2 pins (13 Dec 2026): exact-value tests; expected values worked by hand from Ley 1/2024
+-- (law/gq_ley1-2024_boe_print_ocr.txt, sha256 4ad6fc17...), large non-round inputs; national GQ, year key 2026 where stated.
+namespace GqPin2026
+open Lean in
+def disp (kind : String) (proceeds cost : Int) (extra : List (String × Json) := []) : Json :=
+  Json.mkObj ([("kind", Json.str kind), ("proceeds", toJson proceeds), ("cost", toJson cost)] ++ extra)
+open Lean in
+def hh (adult : Json) (disps : List Json := []) : Json :=
+  Json.mkObj [("adults", Json.arr #[adult]), ("disposals", Json.arr disps.toArray)]
+end GqPin2026
+
+-- provenance: statute (art. 105(1)a "10% sobre las rentas percibidas por las personas fisicas residentes"): 1234567 * 10/100 = 123456.7 -> 123456
+#guard GqTax.ircmTax 1234567 == 123456
+-- provenance: statute (art. 117 "5% ... arrendamientos"): 1234567 * 5/100 = 61728.35 -> 61728
+#guard GqTax.rentalTax { id := "p1", year := 2026, rentalIncome := 1234567 } == 61728
+-- provenance: statute (art. 105(1)a resident 10 %): dividends 1234567 -> 123456
+#guard GqTax.capitalIncomeTax { id := "p2", year := 2026, dividends := 1234567, raw := GqPin2026.hh (Lean.Json.mkObj []) } == 123456
+-- provenance: statute (art. 105(1)b "15% ... no residentes"): 1234567 * 15/100 = 185185.05 -> 185185
+#guard GqTax.capitalIncomeTax { id := "p3", year := 2026, dividends := 1234567, raw := GqPin2026.hh (Lean.Json.mkObj [("resident", Lean.Json.bool false)]) } == 185185
+-- provenance: statute (art. 130(3) "15% de los ingresos brutos", non-resident employee): 1234567 * 15/100 -> 185185
+#guard (let c : TaxKernel.HouseholdLine := { id := "p4", year := 2026, adults := [{ wages := 1234567 }], raw := GqPin2026.hh (Lean.Json.mkObj [("resident", Lean.Json.bool false)]) }
+        GqTax.employmentTax c 0 { wages := 1234567 }) == 185185
+-- provenance: statute (art. 87(1) fraction under 1.000 FCFA ignored, (2) "25%"; art. 91 "30.000.000"): 34567000 * 25/100 = 8641750
+#guard (let c : TaxKernel.HouseholdLine := { id := "p5", year := 2026, adults := [{ selfEmployment := 34567890 }], raw := GqPin2026.hh (Lean.Json.mkObj []) }
+        GqTax.ibn c 0 { selfEmployment := 34567890 }) == 8641750
+-- provenance: statute (art. 87(3)/75(3) minimum "1,5%" of receipts; receipts 40000000 > 30.000.000): max(1234000*25/100 = 308500, 40000000*15/1000 = 600000) = 600000
+#guard (let c : TaxKernel.HouseholdLine := { id := "p6", year := 2026, adults := [{ selfEmployment := 1234567 }], raw := GqPin2026.hh (Lean.Json.mkObj [("businessRevenue", Lean.toJson (40000000 : Int))]) }
+        GqTax.ibn c 0 { selfEmployment := 1234567 }) == 600000
+-- provenance: statute (art. 91(1) REAM at or below 30.000.000 without option): profit 29999999, no gqIbn -> 0 (not computed here)
+#guard (let c : TaxKernel.HouseholdLine := { id := "p7", year := 2026, adults := [{ selfEmployment := 29999999 }], raw := GqPin2026.hh (Lean.Json.mkObj []) }
+        GqTax.ibn c 0 { selfEmployment := 29999999 }) == 0
+-- provenance: statute (art. 117(2) "10% para las plusvalias", art. 116 difference): (5432100 - 1234567) * 10/100 = 419753.3 -> 419753
+#guard GqTax.propertyGainTax { id := "p8", year := 2026, raw := GqPin2026.hh (Lean.Json.mkObj []) [GqPin2026.disp "realEstate" 5432100 1234567] } == 419753
+-- provenance: statute (art. 113 main home "cinco (5) años"): held 60 months -> exempt 0
+#guard GqTax.propertyGainTax { id := "p9", year := 2026, raw := GqPin2026.hh (Lean.Json.mkObj []) [GqPin2026.disp "realEstate" 5432100 1234567 [("mainHome", Lean.Json.bool true), ("heldMonths", Lean.toJson (60 : Nat))]] } == 0
+-- provenance: statute (art. 113, one month short of five years): held 59 months -> 419753
+#guard GqTax.propertyGainTax { id := "p10", year := 2026, raw := GqPin2026.hh (Lean.Json.mkObj []) [GqPin2026.disp "realEstate" 5432100 1234567 [("mainHome", Lean.Json.bool true), ("heldMonths", Lean.toJson (59 : Nat))]] } == 419753
+-- provenance: statute (art. 105(1)a 10 % on resident securities gain, art. 104(7)-(8)): (5432100 - 1234567) * 10/100 -> 419753
+#guard GqTax.securitiesGainTax { id := "p11", year := 2026, raw := GqPin2026.hh (Lean.Json.mkObj []) [GqPin2026.disp "unlistedShares" 5432100 1234567] } == 419753

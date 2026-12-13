@@ -1,3 +1,4 @@
+import UaGlobal.Sub
 import UaGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -42,7 +43,7 @@ def alcoholHeadline2025 : List ExciseRule :=
   [{ good := .spirits, name := "Акцизний податок (спиртні напої)",
      onPureAlcohol := true, perUnitNum := 13331, perUnitDen := 100,
      statute := "ПКУ215.3.1 CN2208:133.31UAH/Lpure; https://zakon.rada.gov.ua/laws/show/2755-17/ed20250615" },
-   { good := .wine, sub := "still", name := "Акцизний податок (неігристе вино)",
+   { good := .wine, sub := UaGlobal.UaSub.«still».text, name := "Акцизний податок (неігристе вино)",
      perUnitNum := 1, perUnitDen := 100, minAbvBp := 120, maxAbvBp := 1500,
      statute := "ПКУ215.3.1 whollyfermentedstillwine1.2-15percent:0.01UAH/L; https://zakon.rada.gov.ua/laws/show/2755-17/ed20250615" }]
 
@@ -97,7 +98,7 @@ def uaDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def uaScopedStatute : String := "UkraineTaxCode181/182/184/193.1;20/7/14%;heldofficialRada20June2025;qualifieddomesticsupplies; https://zakon.rada.gov.ua/laws/show/2755-17/ed20250615"
 
 def uaBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ua"
+  (consumptionX g).any fun (_,x) => UaGlobal.UaScope.ofText x.sub == .scoped
 
 def uaBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -117,7 +118,7 @@ def uaBasket (g : CanonGlobal) : List Charge :=
   else if !uaBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((uaBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := uaScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := uaScopedStatute)]
 
 def uaRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def uaBusinessActive (g : CanonGlobal) : Bool := (uaRegime g).startsWith "ua"
@@ -204,7 +205,7 @@ def uaVatBusiness26 (g : CanonGlobal) : List Charge :=
   if !uaVatReady26 g then [] else
     [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
       (fun _ => if uaVatSmall26 g then 0 else isum ((uaVatAmounts26 g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := uaVatStatute26)]
+      (eventTag := some .supplies) (bearer := .consumer) (statute := uaVatStatute26)]
 
 def uaVatNotes26 (g : CanonGlobal) : List String :=
   if g.year == 2026 &&
@@ -221,7 +222,7 @@ def uaBusiness (g : CanonGlobal) : List Charge :=
   if !uaBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if uaSmallReady g then 0 else isum ((uaBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := uaScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := uaScopedStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -253,4 +254,21 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard elec25.dutyOn { good := .electricity, amount := 12000 } {} == 320
 #guard beer25.dutyOn { good := .beer, amount := 50000, quantity := 1000000 } {} == 0
 
+
+-- provenance: statute (law/ptk_wb20261012.txt 193.1 "20 відсотків", "14 відсотків" (agricultural goods of headings 1001-1206), "7 відсотків" (registered medicines))
+#guard uaVatRate26 .food "uaAgricultural1201" == some 1400 && uaVatRate26 .medicines "uaRegisteredMedicineOrdinarySale" == some 700 && uaVatRate26 .other "uaOrdinaryDomestic" == some 2000
+-- provenance: statute (law/ptk_wb20261012.txt 193.1, same rates in the 2025 key)
+#guard uaRate .food "uaAgricultural1201" == some 1400 && uaRate .medicines "uaRegisteredMedicineOrdinarySale" == some 700 && uaRate .other "uaOrdinaryDomestic" == some 2000
+-- provenance: statute (law/ptk_wb20261012.txt 181.1 registration "1000000 гривень"; 193.1 standard 20 %, reduced 7 %)
+#guard vat.threshold == 1000000 && vat.standard == 2000 && vat.superReduced == 700
+-- provenance: statute (law/ptk_wb20261012.txt 215.3.1 CN 2208 "133,31" гривень за 1 літр 100-відсоткового спирту: 1,000 l at 40 % = 400 l pure x 133.31 = 53,324)
+#guard (match alcoholHeadline2025 with | a :: _ => a.perUnit { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 53324 | [] => false)
+-- provenance: statute (law/ptk_wb20261012.txt 215.3.1 still wine 1.2-15 % "0,01" гривень за 1 літр: 1,000 l x 0.01 = 10)
+#guard (match alcoholHeadline2025 with | _ :: w :: _ => w.perUnit { good := .wine, amount := 0, quantity := 1000000, abvBp := 1200 } == 10 && w.minAbvBp == 120 && w.maxAbvBp == 1500 | _ => false)
+
 end UaGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/ptk_wb20250620.txt: "ру (продукції) згідно з УКТ ЗЕД | Одиниця виміру | Ставки податку | 2203 00 | Пиво із солоду (солодове) | гривень за 1 літр 100-відсоткового спирту | 59,82 | 2204 (крім 2204 10, 2204 21 06 00, 22", quoted; 59.82 гривень за 1 літр 100-відсоткового спирту, пиво): 1,000 l at 5 % vol = 50 l of pure alcohol x 59.82 = 2,991.00
+#guard UaGlobal.Consumption.beer25.perUnit { good := .beer, amount := 0, quantity := 1000000, abvBp := 500 } == 2991
+-- B4 excise statute tests: end

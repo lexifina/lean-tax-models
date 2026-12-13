@@ -78,11 +78,11 @@ def family : Family := { originFamily "5112 Imposta sulle importazioni (monofase
   name := "5112 Imposta sulle importazioni (monofase, 2026)" }
 
 def femB : List OriginLevy :=
-  [{ tax := tax, goods := [.other], subs := FEM_SUBS, rateNum := 6, validTo := "2026-07-31",
+  [{ tax := tax, goods := [.other], subs := FEM_SUBS, rateNum := 6, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 31),
      statute := "Decreto 108/1997 Tabella B n. 95 bis (6 %, Legge 23.12.2022 n.171 art. 13 c. 4), to 31 July 2026" }]
 
 def femA : List OriginLevy :=
-  [{ tax := tax, goods := [.other], subs := FEM_SUBS, rateNum := 2, validFrom := "2026-08-01",
+  [{ tax := tax, goods := [.other], subs := FEM_SUBS, rateNum := 2, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 8 1),
      statute := "Decreto 108/1997 Tabella A n. 23 ter (2 %): Decreto Delegato 27.7.2026 n.98 arts. 1-2 (imports from 1 August 2026), restated by Decreto Delegato 27.10.2026 n.164" }]
 
 def familyFemB : Family := { originFamily "5112 Imposta sulle importazioni (igiene femminile, Tabella B to 31.7.2026)" femB with

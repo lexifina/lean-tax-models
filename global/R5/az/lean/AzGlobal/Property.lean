@@ -75,3 +75,12 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
 #guard landTax 1 20000 == 180
 
 end AzGlobal
+
+-- O3b literal pins: begin (hand arithmetic from the statute; not model output)
+-- provenance: statute (Tax Code art. 198.1.1 "30 kvadratmetrdən artıq olan hissəsinin", zone 1 rate 0,4 manat per m²)
+-- (135-30)*40/100 = 42 (with 31: 41.6 -> 41)
+#guard AzGlobal.bldTax 1 true 135 == 42
+-- provenance: statute (Tax Code art. 206.3 "10000 m²-dək" 0,6 manat per 100 m², above 1,2 manat, zone 1)
+-- (10000*60 + 5000*120)/10000 = 120 (with 10001: 119.994 -> 119)
+#guard AzGlobal.landTax 1 15000 == 120
+-- O3b literal pins: end

@@ -134,3 +134,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .clothing, amount := 1150 } == 150
 
 end GdGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/vat_cap333a.txt: "each of which gives rise to a different “tax fraction”. • For a supply that is taxed at the rate specified in clause 8(3)(d), the rate of VAT (R) is 15%, which means that the tax fraction i", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard GdGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard GdGlobal.Consumption.vat.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

@@ -76,4 +76,13 @@ def capitalNotes (g : CanonGlobal) : List String :=
   interestNotes g ++
   (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["ITA Schedule 4 Part IX: dividend payments by listed companies use 10 % only with explicit listedCompany payer metadata; other resident company dividends use 15 % final under s. 139(c); ordinary interest is assessable with s. 146(3) withholding credit"] else []) ++ (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["Government-security interest needs payer bankOfUganda, instrument treasuryBill/governmentSecurity and maturityYears; exact ten-year overlap in Schedule 4 Part IX para 3 requires review; foreign interest and special recipient capacities require separate review"] else [])
 
+
+-- Resident dividend WHT at non-round UGX 7,654,321. URA Guide FY2025/26 (law/ug_ura_guide_fy2025-26_ed8_20261127.txt):
+-- "withhold tax at 15% of the gross amount of the dividend paid ... where the dividend is paid by a company listed on the stock
+-- exchange to a resident shareholder, the rate is 10% on the gross amount". Hand arithmetic: 10 % x 7,654,321 = 765,432.1 ->
+-- 765,432; 15 % x 7,654,321 = 1,148,148.15 -> 1,148,148.
+-- provenance: statute (URA Guide FY2025/26, ITA Cap. 338 Sch. 4 Part IX paras. 1-2; arithmetic in docstring)
+#guard (dividendCharges 7654321 (Lean.Json.mkObj [("listedCompany", Lean.Json.bool true)]) "t").map (·.due) == [765432]
+-- provenance: statute (same quote: 15 % for a payer not listed)
+#guard (dividendCharges 7654321 Lean.Json.null "t").map (·.due) == [1148148]
 end UgGlobal

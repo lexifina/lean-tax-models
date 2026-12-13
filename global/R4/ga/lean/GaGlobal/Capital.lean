@@ -11,8 +11,8 @@ Taxe spéciale immobilière sur les loyers (15 % of gross rents; nil below 200 0
 namespace GaGlobal
 open TaxKernel TaxKernel.Global
 
-def ircm : Family :=
-  R4.finalWhtFamily .dividend "IRPP — prélèvement libératoire sur revenus de capitaux mobiliers, dividends (20 %)" 2000 "CGI 2025 (DGI Gabon) art. 106, 109"
+def ircm : Family := Family.withFamilyId (
+  R4.finalWhtFamily .dividend "IRPP — prélèvement libératoire sur revenus de capitaux mobiliers, dividends (20 %)" 2000 "CGI 2025 (DGI Gabon) art. 106, 109") ⟨"GaGlobal.ircm"⟩
 
 def ircmT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

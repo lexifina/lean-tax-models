@@ -57,7 +57,19 @@ def hsdl2025 (w : Int) : Int := divR .down (6 * hsdlTicks thresholdH1 w + 6 * hs
 -- Y2026: the Act 14 of 2025 threshold ($27,040) all year (no 2025 weighting)
 def hsdlPerson (a : Adult) : Int := if a.age < 16 then 0 else hsdlYear thresholdH2 a.wages
 
-def out (c : Canon) : Out :=
+-- provenance: statute (HSDL Act s. 3(2)(d): 3.5 % x 78,000 = 2,730; 10 % x 18,000 = 1,800; 12 % x (123,457 - 96,000) = 3,294.84; total 7,824.84 -> 7,824; s. 3(2)(c): 3.5 % x 78,000 + 10 % x 9,654 = 3,695.40 -> 3,695)
+#guard hsdlYear thresholdH2 123457 == 7824 && hsdlYear thresholdH2 87654 == 3695
+
+-- provenance: statute (HSDL Act s. 3(2)(a)-(b), Act 14 of 2025 threshold $27,040: at 27,040 nil; at 27,041 3.5 % x 27,041 = 946.435 -> 946; age 16 wages 30,000: 1,050; under 16 nil (model reading of s. 3(1) employment age, as in hsdlPerson))
+#guard hsdlYear thresholdH2 27040 == 0 && hsdlYear thresholdH2 27041 == 946 && hsdlPerson { age := 16, wages := 30000 } == 1050 && hsdlPerson { age := 15, wages := 30000 } == 0
+
+-- provenance: statute (HSDL 2025: 6/12 at $23,400 and 6/12 at $27,040; wages 25,000 above the first threshold only: 3.5 % x 25,000 x 6/12 = 437.5 -> 437)
+#guard hsdl2025 25000 == 437
+
+-- provenance: statute (SS Regs Sch. 1 Part I: 5 % of wages to the ceiling $6,500 a month (Sch. 2) = 78,000 a year: age 61 wages 100,000 -> 3,900; age 16 wages 45,679 -> 2,283.95 -> 2,283; under 16 and from 62 nil)
+#guard ssPerson { age := 61, wages := 100000 } == 3900 && ssPerson { age := 16, wages := 45679 } == 2283 && ssPerson { age := 62, wages := 100000 } == 0 && ssPerson { age := 15, wages := 100000 } == 0
+
+def out (c : HouseholdLine) : Out :=
   let s := sumInts (c.adults.map ssPerson)
   let h := sumInts (c.adults.map hsdlPerson)
   let uns := if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed social security contributions: on a line of their own (2300) on the 2026 key, by category of weekly income (Schedule 2)"] else []

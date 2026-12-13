@@ -239,3 +239,40 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard (selfCharges minMonthlyBase26 maxMonthlyBase26 { id := "s8", year := 2026, household := { id := "s8", adults := [{ selfEmployment := 360000 }], raw := Lean.Json.mkObj [("rs_fullTime", Lean.Json.bool true)] } }).map (·.due) == [147735, 63403, 4617]
 
 end RsGlobal.Social
+
+-- B6 statute tests: begin (dinars, 2026, lowest / highest monthly base 51 297 / 732 820; expected values by arithmetic from the anchored rates and bases (RsGlobal/Anchors.lean) and the quoted Закон о доприносима articles; not the model's output)
+/- Закон о доприносима чл. 44 ст. 2: employer 10 % PIO and 5,15 % health on the monthly wage up to the highest base.
+   pay 100 000 a month: 120 000 and 61 800 a year; pay 800 000 a month (capped at 732 820): 73 282 x 12 = 879 384 and
+   37 740,23 -> 37 740 x 12 = 452 880. -/
+-- provenance: statute (Закон о доприносима чл. 44 ст. 2 т. 1-2, via anchors anchor_RsGlobal_Social_gxSpecs / anchor_RsGlobal_Social_maxMonthlyBase26)
+#guard (RsGlobal.Social.gxHouseholdCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ wages := 1200000 }] } }).map (·.due) == [120000, 61800]
+#guard (RsGlobal.Social.gxHouseholdCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ wages := 9600000 }] } }).map (·.due) == [879384, 452880]
+/- чл. 44 ст. 1, 22, 36, 41: an entrepreneur pays PIO 24 %, health 10,3 % and unemployment 0,75 % on the taxable profit,
+   at least the lowest annual base (12 x 51 297 = 615 564) and at most the highest (12 x 732 820 = 8 793 840).
+   profit 1 200 000: 288 000, 123 600, 9 000; profit 300 000 (base 615 564): 147 735,36 -> 147 735, 63 403,09 -> 63 403,
+   4 616,73 -> 4 617; profit 10 000 000 (base 8 793 840): 2 110 521,6 -> 2 110 522, 905 765,52 -> 905 766, 65 953,8 -> 65 954;
+   a pensioner (health insured as pensioner, ЗЗО чл. 15): PIO and unemployment only, 288 000 and 9 000. -/
+-- provenance: statute (Закон о доприносима чл. 44 ст. 1 т. 1-3, via anchors anchor_RsGlobal_Social_selfPioSpec / _selfHealthSpec / _selfUnemploymentSpec; чл. 36-41 bases, via anchors anchor_RsGlobal_Social_minMonthlyBase26 / _maxMonthlyBase26)
+#guard (RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ selfEmployment := 1200000 }] } }).map (·.due) == [288000, 123600, 9000]
+#guard (RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ selfEmployment := 300000 }] } }).map (·.due) == [147735, 63403, 4617]
+#guard (RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ selfEmployment := 10000000 }] } }).map (·.due) == [2110522, 905766, 65954]
+#guard (RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 { id := "r", year := 2026, household := { id := "r", year := 2026, adults := [{ selfEmployment := 1200000, pension := 500000 }] } }).map (·.due) == [288000, 9000]
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (dinars, 2026; expected values by arithmetic from the anchored Закон о доприносима rates (RsGlobal/Anchors.lean); not the model's output)
+section B7Self
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Закон о доприносима чл. 44 ст. 1: ПИО 24 %, здравствено 10,3 %, незапосленост 0,75 % on a предузетник's taxable profit
+   (чл. 22 ст. 1 т. 2), within the lowest and highest monthly bases (чл. 36-43); ЗЗО чл. 11, 15: a pensioner is insured
+   through the pension, so no health contribution on the business. Profit 1 200 000 a year (100 000 a month, inside the
+   2026 bases): 288 000, 123 600 and 9 000; with a pension: 288 000 and 9 000 only. -/
+-- provenance: statute (Закон о доприносима чл. 22, 44 ст. 1, ЗЗО чл. 11, 15, via anchors anchor_RsGlobal_Social_selfPioSpec / anchor_RsGlobal_Social_selfHealthSpec / anchor_RsGlobal_Social_selfUnemploymentSpec)
+#guard (let cs := RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 (b7g "{\"id\":\"r\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40,\"selfEmployment\":1200000}]}}");
+  cs.map (·.due) == [288000, 123600, 9000] && cs.map (·.tax) == RsGlobal.Social.selfAllSpecs.map (·.1))
+#guard (let cs := RsGlobal.Social.selfCharges RsGlobal.Social.minMonthlyBase26 RsGlobal.Social.maxMonthlyBase26 (b7g "{\"id\":\"r\",\"year\":2026,\"household\":{\"adults\":[{\"age\":70,\"selfEmployment\":1200000,\"pension\":300000}]}}");
+  cs.map (·.due) == [288000, 9000] && cs.map (·.tax) == RsGlobal.Social.selfPensionSpecs.map (·.1))
+end B7Self
+-- B7 statute tests: end

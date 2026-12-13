@@ -48,8 +48,16 @@ theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 -- Y2026 (builder 2): Act No. 3 of 2026 s. 2 (a), (b), (e): 1,680,000
 def basicDeduction (total : Int) : Int := max 1680000 (total / 3)
 
-/-- NIS (official secondary): 5.6 % of monthly pay up to 280,000 a month. -/
-def nisMonth (m : Int) : Int := divR .down (560 * min (pos m) 280000) 10000
+/-- NIS (official secondary): 5.6 % of monthly pay up to 280,000 a month.
+NIS employee rate, 5.6 % (560 bp), and monthly ceiling GYD 280,000: GRA "Tax rates and thresholds" page
+(law/gra_income_tax_rates.txt, row Year of Income 2025: "5.6% (maximum of $280,000)"; latest row published, read
+13 Dec 2026). Board figures (official secondary), carried to 2026: no 2026 row is published. -/
+def nisRateBp : Int := 560
+/-- NIS monthly ceiling (see `nisRateBp`). -/
+def nisCeilingMonth : Int := 280000
+
+/-- NIS for one month of pay. -/
+def nisMonth (m : Int) : Int := divR .down (nisRateBp * min (pos m) nisCeilingMonth) 10000
 
 structure Person where
   nis : Int
@@ -69,7 +77,7 @@ def person (a : Adult) (kids : Int) (secondJob overtime : Int) : Person :=
 s. 5 (e): income tax is payable on «rents, royalties, premiums, and any other profits arising from property»;
 s. 16 (1): outgoings wholly and exclusively incurred in producing the income are deducted. The household's
 `rentalIncome` (net rent) is assessed on the first adult, as the owner, with the other income. -/
-def rentToOwner (c : Canon) : List Adult :=
+def rentToOwner (c : HouseholdLine) : List Adult :=
   c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
 
 /-- Income Tax Act Cap. 81:01 s. 20 (1) (b) and s. 20 (2), as substituted by the Income Tax (Amendment) Act 2025
@@ -96,7 +104,7 @@ def electChildTo2 (adults : List Adult) (kids sj ot : Int) (choice : Option Int)
         t1 < t0 || (t1 == t0 && p00.chargeable + p1k.chargeable < p0k.chargeable + p10.chargeable)
   | _ => false
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder 18
   let sj := (c.int? "secondJobIncome").getD 0
   let ot := (c.int? "overtimeIncome").getD 0
@@ -135,5 +143,31 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard electChildTo2 [{ age := 45, wages := 3000000 }, { age := 45, wages := 6000000 }] 1 0 0 none = true
 #guard electChildTo2 [{ age := 45, wages := 0 }, { age := 45, wages := 3000000 }] 1 0 0 (some 1) = false
 #guard electChildTo2 [{ age := 45, wages := 3000000 }, { age := 45, wages := 0 }] 1 0 0 (some 2) = true
+
+/- Exact-value pins of the 2026 literals (O8, 13 Dec 2026). Expected values by hand from the law:
+s. 20 (1) (a) basic deduction max(1,680,000, total/3) (Act 3/2026 s. 2); s. 20 (1) (b) 120,000 per child under 18,
+(c) second job up to 600,000, (d) overtime up to 600,000 (Act 2/2025 s. 3, unchanged by Act 3/2026); s. 36 25 % to
+3,360,000; NIS 5.6 % of pay up to 280,000 a month, ages 16 to 60 (official secondary, see `nisMonth`).
+Adult 40, wages 4,567,890: months 380,658 x 6 and 380,657 x 6, all over the ceiling, NIS 12 x 15,680 = 188,160;
+one third 1,522,630 < 1,680,000.
+* 2 children: deduction 1,680,000 + 240,000 + 188,160 = 2,108,160; chargeable 2,459,730; tax 25 % = 614,932.5 -> 614,932.
+* second job 712,345 (capped 600,000), no child: 1,680,000 + 600,000 + 188,160 = 2,468,160; chargeable 2,099,730.
+* overtime 654,321 (capped 600,000): the same 2,099,730.
+* NIS ages: 15 -> 0; 16 -> 188,160; 59 -> 188,160; 60 -> 0.
+* NIS month 279,999: 560 x 279,999 / 10,000 = 15,679.94 -> 15,679 (below the ceiling). -/
+-- provenance: statute (Income Tax Act Cap. 81:01 s. 20 (1) (a)-(d), s. 36, as amended by Act 2/2025 s. 3 and Act 3/2026 s. 2; hand arithmetic above)
+#guard (person { age := 40, wages := 4567890 } 2 0 0).nis = 188160
+#guard (person { age := 40, wages := 4567890 } 2 0 0).chargeable = 2459730
+#guard (person { age := 40, wages := 4567890 } 2 0 0).tax = 614932
+#guard (person { age := 40, wages := 4567890 } 0 712345 0).chargeable = 2099730
+#guard (person { age := 40, wages := 4567890 } 0 0 654321).chargeable = 2099730
+-- provenance: independent (NIS Board figures, official secondary: GRA rates page and nis.org.gy "between the ages of sixteen (16) and sixty- (60) years"; hand arithmetic above)
+#guard ([15, 16, 59, 60].map fun g => (person { age := g, wages := 4567890 } 0 0 0).nis) = [0, 188160, 188160, 0]
+#guard nisMonth 279999 = 15679
+#guard nisRateBp = 560 ∧ nisCeilingMonth = 280000
+/- s. 20 (1) (b) "under the age of eighteen": children aged 17 and 18, one qualifies. Deduction 1,680,000 + 120,000 +
+188,160 = 1,988,160; chargeable 2,579,730; tax 25 % = 644,932.5 -> 644,932. -/
+-- provenance: statute (Income Tax Act Cap. 81:01 s. 20 (1) (b) as substituted by Act 2/2025 s. 3; hand arithmetic above)
+#guard (out { id := "t", year := 2026, adults := [{ age := 40, wages := 4567890 }], children := [{ age := 17 }, { age := 18 }] }).incomeTax = 644932
 
 end GyTax26

@@ -11,6 +11,7 @@ import FrGlobal.ParticipationLoss
 import FrGlobal.OwnerLoans
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 open TaxKernel TaxKernel.Global Lean
 
@@ -45,7 +46,7 @@ def frListedDisposals2024 : Family :=
       let after := FrGlobal.pitLine args withGain
       [flatCharge .pit "Income tax arising on ordinary listed-share disposals"
         (TaxKernel.K.«incomeTax».int after - TaxKernel.K.«incomeTax».int before)
-        (event := "disposals")
+        (event := "disposals") (onDisposal := true)
         (statute := "CGI arts. 150-0 A I1 and 200 A 1 A2/B1; income 2024; incremental existing household income tax only; other disposal levies unassessed")] }
 
 /-- CGI art. 200 A 1 A2/B1: report the nominal ordinary-share income tax
@@ -53,7 +54,7 @@ separately from the existing combined capital levies. No levy rate is changed.
 CGI art. 1657 collection adjustments remain separate signed charges. -/
 def frWithListedShareComponents (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map fun f =>
-      if f.name != FrGlobal.F2Gains0.name then f else
+      if (f.id != some FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen) then f else
       { f with run := fun args g prev =>
           let original := f.run args g prev
           if !(g.year == 2025 || g.year == 2026) || g.entity != .household ||
@@ -106,7 +107,7 @@ def frWithListedShareCollection (m : GlobalModel) : GlobalModel :=
         if TaxKernel.K.«incomeTax».int before != 0 || TaxKernel.K.«incomeTax».int after != 0 ||
             TaxKernel.K.«rni».int (after.getObjValD TaxKernel.K.«detail».name) != 0 || nominal <= 0 then [] else
         [flatCharge .pit "Income-tax collection adjustment on listed-share disposals" (-nominal)
-          (event := "disposals")
+          (event := "disposals") (onDisposal := true)
           (statute := "CGI art. 1657 1 bis; 2025/2026 native household collection result; ordinary share-only inputs without credits; uncollected nominal income tax removed, other existing combined levies unchanged")] }] }
 
 /-- CGI art. 200 A, income 2024: expose the existing year-aware legacy PIT.
@@ -129,7 +130,7 @@ def frLegacy2024 : TaxKernel.Global.GlobalModel :=
     -- CGI art. 200 A dates ordinary income tax; other native charges retain their markers.
     -- The named capital-income allocation remains unchanged.
     pitCharges := fun j => (FrGlobal.pitCharges j).map fun c =>
-      if c.tax == "incomeTax" then c.citeYear 2024 "CGI art. 200 A; existing year-aware legacy PIT"
+      if c.isId legacyIncomeTaxId then c.citeYear 2024 "CGI art. 200 A; existing year-aware legacy PIT"
       else c }
 
 /-- `frglobal`: native legacy mode; dated global mode for 2024, 2025 and 2026. -/

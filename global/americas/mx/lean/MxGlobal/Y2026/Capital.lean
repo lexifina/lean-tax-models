@@ -14,13 +14,13 @@ namespace MxGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon MxGlobal MxGlobal.Capital
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (MxGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (MxGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (MxTax26: LISR arts. 96/152 tarifas 2026, Anexo 8 RMF 2026, B) on household interest, dividends, rentalIncome, capitalGains (stackedTax)" with name := capF.name }
 
 /-- Art. 120 fr. III a) with the 2026 tarifa of art. 152 (`MxTax26`, tax year 2026). -/
-def nonAccCents26 (c' : Canon) (p : Nat) (n : Int) : Int :=
+def nonAccCents26 (c' : HouseholdLine) (p : Nat) (n : Int) : Int :=
   let pin := (MxTax26.personsOf { c' with year := 2026 }).getD p default
   let o := MxTax26.personTax pin
   let b := o.acumulables - o.ppr
@@ -44,7 +44,7 @@ def reF26 : Family :=
       { ch with statute := ch.statute ++ "; 2026: LISR not reformed between DOF 01-04-2024 and DOF 13-11-2026, whose decree is in force from 1.1.2027 (Cámara de Diputados reform list; errata H3 mx, research mx 1, 2, 6, 7); the art. 152 tarifa 2026 (Anexo 8 RMF 2026, B) through the 2026 PIT" } }
 
 /-- Guard household parsed from JSON (the 2026 PIT reads the line's JSON): one adult aged 40, wages `w`. -/
-def hj (w : Nat) : Canon := match parseCanon (MxGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
+def hj (w : Nat) : HouseholdLine := match parseCanon (MxGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gj (w : Nat) : CanonGlobal := { gx with household := hj w }
 def gi (w : Nat) : CanonGlobal := { gj w with disposals := [], incomes := [{ kind := .interest, amount := 300000 }] }
 -- Art. 120 on the 2025 guard building (gain 2,240,000, 10 years): annual base 224,000.

@@ -2,6 +2,7 @@ import LuGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import LuGlobal.ChargeIds
 
 /-!
 # LU 2025: Taxe sur la valeur ajoutée (5111); excises not modelled in this pass
@@ -101,7 +102,7 @@ def businessVatCharge (g : CanonGlobal) : Charge :=
       (vatStatute ++ "; TVA57bis(8),48-54: supplied full-year ordinary domestic standard regime and eligible deductions; no annual adjustment. Official coordinated2025/2026, owners/LU/VAT_BUSINESS_SOURCE_REVIEW.json")
   else if nationalFranchiseScope g then
     charge .vat vat.name (isum (g.company.sales.map (·.net))) (fun _ => 0) (fun _ => 0)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := "TVA57bis(1),(5),(6): supplied full-year national franchise; prior-year domestic turnover <=50000,current <=110percent of50000; output exemption,no input deduction. Official2025/2026, owners/LU/VAT_FRANCHISE_SOURCE_REVIEW.json")
   else if priorThresholdOrdinaryScope g then
     ({ vat with threshold := 0 }).businessCharge g.company
@@ -121,12 +122,12 @@ def businessVatNotes (g : CanonGlobal) : List String :=
 
 def excise : Excise :=
   { rates := [
-      { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 110707, perUnitDen := 5000000, adValoremBp := 4814, minNum := 289, minDen := 2000, statute := "TEDB LU manufactured tobacco (1.7.2025): 22.1414 EUR per 1 000 cigarettes + 48.14 % of the retail selling price, at least 144.5 EUR per 1 000" },
+      { good := .cigarettes, name := "Excise duty on cigarettes", chargeId := some LuGlobal.ChargeIds.ExciseDutyOnCigarettes, perUnitNum := 110707, perUnitDen := 5000000, adValoremBp := 4814, minNum := 289, minDen := 2000, statute := "TEDB LU manufactured tobacco (1.7.2025): 22.1414 EUR per 1 000 cigarettes + 48.14 % of the retail selling price, at least 144.5 EUR per 1 000" },
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB LU still wine (1.7.2025): 0 EUR per hl of product" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 5615521, perUnitDen := 500000, onPureAlcohol := true, statute := "TEDB LU ethyl alcohol (1.7.2025): 1123.1042 EUR per hl of pure alcohol" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", chargeId := some LuGlobal.ChargeIds.ExciseDutyOnEthylAlcohol, perUnitNum := 5615521, perUnitDen := 500000, onPureAlcohol := true, statute := "TEDB LU ethyl alcohol (1.7.2025): 1123.1042 EUR per hl of pure alcohol" },
       { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 2795423, perUnitDen := 5000000, statute := "TEDB LU energy products (1.7.2025): unleaded petrol 559.0846 EUR per 1 000 l" },
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 9051, perUnitDen := 20000, statute := "TEDB LU energy products (1.7.2025): gas oil used as propellant 452.55 EUR per 1 000 l" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 731, perUnitDen := 6250, statute := "TEDB LU energy products (1.7.2025): gas oil used as heating fuel (non-business use) 116.96 EUR per 1 000 l" }] }
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", chargeId := some LuGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsHeatingFuelNonBu, perUnitNum := 731, perUnitDen := 6250, statute := "TEDB LU energy products (1.7.2025): gas oil used as heating fuel (non-business use) 116.96 EUR per 1 000 l" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
@@ -147,7 +148,7 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
   lines.map fun s => charge .excise "Excise duty on cigarettes" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
+    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer) (chargeId := some LuGlobal.ChargeIds.ExciseDutyOnCigarettes)
     (statute := "Loi du17decembre2010 article8(1)-(4): common/advalorem/specific/autonomous components are cumulative, subject to totalminimum; article8(9) delegates updatedrates. Read originalstatute structure and officialCustoms2025table:22.1414EUR/1000 +48.14percent designatedretail, minimum144.50EUR/1000. Existing2025rates preserved; combine components before whole-EUR reporting.; https://data.legilux.public.lu/eli/etat/leg/loi/2010/12/17/n2/jo/fr/pdf ; https://douanes.public.lu/content/dam/douanes/fr/accises/taux-accises-lu-01012025.pdf")
 
 set_option linter.unusedVariables false in

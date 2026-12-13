@@ -1,5 +1,7 @@
 import UkGlobal.Pit
 import TaxKernel.WellFormed
+import UkGlobal.FamilyIds
+import UkGlobal.ChargeIds
 
 /-!
 # UK 2025: Corporation tax (1200) and withholding on payments abroad
@@ -28,7 +30,7 @@ namespace UkGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Corporation tax",   sched := Schedule.ofList [(0, 1900), (50000, 2650), (250000, 2500)],   lossFull := 5000000, lossExcessBp := 5000 }
+  { name := "Corporation tax", chargeId := some UkGlobal.ChargeIds.CorporationTax,   sched := Schedule.ofList [(0, 1900), (50000, 2650), (250000, 2500)],   lossFull := 5000000, lossExcessBp := 5000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
@@ -52,7 +54,7 @@ theorem p8wht2_valid : TaxKernel.Global.Wht.wf p8wht2 = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Corporation tax", covers := [.cit],
+  [{ name := "1200 Corporation tax", id := some UkGlobal.FamilyIds.fam1200CorporationTax, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
        ++ (if g.entity == .company then wht.charges g.company else []) },

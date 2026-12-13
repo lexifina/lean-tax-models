@@ -177,7 +177,7 @@ def adultSharePct (married higherEarner : Bool) (people : List (ITTax26.Person �
 
 /-- Per-adult `(grossCents, dedCents, netCents, baseCents)` computation for a Piedmont 2026 household. -/
 def adultBreakdown (args : List String) (g : CanonGlobal) : List (Int × Int × Int × Int) :=
-  let c : Canon := { g.household with year := 2026 }
+  let c : HouseholdLine := { g.household with year := 2026 }
   let res := ITTax26.computeBest args c
   let nonRes := ITTax26.allAdultsNonResident c.raw
   let (nQual, nQualDis) := qualifyingChildCounts c.children (childrenJson g)

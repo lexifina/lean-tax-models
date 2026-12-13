@@ -1016,7 +1016,7 @@ Classification rates for the 50%-test provisions:
 - RCW 82.04.255 (real estate brokers): 1.5% (1500/100000).
 - RCW 82.04.290(2)(a) (service and other activities): 1.5% (<$1M prior-year), 1.75% ($1M-<$5M), 2.1% (>=$5M from Oct 1, 2025).
 - RCW 82.04.285(1)-(2) (contests of chance): 1.5% plus 0.26% problem gambling surcharge when >=$50,000/yr (eff. until Jan 1, 2027).
-- RCW 82.04.405 (credit unions non-exempt activities): 1.5% (1500/100000).
+- RCW 82.04.405(1): gross income of credit unions exempt ("this chapter shall not apply"); the (2)(a) 1.2% merger case is not modelled.
 -/
 
 def waBoServiceRateForYear (year : Nat) (prior group : Int) (fromOct2025 : Bool) : Int :=
@@ -1051,8 +1051,9 @@ def waBoComputeWithSbc (year : Nat) (o : Json) : List Charge :=
   let svc := pos (if TaxKernel.K.«services».has o then TaxKernel.K.«services».int o else TaxKernel.K.«serviceGrossReceipts».int o)
   let reBrokers := pos (TaxKernel.K.«realEstateBrokers».int o)
   let gambling := pos (TaxKernel.K.«contestsOfChance».int o)
-  let creditUnions := pos (TaxKernel.K.«creditUnions».int o)
-  let totalTaxable := retail + wholesale + mfg + extract + intlInv + svc + reBrokers + gambling + creditUnions
+  -- RCW 82.04.405(1): "this chapter shall not apply to the gross income of credit unions"; the (2)(a) 1.2 percent case
+  -- (from 1 Oct 2025, a credit union that "merges or acquires a bank") is not modelled, so `creditUnions` is not taxed.
+  let totalTaxable := retail + wholesale + mfg + extract + intlInv + svc + reBrokers + gambling
   if totalTaxable <= 0 then [] else
   let prior := pos (TaxKernel.K.«priorYearServiceGross».int o)
   let group := if TaxKernel.K.«affiliatedPriorYearServiceGross».has o then pos (TaxKernel.K.«affiliatedPriorYearServiceGross».int o) else prior
@@ -1066,13 +1067,12 @@ def waBoComputeWithSbc (year : Nat) (o : Json) : List Charge :=
     + divR .halfUp (svc * svcRate) 100000
     + divR .halfUp (reBrokers * 1500) 100000
     + divR .halfUp (gambling * gamblingRate) 100000
-    + divR .halfUp (creditUnions * 1500) 100000
-  let svcCatTaxable := svc + reBrokers + gambling + creditUnions
+  let svcCatTaxable := svc + reBrokers + gambling
   let months := waBoPeriodMonths o
   let (maxCred, cred, _) := waBoSbcEval grossTax svcCatTaxable totalTaxable months
   [charge .other "Washington B&O tax (small business credit)" totalTaxable id (fun _ => grossTax)
     (credit := cred) (level := .state)
-    (statute := s!"RCW 82.04.4451(1)-(3) (2026 c 250 s 7; 2022 c 295 s 1, TY {year}): gross B&O ${grossTax}, {months}-month max credit ${maxCred}, credit ${cred}")]
+    (statute := s!"RCW 82.04.4451(1)-(3) (2026 c 250 s 7; 2022 c 295 s 1, TY {year}); RCW 82.04.405(1) credit unions exempt: gross B&O ${grossTax}, {months}-month max credit ${maxCred}, credit ${cred}")]
 
 def waBoSmallBusinessCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else

@@ -186,3 +186,14 @@ def abonoMajMore : List Int := [10466, 9033, 8391, 5450]
 def abonoMonoPct : Int := 50
 
 end PTTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/cirs68a_portal_20261211.txt: "CIRS Page Image Page Content Artigo 68.º-A Taxa adicional de solidariedade 1 - Sem prejuízo do disposto no artigo 68.º, ao quantitativo do rendimento coletável superior a (euro) 80 000 incidem as taxas adicionais de solidariedade constantes da tabela seguinte: Rendimento coletável (euros) Taxa (percentagem De mais de 80 000 até 250 000 . . . . . . . . . . . . . . . . 2,5 Superior a 250 0", quoted; bands as printed: from 0: 0 %; from 80,000: 2.5 %; from 250,000: 5 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PTTax26.solidarity.ticks 7999999 == 0
+#guard PTTax26.solidarity.ticks 8000000 == 0
+#guard PTTax26.solidarity.ticks 8000001 == 250
+#guard PTTax26.solidarity.ticks 24999999 == 4249999750
+#guard PTTax26.solidarity.ticks 25000000 == 4250000000
+#guard PTTax26.solidarity.ticks 25000001 == 4250000500
+#guard PTTax26.solidarity.ticks 27500000 == 5500000000
+-- B3 band statute tests: end

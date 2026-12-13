@@ -1,5 +1,6 @@
 import MrGlobal.Capital
 import TaxKernel.Global2
+import MrGlobal.FamilyIds
 
 namespace MrGlobal.Rent
 open TaxKernel TaxKernel.Global
@@ -42,7 +43,7 @@ def scalarInterest : Family :=
 
 def withRent (m : GlobalModel) : GlobalModel :=
   let existing := m.families.map fun family =>
-    if family.name == MrGlobal.irf.name || family.name == "statutory corrections (household heads)" then
+    if family.isFamily MrGlobal.irf || family.id == some MrGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads then
       { family with run := fun args g prior =>
           let charges := family.run args g prior
           if singleLandlord g then charges.filter (·.tax != taxName) else charges }

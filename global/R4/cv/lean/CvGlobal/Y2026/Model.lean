@@ -13,6 +13,10 @@ from `y2026/build/b1/cv_cfg.json`; social-family correction generated from `owne
 | 2025 family | 2026 |
 |---|---|
 | 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read with research_m/idb5.py --year 2026 (cache customs/ |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): in 1 reworked arm(s) the tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's 2025 family does not reach (agentD12/vac3.py R1-R7), so the filter kept every charge.
 -/
 
 namespace CvGlobal.Y2026
@@ -28,8 +32,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5123 customs import duties" => .replace ((CvGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Retenção na fonte sobre não residentes sem estabelecimento estável", "Imposto sobre o Rendimento das Pessoas Coletivas (IRPC)", "INPS employer contribution (16 %)", "Imposto sobre o Valor Acrescentado (IVA)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ... (Reviewer R6; builder B7, B)") } })
+  | "5123 customs import duties" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if (["Imposto Único sobre o Património (IUP) on onerous transfers of immovable property (3 %, on the acquirer)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C132) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C132_2026, 73 requests) for the 22 HS6 of customs/packs/cv.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C132): 50 ... (Reviewer R6; builder B7, B)") } })
   | "5111 Imposto sobre o Valor Acrescentado (IVA)" =>
     .same "PwC Cabo Verde (Last reviewed 29.5.2026) corporate other taxes: VAT standard rate 15 %; electricity and water to private consumers 8 %. (Reviewer R13; builder B13, B)"
   | "2200 INPS employer contribution (16 %)" =>
@@ -63,8 +67,12 @@ def shareSales26 : Family :=
       g.disposals.zipIdx.filterMap fun (d, i) =>
         if !(d.kind.isShares || d.kind == .bonds) || d.proceeds ≤ 0 then none else
         some (charge .pit "IRPS categoria E: alienação de partes sociais (1 % do valor de alienação)" d.proceeds id
-          (fun v => divR .down v 100) (event := s!"disposal {i + 1}") (level := .central)
+          (fun v => divR .down v 100) (event := s!"disposal {i + 1}") (onDisposal := true) (level := .central)
           (statute := "Código do IRPS arts. 17.º (1) (c), 41.º, 42.º (1) (d), 51.º a), 73.º")) }
+
+/-- INPS Obrigações (https://inps.cv/obrigacoes/): "Trabalhador por Conta de Própria – Contribuição mensal, fixada em 19,5%"
+(1950 bp of the declared monthly base); in force 2026. -/
+def seInpsRateBp : Int := 1950
 
 /-- Decreto-Lei n.º 48/2009 (B.O. I Série n.º 44, 23 Nov 2009) arts. 4.º, 17.º, 27.º(1), 30.º;
 INPS Obrigações (19.5 %) and February 2026 contribution table (minimum declared monthly base CVE 17,000,
@@ -78,7 +86,7 @@ def seInps26 : Family :=
       g.household.adults.zipIdx.filterMap fun (a, i) =>
         if a.selfEmployment ≤ 0 then none else
         let m := max 17000 (TaxKernel.K.«cvInpsMonthlyBase».int (raws.getD i Lean.Json.null))
-        let due := 12 * divR .halfUp (1950 * m) BP
+        let due := 12 * divR .halfUp (seInpsRateBp * m) BP
         some (flatCharge .sscSelf "INPS trabalhador por conta própria (19.5 %)" due
           (event := s!"adult {i + 1}") (level := .social) (base := 12 * m)
           (statute := "Decreto-Lei n.º 48/2009 arts. 4.º, 17.º, 27.º(1), 30.º; INPS Obrigações (19.5 %) e tabela fevereiro 2026 (base mínima CVE 17.000/mês)")) }
@@ -183,8 +191,17 @@ private def mkTestGlobal (adults : List Adult) (ages : List Nat) (married : Bool
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5123 customs import duties"].all fun n => (CvGlobal.model.families.filter (·.name == n)).length == 1
+/- O9 pins (2026 path). shareSales26: listed shares sold for 12,345,678 → CIRPS art. 51.º a) 1 %: ⌊123,456.78⌋ = 123,456.
+seInps26: self-employed, no declared base → minimum 17,000/month: 1950 × 17,000 / 10000 = 3,315 → × 12 = 39,780, base 204,000.
+Declared monthly base 123,457: 1950 × 123,457 / 10000 = 24,074.115 → 24,074 (half up) → × 12 = 288,888; base 12 × 123,457 = 1,481,484. -/
+-- provenance: statute (CIRPS art. 51.º a) "1% (um porcento) no caso dos rendimentos a que se referem as alíneas a) a d) do nº 1, do artigo 17º"; INPS Obrigações "Contribuição mensal, fixada em 19,5%"; INPS tabela fevereiro 2026 "Remuneração Mínima Declarada: 17 000 CVE"; in force 2026)
+#guard (shareSales26.run [] { id := "t", year := 2026, entity := .household, household := { id := "t", year := 2026 }, disposals := [{ kind := .listedShares, proceeds := 12345678, cost := 1 }] } []).map (·.due) == [123456]
+#guard (seInps26.run [] (mkTestGlobal [{ selfEmployment := 232031 }] []) []).map (fun c => (c.due, c.base)) == [(39780, 204000)]
+#guard (seInps26.run [] { id := "t", year := 2026, entity := .household, household := { id := "t", year := 2026, adults := [{ selfEmployment := 232031 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("cvInpsMonthlyBase", Lean.toJson (123457 : Int))]])] } } []).map (fun c => (c.due, c.base)) == [(288888, 1481484)]
 end CvGlobal.Y2026
 
 namespace CvGlobal
@@ -198,8 +215,7 @@ theorem dated_base : dated.base = model := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
-theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
-    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) : yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
   DatedModel.line_2025 dated args line h
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

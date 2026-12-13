@@ -1,3 +1,4 @@
+import VnGlobal.Sub
 import VnGlobal.Pit
 import VnGlobal.Corporate
 import VnGlobal.Capital
@@ -16,6 +17,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := VnGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside VnSub, reported
     families := Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Other.families ++ CoverageSct.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Other.notes,
@@ -24,7 +26,7 @@ def model : GlobalModel :=
 /-- Every output of the 1.x model with the 954 deductions (`Pit.country25`, 2025 fix 2026-11-22) unchanged (kernel
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (country25.computeWith args c).toJson :=
   conservative_pit model country25 (fun _ _ => rfl) (fun _ => rfl) args c
 

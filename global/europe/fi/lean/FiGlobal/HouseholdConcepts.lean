@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -266,7 +271,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     -- TyEL70/TVL96: genuine termination compensation is PIT income, not pensionable remuneration.
-    let hp := if r.key == "terminationPayment" && field == "wages"
+    let hp := if r.key.name == TaxKernel.K.«terminationPayment».name && field == "wages"
         && (g.year == 2025 || g.year == 2026) && decide (x > 0) then
       mapIdx h "adults" ai (fun adult =>
         let adult := adult.setObjVal! TaxKernel.K.«fiTerminationPaymentPensionBase».name (person.getObjValD TaxKernel.K.«wages».name)
@@ -423,7 +428,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -478,16 +483,16 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Finland (tuloverolaki 1535/1992; finlex.fi) -/
 
 def rules25 : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Työsuhdeoptioiden etu",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Työsuhdeoptioiden etu",
     statute := "TVL 66 § (työsuhdeoptiosta saatu etu on ansiotuloa sitä käytettäessä)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add "wages" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Tulovero erorahasta",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Tulovero erorahasta",
     statute := "TVL61 § taxable termination compensation; TVL96(1) statutory employee pension deduction; TyEL70 § genuine termination/damages compensation excluded from pensionable remuneration; notice-period salary excluded from this input",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "Asuntolainan korot",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Asuntolainan korot",
     statute := "TVL 58 § 1 mom. (asuntolainan korot eivät ole vähennyskelpoisia verovuodesta 2023)",
     taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Tulonhankintalainan korot: alijäämähyvitys",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Tulonhankintalainan korot: alijäämähyvitys",
     statute := "TVL 58 § (tulonhankintavelan korot vähennetään pääomatuloista), 131 § (alijäämähyvitys 30 % ansiotulojen verosta, enintään 1 400 euroa, lisäksi 400 euroa yhdestä ja 800 euroa kahdesta tai useammasta alaikäisestä lapsesta)",
     -- TVL 58: "Verovelvollisella ei ole myöskään oikeutta vähentää korkoa,
     -- joka kohdistuu: 1) korkotulon lähdeverosta annetussa laissa tarkoitettuun korkotuloon".
@@ -500,18 +505,18 @@ def rules25 : List Rule := [
     -- Only this bounded portion is excluded; separately qualifying borrowing remains.
     taxable := fun h _ => -(TaxKernel.K.«investmentLoanInterest».int h -
       min (pos (TaxKernel.K.«investmentLoanInterest».int h)) (pos (TaxKernel.K.«fiDepositLoanInterest».int h))),
-    acts := [.add "interest" .income] },
-  { key := "childEarnings", who := .child, name := "Lapsen oma tulovero",
+    acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Lapsen oma tulovero",
     statute := "TVL 9 § (yleisesti verovelvollinen), 61 §",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Dividends retained in a share savings account",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Dividends retained in a share savings account",
     statute := "Tuloverolaki 1535/1992 33 a § and 53 b § (dividends on shares held in an osakesäästötili form account returns; returns are taxable capital income when withdrawn)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add "dividends" .income] } ]
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add TaxKernel.K.«dividends» .income] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Perintönä tai lahjana saadun omaisuuden hankintameno",
+  { key := TaxKernel.K.«acquiredBy», name := "Perintönä tai lahjana saadun omaisuuden hankintameno",
     statute := "TVL 47 § 1 mom. (perintö- tai lahjaverotusarvo; alle vuoden kuluessa myyty lahja: lahjoittajan hankintameno)",
     rw := fun d => basisRw (!(TaxKernel.K.«acquiredBy».str d == "gift" && TaxKernel.K.«heldMonths».has d && TaxKernel.K.«heldMonths».int d < 12)) true true d } ]
 

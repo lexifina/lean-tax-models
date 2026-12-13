@@ -45,3 +45,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["official secondary source: the brochure states the rate 'as of 2018' and is still the authority's published guide; Finance Acts 2019-2025 were not read (flagged)", "companies are taken to have audited accounts (1 % turnover minimum); the 2 % unaudited minimum and the six-year loss limit are not modelled", "interest and royalties paid abroad are not covered by the brochures held (not modelled)", "official secondary source; the Act's withholding schedule was not read"]
 
 end GmGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/gra_domestic_faqs_2026-11-26.html: "iable to pay tax only on the Gambian-sourced income. What are the applicable tax rates for Corporation Tax? The Corporation tax rate is the higher of 27% of net profit, or 1% of turnover on", quoted): 27 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 270,000 / 2,700,000
+#guard GmGlobal.citR.citTax { profit := 1000000, turnover := 0 } == 270000
+#guard GmGlobal.citR.citTax { profit := 10000000, turnover := 0 } == 2700000
+-- B3 statute tests: end

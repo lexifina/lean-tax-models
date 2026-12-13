@@ -98,8 +98,23 @@ def family (y : Nat) : Family :=
          (statute := "Income-tax Act 2025 ss. 156 (1), 207 (1)")] ++ nrCharges g }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 
 end InGlobal.Residence
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): a non-resident individual in 2026 (Income-tax Act 2025, law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt):
+wages 1075000 less the s. 19 standard deduction 75000, rent 200000 less 30 % (s. 22 (1) (a)) = 140000 -> item 8 income
+1140000 at the s. 202 rates: 5 % of 400000 = 20000 + 10 % of 340000 = 34000 -> 54000; s. 207 (1) Table item 1 dividends
+100000 at 20 % = 20000; no s. 156 rebate (residents only): 74000; Finance Act 2026 s. 3 (15) cess 4 % = 2960; payable
+76960 (already a multiple of ten, s. 516). The 2026 family reverses the resident computation (nothing before it here)
+and books these two amounts. -/
+-- provenance: statute (Income-tax Act 2025 ss. 19, 22 (1) (a), 156, 202, 207 (1) Table items 1 and 8, 516; Finance Act 2026 s. 3 (15), law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt, law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard (match Lean.Json.parse "{\"id\":\"n\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40,\"resident\":false,\"wages\":1075000}],\"dividends\":100000,\"rentalIncome\":200000}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => InGlobal.Residence.inScope g && InGlobal.Residence.nrTax g == (74000, 2960) &&
+        ((InGlobal.Residence.family 2026).run [] g []).map (·.due) == [0, 74000, 2960]
+    | .error _ => false) | .error _ => false)
+-- B8 statute tests: end

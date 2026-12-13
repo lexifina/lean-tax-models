@@ -1,3 +1,4 @@
+import NeGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import TaxKernel.WellFormed
@@ -48,7 +49,7 @@ def accises : List R4.Exc :=
 /-- OfficialDGI Ord2024-59LF2025art22, CGI260/263: beer/wine45%,spirits/tobacco50% of suppliedlegalfactorysellingpriceexcludingVAT. Fuel2025chainunverified andunchanged. https://impots.gouv.ne/media/loi/ORDONNANCE%20N%202024-59%20LOI%20DE%20FINANCES%202025..pdf Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
-  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if x.imported || NeGlobal.NeSub.ofText x.sub != NeGlobal.NeSub.«statutoryExciseValue» then none else
   if s.good == .beer || s.good == .wine then some (divR .down (s.amount * 45) 100)
   else if s.good == .spirits || s.good == .cigarettes then some (divR .down (s.amount * 50) 100)
   else none

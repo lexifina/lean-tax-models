@@ -69,4 +69,9 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .restaurants, amount := 10800 } == 800
 #guard vat.embedded { good := .food, amount := 5000 } == 0
 
+/- GST 8 % hotels: 123,457 x 8/108 = 9,144.96 -> 9,144; medicines 4 %: 123,457 x 4/104 = 4,748.3 -> 4,748. -/
+-- provenance: statute (GST Law 6/1994 tables; Council of Ministers decision 9366 of 31/5/2020, as in this file's header)
+#guard vat.embedded { good := .hotels, amount := 123457 } == 9144
+#guard vat.embedded { good := .medicines, amount := 123457 } == 4748
+
 end JoGlobal

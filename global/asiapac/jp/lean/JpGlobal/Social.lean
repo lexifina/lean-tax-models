@@ -1,6 +1,7 @@
 import JpGlobal.Pit
 import TaxKernel.Global2.Employer
 import TaxKernel.Keys
+import JpGlobal.ChargeIds
 
 /-!
 # Japan 2025: employer social insurance and the office tax (2200, 3000)
@@ -165,9 +166,9 @@ def legacyFam0 : Family :=
         (g.year != 2025 || a.age < 71 ||
           ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false)
       (pensionAdults.map fun (a, k) =>
-        charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
+        charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" (chargeId := some JpGlobal.ChargeIds.LegacyEmployerPension) a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
+        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" (chargeId := some JpGlobal.ChargeIds.LegacyEmployerHealth) a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
       -- 健康保険法40,156,161 and 介護保険法9(2): Tokyo category-2 care,
       -- on assessed standard remuneration; R7 already includes care.
       ++ (if g.year == 2025 && !(R7Social.enabled g.raw) then
@@ -192,7 +193,7 @@ def fam0 : Family :=
   { legacyFam0 with run := fun args g prior =>
       let existing := if R7Social.enabled g.raw then
         R7Social.charges g ++ ((legacyFam0.run args g prior).filter fun c =>
-          !(c.tax.startsWith "健康保険料" || c.tax.startsWith "厚生年金保険料"))
+          !(c.isId JpGlobal.ChargeIds.LegacyEmployerHealth || c.isId JpGlobal.ChargeIds.LegacyEmployerPension))
         else legacyFam0.run args g prior
       existing ++ companyPension2025 g }
 

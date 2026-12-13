@@ -1,3 +1,4 @@
+import DeGlobal.Sub
 import TaxKernel.Global2
 import DeGlobal.GainPrecision
 import DeGlobal.AssessedEstate
@@ -11,6 +12,8 @@ import TaxKernel.Global
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import DeGlobal.FamilyIds
+import DeGlobal.ChargeIds
 
 /-!
 # Germany 2025 on kernel 2.0 (pilot)
@@ -73,7 +76,7 @@ def deOpts (args : List String) : DeTax.Opts :=
 
 def pitLine (args : List String) (j : Json) : Json := _root_.runHousehold (deOpts args) j
 
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 /-! ## 1200: Körperschaftsteuer, Solidaritätszuschlag, Gewerbesteuer -/
 
@@ -125,7 +128,7 @@ def hiddenDistributionAddBack (g : CanonGlobal) : Int :=
   vga + dem
 
 def corporate : Family :=
-  { name := "1200 KSt, SolZ, GewSt", covers := [.cit],
+  { name := "1200 KSt, SolZ, GewSt", id := some DeGlobal.FamilyIds.fam1200KstSolzGewst, covers := [.cit],
     run := fun _ g0 _ =>
       if g0.entity != .company then [] else
       let g : CanonGlobal := if hiddenDistributionAddBack g0 == 0 then g0
@@ -141,7 +144,7 @@ def corporate : Family :=
       let geAfter := pos (ge - tradeRelief)
       [kst.citCharge co (if ded == 0 then "KStG § 23 (1) 15 %; § 8b (1), (4), (5); EStG § 10d (2) (1 Mio + 70 %)" else "KStG § 23 (1) 15 %; § 8b (1) Satz 1, Satz 2 (no exemption for dividends that reduced the payer's income), (4), (5); EStG § 10d (2) (1 Mio + 70 %)"),
        charge .cit "Solidaritätszuschlag" k id (fun x => divR .down (550 * x) BP) (statute := "SolZG § 3 (1) Nr. 1, § 4 (5,5 %)"),
-       charge .cit "Gewerbesteuer" ge (fun _ => toMultiple .down 100 geAfter)
+       charge .cit "Gewerbesteuer" (chargeId := some DeGlobal.ChargeIds.Gewerbesteuer) ge (fun _ => toMultiple .down 100 geAfter)
          (fun _ => gewerbesteuerBase (hebesatzPct g) geAfter) (level := .local)
          (statute := if tradeRelief == 0 then
            s!"GewStG §§ 8 Nr. 1, 5, 9 Nr. 2a, 11 (3,5 %), 16 (Hebesatz {hebesatzPct g} %)"
@@ -262,21 +265,21 @@ or public-interest building; installation services qualify only for those goods.
 Ordinary electricity and medicines remain at19% under12(1). -/
 def productRate (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
-  if x.sub == "" then some (ust.rateOf s.good) else
+  if DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.unstated then some (ust.rateOf s.good) else
   match s.good with
   | .other =>
-    if ["pvOperatorAtMost30kWp", "pvOperatorEligibleBuilding", "pvQualifyingInstallation"].contains x.sub then some 0
-    else if x.sub == "pvNonqualifyingSupply" then some 1900 else none
-  | .electricity => if x.sub == "ordinaryElectricity" then some 1900 else none
-  | .medicines => if x.sub == "ordinaryMedicine" then some 1900 else none
+    if [DeGlobal.DeSub.«pvOperatorAtMost30kWp», DeGlobal.DeSub.«pvOperatorEligibleBuilding», DeGlobal.DeSub.«pvQualifyingInstallation»].contains (DeGlobal.DeSub.ofText x.sub) then some 0
+    else if DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«pvNonqualifyingSupply» then some 1900 else none
+  | .electricity => if DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«ordinaryElectricity» then some 1900 else none
+  | .medicines => if DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«ordinaryMedicine» then some 1900 else none
   | _ => none
 
 def qualifiedProductRoute (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (_,x) => x.sub.startsWith "pv" || x.sub == "ordinaryElectricity" || x.sub == "ordinaryMedicine")
+  (consumptionX g).any (fun (_,x) => DeGlobal.DeScope.ofText x.sub == .scoped || DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«ordinaryElectricity» || DeGlobal.DeSub.ofText x.sub == DeGlobal.DeSub.«ordinaryMedicine»)
 
 def qualifiedProductsReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (consumptionC g).all (fun (s,x,c) =>
-    c.origin == "" && (x.date == "" || productDate2025 x.date) && (productRate s x).isSome)
+    c.origin == TaxKernel.Global.OriginIn.absent && (x.date == TaxKernel.Global.DateIn.absent || productDate2025 x.date.text) && (productRate s x).isSome)
 
 def qualifiedBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -287,7 +290,7 @@ def qualifiedBasket (g : CanonGlobal) : List Charge :=
     let r := (productRate s x).getD 0
     divR .down (s.amount * r) (BP+r))
   [charge .vat ust.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := "UStG12(1),(3)1/4,2025: explicit qualifying operator solar supplies/installation0%; ordinary electricity/medicines19%; https://www.gesetze-im-internet.de/ustg_1980/__12.html")]
 
 def consumption : Family :=
@@ -512,7 +515,7 @@ def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
     ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else []
 
 def ordinaryErbschaft : Family :=
-  { name := "4300 ErbSt", covers := [.estate],
+  { name := "4300 ErbSt", id := some DeGlobal.FamilyIds.fam4300Erbst, covers := [.estate],
     run := fun _ g _ =>
       if let some grouped := unorderedCashGiftPair g then grouped else
       let indexed := g.transfers.zipIdx.filter (fun (t, _) => t.relation != .charity)
@@ -568,13 +571,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .spirits || s.good == .beer || s.good == .wine || s.good == .cigarettes || s.good == .tobaccoOther) then ["alcohol and tobacco duties not modelled in the pilot (VAT only)"] else [])
 
 def model : GlobalModel :=
-  { (GlobalModel.ofLine "DE" "Germany" "EUR" "2025" pitLine) with
+  { (GlobalModel.ofLine "DE" "Germany" "EUR" 2025 pitLine) with
     families := [corporate, capitalGains, consumption, erbschaft, grunderwerb], unsupported,
     notes := ["Germany 2025 kernel-2.0 pilot (global/pilots/de): statutes as archived in 2025"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output is unchanged: the PIT is the 1.x line function on the household's own line. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = _root_.runHousehold (deOpts args) c.raw := rfl
 
 /-! ## Checks against the statute's own arithmetic -/
@@ -615,3 +618,63 @@ theorem model_pit (args : List String) (c : Canon) :
 #guard energie.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 61
 
 end DeGlobal
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/energiestg___2_20261211.txt: "0 12 49 der Kombinierten Nomenklatur a) mit einem Schwefelgehalt von mehr als 10 mg/kg 669,80 EUR, b) mit einem Schwefelgehalt von höchstens 10 mg/kg 654,50 EUR, 2. für 1 000 l Benzin der Unterpos", quoted; 654.50 EUR per 1 000 l Benzin, at most 10 mg/kg sulphur): 10,000 litres x 0.6545 = 6,545.0000
+#guard (DeGlobal.energie.rates[0]!).specific { good := .petrol, amount := 0, quantity := 10000000 } == 6545
+-- B4 excise statute tests: end
+
+-- B6 statute tests: begin (euros, acquisitions without prior gifts; expected values by arithmetic from the anchored ErbStG § 19 (1) tables (DeGlobal/Anchors.lean) and the quoted ErbStG provisions; not the model's output)
+/- ErbStG § 16 (1) allowances: spouse 500 000, child 400 000, class II / III 20 000; § 17 (1): spouse 256 000 more on death;
+   § 10 (1) S. 6: taxable acquisition rounded down to 100; § 19 (1): the whole acquisition at the rate of its bracket;
+   § 19 (3): above a bracket limit the tax is at most the tax at the limit plus half (rate up to 30 %) of the excess.
+   child (age 30), inheritance 475 000: 75 000 x 7 % = 5 250
+   child, 1 000 000: 600 000 x 15 % = 90 000
+   child, 1 000 100: 600 100 x 19 % = 114 019 > 90 000 + 50 % x 100 = 90 050 -> 90 050
+   child, gift 500 000: 100 000 x 11 % = 11 000 (§ 19 (3) bound 5 250 + 12 500 not reached)
+   spouse, inheritance 1 000 000: 1 000 000 - 500 000 - 256 000 = 244 000 x 11 % = 26 840
+   sibling (class II), inheritance 120 000: 100 000 x 20 % = 20 000
+   unrelated (class III), inheritance 100 000: 80 000 x 30 % = 24 000 -/
+-- provenance: statute (ErbStG § 19 (1) Steuerklassen I-III, via anchors anchor_DeGlobal_rowsI / anchor_DeGlobal_rowsII / anchor_DeGlobal_rowsIII; §§ 10 (1), 16, 17, 19 (3))
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 475000, relation := .child, recipientAge := 30 } == 5250
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 1000000, relation := .child, recipientAge := 30 } == 90000
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 1000100, relation := .child, recipientAge := 30 } == 90050
+#guard DeGlobal.erbstTax { kind := .gift, value := 500000, relation := .child, recipientAge := 30 } == 11000
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 1000000, relation := .spouse, recipientAge := 60 } == 26840
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 120000, relation := .sibling } == 20000
+#guard DeGlobal.erbstTax { kind := .inheritance, value := 100000, relation := .unrelated } == 24000
+/- The same through the class tables of erbst directly (§ 14 bounds not involved): child 1 000 000 -> 90 000; sibling 120 000 -> 20 000; unrelated 100 000 -> 24 000. -/
+-- provenance: statute (ErbStG § 19 (1), via anchors anchor_DeGlobal_rowsI / anchor_DeGlobal_rowsII / anchor_DeGlobal_rowsIII)
+#guard (DeGlobal.erbst false).tax { kind := .inheritance, value := 1000000, relation := .child, recipientAge := 30 } == 90000
+#guard (DeGlobal.erbst false).tax { kind := .inheritance, value := 120000, relation := .sibling } == 20000
+#guard (DeGlobal.erbst false).tax { kind := .inheritance, value := 100000, relation := .unrelated } == 24000
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (euros, 2026 company lines; expected values by arithmetic from the anchored GewStG § 11 measure (DeGlobal/Anchors.lean); not the model's output)
+section B7GewSt
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7gewst (s : String) : List Int :=
+  ((DeGlobal.corporate.run [] (b7g s) []).filter ((·.isId DeGlobal.ChargeIds.Gewerbesteuer))).map (·.due)
+/- GewStG § 11 Abs. 1 Satz 3: the Gewerbeertrag "auf volle 100 Euro nach unten abzurunden"; Abs. 2: Steuermesszahl 3,5 %;
+   § 16 Abs. 1: the measure times the Hebesatz (Abs. 4: at least 200 %); no Freibetrag for a corporation.
+   Profit 100 099, Hebesatz 400 %: 100 000 x 3,5 % = 3 500 x 4 = 14 000; profit 100 000: 14 000;
+   profit 200 000, Hebesatz 490 %: 7 000 x 4,9 = 34 300; profit 100 000 without a Hebesatz (200 %): 7 000. -/
+-- provenance: statute (GewStG §§ 11 (1) Satz 3, (2), 16 (1), (4), via anchor anchor_DeGlobal_gewerbesteuerBase)
+#guard ((DeGlobal.corporate.run [] (b7g "{\"id\":\"d\",\"year\":2026,\"entity\":\"company\",\"deHebesatz\":400,\"company\":{\"profit\":100099}}") []).filter (·.tax == "Gewerbesteuer")).map (·.due) == [14000]
+#guard ((DeGlobal.corporate.run [] (b7g "{\"id\":\"d\",\"year\":2026,\"entity\":\"company\",\"deHebesatz\":400,\"company\":{\"profit\":100000}}") []).filter (·.tax == "Gewerbesteuer")).map (·.due) == [14000]
+#guard ((DeGlobal.corporate.run [] (b7g "{\"id\":\"d\",\"year\":2026,\"entity\":\"company\",\"deHebesatz\":490,\"company\":{\"profit\":200000}}") []).filter (·.tax == "Gewerbesteuer")).map (·.due) == [34300]
+#guard ((DeGlobal.corporate.run [] (b7g "{\"id\":\"d\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":100000}}") []).filter (·.tax == "Gewerbesteuer")).map (·.due) == [7000]
+end B7GewSt
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (Energiesteuer at a large quantity, wrong-number detection)
+/- B9: the existing guards use 1 000 litres (654,50 -> 654; 61,35 -> 61) and no diesel at all. EnergieStG § 2 (1) Nr. 1 b)
+654,50 EUR and Nr. 4 b) 470,40 EUR, § 2 (3) Nr. 1 b) 61,35 EUR je 1 000 l (law/energiestg___2_20261211.txt; the 2026 family
+DeGlobal.Y2026.Consumption.consumption charges `energie`): 1 234 567 l of petrol -> 808 024,10 -> 808 024; of diesel ->
+580 740,32 -> 580 740; of heating oil -> 75 740,68 -> 75 740 (euros, rounded down). -/
+-- provenance: statute (EnergieStG § 2 (1) Nr. 1 b), Nr. 4 b), (3) Nr. 1 b), law/energiestg___2_20261211.txt, via anchors anchor_DeGlobal_energie_a / anchor_DeGlobal_energie_b)
+#guard [TaxKernel.Global.Good.petrol, .diesel, .heatingOil].map (fun g => DeGlobal.energie.duty { good := g, amount := 1, quantity := 1234567000 }) == [808024, 580740, 75740]
+-- B9 statute tests: end

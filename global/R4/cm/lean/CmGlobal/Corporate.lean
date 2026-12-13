@@ -1,6 +1,8 @@
 import R4Common
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import CmGlobal.FamilyIds
+import CmGlobal.ChargeIds
 
 /-!
 # Cameroon 2025: impôt sur les sociétés (1200) and withholding — grade B
@@ -24,7 +26,7 @@ Source: CGI édition 2024 (`world/B08-central-africa-fr/cm/law/cgi2024.raw.txt`)
 namespace CmGlobal
 open TaxKernel TaxKernel.Global
 
-def is : CorpRegime := { name := "Impôt sur les sociétés", sched := Schedule.flat 3000 }
+def is : CorpRegime := { name := "Impôt sur les sociétés", chargeId := some CmGlobal.ChargeIds.ImpotSurLesSocietes, sched := Schedule.flat 3000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem is_valid : TaxKernel.Global.CorpRegime.wf is = true := by decide
@@ -67,8 +69,8 @@ rémunération des prestations de toute nature fournies ou utilisées au Camerou
 15 %" applies to all remunerations subject to it; art. 227: base = gross amount, TSR included. Twelfth pass. -/
 def tsr : Wht :=
   { name := "Taxe spéciale sur les revenus (non-résidents)",
-    rules := [{ kind := .royalty, rateBp := 1500, statute := "CGI 2024 art. 225 (1), 225 ter (1)-(2) (TSR 15 %)" },
-              { kind := .services, rateBp := 1500, statute := "CGI 2024 art. 225 (1), 225 ter (1)-(2) (TSR 15 %)" }] }
+    rules := [{ kind := .royalty, rateBp := 1500, statute := "CGI 2024 art. 225 (1), 225 ter (1)-(2) (TSR 15 %)", chargeId := some CmGlobal.ChargeIds.Tsr },
+              { kind := .services, rateBp := 1500, statute := "CGI 2024 art. 225 (1), 225 ter (1)-(2) (TSR 15 %)", chargeId := some CmGlobal.ChargeIds.Tsr }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem tsr_valid : TaxKernel.Global.Wht.wf tsr = true := by decide
@@ -93,14 +95,14 @@ def tsrCacCharges (co : Company) : List Charge :=
     if p.kind == .royalty || p.kind == .services then
       let principal := tsr.amount p
       some (charge (if p.toCompany then .cit else .pit)
-        "Centimes additionnels communaux (TSR)" principal id
+        "Centimes additionnels communaux (TSR)" (chargeId := some CmGlobal.ChargeIds.CacTsr) principal id
         (fun b => divR .down (500 * b) BP)
         (event := s!"payment {i + 1} ({p.kind.name})") (level := .local) (bearer := .withheld)
         (statute := "Law 2024/020 art. C82, C83(2)-(4); joint local-tax circular paras296-305: 5 % of TSR principal, effective1Jan2025"))
     else none
 
 def corporate : Family :=
-  { name := "1200 impôt sur les sociétés", covers := [.cit],
+  { name := "1200 impôt sur les sociétés", id := some CmGlobal.FamilyIds.fam1200ImpotSurLesSocietes, covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company
@@ -111,10 +113,10 @@ def corporate : Family :=
       -- it with the ordinary tax including CAC, keeping the two bases consistent.
       let minimumBinds := R4.MinTax.amount minimum co > regular + regularCac
       let isDue := if minimumBinds then R4.MinTax.amount minimum co else regular
-      [charge .cit regime.name (regime.beforeLosses co) (fun _ => R4.taxableStep regime 1000 co)
+      [charge .cit regime.name (chargeId := regime.chargeId) (regime.beforeLosses co) (fun _ => R4.taxableStep regime 1000 co)
          (fun _ => isDue)
          (statute := "CGI arts. 17(1),(3),17 bis(1)-(2): principal 30 %, or 25 % when supplied annual turnover is at most XAF3billion; taxable profit rounded down to XAF1000; arts.21-23: ordinary turnover minimum 2 % plus CAC10 %"),
-       charge .cit "Centimes additionnels communaux (IS)" isDue id
+       charge .cit "Centimes additionnels communaux (IS)" (chargeId := some CmGlobal.ChargeIds.CentimesAdditionnelsCommunauxIs) isDue id
          (fun _ => if minimumBinds then 0 else regularCac)
          (level := .local) (statute := "Law2024/020 art.C82,C83(1): 10 % of IS principal; joint local-tax circular paras298-304, effective1Jan2025; existing turnover minimum already includes CAC")]
       ++ (ircmFor co).charges co ++ tsr.charges co ++ tsrCacCharges co }
@@ -140,3 +142,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard R4.corpTax is minimum { profit := 0, turnover := 100000000 } 1000 == 2200000
 
 end CmGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/cgi2026_dgi_full_20261211.txt: "de droit commun. 26. Pour les entreprises ayant exercé cette option, l'IS est liquidé par l'application du taux de droit commun de trente pour cent (30 %). Ce taux s'applique sur un bénéfic", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 300,000 / 3,000,000
+#guard CmGlobal.is.citTax { profit := 1000000, turnover := 0 } == 300000
+#guard CmGlobal.is.citTax { profit := 10000000, turnover := 0 } == 3000000
+-- B3 statute tests: end

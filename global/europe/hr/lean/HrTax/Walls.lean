@@ -12,11 +12,11 @@ namespace HrTax
 open TaxKernel
 
 /-- Household net income in cents (contract: gross − taxes − contributions + benefits). -/
-def netCents (c : Canon) : Int := let h := computeCents c; C * c.gross - h.tax - h.social + h.benefit
+def netCents (c : HouseholdLine) : Int := let h := computeCents c; C * c.gross - h.tax - h.social + h.benefit
 
 /-! ## F10 Doplatak za djecu: five brackets, each an all-or-nothing step -/
 /-- One earner, spouse without income, children 6 and 11, Zagreb. -/
-def cpl2k (w : Int) : Canon :=
+def cpl2k (w : Int) : HouseholdLine :=
   { id := "cpl2k", adults := [{ age := 40, wages := w }, { age := 40 }], married := true,
     children := [{ age := 6 }, { age := 11 }] }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
@@ -28,7 +28,7 @@ theorem dzd_cliff :
       netCents (cpl2k 40899) - netCents (cpl2k 40900)) = (74160, 0, 74101) := by decide
 
 /-- The steps for a lone parent with two children (3 members), the year: 158,88 € at 7.272 €, 211,92 € at 11.539 €, 211,92 € at 19.885 € and 741,60 € at 30.205 € of pay. -/
-def sp2k (w : Int) : Canon := { id := "sp2k", adults := [{ age := 40, wages := w }], children := [{ age := 6 }, { age := 11 }] }
+def sp2k (w : Int) : HouseholdLine := { id := "sp2k", adults := [{ age := 40, wages := w }], children := [{ age := 6 }, { age := 11 }] }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem dzd_steps :
@@ -36,7 +36,7 @@ theorem dzd_steps :
       [132432, 116544, 116544, 95352, 95352, 74160, 74160, 0] := by decide
 
 /-! ## F11 A dependent spouse: 1 € of the spouse's own income costs the earner 828 € -/
-def cplDep (s : Int) : Canon :=
+def cplDep (s : Int) : HouseholdLine :=
   { id := "dep", adults := [{ age := 40, wages := 30000 }, { age := 66, pension := s }], married := true }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem dependant_cliff :
@@ -68,7 +68,7 @@ theorem pay_timing_parts :
       (401935, 27225, 50840) := by decide
 
 /-! ## F14 Residence: the same wage in Zagreb (23 %) and in a 15 % municipality -/
-def single (w : Int) (lo hi : Int) : Canon :=
+def single (w : Int) (lo hi : Int) : HouseholdLine :=
   { id := "s", adults := [{ age := 40, wages := w }], raw := Lean.Json.mkObj [("lowerRate", lo), ("higherRate", hi)] }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem residence_gain :
@@ -76,7 +76,7 @@ theorem residence_gain :
   decide
 
 /-! ## F15 Young workers: the year of the 26th and 31st birthdays -/
-def young (a : Nat) : Canon := { id := "y", adults := [{ age := a, wages := 30000 }] }
+def young (a : Nat) : HouseholdLine := { id := "y", adults := [{ age := a, wages := 30000 }] }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem young_steps :
     [25, 26, 30, 31].map (fun a => (computeCents (young a)).tax) = [0, 193200, 193200, 386400] := by decide

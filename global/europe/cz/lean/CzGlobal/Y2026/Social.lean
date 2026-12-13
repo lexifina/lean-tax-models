@@ -1,5 +1,7 @@
 import CzGlobal.Social
 import TaxKernel.WellFormed
+import CzGlobal.FamilyIds
+import CzGlobal.ChargeIds
 
 /-!
 # CZ 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -33,30 +35,30 @@ def c1 : Contribution := { name := "Pojistné na zdravotní pojištění (zaměs
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
 
-def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "zákon 589/1992 Sb. § 7 odst. 1 písm. a): 24,8 % (2026: unchanged by 324/2025, 360/2025; maximální vyměřovací základ 48 x 48 967 = 2 350 416 Kč)"),
-   (c1, .sscEmployer, "zákon 592/1992 Sb. § 2 odst. 1 (13,5 %); zákon 48/1997 Sb. § 9 odst. 2 (ze dvou třetin zaměstnavatel)")]
+def contribs : List (Contribution × Oecd × String × Option ChargeId) :=
+  [(c0, .sscEmployer, "zákon 589/1992 Sb. § 7 odst. 1 písm. a): 24,8 % (2026: unchanged by 324/2025, 360/2025; maximální vyměřovací základ 48 x 48 967 = 2 350 416 Kč)", some CzGlobal.ChargeIds.ErSocialSecurity),
+   (c1, .sscEmployer, "zákon 592/1992 Sb. § 2 odst. 1 (13,5 %); zákon 48/1997 Sb. § 9 odst. 2 (ze dvou třetin zaměstnavatel)", none)]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    contribs.map fun (c, o, st, cid) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+        (bearer := .employer) (statute := st) (chargeId := cid)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
+  contribs.map fun (c, o, st, cid) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+      (statute := st) (chargeId := cid)
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some CzGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.sscEmployer],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g }]
 
@@ -77,5 +79,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0.amount 2400000 == 582903 && CzGlobal.Social.c0.amount 2400000 == 554214
 #guard c0.amount 2000000 == CzGlobal.Social.c0.amount 2000000
 #guard c1.amount 3000000 == CzGlobal.Social.c1.amount 3000000
+
+-- L057 (D17): only the social-security premium carries the id the monthly rule picks
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard ((contribs.filter (·.2.2.2.isSome)).length == 1)
 
 end CzGlobal.Y2026.Social

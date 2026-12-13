@@ -1,6 +1,8 @@
 import FiGlobal.CapitalBands
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FiGlobal.FamilyIds
+import FiGlobal.ChargeIds
 
 /-! National Finland,2025/2026, TVL50(1)-(2),124(2).
 "Omaisuuden luovutuksesta syntynyt tappio vähennetään omaisuuden luovutuksesta
@@ -62,13 +64,13 @@ def increment (m : GlobalModel) (g : CanonGlobal) : Int :=
 def wholeIncrement (n : Int) : Int :=
   if n < 0 then -(divR .down (-n) 1000000) else divR .down n 1000000
 def wrapFamily (m : GlobalModel) (f : Family) : Family :=
-  if f.name != "1100 Luovutusvoittovero (pääomatulo)" then f else
+  if f.id != some FiGlobal.FamilyIds.fam1100LuovutusvoittoveroPaaomatulo then f else
   { f with run := fun args g previous =>
       let original := f.run args g previous
       if !scope m g then original else
       let tax := wholeIncrement (increment m g)
       original.map fun c =>
-        if c.oecd == .pit && c.tax == "Luovutusvoittovero (pääomatulo) (securities)" then
+        if c.oecd == .pit && c.isId FiGlobal.ChargeIds.LuovutusvoittoveroPaaomatuloSecurities then
           let net := divR .down (isum ((CapitalBands.otherCapital m g).zipIdx.map (fun (_,i) => netCents g i))) 100
           { c with relieved := net, gross := pos tax, credit := c.credit+pos (-tax), due := tax-c.credit, statute := "Tuloverolaki30,32,45,46,48(6),50(1)-(2),124(2); current-year securities losses;48(6)small gains exempt,50(2)smallloss costs tested; same-person gains then positivecapital; no deficitcredit;2025/2026" }
         else c }

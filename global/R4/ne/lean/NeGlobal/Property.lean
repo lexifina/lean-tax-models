@@ -28,7 +28,7 @@ def irbh : Family :=
       else
         let let1 : Asset := { kind := .realEstate, value := 0, annualValue := g.household.rentalIncome }
         let g2 : CanonGlobal := { g with assets := [let1] }
-        base ++ (irbhRaw.run a g2 p).map (fun c => { c with event := "household rent" }) }
+        base ++ (irbhRaw.run a g2 p).map (fun c => { c with event := ChargeEvent.householdRent.label, eventTag := some .householdRent }) }
 
 def irbhT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

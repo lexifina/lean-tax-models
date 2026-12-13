@@ -18,7 +18,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 
 /-- Income of an adult: own earnings and pension, and a share of the household's interest, dividends and rent (equal
 halves for two adults). Capital gains are not income: there is no capital gains tax. -/
-def incomeOf (c : Canon) (i : Nat) (a : Adult) : Int :=
+def incomeOf (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let sh (x : Int) : Int := if c.adults.length == 2 then (if i == 0 then half1 x else half2 x) else x
   pos (a.wages + a.selfEmployment + a.pension + sh c.interest + sh c.dividends + sh c.rentalIncome)
 
@@ -28,7 +28,7 @@ def threshold (y : Nat) (joint : Bool) : Int :=
 /-- Lower of 20 % of income and 26 % of the income above the exemption threshold. -/
 def unitTax (y : Nat) (joint : Bool) (x : Int) : Int := min (bp x 2000) (bp (pos (x - threshold y joint)) 2600)
 
-def taxOf (y : Nat) (c : Canon) : Int :=
+def taxOf (y : Nat) (c : HouseholdLine) : Int :=
   let xs := c.adults.zipIdx.map fun (a, i) => incomeOf c i a
   if y < 2026 && c.married && c.adults.length == 2 then unitTax y true (isum xs) else isum (xs.map (unitTax y false))
 
@@ -46,7 +46,7 @@ Income Tax (Jersey) Law 1961 (consolidated, jerseylaw.je 24.750):
 Social Security (Jersey) Law 1974 Sch. 1C para. 3: the LTC contribution is the lower of option A, "the LTC percentage
 of the person's taxable income", reduced "by the same proportion by which the amount of income tax payable ... is reduced
 under" Art. 92C (so 1.5 % of income times tax over 20 % of income: 7.5 % of the tax), and option B, the LTC percentage
-of gross income up to the upper annual income limit (para. 2: 12 times the £20,800 upper monthly earnings limit); para.
+of gross income up to the upper annual income limit (para. 2: the annual equivalent of the Class 1 upper monthly earnings limit for the year, 12 x GBP 27,632 in 2026); para.
 3(6)(b): the LTC percentage is 1.5 %. Booked as an employee social contribution (2100). -/
 
 def art95Child (age : Nat) : Bool := decide (age < 19)
@@ -56,10 +56,16 @@ def threshold26 (kids : Nat) (lone : Bool) : Int := 21250 + 3950 * (kids : Int) 
 
 def unitTax26 (thr x : Int) : Int := min (bp x 2000) (bp (pos (x - thr)) 2600)
 
-def ltc26 (x tax : Int) : Int := min (bp tax 750) (bp (min x (12 * 20800)) 150)
+/-- Class 1 upper monthly earnings limit for 2026 as an annual figure (gov.je 2026 limits: GBP 27,632 a month; base
+figure £20,800 in Sch. 1A para. 2(1)(c), indexed every 1 January under para. 2(3)). Sch. 1C para. 2: the LTC upper
+annual income limit is "the annual equivalent of the upper monthly earnings limit for Class 1 contributions for the
+year". -/
+def class1Uel26 : Int := 12 * 27632
+
+def ltc26 (x tax : Int) : Int := min (bp tax 750) (bp (min x class1Uel26) 150)
 
 /-- Per adult (income, tax): one adult takes every child; two adults split the children's increases to minimise tax. -/
-def people26 (c : Canon) : List (Int × Int) :=
+def people26 (c : HouseholdLine) : List (Int × Int) :=
   let xs := c.adults.zipIdx.map fun (a, i) => incomeOf c i a
   let k := (c.children.filter fun ch => art95Child ch.age).length
   match xs with
@@ -73,14 +79,14 @@ def people26 (c : Canon) : List (Int × Int) :=
     (List.range (k + 1)).foldl (fun best j => let ps := split j; if total ps < total best then ps else best) (split 0)
   | _ => xs.map fun x => (x, unitTax26 (threshold26 0 false) x)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let ps := people26 c
   Out.make c "JE" "GBP" (isum (ps.map (·.2))) (employeeSocial := isum (ps.map fun (x, t) => ltc26 x t))
     (detail := [Out.d "taxYear" 2026, Out.d "income" (isum (ps.map (·.1)))])
     (unsupported := ["Class 2 social security contributions (self-employed and non-employed) not modelled (grade C); Class 1 primary and secondary contributions and the long-term care contribution are modelled",
       "capital gains: no capital gains tax (not income)"])
 
-def out (y : Nat) (c : Canon) : Out :=
+def out (y : Nat) (c : HouseholdLine) : Out :=
   if y ≥ 2026 then out26 c else
   let t := taxOf y c
   Out.make c "JE" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
@@ -144,7 +150,6 @@ Social Security (Jersey) Law 1974 (consolidated, jerseylaw.je 26.900, in force 1
 
 def class1Met26 : Int := 12 * 618
 def class1Sel26 : Int := 12 * 6062
-def class1Uel26 : Int := 12 * 27632
 
 def class1Primary26 (a : Adult) : Int :=
   if a.wages < class1Met26 || a.age < 16 || a.age ≥ 66 then 0
@@ -208,6 +213,22 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard class1Primary26 { age := 66, wages := 38000 } == 0 && class1Secondary26 { age := 66, wages := 38000 } == 2470
 #guard class1Primary26 { age := 15, wages := 38000 } == 0 && class1Secondary26 { age := 15, wages := 38000 } == 0
 #guard class1Primary26 { age := 40, selfEmployment := 38000 } == 0 && class1Secondary26 { age := 40, selfEmployment := 38000 } == 0
+
+/- Pins (O3b, 13 Dec 2026). Arithmetic: bp x r = floor(x * r / 10000). -/
+-- provenance: statute (ITL 1961 Art. 92C "26% of the amount by which the individual's total income exceeds that threshold"; 2025 threshold 20,700): 20 % of 22,000 = 4,400; 26 % of (22,000 - 20,700) = 26 % of 1,300 = 338; lower = 338
+#guard unitTax 2025 false 22000 == 338
+-- provenance: statute (ITL Art. 92A £21,250, Art. 95 £3,950 per child, Art. 98A £5,900; Art. 92C 26 %): threshold 21,250 + 2 x 3,950 + 5,900 = 35,050; 26 % of (41,357 - 35,050 = 6,307) = 1,639.82 -> 1,639; 20 % of 41,357 = 8,271.4; lower = 1,639
+#guard unitTax26 (threshold26 2 true) 41357 == 1639
+-- provenance: property (model approximation documented above: Art. 95(1) child under 16 or at full-time school, children 16 to 18 taken to be at school; Art. 98A(1AA) taken as under 19): age 18 counts, age 19 does not
+#guard art95Child 18 && !art95Child 19 && art98AChild 18 && !art98AChild 19
+-- provenance: statute (SSL 1974 Sch. 1C para. 3: lower of 1.5 % of income x proportion (= 7.5 % of the tax) and 1.5 % of min(gross, upper annual income limit); para. 2 limit = 12 x 27,632 = 331,584 (gov.je 2026 UEL, figure not saved)): option A 7.5 % of 82,469 = 6,185.175; option B 1.5 % of 331,584 = 4,973.76 -> 4,973; lower = 4,973
+#guard ltc26 412345 82469 == 4973
+-- provenance: statute (Sch. 1C para. 3(2),(3)): option A 7.5 % of 15,609 = 1,170.675 -> 1,170; option B 1.5 % of 91,138 = 1,367.07; lower = 1,170
+#guard ltc26 91138 15609 == 1170
+-- provenance: statute (SSL 1974 Sch. 1A para. 3: primary 0.8 % + 5.2 % = 6.0 % up to SEL; Order 1975: from age 16; limits as modelled from gov.je 2026, MET 7,416/yr, SEL 72,744/yr): age 16 wages 30,011: 6 % = 1,800.66 -> 1,800; age 15: 0
+#guard class1Primary26 { age := 16, wages := 30011 } == 1800 && class1Primary26 { age := 15, wages := 30011 } == 0
+-- provenance: statute (Sch. 1A para. 3(2): secondary 1.2 % + 5.3 % = 6.5 % up to SEL plus 2.5 % from SEL to UEL; gov.je 2026 SEL 72,744/yr, UEL 331,584/yr): 6.5 % of 72,744 = 4,728.36 -> 4,728; 2.5 % of (331,584 - 72,744 = 258,840) = 6,471; total 11,199; age 16 counts, age 15 pays 0
+#guard class1Secondary26 { age := 16, wages := 412345 } == 11199 && class1Secondary26 { age := 15, wages := 412345 } == 0
 
 end JeGlobal
 

@@ -138,10 +138,26 @@ def maxDeductionCap : Int := 1500
 /-- Galicia DLeg 1/2011 art. 17.Cinco.1 maximum number of partners/shareholders: 5. -/
 def maxPartners : Int := 5
 
+/-- The financing operation (L057, reviewer D4 2026-12-12: was a String compared with literals; a value outside the list
+is `other`, outside the deduction's scope as before, its text kept for the statute line). -/
+inductive OperationKind where
+  | mortgageLoan | mortgageCredit | financialLease | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def OperationKind.ofString : String → OperationKind
+  | "mortgageLoan" => .mortgageLoan | "mortgageCredit" => .mortgageCredit | "financialLease" => .financialLease
+  | s => .other s
+
+def OperationKind.name : OperationKind → String
+  | .mortgageLoan => "mortgageLoan" | .mortgageCredit => "mortgageCredit" | .financialLease => "financialLease"
+  | .other s => s
+
+instance : ToString OperationKind := ⟨OperationKind.name⟩
+
 structure Config where
   base : Int
   region : String
-  operationKind : String
+  operationKind : OperationKind
   sgrTaxpayer : Bool
   strictCitation : Bool
   firstCopyNotarialDeed : Bool
@@ -198,8 +214,9 @@ private def configJson? (g : CanonGlobal) : Option Json :=
 def isGaliciaRegion (r : String) : Bool :=
   ["Galicia", "GA", "galicia", "ga"].contains r
 
-def isFinancingOp (op : String) : Bool :=
-  ["mortgageLoan", "mortgageCredit", "financialLease"].contains op
+
+def isFinancingOp (op : OperationKind) : Bool :=
+  match op with | .other _ => false | _ => true
 
 def parseConfig? (g : CanonGlobal) : Option Config :=
   if g.year != 2026 then none else
@@ -218,7 +235,7 @@ def parseConfig? (g : CanonGlobal) : Option Config :=
     some
       { base := base
         region := strField cfg TaxKernel.K.«region».name "Galicia"
-        operationKind := strField cfg TaxKernel.K.«operationKind».name "mortgageLoan"
+        operationKind := OperationKind.ofString (strField cfg TaxKernel.K.«operationKind».name "mortgageLoan")
         sgrTaxpayer := boolField cfg TaxKernel.K.«sgrTaxpayer».name false
         strictCitation := boolField cfg TaxKernel.K.«strictCitation».name false
         firstCopyNotarialDeed := boolField cfg TaxKernel.K.«firstCopyNotarialDeed».name true
@@ -256,7 +273,7 @@ def meetsSubstantiveConditions (c : Config) : Bool :=
   c.firstCopyNotarialDeed &&
   isFinancingOp c.operationKind &&
   c.businessPremisesAcquisition &&
-  (c.operationKind == "financialLease" || c.acquisitionBenefitedArt17Cinco) &&
+  (c.operationKind == .financialLease || c.acquisitionBenefitedArt17Cinco) &&
   c.partnersCount ≥ 1 && c.partnersCount ≤ maxPartners &&
   c.allPartnersFirstTimeIndividuals &&
   !c.realEstateLeasingActivity &&
@@ -265,7 +282,7 @@ def meetsSubstantiveConditions (c : Config) : Bool :=
   c.withinSixMonthsWindow &&
   c.galiciaDomicileMaintained3Y &&
   c.activityAndInvestmentMaintained3Y &&
-  !(c.applyArt45IIExclusion && c.operationKind == "mortgageLoan")
+  !(c.applyArt45IIExclusion && c.operationKind == .mortgageLoan)
 
 /-- Galicia DLeg 1/2011 art. 17.Seis AJD deduction (EUR): 100 % of gross cuota variable, capped at `effectiveCap`
 (1,500 EUR at 100 % ownership). Returns 0 when substantive conditions fail or when `strictCitation = true`
@@ -284,7 +301,7 @@ def statuteNote (c : Config) (gross ded : Int) : String :=
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Seis: operationKind={c.operationKind} outside mortgage loan/credit or financial leasing scope (deduction 0 EUR)"
   else if !c.businessPremisesAcquisition then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Seis: financing not destined for acquisition of business premises (deduction 0 EUR)"
-  else if c.operationKind != "financialLease" && !c.acquisitionBenefitedArt17Cinco then
+  else if c.operationKind != .financialLease && !c.acquisitionBenefitedArt17Cinco then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Seis para 1: underlying premises acquisition not benefited by art. 17.Cinco deduction (deduction 0 EUR)"
   else if c.partnersCount < 1 || c.partnersCount > maxPartners then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Cinco.1: partnersCount={c.partnersCount} outside 1..5 limit (deduction 0 EUR)"
@@ -296,7 +313,7 @@ def statuteNote (c : Config) (gross ded : Int) : String :=
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Cinco.1 / LIP art. 4.8.º.Dos.a): wealth-management entity excluded (deduction 0 EUR)"
   else if !c.publicDeedEconomicDeclaration || !c.withinSixMonthsWindow || !c.galiciaDomicileMaintained3Y || !c.activityAndInvestmentMaintained3Y then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Cinco.2: public deed declaration, 6-month constitution window, or 3-year Galicia domicile/activity maintenance not met (deduction 0 EUR)"
-  else if c.applyArt45IIExclusion && c.operationKind == "mortgageLoan" then
+  else if c.applyArt45IIExclusion && c.operationKind == .mortgageLoan then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & State TRLITPAJD art. 29 para 2 / art. 45.II para 2 (RDL 17/2018): lender-taxpayer mortgage loan benefit excluded (deduction 0 EUR)"
   else if c.strictCitation then
     s!"Galicia DLeg 1/2011 art. 15 ({rateTxt}) & art. 17.Seis (strictCitation=true): literal text cites «apartado Siete anterior» (art. 17.Siete regulates rural land aggregation, not business premises; intended ref. is art. 17.Cinco) — deduction 0 EUR, gross={gross} EUR"
@@ -337,7 +354,7 @@ def unsupported (g : CanonGlobal) : List String :=
 private def sampleConfig (base : Int) (op : String := "mortgageLoan") (strict : Bool := false) : Config :=
   { base := base
     region := "Galicia"
-    operationKind := op
+    operationKind := OperationKind.ofString op
     sgrTaxpayer := false
     strictCitation := strict
     firstCopyNotarialDeed := true
@@ -415,5 +432,8 @@ private def sampleConfig (base : Int) (op : String := "mortgageLoan") (strict : 
 -- 12. Non-Galicia region: out of scope
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !meetsSubstantiveConditions { sampleConfig 100000 with region := "Madrid" }
+
+-- provenance: property (art. 17.Cinco.4 apportions by ownership share, a percentage: a stated share above 100 is read as 100, a negative one as 0, absent as 100)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":100000,\"profit\":10000,\"galiciaAjdFinancing\":{\"base\":100000,\"coOwnershipSharePct\":150}}}" with | .ok j => (match parseGlobal j with | .ok g => (parseConfig? g).map (·.coOwnershipSharePct) | .error _ => none) | .error _ => none) == some 100 && (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":100000,\"profit\":10000,\"galiciaAjdFinancing\":{\"base\":100000,\"coOwnershipSharePct\":-5}}}" with | .ok j => (match parseGlobal j with | .ok g => (parseConfig? g).map (·.coOwnershipSharePct) | .error _ => none) | .error _ => none) == some 0 && (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":100000,\"profit\":10000,\"galiciaAjdFinancing\":{\"base\":100000,\"coOwnershipSharePct\":37}}}" with | .ok j => (match parseGlobal j with | .ok g => (parseConfig? g).map (·.coOwnershipSharePct) | .error _ => none) | .error _ => none) == some 37 && (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":100000,\"profit\":10000,\"galiciaAjdFinancing\":{\"base\":100000}}}" with | .ok j => (match parseGlobal j with | .ok g => (parseConfig? g).map (·.coOwnershipSharePct) | .error _ => none) | .error _ => none) == some 100
 
 end EsGlobal.Y2026.Req62GaliciaAjd

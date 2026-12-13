@@ -3,6 +3,7 @@ import TaxKernel.Global2.MultiYear
 import TaxKernel.Global.LineGuard
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnGlobal.ChargeIds
 
 /-!
 China, national, Enterprise Income Tax Law (2018-12-29) arts3,5,8,16,17,53,56.
@@ -117,13 +118,13 @@ def loss (g : CanonGlobal) : Int :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous =>
       (f.run args (addLoss g (loss g)) previous).map fun c =>
-        if loss g > 0 && c.oecd == .cit && c.tax == "企业所得税 (enterprise income tax)" then
+        if loss g > 0 && c.oecd == .cit && c.isId CnGlobal.ChargeIds.enterpriseIncomeTax then
           { c with statute := c.statute ++
               "; 企业所得税法2018 arts3,5,17,53,56/实施条例2024 art7(3): verified annual same-enterprise foreign-branch share loss cannot reduce domestic branch profit; both2025/2026" }
         else c }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with families := m.families.map wrapFamily,
            unsupported := fun args g => m.unsupported args g ++
              (if loss g > 0 then

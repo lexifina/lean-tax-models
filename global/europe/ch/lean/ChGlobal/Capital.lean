@@ -19,7 +19,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let movable := g.disposals.filter fun d => !d.kind.isRealEstate && d.kind != .business
   if movable.isEmpty then [] else
   [charge .pit "Direkte Bundessteuer auf private Kapitalgewinne" (isum (movable.map (·.gain))) (fun _ => 0) (fun _ => 0)
-     (event := "disposals (private wealth)") (statute := "DBG Art. 16 (3): steuerfrei")]
+     (event := "disposals (private wealth)") (onDisposal := true) (statute := "DBG Art. 16 (3): steuerfrei")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

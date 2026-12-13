@@ -174,3 +174,24 @@ def oh (gain : Int) : Disposal := { kind := .home, proceeds := 300000 + gain, co
 #guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due) == (CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due)
 
 end CyGlobal.Y2026
+
+-- B5 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored exemptions (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Capital Gains Tax Law 52/1980 s. 5 (1) as amended for 2026: lifetime exemption €30.000, via anchor anchor_CyGlobal_Y2026_cgtGeneral26; s. 5 (2): main residence €150.000, via anchor anchor_CyGlobal_Y2026_cgtMainHome26; only the larger exemption applies): gains 25 000 / 100 000 on other property, 100 000 / 200 000 on the main home
+#guard CyGlobal.Y2026.cgtTaxable26 [{ kind := .realEstate, proceeds := 125000, cost := 100000, mainHome := false }] == 0
+#guard CyGlobal.Y2026.cgtTaxable26 [{ kind := .realEstate, proceeds := 200000, cost := 100000, mainHome := false }] == 70000
+#guard CyGlobal.Y2026.cgtTaxable26 [{ kind := .realEstate, proceeds := 200000, cost := 100000, mainHome := true }] == 0
+#guard CyGlobal.Y2026.cgtTaxable26 [{ kind := .realEstate, proceeds := 300000, cost := 100000, mainHome := true }] == 50000
+-- B5 statute tests: end
+
+/- O5B statute tests (2026). SDC Law 117(I)/2002 art. 3(1)(α) as replaced by Law 245(I)/2025
+("σε ποσοστό πέντε τοις εκατό (5%)"; proviso (ii): pre-2026 profits of a resident company "δεκαεπτά τοις εκατό (17%)",
+law/sdc_117_2002_cylaw_20261119.txt lines 119-124). Dividends 37 481, none pre-2026: 5 % = 1 874,05 -> 1 874.
+Dividends 37 481 of which 12 345 pre-2026: 17 % x 12 345 = 2 098,65 -> 2 098; 5 % x 25 136 = 1 256,80 -> 1 256.
+CGT Law 52/1980 s. 4 ("φόρος κατά συντελεστήν είκοσι τοις εκατόν", law/cgt_2025-04-19.txt line 334), s. 5(1) €30 000
+(2026): other property gain 123 457: 20 % x 93 457 = 18 691,40 -> 18 691. -/
+-- provenance: statute (SDC Law 117(I)/2002 art. 3(1)(α) and proviso (ii) as replaced by Law 245(I)/2025; CGT Law 52/1980 s. 4, s. 5(1))
+#guard (CyGlobal.Y2026.capital26.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 37481 }] } []).map (·.due) == [1874]
+-- provenance: statute (SDC Law 117(I)/2002 art. 3(1)(α) proviso (ii), 17 % on pre-2026 profits)
+#guard (CyGlobal.Y2026.capital26.run [] { id := "t", household := { id := "t", raw := Lean.Json.mkObj [("dividendsFromPre2026Profits", (12345 : Nat))] }, incomes := [{ kind := .dividend, amount := 37481 }] } []).map (·.due) == [1256, 2098]
+-- provenance: statute (CGT Law 52/1980 s. 4 20 %, s. 5(1) €30 000 from 2026)
+#guard (CyGlobal.Y2026.capital26.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .realEstate, proceeds := 223457, cost := 100000 }] } []).map (·.due) == [18691]

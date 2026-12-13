@@ -661,3 +661,33 @@ private def runCase (pairs : List (String × Lean.Json)) (coPairs : List (String
 }).charges.isEmpty
 
 end CmGlobal.Y2026.Req66Book3C37C38
+
+-- B6 statute tests: begin (F CFA, 2026; inputs as read by parseInput, regime chosen by turnover; expected values by arithmetic from the anchored thresholds, rates and the art. C 40 (1) tariff (CmGlobal/Anchors.lean) and the quoted LF 2026 / CGI 2026 articles; not the model's output)
+section B6Req66
+open CmGlobal.Y2026.Req66Book3C37C38
+/- Art. C 38 (4) as enacted by LF 2026: income-tax prepayments withheld on invoices of IGS taxpayers, 2 % HT to private
+   enterprises, 5 % HT in public procurement; only for IGS taxpayers (art. 93 quater (1): turnover below 50 000 000,
+   30 000 000 for liberal professions).
+   turnover 49 999 999, private invoices 1 000 000: 2 % = 20 000; turnover 50 000 000: real regime, nothing withheld
+   liberal 29 999 999: 20 000; liberal 30 000 000: nothing
+   turnover 20 000 000, public invoices 1 000 000: 5 % = 50 000; private 2 000 000 + public 2 000 000: 40 000 and 100 000 -/
+-- provenance: statute (LF 2026 art. C 38 (4) 2 % / 5 % HT, via anchors anchor_CmGlobal_Y2026_Req66Book3C37C38_privateWithholdingBps / _publicWithholdingBps; CGI 2026 art. 93 quater (1) 50 000 000 / 30 000 000 F CFA, via anchors anchor_CmGlobal_Y2026_Req66Book3C37C38_igsCeilingGeneral / _igsCeilingLiberal)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (49999999 : Int)), ("igsPrivateInvoices", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [20000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (50000000 : Int)), ("igsPrivateInvoices", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == []
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (29999999 : Int)), ("liberalProfession", Lean.toJson true), ("igsPrivateInvoices", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [20000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (30000000 : Int)), ("liberalProfession", Lean.toJson true), ("igsPrivateInvoices", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == []
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (20000000 : Int)), ("igsPublicInvoices", Lean.toJson (1000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [50000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (20000000 : Int)), ("igsPrivateInvoices", Lean.toJson (2000000 : Int)), ("igsPublicInvoices", Lean.toJson (2000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [40000, 100000]
+/- LF 2026 art. C 37 (1): contribution des licences of an IGS taxpayer = 1 x IGS (class 1) or 2 x IGS (class 2);
+   (2): 50 % abatement for CGA / AMC members. Turnover 10 000 000 (C 40 (1): IGS 500 000), class 2: 2 x 500 000 =
+   1 000 000; CGA member: 1 000 000 - 50 % = 500 000. -/
+-- provenance: statute (LF 2026 art. C 37 (1) and (2) abattement de 50 %, via anchor anchor_CmGlobal_Y2026_Req66Book3C37C38_cgaAbatementBps; art. C 40 (1) tariff, via anchor anchor_CmGlobal_Y2026_Req66Book3C37C38_igsTariffClass)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (10000000 : Int)), ("licenceClass", Lean.toJson "2")]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [1000000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (10000000 : Int)), ("licenceClass", Lean.toJson "2"), ("cgaMember", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [500000]
+/- Art. C 44 (1): the 10 000 000 accounting threshold; the model reports, for a CGA member below it, that the licence
+   abatement of C 37 (2) has no such floor: reported at 9 999 999, not at 10 000 000. -/
+-- provenance: statute (CGI 2026 art. C 44 (1) 10 000 000 F CFA, via anchor anchor_CmGlobal_Y2026_Req66Book3C37C38_smtThreshold)
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (9999999 : Int)), ("licenceClass", Lean.toJson "1"), ("cgaMember", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "6000 Book III art. C 40(4)")) == true
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (10000000 : Int)), ("licenceClass", Lean.toJson "1"), ("cgaMember", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "6000 Book III art. C 40(4)")) == false
+end B6Req66
+-- B6 statute tests: end

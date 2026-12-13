@@ -99,7 +99,7 @@ def basis (x : Disposal) (j : Json) : Int :=
 
 def realValue (x : Disposal) (j : Json) : Int := TaxKernel.K.«adPropertyRealValue».int j x.proceeds
 
-def known (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
+def known (g : CanonGlobal) (c : HouseholdLine) (x : Disposal) (j : Json) : Bool :=
   x.kind.isRealEstate && ordinaryPlace j && ordinaryClass j && nativeFactsKnown j && datesKnown g j &&
   FamilyReceipts.personKnown c j && SavingsRecords.resident c j &&
   AdTax.relativeWhole j "proceeds" true && AdTax.relativeWhole j "cost" true &&
@@ -109,14 +109,14 @@ def known (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
 def items (g : CanonGlobal) : List (Disposal × Json) :=
   g.disposals.zipIdx.map fun (x,i) => (x, (TaxKernel.K.«disposals».arr g.raw).getD i Json.null)
 
-def amounts (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Int × Int :=
+def amounts (g : CanonGlobal) (c : HouseholdLine) (x : Disposal) (j : Json) : Int × Int :=
   if !known g c x j then (0,0) else
   let a := (dateOf (TaxKernel.K.«acquired».str j)).getD default
   let d := (saleDate g j).getD default
   let gain := pos (realValue x j - basis x j)
   (gain * coefficient a d, gain * surchargeRate a d)
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if !SavingsRecords.current g || g.entity == .company || g.disposals.isEmpty then c else
   let projected := c.adults.zipIdx.map fun (_,i) =>
@@ -147,4 +147,44 @@ def model (m : GlobalModel) : GlobalModel :=
 
 def dated (d : DatedModel) : DatedModel :=
   { base := model d.base, years := d.years.map model }
+/-! O6C exact-value checks (national Andorra IRPF art. 27bis and additional provision 9, texts per
+owners/AD/PROPERTY_GAINS_REVIEW.md). Gain = 137911 - 41234 = 96677 euros; `amounts` returns
+(gain x coefficient %, gain x surcharge %) in euro-cents. (0,0) = not computed or nothing due. -/
+def o6cJ (s : String) : Json := (Json.parse s).toOption.getD Json.null
+def o6cG (s : String) : CanonGlobal := match (parseGlobal (o6cJ s)).toOption with | some g => g | none => default
+def o6cA (y : Nat) (acq sale : String) (extra : String := "") : List (Int × Int) :=
+  let g := o6cG ("{\"schema\":\"global/2.0\",\"year\":" ++ toString y ++ ",\"id\":\"p\",\"household\":{\"adults\":[{\"wages\":40000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":137911,\"cost\":41234,\"acquired\":\"" ++ acq ++ "\",\"date\":\"" ++ sale ++ "\"" ++ extra ++ "}]}")
+  let c := AdGlobal.Y2026.model.route g
+  (items g).map fun (x,j) => amounts g c x j
+-- provenance: statute (changed 27bis(3), from 16 April 2025 and in 2026: «0,8 entre sis anys i un dia i set anys»; «0,6 entre set anys i un dia i vuit anys»; «0,4 entre vuit anys i un dia i nou anys»; «0,2 entre nou anys i un dia i deu anys»; 27bis(4) «superior a deu anys» excluded. Exact anniversary stays in the lower band. 96677 x 20 = 1933540; x 40 = 3867080; x 60 = 5800620; x 80 = 7734160; x 100 = 9667700)
+#guard o6cA 2026 "2016-06-10" "2026-06-10" == [(1933540, 0)]
+#guard o6cA 2026 "2016-06-09" "2026-06-10" == [(0, 0)]
+#guard o6cA 2026 "2017-06-10" "2026-06-10" == [(3867080, 0)]
+#guard o6cA 2026 "2018-06-10" "2026-06-10" == [(5800620, 0)]
+#guard o6cA 2026 "2019-06-10" "2026-06-10" == [(7734160, 0)]
+#guard o6cA 2026 "2019-12-15" "2026-06-10" == [(7734160, 0)]
+#guard o6cA 2026 "2020-06-10" "2026-06-10" == [(9667700, 0)]
+-- provenance: statute (prior 27bis(3), sales up to 15 April 2025: «0,8 entre cinc anys i un dia i sis anys» ... «0,1 entre nou anys i un dia i deu anys»; 96677 x 10 = 966770; x 20 = 1933540; x 40 = 3867080; x 60 = 5800620; x 80 = 7734160)
+#guard o6cA 2025 "2015-03-20" "2025-03-20" == [(966770, 0)]
+#guard o6cA 2025 "2016-03-20" "2025-03-20" == [(1933540, 0)]
+#guard o6cA 2025 "2017-03-20" "2025-03-20" == [(3867080, 0)]
+#guard o6cA 2025 "2018-03-20" "2025-03-20" == [(5800620, 0)]
+#guard o6cA 2025 "2019-03-20" "2025-03-20" == [(7734160, 0)]
+#guard o6cA 2025 "2020-03-20" "2025-03-20" == [(9667700, 0)]
+-- provenance: statute (Llei 5/2025 art. 79 and DT5: changed bands apply from 16 April 2025: six years exactly is 0,8 on 15 April 2025 and 1 on 16 April 2025)
+#guard o6cA 2025 "2019-04-15" "2025-04-15" == [(7734160, 0)]
+#guard o6cA 2025 "2019-04-16" "2025-04-16" == [(9667700, 0)]
+-- provenance: statute (changed additional 9: «inferior a 2 anys ... 10 %»; «igual o superior a 2 anys i inferior a 5 anys ... 5 %»: 96677 x 10 = 966770; x 5 = 483385; 5 years exactly: 0)
+#guard o6cA 2026 "2024-06-11" "2026-06-10" == [(9667700, 966770)]
+#guard o6cA 2026 "2024-06-10" "2026-06-10" == [(9667700, 483385)]
+#guard o6cA 2026 "2021-06-11" "2026-06-10" == [(9667700, 483385)]
+#guard o6cA 2026 "2021-06-10" "2026-06-10" == [(9667700, 0)]
+-- provenance: statute (prior additional 9: «un període mínim de dos anys», «un tipus del 5 %»: 96677 x 5 = 483385 below two years, 0 at two years)
+#guard o6cA 2025 "2023-03-21" "2025-03-20" == [(9667700, 483385)]
+#guard o6cA 2025 "2023-03-20" "2025-03-20" == [(9667700, 0)]
+-- provenance: property (29 February acquisitions and invalid dates are left not computed; a generic index other than 10000 (= 1.0) is not computed)
+#guard o6cA 2026 "2020-02-29" "2026-06-10" == [(0, 0)]
+#guard o6cA 2026 "2020-13-01" "2026-06-10" == [(0, 0)]
+#guard o6cA 2026 "2020-06-10" "2026-06-10" ",\"indexBp\":10000" == [(9667700, 0)]
+#guard o6cA 2026 "2020-06-10" "2026-06-10" ",\"indexBp\":10001" == [(0, 0)]
 end AdGlobal.PropertyGains

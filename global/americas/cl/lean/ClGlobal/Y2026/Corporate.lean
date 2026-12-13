@@ -54,7 +54,7 @@ def corporate : Family :=
       (ClGlobal.Corporate.corporate.run a g p).map
         fun ch =>
           let ch := { ch with statute := ch.statute ++ (if ch.tax.startsWith "Impuesto adicional" then evAdic26 else if proPyme26 g then "; LIR art.14 D N3; Ley21.755 art.25 and SII Circular53/2025:12.5% for2026" else ev2026) }
-          let c := if ch.tax.startsWith "Impuesto de primera categoría" then min ch.gross (credito33ter g) else 0
+          let c := if ch.isId ClGlobal.ChargeIds.ImpuestoDePrimeraCategoria then min ch.gross (credito33ter g) else 0
           if c ≤ 0 then ch else { ch with credit := ch.credit + c, due := ch.due - min ch.due c, statute := ch.statute ++ "; LIR art. 33° ter (Ley 21.850): crédito por remuneraciones de servicios del conocimiento exportados" } }
 
 def families : List Family := [corporate]

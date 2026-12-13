@@ -114,4 +114,51 @@ def families : List Family :=
 -- Villena: 6632/10/100000 × 10 000 = 66.32 → 66
 #guard ibiAmountAlicante26 10000 6632 10 == 66
 
+
+-- O2C pins (13 Dec 2026): each 2026 rate of ibiTipo26 through ibiAmountAlicante26, at the SUMA official
+-- calculator case (grids/es_ft_property_suma_ibi_2026_grid/cases_dev.jsonl, queried 2026-11-27, bonificación 0 %).
+-- Expected = floor(base × tipo/100): the calculator prints cents; the model rounds down to whole euros (TRLRHL art. 71.1).
+-- ALCOI 03009: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 1 , es de 24854,29 €" (e00060, sha256 6156d272adfc); 2485429 × 1 % = 24854,29 → 24854
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00060)
+#guard (ibiTipo26 "03009").map (fun (n, d) => ibiAmountAlicante26 2485429 n d) == some 24854
+-- ALTEA 03018: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,7 , es de 11700,56 €" (e00277, sha256 92f1909be6f1); 1671509 × 0,7 % = 11700,56 → 11700
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00277)
+#guard (ibiTipo26 "03018").map (fun (n, d) => ibiAmountAlicante26 1671509 n d) == some 11700
+-- ASPE 03019: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,65 , es de 7479,42 €" (e00209, sha256 b960f991300d); 1150680 × 0,65 % = 7479,42 → 7479
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00209)
+#guard (ibiTipo26 "03019").map (fun (n, d) => ibiAmountAlicante26 1150680 n d) == some 7479
+-- BENIDORM 03031: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,82 , es de 20054,95 €" (e00255, sha256 10e12da09290); 2445726 × 0,82 % = 20054,95 → 20054
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00255)
+#guard (ibiTipo26 "03031").map (fun (n, d) => ibiAmountAlicante26 2445726 n d) == some 20054
+-- CALP 03047: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,867 , es de 13912,57 €" (e00138, sha256 b9a85c4cf6ad); 1604679 × 0,867 % = 13912,57 → 13912
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00138)
+#guard (ibiTipo26 "03047").map (fun (n, d) => ibiAmountAlicante26 1604679 n d) == some 13912
+-- DÉNIA 03063: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 1,05 , es de 24201,04 €" (e00035, sha256 3736d8757c9a); 2304861 × 1,05 % = 24201,04 → 24201
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00035)
+#guard (ibiTipo26 "03063").map (fun (n, d) => ibiAmountAlicante26 2304861 n d) == some 24201
+-- ELX 03065: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,83 , es de 18444,71 €" (e00070, sha256 abba2104b2d5); 2222254 × 0,83 % = 18444,71 → 18444
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00070)
+#guard (ibiTipo26 "03065").map (fun (n, d) => ibiAmountAlicante26 2222254 n d) == some 18444
+-- ELDA 03066: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,968 , es de 12497,88 €" (e00243, sha256 e818021f3bf7); 1291103 × 0,968 % = 12497,88 → 12497
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00243)
+#guard (ibiTipo26 "03066").map (fun (n, d) => ibiAmountAlicante26 1291103 n d) == some 12497
+-- ORIHUELA 03099: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,695 , es de 10433,11 €" (e00198, sha256 3cd0030efe04); 1501167 × 0,695 % = 10433,11 → 10433
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00198)
+#guard (ibiTipo26 "03099").map (fun (n, d) => ibiAmountAlicante26 1501167 n d) == some 10433
+-- PETRER 03104: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,97 , es de 20901,82 €" (e00094, sha256 c2d5e52d8154); 2154827 × 0,97 % = 20901,82 → 20901
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00094)
+#guard (ibiTipo26 "03104").map (fun (n, d) => ibiAmountAlicante26 2154827 n d) == some 20901
+-- SANTA POLA 03121: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,76 , es de 16745 €" (e00037, sha256 39c8bc723feb); 2203290 × 0,76 % = 16745 → 16745
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00037)
+#guard (ibiTipo26 "03121").map (fun (n, d) => ibiAmountAlicante26 2203290 n d) == some 16745
+-- SANT VICENT DEL RASPEIG 03122: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,7287 , es de 15713,34 €" (e00272, sha256 c49d81b3cddc); 2156352 × 0,7287 % = 15713,34 → 15713
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00272)
+#guard (ibiTipo26 "03122").map (fun (n, d) => ibiAmountAlicante26 2156352 n d) == some 15713
+-- TORREVIEJA 03133: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,4 , es de 6177,83 €" (e00183, sha256 b45873185373); 1544458 × 0,4 % = 6177,83 → 6177
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00183)
+#guard (ibiTipo26 "03133").map (fun (n, d) => ibiAmountAlicante26 1544458 n d) == some 6177
+-- VILLENA 03140: "aplicando el tipo impositivo aprobado por el Ayuntamiento del 0,6632 , es de 8366,85 €" (e00092, sha256 80888116a706); 1261588 × 0,6632 % = 8366,85 → 8366
+-- provenance: official-example (SUMA Gestión Tributaria IBI calculator, case e00092)
+#guard (ibiTipo26 "03140").map (fun (n, d) => ibiAmountAlicante26 1261588 n d) == some 8366
+
 end EsGlobal.Y2026.Property

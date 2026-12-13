@@ -78,4 +78,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 0
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 0
 
+-- O5B statute tests (ZDDPO-2 70. člen (1), held law/si_zddpo2_cl070_mirror.md):
+-- "Davek se izračuna, odtegne in plača po stopnji 15% od dohodkov" (1. dividende, 2. obresti, 3. uporabnine)
+-- provenance: statute (ZDDPO-2 70. člen (1): 1 234 560 x 15 % = 185 184)
+#guard p6wht.amount { kind := .dividend, amount := 1234560, toCompany := true, stakeBp := 0 } == 185184
+-- provenance: statute (ZDDPO-2 70. člen (1) 2.: 1 234 560 x 15 % = 185 184)
+#guard p6wht.amount { kind := .interest, amount := 1234560, toCompany := false, stakeBp := 0 } == 185184
+-- provenance: statute (ZDDPO-2 70. člen (1) 3.: 987 640 x 15 % = 148 146)
+#guard p6wht.amount { kind := .royalty, amount := 987640, toCompany := true, stakeBp := 0 } == 148146
+
 end SiGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zorzfs_ul131_2023_wb.txt: "e. XIX. Zakon o davku od dohodkov pravnih oseb 64. člen (davek od dohodkov pravnih oseb) (1) Ne glede na 60. člen ZDDPO-2 se davek plačuje po stopnji 22 odstotkov od davčne osnove za leta 20", quoted): 22 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 220,000 / 2,200,000
+#guard SiGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 220000
+#guard SiGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 2200000
+-- B3 statute tests: end

@@ -3,6 +3,7 @@ import NaGlobal.DividendSource
 import NaGlobal.RoyaltySource
 import NaGlobal.ServiceFees
 import NaGlobal.InterestCapacity
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.AssessedLoss
 open TaxKernel TaxKernel.Global
@@ -11,7 +12,7 @@ def maximumOffset (income : Int) : Int :=
   max 1000000 (80 * pos income / 100)
 
 def family (original : Family) : Family :=
-  if original.name != NaGlobal.corporate.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies) then original else
   { original with run := fun args input previous => Id.run do
       let unchanged := fun _ : Unit => original.run args input previous
       if input.entity != .company || input.company.lossesForward ≤ 0 then return unchanged ()
@@ -32,6 +33,6 @@ def model (original : GlobalModel) : GlobalModel :=
 
 def dated (models : DatedModel) : DatedModel :=
   { base := model models.base, years := models.years.map fun entry =>
-      if entry.year == "2026" then model entry else entry }
+      if (toString entry.year) == "2026" then model entry else entry }
 
 end NaGlobal.AssessedLoss

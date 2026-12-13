@@ -46,7 +46,7 @@ def issue (g : CanonGlobal) (t : Transfer) (x : TransferX) (j : Json) : Option S
     some "negative previously owned vehicle count"
   else if relationRate t j == some 200 && TaxKernel.K.«cuVehiclesAlreadyOwned».int j > 0 then
     some "family-rate benefit with prior motor-vehicle ownership; interaction with Ley113art206 unresolved"
-  else if x.realPropertyValue > 0 || t.homeValue > 0 || t.businessValue > 0 then
+  else if x.realPropertyValue.any (· > 0) || t.homeValue > 0 || t.businessValue > 0 then
     some "mixed or partial property components outside a whole motor-vehicle gift"
   else none
 

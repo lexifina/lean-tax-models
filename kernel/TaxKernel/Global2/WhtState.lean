@@ -1,4 +1,5 @@
 import TaxKernel.Global
+import TaxKernel.Global2.Iso3166
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 
@@ -42,8 +43,8 @@ open Lean TaxKernel
 /-! ## The recipient facts -/
 
 structure PaymentX where
-  /-- ISO 3166 alpha-2 code of the recipient's state of residence; `""`: not given -/
-  recipientState : String := ""
+  /-- the recipient's state of residence (ISO 3166 alpha-2; L057 D5: a `CountryIn`, was the text) -/
+  recipientState : CountryIn := .absent
   lowTax : Option Bool := none
   nonCooperative : Option Bool := none
   euEea : Option Bool := none
@@ -51,7 +52,7 @@ structure PaymentX where
   deriving Repr, Inhabited, BEq
 
 def PaymentX.ofJson (j : Json) : PaymentX :=
-  { recipientState := TaxKernel.K.«recipientState».str j, lowTax := TaxKernel.K.«lowTax».optBool j,
+  { recipientState := CountryIn.ofString (TaxKernel.K.«recipientState».str j), lowTax := TaxKernel.K.«lowTax».optBool j,
     nonCooperative := TaxKernel.K.«nonCooperative».optBool j, euEea := TaxKernel.K.«euEea».optBool j, treaty := TaxKernel.K.«treaty».optBool j }
 
 /-- The recipient facts of payment `i` (0-based) of the company line. -/
@@ -70,8 +71,8 @@ theorem paymentsX_fst (g : CanonGlobal) : (paymentsX g).map Prod.fst = g.company
 /-! ## Conditional rules -/
 
 inductive StateTest where
-  | inStates (codes : List String)
-  | notInStates (codes : List String)
+  | inStates (codes : List Iso3166)
+  | notInStates (codes : List Iso3166)
   | lowTax (b : Bool)
   | nonCooperative (b : Bool)
   | euEea (b : Bool)
@@ -82,8 +83,10 @@ namespace StateTest
 
 /-- `some` the test's value when its fact is given, `none` when not. -/
 def eval : StateTest → PaymentX → Option Bool
-  | .inStates cs, x => if x.recipientState == "" then none else some (cs.contains x.recipientState)
-  | .notInStates cs, x => if x.recipientState == "" then none else some (!cs.contains x.recipientState)
+  | .inStates cs, x => match x.recipientState with
+    | .absent => none | .code c => some (cs.contains c) | .bad _ => some false
+  | .notInStates cs, x => match x.recipientState with
+    | .absent => none | .code c => some (!cs.contains c) | .bad _ => some true
   | .lowTax b, x => x.lowTax.map (· == b)
   | .nonCooperative b, x => x.nonCooperative.map (· == b)
   | .euEea b, x => x.euEea.map (· == b)
@@ -166,11 +169,12 @@ def ofWht (w : Wht) : StateWht := { name := w.name, rules := w.rules.map StateRu
 
 /-- The charge for payment `p` (index `i`), as the 2.0 `Wht.chargeOf`; no rate: the 2.0 placeholder. -/
 def chargeOf (w : StateWht) (p : Payment) (x : PaymentX) (i : Nat) : Charge :=
-  let (st, amt) : String × Int := match (whtPick p x w.rules).1 with
-    | .rule r pres => (if pres then r.statute ++ presumedNote else r.statute, w.round.ofTicks (r.rateBp * pos p.amount))
-    | _ => (noWhtRule, 0)
-  charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => amt)
-    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)
+  let (st, amt, cid) : String × Int × Option ChargeId := match (whtPick p x w.rules).1 with
+    | .rule r pres => (if pres then r.statute ++ presumedNote else r.statute, w.round.ofTicks (r.rateBp * pos p.amount),
+        r.chargeId)
+    | _ => (noWhtRule, 0, some noWhtRuleId)
+  (charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => amt)
+    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)).withIdOpt cid
 
 def charges (w : StateWht) (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) => w.chargeOf p (paymentXOf g i) i

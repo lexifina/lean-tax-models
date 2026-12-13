@@ -101,15 +101,15 @@ def surchargeCarCount? (j : Lean.Json) : Option Nat :=
     if n.mantissa >= 0 && n.mantissa % d == 0 then some (n.mantissa / d).toNat else none
   | _ => none
 
-def surchargeCars (c : Canon) (i : Nat) : Nat :=
+def surchargeCars (c : HouseholdLine) (i : Nat) : Nat :=
   (surchargeCarCount? (c.raw.getObjValD (surchargeCarsKey i))).getD 0
 
-def surchargeBigHouse (c : Canon) (i : Nat) : Bool :=
+def surchargeBigHouse (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? (surchargeAreaKey i) with
   | .ok (.num area) => decide (area.mantissa > 8000 * (10 : Int) ^ area.exponent)
   | _ => false
 
-def surchargeFactsUnsupported (c : Canon) : List String :=
+def surchargeFactsUnsupported (c : HouseholdLine) : List String :=
   (List.range c.adults.length).flatMap fun i =>
     let cars := surchargeCarsKey i
     let area := surchargeAreaKey i
@@ -129,7 +129,7 @@ def surchargeFactsUnsupported (c : Canon) : List String :=
 Only the declared government-fund portion already included in adult.pension
 is excluded. Original July2025 p41/current August2026 p42, hashes and scope:
 global/owners/BD/GOVERNMENT_PENSION.md. Other fund classes are not inferred. -/
-def pensionInput (c : Canon) (i : Nat) (a : Adult) : Except String Int :=
+def pensionInput (c : HouseholdLine) (i : Nat) (a : Adult) : Except String Int :=
   let rawAdult := ((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null
   match rawAdult.getObjVal? TaxKernel.K.«bdGovernmentPension».name with
   | .error _ => .ok a.pension
@@ -140,12 +140,12 @@ def pensionInput (c : Canon) (i : Nat) (a : Adult) : Except String Int :=
     else .ok (a.pension - n.mantissa / d)
   | .ok _ => .error "bdGovernmentPension must be a numeric whole-BDT portion of pension; pension scope not assessed"
 
-def taxablePension (c : Canon) (i : Nat) (a : Adult) : Int :=
+def taxablePension (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   match pensionInput c i a with
   | .ok amount => amount
   | .error _ => 0
 
-def pensionFactsUnsupported (c : Canon) : List String :=
+def pensionFactsUnsupported (c : HouseholdLine) : List String :=
   c.adults.zipIdx.flatMap fun (a, i) =>
     match pensionInput c i a with
     | .error why => [s!"pension, adult {i + 1}: {why}; wages and other income remain assessed"]
@@ -173,7 +173,7 @@ against employment or another head. Apply the restriction to the supplied
 net business and capital amounts, without calculating a carry-forward balance.
 Official Gazette22June2023 p8151; FA2026 Gazette30June2026 p20356.
 URLs, version chain, hashes and conditions: owners/BD/LOSS_SCOPE.md. -/
-def lossFactsUnsupported (c : Canon) : List String :=
+def lossFactsUnsupported (c : HouseholdLine) : List String :=
   if c.capitalGains < 0 || c.adults.any (fun a => a.selfEmployment < 0) then
     ["ITA2023 s70(2): negative net business or capital income is not offset against other income heads; source-specific loss eligibility and carry-forward balances are not modelled"]
   else []
@@ -187,7 +187,7 @@ https://bdlaws.minlaw.gov.bd/act-1429/section-51896.html
 Held exchange/law/BD/bd_ita2023_s66_adj16.html, SHA256
 5eff5c919d47c1d812f8e106d398e00f35389e156aa5355d35b32bc8fdb69cc5.
 Family receipts and inheritance are outside this ordinary unrelated branch. -/
-def receivedGiftIncome (c : Canon) (i : Nat) : Int :=
+def receivedGiftIncome (c : HouseholdLine) (i : Nat) : Int :=
   sumInts ((TaxKernel.K.«transfers».arr c.raw).toList.map fun t =>
     -- ITA66(d): use the public recipient-record classification, including its defaults.
     let receipt := TaxKernel.Global.parseTransfer t
@@ -230,7 +230,7 @@ def grossRentalUnits (r : Lean.Json) : Int :=
   | .ok (.num n) => pos (divR .halfUp (1200 * n.mantissa) ((10 : Int) ^ n.exponent))
   | _ => 1200 * pos (TaxKernel.K.«grossRent».int r 0)
 
-def receivedResidentialRentUnits (c : Canon) (i : Nat) : Int :=
+def receivedResidentialRentUnits (c : HouseholdLine) (i : Nat) : Int :=
   sumInts ((TaxKernel.K.«bdResidentialLettings».arr c.raw).toList.map fun r =>
     let gross := grossRentalUnits r
     if (TaxKernel.K.«person».nat r 0) != i then 0 else
@@ -240,7 +240,7 @@ def receivedResidentialRentUnits (c : Canon) (i : Nat) : Int :=
       (3 * gross) / 4 -- s38(1)(e): preserve the statutory25% allowance fraction.
     else gross)
 
-def receivedResidentialRent (c : Canon) (i : Nat) : Int :=
+def receivedResidentialRent (c : HouseholdLine) (i : Nat) : Int :=
   divR .halfUp (receivedResidentialRentUnits c i) 1200
 
 /-- ITA2023 s38(1)(e): "অবাণিজ্যিক উদ্দেশ্যে ব্যবহৃত গৃহসম্পত্তি
@@ -250,7 +250,7 @@ full-year ordinary letting with no unspent claim under s39(1). It is supported
 for one or two adults, using the existing scalar allocation convention.
 Explicit ownership amounts use recipient records instead.
 The model's existing net basis remains the default for unclassified amounts. -/
-def annualRentalIncome (c : Canon) : Int :=
+def annualRentalIncome (c : HouseholdLine) : Int :=
   if c.adults.length >= 1 && c.adults.length <= 2 && c.rentalIncome >= 0 &&
       c.str? "bdRentalIncomeBasis" == some "grossOwnedResidentialFullYear" then
     divR .halfUp (3 * c.rentalIncome) 4 -- ITA38(1)(e): statutory25% rental allowance.
@@ -259,7 +259,7 @@ def annualRentalIncome (c : Canon) : Int :=
 /-- SixthScheduleI(27): "আয়ের এক-তৃতীয়াংশ বা ৫ (পাঁচ) লক্ষ টাকা যাহা কম".
 Keep the one-third employment allowance and s38 rental allowance fractional
 until tax is payable under s331. Other canonical income amounts remain in Taka. -/
-def regularIncomeUnits (c : Canon) (i : Nat) (sal selfEmployment other : Int) : Int :=
+def regularIncomeUnits (c : HouseholdLine) (i : Nat) (sal selfEmployment other : Int) : Int :=
   let salary := pos (1200 * sal - min (400 * pos sal) (1200 * 500000))
   let scalarAdjustment :=
     if c.adults.length >= 1 && c.adults.length <= 2 && c.rentalIncome >= 0 &&
@@ -289,7 +289,7 @@ Reconcile ordinary resident owners' annual fiscal gains before separating them
 from regular income. All holdings here satisfy SixthScheduleI(36) role conditions.
 Mixed, unclassified or incomplete capital income retains the existing treatment.
 The older verified single-recipient input is accepted only with one adult. -/
-def classifiedListedGains (c : Canon) : List Int :=
+def classifiedListedGains (c : HouseholdLine) : List Int :=
   let rs := (TaxKernel.K.«bdListedShareGains».arr c.raw).toList
   let valid := fun r =>
     let p := TaxKernel.K.«person».int r (-1)
@@ -319,7 +319,7 @@ def classifiedListedGains (c : Canon) : List Int :=
 /-- SixthScheduleI(36): "অনধিক ৫০ (পঞ্চাশ) লক্ষ টাকার কোনো মূলধনি আয়".
 Tk5000000 is the limit on each eligible recipient's annual gain, both years;
 an annual gain above that limit is taxable under SeventhSchedule1(b). -/
-def taxableListedGain (c : Canon) (i : Nat) : Int :=
+def taxableListedGain (c : HouseholdLine) (i : Nat) : Int :=
   let gain := ((classifiedListedGains c)[i]?).getD 0
   if gain <= 5000000 then 0 else gain
 
@@ -331,7 +331,7 @@ Official Gazette30June2026 pp20406-20407 (PDF124-125), SHA256
 3063c8b4958d611e8bcaef4557b606167f3b38048ada4ccfa341d1207ab19f11,
 https://nbr.gov.bd/uploads/acts/Finance_Act_2026.pdf.
 The same individual dividend15% rate applies in both annual model keys. -/
-def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
+def person (c : HouseholdLine) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
   let flagB (k : String) := (c.bool? k).getD false
   let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
@@ -358,7 +358,7 @@ def person (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) :
   let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
   { ti, taxRates := t, reb, tax, surcharge := sur, limit := lim }
 
-def compute (c : Canon) : Out :=
+def compute (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>

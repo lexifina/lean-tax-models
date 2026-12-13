@@ -3,6 +3,7 @@ import TaxKernel.Global2.MultiYear
 import TaxKernel.Global.LineGuard
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
 
 /-!
 Japan: a verified ordinary annual share balance that is nonpositive.
@@ -123,15 +124,15 @@ def explanation : String :=
   "JP ordinary annual share balance: one resident adult, one verified fiscal instrument class, a complete calendar-year taxable ledger, national/local annual returns and the following local assessment year are supplied. The nonpositive annual share rate lines do not reduce wages or compute dividend offsets, prior loss carry, special share bases or collection. Positive annual balances require separate income-total and deduction integration."
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "1100 capital gains" then f else
+  if f.id != some JpGlobal.FamilyIds.fam1100CapitalGains then f else
   { f with run := fun args g p =>
       match profile g with
       | none => f.run args g p
       | some (annual, kind) => (f.run args annual p).map fun c =>
-          { c with event := s!"annual share basket {g.year}", statute := citation c kind } }
+          { c with event := s!"annual share basket {g.year}", onDisposal := false, statute := citation c kind } }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map wrapFamily
     unsupported := fun args g => m.unsupported args g ++

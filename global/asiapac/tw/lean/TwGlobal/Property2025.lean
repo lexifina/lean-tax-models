@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TwGlobal.FamilyIds
 
 /- Read held official LandTaxAct2025Jan24 articles9/14/15/16/17/41,
 HouseTaxAct2024Jan3 articles3/5/15. URLs:
@@ -223,7 +224,7 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     let w := lineWhen lawDate g
     if w.year == g.year && w.eventYear == g.year && (landEnabled g || houseEnabled g || hasResidential g) then
       let wrap (m : GlobalModel) : GlobalModel := { m with
-        families := m.families.map (fun f => if f.name == "4100 房屋稅" then family f else f),
+        families := m.families.map (fun f => if f.id == some TwGlobal.FamilyIds.fam4100 then family f else f),
         unsupported := fun args g =>
           ((m.unsupported args g).filter fun s =>
             !(s.startsWith "房屋稅 on business-use buildings" &&

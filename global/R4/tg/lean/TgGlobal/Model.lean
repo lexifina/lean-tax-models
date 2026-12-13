@@ -1,3 +1,4 @@
+import TgGlobal.Sub
 import TgTax.Legacy
 import TgGlobal.Consumption
 import TgGlobal.Corporate
@@ -20,12 +21,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry TgTax.country) with
+    inputNotes := TgGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside TgSub, reported
     families := [vat, excise, corporate, divWht, intWht, pv, cnss, amu, foncier, regImm, succession, patente, tvm], unsupported, absent := absentList,
     notes := ["Togo 2025 (R4): CGI-LPF edition 2025 (OTR)"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (TgTax.country.computeWith args c).toJson :=
   conservative_pit model TgTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

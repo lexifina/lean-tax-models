@@ -313,3 +313,13 @@ def flatLevyPaid (d : Decl) : Int :=
   pct 100 (d.sum ["5TA", "5UA", "5VA"]) + pct 170 (d.sum ["5TB", "5UB", "5VB"]) + pct 220 (d.sum ["5TE", "5UE", "5VE"])
 
 end FrTax26
+
+-- B6 statute tests: begin (euros; expected values by arithmetic from the anchored allowance rule (FrGlobal/Anchors.lean) and CGI art. 125-0 A; not the model's output)
+/- CGI art. 125-0 A, I, 1° quinquies: life-insurance proceeds of contracts over 8 years less an allowance of 4 600 euros (9 200 for
+   a couple), taken first from the pre-2017 proceeds (2CH). Post-2017 proceeds at 7,5 % (2VV) 10 000: single 5 400; couple 800;
+   single with 2CH 3 000: 10 000 - (4 600 - 3 000) = 8 400. -/
+-- provenance: statute (CGI art. 125-0 A, I, 1° quinquies, via anchor anchor_FrTax26_lifeSplit)
+#guard FrTax26.life75 { year := 2026, boxes := Std.HashMap.ofList [("2VV", 10000)] } == 5400
+#guard FrTax26.life75 { year := 2026, boxes := Std.HashMap.ofList [("2VV", 10000), ("0AM", 1)] } == 800
+#guard FrTax26.life75 { year := 2026, boxes := Std.HashMap.ofList [("2VV", 10000), ("2CH", 3000)] } == 8400
+-- B6 statute tests: end

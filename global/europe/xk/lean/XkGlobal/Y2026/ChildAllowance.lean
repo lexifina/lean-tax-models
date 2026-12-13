@@ -63,7 +63,7 @@ import TaxKernel.KeyRead
   (3 children: EUR 1,620/year; 4 children: EUR 2,160/year).
 
 ## Conditions
-- Child age under 16 (0–15 inclusive): **modelled** (`Canon.childrenUnder 16`).
+- Child age under 16 (0–15 inclusive): **modelled** (`HouseholdLine.childrenUnder 16`).
 - Tiered monthly amount by count of eligible children (1–2 vs 3+): **modelled**.
 - Universal / non-means-tested (no income or asset limit): **modelled**.
 - Household entity only (company-only entities excluded): **modelled** (via `GlobalModel.withBenefits`).
@@ -85,7 +85,7 @@ def rate3Plus : Int := 540
 
 /-- True when the input explicitly marks the household (or every adult in a non-empty `adults` array)
     as non-resident (`"taxResident": false`). Omitted `taxResident` defaults to resident. -/
-def isExplicitNonResident (c : Canon) : Bool :=
+def isExplicitNonResident (c : HouseholdLine) : Bool :=
   if XkGlobal.CxxConcepts.optBool c.raw [TaxKernel.K.«taxResident».name] == some false then true
   else
     let adults := (TaxKernel.K.«adults».arr c.raw).toList
@@ -93,7 +93,7 @@ def isExplicitNonResident (c : Canon) : Bool :=
 
 /-- Annual universal child allowance (EUR) in tax year 2026, or `none` when no eligible children
     (age < 16) are present or the household is explicitly non-resident. -/
-def annualAmount (c : Canon) : Option Int :=
+def annualAmount (c : HouseholdLine) : Option Int :=
   if isExplicitNonResident c then none
   else
     let n := c.childrenUnder 16
@@ -109,7 +109,7 @@ def rule : BenefitRule :=
       "Nov 2025, in force 2026); PIT-exempt under Law No. 05/L-028 Art. 8(1.13)"
     amount := fun g => annualAmount g.household }
 
-private def mkTestCanon (ages : List Nat) (raw : Json := Json.mkObj []) : Canon :=
+private def mkTestCanon (ages : List Nat) (raw : Json := Json.mkObj []) : HouseholdLine :=
   { id := "t", year := 2026, children := ages.map (fun a => { age := a }), raw := raw }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -87,9 +87,25 @@ def ageMarginalRate : Int := 4000
 /-- s. 256(1) "appropriate tax": 33 % for interest paid in 2025; s. 261(c): for an individual the DIRT is the final
 income tax on the interest (notes for guidance Part 8, ss. 256, 261). -/
 def dirtRate : Int := 3300
-/-- TCA s. 28(3): CGT rate 33 %; s. 601(1): annual exemption €1,270 per individual (each spouse their own). -/
+/-- TCA s. 28(3): CGT rate 33 % (FA 2013 s. 43; disposals from 6.12.2012 to 6.10.2026, Revenue TDM Part 02-03-01a);
+s. 601(1): annual exemption €1,270 per individual (each spouse their own). -/
 def cgtRate : Int := 3300
 def cgtExemption : Int := eur 1270
+-- Y2026 (MQ3, 12 Dec 2026, law fix): TCA 1997 s. 28(3) as amended by Financial Resolution No. 3 (Dáil Éireann,
+-- 6 October 2026; statutory effect under the Provisional Collection of Taxes Act 1927;
+-- law/fr2026_no3_cgt_dail_20261006.txt): "be amended, in subsection (3), by the substitution of “31 per cent” for
+-- “33 per cent”", "(2) THAT paragraph (1) of this Resolution shall have effect in respect of disposals of assets made on
+-- or after 7 October 2026"; the same in Finance (No. 2) Bill 2026 s. 41 (as passed by the Dáil 25.11.2026,
+-- law/fin2bill2026_b98b_dailpassed_20261125.txt).
+/-- TCA s. 28(3) as amended by Financial Resolution No. 3 of 6 October 2026: 31 % for disposals made on or after
+7 October 2026. -/
+def cgtRateFrom7Oct2026 : Int := 3100
+/-- the first disposal date of the 31 % rate (Financial Resolution No. 3 para. (2)) -/
+def cgtRateCutover : String := "2026-10-07"
+/-- the s. 28(3) rate for a disposal made on `date` (ISO text; undated `""`: 33 %, the rate on the kernel's default event
+date, 1 July) -/
+def cgtRateOn (date : String) : Int :=
+  if decide (10 ≤ date.length) && decide (cgtRateCutover ≤ date) then cgtRateFrom7Oct2026 else cgtRate
 
 /-! ## Pension contributions (Part 30): age-related limits (s. 774(7)(c), s. 787(8)) and the earnings cap (s. 790A) -/
 /-- Under 30: 15 %; to 39: 20 %; to 49: 25 %; to 54: 30 %; to 59: 35 %; 60 or older: 40 % (notes Part 30 s. 774(7)(c)). -/

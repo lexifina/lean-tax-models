@@ -52,7 +52,7 @@ def territorialNotes (g : CanonGlobal) : List String :=
 def cgtCharges (name : String) (statute : Nat → Disposal → String) (taxable : Disposal → Bool) (gain tax : Nat → Disposal → Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.disposals.zipIdx.filter fun (d, _) => taxable d).map fun (d, i) =>
-    charge .pit name d.proceeds (fun _ => gain i d) (fun _ => tax i d) (event := s!"disposal {i + 1}") (statute := statute i d)
+    charge .pit name d.proceeds (fun _ => gain i d) (fun _ => tax i d) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := statute i d)
 
 def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFund
 
@@ -68,14 +68,20 @@ https://www.dnit.gov.py/web/portal-institucional/w/d-ley-n-6380-19, read2026-11-
 HTML SHA256b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c. -/
 def movTotal (g : CanonGlobal) (person : Nat) : Int :=
   isum ((g.disposals.filter fun d => movable d && d.person == person).map (·.proceeds))
+/-- Ley 6380/2019 art. 56.3: movable sales exempt while their yearly sum does not exceed G. 20.000.000. -/
+def movableExemptLimit : Int := 20000000
+/-- Ley 6380/2019 art. 59.1: presumed net income 30 % of the sale value (basis points). -/
+def presumedGainBp : Int := 3000
+/-- Ley 6380/2019 art. 60: IRP rate on capital income and gains 8 % (basis points). -/
+def irpCapitalRateBp : Int := 800
 /-- Art. 56 num. 9-10: listed shares and listed bonds exempt; num. 3: movables while the year's total is at most
 G. 20.000.000. -/
 def taxable (g : CanonGlobal) (d : Disposal) : Bool :=
   d.kind == .realEstate || d.kind == .land || d.kind == .home || d.kind == .unlistedShares || d.kind == .business
-    || (d.kind == .bonds && !d.listed) || (movable d && decide (movTotal g d.person > 20000000))
+    || (d.kind == .bonds && !d.listed) || (movable d && decide (movTotal g d.person > movableExemptLimit))
 /-- Art. 59.1: the lesser of 30 % of the price and the price less the purchase price and selling costs. -/
-def gainOf (d : Disposal) : Int := pos (min (divR .down (3000 * d.proceeds) BP) (d.proceeds - d.cost - d.costs))
-def taxOf (d : Disposal) : Int := divR .down (800 * gainOf d) BP
+def gainOf (d : Disposal) : Int := pos (min (divR .down (presumedGainBp * d.proceeds) BP) (d.proceeds - d.cost - d.costs))
+def taxOf (d : Disposal) : Int := divR .down (irpCapitalRateBp * gainOf d) BP
 
 /-- Decreto7047/2022 (10May2022) art1, replacing Decreto3184/2019 Annex31:
 "En la enajenación de bienes muebles registrables o no, cuyo costo de adquisición fue deducido
@@ -96,9 +102,9 @@ def priorCost (g : CanonGlobal) (n : Nat) (d : Disposal) : Bool :=
     boolField ((TaxKernel.K.«disposals».arr g.raw).toList.getD n Lean.Json.null) "acquisitionCostPreviouslyDeducted"
 
 def gainFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int :=
-  if priorCost g n d then divR .down (3000 * pos d.proceeds) BP else gainOf d
+  if priorCost g n d then divR .down (presumedGainBp * pos d.proceeds) BP else gainOf d
 
-def taxFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int := divR .down (800 * gainFor g n d) BP
+def taxFor (g : CanonGlobal) (n : Nat) (d : Disposal) : Int := divR .down (irpCapitalRateBp * gainFor g n d) BP
 
 def priorCostStatute : String :=
   "Decreto7047/2022 art1 replacing Decreto3184/2019 Annex31: acquisition cost previously deducted under Ley6380 art64(3) or pre-law fiscal years,30% of sale value; no second acquisition-cost or selling-expense offset against this prescribed base. Ley6380 arts51,56(3),60: individual annual movable-sale exemption remains,8% IRP. Primary fixed rule for2025/2026."
@@ -116,7 +122,7 @@ def cashGiftCharges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.filterMap fun (t, i) =>
     let kind := ((((TaxKernel.K.«transfers».arr g.raw).toList.getD i Lean.Json.null).getObjValAs? String "assetKind").toOption.getD "")
     if t.kind == .gift && t.relation == .unrelated && ["", "cash", "deposits"].contains kind && t.statutoryValue > 0 then
-      some (flatCharge .pit "IRP: incorporación gratuita de dinero al patrimonio (8 %)" (divR .down (800 * t.statutoryValue) BP)
+      some (flatCharge .pit "IRP: incorporación gratuita de dinero al patrimonio (8 %)" (divR .down (irpCapitalRateBp * t.statutoryValue) BP)
         (event := s!"gift {i + 1}") (statute := "Ley 6380/2019 arts. 57 num. 9, 58, 60; Decreto 3184/2019 Anexo art. 39")
         (base := t.statutoryValue))
     else none
@@ -139,7 +145,7 @@ def royaltyF : Family :=
     run := fun _ g _ =>
       if g.entity == .company then [] else
       (g.incomes.zipIdx.filter fun (i, _) => i.kind == .royalty && !i.foreign && i.amount > 0).map fun (i, n) =>
-        charge .pit "IRP: domestic royalties (8%)" i.amount id (fun a => divR .halfUp (800 * pos a) BP)
+        charge .pit "IRP: domestic royalties (8%)" i.amount id (fun a => divR .halfUp (irpCapitalRateBp * pos a) BP)
           (event := s!"income {n + 1} (royalty)")
           (statute := "Ley6380/2019 arts48,49,53,57(4),59(3),60,61: resident individual, domestic rights, full gross royalty at8%; separate from personal-service threshold; Decreto3184/2019 Annex46 final withholding. Fixed2025/2026 rule.") }
 
@@ -164,7 +170,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := territorial
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => routedCapital i && !i.foreign)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)" args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- min(30 % x 1,000,000,000, 500,000,000) = 300,000,000; 8 % = 24,000,000

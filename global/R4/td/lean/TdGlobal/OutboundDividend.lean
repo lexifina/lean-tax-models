@@ -46,6 +46,21 @@ private def ordinaryRate (year : Nat) (row : Json) (kind : IncomeKind) : Except 
     if effective == some true then return 500
     throw "beneficial ownership required to decide the 25-percent participation tier"
 
+/- Exact test (reviewer MQ7 2026-12-12, settles A25's flag on `TdGlobal.whtR`): loi n° 008/AN/SENAT/2025 portant loi de
+finances 2026 (`law/td_lf2026_loi008-an-senat-2025_20261127_ocr_eng.txt`), "Pour compter du 1er janvier 2026": art. 11,
+CGI art. 84 (nouveau) « ... sont assujettis à un prélèvement libératoire de 15% » (ancien « de 18% »); art. 9, CGI
+art. 77 VI 2° « Retenue à la source au taux de 15% sur le montant brut des intérêts » hors zone CEMAC (V 1°: 5 % CEMAC);
+art. 10, CGI art. 82 (nouveau) and art. 77 VI 1°: dividends 15 %. `attach` replaces every withheld interest and dividend
+charge of `TdGlobal.corporate` with these dated rates (or books none when a recipient fact is missing), so the 18 %
+interest and dividend rules of `TdGlobal.whtR` never reach a 2026 output. -/
+private def mq7Row (state : String) : Json :=
+  Json.mkObj [("recipientState", state), ("beneficialOwner", true), ("toCompany", true)]
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text in the comment above)
+#guard (ordinaryRate 2026 (mq7Row "FR") .interest).toOption == some (15 * 100)
+#guard (ordinaryRate 2025 (mq7Row "FR") .interest).toOption == some (18 * 100)
+#guard (ordinaryRate 2026 (mq7Row "FR") .dividend).toOption == some (15 * 100)
+#guard (ordinaryRate 2026 (mq7Row "CM") .interest).toOption == some (5 * 100)
+
 private def rows (g : CanonGlobal) := arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null) "paymentsAbroad"
 
 private def capitalPayment (kind : IncomeKind) := kind == .dividend || kind == .interest
@@ -78,7 +93,7 @@ private def family (original : Family) : Family :=
 
 def attach (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun existing => if existing.name == TdGlobal.corporate.name then family existing else existing
+    families := model.families.map fun existing => if existing.isFamily TdGlobal.corporate then family existing else existing
     unsupported := fun args g => model.unsupported args g ++ (if !addressed g then [] else
       g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
         if !capitalPayment payment.kind then none else match rateFor g ((rows g)[index]?.getD .null) payment.kind with

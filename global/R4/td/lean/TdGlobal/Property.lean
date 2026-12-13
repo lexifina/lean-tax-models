@@ -7,8 +7,8 @@ Contribution foncière des propriétés bâties, N'Djamena (10 % of rental value
 namespace TdGlobal
 open TaxKernel TaxKernel.Global
 
-def cfpb : Family :=
-  R4.propertyAnnualFamily "Contribution foncière des propriétés bâties, N'Djamena (10 % of rental value)" 1000 [.home, .realEstate] "CGI 2016 art. 759-771 (communal tax; rates set by the CGI; LF 2017-2025 not checked for changes, flag)"
+def cfpb : Family := Family.withFamilyId (
+  R4.propertyAnnualFamily "Contribution foncière des propriétés bâties, N'Djamena (10 % of rental value)" 1000 [.home, .realEstate] "CGI 2016 art. 759-771 (communal tax; rates set by the CGI; LF 2017-2025 not checked for changes, flag)") ⟨"TdGlobal.cfpb"⟩
 
 def cfpbT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 0, annualValue := 1000000 }, { kind := .home, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

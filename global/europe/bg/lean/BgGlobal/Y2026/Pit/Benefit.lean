@@ -78,3 +78,18 @@ def schoolGrantChildrenE (y : Nat) (ages : List Nat) : Nat :=
     schoolGrantChildrenY y (ages.filter fun a => !(6 ≤ a && a ≤ 11))
 
 end BgTax26
+
+-- B5 statute tests: begin (EUR cents, 2026; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ЗДБРБ 2026 (ДВ бр. 69/2026) чл. 61, ал. 4: monthly allowance 25,57 / 56,25 / 84,37 / 89,48 евро for 1-4 children, + 10,23 евро for each further child, via anchor anchor_BgTax26_allowanceFull26; ал. 2-3: full allowance to 388,58 евро a member a month (1 January - 31 July) / 415 евро (from 1 August), 80 % (ЗДБРБ чл. 64 ал. 5 wording) to 439,71 / 466 евро, via anchors anchor_BgTax26_allowanceFullLimitY_2026, anchor_BgTax26_allowancePartLimitY_2026): a year for 1 / 2 / 5 children; three members with one child at annual income 0, at each limit and one cent above
+#guard BgTax26.allowanceYearY 2026 1 3 0 == 30684
+#guard BgTax26.allowanceYearY 2026 2 4 0 == 67500
+#guard BgTax26.allowanceYearY 2026 5 7 0 == 119652
+#guard BgTax26.allowanceYearY 2026 1 3 1398888 == 30684
+#guard BgTax26.allowanceYearY 2026 1 3 1398889 == 27107
+#guard BgTax26.allowanceYearY 2026 1 3 1494000 == 27107
+#guard BgTax26.allowanceYearY 2026 1 3 1494001 == 24552
+#guard BgTax26.allowanceYearY 2026 1 3 1582956 == 24552
+#guard BgTax26.allowanceYearY 2026 1 3 1582957 == 10230
+#guard BgTax26.allowanceYearY 2026 1 3 1677600 == 10230
+#guard BgTax26.allowanceYearY 2026 1 3 1677601 == 0
+-- B5 statute tests: end

@@ -43,4 +43,21 @@ private def withVehicleExcise (model : GlobalModel) : GlobalModel :=
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withVehicleExcise model.base, years := model.years.map withVehicleExcise }
 
+
+/- Financial Act 2024/25 Sch. 1(A) item 7, FY2024/25 column: 87.02 "10% 10%", 87.03 "20% 25%", 87.04 "10% . 10%", 87.07 "5%",
+   87.11 25 % (the FA 2024/25 OCR line reads "20% 5%"; the "CURRENT" (FY2024/25) column of the MoFP Draft Finance Bill 2025/26,
+   law/draft_finance_bill_2025-26_mofp_20261213.txt, prints "87.11 ... 25% 25%", so 25 % is read). Customs value 1,234,567:
+   10 % = 123,456.7 -> 123,456; 25 % = 308,641.75 -> 308,641; 5 % = 61,728.35 -> 61,728. -/
+-- provenance: statute (Financial Act 2024/25 Schedule 1(A) item 7, chapter 87)
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"8702.10.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 123456
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"8703.10.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 308641
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"8704.10.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 123456
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"8707.10.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 61728
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"8711.10.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with
+  | .ok l => (match tariff? l with | some (h, r) => (assessment l 1 h r).toOption.map (·.due) | none => none) | .error _ => none) == some 308641
+
 end SsGlobal.VehicleExcise

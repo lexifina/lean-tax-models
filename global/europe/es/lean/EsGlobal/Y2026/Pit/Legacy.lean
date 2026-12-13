@@ -43,7 +43,7 @@ def yearNotes (y : Nat) : List String :=
   [s!"ejercicio {y}: scales, art. 20, Madrid mínimos and deductions (arts. 1, 2, 2 bis, 4, 14, 18.1) and the SS tope máximo and MEI are those of {y}; the withholding detail uses the 2025 AEAT procedure",
    "art. 81 (maternidad) applied with the 2023+ worker condition and without the pre-2023 limit of contributions accrued after the birth"]
 
-def compute (force : Option Filing) (c : Canon) : Json :=
+def compute (force : Option Filing) (c : HouseholdLine) : Json :=
   let h := toHH c
   let r := assess h force
   let st := sumL (r.liqs.map Liq.stateTax)

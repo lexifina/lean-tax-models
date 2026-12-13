@@ -1,4 +1,5 @@
 import VnGlobal.MF
+import VnGlobal.FamilyIds
 
 /-!
 # Viet Nam 2026: individual immovable-property rental income
@@ -52,19 +53,19 @@ def rentDue (revenue : Int) : Int :=
 
 def amendFamily (f : Family) : Family :=
   { f with run := fun args g prior =>
-      let other := (f.run args g prior).filter (fun c => c.event != "household rent")
+      let other := (f.run args g prior).filter (fun c => !(c.isEvent .householdRent))
       let revenue := annualRent g
       if g.entity == .company || g.household.adults.length != 1 || revenue <= 1000000000 then other
       else other ++
         [charge .pit "Thuế TNCN cho thuê bất động sản (5 % phần doanh thu vượt ngưỡng)"
           revenue (fun x => pos (x - 1000000000)) (fun x => divR .down (500 * x) BP)
-          (event := "household rent")
+          (eventTag := some .householdRent)
           (statute := "Luật 109/2025/QH15 Điều 7(4), 29(2); Luật 09/2026/QH16 Điều 1, 5(2); Nghị định 68/2026/NĐ-CP Điều 4(4)(a), sửa đổi bởi Nghị định 141/2026/NĐ-CP Điều 1(1), 3: 2026 threshold VND 1 billion; 5% of excess")] }
 
 def amend (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == "statutory corrections (household heads)" then amendFamily f else f,
+      if f.id == some VnGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads then amendFamily f else f,
     unsupported := fun args g => m.unsupported args g ++
       (if annualRent g > 0 && g.entity != .company then
          if g.household.adults.length == 1 then

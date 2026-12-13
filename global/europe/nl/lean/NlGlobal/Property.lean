@@ -1,6 +1,7 @@
 import NlGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-!
 # NL 2025: transfer duties on purchases (4400); recurrent property tax not modelled
@@ -54,7 +55,7 @@ def lfw4100P0 : LocalTax :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4400 transfer duties", covers := [.transactions],
+  [{ name := "4400 transfer duties", id := some NlGlobal.FamilyIds.fam4400TransferDuties, covers := [.transactions],
      run := fun args g prev =>
        d0.charges g.purchases "WBR art. 14 lid 1 (10,4 %), lid 2 (2 % own dwelling); art. 15 lid 1 onderdeel p (starters, ≤ € 525.000)"
        ++ d1.charges g.purchases "WBR art. 14 lid 1 (10,4 %)" },

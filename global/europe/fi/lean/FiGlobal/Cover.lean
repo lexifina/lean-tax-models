@@ -25,7 +25,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
-/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
+/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the HouseholdLine, its raw line and the
 household object of the global line). -/
 def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
   let upd (a : Adult) : Adult :=
@@ -57,7 +57,7 @@ def largestHousingLimit (persons : Nat) : Int :=
   if persons <= 1 then 563 else if persons == 2 then 808 else if persons == 3 then 1019
   else 1188 + 148 * (persons - 4 : Int)
 
-def allowance (c : Canon) : Int :=
+def allowance (c : HouseholdLine) : Int :=
   let h := c.raw.getObjValD TaxKernel.K.«housingCosts».name
   if !TaxKernel.K.«housingCosts».has c.raw then 0 else
   let cap := largestHousingLimit (c.adults.length + c.children.length)

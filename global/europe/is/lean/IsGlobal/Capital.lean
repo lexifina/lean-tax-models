@@ -34,10 +34,10 @@ def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
   [charge .pit "Fjármagnstekjuskattur af söluhagnaði (securities)"
     (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals)
-    (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := secStatute),
+    (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := secStatute),
    charge .pit "Fjármagnstekjuskattur af söluhagnaði (real estate)"
     (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals)
-    (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := reStatute)]
+    (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := reStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

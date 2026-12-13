@@ -83,4 +83,8 @@ it is not in the model. -/
 def payrollUnsupported (g : CanonGlobal) : List String :=
   (if (payrollPre3q.run [] g []).isEmpty then [] else ["3000 expatriate levy grade C (year-in-force audit, pass 3q): the Fiscal Balance Program amounts of 2016 (press) with a 2024 MHRSD statement on exemptions is the version read; its 2025 version or amendment history was not reached, so the rule is not applied"]) ++ payrollUnsupportedPre3q g
 
+-- provenance: regression (Fiscal Balance Program 2016 SAR 800 a month where expatriates outnumber Saudi workers: press source, not a held official text; the family is not in the model)
+-- arithmetic: 10 expatriates > 4 Saudi workers -> 10 * 800 * 12 months = 96000.
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"employees\":14,\"payroll\":1200000,\"expatWorkers\":10,\"saudiWorkers\":4}}" with | .ok j => (match parseGlobal j with | .ok g => (expatLevy g).map (·.due) == [96000] | .error _ => false) | .error _ => false)
+
 end SaGlobal

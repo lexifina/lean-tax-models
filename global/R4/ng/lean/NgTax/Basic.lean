@@ -103,7 +103,7 @@ def allocHhDed (incomes : List Int) (ded : Int) : Nat → Int :=
     fun i => if i == 0 then s0 else if i == 1 then s1 else 0
   | [] => fun _ => 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let nmw := some minimumWageMonthly2025
@@ -149,5 +149,9 @@ def adultW (w : Int) : Adult := { age := 40, wages := w, selfEmployment := 0, pe
 #guard (out { id := "ordinary-above-minimum-2025", adults := [adultW 840001] }).incomeTax = 34006
 -- PITA Cap. P8 s. 20(1)(b): wages N5,000,000 (pension N400,000), homeLoanInterest N600,000 -> gi N4,000,000, CRA N1,000,000, ti N3,000,000 -> tax N518,000 (vs N627,200 without loan interest).
 #guard (out { id := "hli-2025", adults := [adultW 5000000], raw := Lean.Json.mkObj [("homeLoanInterest", Lean.Json.num 600000)] }).incomeTax = 518000
+
+
+-- provenance: statute (PITA s. 33(1): CRA "N200,000 subject to a minimum of 1 percent of gross income whichever is higher plus 20 per cent"; wages 30,000,000: pension 8 % 2,400,000, gi 27,600,000, CRA max(200,000; 276,000) + 5,520,000 = 5,796,000, ti 21,804,000; tax 560,000 + 24 % x 18,604,000 = 5,024,960)
+#guard (person none (adultW 30000000) 0).1 = 5024960
 
 end NgTax

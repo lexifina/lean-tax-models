@@ -52,3 +52,22 @@ def unemploymentEmployee : Int := 50
 def surtaxRate : Int := 1300
 
 end MeTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/me_pit_160-2025_clan-003_gl_20261212.md: "# Član 3 Član 10 mijenja se i glasi: 'Stopa poreza na dohodak: 1) koji je ostvaren na osnovu prihoda iz člana 12 stav 2 tačka 1 ovog zakona iznosi: - 0% na iznos oporezivog dohotka do 700,00€, - 9% na iznos oporezivog dohotka od 700,01€ do 1.000,00€, - 15% na iznos oporezivog dohotka od 1.000,01€; 2", quoted; bands as printed: from 0: 0 %; from 700: 9 %; from 1,000: 15 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard MeTax.monthlySchedule.ticks 69999 == 0
+#guard MeTax.monthlySchedule.ticks 70000 == 0
+#guard MeTax.monthlySchedule.ticks 70001 == 900
+#guard MeTax.monthlySchedule.ticks 99999 == 26999100
+#guard MeTax.monthlySchedule.ticks 100000 == 27000000
+#guard MeTax.monthlySchedule.ticks 100001 == 27001500
+#guard MeTax.monthlySchedule.ticks 110000 == 42000000
+-- provenance: statute (law/me_pit_160-2025_clan-003_gl_20261212.md: "s oporezivog dohotka do 700,00€, - 9% na iznos oporezivog dohotka od 700,01€ do 1.000,00€, - 15% na iznos oporezivog dohotka od 1.000,01€; 2) koji je ostavren na osnovu prihoda iz člana 12 stav 2 tačka 2 alineja 1 ovog zakona iznosi: - 0% na iznos oporezivog dohotka do 8.400,00€, - 9% na iznos oporezivog dohotka od 8.400,01€ do 12.000,00€, - 15% na iznos oporezivog dohotka od 12.000,01€;", quoted; bands as printed: from 0: 0 %; from 8,400: 9 %; from 12,000: 15 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard MeTax.annualSelfSchedule.ticks 839999 == 0
+#guard MeTax.annualSelfSchedule.ticks 840000 == 0
+#guard MeTax.annualSelfSchedule.ticks 840001 == 900
+#guard MeTax.annualSelfSchedule.ticks 1199999 == 323999100
+#guard MeTax.annualSelfSchedule.ticks 1200000 == 324000000
+#guard MeTax.annualSelfSchedule.ticks 1200001 == 324001500
+#guard MeTax.annualSelfSchedule.ticks 1320000 == 504000000
+-- B3 band statute tests: end

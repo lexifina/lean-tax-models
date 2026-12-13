@@ -84,7 +84,7 @@ def housingBase (sp : Special) (m : Int) : Int :=
   let floor := if sp.hfFloor.isSome then sp.hfFloor else sp.floor
   contribBase { sp with cap := cap, floor := floor } m
 
-def positiveInput (c : Canon) (key : String) : Option Int :=
+def positiveInput (c : HouseholdLine) (key : String) : Option Int :=
   match c.int? key with
   | some x => if x > 0 then some x else none
   | none => none
@@ -123,7 +123,7 @@ bounds represent the distinct effective periods in Beijing notices 2024No12,
 2025No11 and 2026No7 I, and the fund annual notices II. Rates remain supplied
 inputs. No municipality or prior assessed wage is inferred; the existing even-pay
 and whole-CNY conventions remain. Sources: owners/CN/PAYROLL_PERIOD_REVIEW.md. -/
-def specialOf (c : Canon) : Special :=
+def specialOf (c : HouseholdLine) : Special :=
   { siRate := (c.int? "cnSocialRate").getD 0, hfRate := (c.int? "cnHousingFundRate").getD 0,
     cap := c.int? "cnBaseCapMonthly", floor := c.int? "cnBaseFloorMonthly",
     hfCap := positiveInput c "cnHousingFundBaseCapMonthly",
@@ -154,7 +154,7 @@ def orderedBounds (lo hi : Option Int) : Bool :=
   | some l, some h => decide (l <= h)
   | _, _ => true
 
-def payrollPeriodsReady (c : Canon) (sp : Special) : Bool :=
+def payrollPeriodsReady (c : HouseholdLine) (sp : Special) : Bool :=
   let ps := (TaxKernel.K.«cnPayrollPeriods».arr c.raw).toList
   !ps.isEmpty && ps.all (fun j =>
     let a := TaxKernel.K.«fromMonth».int j
@@ -187,11 +187,11 @@ def socialAssessment (j : Lean.Json) (fallback : Int) : Int :=
 "按照8%的比例缴纳基本养老保险费"; deductible statutory payment, both2025/2026.
 Explicit municipality and ordinary full-year employment-pay scope; explicit rate overrides.
 Official sources/hashes/conditions: owners/CN/EMPLOYEE_PENSION_DEFAULT_REVIEW.md. -/
-def beijingEmployeePensionDefault (c : Canon) : Bool :=
+def beijingEmployeePensionDefault (c : HouseholdLine) : Bool :=
   c.str? "region" == some "CN-BJ" && (c.year == 2025 || c.year == 2026) &&
     (c.int? "cnSocialRate").isNone
 
-def beijingEmployeePensionPeriod (c : Canon) (i : Nat) (s : Special) : Special :=
+def beijingEmployeePensionPeriod (c : HouseholdLine) (i : Nat) (s : Special) : Special :=
   if !beijingEmployeePensionDefault c then s else
     -- HRSS2026-11-06 history: "养老、失业、工伤缴费基数上限", pension "缴费基数下限".
     let bounds : Int × Int := if c.year == 2025 then
@@ -201,7 +201,7 @@ def beijingEmployeePensionPeriod (c : Canon) (i : Nat) (s : Special) : Special :
       else (if i < 6 then (7162, 35811) else (7270, 36348))
     { s with siRate := 800, floor := s.floor.or (some bounds.1), cap := s.cap.or (some bounds.2) }
 
-def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
+def payrollContribution (c : HouseholdLine) (sp : Special) (w : Int) (deductible : Bool)
     (adultIndex : Nat := 0) : Int :=
   let adult := (TaxKernel.K.«adults».arr c.raw).getD adultIndex Lean.Json.null
   -- Beijing decree183 art12 and NBS Order1 arts4(3)/7: "奖金" is employment pay,
@@ -232,7 +232,7 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
         else divR .down (s.hfRate * housingBase s wage) BP
       socialSp.siRate * contribBase socialSp socialWage + BP * fund) (pos w)) BP
 
-def fundAssessmentWarnings (c : Canon) : List String :=
+def fundAssessmentWarnings (c : HouseholdLine) : List String :=
   let ps := if payrollPeriodsReady c (specialOf c) then
       (TaxKernel.K.«cnPayrollPeriods».arr c.raw).toList else []
   c.adults.zipIdx.filterMap fun (a, i) =>
@@ -245,7 +245,7 @@ def fundAssessmentWarnings (c : Canon) : List String :=
     else
       some s!"CN fund assessment, adult {i + 1}: supplied ordinary assessed wage before local bounds; actual payment and statutory deduction ceiling calculated separately; prior wage history, approved payment reductions, new-hire status and component rounding not reconstructed"
 
-def socialAssessmentWarnings (c : Canon) : List String :=
+def socialAssessmentWarnings (c : HouseholdLine) : List String :=
   let ps := if payrollPeriodsReady c (specialOf c) then
       (TaxKernel.K.«cnPayrollPeriods».arr c.raw).toList else []
   c.adults.zipIdx.filterMap fun (a, i) =>
@@ -259,7 +259,7 @@ def socialAssessmentWarnings (c : Canon) : List String :=
     else
       some s!"CN social assessment, adult {i + 1}: supplied statutory wage before local bounds for the selected employee components; fund basis separate; wage history, insured-status changes, special assessment categories and component rounding not reconstructed"
 
-def payrollPeriodWarnings (c : Canon) : List String :=
+def payrollPeriodWarnings (c : HouseholdLine) : List String :=
   if (TaxKernel.K.«cnPayrollPeriods».arr c.raw).isEmpty then [] else
   if payrollPeriodsReady c (specialOf c) then
     ["CN payroll: supplied calendar-period social/fund bounds applied; existing even-pay assessment proxy and whole-CNY rounding retained; prior assessed wages, insurance-status changes and medical mutual-fund treatment not reconstructed"]
@@ -282,12 +282,12 @@ models a household that claims none (default true: claimed). -/
 clause III applies those reporting rules to infant care as well. `cnChildDeductionNotClaimed = true`
 on an individual child records that no deduction for that child is claimed. Absent/false retains the
 existing claim assumption. This neither limits the number of eligible children nor changes the rate. -/
-def claimedChildren (c : Canon) : Nat :=
+def claimedChildren (c : HouseholdLine) : Nat :=
   let rawChildren := TaxKernel.K.«children».arr c.raw
   ((c.children.zip (List.range c.children.length)).filter fun (_, i) =>
     !TaxKernel.K.«cnChildDeductionNotClaimed».bool (rawChildren[i]?.getD Lean.Json.null)).length
 
-def childAnnual (c : Canon) : Int :=
+def childAnnual (c : HouseholdLine) : Int :=
   if (c.bool? "cnChildDeduction").getD true then 12 * childMonthly * claimedChildren c else 0
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -321,7 +321,7 @@ def otherComprehensive (j : Lean.Json) : Int :=
    56 * pos (TaxKernel.K.«cnAuthorRemunerationGross».int j) +
    80 * pos (TaxKernel.K.«cnRoyaltiesGross».int j)) / 100
 
-def otherComprehensiveWarnings (c : Canon) : List String :=
+def otherComprehensiveWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     let receipts := if otherComprehensiveKeys.any (fun k => intField a k < 0) || TaxKernel.K.«employeeShareBenefit».int a < 0 then
         [s!"1100 grade C: adult {i + 1} has negative classified comprehensive receipts; negative values not used"]
@@ -347,7 +347,7 @@ def personalPensionComprehensive (a : Lean.Json) : Int :=
 def personalPensionBusiness (a : Lean.Json) : Int :=
   if personalPensionSelectionConflict a then 0 else min (pos (TaxKernel.K.«cnPersonalPensionBusinessPaid».int a)) 12000
 
-def personalPensionWarnings (c : Canon) : List String :=
+def personalPensionWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     if personalPensionSelectionConflict a then
       [s!"1100 grade C: adult {i + 1} has positive personal-pension selections for both comprehensive and business income; allocation not computed, neither deduction applied"]
@@ -365,7 +365,7 @@ Source, original quotes and conditions: owners/CN/NET_BUSINESS_DONATION_REVIEW.m
 def netBusinessDonation (a : Lean.Json) : Int :=
   pos (TaxKernel.K.«cnBusinessCharitable».int a)
 
-def netBusinessDonationWarnings (c : Canon) : List String :=
+def netBusinessDonationWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     if TaxKernel.K.«cnBusinessCharitable».int a < 0 then
       [s!"1100 grade C: adult {i + 1} has a negative allocated business donation; that amount is not deducted"]
@@ -386,7 +386,7 @@ def medicalSelfClaimAmount (a : Lean.Json) : Int :=
 def medicalSelfClaim (a : Lean.Json) : Int :=
   min (pos (medicalSelfClaimAmount a - 15000)) 80000
 
-def medicalSelfClaimWarnings (c : Canon) : List String :=
+def medicalSelfClaimWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     let v := a.getObjValD TaxKernel.K.«cnMedicalSelfClaimOutOfPocket».name
     if v == Lean.Json.null || v == Lean.Json.bool false || v == Lean.Json.str "" ||
@@ -399,18 +399,24 @@ def medicalSelfClaimWarnings (c : Canon) : List String :=
         [s!"1100 adult {i + 1}: self-claimed annual medical expenditure means basic-insurance-catalogue out-of-pocket cost after reimbursement; separate patient threshold15000/cap80000, annual settlement only; source/evidence/year/claim facts supplied; spouse transfers and child-patient claims not computed"]
     | none => [s!"1100 grade C: adult {i + 1} self-claimed medical expenditure must be a whole-CNY amount; invalid value not deducted"]
 
+/-- L057 (reviewer D5 2026-12-12): whose medical cost (`patient`: "adult" / "child"; the reader admits no other); was a
+String compared in the one-claim-per-patient check. -/
+inductive CnPatient where
+  | adult | child
+  deriving Repr, BEq, DecidableEq, Inhabited
+
 /-- 国发〔2018〕41号 art12: “可以选择由本人或者其配偶扣除”,
 “未成年子女…由其父母一方扣除”, “分别计算扣除额”.
 Civil Code art17: “不满十八周岁的自然人为未成年人”.
 One annual total per patient, with an explicit claimant. Both2025/2026;
 original sources, hashes and conditions: owners/CN/MEDICAL_FAMILY_REVIEW.md. -/
 structure MedicalElection where
-  patient : String
+  patient : CnPatient
   patientIndex : Nat
   claimant : Nat
   amount : Int
 
-def medicalFamilyRequested (c : Canon) : Bool :=
+def medicalFamilyRequested (c : HouseholdLine) : Bool :=
   let v := c.raw.getObjValD TaxKernel.K.«cnMedicalClaims».name
   if v == Lean.Json.null || v == Lean.Json.bool false || v == Lean.Json.str "" ||
       v.getInt?.toOption == some 0 then false else
@@ -418,11 +424,11 @@ def medicalFamilyRequested (c : Canon) : Bool :=
   | none => true
   | some xs => xs.any (fun j => (j.getObjValD TaxKernel.K.«outOfPocket».name).getInt?.toOption != some 0)
 
-def medicalFamilyRows (c : Canon) : List Lean.Json :=
+def medicalFamilyRows (c : HouseholdLine) : List Lean.Json :=
   (TaxKernel.K.«cnMedicalClaims».arr c.raw).toList.filter
     (fun j => (j.getObjValD TaxKernel.K.«outOfPocket».name).getInt?.toOption != some 0)
 
-def medicalFamilyElection (c : Canon) (j : Lean.Json) : Option MedicalElection := do
+def medicalFamilyElection (c : HouseholdLine) (j : Lean.Json) : Option MedicalElection := do
   let amount ← (j.getObjValD TaxKernel.K.«outOfPocket».name).getInt?.toOption
   let p ← (j.getObjValD TaxKernel.K.«patientIndex».name).getInt?.toOption
   let claimant ← (j.getObjValD TaxKernel.K.«claimant».name).getInt?.toOption
@@ -437,12 +443,12 @@ def medicalFamilyElection (c : Canon) (j : Lean.Json) : Option MedicalElection :
     let age ← (child.getObjValD TaxKernel.K.«age».name).getInt?.toOption
     if age < 0 || age >= 18 then none else pure ()
   else none
-  some { patient, patientIndex := p.toNat, claimant := claimant.toNat, amount }
+  some { patient := if patient == "adult" then .adult else .child, patientIndex := p.toNat, claimant := claimant.toNat, amount }
 
-def medicalFamilyElections (c : Canon) : List MedicalElection :=
+def medicalFamilyElections (c : HouseholdLine) : List MedicalElection :=
   (medicalFamilyRows c).filterMap (medicalFamilyElection c)
 
-def medicalFamilyReady (c : Canon) : Bool :=
+def medicalFamilyReady (c : HouseholdLine) : Bool :=
   (c.raw.getObjValD TaxKernel.K.«cnMedicalClaims».name).getArr?.toOption.isSome &&
     let rows := medicalFamilyRows c
     let claims := medicalFamilyElections c
@@ -450,12 +456,12 @@ def medicalFamilyReady (c : Canon) : Bool :=
       (claims.filter (fun b => a.patient == b.patient && a.patientIndex == b.patientIndex)).length == 1)
 
 /-- Art11: “累计超过15000元的部分…在80000元限额内据实扣除”; per patient. -/
-def medicalFamilyDeduction (c : Canon) (i : Nat) : Int :=
+def medicalFamilyDeduction (c : HouseholdLine) (i : Nat) : Int :=
   if !medicalFamilyReady c then 0 else
     sumInts ((medicalFamilyElections c).filterMap (fun a =>
       if a.claimant == i then some (min (pos (a.amount - 15000)) 80000) else none))
 
-def medicalFamilyWarnings (c : Canon) : List String :=
+def medicalFamilyWarnings (c : HouseholdLine) : List String :=
   if !medicalFamilyRequested c then [] else if !medicalFamilyReady c then
     ["1100 grade C: cnMedicalClaims needs unique patient annual totals, positive whole-CNY net catalogue expenses, actual patient/claimant indices, spouse status for adult transfers and a minor child for a parent claim; duplicate patients or a concurrent self claim make this array unresolved; no array deduction applied, existing self claims retained"]
   else
@@ -482,7 +488,7 @@ def continuingDegreeMonths (a : Lean.Json) : Option Int := do
 def continuingDegreeDeduction (a : Lean.Json) : Int :=
   400 * (continuingDegreeMonths a).getD 0
 
-def continuingDegreeWarnings (c : Canon) : List String :=
+def continuingDegreeWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     if !continuingDegreeRequested a then [] else
     match continuingDegreeMonths a with
@@ -510,7 +516,7 @@ def continuingCertificateValue (year : Nat) (a : Lean.Json) : Option Int := do
 def continuingCertificateDeduction (year : Nat) (a : Lean.Json) : Int :=
   (continuingCertificateValue year a).getD 0
 
-def continuingCertificateWarnings (c : Canon) : List String :=
+def continuingCertificateWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     if !continuingCertificateRequested a then [] else
     match continuingCertificateValue c.year a with
@@ -565,7 +571,7 @@ def elderSupportValue (a : Lean.Json) : Option Int := do
 
 def elderSupportDeduction (a : Lean.Json) : Int := (elderSupportValue a).getD 0
 
-def elderSupportWarnings (c : Canon) : List String :=
+def elderSupportWarnings (c : HouseholdLine) : List String :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (a, i) =>
     if !elderSupportRequested a then [] else
     match elderSupportValue a with
@@ -577,14 +583,14 @@ def elderSupportWarnings (c : Canon) : List String :=
 art20 excludes simultaneous spouse rental relief. National, both2025/2026.
 Actual qualifying period/history/election facts; full source map in
 owners/CN/HOME_LOAN_INTEREST_REVIEW.md. -/
-def homeLoanRequested (c : Canon) : Bool :=
+def homeLoanRequested (c : HouseholdLine) : Bool :=
   let j := c.raw.getObjValD TaxKernel.K.«cnHomeLoanInterest».name
   j != Lean.Json.null && j != Lean.Json.bool false && j != Lean.Json.str "" &&
     j != Lean.Json.arr #[] && j != Lean.Json.mkObj [] && j.getInt?.toOption != some 0 &&
     (j.getObjValD TaxKernel.K.«eligibleMonths».name).getInt?.toOption != some 0 &&
     (j.getObjValD TaxKernel.K.«interestExpense».name).getInt?.toOption != some 0
 
-def homeLoanElection (c : Canon) : Option (Nat × Int) := do
+def homeLoanElection (c : HouseholdLine) : Option (Nat × Int) := do
   let n := c.adults.length
   if !((n == 1 && !c.married) || (n == 2 && c.married)) then none else do
   let j := c.raw.getObjValD TaxKernel.K.«cnHomeLoanInterest».name
@@ -615,18 +621,18 @@ def homeLoanElection (c : Canon) : Option (Nat × Int) := do
 caller-declared qualifying full-year claim of adult1 (1000 each month), not a
 reduction of assessed pay. A substantive structured record takes precedence.
 Sources/conditions: owners/CN/HOME_LOAN_DEDUP_REVIEW.md; both2025/2026. -/
-def legacyHomeLoanClaim (c : Canon) : Bool :=
+def legacyHomeLoanClaim (c : HouseholdLine) : Bool :=
   let j := c.raw.getObjValD TaxKernel.K.«cnHomeLoanInterest».name
   TaxKernel.K.«homeLoanInterest».int c.raw > 0 &&
     (j == Lean.Json.null || j == Lean.Json.bool false || j == Lean.Json.str "" ||
      j == Lean.Json.arr #[] || j == Lean.Json.mkObj [] || j.getInt?.toOption == some 0)
 
-def homeLoanDeduction (c : Canon) (i : Nat) : Int :=
+def homeLoanDeduction (c : HouseholdLine) (i : Nat) : Int :=
   match homeLoanElection c with
   | some (who, amount) => if i == who then amount else 0
   | none => if i == 0 && legacyHomeLoanClaim c then 12 * 1000 else 0
 
-def homeLoanWarnings (c : Canon) : List String :=
+def homeLoanWarnings (c : HouseholdLine) : List String :=
   if legacyHomeLoanClaim c then
     ["1100: legacy homeLoanInterest declares one qualifying full-year first-home loan claim for adult1;12000 additional deduction, assessed wages unchanged. Domestic home/legal lender/first-home rate, full-year eligibility within240months, sole full claimant, no prior-other-loan or spouse rental claim and evidence are caller facts; use cnHomeLoanInterest for explicit periods/election/history. Both input forms refer to one claim; substantive structured record takes precedence."]
   else if !homeLoanRequested c then [] else
@@ -679,7 +685,7 @@ def person (sp : Special) (a : Adult) (div gains rent donations : Int) (extra : 
 Untyped gains cannot establish asset/market/origin conditions; preserve ordinary
 IIT Law arts3(3),6(1)(5) calculation and flag this scope, both2025/2026.
 Official URL/version/hash/conditions: owners/CN/UNTYPED_GAIN_SCOPE_REVIEW.md. -/
-def capitalGainsScopeWarnings (c : Canon) : List String :=
+def capitalGainsScopeWarnings (c : HouseholdLine) : List String :=
   if c.capitalGains > 0 && (c.year == 2025 || c.year == 2026) then
     ["1100 grade C: untyped capitalGains does not identify the asset, exchange or share origin. The amount uses ordinary property-transfer treatment; it does not establish the tax on qualifying unrestricted SSE/SZSE public-market shares, which are exempt under 财税〔2009〕167号 VIII. Use a separately classified disposal for those facts and exclude the same gain from the untyped aggregate. Private and restricted-share income rules remain separate (IIT Law arts3(3),6(1)(5))."]
   else []
@@ -690,11 +696,11 @@ def capitalGainsScopeWarnings (c : Canon) : List String :=
 for even monthly pay the monthly-converted table gives the annual table's tax), without 专项扣除 (employee social insurance and
 housing fund), 专项附加扣除 or personal-pension deductions. Per-payment taxation of a non-resident's labour remuneration is
 not modelled here. -/
-def nonResident26 (c : Canon) (k : Nat) : Bool :=
+def nonResident26 (c : HouseholdLine) (k : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
   c.year ≥ 2026 && k < c.adults.length && (!TaxKernel.K.«resident».bool a true || !TaxKernel.K.«taxResident».bool a true)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let sp := specialOf c
@@ -744,3 +750,11 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard sched.ticks 36000 = 1080 * BP ∧ sched.ticks 144000 = 11880 * BP ∧ sched.ticks 960000 = 250080 * BP
 
 end CnTax
+
+-- B5 statute tests: begin (yuan; expected values by arithmetic from the anchored rule (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (个人所得税法 第六条第一款第四项: 财产租赁所得 "每次收入不超过四千元的，减除费用八百元；四千元以上的，减除百分之二十的费用", 实施条例 第十四条 (one month = 每次), via anchor anchor_CnTax_rentTaxable; 第三条第三项 20 %; 财税〔2008〕24号 II(1) 10 % for housing): annual rent 36 000 / 48 000 / 120 000 yuan, no property tax paid
+#guard CnTax.rentalTaxWithPropDed 36000 0 == 5280
+#guard CnTax.rentalTaxWithPropDed 36000 0 true == 2640
+#guard CnTax.rentalTaxWithPropDed 48000 0 == 7680
+#guard CnTax.rentalTaxWithPropDed 120000 0 == 19200
+-- B5 statute tests: end

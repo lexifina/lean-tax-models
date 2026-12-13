@@ -28,7 +28,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := R4.vatFamily vatX "Liberia Revenue Code s. 1000 (b) (3) (goods tax) and s. 1021 (b) (1) (services tax) as amended by the Tax Amendment Act of 2024 (Chapters 8 and 10), in force on publication 20 Dec 2024: 12 %; s. 1022 (a) list of taxable services; s. 1001 (e) exempt supplies"
+def vat : Family := Family.withFamilyId ( R4.vatFamily vatX "Liberia Revenue Code s. 1000 (b) (3) (goods tax) and s. 1021 (b) (1) (services tax) as amended by the Tax Amendment Act of 2024 (Chapters 8 and 10), in force on publication 20 Dec 2024: 12 %; s. 1022 (a) list of taxable services; s. 1001 (e) exempt supplies") ⟨"LrGlobal.vat"⟩
 
 -- the standard rate as printed: 12 % inside a tax-inclusive 11200
 -- provenance: official-example (cited, unverified)
@@ -77,34 +77,55 @@ def cigaretteCharges (cents : Int) (statute : String) (rate : FxRate) (facts : C
 
 def exciseUsdFamily (alcohol : FxRate → List R4.Exc) (cents : Int) (statute : String) : Family :=
   { name := "5121 Excise tax (US$ duties)", covers := [.excise],
-    run := fun _ facts _ => match fxFor facts "USD" none with
+    run := fun _ facts _ => match fxFor facts TaxKernel.Global.Iso4217.USD none with
       | some rate => R4.exciseCharges (alcohol rate) facts.consumption (strList facts.raw "importedGoods")
           ++ cigaretteCharges cents statute rate facts
       | none => [] }
 
-def exciseUsd : Family := exciseUsdFamily accisesUsd 40 cigaretteStatute25
+/-- Cigarettes, US cents per pack of 20 (O3: lifted, value unchanged). -/
+def cigaretteCents25 : Int := 40
+
+def exciseUsd : Family := Family.withFamilyId ( exciseUsdFamily accisesUsd cigaretteCents25 cigaretteStatute25) ⟨"LrGlobal.exciseUsd"⟩
 
 def exciseUsdNotes (g : CanonGlobal) : List String :=
   let lines := (cigaretteLines g).map cigaretteQuantity
   let usesUsd := g.consumption.any (fun spend => exciseUsdGoods.contains spend.good) ||
     lines.any (fun result => match result with | .ok quantity => decide (quantity > 0) | .error _ => false)
-  let missingFx := if (fxFor g "USD" none).isNone && usesUsd
+  let missingFx := if (fxFor g TaxKernel.Global.Iso4217.USD none).isNone && usesUsd
     then [fxUnknownLine "5121" "Excise tax" "USD"] else []
   missingFx ++ lines.filterMap (fun result => match result with
     | .error reason => some ("5121 Excise tax (cigarettes): not computed: " ++ reason)
     | .ok _ => none)
-def usdTestRate0 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
+def usdTestRate0 : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges (accisesUsd usdTestRate0) [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [55]
-def usdTestRate1 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
+def usdTestRate1 : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges (accisesUsd usdTestRate1) [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 0 }] ["beer"]).map (·.due) == [148]
-def usdTestRate2 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
+def usdTestRate2 : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges (accisesUsd usdTestRate2) [{ good := .spirits, amount := 10000, quantity := 1000, abvBp := 0 }] ["spirits"]).map (·.due) == [277]
-def usdTestRate3 : FxRate := { currency := "USD", num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
+def usdTestRate3 : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 18500, den := 100, source := "test rate", date := "2025-07-01" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges (accisesUsd usdTestRate3) [{ good := .wine, amount := 10000, quantity := 750, abvBp := 0 }] []).map (·.due) == [41]
+
+/-- Pin rate for exact-value checks: L$187.34 per US$ (a test input, not a published rate). -/
+def usdPinRate : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 18734, den := 100, source := "pin rate", date := "2025-07-01" }
+/-- Parse a JSON test input (pin checks). -/
+def pinFacts (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+-- provenance: statute (law/lr_tax_amendment_act_dec2025_s806_s1000_s1021_gl_20261212.md, Schedule 1 "Current" column,
+-- the rates in force before 1 April 2026: "2204 ... $0.80 /L $0.30/L" (imported, local), "2208 ... $1.50/L $0.50/L")
+-- 1 234.567 L at L$187.34: wine imported 1234567*80*18734/(100*100*1000) = 185027.03 -> 185027;
+-- wine local 1234567*30*18734/(100*100*1000) = 69385.13 -> 69385; spirits local 1234567*50*18734/10^7 = 115641.89 -> 115641
+#guard (R4.exciseCharges (accisesUsd usdPinRate) [{ good := .wine, amount := 10000, quantity := 1234567, abvBp := 0 }] ["wine"]).map (·.due) == [185027]
+#guard (R4.exciseCharges (accisesUsd usdPinRate) [{ good := .wine, amount := 10000, quantity := 1234567, abvBp := 0 }] []).map (·.due) == [69385]
+#guard (R4.exciseCharges (accisesUsd usdPinRate) [{ good := .spirits, amount := 10000, quantity := 1234567, abvBp := 0 }] []).map (·.due) == [115641]
+-- provenance: statute (same Act, Schedule 1 "Current" column: "Cigarettes ... $0.40 / pack of 20 sticks")
+-- 1 234 567 sticks (quantity in thousandths: 1 234.567 sticks) at L$187.34: 1234567*40*18734/(100*20*100*1000) = 4625.68 -> 4625
+#guard (cigaretteCharges 40 "" usdPinRate (pinFacts "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"fxRates\":{\"USD\":187.34},\"consumption\":[{\"good\":\"cigarettes\",\"amount\":10000,\"quantity\":1234567}]}")).map (·.due) == [4625]
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else

@@ -1,6 +1,8 @@
 import FiGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FiGlobal.FamilyIds
+import FiGlobal.ChargeIds
 
 /-! National Finland, 2025 and 2026: TVL 1535/1992 46 § 1 mom.
 Official current and held2025 paragraph: owners/FI/SECURITIES_COST_SOURCE.json.
@@ -51,12 +53,12 @@ def base (g : CanonGlobal) : Int :=
 def changed (g : CanonGlobal) : Bool :=
   g.entity == .household && g.disposals.any (fun d => selected d && gainNumerator g d < 10000*d.gain)
 def wrapFamily (f : Family) : Family :=
-  if f.name != "1100 Luovutusvoittovero (pääomatulo)" then f else
+  if f.id != some FiGlobal.FamilyIds.fam1100LuovutusvoittoveroPaaomatulo then f else
   { f with run := fun args g previous =>
       let original := f.run args g previous
       if !changed g then original else
       original.map fun c =>
-        if c.oecd == .pit && c.tax == "Luovutusvoittovero (pääomatulo) (securities)" then
+        if c.oecd == .pit && c.isId FiGlobal.ChargeIds.LuovutusvoittoveroPaaomatuloSecurities then
           let b := base g
           let tax := FiGlobal.Capital.p6cgSecTax b
           { c with relieved := b, gross := tax, due := tax - c.credit, statute := if g.disposals.any (smallExempt g) then "Tuloverolaki 46 § 1 mom.,48 § 6 mom.,124 § 2 mom.; minimum acquisition-cost deduction 20 % / 40 % after ten years (2025/2026)" else "Tuloverolaki 46 § 1 mom., 124 § 2 mom.; minimum acquisition-cost deduction 20 % / 40 % after ten years (2025/2026)" }

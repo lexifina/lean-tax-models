@@ -17,6 +17,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := UkGlobal.Property.placeNotes,  -- L057 (reviewer D10): regions the UK rules do not name, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ CapitalIncome.families ++ Social.families ++ Property.families ++ Transfers.families ++ Wealth.families ++ Other.families,
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ CapitalIncome.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ CapitalIncome.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Wealth.notes ++ Other.notes,
@@ -24,7 +25,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c.raw := rfl
 
 end UkGlobal

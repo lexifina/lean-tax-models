@@ -72,9 +72,9 @@ def oldNote (s : String) : Bool :=
   s.startsWith "Fonds national de construction 2 % and ACPE/FONEA 0,5 % (CLEISS 2023) stand for"
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
-    families := m.families.map fun f => if f.name == CgGlobal.fncAcpe.name then family m.year else f
+    families := m.families.map fun f => if f.isFamily CgGlobal.fncAcpe then family (toString m.year) else f
     unsupported := fun args g => (m.unsupported args g).filter (fun n => !oldNote n) ++ diagnostics g }
 
 def dated (d : DatedModel) : DatedModel :=

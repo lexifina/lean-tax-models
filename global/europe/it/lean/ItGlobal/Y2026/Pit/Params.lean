@@ -339,3 +339,22 @@ def lazio2022Detr : Int := eur 300
 def lazio2022DetrHi : Int := eur 40000
 
 end ITTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/l207_2024_vig20250701.txt: "lo 11, in materia di determinazione dell'imposta, il comma 1 è sostituito dal seguente: «1. L'imposta lorda è determinata applicando al reddito complessivo, al netto degli oneri deducibili indicati nell'articolo 10, le seguenti aliquote per scaglioni di reddito: a) fino a 28.000 euro, 23 per cento; b) oltre 28.000 euro e fino a 50.000 euro, 35 per cento; c) oltre 50.000 euro, 43 per cent", quoted; bands as printed: from 0: 23 %; from 28,000: 35 %; from 50,000: 43 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard ITTax26.irpefSched.ticks 2799999 == 6439997700
+#guard ITTax26.irpefSched.ticks 2800000 == 6440000000
+#guard ITTax26.irpefSched.ticks 2800001 == 6440003500
+#guard ITTax26.irpefSched.ticks 4999999 == 14139996500
+#guard ITTax26.irpefSched.ticks 5000000 == 14140000000
+#guard ITTax26.irpefSched.ticks 5000001 == 14140004300
+#guard ITTax26.irpefSched.ticks 5500000 == 16290000000
+-- provenance: statute (law/tuir917_akn20261201.txt: "rispondenti disposizioni contenute nell'art. 11. Art. 11. (Determinazione dell'imposta) 1. L'imposta lorda e' determinata applicando al reddito complessivo, al netto degli oneri deducibili indicati nell'articolo 10, le seguenti aliquote per scaglioni di reddito: a) fino a 28.000 euro, 23 per cento; b) oltre 28.000 euro e fino a 50.000 euro, ((33 per cento)) ; c) oltre 50.000 euro, 43 per", quoted; bands as printed: from 0: 23 %; from 28,000: 33 %; from 50,000: 43 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard ITTax26.irpefSched2026.ticks 2799999 == 6439997700
+#guard ITTax26.irpefSched2026.ticks 2800000 == 6440000000
+#guard ITTax26.irpefSched2026.ticks 2800001 == 6440003300
+#guard ITTax26.irpefSched2026.ticks 4999999 == 13699996700
+#guard ITTax26.irpefSched2026.ticks 5000000 == 13700000000
+#guard ITTax26.irpefSched2026.ticks 5000001 == 13700004300
+#guard ITTax26.irpefSched2026.ticks 5500000 == 15850000000
+-- B3 band statute tests: end

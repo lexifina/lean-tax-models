@@ -1,6 +1,7 @@
 import MmGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MmGlobal.FamilyIds
 
 /-! Qualified 2026 Myanmar commercial-tax cases. Official Acts, original quotations,
      annual figures and conditions: global/owners/MM/COMMERCIAL_2026_REVIEW.md. -/
@@ -81,19 +82,19 @@ def qualifiedCharges (g : CanonGlobal) : List Charge :=
   (if mmBasketActive g && basketReady g && !g.consumption.isEmpty then
     [charge .salesTax vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((basketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := chargeStatute g)] else []) ++
+      (eventTag := some .basket) (bearer := .consumer) (statute := chargeStatute g)] else []) ++
   (if g.entity == .company && businessActive g && businessReady g && !g.company.sales.isEmpty then
     [charge .salesTax vat.name (isum (g.company.sales.map (·.net))) id
       (fun _ => isum ((businessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := chargeStatute g)] else [])
+      (eventTag := some .supplies) (bearer := .consumer) (statute := chargeStatute g)] else [])
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "5112 Commercial tax; 5121 specific goods tax" then f else
+  if f.id != some MmGlobal.FamilyIds.fam5112CommercialTax5121SpecificGoodsTax then f else
     { f with run := fun args g prev =>
       if !mmBasketActive g && !businessActive g then f.run args g prev else
       (f.run args g prev).filter (fun c => c.oecd != .salesTax ||
-        (c.event == "basket" && !mmBasketActive g) ||
-        (c.event == "supplies" && !businessActive g)) ++ qualifiedCharges g }
+        (c.isEvent .basket && !mmBasketActive g) ||
+        (c.isEvent .supplies && !businessActive g)) ++ qualifiedCharges g }
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let active := mmBasketActive g || businessActive g

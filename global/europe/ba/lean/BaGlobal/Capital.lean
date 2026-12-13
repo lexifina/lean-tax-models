@@ -37,11 +37,18 @@ def shareDisposalFlat : Family :=
         let gain := shareDisposal.gainRule.gain d.indexBp 10000 d
         if gain ≤ 0 then none else
         some (charge .pit "1100 Share disposal income (property rights; FBiH PIT)" gain id (fun x => divR .halfUp (x * 1000) BP)
-          (event := s!"disposal {i + 1}") (statute := st))
+          (event := s!"disposal {i + 1}") (onDisposal := true) (statute := st))
       let agg := if g.disposals.isEmpty && g.household.capitalGains > 0 then
         [charge .pit "1100 Share disposal income (property rights; FBiH PIT)" g.household.capitalGains id
           (fun x => divR .halfUp (x * 1000) BP) (event := "household capitalGains") (statute := st)] else []
       recs ++ agg }
+
+/- Zakon o porezu na dohodak FBiH čl. 21 (3), 32 (4) « primjenom stope od 10% »: listed shares sold for 123 457, cost
+   23 456, no index: gain 100 001, tax 10 000,1 -> 10 000 (half up). Household capitalGains 54 321 without records:
+   5 432,1 -> 5 432. -/
+-- provenance: statute (Zakon o porezu na dohodak FBiH čl. 32 (4) « primjenom stope od 10% »; law/fmf_102395_zakon_o_porezu_na_dohodak.txt)
+#guard (shareDisposalFlat.run [] { id := "h", household := { id := "h" }, disposals := [{ kind := .listedShares, proceeds := 123457, cost := 23456 }] } []).map (·.due) == [10000]
+#guard (shareDisposalFlat.run [] { id := "h", household := { id := "h", capitalGains := 54321 } } []).map (·.due) == [5432]
 
 def families : List Family := [shareDisposalFlat]
 

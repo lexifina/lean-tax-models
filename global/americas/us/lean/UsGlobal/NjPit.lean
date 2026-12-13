@@ -400,3 +400,14 @@ def salesCharges (g : CanonGlobal) : List Charge :=
   pCharges ++ extraCharges g
 
 end UsGlobal.NjPit
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored N.J.S.A. 54A:2-1 rows (UsGlobal/Anchors.lean); not the model's output)
+/- N.J.S.A. 54A:2-1 b. (single, separate): 1.4 % to $20,000; 1.75 % to $35,000; 3.5 % to $40,000; 5.525 % to $75,000;
+   6.37 % to $500,000; 8.97 % to $1,000,000; 10.75 % above. 20,000 -> 280; 42,000 -> 280 + 262.50 + 175 + 110.50 = 828.
+   a. (joint, head of household, surviving spouse): 1.4 % to $20,000; 1.75 % to $50,000; 2.45 % to $70,000; 3.5 % to
+   $80,000; 5.525 % to $150,000; ... 50,000 -> 280 + 525 = 805; 80,000 -> 805 + 490 + 350 = 1,645;
+   100,000 -> 1,645 + 5.525 % x 20,000 = 1,645 + 1,105 = 2,750. -/
+-- provenance: statute (N.J.S.A. 54A:2-1 a. (7), b. (7), via anchors anchor_UsGlobal_njTaxCents_nj_a / anchor_UsGlobal_njTaxCents_nj_b)
+#guard [UsGlobal.NjPit.njTax false 20000, UsGlobal.NjPit.njTax false 42000] == [280, 828]
+#guard [UsGlobal.NjPit.njTax true 50000, UsGlobal.NjPit.njTax true 80000, UsGlobal.NjPit.njTax true 100000] == [805, 1645, 2750]
+-- B7 statute tests: end

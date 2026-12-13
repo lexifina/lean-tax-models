@@ -62,7 +62,7 @@ def salaryTax (wages : Int) : Int := perPeriodIdx 12 monthTax wages
 def sscMonth (m : Int) : Int := divR .down (550 * pos m) BP
 def ssc (wages : Int) : Int := perPeriod 12 sscMonth wages
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let wt := sumInts (c.adults.map fun a => salaryTax a.wages)
   let ss := sumInts (c.adults.map fun a => ssc a.wages)
   let divTax := divR .down (1000 * pos c.dividends) BP

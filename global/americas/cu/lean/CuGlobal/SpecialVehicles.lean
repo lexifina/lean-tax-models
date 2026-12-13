@@ -14,7 +14,7 @@ namespace CuGlobal.SpecialVehicles
 open TaxKernel TaxKernel.Global AmerCommon Lean
 
 def issue (g : CanonGlobal) (v : Vehicle) (j : Json) : Option String :=
-  if !(["car", "van", "bus", "truck", "motorcycle", "ambulance", "hearse"].contains v.kind) then
+  if !(([.car, .van, .bus, .truck, .motorcycle, .ambulance, .hearse] : List TaxKernel.Global.VehicleKind).contains v.kind) then
     some "terrestrial motor-vehicle body class not established"
   else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "vehicle situated outside the domestic scope"
@@ -55,7 +55,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 def unsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zip (Motorcycles.rawVehicles g)).flatMap fun (v,j) =>
-    if !Motorcycles.specialUse j || v.kind == "animalDrawn" then [] else
+    if !Motorcycles.specialUse j || v.kind == .animalDrawn then [] else
     match issue g v j with
       | none => []
       | some why => [s!"5200 {v.source}: {why}; not computed"]

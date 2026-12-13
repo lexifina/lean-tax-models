@@ -32,7 +32,7 @@ def personJson (p : PersonIn) (o : PersonOut) : Json :=
       ("longTermCare", toJson o.soc.ltc), ("employment", toJson o.soc.employment),
       ("healthOnOtherIncome_71", toJson o.soc.healthOther)])]
 
-def unsupportedOf (c : Canon) : List String :=
+def unsupportedOf (c : HouseholdLine) : List String :=
   (if c.rentalIncome ≠ 0 then ["rentalIncome: 주택임대소득 (분리과세 option, 필요경비율) not modelled; counted only in the 장려금 총소득"] else [])
   ++ (if c.capitalGains ≠ 0 then ["capitalGains: listed shares of a non-major shareholder are not taxed (ITA §94①3가, 대주주 only); taken as such"] else [])
   ++ (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["selfEmployment: read as 사업소득금액 (net, books); 지역가입자 health premium on income only"] else [])
@@ -46,7 +46,7 @@ def unsupportedOf (c : Canon) : List String :=
 /-- The household with the input's options.
 소득세법 시행령 §106①·②2 (혼인 부부, 부양가족 귀속 미지정 시 종합소득금액이 가장 많은 거주자; 동액인 경우 세액이 적은 배분),
 조세특례제한법 시행령 §100의5 단서·§100의31①4 (비혼 동거인, 합의 귀속 시 세액이 적은 배분). -/
-def computeHh (c : Canon) : HhOut :=
+def computeHh (c : HouseholdLine) : HhOut :=
   let std := match c.str? "krStandard" with
     | some "itemise" => some false
     | some "standard" => some true
@@ -76,7 +76,7 @@ def computeHh (c : Canon) : HhOut :=
           else if d2 > d1 then household c 1 std inc
           else bestHh ()
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let h := computeHh c
   let taxable := (h.persons.map (fun (_, o) => o.taxable)).foldl (· + ·) 0
   let ct := (h.persons.map (fun (_, o) => o.calcTax)).foldl (· + ·) 0
@@ -101,7 +101,7 @@ children under 8 cared for at home (its CTGG of 4,800,000 = 2 × (아동수당 1
 자녀세액공제), so a child aged 8 to 11 is read as 7 and `krHomeCare` is set; and the OECD's social-insurance arithmetic
 (`socialOecd`: no 1,000-won truncation of the 기준소득월액, 장기요양 at 12.95 % of the health premium). Statute mode (no
 flag) keeps the household's children and the statute (아동수당법 §4①, 소득세법 §59의2①, 국민연금법 시행령 §5①). -/
-def oecdCanon (c : Canon) : Canon :=
+def oecdCanon (c : HouseholdLine) : HouseholdLine :=
   let raw := (c.raw.setObjVal! TaxKernel.K.«krConvention».name (Json.str "oecd")).setObjVal! TaxKernel.K.«krHomeCare».name (Json.bool true)
   { c with raw := raw,
            children := c.children.map (fun k => if 8 ≤ k.age ∧ k.age ≤ 11 then { k with age := 7 } else k) }

@@ -4,6 +4,7 @@ import TaxKernel.Global2.MultiYear
 import TaxKernel.Global2.Vehicle
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.WineDuty
 open Lean TaxKernel TaxKernel.Global
@@ -43,7 +44,7 @@ def result (year : Nat) (record : Json) (extra : SpendX) : Except String Charge 
   if (record.getObjVal? TaxKernel.K.«sub».name).isOk && !(record.getObjValD TaxKernel.K.«sub».name).getStr?.isOk then throw "invalid wine subtype"
   let declared := (record.getObjVal? TaxKernel.K.«hs».name).toOption
   let hs := (CustomsX.ofJson record).hsRaw
-  let classification := fromHs hs
+  let classification := fromHs hs.text
   if declared.isSome && classification.isNone then throw "unclassified or non-wine tariff subheading under 104.15"
   let named := fromSub sub
   if !sub.isEmpty && named.isNone then throw "wine subtype outside the classified fresh-grape wines of 104.15"
@@ -81,11 +82,11 @@ def result (year : Nat) (record : Json) (extra : SpendX) : Except String Charge 
       divisor := divisor * 10000
       item := if product == .unfortified then "104.15.04/.15/.23: other unfortified wine, per litre of absolute alcohol" else "104.15.06/.19/.27: other fortified wine, per litre of absolute alcohol"
   return charge .excise "Excise duty on classified wine" quantity id (fun _ => volume * cents / divisor)
-    (event := if sub.isEmpty then hs else sub) (bearer := .consumer)
+    (event := if sub.isEmpty then hs.text else sub) (bearer := .consumer)
     (statute := s!"Customs and Excise Act 20/1998 ss. 1, 51(1), 54(1); Schedule 1 Part 2A {item}; {notice}; gross duty at entry {date}")
 
 def wineLine (spend : Spend) (record : Json) : Bool :=
-  spend.good == .wine || (spend.good == .other && ((fromHs (CustomsX.ofJson record).hsRaw).isSome || (fromSub (TaxKernel.K.«sub».str record)).isSome))
+  spend.good == .wine || (spend.good == .other && ((fromHs (CustomsX.ofJson record).hsRaw.text).isSome || (fromSub (TaxKernel.K.«sub».str record)).isSome))
 
 def statedOther (record : Json) : Option Good :=
   match TaxKernel.K.«sub».str record with
@@ -95,7 +96,7 @@ def statedOther (record : Json) : Option Good :=
   | _ => none
 
 def domesticItem (record : Json) : Option Good :=
-  match (CustomsX.ofJson record).hsRaw |> hsNormalize with
+  match (CustomsX.ofJson record).hsRaw.code? with
   | some "22030090" => some .beer
   | some "22083010" => some .spirits
   | some "24022090" => some .cigarettes
@@ -153,7 +154,7 @@ def calculate (input : CanonGlobal) (rows : List ExciseRule) : List Charge × Li
   return (charges.reverse, notes.reverse)
 
 def applyFamily (rows : List ExciseRule) (original : Family) : Family :=
-  if original.name != NaGlobal.excise.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam5121ExciseDutiesSacuCommonExciseTarif) then original else
     { original with run := fun args input previous =>
         if (hasProduct input) then (calculate input rows).1 else original.run args input previous }
 
@@ -164,6 +165,6 @@ def model (original : GlobalModel) (rows : List ExciseRule) : GlobalModel :=
         (previous.filter fun note => !note.startsWith "grade B: the Namibian Government Notices amending Schedule 1 Part 2") ++ (calculate input []).2 }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base NaGlobal.accisesD, years := models.years.map fun entry => if entry.year == "2026" then model entry NaGlobal.Y2026.accisesD26 else entry }
+  { base := model models.base NaGlobal.accisesD, years := models.years.map fun entry => if (toString entry.year) == "2026" then model entry NaGlobal.Y2026.accisesD26 else entry }
 
 end NaGlobal.WineDuty

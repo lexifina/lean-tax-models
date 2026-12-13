@@ -121,6 +121,8 @@ structure WhtRule where
   rateBp : Int
   final : Bool := true
   statute : String := ""
+  /-- L057 (reviewer D9): the id its charges carry (`Wht.chargeOf`), for a later rule that selects them -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 structure Wht where
@@ -145,8 +147,9 @@ matching rule it is a placeholder (due 0, statute `noWhtRule`), which `computeGl
 lists as grade C (kernel 2.3.0, `WhtRead`). -/
 def Wht.chargeOf (w : Wht) (p : Payment) (i : Nat) : Charge :=
   let st := match w.ruleFor p with | some r => r.statute | none => noWhtRule
-  charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => w.amount p)
-    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)
+  (charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => w.amount p)
+    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)).withIdOpt
+    (match w.ruleFor p with | some r => r.chargeId | none => some noWhtRuleId)
 
 /-- Charges for a company's payments abroad (booked under 1100 or 1200 by the recipient's type). -/
 def Wht.charges (w : Wht) (co : Company) : List Charge :=
@@ -225,15 +228,20 @@ theorem allowance_le (a : AnnualExempt) (net : Int) (h : a.threshold = false) (h
 /-- Kernel 2.3.0: a payment no rule matches gives a placeholder (dropped and listed as grade C by `computeGlobal`). -/
 theorem Wht.chargeOf_unread (w : Wht) (p : Payment) (i : Nat) (h : w.ruleFor p = none) :
     (w.chargeOf p i).unreadWht = true := by
-  simp [Wht.chargeOf, Wht.amount, h, charge, appliedCredit, Charge.unreadWht, pos]
-  rfl
+  simp [Wht.chargeOf, Wht.amount, h, charge, appliedCredit, Charge.unreadWht, Charge.withIdOpt, Charge.withId, Charge.isId, pos]
+  try (first | rfl | exact ⟨rfl, rfl⟩ | decide)
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
-/-- Kernel 2.3.0: a payment a rule matches is never a placeholder when the rule's statute is not `noWhtRule`, whatever
-its rate (a cited 0 % rule books a covered 0). -/
+/-- Kernel 2.3.0: a payment a rule matches is never a placeholder, whatever its rate (a cited 0 % rule books a covered 0),
+unless the rule itself carries the placeholder id (L057, reviewer D9: was "unless its statute is `noWhtRule`"). -/
 theorem Wht.chargeOf_rule_kept (w : Wht) (p : Payment) (i : Nat) (r : WhtRule) (h : w.ruleFor p = some r)
-    (hs : r.statute ≠ noWhtRule) : (w.chargeOf p i).unreadWht = false := by
-  simp [Wht.chargeOf, h, charge, Charge.unreadWht, hs]
+    (hs : r.chargeId ≠ some noWhtRuleId) : (w.chargeOf p i).unreadWht = false := by
+  simp only [Wht.chargeOf, h, Charge.unreadWht, Charge.isId]
+  cases hc : r.chargeId with
+  | none => simp [Charge.withIdOpt, charge]
+  | some k =>
+    have hk : k ≠ noWhtRuleId := fun e => hs (by rw [hc, e])
+    simp [Charge.withIdOpt, Charge.withId, hk]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 0 % rule withholds the rounding of 0 (0 with every rounding rule in use). -/

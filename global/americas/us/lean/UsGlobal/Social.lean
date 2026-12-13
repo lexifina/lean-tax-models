@@ -197,3 +197,24 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ui.amount 7000 == 238
 
 end UsGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/usc26_3101_olrc_20261211.txt: "l insurance (1) In general In addition to the tax imposed by the preceding subsection, there is hereby imposed on the income of every individual a tax equal to 1.45 percent of the wages (as defined in", quoted; HI 1.45 %): earnings 10,000 and 50,000, below any ceiling, bear 145 and 725
+#guard UsGlobal.Social.hi.amount 10000 == 145
+#guard UsGlobal.Social.hi.amount 50000 == 725
+-- B3 social statute tests: end
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/usc26_3111_olrc_20261211.txt, 26 USC 3111 (a): "equal to 6.2 percent of the wages", wages capped at the contribution and benefit base (3121 (a) (1)); law/fr_2025-19763_ssa_cola2026_20261211.txt: "the current base ($176,100)" (2025), quoted): ceiling 176,100, rate 6.2 %: ticks (rate bp x earnings) at 176,099 / 176,100 / 176,101 = 109,181,380 / 109,182,000 / 109,182,000; earnings above 176,100 add nothing, 176,099 counts less
+#guard UsGlobal.Social.oasdi.ticks 176099 == 109181380
+#guard UsGlobal.Social.oasdi.ticks 176100 == 109182000
+#guard UsGlobal.Social.oasdi.ticks 176101 == 109182000
+#guard UsGlobal.Social.oasdi.ticks 176101 == UsGlobal.Social.oasdi.ticks 176100 && UsGlobal.Social.oasdi.ticks 352200 == UsGlobal.Social.oasdi.ticks 176100
+#guard decide (UsGlobal.Social.oasdi.ticks 176099 < UsGlobal.Social.oasdi.ticks 176100)
+-- provenance: statute (law/usc26_3306_olrc_20261211.txt, 26 USC 3306 (b) (1): wages exclude remuneration after "$7,000 with respect to employment has been paid to an individual by an employer during any calendar year"; 3301: "6 percent", less the 5.4 % credit: law/dol_futa_final_credit_states_2026_20261211.txt "a FUTA tax rate of 0.6% (on the first $7,000 of wages paid)", quoted): ceiling 7,000, rate 0.6 %: ticks (rate bp x earnings) at 6,999 / 7,000 / 7,001 = 419,940 / 420,000 / 420,000; earnings above 7,000 add nothing, 6,999 counts less
+#guard UsGlobal.Social.futa.ticks 6999 == 419940
+#guard UsGlobal.Social.futa.ticks 7000 == 420000
+#guard UsGlobal.Social.futa.ticks 7001 == 420000
+#guard UsGlobal.Social.futa.ticks 7001 == UsGlobal.Social.futa.ticks 7000 && UsGlobal.Social.futa.ticks 14000 == UsGlobal.Social.futa.ticks 7000
+#guard decide (UsGlobal.Social.futa.ticks 6999 < UsGlobal.Social.futa.ticks 7000)
+-- B4 contribution ceiling statute tests: end

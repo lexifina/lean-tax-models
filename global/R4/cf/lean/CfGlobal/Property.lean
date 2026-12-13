@@ -1,3 +1,4 @@
+import CfGlobal.Place
 import R4Common
 
 /-! # CF 2025: Property (P3-P7; generated from specs/pkgs/cf.json and owners/CF/generators/property_config.json)
@@ -18,14 +19,14 @@ open TaxKernel TaxKernel.Global
 /-- Preserve original asset event numbers while not pricing a location or payer class not modelled. -/
 def scopePropertyAssets (f : Family) (householdOnly : Bool) : Family :=
   { f with run := fun args g prev =>
-    let events := (g.assets.zipIdx.filter (fun (a, _) => a.region == "urban" &&
+    let events := (g.assets.zipIdx.filter (fun (a, _) => CfGlobal.CfPlace.ofText a.region == CfGlobal.CfPlace.urban &&
       (!householdOnly || g.entity == .household))).map (fun (_, i) => s!"asset {i + 1}")
     (f.run args g prev).filter (fun ch => events.contains ch.event) }
 
 /-- The existing transfer rates are only scoped to identified urban purchases. -/
 def scopePropertyPurchases (f : Family) : Family :=
   { f with run := fun args g prev =>
-    let events := (g.purchases.zipIdx.filter (fun (p, _) => p.region == "urban")).map
+    let events := (g.purchases.zipIdx.filter (fun (p, _) => CfGlobal.CfPlace.ofText p.region == CfGlobal.CfPlace.urban)).map
       (fun (_, i) => s!"purchase {i + 1}")
     (f.run args g prev).filter (fun ch => events.contains ch.event) }
 
@@ -60,11 +61,11 @@ def mutNonBatiT : CanonGlobal := { id := "h", household := { id := "h" }, purcha
 def propertyNotes (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home) then
     ["4100 home property: first ownership, occupancy and exemption conditions not computed (CGI art. 169)"] else []) ++
-  (if g.assets.any (fun a => a.kind == .land && a.region != "urban") then
+  (if g.assets.any (fun a => a.kind == .land && CfGlobal.CfPlace.ofText a.region != CfGlobal.CfPlace.urban) then
     ["4100 unbuilt property outside an identified urban centre: not computed (CGI art. 180)"] else []) ++
-  (if g.assets.any (fun a => a.kind == .realEstate && (a.region != "urban" || g.entity == .company || decide (a.annualValue < 0))) then
+  (if g.assets.any (fun a => a.kind == .realEstate && (CfGlobal.CfPlace.ofText a.region != CfGlobal.CfPlace.urban || g.entity == .company || decide (a.annualValue < 0))) then
     ["4100 built property: location, company liability or rental value not computed (CGI arts. 169, 170, 177)"] else []) ++
-  (if g.purchases.any (fun p => (p.kind == .land || p.kind == .realEstate || p.kind == .home) && p.region != "urban") then
+  (if g.purchases.any (fun p => (p.kind == .land || p.kind == .realEstate || p.kind == .home) && CfGlobal.CfPlace.ofText p.region != CfGlobal.CfPlace.urban) then
     ["4400 property transfer outside an identified urban centre: not computed (CGI art. 301)"] else [])
 
 end CfGlobal

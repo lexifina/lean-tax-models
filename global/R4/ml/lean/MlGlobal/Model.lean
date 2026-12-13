@@ -1,3 +1,4 @@
+import MlGlobal.Sub
 import MlTax.Legacy
 import MlGlobal.Consumption
 import MlGlobal.Corporate
@@ -36,14 +37,14 @@ private theorem mergeShareFact_self (raw : Lean.Json) (key : String) : mergeShar
 
 /-- CGI arts. 121–123: accept private-disposal facts on either the global household line or the nested
 household. Inconsistent facts do not establish eligibility. A company's own facts do not classify its owner's gain. -/
-private def shareHousehold (g : CanonGlobal) : Canon :=
+private def shareHousehold (g : CanonGlobal) : HouseholdLine :=
   if g.household.capitalGains == 0 || g.entity == .company then g.household else
     let facts := mergeShareFact g.raw g.household.raw "capitalGainsKind"
     let facts := mergeShareFact g.raw facts "capitalGainsProfessional"
     { g.household with raw := mergeShareFact g.raw facts "resident" }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
-private theorem shareHousehold_ofCanon (c : Canon) : shareHousehold (CanonGlobal.ofCanon c) = c := by
+private theorem shareHousehold_ofCanon (c : HouseholdLine) : shareHousehold (CanonGlobal.ofCanon c) = c := by
   simp [shareHousehold, CanonGlobal.ofCanon, mergeShareFact_self]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
@@ -51,13 +52,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry MlTax.country) with
+    inputNotes := MlGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside MlSub, reported
     route := shareHousehold,
     families := [vat, MineProfit.family, patente, tva, irvmDiv, irvmInt, irf, tpvShares, cfe, tfp, tej, inps, tf, mutImm, giftFamily, css, alcohol, iscp, Flows.family, PublicNetwork.family] ++ [MlGlobal.Z1Records4.family25], unsupported := fun a g => unsupported a g ++ MlGlobal.Z1Records4.notes25 g, absent := absentList,
     notes := ["Mali 2025 (R4): Code général des impôts, DGI consolidation 'CGI_VF_MaJ_20170802' (published at www.dgi.gouv.ml/CGI/, updated to the LF 2017 / LFR 2017); no later finance law held — flagged"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MlTax.country.computeWith args c).toJson :=
   conservative_pit model MlTax.country (fun _ _ => rfl) shareHousehold_ofCanon args c
 

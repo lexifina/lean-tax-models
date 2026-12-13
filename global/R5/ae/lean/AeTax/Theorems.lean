@@ -7,7 +7,7 @@ open TaxKernel
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No household pays personal income tax (FDL 47/2022 art. 11-12; FTA: wages are not Business). -/
-theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
+theorem incomeTax_zero (c : HouseholdLine) : (out c).incomeTax = 0 := rfl
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- FDL 57/2023 art. 5(2): the 70,000 a month ceiling caps the employee pension at 11 % × 840,000 = 92,400 a year. -/

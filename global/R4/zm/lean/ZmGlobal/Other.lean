@@ -31,7 +31,7 @@ open TaxKernel TaxKernel.Global
 
 def roadTaxTaxes : List VehicleTax :=
   [ { name := "Motor vehicle licence tax (motor vehicle, by manufacturer's gross weight)",
-      kinds := ["car", "van", "truck", "bus"],
+      kinds := [.car, .van, .truck, .bus],
       parts := [(.massKg, QtyTable.ofCeilings
         [(800, 440), (1000, 513), (1200, 586), (1400, 660), (1600, 733), (2000, 806),
          (4000, 917), (6000, 1026), (9000, 1173), (12000, 1320), (15000, 1466),
@@ -39,7 +39,7 @@ def roadTaxTaxes : List VehicleTax :=
       proRata := false,
       statute := "Road Traffic Act 2002 s. 42 & Second Schedule item 4 as substituted by Act No. 49 of 2021 s. 2 (unchanged by Act 8/2022 & 2023-2026 Acts): 1,100 to 13,750 fee units by manufacturer's gross weight (14 bands), fee unit K0.40 (SI 25 of 2024)" },
     { name := "Motor vehicle licence tax (motor-cycle)",
-      kinds := ["motorcycle"],
+      kinds := [.motorcycle],
       fixed := 73,
       proRata := false,
       statute := "Road Traffic Act 2002 s. 42 & Second Schedule item 3 as substituted by Act No. 49 of 2021 s. 2: 183.70 fee units x K0.40 (SI 25 of 2024) = K73.48 (rounded down to K73)" } ]
@@ -97,13 +97,13 @@ Customs and Excise Act (Cap. 322) s. 77 & Fourth Schedule Part II (A) ("Surtax T
     RTSA/ZRA annual Kwacha schedule confirming the domestic-half vs per-quarter interaction. -/
 def carbonTaxes : List VehicleTax :=
   [ { name := "Carbon emission surtax on motor vehicles",
-      kinds := ["car", "van", "truck", "bus"],
+      kinds := [.car, .van, .truck, .bus],
       fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],
       parts := [(.engineCcm, QtyTable.ofCeilings [(1500, 246), (2000, 492), (3000, 704)] 968)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part II (A) (Act No. 25 of 2022 s. 13 & App. III; unchanged by Acts 25/2023, 24/2024, 11/2025, 18/2025; ZRA 2026 Customs Tariff Book p. 540): 616 / 1232 / 1760 / 2420 fee units by engine capacity, fee unit K0.40 (SI 25 of 2024)" },
     { name := "Carbon emission surtax on motorcycles",
-      kinds := ["motorcycle"],
+      kinds := [.motorcycle],
       fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],
       fixed := 246,
       proRata := false,
@@ -283,55 +283,55 @@ Second Schedule pp. 459-460, `owners/ZM/law/zra/Customs-Tariff-Book-2026-Second-
   Used-vehicle Third Schedule specific Kwacha surtax/excise schedules (vehicles 2-5 yrs / >5 yrs) are not separately modelled. -/
 def vehicleExciseTaxes (hybridBp : Int) (hybridStatute : String) : List VehicleTax :=
   [ { name := "Motor vehicle excise duty (10-14 seat passenger bus, Ex. 87.02, 25 %)",
-      oecd := .excise, occasion := .registration, kinds := ["bus"],
+      oecd := .excise, occasion := .registration, kinds := [.bus],
       when := [(.seats, 9, 14)],
       parts := [(.value, QtyTable.perUnit 2500 10000)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (1) (Ex. 87.02; Act No. 25 of 2022; ZRA 2026 Customs Tariff Book p. 459): 25 % for 10-14 seat passenger vehicles" },
     { name := "Motor vehicle excise duty (>14 seat bus, excluded from Second Schedule heading 14)",
-      oecd := .excise, occasion := .registration, kinds := ["bus"],
+      oecd := .excise, occasion := .registration, kinds := [.bus],
       when := [(.seats, 14, VehicleTax.noBound)],
       fixed := 0, proRata := false,
       statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (1) (Ex. 87.02 applies only to 10-14 seats; buses >14 seats exempt 0 %)" },
     { name := "Motor vehicle excise duty (petrol/diesel car <=1500cc, 8703.21/.22/.31, 20 %)",
-      oecd := .excise, occasion := .registration, kinds := ["car"],
+      oecd := .excise, occasion := .registration, kinds := [.car],
       fuels := [.petrol, .diesel],
       when := [(.engineCcm, -1, 1500)],
       parts := [(.value, QtyTable.perUnit 2000 10000)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.21.90, 8703.22.90, 8703.31.90; ZRA 2026 Customs Tariff Book p. 459): 20 % for <=1500cc petrol/diesel cars" },
     { name := "Motor vehicle excise duty (petrol/diesel car >1500cc, 8703.23/.24/.32/.33, 30 %)",
-      oecd := .excise, occasion := .registration, kinds := ["car"],
+      oecd := .excise, occasion := .registration, kinds := [.car],
       fuels := [.petrol, .diesel],
       when := [(.engineCcm, 1500, VehicleTax.noBound)],
       parts := [(.value, QtyTable.perUnit 3000 10000)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.23.90, 8703.24.90, 8703.32.90, 8703.33.90; ZRA 2026 Customs Tariff Book p. 459): 30 % for >1500cc petrol/diesel cars" },
     { name := s!"Motor vehicle excise duty (hybrid motor car, 8703.40-70, {hybridBp / 100} %)",
-      oecd := .excise, occasion := .registration, kinds := ["car"],
+      oecd := .excise, occasion := .registration, kinds := [.car],
       fuels := [.hybrid, .pluginHybrid],
       parts := [(.value, QtyTable.perUnit hybridBp 10000)],
       proRata := false,
       statute := hybridStatute },
     { name := "Motor vehicle excise duty (electric/hydrogen motor car, 8703.80, exempt 0 %)",
-      oecd := .excise, occasion := .registration, kinds := ["car"],
+      oecd := .excise, occasion := .registration, kinds := [.car],
       fuels := [.electric, .hydrogen],
       fixed := 0, proRata := false,
       statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (2) (8703.80 electric motor cars omitted from Second Schedule: 0 % excise)" },
     { name := "Motor vehicle excise duty (other motor car, 8703.90.90, 30 %)",
-      oecd := .excise, occasion := .registration, kinds := ["car"],
+      oecd := .excise, occasion := .registration, kinds := [.car],
       fuels := [.lpg, .cng, .other],
       parts := [(.value, QtyTable.perUnit 3000 10000)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (2) (8703.90.90; ZRA 2026 Customs Tariff Book p. 460): 30 %" },
     { name := "Motor vehicle excise duty (goods transport vehicle, 8704.21-90, 10 %)",
-      oecd := .excise, occasion := .registration, kinds := ["van", "truck"],
+      oecd := .excise, occasion := .registration, kinds := [.van, .truck],
       fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],
       parts := [(.value, QtyTable.perUnit 1000 10000)],
       proRata := false,
       statute := "Customs and Excise Act Cap. 322 s. 76 & Second Schedule heading 14 (3) (8704.21.00-8704.90.90; ZRA 2026 Customs Tariff Book p. 460): 10 % on goods transport vehicles" },
     { name := "Motor vehicle excise duty (electric/hydrogen goods vehicle, 8704.60, exempt 0 %)",
-      oecd := .excise, occasion := .registration, kinds := ["van", "truck"],
+      oecd := .excise, occasion := .registration, kinds := [.van, .truck],
       fuels := [.electric, .hydrogen],
       fixed := 0, proRata := false,
       statute := "Customs and Excise Act Cap. 322 Second Schedule heading 14 (3) (8704.60 electric goods vehicles omitted from Second Schedule: 0 % excise)" } ]
@@ -870,7 +870,7 @@ Sources (held official Parliament of Zambia PDFs via an archived copy):
   `minerals[]` / `mineralSales[]`. Absent -> `[]` and 0 notes. USD-denominated valuation uses `fxFor g "USD" none`
   (missing exchange rate or missing copper `normPriceUsd` -> Grade C note, never guessed). -/
 
-private inductive MineralClass where
+inductive MineralClass where
   | copper
   | cobaltVanadium
   | baseOther
@@ -957,7 +957,7 @@ private def mineralStatute (cls : MineralClass) (fxNote : String := "") : String
   | .precious =>
     s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (1) (d): precious metals 6 % of norm value{sfx}"
 
-private def mineralRateBp : MineralClass → Int
+def mineralRateBp : MineralClass → Int
   | .cobaltVanadium => 800
   | .baseOther => 500
   | .energyIndustrial => 500
@@ -983,7 +983,7 @@ private def evalMineralRecord (g : CanonGlobal) (j : Lean.Json) (src : String) :
     let nvZmw := mineralZmwBase .copper j
     let pUsdIn := TaxKernel.K.«normPriceUsd».int j 0
     let tonnes := TaxKernel.K.«tonnes».int j 0
-    let fx? := fxFor g "USD" none
+    let fx? := fxFor g TaxKernel.Global.Iso4217.USD none
     if 0 < nvZmw && 0 < pUsdIn then
       let due := divR .halfUp (nvZmw * copperRoyaltyBpNum pUsdIn) (10000 * pUsdIn)
       (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel .copper) due (base := nvZmw)
@@ -1023,7 +1023,7 @@ private def evalMineralRecord (g : CanonGlobal) (j : Lean.Json) (src : String) :
         let vu := TaxKernel.K.«valueUsd».int j 0
         if 0 < vu then vu else pos (TaxKernel.K.«tonnes».int j 0 * TaxKernel.K.«normPriceUsd».int j 0)
       if 0 < vUsd then
-        match fxFor g "USD" none with
+        match fxFor g TaxKernel.Global.Iso4217.USD none with
         | some fx =>
           let bz := fx.convert vUsd
           let due := divR .halfUp (vUsd * bp * fx.num) (10000 * fx.den)

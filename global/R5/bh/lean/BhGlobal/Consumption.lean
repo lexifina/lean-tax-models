@@ -1,6 +1,8 @@
+import BhGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.WellFormed
+import BhGlobal.FamilyIds
 
 /-!
 # Bahrain 2025: VAT (5111); excise tax (5121)
@@ -66,17 +68,17 @@ def tobaccoQualified (g : CanonGlobal) (s : Spend) : Bool :=
 
 def exciseCharges2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    if x.sub == "statutoryExciseValue" || x.sub == "certifiedDiplomaticExemption" then
+    if BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.«statutoryExciseValue» || BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.«certifiedDiplomaticExemption» then
       if tobaccoQualified g s then
         [charge .excise (if g.year == 2026 then "الضريبة الانتقائية (tobacco statutory value)" else "Tobacco excise") s.amount id
-          (fun v => if x.sub == "certifiedDiplomaticExemption" then 0 else v)
+          (fun v => if BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.«certifiedDiplomaticExemption» then 0 else v)
           (event := "release for consumption") (bearer := .consumer)
           (statute := "Law40/2017arts3,16(a);Decision17/2017art4(d):100percent statutory tobacco value;certified reciprocal diplomatic exemption;https://www.lloc.gov.bh/Legislation/HTM/K4017")]
       else []
     else (excise.filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
 
 def consumption : Family :=
-  { name := "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية", covers := [.vat, .excise],
+  { name := "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية", id := some BhGlobal.FamilyIds.fam51115121, covers := [.vat, .excise],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
         [vat.basketCharge g.consumption "DL 48/2018 art. 3 as amended by Law 33/2021 (10 %); art. 53 (zero), 54, 55 (exempt)"])
@@ -85,13 +87,13 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
-      (x.sub == "statutoryExciseValue" || x.sub == "certifiedDiplomaticExemption") && !tobaccoQualified g s) then
+      (BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.«statutoryExciseValue» || BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.«certifiedDiplomaticExemption») && !tobaccoQualified g s) then
     [if g.year == 2026 then "5121 grade C: declared statutory value or diplomatic eligibility requires2026, nonnegative value and tobacco classification" else "5121 grade C: declared statutory value or diplomatic eligibility requires2025, nonnegative value and tobacco classification"] else []) ++
   (if g.consumption.any (·.good == .food) then ["VAT: only the basic foods of the GCC Agreement art. 31 list are zero-rated; all food taken as zero-rated"] else [])
   ++ (if g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && BhGlobal.BhSub.ofText x.sub == BhGlobal.BhSub.unstated) then
     ["excise: nonAlcoholic lines without sub (softDrinks/energyDrinks): no excise applied"] else [])
-  ++ (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && x.sub != "statutoryExciseValue" && x.sub != "certifiedDiplomaticExemption" && x.sub != "retailAtOrAboveReference") then
+  ++ (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && BhGlobal.BhSub.ofText x.sub != BhGlobal.BhSub.«statutoryExciseValue» && BhGlobal.BhSub.ofText x.sub != BhGlobal.BhSub.«certifiedDiplomaticExemption» && BhGlobal.BhSub.ofText x.sub != BhGlobal.BhSub.«retailAtOrAboveReference») then
     ["tobacco excise: the published retail price floor not applied"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -105,3 +107,9 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard (excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 220 } { sub := "energyDrinks" } == 100
 
 end BhGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/L4818.docx.txt: "لفقرة الأولى من المادة (3) من قانون ضريبة القيمة المضافة الصادر بالمرسوم بقانون رقم (48) لسنة 2018، النص الآتي: 'تُفرَض الضريبة بنسبة أساسية مقدارها (10%) من قيمة التوريد أو الاستيراد ما لم", quoted): standard rate 10 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 100,000, and a tax-inclusive price of 1,100,000 holds 100,000
+#guard BhGlobal.vat.outputTax [{ good := .other, net := 1000000 }] == 100000
+#guard BhGlobal.vat.embedded { good := .other, amount := 1100000 } == 100000
+-- B3 statute tests: end

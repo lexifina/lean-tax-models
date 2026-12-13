@@ -18,7 +18,7 @@ open TaxKernel TaxKernel.Global AmerCommon CoGlobal CoGlobal.Capital Lean
 def uvt26 : Int := 52374
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := (CoGlobal.EmployeeContributions.out args { c with year := 2026 }).incomeTax
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := (CoGlobal.EmployeeContributions.out args { c with year := 2026 }).incomeTax
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (CoTax26: UVT 2026 $52.374, Res. DIAN 000238 de 2025) on household interest, dividends, rentalIncome, capitalGains (stackedTax)" with name := capF.name }
@@ -26,14 +26,14 @@ def capF26 : Family :=
 def goGain26 (d : Disposal) : Int := if d.mainHome && d.kind == .home then pos (d.gain - 5000 * uvt26) else pos d.gain
 
 def goF26 : Family :=
-  { name := goF.name, covers := [.pit],
+  { name := goF.name, id := goF.id, covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => isGo d).map fun (d, i) =>
-        charge .pit "Impuesto de ganancias ocasionales" d.gain (fun _ => goGain26 d) (fun b => divR .down (1500 * b) BP) (event := s!"disposal {i + 1}")
+        charge .pit "Impuesto de ganancias ocasionales" d.gain (fun _ => goGain26 d) (fun b => divR .down (1500 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true)
           (statute := "ET art. 300 (held 2 years or more), art. 311-1 (5,000 UVT home), art. 314 (15 %, Ley 2277 de 2022); 2026: UVT $52.374 (Res. DIAN 000238 de 2025; articles unchanged in the DIAN compilation 2026-11, errata reviewer L2 co 1, A)") }
 
 /-- Guard household parsed from JSON (the 2026 PIT reads the line's JSON). -/
-def hj (w : Nat) : Canon := match parseCanon (CoGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
+def hj (w : Nat) : HouseholdLine := match parseCanon (CoGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 100000000 }, { kind := .rent, amount := 60000000 }] }
 def home (gain : Int) : Disposal := { kind := .home, mainHome := true, proceeds := 300000000 + gain, cost := 300000000, heldMonths := 60 }

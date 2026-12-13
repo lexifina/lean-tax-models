@@ -9,15 +9,21 @@ Final withholding tax on interest paid to residents (15 %) (Income Tax Act 2000 
 namespace SlGlobal
 open TaxKernel TaxKernel.Global
 
+/-- First Schedule Part IV (Finance Act 2024 s. 12 (b)): dividends paid to residents 15 %. -/
+def divWhtBp : Int := 1500
+
 def divWht : Family :=
-  R4.finalWhtFamily .dividend "Final withholding tax on dividends paid to residents (15 %)" 1500 "Income Tax Act 2000 (as amended to FA 2017) s. 118, 124; First Schedule Part IV as replaced by the Finance Act 2024 (FA 2018-2023 and FA 2025 checked: s. 118, 124 not amended)"
+  R4.finalWhtFamily .dividend "Final withholding tax on dividends paid to residents (15 %)" divWhtBp "Income Tax Act 2000 (as amended to FA 2017) s. 118, 124; First Schedule Part IV as replaced by the Finance Act 2024 (FA 2018-2023 and FA 2025 checked: s. 118, 124 not amended)"
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((divWht.run [] divWhtT []).map (·.due)) == [150000]
 
+/-- First Schedule Part IV (Finance Act 2024 s. 12 (b)): interest paid to residents 15 %. -/
+def intWhtBp : Int := 1500
+
 def intWht : Family :=
-  R4.finalWhtFamily .interest "Final withholding tax on interest paid to residents (15 %)" 1500 "Income Tax Act 2000 s. 119, 124; First Schedule Part IV (Finance Act 2024)"
+  R4.finalWhtFamily .interest "Final withholding tax on interest paid to residents (15 %)" intWhtBp "Income Tax Act 2000 s. 119, 124; First Schedule Part IV (Finance Act 2024)"
 
 def intWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -1,3 +1,4 @@
+import UkGlobal.ChargeIds
 import UkGlobal.Y2026.Model
 import UkGlobal.Periods
 import TaxKernel.Keys
@@ -560,11 +561,11 @@ def cgtCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let _ := base
   let dist := isum ((ds.filter (fun (d, r) => taar d r)).map (fun (d, _) => pos d.gain))
   [flatCharge .pit "Capital gains tax (disposals)" (badrTax + otherTax) (base := isum (ds.map (fun (d, _) => d.gain)))
-     (event := "disposals")
+     (event := "disposals") (onDisposal := true) (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)
      (statute := s!"TCGA 1992 ss. 1H, 169H-169S (rate {Y.badrBp / 100} %, £1,000,000 lifetime), 222-223 (residence and final 9 months), 236H, 51 (1); annual exempt amount set first against the relieved gains")]
   ++ (if dist > 0 then
         [flatCharge .pit "Income tax on winding-up distributions treated as dividends"
-           (dIt Y.pit args h (TaxKernel.K.«dividends».addInt h dist)) (base := dist) (event := "disposals")
+           (dIt Y.pit args h (TaxKernel.K.«dividends».addInt h dist)) (base := dist) (event := "disposals") (onDisposal := true)
            (statute := "ITTOIA 2005 s. 396B (conditions A-D)")] else [])
 
 /-! ## Checks -/

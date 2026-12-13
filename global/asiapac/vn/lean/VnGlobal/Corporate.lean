@@ -1,6 +1,7 @@
 import VnGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import VnGlobal.FamilyIds
 
 /-!
 # Viet Nam 2025: corporate income tax and foreign contractor tax (1200)
@@ -15,6 +16,13 @@ in force 1 Oct 2025 "và áp dụng từ kỳ tính thuế thu nhập doanh nghi
 
 namespace VnGlobal.Corporate
 open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D9): withholding on payments to non-resident individuals under the PIT Law (arts. 27, 30), which the 2026 model drops; typed, never printed (`Charge.toJson_withIdOpt`). -/
+def pitLawWhtId : ChargeId := ⟨"vn.wht.pitLaw"⟩
+
+/-- L057 (reviewer D9): withholding under the CIT law and Circular 103/2014 (foreign contractors), whose 2026 evidence the 2026 model appends; typed, never printed (`Charge.toJson_withIdOpt`). -/
+def citLawWhtId : ChargeId := ⟨"vn.wht.citLaw"⟩
+
 
 /-- Luật 67/2025/QH15 art. 10 (1)-(3): 15 % to VND 3 bn of annual revenue, 17 % to 50 bn, else 20 %. -/
 def rateOf (co : Company) : Int :=
@@ -41,19 +49,19 @@ def citStatute : String := "Luật 67/2025/QH15 art. 10 (1)-(3), art. 19 (1)"
 
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
-      { kind := .dividend, toCompany := some true, rateBp := 0, statute := "Luật Thuế TNDN 67/2025/QH15 art. 4 (7): income shared from capital contributions or shares in domestic enterprises, after their CIT, is exempt (in force 1 Oct 2025, applies from the 2025 tax period, art. 19 (1))" },
-      { kind := .dividend, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 27: investment income of non-resident individuals 5 %" },
-      { kind := .interest, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 27 (5 %)" },
-      { kind := .royalty, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 30 (1): 5 % (on the part above 10 m dong per contract)" },
-      { kind := .interest, rateBp := 500, statute := "Circular 103/2014/TT-BTC art. 13" },
-      { kind := .royalty, rateBp := 1000, statute := "Circular 103/2014 art. 13" },
-      { kind := .services, rateBp := 500, statute := "Circular 103/2014 art. 13" }] }
+      { kind := .dividend, toCompany := some true, rateBp := 0, statute := "Luật Thuế TNDN 67/2025/QH15 art. 4 (7): income shared from capital contributions or shares in domestic enterprises, after their CIT, is exempt (in force 1 Oct 2025, applies from the 2025 tax period, art. 19 (1))", chargeId := some citLawWhtId },
+      { kind := .dividend, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 27: investment income of non-resident individuals 5 %", chargeId := some pitLawWhtId },
+      { kind := .interest, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 27 (5 %)", chargeId := some pitLawWhtId },
+      { kind := .royalty, toCompany := some false, rateBp := 500, statute := "PIT Law (VBHN 28/VBHN-VPQH, 2025) art. 30 (1): 5 % (on the part above 10 m dong per contract)", chargeId := some pitLawWhtId },
+      { kind := .interest, rateBp := 500, statute := "Circular 103/2014/TT-BTC art. 13", chargeId := some citLawWhtId },
+      { kind := .royalty, rateBp := 1000, statute := "Circular 103/2014 art. 13", chargeId := some citLawWhtId },
+      { kind := .services, rateBp := 500, statute := "Circular 103/2014 art. 13", chargeId := some citLawWhtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some VnGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [(citG g).citCharge g.company citStatute]
        ++ wht.charges g.company }]
@@ -76,5 +84,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (cit { profit := 1000000, turnover := 2000000000 }).citTax { profit := 1000000, turnover := 2000000000 } == 150000
 #guard (cit { profit := 1000000, turnover := 5000000000 }).citTax { profit := 1000000, turnover := 5000000000 } == 170000
 #guard (cit { profit := 1000000, turnover := 60000000000 }).citTax { profit := 1000000, turnover := 60000000000 } == 200000
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+-- L057 (reviewer D9): withholding charges carry the typed id of their law (the 2026 model selects by the id)
+#guard [Payment.mk .dividend 100 false 0, Payment.mk .royalty 100 false 0, Payment.mk .services 100 true 0,
+  Payment.mk .dividend 100 true 0].map (fun p => ((wht.chargeOf p 0).isId pitLawWhtId, (wht.chargeOf p 0).isId citLawWhtId))
+  == [(true, false), (true, false), (false, true), (false, true)]
 
 end VnGlobal.Corporate

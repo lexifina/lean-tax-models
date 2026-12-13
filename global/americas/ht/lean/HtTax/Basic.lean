@@ -51,7 +51,7 @@ def person (a : Adult) : Person :=
   let base := pos (w + pos a.selfEmployment - cas - ona)
   { cas := cas, ona := ona, base := base, tax := sched.tax Rule.unitDown base }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.map person
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then
@@ -74,5 +74,10 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard sched.tax Rule.unitDown 540000 = 21600
 #guard sched.tax Rule.unitDown 1080000 = 118800
 #guard sched.tax Rule.unitDown 2160000 = 388800
+
+-- Pin of the top band (art. 132: «supérieure à 2 160 000 Gourdes: 30%»): base 2,543,210 G:
+-- 12 % x 180,000 + 18 % x 540,000 + 25 % x 1,080,000 = 388,800; + 30 % x 383,210 = 114,963; total 503,763.
+-- provenance: statute (Code fiscal of 30.9.2026 art. 132 barème as quoted in this file's header)
+#guard sched.tax Rule.unitDown 2543210 = 503763
 
 end HtTax

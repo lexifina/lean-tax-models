@@ -69,10 +69,10 @@ def diagnostics (g : CanonGlobal) : List String :=
       some s!"CG2025 payment {i+1} (royalty): declared royalty class not modelled; owners/CG/ROYALTY_CLASS_SCOPE.md")
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" then m else
+  if m.year != 2025 then m else
   { m with
     families := m.families.map fun f =>
-      if f.name != CgGlobal.corporate.name then f else
+      if !f.isFamily CgGlobal.corporate then f else
       { f with run := fun _ g _ => if g.entity != .company then [] else charges25 g }
     unsupported := fun a g => m.unsupported a g ++ diagnostics g }
 

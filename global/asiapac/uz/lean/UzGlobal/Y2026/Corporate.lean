@@ -42,4 +42,11 @@ def families26 : List Family :=
 #guard (cit26 { profit := 1000000, flags := ["ecommerce"] }).citTax { profit := 1000000, flags := ["ecommerce"] } == 150000
 #guard (UzGlobal.Corporate.cit { profit := 1000000, flags := ["ecommerce"] }).citTax { profit := 1000000, flags := ["ecommerce"] } == 100000
 
+/- Dividends received from a legal entity, Tax Code art. 343 part 1 (version ЎРҚ-1014, in force 1 Jan 2026;
+law/uz_taxcode_lex_4674902_ru_20261211.txt): dividends paid to an Uzbek tax resident are taxed at source «ва бундай
+даромадларни олувчи томонидан солиқ базасини аниқлашда чегириб ташланади» — deducted in full, no stake minimum.
+Dividends received 1 234 567: deducted 100 % = 1 234 567. -/
+-- provenance: statute (Tax Code art. 343 part 1, full deduction of dividends received)
+#guard (cit26 {}).participationExempt { dividendsReceived := 1234567 } == 1234567
+
 end UzGlobal.Y2026.Corporate

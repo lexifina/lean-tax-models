@@ -11,8 +11,8 @@ CNPS employer contributions (pensions 5 %, work injury 4 %, family 7,5 %; up to 
 namespace TdGlobal
 open TaxKernel TaxKernel.Global
 
-def taxeForfaitaire : Family :=
-  R4.payrollFamily .payroll "Taxe forfaitaire due par les employeurs (7,5 %)" 750 "CGI 2016 art. 187-190 (LF 2023-2025 list the tax among payroll taxes without changing art. 190; edition flagged)" (level := .central)
+def taxeForfaitaire : Family := Family.withFamilyId (
+  R4.payrollFamily .payroll "Taxe forfaitaire due par les employeurs (7,5 %)" 750 "CGI 2016 art. 187-190 (LF 2023-2025 list the tax among payroll taxes without changing art. 190; edition flagged)" (level := .central)) ⟨"TdGlobal.taxeForfaitaire"⟩
 
 def taxeForfaitaireT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -36,3 +36,16 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end TdGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (US SSA, Social Security Programs Throughout the World (SSPTW), Africa 2019, Chad (an archived copy 2020-08-02, R4/fetch/p14/ssptw_chad.txt): employer 5 % (old age), 4 % ; rate 16,5 %, ceiling monthly 500,000 a month x 12 = 6,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((TdGlobal.cnps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 59999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [9899998350]
+#guard ((TdGlobal.cnps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 60000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [9900000000]
+#guard ((TdGlobal.cnps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 60000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [9900000000]
+-- provenance: statute (CGI 2016 art. 187-190 (LF 2023-2025 list the tax among payroll taxes without changing art. 190; edition flagged); rate 7,5 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((TdGlobal.taxeForfaitaire.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [75000]
+#guard ((TdGlobal.taxeForfaitaire.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [9259259]
+-- provenance: statute (CGI 2016 art. 171-178 (edition flagged); rate 1,2 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((TdGlobal.taxeApprentissage.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12000]
+#guard ((TdGlobal.taxeApprentissage.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [1481481]
+-- B2 payroll tests: end

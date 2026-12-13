@@ -18,3 +18,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["INPS: payroll and wages represent gross contributory remuneration in the ordinary employed-worker regime; article 2(2) excludes self-employed workers and special regimes without unemployment protection, whose contribution rates are not computed here."] else [])
 
 end CvGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Portaria Conjunta n.º 28/2024, de 16 de julho, arts. 1, 2(1)(b), 2(2), 4, 5; B.O. I Série n.º 66 pp. 1482-1483: \"a contribuição a cargo da entidade empregadora; rate 16 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((CvGlobal.inps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [160000]
+#guard ((CvGlobal.inps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [16000000000]
+-- B2 payroll tests: end

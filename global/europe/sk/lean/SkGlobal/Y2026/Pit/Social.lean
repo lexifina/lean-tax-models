@@ -254,3 +254,22 @@ def eeHealthAssessedY (y : Nat) (w otherBase otherDue allowanceExcluded minimumE
     employee + pos (minimum - employee - employer - pos otherDue)
 
 end SkTax26
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (zákon 580/2004 § 12 ods. 1 písm. b): 15 % (2025); § 38ezk písm. a): 16 % "od 1. januára 2026 do 31. decembra 2027" for SZČO and payers on other income, via anchor anchor_SkTax26_healthOtherRateY_2026): base 10 000,00 / 12 345,67 eur
+#guard SkTax26.otherHealthYearY 2026 1000000 == 160000
+#guard SkTax26.otherHealthYearY 2026 1234567 == 197530
+#guard SkTax26.otherHealthYearY 2025 1000000 == 150000
+#guard SkTax26.otherHealthYearY 2025 1234567 == 185185
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (cents, 2026 annual employee health settlement; expected values by arithmetic from the anchored rates and allowance (SkGlobal/Anchors.lean) and zákon 580/2004; not the model's output)
+/- Zákon 580/2004 § 13b: the deductible allowance 12 x 380 = 4 560 eur, reduced by twice the excess of the income over
+   4 560; § 38ezk (2026): employee 5 %, employer 11 %. The minimum contribution (16 % of 12 x 284,13) does not bind here.
+   pay 5 000: allowance 4 560 - 880 = 3 680, 5 % x 1 320 = 66,00; pay 6 000: allowance 1 680, 5 % x 4 320 = 216,00;
+   pay 7 000: allowance 0, 5 % x 7 000 = 350,00. -/
+-- provenance: statute (zákon 580/2004 § 13b, § 38ezk, via anchors anchor_SkTax26_healthEmployeeRateY_2026 / anchor_SkTax26_healthAllowanceY_2026 / anchor_SkTax26_healthEmployerRateY_2026)
+#guard SkTax26.eeHealthAssessedY 2026 500000 0 0 0 0 == 6600
+#guard SkTax26.eeHealthAssessedY 2026 600000 0 0 0 0 == 21600
+#guard SkTax26.eeHealthAssessedY 2026 700000 0 0 0 0 == 35000
+-- B6 statute tests: end

@@ -122,7 +122,7 @@ APITA48(2)-(6) allocation adjustments do not apply to declared full Alberta inco
 Quotes/conditions and both annual federal exemptions: jobs/owncab/AMT_AB_REVIEW.md. -/
 def albertaSupplement (federal : Int) : Int := divR .halfUp (35 * pos federal) 100
 
-def family (pit : List String → Canon → Json) : Family :=
+def family (pit : List String → HouseholdLine → Json) : Family :=
   { name := "1100 minimum tax (declared ordinary return)", covers := [],
     run := fun args g _ =>
       if !profile g then [] else

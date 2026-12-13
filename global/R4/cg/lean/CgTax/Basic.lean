@@ -67,7 +67,7 @@ def person (w pension : Int) : Person :=
   let net := pos (w + pos pension - social)
   { social := social, taxable := pos (net - pct deduction net) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 21
   let ps := c.adults.map fun a => person a.wages a.pension
   let p1 := ps.headD { social := 0, taxable := 0 }

@@ -21,13 +21,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -36,7 +36,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -71,9 +71,12 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
+
+/-- Ligji 29/2023 neni 29(1)(a): "pjesëmarrje prej të paktën 10%" (bp). -/
+def participationMinBp : Int := 1000
 
 /-- Company `dividendsReceived`: Ligji 29/2023 art. 29: dividends from a company in which at least 10 % is held are
 exempt (holding period requires the concept key; without it, the exemption applies when participationBp >= 1000). -/
@@ -81,7 +84,7 @@ def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   if g.entity != .company then 0 else
   let co := g.company
   let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
-  min (pos co.dividendsReceived) (if decide (1000 ≤ g.company.participationBp) then pct 10000 dom else 0)
+  min (pos co.dividendsReceived) (if decide (participationMinBp ≤ g.company.participationBp) then pct 10000 dom else 0)
 
 /-- A company line with the exempt dividends taken out of profit. -/
 def adjustCo (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
@@ -116,7 +119,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, dividend, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
@@ -135,3 +138,11 @@ def before : DatedModel := AlGlobal.dated
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
 
 end AlGlobal.MF
+
+-- O3b literal pins: begin
+-- provenance: statute (law/AL_income_29_2023.txt sha256 73ae478714cc8e5f, neni 29(1)(a): "aksione apo pjesëmarrje prej të paktën 10%"): the stake floor is 10 % = 1,000 bp
+theorem anchor_AlGlobal_MF_participationMinBp_o3b : AlGlobal.MF.participationMinBp = 1000 := by decide
+-- provenance: statute (same text, neni 29(1)): dividend 18,345,679 with a 1,000 bp stake -> exempt in full 18,345,679 (100 %); 999 bp -> 0
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":450000000,\"profit\":90000000,\"employees\":50,\"payroll\":90000000,\"dividendsReceived\":18345679,\"participationBp\":1000,\"participationHeldDays\":800}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => AlGlobal.MF.exemptDivs AlGlobal.model g == 18345679 | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":450000000,\"profit\":90000000,\"employees\":50,\"payroll\":90000000,\"dividendsReceived\":18345679,\"participationBp\":999,\"participationHeldDays\":800}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => AlGlobal.MF.exemptDivs AlGlobal.model g == 0 | .error _ => false) | .error _ => false)
+-- O3b literal pins: end

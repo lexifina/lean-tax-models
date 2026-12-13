@@ -19,7 +19,7 @@ are in household/nc2/FIXES.md. Law 5510 arts. 80–82 and Law 4447 arts. 46, 49 
 consolidations named and hashed in that file.
 
 The calculation is limited to an ordinary single-employer adult employee. The annual wage input is allocated in equal
-monthly instalments because the Canon input has no monthly wage schedule; 2022 and 2023 minimum-wage values still vary
+monthly instalments because the HouseholdLine input has no monthly wage schedule; 2022 and 2023 minimum-wage values still vary
 by their official effective periods. Art. 23(18)'s single highest-employer condition cannot be selected from the
 inputs. Stamp duty, non-wage personal income, special insured classes, part-time day counts, actual month-by-month
 earnings and employer contributions are outside this historical PIT line and are identified as grade C in the
@@ -128,10 +128,10 @@ def wageYear (year : Nat) (wageTL housingTL : Int := 0) : WageYear :=
     tax := sumInts (ms.map fun x => pos (x.taxGross - x.exempt)),
     stamp := 0 }
 
-def housingValues (c : Canon) : List Int :=
+def housingValues (c : HouseholdLine) : List Int :=
   (TaxKernel.K.«adults».arr c.raw).toList.map (fun adult => pos (TaxKernel.K.«employerHousingValue».int adult))
 
-def unsupported (c : Canon) : List String :=
+def unsupported (c : HouseholdLine) : List String :=
   ["2022-2024 wage PIT: stamp duty on wage receipts is not modelled (grade C)",
    "2022-2024 wage PIT: the GVK art. 23(18) exemption is computed for the single-employer canonical input; the highest-wage-employer allocation for multiple employers is unavailable",
    "2022-2024 wage PIT: annual wage is allocated in equal monthly instalments because monthly earnings are not an input",
@@ -144,7 +144,7 @@ def unsupported (c : Canon) : List String :=
   (if c.adults.any (·.pension != 0) then ["2022-2024 pension income treatment is not modelled (grade C)"] else []) ++
   (if c.charitable != 0 || c.pensionContributions != 0 then ["2022-2024 personal deductions beyond employee social premiums are not modelled (grade C)"] else [])
 
-def out (year : Nat) (c : Canon) : Out :=
+def out (year : Nat) (c : HouseholdLine) : Out :=
   let hs := housingValues c
   let wys := c.adults.zipIdx.map fun (a, i) => wageYear year a.wages (hs.getD i 0)
   let tax := sumInts (wys.map (·.tax))

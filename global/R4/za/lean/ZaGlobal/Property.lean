@@ -18,3 +18,8 @@ def propertyNotes (g : CanonGlobal) : List String :=
   []
 
 end ZaGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from the SARS table quoted in this module's docstring; not the model's output)
+-- provenance: statute (Transfer Duty Act 40 of 1949 s. 2 (1), rates from 1 April 2025 (SARS): 0 % to R1 210 000; 3 % to R1 663 800; R13 614 + 6 % to R2 329 300; R53 544 + 8 % to R2 994 800; R106 784 + 11 % to R13 310 000; R1 241 456 + 13 % above, quoted): each band end and R100 above the first and last
+#guard ((ZaGlobal.transferDuty.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1210000 }, { kind := .home, price := 1210100 }, { kind := .home, price := 1663800 }, { kind := .home, price := 2329300 }, { kind := .home, price := 2994800 }, { kind := .home, price := 13310000 }, { kind := .home, price := 13310100 }] } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [0, 3, 13614, 53544, 106784, 1241456, 1241469]
+-- B2 statute tests: end

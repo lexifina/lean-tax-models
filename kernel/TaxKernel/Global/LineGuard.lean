@@ -1,5 +1,7 @@
 import TaxKernel.Global.Years
 import TaxKernel.Global.CrossBorder
+import TaxKernel.Global.DayText
+import TaxKernel.Global.VehicleKind
 import TaxKernel.Keys
 import Std.Data.HashSet
 
@@ -207,8 +209,9 @@ def unknownInputs (input : String) : List String :=
   | .ok j => ((jsonKeys 64 j).filter (fun k => !declaredKeySet.contains k)).eraseDups.mergeSort (· ≤ ·)
   | .error _ => []
 
-/-- The printed line with `"unknownInputs"` added when it is a JSON object; any other line is printed as it is. -/
-def withUnknownInputs (input out : String) : String :=
+/-- The printed line with `"unknownInputs"` added when it is a JSON object; any other line is printed as it is (the
+2.24.0 `withUnknownInputs`; reviewer D7 2026-12-12: renamed, `withUnknownInputs` below also adds `"assumedInputs"`). -/
+def withUnknownInputsOnly (input out : String) : String :=
   match Json.parse out with
   | .ok j@(.obj _) => (j.setObjVal! "unknownInputs" (Json.arr ((unknownInputs input).map Json.str).toArray)).compress
   | _ => out
@@ -222,6 +225,166 @@ theorem unknownInputs_not_declared (input k : String) (h : k ∈ unknownInputs i
   · have h1 := List.mem_eraseDups.mp (List.mem_mergeSort.mp h)
     simpa using (List.mem_filter.mp h1).2
   · simp at h
+
+/-! ### Assumed and out-of-range household inputs (2026-12-12, reviewer D4: L018, L012)
+
+The kernel's household reader fills an absent or unreadable input with a modelling assumption (`parseAdult`,
+`parseCanon`, `parseGlobal`): an adult's `"age"` that is absent or not a number reads as 40, a child's as 0, a negative
+age as 0 (`InputKey.nat`; a model that re-reads the line with its own reader may read it otherwise, JP keeps a negative age);
+a line with no `"year"` (its own or its household's) and no `"date"` is a 2025 line. Until
+now none of this showed in the answer, so a missing age could not be told from a stated 40 (L018: the failure was
+unreachable). Every object line a `--global` loop prints now carries `"assumedInputs"` when the input line has such an
+input: one note per input, naming its path and the value read. The same list names an age above `maxAge` (L012: the
+age is constrained by a plausibility bound; such a line is computed as given and reported). The answer itself is
+unchanged, and a line with its year and every age in 0..`maxAge` gets no `"assumedInputs"` key
+(`withAssumedInputs_none`). -/
+
+/-- The highest age read without a note (L012): a stated age above it is computed as given and reported. -/
+def maxAge : Nat := 130
+
+/-- The note for the `"age"` of the person object `p` at `path`, which the reader reads with default `dflt`
+(`none`: read as given, a whole number in 0..`maxAge`). -/
+def ageNote (path : String) (dflt : Nat) (p : Json) : Option String :=
+  match p.getObjVal? TaxKernel.K.«age».name with
+  | .error _ => some s!"{path}.age absent: read as {dflt}"
+  | .ok (.num n) =>
+    if numToInt n < 0 then some s!"{path}.age {(Json.num n).compress} is negative, not an age: the household reader reads 0"
+    else if maxAge < (numToInt n).toNat then some s!"{path}.age {(Json.num n).compress} is above {maxAge}: computed as given"
+    else none
+  | .ok v => some s!"{path}.age {v.compress} is not a number: read as {dflt}"
+
+/-- **An input date that is not a calendar day** (reviewer D7 2026-12-12; audit RG2 regression DATE-STRICT): the note for
+the date text `t` at `path`, or `none` when `t` is empty or a day (`CalDay.ofText?`: `YYYY-MM-DD`, or with a one-digit
+month or day). Such a date (`2026-02-29`, `2026-13-01`, `01.10.2026`) is read as no date (`DateIn.bad`): rules that date
+the line treat it as undated, as a line without `"date"` (`DateIn.bad_reported`: the reader's `bad` always has its note). -/
+def dateNote (path t : String) : Option String :=
+  if t = "" then none
+  else if (CalDay.ofText? t).isSome then none
+  else some s!"{path} \"{t}\" is not a calendar day: read as no date (the line is undated)"
+
+/-- The notes for the consumption lines of `j` whose date (their own `"date"`, else the line's `"date"`, as
+`consumptionX` reads it) is not a calendar day: one per line with its own date, one for the line's `"date"`. -/
+def consumptionDateNotes (j : Json) : List String :=
+  let top := TaxKernel.K.«date».str j ""
+  let lines := (TaxKernel.K.«consumption».arr j).toList.zipIdx
+  let own := lines.filterMap fun (c, i) =>
+    match c.getObjVal? TaxKernel.K.«date».name with
+    | .ok _ => dateNote s!"consumption[{i}].date" (TaxKernel.K.«date».str c top)
+    | .error _ => none
+  let usesTop := lines.any fun (c, _) => (c.getObjVal? TaxKernel.K.«date».name).toOption.isNone
+  own ++ (if usesTop then (dateNote "date (of the consumption lines without their own)" top).toList else [])
+
+/-- L057 (reviewer D9 2026-12-12): the vehicles of the line whose kind (as `Vehicle.ofJson` reads it: an asset's
+`"vehicleKind"`, a company vehicle's `"vehicleKind"` else `"kind"`, default `"car"`) is not a declared `VehicleKind`. -/
+def vehicleKindNotes (j : Json) : List String :=
+  let assets := (TaxKernel.K.«assets».arr j).toList.zipIdx.filterMap fun (a, i) =>
+    if TaxKernel.K.«kind».str a == "vehicle" then
+      VehicleKind.note s!"assets[{i}].vehicleKind" (TaxKernel.K.«vehicleKind».str a (strField a "vehicleKind" "car"))
+    else none
+  let co := match j.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
+  let fleet := (TaxKernel.K.«vehicles».arr co).toList.zipIdx.filterMap fun (v, i) =>
+    VehicleKind.note s!"company.vehicles[{i}].kind" (TaxKernel.K.«vehicleKind».str v (strField v "kind" "car"))
+  assets ++ fleet
+
+/-- The household inputs of the line `j` that the reader fills with an assumption, or that are out of range (module
+doc): the year first, then each adult, then each child. A value that is not a JSON object has none. -/
+def assumedInputs (j : Json) : List String :=
+  match j with
+  | .obj _ =>
+    let hj := j.getObjVal? TaxKernel.K.«household».name
+    let h := match hj with | .ok h => h | .error _ => j
+    let pre := if hj.isOk then "household." else ""
+    let yearNote :=
+      if (j.getObjVal? TaxKernel.K.«year».name).isOk || (h.getObjVal? TaxKernel.K.«year».name).isOk
+          || (j.getObjVal? TaxKernel.K.«date».name).isOk then []
+      else ["year absent (no \"year\", no household \"year\", no \"date\"): read as 2025 unless --date is given"]
+    let adults := (TaxKernel.K.«adults».arr h).toList.zipIdx.filterMap fun (a, i) => ageNote s!"{pre}adults[{i}]" 40 a
+    let kids := (TaxKernel.K.«children».arr h).toList.zipIdx.filterMap fun (c, i) => ageNote s!"{pre}children[{i}]" 0 c
+    yearNote ++ adults ++ kids ++ consumptionDateNotes j ++ vehicleKindNotes j
+  | _ => []
+
+/-- L057 (reviewer D10 2026-12-12): the `"assumedInputs"` the printed object already carries (the model's own
+`inputNotes`, `OutGlobal.toJson`), as strings. -/
+def printedAssumed (o : Json) : List String :=
+  match o.getObjVal? "assumedInputs" with
+  | .ok (.arr a) => a.toList.filterMap fun x => match x with | .str s => some s | _ => none
+  | _ => []
+
+/-- The printed line with `"assumedInputs"` added when the input line has any (`assumedInputs`) and the printed line
+is a JSON object; otherwise the printed line as it is. L057 (reviewer D10): the notes the model printed itself (values
+outside its declared vocabularies) are kept after the kernel's, not overwritten. -/
+def withAssumedInputs (input out : String) : String :=
+  match Json.parse input with
+  | .error _ => out
+  | .ok j =>
+    match assumedInputs j with
+    | [] => out
+    | ns =>
+      match Json.parse out with
+      | .ok o@(.obj _) =>
+        (o.setObjVal! "assumedInputs" (Json.arr ((ns ++ (printedAssumed o).filter (fun x => !ns.contains x)).map Json.str).toArray)).compress
+      | _ => out
+
+/-- **The report fields of a printed line** (reviewer D7 2026-12-12): `"unknownInputs"` (`withUnknownInputsOnly`) and, when
+the input line has any, `"assumedInputs"` (`withAssumedInputs`). About twenty countries print their `--global` lines
+with their own loop (`*Run.lean`, `Main.lean`) that calls this function and not `loopOutput`, so until now their lines
+carried no `"assumedInputs"` (audit RG2: 7 of 20 models), and an input date that is not a day went unreported there. On
+a line `loopOutput` prints, the outer `withAssumedInputs` sets the same list again, so its output is unchanged. -/
+def withUnknownInputs (input out : String) : String := withAssumedInputs input (withUnknownInputsOnly input out)
+
+-- provenance: property (a property of the reader for all inputs; not a check of the law's figures)
+/-- An absent age always gets its note, naming the default the reader uses. -/
+theorem ageNote_absent (path : String) (dflt : Nat) (p : Json) (e : String)
+    (h : p.getObjVal? TaxKernel.K.«age».name = .error e) :
+    ageNote path dflt p = some s!"{path}.age absent: read as {dflt}" := by
+  simp [ageNote, h]
+
+-- provenance: property (a property of the reader for all inputs; not a check of the law's figures)
+/-- **L018: an absent adult age is read as 40 and reported.** The reader's default (`parseAdult`) and the note
+(`ageNote`, with the same default) for the same object: the failure is no longer silent. -/
+theorem absent_adult_age_reported (a : Json) (path : String) (e : String)
+    (h : a.getObjVal? TaxKernel.K.«age».name = .error e) :
+    (parseAdult a).age = 40 ∧ ageNote path 40 a = some s!"{path}.age absent: read as {(40 : Nat)}" :=
+  ⟨by simp [parseAdult, InputKey.nat, natField, intField, h], ageNote_absent path 40 a e h⟩
+
+-- provenance: property (a property of the reader for all inputs; not a check of the law's figures)
+/-- **L018: an absent child age is read as 0 and reported** (the child reader of `parseCanon` and `ageNote`). -/
+theorem absent_child_age_reported (c : Json) (path : String) (e : String)
+    (h : c.getObjVal? TaxKernel.K.«age».name = .error e) :
+    TaxKernel.K.«age».nat c = 0 ∧ ageNote path 0 c = some s!"{path}.age absent: read as {(0 : Nat)}" :=
+  ⟨by simp [InputKey.nat, natField, intField, h], ageNote_absent path 0 c e h⟩
+
+-- provenance: property (a property of the reader for all inputs; not a check of the law's figures)
+/-- **L012: an age above `maxAge` is reported** (it is still computed as given). -/
+theorem age_above_max_reported (p : Json) (path : String) (n : JsonNumber) (dflt : Nat)
+    (h : p.getObjVal? TaxKernel.K.«age».name = .ok (.num n)) (hn : 0 ≤ numToInt n) (hm : maxAge < (numToInt n).toNat) :
+    (ageNote path dflt p).isSome := by
+  simp [ageNote, h, Int.not_lt.mpr hn, hm]
+
+-- provenance: property (a property of the reader for all inputs; not a check of the law's figures)
+/-- A line without assumed inputs is printed exactly as before. -/
+theorem withAssumedInputs_none (input out : String) (h : ∀ j, Json.parse input = .ok j → assumedInputs j = []) :
+    withAssumedInputs input out = out := by
+  unfold withAssumedInputs
+  split
+  · rfl
+  · rename_i j hj
+    simp [h j hj]
+
+-- provenance: regression (fixed example lines; the expected notes are the reader's own output)
+#guard assumedInputs (Json.parse "{\"id\":\"a\",\"year\":2026,\"household\":{\"adults\":[{\"wages\":1},{\"age\":200}],\"children\":[{},{\"age\":-2}]}}").toOption.get! ==
+  ["household.adults[0].age absent: read as 40", "household.adults[1].age 200 is above 130: computed as given",
+   "household.children[0].age absent: read as 0", "household.children[1].age -2 is negative, not an age: the household reader reads 0"]
+#guard assumedInputs (Json.parse "{\"id\":\"a\",\"adults\":[{\"age\":\"40\"}]}").toOption.get! ==
+  ["year absent (no \"year\", no household \"year\", no \"date\"): read as 2025 unless --date is given",
+   "adults[0].age \"40\" is not a number: read as 40"]
+#guard assumedInputs (Json.parse "{\"id\":\"a\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}],\"children\":[{\"age\":4}]}}").toOption.get! == []
+-- provenance: regression (fixed example lines, reviewer D7: a consumption date that is not a day is named; a day, padded or
+-- not, is not)
+#guard assumedInputs (Json.parse "{\"id\":\"a\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1,\"date\":\"2026-02-29\"},{\"good\":\"petrol\",\"amount\":1,\"date\":\"2026-9-30\"},{\"good\":\"other\",\"amount\":1,\"date\":\"2026-10-01\"}]}").toOption.get! ==
+  ["consumption[0].date \"2026-02-29\" is not a calendar day: read as no date (the line is undated)"]
+#guard assumedInputs (Json.parse "{\"id\":\"a\",\"year\":2026,\"date\":\"2026-13-01\",\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1},{\"good\":\"other\",\"amount\":1}]}").toOption.get! ==
+  ["date (of the consumption lines without their own) \"2026-13-01\" is not a calendar day: read as no date (the line is undated)"]
 
 /-! ### Declared aliases (2.25.0, 2026-12-11, a reviewer: L051)
 
@@ -269,9 +432,10 @@ theorem aliasLine_none (t : String) (j : Json) (hp : Json.parse t = .ok j) (h : 
 
 /-- 2.25.0: what a `--global` loop prints for the input line `t`, given the line function `answer` (the guarded line
 function after `inputUseLine`): the answer on the line with aliases read as canonical keys (`aliasLine`), with
-`"unknownInputs"` of the line as given (`withUnknownInputs`). A country's own loop should print `loopOutput t answer`. -/
+`"unknownInputs"` of the line as given (`withUnknownInputs`), and `"assumedInputs"` when the line has any
+(`withAssumedInputs`, reviewer D4 2026-12-12). A country's own loop should print `loopOutput t answer`. -/
 def loopOutput (t : String) (answer : String → IO String) : IO String := do
-  return withUnknownInputs t (← answer (aliasLine t))
+  return withAssumedInputs t (withUnknownInputs t (← answer (aliasLine t)))  -- D4 2026-12-12: assumedInputs (L018)
 
 /-- At most this many lines are read by one `--global` loop (the fuel that makes `lineLoop` total; 10^18 lines, far
 beyond any input). -/

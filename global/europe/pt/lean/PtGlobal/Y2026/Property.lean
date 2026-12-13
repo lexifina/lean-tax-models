@@ -49,7 +49,7 @@ def imtFamily (nr : Bool) : Family :=
   { name := imtName, covers := [.transactions], run := fun _ g _ => imtCharges26 nr g.purchases ++ seloCharges26 g.purchases }
 
 def families : List Family :=
-  [Family.dated imtName [.transactions] (versions [("2026-01-01", imtFamily false), ("2026-05-25", imtFamily true)])]
+  [Family.dated imtName [.transactions] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), imtFamily false), ((TaxKernel.Global.CalDay.ymd 2026 5 25), imtFamily true)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

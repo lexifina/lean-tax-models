@@ -126,7 +126,7 @@ def diagnostics (g : CanonGlobal) : List String :=
   else
     ["CN offshore-trust residence transition uncomputed: one verified resident settlor becoming statutory nonresident, continuing legal trust/direct unlisted shares/complete valuation/current basis/sole contribution/no overlapping income/credit/personal relief/donation, matching valid date from24July2026,integral20%amount required. Citizenship alone does not establish tax-residence cessation; ordinary share emigration and retrospective17branches not assessed."]
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   { m with
     families := m.families ++ [family]
     unsupported := fun a g => m.unsupported a g ++ diagnostics g }

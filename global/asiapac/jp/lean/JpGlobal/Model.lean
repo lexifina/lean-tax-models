@@ -1,3 +1,5 @@
+import JpGlobal.Sub
+import JpGlobal.Place
 import JpGlobal.Pit
 import JpGlobal.Corporate
 import JpGlobal.Capital
@@ -17,6 +19,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := fun g => JpGlobal.placeNotes [JpGlobal.Consumption.jpCarTaxElectricTokyoOld.region, JpGlobal.Consumption.jpCarTaxElectricTokyo.region] g ++ JpGlobal.subNotes g,  -- L057 (reviewer D10): places and sub-categories outside the model's types, reported
     families := Corporate.families ++ Capital.families ++ Social.families ++ TokyoOrdinary2025.families ++ Transfers.families ++ Consumption.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Other.notes,
@@ -24,7 +27,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c.raw := rfl
 
 end JpGlobal

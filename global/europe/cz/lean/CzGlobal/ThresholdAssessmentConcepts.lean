@@ -29,7 +29,7 @@ def rule (m : GlobalModel) : BenefitRule :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   -- Act 152/2025 Art. XIV(1): the transitional payment keeps the prior award; current income does not reassess it.
-  if m.year == "2026" then m else m.withBenefits [rule m]
+  if m.year == 2026 then m else m.withBenefits [rule m]
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }
 
 end CzGlobal.ThresholdAssessmentConcepts

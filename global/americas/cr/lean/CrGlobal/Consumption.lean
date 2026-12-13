@@ -1,3 +1,4 @@
+import CrGlobal.Sub
 import CrGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -51,16 +52,16 @@ Windows by the purchase date (an undated purchase is split by days): gasolina re
 1.4.2025 (MH-DGH-RES-0023-2025). Petrol is read as gasolina regular (súper pays about 4,7 % more): lower bound (B).
 Not modelled (C): alcohol (per ml of absolute alcohol, quarterly resolutions), bottled drinks, other tobacco, other fuels. -/
 /-- `(from, to, decree, regular x 100, diesel x 100, queroseno x 100)` -/
-def fuelWin25 : List (String × String × String × Int × Int × Int) :=
-  [("", "2025-02-01", "DE 44723-H", 26025, 15400, 7425),
-   ("2025-02-01", "2025-08-01", "DE 44866-H / DE 44973-H", 26275, 15550, 7500),
-   ("2025-08-01", "2025-11-01", "DE 45104-H", 26050, 15425, 7425),
-   ("2025-11-01", "", "DE 45246-H", 25750, 15250, 7350)]
+def fuelWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 2 1)), "DE 44723-H", 26025, 15400, 7425),
+   (some (TaxKernel.Global.CalDay.ymd 2025 2 1), (some (TaxKernel.Global.CalDay.ymd 2025 8 1)), "DE 44866-H / DE 44973-H", 26275, 15550, 7500),
+   (some (TaxKernel.Global.CalDay.ymd 2025 8 1), (some (TaxKernel.Global.CalDay.ymd 2025 11 1)), "DE 45104-H", 26050, 15425, 7425),
+   (some (TaxKernel.Global.CalDay.ymd 2025 11 1), none, "DE 45246-H", 25750, 15250, 7350)]
 /-- `(from, to, resolution, CRC per unit x 100)` -/
-def cigWin25 : List (String × String × String × Int) :=
-  [("", "2025-04-01", "MH-DGH-RES-0014-2024", 2659), ("2025-04-01", "", "MH-DGH-RES-0023-2025", 2692)]
+def cigWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 4 1)), "MH-DGH-RES-0014-2024", 2659), (some (TaxKernel.Global.CalDay.ymd 2025 4 1), none, "MH-DGH-RES-0023-2025", 2692)]
 def crAmt (c : Int) : String := s!"{c / 100},{c % 100 / 10}{c % 10}"
-def crFuel (w : List (String × String × String × Int × Int × Int)) : List ExciseRule :=
+def crFuel (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int)) : List ExciseRule :=
   w.flatMap fun (f, t, d, r, di, q) =>
     [{ good := .petrol, name := "Impuesto único a los combustibles (gasolina)", perUnitNum := r, perUnitDen := 100, validFrom := f, validTo := t,
        statute := s!"Ley 8114 art. 1; {d}: gasolina regular {crAmt r} CRC por litro (petrol read as regular)" },
@@ -68,7 +69,7 @@ def crFuel (w : List (String × String × String × Int × Int × Int)) : List E
        statute := s!"Ley 8114 art. 1; {d}: diésel {crAmt di} CRC por litro" },
      { good := .heatingOil, name := "Impuesto único a los combustibles (queroseno)", perUnitNum := q, perUnitDen := 100, validFrom := f, validTo := t,
        statute := s!"Ley 8114 art. 1; {d}: queroseno {crAmt q} CRC por litro" }]
-def crCig (w : List (String × String × String × Int)) : List ExciseRule :=
+def crCig (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int)) : List ExciseRule :=
   w.map fun (f, t, d, c) =>
     { good := .cigarettes, name := "Impuesto específico sobre cigarrillos", perUnitNum := c, perUnitDen := 100, validFrom := f, validTo := t,
       statute := s!"Ley 9028 art. 22; {d}: {crAmt c} CRC por cigarrillo" }
@@ -76,12 +77,12 @@ def crCig (w : List (String × String × String × Int)) : List ExciseRule :=
 alcohol in 3 ABV bands (`<= 15 %`, `15 %–30 %`, `> 30 %`), updated quarterly on 1 Feb / 1 May / 1 Aug / 1 Nov
 (DE 29463-H art. 6, reformed DE 31605-H; confirmed verbatim in MH-DGH-RES-0060-2026 Considerando IV).
 `(from, to, resolution, rate<=15% x100, rate15-30% x100, rate>30% x100)` in CRC x 100 per ml (= CRC x 10 / 1 per L pure alcohol). -/
-def alcWin25 : List (String × String × String × Int × Int × Int) :=
-  [("", "2025-02-01", "MH-DGH-RES-0049-2024", 369, 441, 515),
-   ("2025-02-01", "2025-08-01", "MH-DGH-RES-0001-2025 / MH-DGH-RES-0032-2025", 373, 445, 520),
-   ("2025-08-01", "2025-11-01", "MH-DGH-RES-0045-2025", 370, 441, 516),
-   ("2025-11-01", "", "MH-DGH-RES-0055-2025", 366, 436, 510)]
-def crAlc (w : List (String × String × String × Int × Int × Int)) : List ExciseRule :=
+def alcWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 2 1)), "MH-DGH-RES-0049-2024", 369, 441, 515),
+   (some (TaxKernel.Global.CalDay.ymd 2025 2 1), (some (TaxKernel.Global.CalDay.ymd 2025 8 1)), "MH-DGH-RES-0001-2025 / MH-DGH-RES-0032-2025", 373, 445, 520),
+   (some (TaxKernel.Global.CalDay.ymd 2025 8 1), (some (TaxKernel.Global.CalDay.ymd 2025 11 1)), "MH-DGH-RES-0045-2025", 370, 441, 516),
+   (some (TaxKernel.Global.CalDay.ymd 2025 11 1), none, "MH-DGH-RES-0055-2025", 366, 436, 510)]
+def crAlc (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int)) : List ExciseRule :=
   w.flatMap fun (f, t, d, r1, r2, r3) =>
     [.beer, .wine, .spirits].flatMap fun gd =>
       [{ good := gd, name := "Impuesto específico sobre bebidas alcohólicas (<= 15 % ABV)",
@@ -99,28 +100,28 @@ def crAlc (w : List (String × String × String × Int × Int × Int)) : List Ex
 /-- Ley 8114 art. 9 & art. 11 b) (SINALEVI ficha 46631, v152939): specific tax per 250 ml consumption unit
 (4 units/L) on packaged non-alcoholic beverages (milk and registered medical beverages exempt), updated quarterly
 on 1 Jan / 1 Apr / 1 Jul / 1 Oct: `(from, to, decree, gaseosas x100 / 250ml, otras x100 / 250ml)`. -/
-def drinkWin25 : List (String × String × String × Int × Int) :=
-  [("", "2025-04-01", "DE 44835-H", 2107, 1563),
-   ("2025-04-01", "2025-07-01", "DE 44962-H", 2134, 1583),
-   ("2025-07-01", "2025-10-01", "DE 45069-H", 2108, 1564),
-   ("2025-10-01", "", "DE 45212-H", 2094, 1553)]
-def crDrinkRule (f t d : String) (rGas rOtr : Int) (isGas : Bool) : ExciseRule :=
+def drinkWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 4 1)), "DE 44835-H", 2107, 1563),
+   (some (TaxKernel.Global.CalDay.ymd 2025 4 1), (some (TaxKernel.Global.CalDay.ymd 2025 7 1)), "DE 44962-H", 2134, 1583),
+   (some (TaxKernel.Global.CalDay.ymd 2025 7 1), (some (TaxKernel.Global.CalDay.ymd 2025 10 1)), "DE 45069-H", 2108, 1564),
+   (some (TaxKernel.Global.CalDay.ymd 2025 10 1), none, "DE 45212-H", 2094, 1553)]
+def crDrinkRule (f t : Option TaxKernel.Global.CalDay) (d : String) (rGas rOtr : Int) (isGas : Bool) : ExciseRule :=
   let r := if isGas then rGas else rOtr
   let cat := if isGas then "bebidas gaseosas" else "otras bebidas líquidas envasadas"
   { good := .nonAlcoholic,
     name := s!"Impuesto específico sobre bebidas envasadas sin alcohol ({cat})",
     perUnitNum := r * 4, perUnitDen := 100, validFrom := f, validTo := t,
     statute := s!"Ley 8114 art. 9 (unidad de consumo 250 ml = 4/L); {d}: {crAmt r} CRC por 250 ml ({cat})" }
-def crDrinkCharges (w : List (String × String × String × Int × Int)) (g : CanonGlobal) : List Charge :=
+def crDrinkCharges (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int)) (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     if s.good != .nonAlcoholic then [] else
-    let isGas := x.sub == "sweetenedDrinks" || x.sub == "softDrinks" || x.sub == "carbonated"
+    let isGas := CrGlobal.CrSub.ofText x.sub == CrGlobal.CrSub.«sweetenedDrinks» || CrGlobal.CrSub.ofText x.sub == CrGlobal.CrSub.«softDrinks» || CrGlobal.CrSub.ofText x.sub == CrGlobal.CrSub.«carbonated»
     let rules := w.map fun (f, t, d, rGas, rOtr) => crDrinkRule f t d rGas rOtr isGas
     (rules.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
 /-- Ley 9028 art. 22 (SINALEVI v150193) & DE 37185 art. 31 (SINALEVI v141810): cigars/cigarillos (SAC 24.02, unit count
 when `massG < 0`) pay the per-unit rate (`c / 100` CRC/unit); loose/other tobacco (SAC 24.01 & 24.03, when `massG >= 0`)
 pays `massG / 0.6811` cigarette-equivalents (`perKgNum := c * 100000, perKgDen := 6811` CRC/kg). -/
-def crTobOtherRule (f t d : String) (c : Int) (byWeight : Bool) : ExciseRule :=
+def crTobOtherRule (f t : Option TaxKernel.Global.CalDay) (d : String) (c : Int) (byWeight : Bool) : ExciseRule :=
   if byWeight then
     { good := .tobaccoOther,
       name := "Impuesto específico sobre otros derivados del tabaco (por peso, 0,6811 g/cigarrillo)",
@@ -131,15 +132,15 @@ def crTobOtherRule (f t d : String) (c : Int) (byWeight : Bool) : ExciseRule :=
       name := "Impuesto específico sobre cigarros y puros (por unidad)",
       perUnitNum := c, perUnitDen := 100, validFrom := f, validTo := t,
       statute := s!"Ley 9028 art. 22; DE 37185 art. 31 (SAC 24.02 por unidad); {d}: {crAmt c} CRC por unidad" }
-def crTobOtherCharges (w : List (String × String × String × Int)) (g : CanonGlobal) : List Charge :=
+def crTobOtherCharges (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int)) (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     if s.good != .tobaccoOther then [] else
     let byWeight := decide (0 ≤ x.massG)
     let rules := w.map fun (f, t, d, c) => crTobOtherRule f t d c byWeight
     (rules.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
 def cr25 : List ExciseRule := crFuel fuelWin25 ++ crCig cigWin25 ++ crAlc alcWin25
-def exF (rules : List ExciseRule) (drinks : List (String × String × String × Int × Int) := [])
-    (tobOther : List (String × String × String × Int) := []) : Family :=
+def exF (rules : List ExciseRule) (drinks : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int) := [])
+    (tobOther : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) := []) : Family :=
   { name := "5121 Impuesto único a los combustibles y tabaco", covers := [.excise],
     run := fun _ g _ => exciseRuleCharges rules g ++ crDrinkCharges drinks g ++ crTobOtherCharges tobOther g }
 def exNotes (g : CanonGlobal) : List String :=
@@ -191,8 +192,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 -- Ley 9028 art. 22 & DE 37185 art. 31 tobaccoOther guards (2025): 100 cigars (unit) & 6811 g (= 10000 cig eq.) loose tobacco
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (crTobOtherRule "2025-04-01" "" "MH-DGH-RES-0023-2025" 2692 false).dutyOn { good := .tobaccoOther, amount := 50000, quantity := 100000 } {} == 2692
-#guard (crTobOtherRule "2025-04-01" "" "MH-DGH-RES-0023-2025" 2692 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 269200
-#guard (crTobOtherRule "" "2025-04-01" "MH-DGH-RES-0014-2024" 2659 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 265900
+#guard (crTobOtherRule (some (TaxKernel.Global.CalDay.ymd 2025 4 1)) none "MH-DGH-RES-0023-2025" 2692 false).dutyOn { good := .tobaccoOther, amount := 50000, quantity := 100000 } {} == 2692
+#guard (crTobOtherRule (some (TaxKernel.Global.CalDay.ymd 2025 4 1)) none "MH-DGH-RES-0023-2025" 2692 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 269200
+#guard (crTobOtherRule none (some (TaxKernel.Global.CalDay.ymd 2025 4 1)) "MH-DGH-RES-0014-2024" 2659 true).dutyOn { good := .tobaccoOther, amount := 500000, quantity := 0 } { massG := 6811 } == 265900
 
 end CrGlobal.Consumption

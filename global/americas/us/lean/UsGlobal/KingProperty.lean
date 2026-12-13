@@ -1,6 +1,8 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.FamilyIds
 
 /-!
 # King County, Washington, ordinary real-property annual levy
@@ -2171,7 +2173,7 @@ def facts (g : CanonGlobal) (i : Nat) : Json :=
 
 def applicableRate (g : CanonGlobal) (a : Asset) (i : Nat) : Option Int :=
   let j := facts g i
-  if a.region == "WA-KING" && a.kind.isRealEstate && a.assessed >= 0 &&
+  if UsGlobal.UsPlace.ofText a.region == UsGlobal.UsPlace.«WA-KING» && a.kind.isRealEstate && a.assessed >= 0 &&
       TaxKernel.K.«usKingTaxStatus».str j == "T" &&
       TaxKernel.K.«usKingReceivableType».str j == "R" then
     levyRate g.year (TaxKernel.K.«usKingLevyCode».str j)
@@ -2192,7 +2194,7 @@ def families : List Family := [property]
 /-- Remove explicitly covered King assets only from the existing LA property
 family. Keep raw and parsed assets aligned for its existing state wrappers. -/
 def wrapLa (fs : List Family) : List Family := fs.map fun f =>
-  if f.name != "4100 property tax (Los Angeles)" then f else
+  if f.id != some UsGlobal.FamilyIds.laProperty then f else
   { f with run := fun args g pit =>
       let keep := g.assets.zipIdx.filter fun (a,i) => (applicableRate g a i).isNone
       if keep.length == g.assets.length then f.run args g pit

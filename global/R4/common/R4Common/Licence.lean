@@ -86,6 +86,15 @@ def Licence.parts (l : Licence) (turnover rv : Int) (owned : Bool) (va : Int) : 
   [("fixed duty", turnover, fx), ("proportional duty (rental value)", rv, pr), ("value-added duty", vab, vd),
    ("additional centimes", sb, sc), ("flat fee", 0, l.flat)]
 
+/-- L057 (reviewer D11): the typed identities of the licence components, in the order of `Licence.parts`; later rules
+select a component's charge by these, not by its event text. -/
+def Licence.fixedId : ChargeId := ⟨"r4.licence.fixedDuty"⟩
+def Licence.proportionalId : ChargeId := ⟨"r4.licence.proportionalDuty"⟩
+def Licence.valueAddedId : ChargeId := ⟨"r4.licence.valueAddedDuty"⟩
+def Licence.centimesId : ChargeId := ⟨"r4.licence.additionalCentimes"⟩
+def Licence.flatId : ChargeId := ⟨"r4.licence.flatFee"⟩
+def Licence.partIds : List ChargeId := [Licence.fixedId, Licence.proportionalId, Licence.valueAddedId, Licence.centimesId, Licence.flatId]
+
 def licenceFamily (oecd : Oecd) (name : String) (l : Licence) (statute : String) : Family :=
   { name := s!"{oecd.code} {name}", covers := [oecd],
     run := fun _ g _ =>
@@ -93,9 +102,9 @@ def licenceFamily (oecd : Oecd) (name : String) (l : Licence) (statute : String)
       let cj := companyJson g
       let va0 := intField cj "valueAdded" (-1)
       let va := if va0 < 0 then g.company.profit + g.company.payroll else va0
-      ((l.parts g.company.turnover (intField cj "premisesRentalValue") (boolField cj "premisesOwned") va).filter
-        (·.2.2 != 0)).map fun (ev, b, a) =>
-          flatCharge oecd name a (event := ev) (level := .local) (statute := statute) (base := b) }
+      (((l.parts g.company.turnover (intField cj "premisesRentalValue") (boolField cj "premisesOwned") va).zip Licence.partIds).filter
+        (·.1.2.2 != 0)).map fun ((ev, b, a), i) =>
+          (flatCharge oecd name a (event := ev) (level := .local) (statute := statute) (base := b)).withId i }
 
 -- BJ-like: 70 000 up to 1 bn, + 10 000 per bn or fraction; 17 % of rental value, at least a third of the fixed duty
 def tLic : Licence where
@@ -105,6 +114,10 @@ def tLic : Licence where
   stepAmt := 10000
   rentPpm := 170000
   propMinDen := 3
+-- provenance: regression (L057, reviewer D11: every component has its id, in order)
+#guard (tLic.parts 500000000 100000 false 0).map (·.1) == ["fixed duty", "proportional duty (rental value)", "value-added duty", "additional centimes", "flat fee"]
+  && (tLic.parts 500000000 100000 false 0).length == Licence.partIds.length
+  && Licence.partIds.eraseDups.length == Licence.partIds.length
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tLic.fixed 3000000000 == 90000
 #guard tLic.fixed 3000000001 == 100000

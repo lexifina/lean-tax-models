@@ -7,8 +7,8 @@ Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immova
 namespace MrGlobal
 open TaxKernel TaxKernel.Global
 
-def donation : Family :=
-  R4.estateFlatFamily "Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immovables; free in the direct line and between spouses)" [] [(.spouse, 0), (.child, 0), (.grandchild, 0), (.parent, 0)] 0 200 0 "CGI 2023 art. 313, 325"
+def donation : Family := Family.withFamilyId (
+  R4.estateFlatFamily "Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immovables; free in the direct line and between spouses)" [] [(.spouse, 0), (.child, 0), (.grandchild, 0), (.parent, 0)] 0 200 0 "CGI 2023 art. 313, 325") ⟨"MrGlobal.donation"⟩
 
 def donationT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 1000000, relation := .unrelated }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

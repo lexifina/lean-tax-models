@@ -47,21 +47,27 @@ Married, the benefit is tested on both incomes at weight 1 + 1/2 + 2 × 1/4 (cat
 the children declared by the parent without income, it is tested on that parent's income alone at the lone-parent
 weights (category 1: 1,680 €); the earner loses the children in art. 16 (−343 €). Net gain of not marrying:
 665 €. (Lead: whether OPEKA treats cohabiting unmarried parents as a lone-parent family is not settled here.)
-Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+Rests on model parameters `benefitAgeLimit`, `childBenefitAnnual`, `dependantAgeLimit`, `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
+(EFKA 2025: the 13,37 % employee share has no primary text for the employee split; the 7 572,62 € ceiling is e-ΕΦΚΑ
+Εγκύκλιος 3/2025, not saved; A17.) -/
 theorem unmarried_children_gain :
     netPair false (eur 23907) 0 2 true - netPair true (eur 23907) 0 2 true = 66500 := by decide +kernel
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F4 in household terms: a married couple with two children, one earner. 34,629 € gross keeps the 672 €
 benefit; 34,631 € loses it (taxable income after EFKA crosses 30,000 €): 2 € more pay, 671 € less net.
-Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+Rests on model parameters `benefitAgeLimit`, `childBenefitAnnual`, `dependantAgeLimit`, `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
+(EFKA 2025: the 13,37 % employee share has no primary text for the employee split; the 7 572,62 € ceiling is e-ΕΦΚΑ
+Εγκύκλιος 3/2025, not saved; A17.) -/
 theorem benefit_notch_household :
     netPair true (eur 34629) 0 2 false - netPair true (eur 34631) 0 2 false > eur 600 := by decide +kernel
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F6 (rent split, known): 30,000 € of gross rent owned by one spouse costs 7,575 € (art. 40 par. 4); owned in
 halves, 2 × 2,587.50 = 5,175 €: co-ownership saves 2,400 €.
-Rests on model parameters `rentDeduction`, not yet anchored in the in-force text. -/
+Inputs anchored in the in-force text: `anchor_GRTax_rentScale2020` (ΚΦΕ art. 40 par. 4 as replaced by ν. 4387/2016
+art. 112 par. 7: 15 % / 35 % from 12 000 € / 45 % from 35 000 €, income 2016-2025; `rentScale 2025` = `rentScale2020`) and
+`anchor_GRTax_rentDeduction` (ΚΦΕ art. 39 par. 3 α): 5 %); `rentNet` and the rounding read nothing else (checked by hand, A17). -/
 theorem rent_split_gain :
     (rentScale 2025).tax Rule.unitHalfUp (rentNet (eur 30000))
       - 2 * (rentScale 2025).tax Rule.unitHalfUp (rentNet (eur 15000)) = eur 2400 := by decide +kernel
@@ -69,7 +75,8 @@ theorem rent_split_gain :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F7 (art. 5Γ, known): a worker who moves the tax residence to Greece (not resident in 5 of the last 6 years)
 pays tax on half the employment income for 7 years: on 80,000 € gross, 22,393.76 € becomes 7,250.76 €.
-Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+Rests on model parameters `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
+(EFKA 2025 as in `unmarried_children_gain`; the 50 % of art. 5Γ is written into `personCalc`; A17.) -/
 theorem art5G_gain :
     (personCalc 2025 { wages := eur 80000 }).incomeTax = 2239376 ∧
     (personCalc 2025 { wages := eur 80000, art5G := true }).incomeTax = 725076 := by decide +kernel
@@ -79,14 +86,20 @@ theorem art5G_gain :
 and 5 % on the 78 € paid out (art. 40 par. 1) = 25.90 €; paid as salary to a single owner at the average wage
 it bears 21.79 % employer EFKA on top (OECD 2025 ERCSSC/GEBT) plus 13.37 % employee EFKA and the 28 %
 scale rate.
-Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+Inputs anchored in the in-force text: `anchor_GRTax_dividendRate` (ΚΦΕ art. 40 par. 1 as replaced by ν. 4646/2019 art. 24,
+«πέντε τοις εκατό (5%)», income from 1.1.2020, unchanged in the codification in force until 9.2.2026); `divTax` reads only
+`dividendRate` (checked by hand, A17). The 22 € of the statement is ΚΦΕ art. 58 par. 1 α) «είκοσι δύο τοις εκατό (22%)»
+for the tax year 2021 and later (law/kfe_art058_v20251219_greece-law.md). -/
 theorem dividend_route : eur 22 + (personCalc 2025 { dividends := eur 78 }).divTax = 2590 := by decide +kernel
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F10 (art. 28Α presumed minimum): a sole trader declaring 8,000 € of profit in the tenth year of business is
 taxed on 12,320 € × 1.21 = 14,907.20 € (minimum wage lead 880 € × 14, unverified): 1,979.58 € instead of
 720 €.
-Rests on model parameters `benefitAgeLimit`, `cardCap`, `cardPenaltyRate`, `cardShare`, `dependantAgeLimit`, `dividendRate` (+9 more), not yet anchored in the in-force text. -/
+Inputs anchored in the in-force text: `anchor_GRTax_scale2020` (ΚΦΕ art. 15 par. 1 as replaced by ν. 4646/2019 art. 7,
+2020-2025) and `anchor_GRTax_presumedCap` (art. 28Α par. 2, 50 000 €); with no wages and no pension, `personCalc` reads
+neither the EFKA rate (0 € of wages) nor the art. 16 reduction (checked by hand, A17). The presumed minimum 14 907,20 € is
+the statement's own input (880 € × 14 × 1.21), not a model parameter, and is not checked here. -/
 theorem art28A_minimum :
     (personCalc 2025 { selfEmp := eur 8000, presumedMin := 1490720 }).incomeTax = 197958 ∧
     (personCalc 2025 { selfEmp := eur 8000 }).incomeTax = 72000 := by decide +kernel

@@ -7,8 +7,11 @@ Private Organization Employees' Pension Fund, employer contribution (11 %) (Priv
 namespace EtGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Proclamation No. 1268/2022 art. 10 (1): "by the employer, 11%" (basis points). -/
+def poessaEmployerBp : Int := 1100
+
 def poessa : Family :=
-  R4.payrollCapFamily .sscEmployer "Private Organization Employees' Pension Fund, employer contribution (11 %)" 1100 (-1) "Private Organization Employees' Pension Proclamation No. 1268/2022 art. 10 (Federal Negarit Gazette No. 16, 18 March 2022; metaappz.com copy, R4/fetch/et11) [text version: Proclamation No. 1268/2022 as published (Federal Negarit Gazette No. 16, 18 March 2022)]" (level := .social)
+  R4.payrollCapFamily .sscEmployer "Private Organization Employees' Pension Fund, employer contribution (11 %)" poessaEmployerBp (-1) "Private Organization Employees' Pension Proclamation No. 1268/2022 art. 10 (Federal Negarit Gazette No. 16, 18 March 2022; metaappz.com copy, R4/fetch/et11) [text version: Proclamation No. 1268/2022 as published (Federal Negarit Gazette No. 16, 18 March 2022)]" (level := .social)
 
 def poessaT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -18,3 +21,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end EtGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Private Organization Employees' Pension Proclamation No. 1268/2022 art. 10 (Federal Negarit Gazette No. 16, 18 March 2022; metaappz.com copy, R4/fetch/et11) [te; rate 11 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((EtGlobal.poessa.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [110000]
+#guard ((EtGlobal.poessa.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [11000000000]
+-- B2 payroll tests: end

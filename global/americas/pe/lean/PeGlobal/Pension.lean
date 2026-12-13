@@ -30,10 +30,10 @@ open TaxKernel TaxKernel.Global Lean
 def qualifies (a : Json) : Bool :=
   TaxKernel.K.«pePensionFromPersonalWork».bool a false && TaxKernel.K.«pension».int a 0 > 0
 
-def active (c : Canon) : Bool :=
+def active (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && (TaxKernel.K.«adults».arr c.raw).any qualifies
 
-def adjust (c : Canon) : Canon :=
+def adjust (c : HouseholdLine) : HouseholdLine :=
   if !active c then c else
   let adults := (TaxKernel.K.«adults».arr c.raw).map fun a =>
     if qualifies a then a.setObjVal! TaxKernel.K.«pension».name (toJson (0 : Int)) else a

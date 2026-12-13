@@ -33,7 +33,7 @@ def businessVat (company : Company) (registeredAtSupply : Bool) : Charge :=
   if registeredAtSupply && decide (company.turnover ≤ vat.threshold) then
     let inputCredit := divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP
     charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => vat.outputTax company.sales - inputCredit)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := vatStatute ++ "; MWSTG Art. 11, 14, 18 und 36 (bestehende Registrierung; effektive Abrechnung)")
   else vat.businessCharge company vatStatute
 
@@ -257,7 +257,7 @@ private def supplyVat (g : CanonGlobal) (prior : PriorLiability) : List Charge :
       let due := if active then vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP else 0
       let statute := vatStatute ++ s!"; Art. 10 Abs. 2 und 2a, Art. 14 Abs. 3: Vorjahresumsatz im In- und Ausland, Grenze CHF {limit}"
       pure (active, charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => due)
-        (event := "supplies") (bearer := .consumer) (statute := statute))
+        (eventTag := some .supplies) (bearer := .consumer) (statute := statute))
   let (products, others) := byProduct company.sales (TaxKernel.K.«sales».arr raw) true
   let (productInputs, otherInputs) := byProduct company.inputs (TaxKernel.K.«inputs».arr raw) true
   if (products.isEmpty && productInputs.isEmpty) || !liable then return [ordinary]
@@ -421,7 +421,7 @@ private def invoiceAssessment (g : CanonGlobal) (prior : PriorLiability) (timedA
   let statute := (original.head?.map (·.statute)).getD vatStatute ++ "; Art. 28–30, 36 und 78: Vorsteuer nach Verwendung, Saldo vor Verrechnung" ++ (if inputs.any producerInvoice then "; MWSTG Art. 28 Abs. 2: 2,6 % des in Rechnung gestellten Betrags" else "") ++ (if timed then "; Art. 39–40: Zeitpunkt des Vorsteuerabzugs" else "")
   let statute := if inputs.any (fun invoice => retailPlantAt (statedSite invoice) invoice) && !statute.contains plantStatute then statute ++ plantStatute else statute
   return [charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => output) (credit := credit) (refundable := true)
-    (event := "supplies") (bearer := .consumer) (statute := statute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := statute)]
 
 private def saleTimed (raw : Lean.Json) : Bool :=
   !(currentRatePeriod raw).isOk || ["invoiceIssuedOn", "considerationReceivedOn", "invoiceIssued", "suppliedOn", "liVatAccountingBasis"].any (fun key => raw.getObjValD key != .null) ||

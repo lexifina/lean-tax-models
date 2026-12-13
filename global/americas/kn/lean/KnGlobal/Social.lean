@@ -37,4 +37,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ss.amount 100000 == 3900
 #guard hsdl.amount 50000 == 1500
 
+-- provenance: statute (SS Regs Sch. 1 Part II employer 5 % to $6,500 x 12 = 78,000: 5 % x 61,234 = 3,061.70 -> 3,061; above the ceiling 3,900; HSDL Act s. 3(2) employer 3 % x 61,234 = 1,837.02 -> 1,837)
+#guard ss.amount 61234 == 3061 && ss.amount 78001 == 3900 && hsdl.amount 61234 == 1837
+
 end KnGlobal.Social

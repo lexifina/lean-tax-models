@@ -21,7 +21,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   AuTax27R.outputJson h (AuTax27.compute h)
 
 /-- Income year 2026-27: the copied line with `year` 2027. -/
-/- The line as of tax year 2027. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/- The line as of tax year 2027. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2027 (j : Json) : Json :=
@@ -39,10 +39,12 @@ The Tax Reform No. 1 Acts' CGT changes (Div 119, indexation) apply from the inco
 Sch 1 items 82-83; research au.json entry 10, reviewer D, A): income year 2026-27 keeps the 50 % discount rules. -/
 def model0_27 : GlobalModel := { AuGlobal.model0 with pit := fun args c => pitLine27 args c.raw }
 def stacked27 : List Family :=
-  (AuGlobal.Stack.withStackFrozen model0_27 AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
+  (AuGlobal.Stack.withStackFrozen model0_27 AuGlobal.Stack.rules).families.filter (·.id == some TaxKernel.Global.stackFamilyId)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stacked27.length == 1
 
+-- provenance: property (L057 reviewer D13: on these family lists, picking the kernel stacking family by its typed id (stackFamilyId) selects exactly the families its printed name did)
+#guard (AuGlobal.Stack.withStackFrozen AuGlobal.Y2027.model0_27 AuGlobal.Stack.rules).families.all fun f => (f.name == "1100 income stacked on the 1.x income tax") == (f.id == some TaxKernel.Global.stackFamilyId)
 end AuGlobal.Y2027
 
 namespace AuGlobal.Y2027

@@ -2,6 +2,8 @@ import AuGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import AuGlobal.FamilyIds
+import AuGlobal.ChargeIds
 
 /-!
 # Australia 2024-25: company tax and withholding on non-residents (1200)
@@ -53,7 +55,7 @@ def declaredExempt (g : CanonGlobal) : Bool :=
   g.company.flags.contains "exemptEntity" || TaxKernel.K.«exemptEntity».bool (g.raw.getObjValD TaxKernel.K.«company».name)
 
 def cit (co : Company) : CorpRegime :=
-  { name := "Income tax on companies",
+  { name := "Income tax on companies", chargeId := some AuGlobal.ChargeIds.IncomeTaxOnCompanies,
     sched := Schedule.flat (rateOf co) }
 
 def citStatute : String := "ITRA 1986 s. 23 (2), ss. 23AA-23AB (Compilation No. 65, in force 2025-07-01)"
@@ -92,7 +94,7 @@ def paymentCharges (g : CanonGlobal) : List Charge :=
     selected.chargeOf p i
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some AuGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        (if declaredExempt g then [] else [(cit g.company).citCharge g.company citStatute])
        ++ paymentCharges g }]

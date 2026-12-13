@@ -76,13 +76,19 @@ def isCorpPlayerLottery (r : Lean.Json) : Bool :=
   let roleOk := match TaxKernel.K.«role».readText r with | .absent | .text "player" => true | _ => false
   kindOk && roleOk
 
+/-- CIT law (2019) art. 20.2.3: "энэ хуулийн 18.6.5-д заасан орлогод 40 хувиар" (basis points; in force 2026). -/
+def citLotteryRateBp : Int := 4000
+
+/-- CIT law (2019) art. 20.2.2: "энэ хуулийн 18.6.4-т заасан албан татвар ногдуулах орлогод 2 хувиар" (basis points; in force 2026). -/
+def citRealEstateRateBp : Int := 200
+
 def corpLotteryCharges (g : CanonGlobal) : List Charge :=
   match readRecs g.raw .gambling with
   | .list items => items.zipIdx.filterMap fun (r, idx) =>
       if !isCorpPlayerLottery r then none else
       match TaxKernel.K.«winnings».readNum r with
       | .num w => if w > 0 then some (charge .cit "ААНОАТ хонжворт сугалааны орлого (40 %)" w pos
-          (fun b => divR .down (4000 * b) BP) (event := s!"gambling {idx + 1}") (level := .central)
+          (fun b => divR .down (citLotteryRateBp * b) BP) (event := s!"gambling {idx + 1}") (level := .central)
           (statute := "CIT law (2019) arts. 18.6.5, 20.2.3 (40 % of gross lottery winnings)")) else none
       | _ => none
   | _ => []
@@ -202,21 +208,21 @@ def corpDisposalCharges (g : CanonGlobal) (baseTp : Int) : List Charge :=
     let (d, idx) := pair
     if d.kind.isRealEstate then
       let c := charge .cit "ААНОАТ үл хөдлөх хөрөнгө борлуулсан (2 %)" d.proceeds pos
-        (fun b => divR .down (200 * b) BP) (event := s!"disposal {idx + 1}") (level := .central)
+        (fun b => divR .down (citRealEstateRateBp * b) BP) (event := s!"disposal {idx + 1}") (onDisposal := true) (level := .central)
         (statute := "CIT law (2019) arts. 10.1.1, 18.6.4, 20.2.2 (2 % of gross proceeds on immovable property)")
       (tp, out ++ [c])
     else if d.kind.isShares || d.kind == .bonds then
       let gain := pos d.gain
       let due := reg.sched.tax reg.round (tp + gain) - reg.sched.tax reg.round tp
       let c := charge .cit "ААНОАТ хувьцаа, үнэт цаас борлуулсан (art. 20.1)" gain id (fun _ => due)
-        (event := s!"disposal {idx + 1}") (level := .central)
+        (event := s!"disposal {idx + 1}") (onDisposal := true) (level := .central)
         (statute := "CIT law (2019) arts. 10.1.3, 18.3, 20.1 (net share/securities gain taxed under ordinary CIT schedule)")
       (tp + gain, out ++ [c])
     else if d.kind == .vehicle || d.kind == .business || d.kind == .other then
       let gain := pos d.gain
       let due := reg.sched.tax reg.round (tp + gain) - reg.sched.tax reg.round tp
       let c := charge .cit "ААНОАТ хөдлөх болон биет бус хөрөнгө борлуулсан (art. 20.1)" gain id (fun _ => due)
-        (event := s!"disposal {idx + 1}") (level := .central)
+        (event := s!"disposal {idx + 1}") (onDisposal := true) (level := .central)
         (statute := "CIT law (2019) arts. 10.1.4, 18.5, 20.1 (net gain on movable/intangible assets taxed under ordinary CIT schedule)")
       (tp + gain, out ++ [c])
     else acc

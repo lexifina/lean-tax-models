@@ -2,6 +2,7 @@ import UgGlobal.Model
 import UgGlobal.Y2026.Pit
 import UgGlobal.Y2026.Consumption
 import UgGlobal.Y2027.Model
+import UgGlobal.FamilyIds
 
 /-!
 # Uganda: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026 + 2027)
@@ -57,8 +58,11 @@ def model : GlobalModel := UgGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (UgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard UgGlobal.model.families.all fun f => (f.name == "2200 NSSF standard contribution (employer share)") == (f.id == some UgGlobal.FamilyIds.fam2200NssfStandardContributionEmployerS)
+#guard model.families.all fun f => (f.name == "2200 NSSF standard contribution (employer share)") == (f.id == some UgGlobal.FamilyIds.fam2200NssfStandardContributionEmployerS)
 end UgGlobal.Y2026
 
 namespace UgGlobal

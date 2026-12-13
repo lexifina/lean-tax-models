@@ -68,7 +68,7 @@ def fam1 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ => 
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .transactions "Stamp duty on stock transfers (seller 0.1 %)" (stockSaleBase g k d) pos (fun b => divR .up (10 * b) BP) (event := s!"disposal {k + 1}") (statute := "Stamp Duty Ordinance Cap. 117 s. 18A (fractional dollar rounded up), Sch. 1 head 2 (1); consideration or transaction-date market value under IRD U3/SOG/PN04A para. 2")) }
+        charge .transactions "Stamp duty on stock transfers (seller 0.1 %)" (stockSaleBase g k d) pos (fun b => divR .up (10 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "Stamp Duty Ordinance Cap. 117 s. 18A (fractional dollar rounded up), Sch. 1 head 2 (1); consideration or transaction-date market value under IRD U3/SOG/PN04A para. 2")) }
 
 def families : List Family := [fam0, fam1]
 

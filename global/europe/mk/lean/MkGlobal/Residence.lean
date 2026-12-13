@@ -1,6 +1,7 @@
 import MkGlobal.F2Gains0
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MkGlobal.FamilyIds
 
 namespace MkGlobal.Residence
 open Lean TaxKernel TaxKernel.Global
@@ -51,7 +52,7 @@ private def read (g : CanonGlobal) : List (Except String Disposal) :=
 private def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != F2Gains0.name then family else
+      if (family.id != some MkGlobal.FamilyIds.fam1100AgentF2) then family else
       { family with run := fun args g previous =>
           let parsed := read g
           let adjusted := if parsed.isEmpty then g else

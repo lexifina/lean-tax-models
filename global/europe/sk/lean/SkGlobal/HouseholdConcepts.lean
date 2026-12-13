@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -463,20 +468,20 @@ def skInc (h : Json) : Int :=
   TaxKernel.K.«wages».int a + TaxKernel.K.«selfEmployment».int a + TaxKernel.K.«rentalIncome».int h + TaxKernel.K.«interest».int h + TaxKernel.K.«dividends».int h + TaxKernel.K.«capitalGains».int h
 
 def skRules (limit : Int) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Daň a poistné z odstupného",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Daň a poistné z odstupného",
     statute := "ZDP § 5 ods. 1 písm. a) a ods. 2 (príjmy zo závislej činnosti vrátane odstupného); zákon 461/2003 Z. z. § 138 ods. 1 (vymeriavací základ pre poistné)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Použitie služobného vozidla na súkromné účely",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Použitie služobného vozidla na súkromné účely",
     statute := "ZDP § 5 ods. 3 písm. a) (1 % vstupnej ceny vozidla mesačne, 0,5 % pre bezemisné vozidlá v odpisovej skupine 0); zákon 461/2003 Z. z. § 138 (vymeriavací základ)",
     taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) (if TaxKernel.K.«carFuelType».str a == "electric" then 600 else 1200),
-    acts := [.add "wages" .income] },
-  { key := "businessRevenue", who := .adult, name := "Príjmy z podnikania (paušálne alebo skutočné výdavky)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Príjmy z podnikania (paušálne alebo skutočné výdavky)",
     statute := "ZDP § 6 ods. 10 (paušálne výdavky 60 % z príjmov, najviac 20 000 EUR ročne), § 6 ods. 1-2",
     taxable := fun a _ =>
       let r := TaxKernel.K.«businessRevenue».int a
       if TaxKernel.K.«simplifiedRegime».bool a then r - min (bp r 6000) 20000 else pos (r - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Daňový bonus na zaplatené úroky",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Daňový bonus na zaplatené úroky",
     statute := "ZDP § 33a ods. 1 a 3 (50 % zaplatených úrokov, najviac 1 200 EUR ročne, pre daňovníka do 35 rokov s príjmom do 1,6-násobku priemernej mzdy: 27 456 EUR v 2025, 29 261 EUR v 2026)",
     taxable := fun h _ => let a := ((TaxKernel.K.«adults».arr h).toList).getD 0 Json.null;
       -- ZDP595/2003 §33a(1)(a), official2025/2026: "najmenej 18 rokov a najviac 35 rokov ku dňu podania žiadosti o tento úver".
@@ -490,12 +495,12 @@ def skRules (limit : Int) : List Rule := [
       if 18 ≤ applicationAge && applicationAge ≤ 35 && applicationAge ≤ TaxKernel.K.«age».int a && eligibleLoan
       then TaxKernel.K.«homeLoanInterest».int h else 0,
     acts := [.credit "Daňový bonus na zaplatené úroky" 5000 1200 true] },
-  { key := "childInvestmentIncome", who := .child, name := "Daň z úrokov dieťaťa",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Daň z úrokov dieťaťa",
     statute := "ZDP § 2, § 43 ods. 1 písm. b) (zrážková daň 19 % z úrokov)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Daň a poistné dieťaťa",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Daň a poistné dieťaťa",
     statute := "ZDP § 2, § 5",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 /-- 1,6 × priemerná mesačná mzda × 12: 1,6 × 1 430 × 12 = 27 456 EUR (pre 2025), 1,6 × 1 524 × 12 = 29 261 EUR (pre 2026). -/
 def rules25 : List Rule := skRules 27456

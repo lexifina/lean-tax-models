@@ -37,11 +37,11 @@ def exemptRentalFamily (f : Family) : Family :=
         let correction := ordinaryHouseholdRent g.household.rentalIncome - BfTax.irfYear g.household.rentalIncome
         if g.entity == .company || decide (extraGross ≤ 0) || decide (correction ≤ 0) then charges else
         charges ++ [flatCharge .pit "Impôt sur les revenus fonciers" correction
-          (event := "household rent") (base := pos g.household.rentalIncome)
+          (eventTag := some .householdRent) (base := pos g.household.rentalIncome)
           (statute := "CGI arts. 122(4), 125-126: cumulative gross rent per landlord exceeds 20,000 CFA/month; ordinary IRF on household rent (2025/2026); owners/BF/RENTAL_REVIEW.md")] }
 
 def withRentalExemption (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map fun f =>
-      if f.name == irf.name then exemptRentalFamily f else f }
+      if f.isFamily irf then exemptRentalFamily f else f }
 
 end BfGlobal

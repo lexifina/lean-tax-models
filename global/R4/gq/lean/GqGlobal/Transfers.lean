@@ -7,8 +7,8 @@ Impuesto sobre el Patrimonio (Ley 1/2024 art. 179 (charge), mínimo exento 300 0
 namespace GqGlobal
 open TaxKernel TaxKernel.Global
 
-def patrimonio : Family :=
-  R4.wealthBandFamily "Impuesto sobre el Patrimonio" [(300000000, 0), (500000000, 15), (700000000, 30), (900000000, 45), (1100000000, 60), (1500000000, 75)] 90 100000 "Ley 1/2024 art. 179 (charge), mínimo exento 300 000 000 F (base liquidable), baremo of the cuota (0,015 % … 0,090 %)"
+def patrimonio : Family := Family.withFamilyId (
+  R4.wealthBandFamily "Impuesto sobre el Patrimonio" [(300000000, 0), (500000000, 15), (700000000, 30), (900000000, 45), (1100000000, 60), (1500000000, 75)] 90 100000 "Ley 1/2024 art. 179 (charge), mínimo exento 300 000 000 F (base liquidable), baremo of the cuota (0,015 % … 0,090 %)") ⟨"GqGlobal.patrimonio"⟩
 
 def patrimonioT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .deposits, value := 1000000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

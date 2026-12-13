@@ -313,4 +313,89 @@ def kmbAmount (n : Nat) (t1 : Int) (perChild : Bool) (y : YP := yp2025) : Int :=
   else if perChild then pos (y.kmbPerChild * n - t1)
   else if t1 < y.kmbPerChild then y.kmbPerChild * n - pos t1 else 0
 
+
+/-! ## B12 exact checks (2026 key, `yp2026`)
+Expected values by hand from the anchored 2026 amounts (`AtGlobal/Anchors.lean`), cents; `r2` = half-up to the cent.
+EStG § 33 Abs. 1 (Fassung 01.07.2026): "für die ersten 13 539 Euro 0% / über 13 539 Euro bis 21 992 Euro 20% /
+über 21 992 Euro bis 36 458 Euro 30% / über 36 458 Euro bis 70 365 Euro 40% / über 70 365 Euro bis 104 859 Euro 48% /
+über 104 859 Euro 50% / über eine Million Euro ... 55%".
+* 19 876,54: 0,20·(1 987 654 − 1 353 900) = 126 750,8 → 126 751
+* 28 765,43: 0,20·845 300 + 0,30·(2 876 543 − 2 199 200) = 169 060 + 203 202,9 = 372 262,9 → 372 263
+* 54 321,09: 372 262,9 − 203 202,9 + 0,30·1 446 600 + 0,40·(5 432 109 − 3 645 800) = 169 060 + 433 980 + 714 523,6
+  = 1 317 563,6 → 1 317 564
+* 87 654,32: 169 060 + 433 980 + 0,40·3 390 700 + 0,48·(8 765 432 − 7 036 500) = 603 040 + 1 356 280 + 829 887,36
+  = 2 789 207,36 → 2 789 207
+* 234 567,89: 1 959 320 + 0,48·3 449 400 + 0,50·(23 456 789 − 10 485 900) = 1 959 320 + 1 655 712 + 6 485 444,5
+  = 10 100 476,5 → 10 100 477
+* 1 234 567,89: 3 615 032 + 0,50·(100 000 000 − 10 485 900) + 0,55·23 456 789 = 3 615 032 + 44 757 050 + 12 901 233,95
+  = 61 273 315,95 → 61 273 316 -/
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 1234567 yp2026 == 0
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 1987654 yp2026 == 126751
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 2876543 yp2026 == 372263
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 5432109 yp2026 == 1317564
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 8765432 yp2026 == 2789207
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 23456789 yp2026 == 10100477
+-- provenance: statute (EStG 1988 § 33 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_tariff)
+#guard tariffTax 123456789 yp2026 == 61273316
+
+/-! § 33 Abs. 5 Z 2: "erhöht sich um 804 Euro (Zuschlag), wenn das Einkommen ... 19 761 Euro ... nicht übersteigt.
+Der Zuschlag vermindert sich zwischen Einkommen von 19 761 Euro und 30 259 Euro gleichmäßig einschleifend auf null."
+At 23 456,78: 80 400 − ⌊80 400·(2 345 678 − 1 976 100)/1 049 800⌋ = 80 400 − ⌊28 304,4⌋ = 52 096.
+§ 33 Abs. 6: PAB 1 020 € tapering "zwischen ... 21 614 Euro und 31 494 Euro auf null"; at 27 777,77:
+102 000 − ⌊102 000·616 377/988 000⌋ = 102 000 − 63 634 = 38 366; erhöhter PAB 1 502 € from 24 616 €:
+150 200 − ⌊150 200·316 177/687 800⌋ = 150 200 − 69 045 = 81 155. -/
+-- provenance: statute (EStG 1988 § 33 Abs. 5 Z 2, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_zuschlag)
+#guard yp2026.zuschlag.amount 2345678 == 52096 && yp2026.zuschlag.amount 3025900 == 0 && yp2026.zuschlag.amount 1976100 == 80400
+-- provenance: statute (EStG 1988 § 33 Abs. 6, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_pab)
+#guard yp2026.pab.amount 2777777 == 38366 && yp2026.pab.amount 2161400 == 102000
+-- provenance: statute (EStG 1988 § 33 Abs. 6, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_pabHigh)
+#guard yp2026.pabHigh.amount 2777777 == 81155 && yp2026.pabHigh.amount 2461600 == 150200
+
+/-! Employee SV per month (ASVG § 51: KV "3,87", PV 10,25 %; AMPFG § 2 AV 2,95 % with § 2a bands 2026
+2 225 / 2 427 / 2 630 €; AK 0,5 %, WBF 0,5 %): total 387 + 1 025 + r + 50 + 50 bp on min(m, 30·231,00 € = 6 930 €)
+(BGBl. II 263/2025 § 1 Z 2 "231,00 €").
+* 2 155,55 (≤ 2 225, AV 0): 1 512·215 555 = 325 919 160 ticks → 32 592
+* 2 345,67 (AV 1 %): 1 612·234 567 = 378 122 004 → 37 812
+* 2 567,89 (AV 2 %): 1 712·256 789 = 439 622 768 → 43 962
+* 4 567,89 (AV 2,95 %): 1 807·456 789 = 825 417 723 → 82 542
+* 8 123,45 (capped at 6 930): 1 807·693 000 = 1 252 251 000 → 125 225 -/
+-- provenance: statute (ASVG § 51, AMPFG § 2a, BGBl. II 263/2025 § 1 Z 2, via anchor anchor_AtTax26_yp2026_hbgl)
+#guard (svMonth 215555 yp2026).total == 32592
+-- provenance: statute (AMPFG § 2a Abs. 1 Z 2 (2026 band), via anchor anchor_AtTax26_kvRate)
+#guard (svMonth 234567 yp2026).total == 37812
+-- provenance: statute (AMPFG § 2a Abs. 1 Z 3 (2026 band), via anchor anchor_AtTax26_pvRate)
+#guard (svMonth 256789 yp2026).total == 43962
+-- provenance: statute (AMPFG § 2 Abs. 1, ASVG § 51, via anchor anchor_AtTax26_kvRate)
+#guard (svMonth 456789 yp2026).total == 82542
+-- provenance: statute (ASVG § 45 Abs. 1, § 108 Abs. 3; BGBl. II 263/2025 § 1 Z 2, via anchor anchor_AtTax26_yp2026_hbgl)
+#guard (svMonth 812345 yp2026).total == 125225
+
+/-! § 67 Abs. 1 (2026): Freigrenze 2 615 €; § 41 Abs. 4: "höchstens 30% der 2 490 Euro übersteigenden
+Bemessungsgrundlage"; § 67 Abs. 1 Z 1-4 "620 Euro 0% / nächsten 24 380 Euro 6% / nächsten 25 000 Euro 27% /
+nächsten 33 333 Euro 35,75%".
+* 2 615,00: not above the Freigrenze → 0
+* 2 555,55 tested with sz 2 615,01: min(0,06·(255 555 − 62 000), 0,30·(255 555 − 249 000)) = min(11 613,3, 1 966,5) → 1 967
+* sz = b = 2 615,01: min(0,06·199 501, 0,30·12 501) = min(11 970,06, 3 750,3) → 3 750
+* sz 30 000 > 25 000 (no glide), b 54 321: 0,06·2 438 000 + 0,27·2 500 000 + 0,3575·432 100 = 146 280 + 675 000
+  + 154 475,75 → 975 756 -/
+-- provenance: statute (EStG 1988 § 41 Abs. 4, § 67 Abs. 1, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_szFreigrenze)
+#guard szTax 261500 261500 yp2026 == 0
+-- provenance: statute (EStG 1988 § 41 Abs. 4, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_szGlideStart)
+#guard szTax 261501 255555 yp2026 == 1967
+-- provenance: statute (EStG 1988 § 41 Abs. 4, Fassung 01.07.2026, via anchor anchor_AtTax26_yp2026_szGlideStart)
+#guard szTax 261501 261501 yp2026 == 3750
+-- provenance: statute (EStG 1988 § 67 Abs. 1 Z 1-4, via anchor anchor_AtTax26_szRate)
+#guard szTax 3000000 5432100 yp2026 == 975756
+
+/-! § 33 Abs. 7 (per-child reading, BMF FAQ; see `kmbAmount`): 700 € per child less the tariff tax.
+2 children, t1 1 234,56: 140 000 − 123 456 = 16 544; 1 child, t1 699,99: 1; 1 child, t1 700: 0. -/
+-- provenance: statute (EStG 1988 § 33 Abs. 7, via anchor anchor_AtTax26_yp2026_kmb)
+#guard kmbAmount 2 123456 true yp2026 == 16544 && kmbAmount 1 69999 true yp2026 == 1 && kmbAmount 1 70000 true yp2026 == 0
+
 end AtTax26

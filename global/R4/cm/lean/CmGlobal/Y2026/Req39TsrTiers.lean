@@ -218,9 +218,9 @@ def chargesFor (i : Nat) (p : Payment) (j : Lean.Json) : List Charge :=
   let principal := principalAmount e
   let oecd := if p.toCompany then Oecd.cit else Oecd.pit
   let ev := s!"payment {i + 1} ({p.kind.name})"
-  [ charge oecd CmGlobal.tsr.name e.grossBase (fun _ => e.taxableBase) (fun _ => principal)
+  [ charge oecd CmGlobal.tsr.name (chargeId := some CmGlobal.ChargeIds.Tsr) e.grossBase (fun _ => e.taxableBase) (fun _ => principal)
       (event := ev) (bearer := .withheld) (statute := e.statute),
-    charge oecd "Centimes additionnels communaux (TSR)" principal id cacAmount
+    charge oecd "Centimes additionnels communaux (TSR)" (chargeId := some CmGlobal.ChargeIds.CacTsr) principal id cacAmount
       (event := ev) (level := .local) (bearer := .withheld) (statute := e.cacStatute) ]
 
 def tsrCharges (g : CanonGlobal) : List Charge :=
@@ -231,8 +231,10 @@ def family : Family :=
     covers := [],
     run := fun _ g _ => tsrCharges g }
 
+/-- L057 (reviewer D17): the legacy TSR principal and CAC(TSR) by their typed ids; the placeholders of payments no
+withholding rule matches (`unreadWht`, due 0) go too, as `computeGlobal` drops them for a company in any case. -/
 def isLegacyTsrCharge (c : Charge) : Bool :=
-  c.tax == CmGlobal.tsr.name || c.tax == "Centimes additionnels communaux (TSR)"
+  c.isId CmGlobal.ChargeIds.Tsr || c.isId CmGlobal.ChargeIds.CacTsr || c.unreadWht
 
 /-- Wrap `Lf2026.corporate26` without its legacy TSR/CAC(TSR) charges so `Req39TsrTiers.family` is the single TSR source in 2026. -/
 def corporate26WithoutTsr : List Family :=

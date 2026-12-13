@@ -258,3 +258,31 @@ def onTax (p : Person) (inc : Income) (f : Family) (y : YP := y2025) : OnResult 
     tax := payable, ohp := ohp inc.taxable }
 
 end CaTax26
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): federal tax 2026 on eligible dividends of $100,000 and a capital gain of $10,000 (age 40,
+nothing else; cents). ITA s. 82(1)(b)(ii) gross-up 38 % = 38,000; s. 38(a) inclusion ½ = 5,000; total and net income
+143,000. s. 117(2) with s. 117.1 (2026, anchor anchor_CaTax26_y2026_fedSchedule): 14 % x 58,523 = 8,193.22 + 20.5 % x
+58,522 = 11,997.01 + 26 % x 25,955 = 6,748.30 -> 26,938.53; s. 118(1) BPA 16,452 at net income up to 181,440 (CRA T4127
+122nd ed., law/cra_t4127_122nd_20260101.txt) x 14 % = 2,303.28; s. 121(b)(iv) "for taxation years after 2011, 6/11"
+of the gross-up (law/ita_fulltext_20261211.txt) = 20,727.27 -> tax 26,938.53 - 2,303.28 - 20,727.27 = 3,907.98. -/
+-- provenance: statute (ITA ss. 38(a), 82(1)(b)(ii), 117(2), 117.1, 118(1), 121(b)(iv), law/ita_fulltext_20261211.txt, law/cra_t4127_122nd_20260101.txt, via anchor anchor_CaTax26_y2026_fedSchedule)
+#guard (CaTax26.income { age := 40, wages := 0, se := 0, pension := 0, interest := 0, dividends := CaTax26.dol 100000, capitalGains := CaTax26.dol 10000, rent := 0, rrsp := 0 } CaTax26.y2026).net == 14300000
+#guard (let p : CaTax26.Person := { age := 40, wages := 0, se := 0, pension := 0, interest := 0, dividends := CaTax26.dol 100000, capitalGains := CaTax26.dol 10000, rent := 0, rrsp := 0 }
+  let inc := CaTax26.income p CaTax26.y2026
+  let r := CaTax26.fedTax p inc { spouseNet := none, eligibleDependant := false, onDependants := 0, familyNet := inc.net, gifts := 0 } CaTax26.y2026
+  (r.basicTax, r.nrtc, r.dtc, r.tax)) == (2693853, 230328, 2072727, 390798)
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection): Ontario tax 2026 on interest only (age 40, cents). Taxation Act, 2007 s. 8 with s. 3 (2026
+indexation, anchor anchor_CaTax26_onSched): 5.05 % x 53,891 = 2,721.4955 + 9.15 % x 46,109 = 4,218.9735 -> 6,940.47 on
+100,000; s. 9 basic personal amount 12,989 x 5.05 % = 655.94; s. 16 surtax 20 % over 5,818 = 93.31 (36 % over 7,446:
+none) -> 6,377.84. On 150,000: + 9.15 % x 53,894 = 4,931.30 + 11.16 % x 42,215 = 4,711.19 -> 12,363.99 - 655.94 =
+11,708.05; surtax 20 % x 5,890.05 = 1,178.01 + 36 % x 4,262.05 = 1,534.34 -> 14,420.40. -/
+-- provenance: statute (Taxation Act, 2007 (Ontario) ss. 3, 8, 9, 16 (2026 amounts per CRA T4127 122nd ed., law/cra_t4127_122nd_20260101.txt), via anchor anchor_CaTax26_onSched)
+#guard [(100000, 637784), (150000, 1442040)].all fun (x, due) =>
+  let p : CaTax26.Person := { age := 40, wages := 0, se := 0, pension := 0, interest := CaTax26.dol x, dividends := 0, capitalGains := 0, rent := 0, rrsp := 0 }
+  let inc := CaTax26.income p CaTax26.y2026
+  (CaTax26.onTax p inc { spouseNet := none, eligibleDependant := false, onDependants := 0, familyNet := inc.net, gifts := 0 } CaTax26.y2026).tax == due
+-- B8 statute tests (2): end

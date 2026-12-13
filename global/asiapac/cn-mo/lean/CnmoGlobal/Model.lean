@@ -1,3 +1,4 @@
+import CnmoGlobal.Sub
 import CnmoGlobal.Pit
 import CnmoGlobal.Corporate
 import CnmoGlobal.Social
@@ -14,6 +15,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := CnmoGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside CnmoSub, reported
     families := Corporate.families ++ Social.families ++ Property.families ++ Consumption.families ++ Customs.families ++ Other.families,
     absent := Corporate.absent ++ Social.absent ++ Property.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Social.notes ++ Property.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
@@ -21,7 +23,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No 1.x model: the PIT line is the stub (`pitLine`), on every household. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c := rfl
 
 end CnmoGlobal

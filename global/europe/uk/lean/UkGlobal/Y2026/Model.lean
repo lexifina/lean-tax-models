@@ -11,6 +11,7 @@ import UkGlobal.Y2026.Req50Vct266
 import UkGlobal.Y2026.Property
 import UkGlobal.Req07LbttLease
 import TaxKernel.Keys
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom: tax year 2026 (= 2026-27; kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -81,7 +82,7 @@ def plan : YearPlan :=
 def model : GlobalModel :=
   let m := UkGlobal.model.forYear plan
   { m with families := (m.families.map fun f =>
-      if f.name == "2200/3000 employer contributions" then { f with
+      if (f.id == some UkGlobal.FamilyIds.fam22003000EmployerContributions) then { f with
         covers := [.sscEmployer, .payroll]
         run := fun a g p => f.run a g p ++ (if g.entity != .company then [] else
           ((UkGlobal.model.families.flatMap fun old => old.run a { g with year := 2025 } p).filter fun ch => ch.oecd == .payroll).map fun ch =>
@@ -90,7 +91,7 @@ def model : GlobalModel :=
 -- provenance: official-example (cited, unverified)
 #guard (UkGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-! ## PIT 2026-27 guards -/
 
@@ -115,6 +116,25 @@ def divHh : String := "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":50000}],\
 #guard UkTax26.childBenefit UkTax26.p2026 [6] == 143365
 #guard UkTax.childBenefit UkTax.p2025 [6] == 135460
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard UkGlobal.model.families.all fun f => (f.name == "1100 CGT on disposals") == (f.id == some UkGlobal.FamilyIds.fam1100CgtOnDisposals)
+#guard model.families.all fun f => (f.name == "1100 CGT on disposals") == (f.id == some UkGlobal.FamilyIds.fam1100CgtOnDisposals)
+#guard UkGlobal.model.families.all fun f => (f.name == "1100 capital income (incomes[] records, stacked on the 1.x model)") == (f.id == some UkGlobal.FamilyIds.fam1100CapitalIncomeIncomesRecordsStacke)
+#guard model.families.all fun f => (f.name == "1100 capital income (incomes[] records, stacked on the 1.x model)") == (f.id == some UkGlobal.FamilyIds.fam1100CapitalIncomeIncomesRecordsStacke)
+#guard UkGlobal.model.families.all fun f => (f.name == "1200 Corporation tax") == (f.id == some UkGlobal.FamilyIds.fam1200CorporationTax)
+#guard model.families.all fun f => (f.name == "1200 Corporation tax") == (f.id == some UkGlobal.FamilyIds.fam1200CorporationTax)
+#guard UkGlobal.model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some UkGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some UkGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard UkGlobal.model.families.all fun f => (f.name == "4100 council tax and business rates") == (f.id == some UkGlobal.FamilyIds.fam4100CouncilTaxAndBusinessRates)
+#guard model.families.all fun f => (f.name == "4100 council tax and business rates") == (f.id == some UkGlobal.FamilyIds.fam4100CouncilTaxAndBusinessRates)
+#guard UkGlobal.model.families.all fun f => (f.name == "4300 inheritance tax") == (f.id == some UkGlobal.FamilyIds.fam4300InheritanceTax)
+#guard model.families.all fun f => (f.name == "4300 inheritance tax") == (f.id == some UkGlobal.FamilyIds.fam4300InheritanceTax)
+#guard UkGlobal.model.families.all fun f => (f.name == "4400 transfer duties") == (f.id == some UkGlobal.FamilyIds.fam4400TransferDuties)
+#guard model.families.all fun f => (f.name == "4400 transfer duties") == (f.id == some UkGlobal.FamilyIds.fam4400TransferDuties)
+#guard UkGlobal.model.families.all fun f => (f.name == "5121 hydrocarbon oil duty") == (f.id == some UkGlobal.FamilyIds.fam5121HydrocarbonOilDuty)
+#guard model.families.all fun f => (f.name == "5121 hydrocarbon oil duty") == (f.id == some UkGlobal.FamilyIds.fam5121HydrocarbonOilDuty)
+#guard UkGlobal.model.families.all fun f => (f.name == "5111 VAT, 5121 tobacco and alcohol duty") == (f.id == some UkGlobal.FamilyIds.fam5111Vat5121TobaccoAndAlcoholDuty)
+#guard model.families.all fun f => (f.name == "5111 VAT, 5121 tobacco and alcohol duty") == (f.id == some UkGlobal.FamilyIds.fam5111Vat5121TobaccoAndAlcoholDuty)
 end UkGlobal.Y2026
 
 namespace UkGlobal

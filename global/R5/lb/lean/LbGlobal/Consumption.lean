@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.WellFormed
+import LbGlobal.Sub
 
 /-!
 # Lebanon 2025 & 2026: value added tax (5111) & internal consumption / tobacco excises (5121)
@@ -61,70 +62,70 @@ def tva : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 
-def perLitre (good : Good) (sub : String) (lbp : Int) (st : String) : ExciseRule :=
-  { good, sub, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validFrom := "2025-03-13",
+def perLitre (good : Good) (sub : LbSub) (lbp : Int) (st : String) : ExciseRule :=
+  { good, sub := sub.text, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
     statute := "Decree 56/2025 (2025 budget) " ++ st }
 
-def perLitrePre (good : Good) (sub : String) (lbp : Int) (st : String) : ExciseRule :=
-  { good, sub, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validTo := "2025-03-13",
+def perLitrePre (good : Good) (sub : LbSub) (lbp : Int) (st : String) : ExciseRule :=
+  { good, sub := sub.text, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
     statute := "Budget Law 324/2024 " ++ st }
 
 /-- Excise rules ordered so Decree 56/2025 (from 2025-03-13, and all 2026) matches first; dated purchases before
 2025-03-13 match Budget Law 324/2024 art. 43 (domestic alcohol) and art. 80 (imported tobacco). -/
 def lbExcise : List ExciseRule :=
   -- Domestic alcohol & energy drinks: from 2025-03-13 (Decree 56/2025 arts. 44, 48)
-  [perLitre .spirits "arak" 60000 "art. 44 (arak LBP 60,000 a litre)",
-   perLitre .spirits "whisky12" 390000 "art. 44 (whisky 12 years and over LBP 390,000 a litre)",
-   perLitre .spirits "cognac" 390000 "art. 44 (cognac-type LBP 390,000 a litre)",
-   perLitre .spirits "industrialPure" 90000 "art. 44 (pure white industrial alcohol LBP 90,000 a litre)",
-   perLitre .spirits "industrialImpure" 75000 "art. 44 (impure industrial alcohol LBP 75,000 a litre)",
-   perLitre .spirits "" 300000 "art. 44 (other spirits and whisky under 12 years LBP 300,000 a litre)",
-   perLitre .beer "" 45000 "art. 44 (beer LBP 45,000 a litre)",
-   perLitre .wine "lbLocalChampagneStyle" 90000 "art. 44 (locally produced champagne-style wine LBP 90,000 a litre)",
-   perLitre .wine "" 60000 "art. 44 (wine LBP 60,000 a litre)",
-   perLitre .nonAlcoholic "energyDrinks" 15000 "art. 48 (energy drinks LBP 15,000 a litre)",
+  [perLitre .spirits .«arak» 60000 "art. 44 (arak LBP 60,000 a litre)",
+   perLitre .spirits .«whisky12» 390000 "art. 44 (whisky 12 years and over LBP 390,000 a litre)",
+   perLitre .spirits .«cognac» 390000 "art. 44 (cognac-type LBP 390,000 a litre)",
+   perLitre .spirits .«industrialPure» 90000 "art. 44 (pure white industrial alcohol LBP 90,000 a litre)",
+   perLitre .spirits .«industrialImpure» 75000 "art. 44 (impure industrial alcohol LBP 75,000 a litre)",
+   perLitre .spirits .unstated 300000 "art. 44 (other spirits and whisky under 12 years LBP 300,000 a litre)",
+   perLitre .beer .unstated 45000 "art. 44 (beer LBP 45,000 a litre)",
+   perLitre .wine .«lbLocalChampagneStyle» 90000 "art. 44 (locally produced champagne-style wine LBP 90,000 a litre)",
+   perLitre .wine .unstated 60000 "art. 44 (wine LBP 60,000 a litre)",
+   perLitre .nonAlcoholic .«energyDrinks» 15000 "art. 48 (energy drinks LBP 15,000 a litre)",
    -- Domestic alcohol: 2025-01-01 to 2025-03-12 (Budget Law 324/2024 art. 43)
-   perLitrePre .spirits "arak" 11500 "art. 43 (arak LBP 11,500 a litre)",
-   perLitrePre .spirits "whisky12" 34500 "art. 43 (whisky 12 years and over LBP 34,500 a litre)",
-   perLitrePre .spirits "cognac" 34500 "art. 43 (cognac-type LBP 34,500 a litre)",
-   perLitrePre .spirits "industrialPure" 13800 "art. 43 (pure white industrial alcohol LBP 13,800 a litre)",
-   perLitrePre .spirits "industrialImpure" 6900 "art. 43 (impure industrial alcohol LBP 6,900 a litre)",
-   perLitrePre .spirits "" 18400 "art. 43 (other spirits and whisky under 12 years LBP 18,400 a litre)",
-   perLitrePre .beer "" 2760 "art. 43 (beer LBP 2,760 a litre)",
-   perLitrePre .wine "lbLocalChampagneStyle" 18400 "art. 43 (locally produced champagne-style wine LBP 18,400 a litre)",
-   perLitrePre .wine "" 9200 "art. 43 (wine LBP 9,200 a litre)",
+   perLitrePre .spirits .«arak» 11500 "art. 43 (arak LBP 11,500 a litre)",
+   perLitrePre .spirits .«whisky12» 34500 "art. 43 (whisky 12 years and over LBP 34,500 a litre)",
+   perLitrePre .spirits .«cognac» 34500 "art. 43 (cognac-type LBP 34,500 a litre)",
+   perLitrePre .spirits .«industrialPure» 13800 "art. 43 (pure white industrial alcohol LBP 13,800 a litre)",
+   perLitrePre .spirits .«industrialImpure» 6900 "art. 43 (impure industrial alcohol LBP 6,900 a litre)",
+   perLitrePre .spirits .unstated 18400 "art. 43 (other spirits and whisky under 12 years LBP 18,400 a litre)",
+   perLitrePre .beer .unstated 2760 "art. 43 (beer LBP 2,760 a litre)",
+   perLitrePre .wine .«lbLocalChampagneStyle» 18400 "art. 43 (locally produced champagne-style wine LBP 18,400 a litre)",
+   perLitrePre .wine .unstated 9200 "art. 43 (wine LBP 9,200 a litre)",
    -- Imported cigarettes & e-cigarettes (Law 64/2017 art. 6): from 2025-03-13 LBP 12,500/20 sticks; before LBP 11,500/20 sticks
    { good := .cigarettes, sub := "", name := "رسم التبغ المستورد (السجائر)",
-     perUnitNum := 12500, perUnitDen := 20, imported := some true, validFrom := "2025-03-13",
+     perUnitNum := 12500, perUnitDen := 20, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Decree 56/2025 art. 49: imported cigarettes LBP 12,500 per 20 sticks)" },
    { good := .cigarettes, sub := "", name := "رسم التبغ المستورد (السجائر)",
-     perUnitNum := 11500, perUnitDen := 20, imported := some true, validTo := "2025-03-13",
+     perUnitNum := 11500, perUnitDen := 20, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Budget Law 324/2024 art. 80: imported cigarettes LBP 11,500 per 20 sticks)" },
    -- Imported cigars (Law 64/2017 art. 6): 20 % retail (unchanged across 2024-2026)
-   { good := .tobaccoOther, sub := "cigars", name := "رسم التبغ المستورد (السيجار)",
+   { good := .tobaccoOther, sub := LbSub.«cigars».text, name := "رسم التبغ المستورد (السيجار)",
      adValoremBp := 2000, valueBase := .retail, imported := some true,
      statute := "Law 64/2017 art. 6 (Budget Law 324/2024 art. 80 & Decree 56/2025 art. 49: imported cigars 20 % of retail price)" },
    -- Imported shisha / waterpipe tobacco: from 2025-03-13 LBP 150,000/kg; before LBP 115,000/kg
-   { good := .tobaccoOther, sub := "shisha", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«shisha».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Decree 56/2025 art. 49: imported shisha/waterpipe tobacco LBP 150,000/kg)" },
-   { good := .tobaccoOther, sub := "muassel", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«muassel».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Decree 56/2025 art. 49: imported shisha/waterpipe tobacco LBP 150,000/kg)" },
-   { good := .tobaccoOther, sub := "waterpipe", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«waterpipe».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 150000, perKgDen := 1, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Decree 56/2025 art. 49: imported shisha/waterpipe tobacco LBP 150,000/kg)" },
-   { good := .tobaccoOther, sub := "shisha", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«shisha».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Budget Law 324/2024 art. 80: imported shisha/waterpipe tobacco LBP 115,000/kg)" },
-   { good := .tobaccoOther, sub := "muassel", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«muassel».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Budget Law 324/2024 art. 80: imported shisha/waterpipe tobacco LBP 115,000/kg)" },
-   { good := .tobaccoOther, sub := "waterpipe", name := "رسم التبغ المستورد (المعسل)",
-     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := "2025-03-13",
+   { good := .tobaccoOther, sub := LbSub.«waterpipe».text, name := "رسم التبغ المستورد (المعسل)",
+     perKgNum := 115000, perKgDen := 1, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 13),
      statute := "Law 64/2017 art. 6 (Budget Law 324/2024 art. 80: imported shisha/waterpipe tobacco LBP 115,000/kg)" },
    -- Domestic cement production excise (Law 64/2017 art. 4, Budget Law 324/2024 art. 60: LBP 276,000/tonne = 276 LBP/kg)
-   { good := .other, sub := "cement", name := "رسم إنتاج الإسمنت",
+   { good := .other, sub := LbSub.«cement».text, name := "رسم إنتاج الإسمنت",
      perKgNum := 276, perKgDen := 1, imported := some false,
      statute := "Law 64/2017 art. 4 (Budget Law 324/2024 art. 60: LBP 276,000 per tonne = LBP 276/kg; unchanged 2025-2026)" }]
 
@@ -157,9 +158,9 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .diesel, amount := 5000 } == 0
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (perLitre .beer "" 45000 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 90000
-#guard (perLitrePre .beer "" 2760 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 5520
-#guard (perLitre .nonAlcoholic "energyDrinks" 15000 "").dutyOn { good := .nonAlcoholic, amount := 1000, quantity := 500 } {} == 7500
+#guard (perLitre .beer .unstated 45000 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 90000
+#guard (perLitrePre .beer .unstated 2760 "").dutyOn { good := .beer, amount := 1000, quantity := 2000 } {} == 5520
+#guard (perLitre .nonAlcoholic .«energyDrinks» 15000 "").dutyOn { good := .nonAlcoholic, amount := 1000, quantity := 500 } {} == 7500
 -- Imported tobacco guards: 20 cigarettes (quantity=20000) -> 12,500 LBP (post 13/03/2025) / 11,500 LBP (pre)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ({ good := .cigarettes, perUnitNum := 12500, perUnitDen := 20, imported := some true } : ExciseRule).dutyOn { good := .cigarettes, amount := 200000, quantity := 20000 } { imported := true } == 12500
@@ -172,11 +173,17 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ({ good := .other, sub := "cement", perKgNum := 276, perKgDen := 1, imported := some false } : ExciseRule).dutyOn { good := .other, amount := 10000000 } { sub := "cement", imported := false, massG := 1000000 } == 276000
 -- Industrial alcohol guards (Decree 56/2025 art. 44 & Law 324/2024 art. 43)
-#guard (perLitre .spirits "industrialPure" 90000 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialPure" } == 90000
-#guard (perLitrePre .spirits "industrialImpure" 6900 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialImpure" } == 6900
+#guard (perLitre .spirits .«industrialPure» 90000 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialPure" } == 90000
+#guard (perLitrePre .spirits .«industrialImpure» 6900 "").dutyOn { good := .spirits, amount := 1000000, quantity := 1000 } { sub := "industrialImpure" } == 6900
 -- Company VAT threshold guard (threshold = 5 bn): <= 5 bn -> 0; > 5 bn -> 11 %
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard tva.net { turnover := 5000000000, sales := [{ good := .clothing, net := 5000000000 }] } == 0
 #guard tva.net { turnover := 6000000000, sales := [{ good := .clothing, net := 6000000000 }] } == 660000000
 
 end LbGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/legiliban_vat_art25_1082488.html: "25 عودة الى النتائج الضريبة على القيمة المضافة طباعة المادة 25 (عدلت بموجب 64 /2017) تاريخ بدء العمل : 20/10/2017 إن معدل الضريبة هو أحد عشرة بالمئة (11%): يطبق هذا المعدل اعتباراً من بداية", quoted): standard rate 11 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 110,000, and a tax-inclusive price of 1,110,000 holds 110,000
+#guard LbGlobal.tva.outputTax [{ good := .other, net := 1000000 }] == 110000
+#guard LbGlobal.tva.embedded { good := .other, amount := 1110000 } == 110000
+-- B3 statute tests: end

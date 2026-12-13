@@ -121,11 +121,11 @@ def azCharges (g : CanonGlobal) : List Charge :=
   (if azBasketReady g && !g.consumption.isEmpty then
     [charge .vat edv.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((azBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := azStatute)] else []) ++
+      (eventTag := some .basket) (bearer := .consumer) (statute := azStatute)] else []) ++
   (if g.entity == .company && azBusinessReady g && !g.company.sales.isEmpty then
     [charge .vat edv.name (isum (g.company.sales.map (·.net))) id
       (fun _ => isum ((azBusinessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := azStatute)] else [])
+      (eventTag := some .supplies) (bearer := .consumer) (statute := azStatute)] else [])
 
 def consumptionLegacy : Family :=
   { name := "5111 ƏDV, 5121 aksiz", covers := [.vat, .excise],
@@ -140,10 +140,10 @@ def consumption : Family :=
   { name := consumptionLegacy.name, covers := consumptionLegacy.covers, run := fun es g rs =>
       let old := consumptionLegacy.run es g rs
       (old.filter (fun c => c.oecd != .vat ||
-        (c.event == "basket" && !azBasketActive g) ||
-        (c.event == "supplies" && !azBusinessActive g))) ++
-      ((azCharges g).filter (fun c => (c.event == "basket" && azBasketActive g) ||
-        (c.event == "supplies" && azBusinessActive g))) }
+        (c.isEvent .basket && !azBasketActive g) ||
+        (c.isEvent .supplies && !azBusinessActive g))) ++
+      ((azCharges g).filter (fun c => (c.isEvent .basket && azBasketActive g) ||
+        (c.isEvent .supplies && azBusinessActive g))) }
 
 def consumptionUnsupportedLegacy (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then

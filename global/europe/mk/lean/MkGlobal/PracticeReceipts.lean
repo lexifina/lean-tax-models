@@ -10,7 +10,8 @@ private structure Receipt where
   amount : Nat
   month : Nat
   period : String
-  payer : String
+  /-- the payer's reference (input identifier: all receipts of a month must share it; L057 D5: was a String) -/
+  payer : TaxKernel.Global.RecordId
   paymentClass : String
 
 private def recipient (record : Json) (person : Nat) : Bool :=
@@ -43,7 +44,7 @@ private def readReceipt (g : CanonGlobal) (person : Nat) (record : Json) : Excep
   let date := TaxKernel.K.«date».str record
   if year != g.year || period.splitOn "-" != (date.splitOn "-").take 2 then
     throw "training and payment must be in the same month of the rule year"
-  return { amount, month, period, payer, paymentClass }
+  return { amount, month, period, payer := ⟨payer⟩, paymentClass }
 
 private def monthCharge (person : Nat) (receipts : List Receipt) : Except String (Option Charge) := do
   let some first := receipts.head? | return none

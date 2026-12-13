@@ -1,6 +1,7 @@
 import RuGlobal.Social
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import RuGlobal.FamilyIds
 
 /-!
 Tax Code art. 427(1)(23), (2.6), (18); 176-FZ art. 2 item 84, art. 8(2).
@@ -32,7 +33,7 @@ def statute : String :=
   "НК РФ ст. 427 п. 1 пп. 23, п. 2.6, п. 18: qualifying religious organisation, 7.6% within the 2026 annual base and 0% above; Постановление Правительства РФ от 31.10.2025 № 1705: 2 979 000 руб.; FNS 2025-2027 table"
 
 def family (f : Family) : Family :=
-  if f.name != "2200 Страховые взносы (единый тариф)" then f else
+  if f.id != some RuGlobal.FamilyIds.fam2200 then f else
   { f with run := fun args g prev =>
       if g.year == 2026 &&
           (g.raw.getObjValAs? Bool "ruCentralReligiousEligible").toOption.getD false then

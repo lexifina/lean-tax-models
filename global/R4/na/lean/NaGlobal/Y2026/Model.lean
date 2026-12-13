@@ -1,3 +1,4 @@
+import NaGlobal.Place
 import NaGlobal.Model
 import NaGlobal.Y2026.Vehicle
 import NaGlobal.Y2026.Social
@@ -7,6 +8,7 @@ import NaGlobal.Y2026.Interns
 import NaGlobal.Y2026.Req73Intern17E
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 /-!
 # Namibia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -72,7 +74,7 @@ tariff is not held) and is listed. The interim tariff for Brakwater and the exte
 tariffs and pensioner rebates are not applied. -/
 def naAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
-def naWindhoek (a : Asset) : Bool := a.region == "" || a.region == "Windhoek" || a.region == "windhoek"
+def naWindhoek (a : Asset) : Bool := NaGlobal.NaPlace.ofText a.region == NaGlobal.NaPlace.unstated || NaGlobal.NaPlace.ofText a.region == NaGlobal.NaPlace.windhoek || NaGlobal.NaPlace.ofText a.region == NaGlobal.NaPlace.windhoek
 
 def assessmentRates26 : Family :=
   { name := "4100 Municipal assessment rates (Windhoek, residential)", covers := [.propertyRecurrent],
@@ -105,8 +107,31 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard NaGlobal.model.families.all fun f => (f.name == "1200 Normal tax on companies") == (f.id == some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies)
+#guard model.families.all fun f => (f.name == "1200 Normal tax on companies") == (f.id == some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies)
+#guard NaGlobal.model.families.all fun f => (f.name == "2200 Maternity Leave, Sick Leave and Death Benefit Fund, employer contribution (0,9 % up to N$11 000 a month)") == (f.id == some NaGlobal.FamilyIds.fam2200MaternityLeaveSickLeaveAndDeathBe)
+#guard model.families.all fun f => (f.name == "2200 Maternity Leave, Sick Leave and Death Benefit Fund, employer contribution (0,9 % up to N$11 000 a month)") == (f.id == some NaGlobal.FamilyIds.fam2200MaternityLeaveSickLeaveAndDeathBe)
+#guard NaGlobal.model.families.all fun f => (f.name == "3000 VET levy (employer of household wages)") == (f.id == some NaGlobal.FamilyIds.fam3000VetLevyEmployerOfHouseholdWages)
+#guard model.families.all fun f => (f.name == "3000 VET levy (employer of household wages)") == (f.id == some NaGlobal.FamilyIds.fam3000VetLevyEmployerOfHouseholdWages)
+#guard NaGlobal.model.families.all fun f => (f.name == "3000 Vocational Education and Training levy (1 % of the annual payroll of employers with a payroll of N$1 000 000 or more)") == (f.id == some NaGlobal.FamilyIds.fam3000VocationalEducationAndTrainingLev)
+#guard model.families.all fun f => (f.name == "3000 Vocational Education and Training levy (1 % of the annual payroll of employers with a payroll of N$1 000 000 or more)") == (f.id == some NaGlobal.FamilyIds.fam3000VocationalEducationAndTrainingLev)
+#guard NaGlobal.model.families.all fun f => (f.name == "4400 Stamp duty on transfer deeds of immovable property purchased by natural persons (N$10 per N$1 000 above N$600 000)") == (f.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab)
+#guard model.families.all fun f => (f.name == "4400 Stamp duty on transfer deeds of immovable property purchased by natural persons (N$10 per N$1 000 above N$600 000)") == (f.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab)
+#guard NaGlobal.model.families.all fun f => (f.name == "4400 Stamp duty on transfer deeds of immovable property purchased by persons other than natural persons (N$12 per N$1 000)") == (f.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab2)
+#guard model.families.all fun f => (f.name == "4400 Stamp duty on transfer deeds of immovable property purchased by persons other than natural persons (N$12 per N$1 000)") == (f.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab2)
+#guard NaGlobal.model.families.all fun f => (f.name == "4400 Transfer duty on acquisitions by natural persons (marginal bands, nil to N$600 000)") == (f.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByNatur)
+#guard model.families.all fun f => (f.name == "4400 Transfer duty on acquisitions by natural persons (marginal bands, nil to N$600 000)") == (f.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByNatur)
+#guard NaGlobal.model.families.all fun f => (f.name == "4400 Transfer duty on acquisitions by persons other than natural persons (12 %)") == (f.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByPerso)
+#guard model.families.all fun f => (f.name == "4400 Transfer duty on acquisitions by persons other than natural persons (12 %)") == (f.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByPerso)
+#guard NaGlobal.model.families.all fun f => (f.name == "5111 Value-Added Tax") == (f.id == some NaGlobal.FamilyIds.fam5111ValueAddedTax)
+#guard model.families.all fun f => (f.name == "5111 Value-Added Tax") == (f.id == some NaGlobal.FamilyIds.fam5111ValueAddedTax)
+#guard NaGlobal.model.families.all fun f => (f.name == "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2)") == (f.id == some NaGlobal.FamilyIds.fam5121ExciseDutiesSacuCommonExciseTarif)
+#guard model.families.all fun f => (f.name == "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2)") == (f.id == some NaGlobal.FamilyIds.fam5121ExciseDutiesSacuCommonExciseTarif)
+#guard NaGlobal.model.families.all fun f => (f.name == "5200 annual motor vehicle licence fees") == (f.id == some NaGlobal.FamilyIds.fam5200VehicleLicenceFees)
+#guard model.families.all fun f => (f.name == "5200 annual motor vehicle licence fees") == (f.id == some NaGlobal.FamilyIds.fam5200VehicleLicenceFees)
 end NaGlobal.Y2026
 
 namespace NaGlobal

@@ -1,6 +1,8 @@
 import KrGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import KrGlobal.FamilyIds
+import KrGlobal.ChargeIds
 
 /-!
 # Korea 2025: corporate income tax, local income tax on corporations, withholding on foreign corporations (1200)
@@ -46,7 +48,7 @@ theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 /-- 지방세법 art. 103-20: local income tax on corporations, one tenth of the 법인세법 art. 55 rates, same base. -/
 def localIncome (co : Company) : Charge :=
   let b := cit.taxableProfit co
-  charge .cit "법인지방소득세 (local income tax)" b id (fun x => (Schedule.ofList [(0, 90), (200000000, 190), (20000000000, 210), (300000000000, 240)]).tax {} x) (level := .local) (statute := "지방세법 art. 103-20 (2025 rates)")
+  charge .cit "법인지방소득세 (local income tax)" (chargeId := some KrGlobal.ChargeIds.localIncomeTax) b id (fun x => (Schedule.ofList [(0, 90), (200000000, 190), (20000000000, 210), (300000000000, 240)]).tax {} x) (level := .local) (statute := "지방세법 art. 103-20 (2025 rates)")
 
 /-- 법인세법 제93조의3 제1항 제1호·제4항 / 소득세법 제119조의3 제1항 제1호·제4항 (2025 lsiSeq 267551 & 2026 lsiSeq 280349):
     외국법인·비거주자의 「국채법」 제5조 제1항 국채 및 통화안정증권 이자소득은 비과세 적용 신청(`documentationHeld = true`) 시 비과세(0 %).
@@ -86,7 +88,7 @@ def whtCharges (g : CanonGlobal) : List Charge :=
       wht.chargeOf p i
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
        ++ whtCharges g

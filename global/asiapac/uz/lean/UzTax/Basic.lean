@@ -53,7 +53,7 @@ def monthlyWage (annual : Int) : Int := divR .halfUp annual 12
 /-- Obligatory funded-pension contribution (0.1 % of monthly wages per adult × 12),
     credited against PIT (art. 385 part 7: "ежемесячных взносов").
     Monthly amount rounded half-up; annual = monthly × 12. -/
-def pensionContrib (c : Canon) : Int :=
+def pensionContrib (c : HouseholdLine) : Int :=
   12 * sumInts (c.adults.map fun a => divR .halfUp (10 * monthlyWage (pos a.wages)) 10000)
 
 /-- Annual wages PIT computed monthly (art. 385: monthly withholding): monthly wage × rate × 12. -/
@@ -99,20 +99,20 @@ private def optStrJson (j : Lean.Json) (k : String) : Option String :=
   | .ok (.str s) => some s
   | _ => none
 
-private def flagBool (c : Canon) (i : Nat) (k : String) : Option Bool :=
+private def flagBool (c : HouseholdLine) (i : Nat) (k : String) : Option Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   match optBoolJson a k with
   | some b => some b
   | none => if i == 0 then c.bool? k else none
 
-private def flagStr (c : Canon) (i : Nat) (k : String) : Option String :=
+private def flagStr (c : HouseholdLine) (i : Nat) (k : String) : Option String :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   match optStrJson a k with
   | some s => some s
   | none => if i == 0 then c.str? k else none
 
 /-- Whether adult `i` qualifies for the Art. 380(1)(5)–(6) partial PIT exemption in 2026. -/
-def art380SingleParent26 (c : Canon) (i : Nat) : Bool :=
+def art380SingleParent26 (c : HouseholdLine) (i : Nat) : Bool :=
   if c.year < 2026 || c.married || c.childrenUnder 16 < 2 then false
   else
     let widowed := (flagBool c i "widowed").getD false
@@ -175,7 +175,7 @@ def unusedArt380_26 (annualWages : Int) : Int :=
     * Conditions not modelled: property/vehicle/deposit asset tests and formal employment checks (PKM 35). -/
 def mprMonthly26 : Int := 715000
 
-def childBenefit26 (c : Canon) : Int :=
+def childBenefit26 (c : HouseholdLine) : Int :=
   if c.year < 2026 || c.bool? "socialRegister" == some false then 0
   else
     let kids18 := c.children.filter (·.age < 18)
@@ -193,7 +193,7 @@ def childBenefit26 (c : Canon) : Int :=
 `annualDeclaration` records a valid election under art. 385(4), not mere filing.
 ZRU-1108 removes this category from 1 January 2026 (official art. 385 Uzbek text).
 Held official copies and SHA256: ownuz/law_2025.source.json, law_2026.source.json. -/
-def annualDeclarant (c : Canon) (i : Nat) : Bool :=
+def annualDeclarant (c : HouseholdLine) (i : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   let sales := TaxKernel.K.«businessRevenue».int a (-1)
   c.year == 2025 && TaxKernel.K.«registeredEntrepreneur».bool a &&
@@ -202,7 +202,7 @@ def annualDeclarant (c : Canon) (i : Nat) : Bool :=
     sales >= 0 && sales <= 100000000 && TaxKernel.K.«documentedBusinessExpenses».int a (-1) >= 0
 
 /-- Household property amounts use the existing equal allocation between two adults. -/
-def propertyShare (c : Canon) (i : Nat) (x : Int) : Int :=
+def propertyShare (c : HouseholdLine) (i : Nat) (x : Int) : Int :=
   if c.adults.length <= 1 then pos x
   else if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
 
@@ -239,7 +239,7 @@ def seTax26 (b : Int) : Int :=
     divR .halfUp (seTurnoverRate26 * seTurnoverLimit26) 10000 +
       divR .halfUp (seProfitTaxRate26 * (b - seTurnoverLimit26)) 10000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let rows := c.adults.zipIdx.map fun (a, i) =>
     if annualDeclarant c i then
       let raw := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null

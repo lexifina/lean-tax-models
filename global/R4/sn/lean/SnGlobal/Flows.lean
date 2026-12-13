@@ -25,14 +25,16 @@ open TaxKernel TaxKernel.Global
 
 def name : String := "4400 Droit de timbre des quittances (paiements en espèces)"
 
-def from17 : String := "2025-10-05"
+-- L057 D5: the day as a typed value (table bound); its text below
+def from17Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2025 10 5
+def from17 : String := from17Day.iso
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard from17 == SnGlobal.loi17From
 
 def tax : String := "Droit de timbre des quittances (paiements en espèces, 1 %)"
 
 def levies : List FlowLevy :=
-  [{ flow := .cashPayments, oecd := .transactions, tax := tax, rateNum := 1, rateDen := 100, validFrom := from17,
+  [{ flow := .cashPayments, oecd := .transactions, tax := tax, rateNum := 1, rateDen := 100, validFrom := some from17Day,
      statute := "CGI art. 516 (timbre des quittances) as amended by Loi n° 2025-17 art. 9 (JO 7853, 2.10.2025): 1 % of the whole cash payment, from 5.10.2025 (loi 70-14 art. 2, B); art. 520: borne by the debtor" }]
 
 def family : Family := flowFamily name levies

@@ -68,7 +68,7 @@ def vatBasket (xs : List Spend) : Int :=
 
 def vatBasketCharge (xs : List Spend) : Charge :=
   charge .vat vat.name (isum (xs.map (·.amount))) id (fun _ => vatBasket xs)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := vatStatute ++ "; Art.24(1),(6)(a); " ++
       if xs.any (fun s => s.good == .other) then
         "catch-all goods: existing per-item wholeCHF precision retained pending consideration review"
@@ -186,3 +186,29 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (bstFor { good := .beer, amount := 0, abvBp := 500 } {}).isNone
 
 end ChGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/alkv_20220101.txt: "und die Verwendungsbewilligung sind vorbehalten. 5 SR 631.0 3. Abschnitt: Steuerbemessung Art. 21 Steuersatz (Art. 22 Abs. 1 AlkG) Die Steuer beträgt 29 Franken je Liter reinen Alkohol. Art. 2", quoted; 29 Franken je Liter reinen Alkohol): 1,000 l at 40 % vol = 400 l of pure alcohol x 29 = 11,600
+#guard (ChGlobal.Consumption.excise.rates[3]!).specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 11600
+-- provenance: statute (law/bstg11_gl_20070701.txt: "# Art. 11 Steuersatz 1 Der Steuersatz beträgt: - a. | bis 10,0 Grad Plato (Leichtbier) | Fr. 16.88 je Hektoliter; - b. | von 10,1 bis 14,0", quoted; 16.88 Fr. je Hektoliter, bis 10,0 Grad Plato): 10,000 litres x 0.1688 = 1,688.0000
+#guard ChGlobal.Consumption.bstLeicht.perUnit { good := .beer, amount := 0, quantity := 10000000 } == 1688
+-- provenance: statute (law/bstg11_gl_20070701.txt: "rsatz beträgt: - a. | bis 10,0 Grad Plato (Leichtbier) | Fr. 16.88 je Hektoliter; - b. | von 10,1 bis 14,0 Grad Plato (Normal- und Spezialbier) | Fr. 25.32 je Hektoliter; - c. | ab 14,1 Grad Plat", quoted; 25.32 Fr. je Hektoliter, 10,1 bis 14,0 Grad Plato): 10,000 litres x 0.2532 = 2,532.0000
+#guard ChGlobal.Consumption.bstNormal.perUnit { good := .beer, amount := 0, quantity := 10000000 } == 2532
+-- provenance: statute (law/bstg11_gl_20070701.txt: "8 je Hektoliter; - b. | von 10,1 bis 14,0 Grad Plato (Normal- und Spezialbier) | Fr. 25.32 je Hektoliter; - c. | ab 14,1 Grad Plato (Starkbier) | Fr. 33.76 je Hektoliter. 2 Auf Bier mit einem Alk", quoted; 33.76 Fr. je Hektoliter, ab 14,1 Grad Plato): 10,000 litres x 0.3376 = 3,376.0000
+#guard ChGlobal.Consumption.bstStark.perUnit { good := .beer, amount := 0, quantity := 10000000 } == 3376
+-- B4 excise statute tests: end
+
+-- B9 statute tests: begin (mineral oil and beer tax at large quantities, wrong-number detection)
+/- B9: the existing guards use 1 000 litres of fuel and 1 hl of beer, so the rappen of each rate round away (731.20 -> 731;
+16.88 -> 16). MinöStG Anhang 1 (law/minostg_20250101.txt: Benzin Fr. 431.20, Dieselöl Fr. 458.70 je 1000 l) and Art. 12 Abs. 2
+("Der Mineralölsteuerzuschlag beträgt 300 Franken je 1000 l"): 1 234 567 l of petrol x 0.7312 = 902 715.39 -> 902 715; of
+diesel x 0.7587 = 936 665.98 -> 936 665. BStG Art. 11 Abs. 1 (law/bstg11_gl_20070701.txt: Fr. 16.88 / 25.32 / 33.76 je
+Hektoliter, bands to 10,0 / 10,1-14,0 / from 14,1 Grad Plato): 10 000 hl -> 168 800 / 253 200 / 337 600; through bstFor at
+10,00 / 10,01 / 14,00 / 14,01 °P -> 168 800 / 253 200 / 253 200 / 337 600 (francs, rounded down). -/
+-- provenance: statute (MinöStG Anhang 1, Art. 12 Abs. 2, law/minostg_20250101.txt; BStG Art. 11 Abs. 1, law/bstg11_gl_20070701.txt)
+#guard ChGlobal.Consumption.excise.duty { good := .petrol, amount := 1, quantity := 1234567000 } == 902715
+#guard ChGlobal.Consumption.excise.duty { good := .diesel, amount := 1, quantity := 1234567000 } == 936665
+#guard [(1000, 168800), (1001, 253200), (1400, 253200), (1401, 337600)].all fun (p, due) =>
+  (ChGlobal.Consumption.bstFor { good := .beer, amount := 1, quantity := 1000000000, abvBp := 500 } { platoBp := p }).map
+    (fun r => r.dutyOn { good := .beer, amount := 1, quantity := 1000000000, abvBp := 500 } { platoBp := p }) == some due
+-- B9 statute tests: end

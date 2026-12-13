@@ -51,39 +51,39 @@ of the retail price (22,0328 % read as 22,03 %: the kernel's basis points), mini
 Windows by the purchase date (an undated purchase is split by days). Not modelled (C): intermediate drinks, tobacco other
 than cigarettes, LPG, kerosene, electricity, natural gas. -/
 /-- `(from, to, act, EUR per 1 000 l x 100)` -/
-def petrolWin25 : List (String × String × String × Int) :=
-  [("", "2025-08-26", "in force on 1. 1. 2025 (TEDB 1. 7. 2025)", 49693), ("2025-08-26", "2025-11-18", "Ur. l. RS 64/25", 50177),
-   ("2025-11-18", "2025-12-16", "Ur. l. RS 89/25", 48703), ("2025-12-16", "", "Ur. l. RS 106/25", 49934)]
-def dieselWin25 : List (String × String × String × Int) :=
-  [("", "2025-07-01", "Ur. l. RS 75/24", 45878), ("2025-07-01", "2025-08-26", "Ur. l. RS 49/25", 43250), ("2025-08-26", "2025-11-18", "Ur. l. RS 64/25", 45022),
-   ("2025-11-18", "2025-12-16", "Ur. l. RS 89/25", 41250), ("2025-12-16", "", "Ur. l. RS 106/25", 43869)]
-def heatWin25 : List (String × String × String × Int) :=
-  [("", "2025-07-01", "Ur. l. RS 75/24", 19522), ("2025-07-01", "2025-08-26", "Ur. l. RS 49/25", 16700), ("2025-08-26", "2025-11-18", "Ur. l. RS 64/25", 18676),
-   ("2025-11-18", "2025-12-16", "Ur. l. RS 89/25", 14619), ("2025-12-16", "", "Ur. l. RS 106/25", 17700)]
+def petrolWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 8 26)), "in force on 1. 1. 2025 (TEDB 1. 7. 2025)", 49693), (some (TaxKernel.Global.CalDay.ymd 2025 8 26), (some (TaxKernel.Global.CalDay.ymd 2025 11 18)), "Ur. l. RS 64/25", 50177),
+   (some (TaxKernel.Global.CalDay.ymd 2025 11 18), (some (TaxKernel.Global.CalDay.ymd 2025 12 16)), "Ur. l. RS 89/25", 48703), (some (TaxKernel.Global.CalDay.ymd 2025 12 16), none, "Ur. l. RS 106/25", 49934)]
+def dieselWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 7 1)), "Ur. l. RS 75/24", 45878), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), (some (TaxKernel.Global.CalDay.ymd 2025 8 26)), "Ur. l. RS 49/25", 43250), (some (TaxKernel.Global.CalDay.ymd 2025 8 26), (some (TaxKernel.Global.CalDay.ymd 2025 11 18)), "Ur. l. RS 64/25", 45022),
+   (some (TaxKernel.Global.CalDay.ymd 2025 11 18), (some (TaxKernel.Global.CalDay.ymd 2025 12 16)), "Ur. l. RS 89/25", 41250), (some (TaxKernel.Global.CalDay.ymd 2025 12 16), none, "Ur. l. RS 106/25", 43869)]
+def heatWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 7 1)), "Ur. l. RS 75/24", 19522), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), (some (TaxKernel.Global.CalDay.ymd 2025 8 26)), "Ur. l. RS 49/25", 16700), (some (TaxKernel.Global.CalDay.ymd 2025 8 26), (some (TaxKernel.Global.CalDay.ymd 2025 11 18)), "Ur. l. RS 64/25", 18676),
+   (some (TaxKernel.Global.CalDay.ymd 2025 11 18), (some (TaxKernel.Global.CalDay.ymd 2025 12 16)), "Ur. l. RS 89/25", 14619), (some (TaxKernel.Global.CalDay.ymd 2025 12 16), none, "Ur. l. RS 106/25", 17700)]
 /-- `(from, to, act, beer EUR per litre of pure alcohol x 100, ethyl alcohol EUR per hl of pure alcohol x 10)` -/
-def alcWin25 : List (String × String × String × Int × Int) :=
-  [("", "2025-06-01", "amounts to 31. 5. 2025", 1210, 13200), ("2025-06-01", "", "Ur. l. RS 35/25", 1295, 14124)]
+def alcWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 6 1)), "amounts to 31. 5. 2025", 1210, 13200), (some (TaxKernel.Global.CalDay.ymd 2025 6 1), none, "Ur. l. RS 35/25", 1295, 14124)]
 /-- `(from, to, act, specific EUR per 1 000 x 10 000, ad valorem bp, minimum EUR per 1 000)` -/
-def cigWin25 : List (String × String × String × Int × Int × Int) :=
-  [("", "2025-06-01", "amounts to 31. 5. 2025", 935533, 2203, 145), ("2025-06-01", "", "Ur. l. RS 34/25", 970900, 2160, 150)]
+def cigWin25 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 6 1)), "amounts to 31. 5. 2025", 935533, 2203, 145), (some (TaxKernel.Global.CalDay.ymd 2025 6 1), none, "Ur. l. RS 34/25", 970900, 2160, 150)]
 def siAmt (c : Int) : String := s!"{c / 100},{c % 100 / 10}{c % 10}"
-def siFuel (good : Good) (name what : String) (w : List (String × String × String × Int)) : List ExciseRule :=
+def siFuel (good : Good) (name what : String) (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int)) : List ExciseRule :=
   w.map fun (f, t, d, v) =>
     { good := good, name := name, perUnitNum := v, perUnitDen := 100000, validFrom := f, validTo := t,
       statute := s!"ZTro-1; Uredba o določitvi zneskov trošarine za energente ({d}): {what} {siAmt v} EUR / 1 000 l (FURS overview of amount changes, informative)" }
-def siAlc (w : List (String × String × String × Int × Int)) : List ExciseRule :=
+def siAlc (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int)) : List ExciseRule :=
   w.flatMap fun (f, t, d, b, e) =>
     [{ good := .beer, name := "Excise duty on beer", perUnitNum := b, perUnitDen := 100, onPureAlcohol := true, validFrom := f, validTo := t,
        statute := s!"ZTro-1 ({d}): pivo {siAmt b} EUR za 1 vol % alk./hl (FURS overview)" },
      { good := .spirits, name := "Excise duty on ethyl alcohol (spirits)", perUnitNum := e, perUnitDen := 1000, onPureAlcohol := true, validFrom := f, validTo := t,
        statute := s!"ZTro-1 ({d}): etilni alkohol {e / 10},{e % 10} EUR za 100 vol % alk./hl (FURS overview)" }]
-def siCig (w : List (String × String × String × Int × Int × Int)) : List ExciseRule :=
+def siCig (w : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int)) : List ExciseRule :=
   w.map fun (f, t, d, sp, av, mn) =>
     { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := sp, perUnitDen := 10000000, adValoremBp := av, minNum := mn, minDen := 1000,
       validFrom := f, validTo := t,
       statute := s!"ZTro-1; Uredba o določitvi zneskov trošarine za tobačne izdelke ({d}): {sp / 10000},{sp % 10000 / 1000}{sp % 1000 / 100}{sp % 100 / 10}{sp % 10} EUR / 1 000 + {av / 100},{av % 100 / 10}{av % 10} % of the retail price, minimum {mn} EUR / 1 000 (FURS overview)" }
-def siRules (p d h : List (String × String × String × Int)) (a : List (String × String × String × Int × Int))
-    (c : List (String × String × String × Int × Int × Int)) : List ExciseRule :=
+def siRules (p d h : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int)) (a : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int))
+    (c : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × String × Int × Int × Int)) : List ExciseRule :=
   siFuel .petrol "Excise duty on unleaded petrol" "neosvinčen bencin" p ++ siFuel .diesel "Excise duty on diesel" "plinsko olje za pogonski namen" d
   ++ siFuel .heatingOil "Excise duty on heating gas oil" "plinsko olje za ogrevanje" h ++ siAlc a ++ siCig c
 def si25 : List ExciseRule := siRules petrolWin25 dieselWin25 heatWin25 alcWin25 cigWin25
@@ -147,3 +147,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard si25.length == 20
 
 end SiGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/furs_stopnje_ddv_wb20250601.txt: "oziroma 1209, se za sušena bučna semena, ki ob uvozu ne morejo več kaliti in se uvrščajo pod tarifno oznako 1212 99 95, obračuna in plačuje splošna, 22 % stopnja DDV. Prav tako se za sušena", quoted): standard rate 22 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 220,000, and a tax-inclusive price of 1,220,000 holds 220,000
+#guard SiGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 220000
+#guard SiGlobal.Consumption.vat.embedded { good := .other, amount := 1220000 } == 220000
+-- B3 statute tests: end

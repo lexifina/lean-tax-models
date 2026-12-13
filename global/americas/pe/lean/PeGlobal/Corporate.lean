@@ -2,6 +2,7 @@ import PeGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import PeGlobal.FamilyIds
 
 /-!
 # Peru 2025: impuesto a la renta de tercera categoría and non-domiciled withholding (1200)
@@ -89,7 +90,7 @@ def rerPriorCharge (rev : Int) : Charge :=
   charge .cit "Impuesto a la renta (Régimen Especial, meses previos)" rev id (fun x => divR .down (150 * pos x) BP)
     (statute := "TUO LIR arts. 118 a), 120, 122 (cuotas RER de 1,5 % anteriores al mes de superación con carácter cancelatorio)")
 
-def citF : Family :=
+def citF : Family := Family.withFamilyId (
   let standard := citFamilyFor wht
   { standard with run := fun a g p =>
       if g.entity == .company && rerApplies g then [rerCharge g] ++ (whtFor g.company).charges g.company
@@ -98,7 +99,7 @@ def citF : Family :=
         if priorRev > 0 then
           let gPost := { g with company := { g.company with profit := pos (g.company.profit - rerPriorProfit g) } }
           [rerPriorCharge priorRev] ++ (citFamilyFor (whtFor gPost.company)).run a gPost p
-        else (citFamilyFor (whtFor g.company)).run a g p }
+        else (citFamilyFor (whtFor g.company)).run a g p }) PeGlobal.FamilyIds.fam1200ImpuestoALaRentaTerceraCategoria
 
 def familiesBase0 : List Family := [citF]
 

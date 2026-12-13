@@ -89,5 +89,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000, toCompany := false } == 240
 #guard wht.amount { kind := .services, amount := 1000 } == 170
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
+-- provenance: statute (ITA 1947 s. 43(3) "tax at the rate of 15% is to be levied and paid on the gross amount of" s. 12(6) interest; s. 43(3A) "tax at the rate of 10%" on s. 12(7)(a),(b) royalties; s. 45(1)(a)(i) "an individual ... at the rate of 24%", (ii) "any other person, at the rate of 17%"; held SSO 1-14 Nov 2024 sha256 6551e0c0…; in force 2026)
+-- arithmetic: 1000000 * 15% = 150000; * 10% = 100000; * 24% = 240000; * 17% = 170000
+#guard wht.amount { kind := .interest, amount := 1000000 } == 150000
+#guard wht.amount { kind := .royalty, amount := 1000000 } == 100000
+#guard wht.amount { kind := .services, amount := 1000000, toCompany := false } == 240000
+#guard wht.amount { kind := .services, amount := 1000000 } == 170000
 
 end SgGlobal.Corporate

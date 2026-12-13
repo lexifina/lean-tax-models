@@ -188,7 +188,7 @@ private def wageRentPeriod (input : CanonGlobal) (requireMixed : Bool := true) :
   let raw := input.raw.setObjVal! TaxKernel.K.«incomes».name (.arr (selected.map Prod.snd).toArray)
   return { input := { input with incomes := selected.map Prod.fst, raw }, outside, invalid }
 
-private def routed (model : GlobalModel) (input : CanonGlobal) (separate : Bool := false) : Canon :=
+private def routed (model : GlobalModel) (input : CanonGlobal) (separate : Bool := false) : HouseholdLine :=
   let mixed := wageRent? input (!separate)
   let mixedInterest := mixed.isSome && input.incomes.any (fun item => item.kind == .interest && item.amount > 0)
   let period := wageRentPeriod input (!separate)
@@ -211,11 +211,11 @@ private def routed (model : GlobalModel) (input : CanonGlobal) (separate : Bool 
   | none => if (household.raw.getObjVal? wageRentKey).isOk then
       { household with raw := household.raw.setObjVal! wageRentKey .null } else household
 
-private def withWageRent (pit : List String → Canon → Json) (args : List String) (household : Canon) : Json := Id.run do
+private def withWageRent (pit : List String → HouseholdLine → Json) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let result := pit args household
   let some receipt := (household.raw.getObjVal? wageRentKey).toOption | return result
   let .ok (wages, paid, aggregate, recipient) := fromJson? (α := Int × Option Int × Bool × Option (Nat × Int)) receipt | return result
-  let view : Option Canon := match recipient with
+  let view : Option HouseholdLine := match recipient with
     | none => some household
     | some (owner, property) => do
       let adult ← household.adults[owner]?
@@ -242,7 +242,7 @@ private def withWageRent (pit : List String → Canon → Json) (args : List Str
 
 private def returnsKey := "__toIndividualReceiptReturns"
 
-private def routeReturns (model : GlobalModel) (input : CanonGlobal) : Canon :=
+private def routeReturns (model : GlobalModel) (input : CanonGlobal) : HouseholdLine :=
   let household := routed model input
   match separateReturns? input with
   | none => if (household.raw.getObjVal? returnsKey).isOk then { household with raw := household.raw.setObjVal! returnsKey .null } else household
@@ -250,7 +250,7 @@ private def routeReturns (model : GlobalModel) (input : CanonGlobal) : Canon :=
     let markers := parts.map fun part => ((routed model part true).raw.getObjVal? wageRentKey).toOption.getD .null
     { household with raw := household.raw.setObjVal! returnsKey (.arr markers.toArray) }
 
-private def assessReturns (pit : List String → Canon → Json) (args : List String) (household : Canon) : Json := Id.run do
+private def assessReturns (pit : List String → HouseholdLine → Json) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let markers := arrField household.raw returnsKey
   if markers.size != 2 then return withWageRent pit args household
   let result := pit args household
@@ -354,5 +354,17 @@ def withReceipts (model : GlobalModel) : GlobalModel :=
 
 def dated (model : DatedModel) : DatedModel :=
   { base := withReceipts model.base, years := model.years.map withReceipts }
+
+-- provenance: property (a decimal JSON amount is read exactly: 1234.5 = 12345 / 10; withheld 1200 <= 1234.5 is a valid receipt, 1235 > 1234.5 is not)
+#guard receiptOK { kind := .wages, amount := 1234 } (Json.mkObj [("kind", Json.str "wages"), ("amount", Json.num ⟨12345, 1⟩), ("withheld", Lean.toJson (1200 : Nat))]) == true
+#guard receiptOK { kind := .wages, amount := 1234 } (Json.mkObj [("kind", Json.str "wages"), ("amount", Json.num ⟨12345, 1⟩), ("withheld", Lean.toJson (1235 : Nat))]) == false
+-- provenance: independent (model scope rule: resident-company interest whose withholding is exactly one tenth; 12 340 x 10 % = 1 234, 1 235 is not one tenth)
+#guard companyInterest { kind := .interest, amount := 12340, withheld := 1234 } (Json.mkObj [("payer", Json.str "company"), ("payerResident", Json.bool true)]) == true
+#guard companyInterest { kind := .interest, amount := 12340, withheld := 1235 } (Json.mkObj [("payer", Json.str "company"), ("payerResident", Json.bool true)]) == false
+-- provenance: statute (Income Tax Act Cap. 11.05 s. 2 "(b) in any other case, the period of 12 months ending on 30 June;"; model key year Y = 1 July Y to 30 June Y+1)
+#guard receiptInYear? { id := "y", year := 2026, household := { id := "y" } } (Json.mkObj [("date", Json.str "2026-06-30")]) == some false
+#guard receiptInYear? { id := "y", year := 2026, household := { id := "y" } } (Json.mkObj [("date", Json.str "2026-07-01")]) == some true
+#guard receiptInYear? { id := "y", year := 2026, household := { id := "y" } } (Json.mkObj [("date", Json.str "2027-06-30")]) == some true
+#guard receiptInYear? { id := "y", year := 2026, household := { id := "y" } } (Json.mkObj [("date", Json.str "2027-07-01")]) == some false
 
 end ToGlobal.FinalWages

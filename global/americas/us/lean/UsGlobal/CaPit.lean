@@ -3,6 +3,7 @@ import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # California resident personal income tax, tax years 2025 and 2026
@@ -254,7 +255,7 @@ def charges (g : CanonGlobal) (caBase : Int) : List Charge :=
   let resTax : Int := grossTax + edTax + amt
   let taxDue : Int := if !nonres then resTax else if taxable ≤ 0 then 0 else divR .down (nrTaxable * resTax) taxable
   let creditDue : Int := share (min grossTax exemptCr + nonref + calEitc + yctc + fytc)
-  let pitCharge := charge .pit "California personal income tax" agi (fun _ => if nonres then nrTaxable else taxable) (fun _ => taxDue)
+  let pitCharge := charge .pit "California personal income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .CA)) agi (fun _ => if nonres then nrTaxable else taxable) (fun _ => taxDue)
     (credit := creditDue) (refundable := true) (level := .state)
     (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %; 2026 amounts by the § 17041 (h) factor 1.034), 17042 (HOH), 17043 (1 % above $1M), 17021.7 (b) (domestic partners), 17073.5 (standard deduction; (c) (2) dependents), 17077, 17201, 17220 (itemized, 6 % limitation), 17054(a)-(e),(h) and 17054.1 (exemption credits and phaseout), 17053.5 (renter's credit), 17054.5 (joint custody / dependent parent), 17054.7 (senior head of household), 17052.6 (dependent care, IRC § 21), 17052.25 (adoption), 18001 (other state tax credit), 17052, 17052.1, 17052.2 (refundable CalEITC, YCTC, foster youth credit, 2025 Form 3514), 17085 (c) (2.5 % early distributions), 17062, 17063 (7 % minimum tax), 17131.4, 17215.4 (HSA), 17276.24 (NOL suspension 2024-2026), 17014, 17082; nonresident: § 17041 (b), (d), (i) (source share; credit proration by the same share not read, § 17055 not held)")
   -- Cal. R&TC § 19136 (FTB 2026 Form 540-ES Instructions, FTB 2025 Form 5805 Instructions, FTB Interest & Estimate Penalty Rates

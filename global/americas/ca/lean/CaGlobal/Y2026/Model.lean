@@ -10,6 +10,7 @@ import CaGlobal.Y2026.Consumption
 import CaGlobal.Y2026.Excise
 import CaGlobal.Y2026.Req03QuebecAbatement
 import CaGlobal.Y2026.Req84NsIndexation
+import CaGlobal.FamilyIds
 
 /-!
 # Canada: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -92,8 +93,19 @@ def model : GlobalModel := CaGlobal.Cover.wrapModel 2026 (CaGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CaGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CaGlobal.model0.families.all fun f => (f.name == "1100 capital income and gains (all disposals) stacked on the 1.x model") == (f.id == some CaGlobal.FamilyIds.fam1100CapitalIncomeAndGainsAllDisposals)
+#guard model.families.all fun f => (f.name == "1100 capital income and gains (all disposals) stacked on the 1.x model") == (f.id == some CaGlobal.FamilyIds.fam1100CapitalIncomeAndGainsAllDisposals)
+#guard CaGlobal.model0.families.all fun f => (f.name == "1200 federal and Ontario CIT, Part XIII") == (f.id == some CaGlobal.FamilyIds.fam1200FederalAndOntarioCitPartXiii)
+#guard model.families.all fun f => (f.name == "1200 federal and Ontario CIT, Part XIII") == (f.id == some CaGlobal.FamilyIds.fam1200FederalAndOntarioCitPartXiii)
+#guard CaGlobal.model0.families.all fun f => (f.name == "4400 Ontario land transfer tax") == (f.id == some CaGlobal.FamilyIds.fam4400OntarioLandTransferTax)
+#guard model.families.all fun f => (f.name == "4400 Ontario land transfer tax") == (f.id == some CaGlobal.FamilyIds.fam4400OntarioLandTransferTax)
+-- provenance: property (L057 reviewer D17: on the base and year models, the typed id read in BcTransfer.select / select26 selects exactly the families its printed name did)
+#guard CaGlobal.model0.families.all fun f => (f.name == "4400 Toronto Municipal Land Transfer Tax") == (f.id == some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax)
+#guard model.families.all fun f => (f.name == "4400 Toronto Municipal Land Transfer Tax") == (f.id == some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax)
+#guard CaGlobal.model0.families.any (·.id == some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax) && model.families.any (·.id == some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax)
 end CaGlobal.Y2026
 
 namespace CaGlobal

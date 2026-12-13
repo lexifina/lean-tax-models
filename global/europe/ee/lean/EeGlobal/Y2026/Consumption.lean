@@ -32,7 +32,7 @@ def excise : Excise :=
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
-def cig26 : ExciseRule := { gxDated1 with perUnitNum := 12350, minNum := 20995, validFrom := "", statute := "ATKEAS § 56 lg 1, 1¹: 123,50 EUR per 1 000 cigarettes + 30 % of maximum retail price, at least 209,95 EUR (from 1.1.2026; " ++ atkeas26 ++ ", A)" }
+def cig26 : ExciseRule := { gxDated1 with perUnitNum := 12350, minNum := 20995, validFrom := none, statute := "ATKEAS § 56 lg 1, 1¹: 123,50 EUR per 1 000 cigarettes + 30 % of maximum retail price, at least 209,95 EUR (from 1.1.2026; " ++ atkeas26 ++ ", A)" }
 
 def cigCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
@@ -45,9 +45,9 @@ def cigCharges26 (g : CanonGlobal) : List Charge :=
 
 def fuelEv : String := "; 2026: 591 / 428 EUR per 1 000 l all year (`rt_atkeas_129042026012.xml` § 66 lg 1, 6, 7¹; RT I, 29.04.2026, 1 cancelled the 1.5.2026 step, A)"
 def fuel26 : List ExciseRule :=
-  [{ gxDated3 with validFrom := "", statute := gxDated3.statute ++ fuelEv },
-   { gxDated5 with validFrom := "", statute := gxDated5.statute ++ fuelEv },
-   { gxDated7 with validFrom := "", statute := gxDated7.statute ++ fuelEv }]
+  [{ gxDated3 with validFrom := none, statute := gxDated3.statute ++ fuelEv },
+   { gxDated5 with validFrom := none, statute := gxDated5.statute ++ fuelEv },
+   { gxDated7 with validFrom := none, statute := gxDated7.statute ++ fuelEv }]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -74,7 +74,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fuel26.map (fun r => r.dutyOn { good := r.good, amount := 1700, quantity := 1000000 } {}) == [591, 428, 428]
-#guard fuel26.all (fun r => r.validFrom == "" && r.validTo == "")
+#guard fuel26.all (fun r => r.validFrom == none && r.validTo == none)
 #guard [gxDated2, gxDated4, gxDated6].map (fun r => r.dutyOn { good := r.good, amount := 1700, quantity := 1000000 } {}) == [563, 399, 399]
 
 end EeGlobal.Y2026.Consumption

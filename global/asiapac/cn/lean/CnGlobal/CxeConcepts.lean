@@ -21,6 +21,13 @@ Statutes wired for CN (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 namespace CnGlobal.CxeConcepts
 open TaxKernel TaxKernel.Global Lean
 
+/-- "Not applicable" for a cap, bound, threshold or limit field of the records below (L061/L062, reviewer D3
+2026-12-12): the field holds no value at all, e.g. no cap on the credit, no employee limit. It is a marker, never an
+amount: every read of such a field tests `< 0` (or `== -1`) before any arithmetic and then skips the cap. A list bound
+written `-1` (the last band's upper bound, a tier with no upper end) means "no upper bound" in the same sense. -/
+@[reducible] def notApplicable : Int := -1
+
+
 /-! ## Concept engine (shared statutory concepts on a company line; generated, the same text in every model)
 
 Every concept key is optional. A line that gives none of them runs the released families unchanged (`wrapF_off`,
@@ -61,24 +68,32 @@ structure Part where
   noPropertyRich : Bool := false
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
-  onlyFlag : String := ""
+  onlyFlag : Option {k : TaxKernel.InputKey // k.kind ∈ TaxKernel.boolKinds} := none  -- L057 (reviewer D3): a declared flag key, was its name as a String
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
   nexus : Bool := true
   statute : String
-/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`) -/
+/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`).
+Units (L065, reviewer D3 2026-12-12): `bands` = (upper bound in net tons, or −1 for none; deemed profit a day for each
+`perTons` net tons, in 1/100 of the currency unit); `tonDeemed` multiplies by 365 days and divides by `perTons * 100`,
+so the deemed profit it returns is annual and in currency units, like `profit`. `exemptBp` is a share (bp) of the
+actual shipping profit (`shippingProfit`) taken out of the ordinary charge: a share, with no period. -/
 structure Ton where
   bands : List (Int × Int) := []
   perTons : Int := 100
   exemptBp : Int := 10000
   statute : String
-/-- group loss relief: a group member's loss of the year set against this company's profit -/
+/-- group loss relief: a group member's loss of the year set against this company's profit.
+Reduced model (L008, reviewer D3 2026-12-12): a minimum stake and the share of a member's loss; the group's other
+conditions (residence, consolidation election, holding period) are not modelled. -/
 structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
   statute : String
-/-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
+/-- statutory tax holiday: (first year, last year, share of the profit exempt).
+Reduced model (L008, reviewer D3 2026-12-12): (first year, last year, exempt share) rows only; the holiday's
+qualifying conditions (sector, investment, approval) are not modelled (the input claims it). -/
 structure Hol where
   sched : List (Int × Int × Int)
   statute : String
@@ -86,8 +101,8 @@ structure Hol where
 structure Rd where
   extra : List (Int × Int) := []
   creditBp : Int := 0
-  creditBaseCap : Int := -1
-  creditCap : Int := -1
+  creditBaseCap : Int := notApplicable
+  creditCap : Int := notApplicable
   refundable : Bool := false
   tax : String := "R&D credit"
   statute : String
@@ -98,10 +113,12 @@ structure Turn where
   maxTurnover : Int
   minTurnover : Int := 0
   bands : List (Int × Int)
-  maxEmployees : Int := -1
+  maxEmployees : Int := notApplicable
   tax : String
   statute : String
-/-- property investment company regime: exempt (or distributions deducted) when it distributes enough -/
+/-- property investment company regime: exempt (or distributions deducted) when it distributes enough.
+Reduced model (L008, reviewer D3 2026-12-12): only the minimum distribution share and the two switches below; the
+regime's other conditions (listing, shareholders, asset and income tests, election) are not modelled. -/
 structure Reit where
   minDistBp : Int
   exempt : Bool := true
@@ -109,11 +126,13 @@ structure Reit where
   (`domesticPropertyHeld` above 0) -/
   noDomesticProperty : Bool := false
   statute : String
-structure Coop where
+/-- A cooperative regime as this module records it: only the citation of the provision (no condition or rate is
+modelled). Renamed from `Coop` (L067, reviewer D3 2026-12-12), which suggested a modelled regime. -/
+structure CoopCitation where
   statute : String
 /-- loans to individual shareholders: deemed interest and/or a tax on the loan -/
 structure Loan where
-  deemedRateBp : Int := -1
+  deemedRateBp : Int := notApplicable
   chargeBp : Int := 0
   tax : String := ""
   statute : String
@@ -122,43 +141,45 @@ structure Loan where
 deduction; or not deductible and a credit with its own caps -/
 structure Don where
   deductible : Bool := true
-  capProfitBp : Int := -1
-  capTurnoverBp : Int := -1
+  capProfitBp : Int := notApplicable
+  capTurnoverBp : Int := notApplicable
   withPayroll : Bool := false
-  capAbs : Int := -1
+  capAbs : Int := notApplicable
   either : Bool := false
   extraBp : Int := 0
   creditBp : Int := 0
-  creditBaseCapProfitBp : Int := -1
-  creditCapTurnoverBp : Int := -1
-  creditCapAbs : Int := -1
-  creditCapTaxBp : Int := -1
+  creditBaseCapProfitBp : Int := notApplicable
+  creditCapTurnoverBp : Int := notApplicable
+  creditCapAbs : Int := notApplicable
+  creditCapTaxBp : Int := notApplicable
   creditEither : Bool := true
   /-- deduction only for donations above this share of the income before them (-1: none) -/
-  floorProfitBp : Int := -1
+  floorProfitBp : Int := notApplicable
   /-- credit by tiers of the donations retained (upper bound or -1, bp); empty: `creditBp` on all -/
   creditTiers : List (Int × Int) := []
   /-- donations retained for the credit: at most this share of turnover or this amount, the higher (-1: none) -/
-  creditBaseCapTurnoverBp : Int := -1
-  creditBaseCapAbs : Int := -1
+  creditBaseCapTurnoverBp : Int := notApplicable
+  creditBaseCapAbs : Int := notApplicable
   tax : String := "credit for donations"
   statute : String
 /-- notional interest deduction: `rateBp` of the qualifying equity (`qualifyingEquity`), at most `capProfitBp` of the
 income before it and `capAbs` -/
 structure Nid where
   rateBp : Int
-  capProfitBp : Int := -1
-  capAbs : Int := -1
+  capProfitBp : Int := notApplicable
+  capAbs : Int := notApplicable
   statute : String
 /-- purchased goodwill and similar intangibles: `num`/`den` of the cost (`acquiredIntangiblesCost`) is deducted each
 year, at most `capProfitBp` of the income before it -/
 structure Amort where
   num : Int := 1
   den : Int
-  capProfitBp : Int := -1
+  capProfitBp : Int := notApplicable
   statute : String
 /-- a statute that charges only income arising in (or received in) the country: `exemptBp` of the profit from a
-source outside it and not received in it (`foreignSourceProfit`, included in `profit`) is outside the charge -/
+source outside it and not received in it (`foreignSourceProfit`, included in `profit`) is outside the charge.
+Reduced model (L008, reviewer D3 2026-12-12): one exempt share of foreign-source profit; the source and remittance
+rules that decide what is foreign-source are not modelled (the input states the amount). -/
 structure Terr where
   exemptBp : Int := 10000
   statute : String
@@ -169,7 +190,13 @@ structure Shared where
   tax : String := "profit limits shared with associated companies"
   statute : String
 
+/-- The company concept parameters of one tax year. **Year (L055, reviewer D4 2026-12-12):** every structure above (`Part`
+… `Shared`) holds one tax year's figures only as a field of a `P`, and `year` names that year (`params` 2025,
+`params26` 2026). `wrap` checks it against the year of the model it wraps and reports a mismatch in `unsupported`
+(`wrap_year_ok`), so a 2026 table applied to another year's lines no longer goes unnoticed. -/
 structure P where
+  /-- the tax year of these parameters (L055) -/
+  year : Nat
   byProfit : Bool := false
   alias : List (String × String) := []
   flagAlias : List (String × String) := []
@@ -183,7 +210,7 @@ structure P where
   ring : Option Ring := none
   turn : Option Turn := none
   reit : Option Reit := none
-  coop : Option Coop := none
+  coop : Option CoopCitation := none
   loan : Option Loan := none
   don : Option Don := none
   nid : Option Nid := none
@@ -275,7 +302,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
         (match p.fdiv with
          | some f =>
            let fo := min tot (pos (TaxKernel.K.«foreignDividendsReceived».int co))
-           bpOf (tot - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+           bpOf (tot - fo) (partBp r co) + (if (match f.onlyFlag with | some k => !k.1.bool co false k.2 | none => false) then fo
              else if srcOk f co then bpOf (hybOf f co fo) (partBp f co) else 0)
          | none => bpOf (hybOf r co tot) (partBp r co))
       else 0
@@ -451,8 +478,20 @@ def extra (p : P) : Family :=
   { name := "concept inputs (company)", covers := [],
     run := fun _ g prev => if actsOn p g then extraCharges p g prev else [] }
 
+/-- L055 (reviewer D4 2026-12-12): the note when the parameters' year is not the model's year. -/
+def yearNote (p : P) (m : GlobalModel) : List String :=
+  if p.year == m.year then [] else
+    [s!"company concepts: the {p.year} parameters were applied to a {m.yearLabel.getD (toString m.year)} line (no {m.yearLabel.getD (toString m.year)} parameters)"]
+
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with families := m.families.map (wrapF p) ++ [extra p],
+           unsupported := fun args g => m.unsupported args g ++ yearNote p m }
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L055: parameters of the model's own year add no note; any other year's are reported. -/
+theorem wrap_year_ok (p : P) (m : GlobalModel) (h : p.year = m.year) (args : List String) (g : CanonGlobal) :
+    (wrap p m).unsupported args g = m.unsupported args g := by
+  simp [wrap, yearNote, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
@@ -471,7 +510,7 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 
 /-- the 2025 model -/
 def params : P :=
-  { div := some { tiers := [(0, (-1), 0, 10000)], listedTiers := [(0, (-1), 365, 10000)], unlistedTiers := [(0, (-1), 0, 10000)], statute := "企业所得税法 第二十六条 (二) with 实施条例 第八十三条 (居民企业直接投资于其他居民企业取得的股息、红利等权益性投资收益为免税收入; 不包括连续持有居民企业公开发行并上市流通的股票不足12个月取得的投资收益)" },
+  { year := 2025, div := some { tiers := [(0, (-1), 0, 10000)], listedTiers := [(0, (-1), 365, 10000)], unlistedTiers := [(0, (-1), 0, 10000)], statute := "企业所得税法 第二十六条 (二) with 实施条例 第八十三条 (居民企业直接投资于其他居民企业取得的股息、红利等权益性投资收益为免税收入; 不包括连续持有居民企业公开发行并上市流通的股票不足12个月取得的投资收益)" },
     ip := some { tiers := [(5000000, 10000), ((-1), 5000)], nexus := false, statute := "企业所得税法 27条 (4), 实施条例 90条 (technology transfer income: first CNY 5 million exempt, the excess halved)" },
     hol := some { sched := [(1, 3, 10000), (4, 6, 5000)], statute := "企业所得税法 27条 (2), 实施条例 87条 (public infrastructure projects: three years exempt, three years halved, from the first year with operating income)" },
     rd := some { extra := [((-1), 10000)], statute := "企业所得税法 30条 (1), 实施条例 95条; 财政部 税务总局公告2023年第7号 (100 % additional deduction of R&D expenses)" },
@@ -480,7 +519,7 @@ def params : P :=
 
 /-- the 2026 key -/
 def params26 : P :=
-  { div := some { tiers := [(0, (-1), 0, 10000)], listedTiers := [(0, (-1), 365, 10000)], unlistedTiers := [(0, (-1), 0, 10000)], statute := "企业所得税法 第二十六条 (二) with 实施条例 第八十三条 (居民企业直接投资于其他居民企业取得的股息、红利等权益性投资收益为免税收入; 不包括连续持有居民企业公开发行并上市流通的股票不足12个月取得的投资收益)" },
+  { year := 2026, div := some { tiers := [(0, (-1), 0, 10000)], listedTiers := [(0, (-1), 365, 10000)], unlistedTiers := [(0, (-1), 0, 10000)], statute := "企业所得税法 第二十六条 (二) with 实施条例 第八十三条 (居民企业直接投资于其他居民企业取得的股息、红利等权益性投资收益为免税收入; 不包括连续持有居民企业公开发行并上市流通的股票不足12个月取得的投资收益)" },
     ip := some { tiers := [(5000000, 10000), ((-1), 5000)], nexus := false, statute := "企业所得税法 27条 (4), 实施条例 90条 (technology transfer income: first CNY 5 million exempt, the excess halved)" },
     hol := some { sched := [(1, 3, 10000), (4, 6, 5000)], statute := "企业所得税法 27条 (2), 实施条例 87条 (public infrastructure projects: three years exempt, three years halved, from the first year with operating income)" },
     rd := some { extra := [((-1), 10000)], statute := "企业所得税法 30条 (1), 实施条例 95条; 财政部 税务总局公告2023年第7号 (100 % additional deduction of R&D expenses)" },

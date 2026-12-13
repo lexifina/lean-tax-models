@@ -83,7 +83,7 @@ def gI (ws : List Adult) : CanonGlobal := { id := "t", household := { id := "t",
 
 /-- The 1.x Imposto Profissional unchanged (CIP art. 27 table), with its Imposto de Democracia note replaced. -/
 def democNote1x : String := "Imposto de Democracia (Lei 1/2021 art. 14, levied with the IP): text not reached"
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let o := GwTax.out c
   { o with unsupported := o.unsupported.map (fun u => if u == democNote1x then "Imposto de Democracia replaced from 2026 by the IDPC (Lei do Orçamento 2026 art. 12): computed as its own 1100 charge" else u)
       ++ ["Lei do Orçamento 2026 art. 13 (CIP art. 1: family, meal and housing allowances and per diems above stated amounts are employment income, capped at 15 % of gross monthly pay) and art. 14 (CIP art. 27-A autonomous taxation): no allowance input, not modelled"] }
@@ -93,7 +93,7 @@ def k26 : Country := { GwTax.country with compute := out26, computeWith := fun _
 def pitEvidence26 : String :=
   "CIP (Decreto 23/83) art. 27 monthly table (1 % to 20 %) not amended by the Lei do Orçamento 2026 (Ministério das Finanças, December 2025; arts. 13-14 amend art. 1 and add art. 27-A only); the IDPC (art. 12) is computed as its own charge (research gw pit, reviewer R17, B; builder B15)"
 
-def hh (w : Int) : Canon := { id := "t", adults := [{ wages := w }] }
+def hh (w : Int) : HouseholdLine := { id := "t", adults := [{ wages := w }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh 0, hh 1200000, hh 6000000, hh 30000000].all fun c => (out26 c).incomeTax == (GwTax.out c).incomeTax
 

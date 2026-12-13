@@ -174,3 +174,33 @@ def splitEq26 (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 #guard dueOn26 [({ kind := .land, price := 450000, firstHome := true }, 20260801)] == 14437
 
 end AuGlobal.Y2026.Duty
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Duties Act 1997 (NSW) s. 32, thresholds for 2026/27 (Revenue NSW "Current thresholds and
+rates", law/revenue_nsw_thresholds_rates_2026-27_b8_20261212.html): $1,662 + $3.50 per $100 over $103,000; $11,602 + $4.50
+over $387,000; $52,237 + $5.50 over $1,290,000 (values whose duty is a whole number of dollars): 103,000 -> 1,662; 103,200
+-> 1,669; 200,000 -> 5,057; 387,000 -> 11,602; 500,000 -> 16,687; 1,290,000 -> 52,237; 2,000,000 -> 91,287. -/
+-- provenance: statute (Duties Act 1997 (NSW) s. 32 as indexed for 2026/27, law/revenue_nsw_thresholds_rates_2026-27_b8_20261212.html)
+#guard [103000, 103200, 200000, 387000, 500000, 1290000, 2000000].map (fun p => AuGlobal.Y2026.Duty.duty26.amount { kind := .land, price := p }) == [1662, 1669, 5057, 11602, 16687, 52237, 91287]
+-- B8 statute tests: end
+
+-- MQ6 statute tests: begin
+/- MQ6 (B8 lead "50 cents above s. 32 at odd $100 steps", settled; model right). Duties Act 1997 (NSW) s. 32 (1) (law/
+nsw_duties_wb20250430.txt): duty = the base amount of the threshold range + the fixed rate "for every $100 (or part)" above
+its minimum threshold; s. 33AD (1)-(3): each base amount is the sum of the fixed rate amounts of the preceding ranges
+"rounded to the nearest dollar (and an amount of 50 cents is to be rounded down)"; s. 33AF: 2026/27 thresholds and bases
+as published (law/revenue_nsw_thresholds_rates_2026-27_b8_20261212.html): $1,662 = 225 + 300 + 1,137.50 rounded down,
+$11,602 (11,602.50), $52,237 (52,237.50), premium $194,137 (194,137.50). The Act sets no rounding of the duty itself; Revenue
+NSW's calculator (landsalesimple.php, execution date 1.8.2026, land, $103,100, run on 12.12.2026) shows "Purchase duty:
+$1,665.50". The booked path (dutyOn26 -> publishedAmount26 on published26 / publishedHome26) computes exactly that amount
+in ticks (1/10000 AUD) and rounds it half up to the whole dollar only because Charge amounts are whole currency units
+(the 50 cents of B8's lead); `duty26.amount`, which accumulates the unrounded marginal amounts, is used there only as a
+zero test. By hand (ticks): 18,100 -> 225 + 1.50 = 226.50; 38,100 -> 525 + 1.75 = 526.75; 103,100 -> 1,662 + 3.50 =
+1,665.50; 103,200 -> 1,669.00; 387,100 -> 11,602 + 4.50 = 11,606.50; 1,290,100 -> 52,237 + 5.50 = 52,242.50; home
+3,870,100 -> 194,137 + 7 = 194,144.00; booked: 103,100 -> 1,666 (half up), 103,200 -> 1,669, 387,100 -> 11,607. -/
+-- provenance: statute (Duties Act 1997 (NSW) ss. 32 (1), 33AD (3), 2026/27 published bases, law/nsw_duties_wb20250430.txt, law/revenue_nsw_thresholds_rates_2026-27_b8_20261212.html; Revenue NSW calculator 12.12.2026)
+#guard [18100, 38100, 103100, 103200, 387100, 1290100].map (AuGlobal.Y2026.Duty.publishedTicks26 AuGlobal.Property.published26) ==
+  [2265000, 5267500, 16655000, 16690000, 116065000, 522425000]
+#guard AuGlobal.Y2026.Duty.publishedTicks26 AuGlobal.Property.publishedHome26 3870100 == 1941440000
+#guard [103100, 103200, 387100].map (fun p => AuGlobal.Y2026.Duty.dueOn26 [({ kind := .land, price := p }, 20260801)]) == [1666, 1669, 11607]
+-- MQ6 statute tests: end

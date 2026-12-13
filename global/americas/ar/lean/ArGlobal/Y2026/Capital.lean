@@ -33,10 +33,10 @@ def flagRent (j : Lean.Json) : Lean.Json :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard flagRent Lean.Json.null == Lean.Json.null
 
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (ArGlobal.Y2026.pitLine26 args (flagRent c.raw))
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (ArGlobal.Y2026.pitLine26 args (flagRent c.raw))
 
 /-- The household without its own rentalIncome (that rent is stacked, when it is taxed at all). -/
-def noRent (c : Canon) : Canon :=
+def noRent (c : HouseholdLine) : HouseholdLine :=
   { c with rentalIncome := 0, raw := match c.raw with | .obj _ => c.raw.setObjVal! TaxKernel.K.«rentalIncome».name (Lean.toJson (0 : Int)) | _ => c.raw }
 
 /-- The use of the let property as the line gives it: `some true` a dwelling (residential), `some false` another use,

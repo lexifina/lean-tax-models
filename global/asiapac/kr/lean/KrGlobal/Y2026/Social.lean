@@ -15,13 +15,22 @@ kr.json entry 12 and errata 2026-11-22, A). Wages spread evenly over the year, a
 namespace KrGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
+/-- 보건복지부고시 제2025-24호 1.가/나 "하한액 : 400천원 나. 상한액 : 6,370천원 2. 적용기간 : 2025년도 7월분부터 2026년도 6월분까지"
+    (law/mohw_notice_2025-24_pension_limits.txt): floor and ceiling for January-June 2026. -/
+def npFloorH1 : Int := 400000
+def npCeilH1 : Int := 6370000
+/-- 보건복지부고시 제2026-31호 1.가/나 "하한액 : 410천원 나. 상한액 : 6,590천원 2. 적용기간 : 2026년도 7월분부터 2027년도 6월분까지"
+    (law/mohw_notice_2026-31_pension_limits.html): floor and ceiling for July-December 2026. -/
+def npFloorH2 : Int := 410000
+def npCeilH2 : Int := 6590000
+
 /-- NPADecree5 and MOHW2025-24/2026-31: standard monthly earnings are cut to1000won,
     then floored/capped in each January-June/July-December2026period.
     Original dated Korean/URLs/hashes: owners/KR/NPS_CONTRIBUTIONS_LAW15.md. -/
 def npBase (w : Int) : Int :=
   if w <= 0 then 0 else
   let monthly := w / 12 / 1000 * 1000
-  6 * clamp 400000 6370000 monthly + 6 * clamp 410000 6590000 monthly
+  6 * clamp npFloorH1 npCeilH1 monthly + 6 * clamp npFloorH2 npCeilH2 monthly
 
 def npF : Family :=
   { name := "2200 국민연금 (employer)", covers := [.sscEmployer],

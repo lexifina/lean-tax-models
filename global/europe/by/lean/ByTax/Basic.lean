@@ -46,7 +46,7 @@ def deductions (w : Int) (kids : Nat) : Int :=
   let ch := if kids ≥ 2 then childMonth2 * kids else childMonth * kids
   12 * (std + (if w > 0 then ch else 0))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x

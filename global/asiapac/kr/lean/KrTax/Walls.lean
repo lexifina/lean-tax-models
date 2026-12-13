@@ -12,11 +12,11 @@ open TaxKernel
 
 set_option maxRecDepth 200000
 
-def mkCanon (w1 : Int) (w2 : Option Int) (married : Bool) (kids : List Nat) (div : Int := 0) : Canon :=
+def mkCanon (w1 : Int) (w2 : Option Int) (married : Bool) (kids : List Nat) (div : Int := 0) : HouseholdLine :=
   { id := "w", adults := [{ wages := w1 }] ++ (match w2 with | some w => [{ wages := w }] | none => []),
     married, children := kids.map fun a => { age := a }, dividends := div }
 
-def netOf (c : Canon) : Int := (household c 0 none true).net c.gross
+def netOf (c : HouseholdLine) : Int := (household c 0 none true).net c.gross
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F9: a one-earner couple with children 6 and 11 and 56,749,797 won of dividends: one more won of wages at

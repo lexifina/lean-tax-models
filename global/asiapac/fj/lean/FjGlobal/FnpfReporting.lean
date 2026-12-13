@@ -26,7 +26,7 @@ def memberCents (year : Nat) (w : Int) : Int :=
       else FjTax26.fnpfMonthCents26 m) (w * 100)
   else perPeriod 12 FjTax.fnpfMonthCents (w * 100)
 
-def members (year : Nat) (c : Canon) : List Int :=
+def members (year : Nat) (c : HouseholdLine) : List Int :=
   c.adults.map (fun a => memberCents year a.wages)
 
 def displayed (cs : List Int) : Int :=
@@ -40,7 +40,7 @@ def extraDetail (cs : List Int) : List (String × Json) :=
    ("fnpfMemberRecoveryCents", toJson cs),
    Out.dStr "fnpfOutputRounding" reportingNote]
 
-def reportOut (year : Nat) (c : Canon) (o : Out) : Out :=
+def reportOut (year : Nat) (c : HouseholdLine) (o : Out) : Out :=
   if !(c.adults.any (fun a => a.wages > 0)) then o else
   let cs := members year c
   { o with
@@ -48,7 +48,7 @@ def reportOut (year : Nat) (c : Canon) (o : Out) : Out :=
     detail := o.detail.map (fun p => if p.1 == "fnpfEmployee" then
       Out.d "fnpfEmployee" (displayed cs) else p) ++ extraDetail cs }
 
-def reportJson (year : Nat) (c : Canon) (j : Json) : Json :=
+def reportJson (year : Nat) (c : HouseholdLine) (j : Json) : Json :=
   if !(c.adults.any (fun a => a.wages > 0)) then j else
   match j, j.getObjValD TaxKernel.K.«detail».name with
   | .obj _, .obj _ =>
@@ -60,14 +60,14 @@ def reportJson (year : Nat) (c : Canon) (j : Json) : Json :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with pit := fun args c =>
-      reportJson (if m.year == "2026" then 2026 else 2025) c (m.pit args c) }
+      reportJson (if m.year == 2026 then 2026 else 2025) c (m.pit args c) }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
 /-- The canonical legacy interface now selects the existing 2026 calculation
 when its input year is 2026; other legacy inputs retain the 2025 calculation. -/
-def legacyOut (args : List String) (c : Canon) : Out :=
+def legacyOut (args : List String) (c : HouseholdLine) : Out :=
   if c.year == 2026 then reportOut 2026 c (FjTax26.country.computeWith args c)
   else reportOut 2025 c (FjTax.country.computeWith args c)
 

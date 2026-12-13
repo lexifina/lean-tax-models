@@ -175,7 +175,7 @@ Independent beneficial receipt, valuation, relationship and receipt-year verific
 computed. Related/unknown/ambiguous records require adjudication. Nonnegative per-adult complete
 totals retain their existing precedence. Explicit flat adult records are required for inference.
 The legacy period and command-line evaluation remain the existing country contract. -/
-def legacyReceiptCompute (args : List String) (c : TaxKernel.Canon) : TaxKernel.Out :=
+def legacyReceiptCompute (args : List String) (c : TaxKernel.HouseholdLine) : TaxKernel.Out :=
   let household := ((c.raw.getObjValAs? String "entity").toOption.getD "") != "company"
   let (cleanRaw, droppedDonor) := if household then filterJsonTransfers c.raw else (c.raw, false)
   let cClean := if droppedDonor then { c with raw := cleanRaw } else c
@@ -211,3 +211,30 @@ def main (args : List String) : IO UInt32 := do
   pkPeriodsLoop dm rest lawDate (← IO.getStdin) output
   output.flush
   return 0
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D16 2026-12-12): company lines of 2025 and 2026 (small, ordinary and banking-sized turnover, with
+payments abroad) for the typed CIT id `CxeConcepts.extraCharges` reads. -/
+private def d16Probe : List CanonGlobal :=
+  ([2025, 2026].flatMap fun y => [(30000000, 3000000), (500000000, 60000000), (41000000, 1000000)].map fun (t, p) =>
+    s!"\{\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40}],\"children\":[]},\"company\":\{\"turnover\":{t},\"profit\":{p},\"payroll\":2000000,\"employees\":5,\"paymentsAbroad\":[\{\"kind\":\"royalty\",\"amount\":100000},\{\"kind\":\"dividend\",\"amount\":100000}]}}")
+  |>.filterMap fun l =>
+    match (Lean.Json.parse l).bind parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+private def d16Models : List GlobalModel :=
+  let inner := PkGlobal.MF.dated
+  let full := datedDonorTransferCoverage (datedParentAttributionCoverage (datedBusinessDisposalCoverage (PkGlobal.SourceOfFundsConcepts.dated (PkGlobal.HouseholdConcepts.dated (PkGlobal.CxeConcepts.wrapD PkGlobal.MF.dated)))))
+  [PkGlobal.model, PkGlobal.Y2026.model, inner.base] ++ inner.years ++ [full.base] ++ full.years
+
+-- provenance: property (L057 reviewer D16: on d16Probe the typed CIT id selects the same charges as the former text test on every charge of every family of the base, 2026, MF (the families CxeConcepts reads) and full models, and occurs)
+#guard d16Probe.length == 6 && d16Models.all fun m => d16Probe.all fun g =>
+  (m.families.flatMap fun f => f.run [] g []).all fun ch =>
+    ch.isId PkGlobal.ChargeIds.IncomeTaxOnCompanies == (ch.tax == "Income tax on companies")
+#guard [PkGlobal.model, PkGlobal.Y2026.model].all fun m => (d16Probe.flatMap fun g => m.families.flatMap fun f => f.run [] g []).any
+  (·.isId PkGlobal.ChargeIds.IncomeTaxOnCompanies)
+
+end L057D16

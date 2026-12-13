@@ -1,3 +1,4 @@
+import GtGlobal.Sub
 import GtGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -60,15 +61,15 @@ The named relief categories establish actual export or the signed international-
 Decreto11-2003 art5 / Decreto38-92 art12A: explicit regular and superior motor spirit. -/
 def declaredDuty2025 (s : Spend) (x : SpendX) : Option Int :=
   let beverage := [Good.beer, .wine, .spirits].contains s.good
-  if beverage && (x.sub == "actualExport" ||
-      (x.sub == "treatyOrganisationImport" && x.imported)) then some 0
-  else if x.sub == "declaredSuggestedValue" && beverage && s.amount >= 0 then
+  if beverage && (GtGlobal.GtSub.ofText x.sub == GtGlobal.GtSub.«actualExport» ||
+      (GtGlobal.GtSub.ofText x.sub == GtGlobal.GtSub.«treatyOrganisationImport» && x.imported)) then some 0
+  else if GtGlobal.GtSub.ofText x.sub == GtGlobal.GtSub.«declaredSuggestedValue» && beverage && s.amount >= 0 then
     let rate := if s.good == .beer then 600 else if s.good == .wine then 750 else 850
     some (divR .down (s.amount * rate) 10000)
-  else if x.sub == "declaredSuggestedMixedValue" && s.good == .spirits && s.amount >= 0 then
+  else if GtGlobal.GtSub.ofText x.sub == GtGlobal.GtSub.«declaredSuggestedMixedValue» && s.good == .spirits && s.amount >= 0 then
     some (divR .down (s.amount * 750) 10000)
-  else if s.good == .petrol && ["regular", "superior"].contains x.sub then
-    some (divR .down (pos s.quantity * (if x.sub == "regular" then 460 else 470)) 378500)
+  else if s.good == .petrol && [GtGlobal.GtSub.«regular», GtGlobal.GtSub.«superior»].contains (GtGlobal.GtSub.ofText x.sub) then
+    some (divR .down (pos s.quantity * (if GtGlobal.GtSub.ofText x.sub == GtGlobal.GtSub.«regular» then 460 else 470)) 378500)
   else none
 
 def exciseF : Family :=
@@ -88,7 +89,7 @@ is read as the vehicle's list price and the model year as its first-registration
 rental, commercial and other vehicles (specific amounts of arts. 12-17), vessels and aircraft. -/
 def gtVehName : String := "Impuesto sobre circulación de vehículos terrestres"
 def gtVeh : List VehicleTax :=
-  [{ name := gtVehName, kinds := ["car"], proRata := false, minAmount := 220,
+  [{ name := gtVehName, kinds := [.car], proRata := false, minAmount := 220,
      parts := [(.listPrice, { steps := [(0, 200)], den := 10000 })],
      ageFactors := [(0, 10000), (1, 9000), (2, 8000), (3, 7000), (4, 6000), (5, 5000), (6, 4000), (7, 3000), (8, 2000), (9, 1000)],
      statute := "Decreto 70-94 arts. 10-11 (Decreto 10-2012 arts. 159-160): 2 % of the SAT table value for the current model year, 0,2 points less per year of age to 0,2 %, minimum Q 220 (table value read as the list price, B)" }]
@@ -96,7 +97,7 @@ def vehF : Family :=
   { name := "5200 Impuesto sobre circulación de vehículos", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges gtVeh g (firstOnly := true) }
 def gtVehNotes (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown gtVehName gtVeh g).isEmpty then ["5200 impuesto sobre circulación de vehículos: a car lacks its list price (read as the SAT table value) or first-registration year (grade C)"] else [])
-  ++ (if g.vehicles.any (fun v => v.kind != "car") then ["5200 impuesto sobre circulación de vehículos: vehicles other than private cars (specific amounts of arts. 12-17) not modelled (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind != .car) then ["5200 impuesto sobre circulación de vehículos: vehicles other than private cars (specific amounts of arts. 12-17) not modelled (grade C)"] else [])
 def gtAmt (v : Vehicle) : Int :=
   match gtVeh.find? (·.computes 2025 v) with
   | some t => t.amount 2025 v
@@ -136,4 +137,33 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (lines.find? (·.good == .beer)).get!.duty { good := .beer, amount := 1120 } == 56
 
+/- hand arithmetic (Decreto 38-92 art. 12 A as added by Decreto 11-2003 art. 5: Q 4.60 regular, Q 4.70 superior, Q 1.30
+diesel per US gallon of 3.785 l): 987 654.321 l: regular 987654321 x 460000 / (378500 x 1000) = 1 200 319.9 -> 1 200 319;
+diesel x 130000 / 378 500 000 = 339 220.6 -> 339 220; declared superior 987654321 x 470 / 378500 = 1 226 413.4 -> 1 226 413 -/
+-- provenance: independent (statute figures as quoted in the model docstring; Decreto 11-2003 art. 5 text not held in law/)
+#guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 0, quantity := 987654321 } == 1200319
+#guard (lines.find? (·.good == .diesel)).get!.duty { good := .diesel, amount := 0, quantity := 987654321 } == 339220
+#guard declaredDuty2025 { good := .petrol, amount := 0, quantity := 987654321 } { sub := "regular" } == some 1200319
+#guard declaredDuty2025 { good := .petrol, amount := 0, quantity := 987654321 } { sub := "superior" } == some 1226413
+/- hand arithmetic (Decreto 21-2004 art. 9 base net of IVA 12 % and of the tax; arts. 10, 11, 15: 6 %, 7.5 %, 8.5 %):
+paid 12 345 678: net of IVA 12345678 x 10000 / 11200 = 11 022 926; beer 11022926 / 1.06 = 10 398 986, x 6 % = 623 939;
+wine / 1.075 = 10 253 884, x 7.5 % = 769 041; spirits / 1.085 = 10 159 378, x 8.5 % = 863 547 (all floor) -/
+-- provenance: statute (Decreto 21-2004 arts. 9, 10, 11, 15: "seis por ciento (6%)", "siete punto cinco por ciento (7.5%)", "ocho punto cinco por ciento (8.5%)")
+#guard (lines.find? (·.good == .beer)).get!.duty { good := .beer, amount := 12345678 } == 623939
+#guard (lines.find? (·.good == .wine)).get!.duty { good := .wine, amount := 12345678 } == 769041
+#guard (lines.find? (·.good == .spirits)).get!.duty { good := .spirits, amount := 12345678 } == 863547
+/- hand arithmetic (declared suggested value 1 234 567 net of IVA and the tax): beer x 6 % = 74 074.02 -> 74 074;
+wine x 7.5 % = 92 592.5 -> 92 592; spirits x 8.5 % = 104 938.2 -> 104 938; mixed spirits x 7.5 % = 92 592 -/
+-- provenance: statute (Decreto 21-2004 arts. 9-12, 15)
+#guard declaredDuty2025 { good := .beer, amount := 1234567 } { sub := "declaredSuggestedValue" } == some 74074
+#guard declaredDuty2025 { good := .wine, amount := 1234567 } { sub := "declaredSuggestedValue" } == some 92592
+#guard declaredDuty2025 { good := .spirits, amount := 1234567 } { sub := "declaredSuggestedValue" } == some 104938
+#guard declaredDuty2025 { good := .spirits, amount := 1234567 } { sub := "declaredSuggestedMixedValue" } == some 92592
+
 end GtGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/decreto_32_2001.ocr.txt: "00, en el que se acordd la modificacién de tarifas de algunos impuestos, como la del Impuesto al Valor Agregado que se propone incrementar del 10% al 12%, para cumplir con la asignacién sufi", quoted): standard rate 12 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 120,000, and a tax-inclusive price of 1,120,000 holds 120,000
+#guard GtGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 120000
+#guard GtGlobal.Consumption.vat.embedded { good := .other, amount := 1120000 } == 120000
+-- B3 statute tests: end

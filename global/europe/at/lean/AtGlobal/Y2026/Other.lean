@@ -20,7 +20,7 @@ def ev26 : String :=
 
 /-- § 6 (1) Z 2 lit. a for the whole of 2026 -/
 def evCar : VehicleTax :=
-  { name := "Motorbezogene Versicherungssteuer", kinds := ["car"], fuels := [.electric],
+  { name := "Motorbezogene Versicherungssteuer", kinds := [.car], fuels := [.electric],
     parts := [(.engineKw, AtGlobal.Other.p10atEvKw), (.massKg, AtGlobal.Other.p10atEvKg)],
     multiplierBp := 100,
     statute := "VersStG 1953 § 6 (1) Z 2 lit. a: rein elektrischer Antrieb, kW and own weight; due for every month since 1 April 2025 (§ 12 (1) Z 35, BGBl. I Nr. 7/2025): the whole year" ++ ev26 }

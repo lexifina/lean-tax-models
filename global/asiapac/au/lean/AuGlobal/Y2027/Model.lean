@@ -46,6 +46,6 @@ def model : GlobalModel := AuGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (AuGlobal.model.families.filter plan.isUnknown).map (·.name) == ["4100 land tax (NSW)", "4400 transfer duty (NSW)", "5111 GST; 5121 excise", "5123 customs import duty (WTO IDB 2025)"]
-#guard model.year == "2027"
+#guard model.year == 2027
 
 end AuGlobal.Y2027

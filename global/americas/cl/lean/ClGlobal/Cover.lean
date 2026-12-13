@@ -3,6 +3,7 @@ import ClGlobal.Corporate
 import ClGlobal.Transfers
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ClGlobal.FamilyIds
 
 /-!
 # Chile: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -75,7 +76,7 @@ def dfl2ExemptRent (g : CanonGlobal) : Int :=
   if !TaxKernel.K.«dfl2Rent».has household || homes ≤ 0 then 0
   else divR .down (pos (TaxKernel.K.«amount».int rent) * min 2 homes) homes
 
-def coverF (pitOf : List String → Canon → Int) : Family :=
+def coverF (pitOf : List String → HouseholdLine → Int) : Family :=
   { name := "1100/5111 optional inputs (distributions, DFL-2 rent, VAT refunds)", covers := [],
     run := fun args g _ =>
       if !keyed g then [] else
@@ -107,16 +108,16 @@ def coverF (pitOf : List String → Canon → Int) : Family :=
             (statute := "DFL N° 2 (1959) art. 15 as amended by Ley 21.420 (2022): rent of up to two DFL-2 homes per person exempt (the given rent is included in rentalIncome)")]) }
 
 def wrapFam (f : Family) : Family :=
-  if f.name == "1100 mayor valor" then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCapital g) p }
-  else if f.name.startsWith "4300" then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forTransfers g) p }
-  else if f.name.startsWith "1200 primera" then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCorporate g) p }
+  if f.id == some ClGlobal.FamilyIds.fam1100MayorValor then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCapital g) p }
+  else if f.covers.contains .estate then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forTransfers g) p }
+  else if f.id == some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional then { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCorporate g) p }
   else f
 
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   ["optional inputs: market presence, bare ownership and related-party sales read per disposal; capital distributions imputed to RAI only (REX, the SAC credit balance and the art. 14 A N° 2 order within the year simplified)"]
 
-def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
+def wrapModel (pitOf : List String → HouseholdLine → Int) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam ++ [coverF pitOf],
            unsupported := fun a g => m.unsupported a g ++ unsupported g }
 

@@ -3,6 +3,7 @@ import TaxKernel.Global2.Vehicle
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import FrGlobal.FamilyIds
 
 /-!
 # France 2025: droits de mutation à titre gratuit (4300)
@@ -289,7 +290,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4300 droits de mutation à titre gratuit", covers := [.estate],
+  [{ name := "4300 droits de mutation à titre gratuit", id := some FrGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit, covers := [.estate],
      run := fun args g prev =>
        charges g }]
 

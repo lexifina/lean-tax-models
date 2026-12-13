@@ -1,3 +1,4 @@
+import PhGlobal.Sub
 import PhGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -55,13 +56,13 @@ theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 def phMvucSt : String := "RA 8794 ss. 2, 3 (b) (base rate plus 100 % from the fourth year): "
 
 def phMvuc : List VehicleTax :=
-  [{ name := "Motor Vehicle User's Charge (private car, GVW up to 1,600 kg)", kinds := ["car"], regFrom := 2001,
+  [{ name := "Motor Vehicle User's Charge (private car, GVW up to 1,600 kg)", kinds := [.car], regFrom := 2001,
      when := [(.massKg, -1, 1600)], fixed := 1600, proRata := false, statute := phMvucSt ++ "P800 + 100 % = P1,600" },
-   { name := "Motor Vehicle User's Charge (private car, GVW 1,601-2,300 kg)", kinds := ["car"], regFrom := 2001,
+   { name := "Motor Vehicle User's Charge (private car, GVW 1,601-2,300 kg)", kinds := [.car], regFrom := 2001,
      when := [(.massKg, 1600, 2300)], fixed := 3600, proRata := false, statute := phMvucSt ++ "P1,800 + 100 % = P3,600" },
-   { name := "Motor Vehicle User's Charge (private car, GVW above 2,300 kg)", kinds := ["car"], regFrom := 2001,
+   { name := "Motor Vehicle User's Charge (private car, GVW above 2,300 kg)", kinds := [.car], regFrom := 2001,
      when := [(.massKg, 2300, VehicleTax.noBound)], fixed := 8000, proRata := false, statute := phMvucSt ++ "P4,000 + 100 % = P8,000" },
-   { name := "Motor Vehicle User's Charge (motorcycle without sidecar)", kinds := ["motorcycle"],
+   { name := "Motor Vehicle User's Charge (motorcycle without sidecar)", kinds := [.motorcycle],
      fixed := 240, proRata := false, statute := phMvucSt ++ "motorcycles without sidecar P120 + 100 % = P240" }]
 
 /-- Held official Philippine amendments, all effective before2025: RA11976
@@ -107,7 +108,7 @@ def phDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def phScopedStatute : String := "NIRC106/108/109G,H,Q,R,AA,CC/116/128/236;RA11976ss16-18,24,29,34;RA11534s12;RA12023s5;RA10963s34;2025qualifieddomesticsupplies; https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/2/96948 ; https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/2/93191 ; https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/2/97876"
 
 def phBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ph"
+  (consumptionX g).any fun (_,x) => PhGlobal.PhScope.ofText x.sub == .scoped
 
 def phBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -127,7 +128,7 @@ def phBasket (g : CanonGlobal) : List Charge :=
   else if !phBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((phBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := phScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := phScopedStatute)]
 
 def phRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def phBusinessActive (g : CanonGlobal) : Bool := (phRegime g).startsWith "ph"
@@ -164,7 +165,7 @@ def phBusiness (g : CanonGlobal) : List Charge :=
   if !phBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if phSmallReady g then 0 else isum ((phBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := phScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := phScopedStatute)]
 
 
 def phPercentage (g : CanonGlobal) : List Charge :=
@@ -237,3 +238,16 @@ end PhGlobal.Consumption
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(PhGlobal.Consumption.phDate "2025-13-01") && !(PhGlobal.Consumption.phDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/train/p15.txt: "ere shall be levied, assessed and collected on every sale, barter or exchange of goods or properties, a value-added tax equivalent to twelve percent (12%) of the gross selling price or gross", quoted): standard rate 12 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 120,000, and a tax-inclusive price of 1,120,000 holds 120,000
+#guard PhGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 120000
+#guard PhGlobal.Consumption.vat.embedded { good := .other, amount := 1120000 } == 120000
+-- B3 statute tests: end
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/train/p29.txt: "Se 58 “@ Unleaded premium gasoline, per liter of volume capacity, Ten pesos (P10.00); “(g) Aviation turbo jet fuel, aviatio", quoted; 10.00 pesos per liter, unleaded premium gasoline): 1,000 litres x 10.00 = 10,000.00
+#guard (PhGlobal.Consumption.excise.rates[0]!).specific { good := .petrol, amount := 0, quantity := 1000000 } == 10000
+-- provenance: statute (law/train/p29.txt: "r thereof; -“@) Diesel. fuel oil, and on similar fuel oils , having more or less the same generating power, per liter of volume capacity, Six pesos (P6.00); “@) Liquefied petroleum gas, per kilo", quoted; 6.00 pesos per liter, diesel fuel oil): 1,000 litres x 6.00 = 6,000.00
+#guard (PhGlobal.Consumption.excise.rates[1]!).specific { good := .diesel, amount := 0, quantity := 1000000 } == 6000
+-- B4 excise statute tests: end

@@ -44,6 +44,11 @@ def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI 2022 art. 33 (35 %), art. 35 (minimum forfaitaire 1,5 % of turnover)" (step := 1)] ++ whtR.charges g.company }
 
+/- O2B: art. 33 35 % x 12 345 600 = 4 320 960 (above 1,5 % x 100 000 000 = 1 500 000);
+art. 35 minimum 1,5 % x 987 654 000 = 14 814 810 (above 35 % x 1 000 000 = 350 000). -/
+-- provenance: statute (CGI 2023 art. 33 '35 %', art. 35 'minimum forfaitaire égal à 1,5 % du chiffre d'affaires')
+#guard R4.corpTax citR minT { profit := 12345600, turnover := 100000000, lossesForward := 0 } 1 == 4320960
+#guard R4.corpTax citR minT { profit := 1000000, turnover := 987654000, lossesForward := 0 } 1 == 14814810
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["CGI 2022 edition (LF 2025 not held)", "CGI art. 36 minimum 3 % for the category it names: not applied", "art. 128 excludes interest on loans contracted abroad; dividends: art. 109 1) withholds the IRVM at 10 % 'en ce qui concerne les personnes morales' (two-column extraction, scope for non-residents not established): not applied"]

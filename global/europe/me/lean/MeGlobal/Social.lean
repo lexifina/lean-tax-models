@@ -68,7 +68,7 @@ def identifiedProfit (adult : Adult) (record : Lean.Json) : Option Int := do
   guard (profit ≤ adult.selfEmployment)
   return profit
 
-def knownLocality (household : Canon) : Bool :=
+def knownLocality (household : HouseholdLine) : Bool :=
   let known := fun (record : Lean.Json) => ["municipality", "region"].all fun key =>
     !(record.getObjVal? key).isOk || ["Žabljak", "Zabljak"].contains (strField record key)
   known household.raw && (TaxKernel.K.«adults».arr household.raw).all known
@@ -96,7 +96,7 @@ def awardNotes (context : CanonGlobal) : List String :=
       if (awardGross adult raw).isNone then [s!"1100 adult {index + 1}: domestic own-right Fund pension award, gross allocation or residence not established; special pension PIT not computed"] else
       if context.year != 2026 then [s!"1100 adult {index + 1}: Officials' Pay Act pension not exempt; prior-year rate not established (EPA 766, explanation to art. 9); amount not computed"] else []
 
-def assessedPit (_args : List String) (household : Canon) : Lean.Json := Id.run do
+def assessedPit (_args : List String) (household : HouseholdLine) : Lean.Json := Id.run do
   let records := TaxKernel.K.«adults».arr household.raw
   let hasEnterprise := records.any (fun adult => (enterpriseRecord adult).isSome)
   let assessed := household.adults.zipIdx.map fun (adult, index) => records[index]?.bind (awardGross adult)

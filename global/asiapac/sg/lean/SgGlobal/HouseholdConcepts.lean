@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -405,7 +410,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -455,7 +460,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey  -- L058/L057 (reviewer D4): a declared key, was a String
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -479,7 +484,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end SgGlobal.HouseholdConcepts
 
@@ -489,28 +494,28 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Singapore (Income Tax Act 1947, 2020 Rev. Ed.; sso.agc.gov.sg) -/
 
 def rules25 : List Rule := [
-  { key := "retirementLumpSum", who := .adult, name := "Withdrawal from the Supplementary Retirement Scheme",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Withdrawal from the Supplementary Retirement Scheme",
     statute := "Income Tax Act 1947 s.10G(1),(3): ordinary withdrawals fully taxable; 50% only on qualifying retirement, ten-year foreign-member or medical exception facts; s.40C nonresident SRS relief",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias "srsWithdrawal"] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer CPF contributions",
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias TaxKernel.K.«srsWithdrawal»] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer CPF contributions",
     statute := "Income Tax Act 1947 s.10B(1)(a), despite s.13(1)(j): nonobligatory employer CPF contributions are current employment income; compulsory share exempt (IRAS CPF Contributions, 15 October 2026)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [] },
-  { key := "employerHousingValue", who := .adult, name := "Benefit of accommodation provided by the employer",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Benefit of accommodation provided by the employer",
     statute := "Income Tax Act 1947 s. 10(2)(cb)(i) (YA 2020 and later: rent paid by the employer for a place of residence provided to the employee is employment income; held SSO 1–14 Nov 2024)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.copy "housingTaxableBenefit"] },
-  { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.copy TaxKernel.K.«housingTaxableBenefit»] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Gains from employee share options and awards",
     statute := "Income Tax Act 1947 s. 10 (6) (gains from the exercise of share options or vesting of shares obtained by reason of employment are employment income)",
     -- ITA s.39(2)(g)/CPF Act s.2: shares received in kind do not create cash CPF wages or relief.
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.copy "employeeShareTaxableBenefit"] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.copy TaxKernel.K.«employeeShareTaxableBenefit»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on interest",
     statute := "Income Tax Act 1947 s. 10 (1) (d), s. 13 (1) (zd) (interest from deposits with approved banks or licensed finance companies received by individuals is exempt)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income",
     statute := "Income Tax Act 1947 s. 10 (1) (b)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "taxFavouredAccountContribution", who := .adult, name := "Contribution to the Supplementary Retirement Scheme",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«taxFavouredAccountContribution», who := .adult, name := "Contribution to the Supplementary Retirement Scheme",
     statute := "Income Tax Act 1947 s. 39(2)(o); IRAS SRS contributions and tax relief (SGD 15300 citizen/PR, SGD 35700 foreigner annual cap)",
-    taxable := fun a _ => pos (TaxKernel.K.«taxFavouredAccountContribution».int a), acts := [.copy "srsContribution"] } ]
+    taxable := fun a _ => pos (TaxKernel.K.«taxFavouredAccountContribution».int a), acts := [.copy TaxKernel.K.«srsContribution»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

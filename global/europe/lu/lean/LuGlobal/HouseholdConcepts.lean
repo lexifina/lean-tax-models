@@ -73,18 +73,18 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
@@ -93,13 +93,21 @@ inductive Act where
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -117,7 +125,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -410,7 +418,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -509,44 +517,44 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable (interest)",
     statute := "L.I.R. art. 4 (1) (le contribuable et ses enfants mineurs faisant partie de son ménage sont imposés collectivement)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable (dividends)",
     statute := "L.I.R. art. 4 (1) (le contribuable et ses enfants mineurs faisant partie de son ménage sont imposés collectivement)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c < 18) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
     statute := "L.I.R. art. 4 (1) (seuls les enfants mineurs sont imposés collectivement); art. 2",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c ≥ 18) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "assessmentUnit", who := .household, name := "Imposition individuelle des conjoints",
+  { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Imposition individuelle des conjoints",
     statute := "L.I.R. art. 3 (imposition collective des époux) et art. 3ter (1)-(2) (sur demande conjointe, les conjoints sont imposés individuellement sur leur revenu imposable ajusté; imposition pure, the reallocation option not modelled); the children are attached to the first adult",
     taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "separate" && TaxKernel.K.«married».bool h then 1 else 0,
     acts := [.separate] },
-  { key := "companyCarListPrice", who := .adult, name := "Avantage en nature: voiture de service",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Avantage en nature: voiture de service",
     statute := "L.I.R. art. 95 (1) et art. 104 (1)-(3); RGD modifié du 23.12.2016 (mod. RGD du 20.12.2024, Mém. A n° 586) art. 3 b), 3bis et 4 a) (0,5 % par mois pour zéro émission jusqu'au 31.12.2026; 2 % par mois pour motorisation thermique immatriculée dès le 1.1.2025; barèmes CO2 antérieurs selon date d'immatriculation; sous déduction de la participation forfaitaire fixe du salarié); CSS art. 33 (1)",
     taxable := fun a _ => luCar a,
-    acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Retenue d'impôt forfaitaire à charge de l'employeur sur régime complémentaire de pension (20 %)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Retenue d'impôt forfaitaire à charge de l'employeur sur régime complémentaire de pension (20 %)",
     statute := "L.I.R. art. 95 (3) et art. 142 (1)-(2) (régime complémentaire de pension financé moyennant un support externe: allocations, cotisations et primes d'assurance versées par l'employeur; retenue d'impôt à charge de l'employeur de 20 %, abstraction faite dans l'imposition par voie d'assiette du salarié)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a), -- L.I.R. art. 142 (1): versement patronal à un régime externe visé à l'art. 95 (3).
     acts := [.levy .pit .employer .central "Retenue d'impôt sur régime complémentaire de pension (art. 142 L.I.R., 20 %)" 2000] },
-  { key := "employerHousingValue", who := .adult, name := "Avantage en nature: logement mis à disposition par l'employeur",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Avantage en nature: logement mis à disposition par l'employeur",
     statute := "L.I.R. art. 95 (1) et art. 104 (2) (estimation au prix moyen usuel); CSS art. 33 (1)",
     taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a),
-    acts := [.add "wages" .income] },
-  { key := "childInvestmentIncome", who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Revenus d'un enfant mineur imposés collectivement avec le contribuable",
     statute := "L.I.R. art. 4 (1) (le contribuable et ses enfants mineurs pour lesquels il obtient une modération d'impôt pour enfant et qui font partie de son ménage sont imposés collectivement)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
     statute := "L.I.R. art. 4 (1) (seuls les enfants mineurs sont imposés collectivement); art. 2 (chaque personne physique résidente est contribuable)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Impôt propre de l'enfant sur sa rémunération",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impôt propre de l'enfant sur sa rémunération",
     statute := "L.I.R. art. 4 (2) (les revenus que les enfants tirent d'une occupation salariée ne tombent pas sous l'imposition collective, même dans l'entreprise du contribuable, art. 46 n° 3)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 -- 2026 individual taxation of spouses: L.I.R. art. 3ter (1)-(2) (Texte coordonné en vigueur au 1.1.2026, ACD,
 -- 08/05/2026, lu_acd_lir_2026_adj3.pdf): "Par dérogation à l'article 119, numéro 2, lettres b) et c), la classe
@@ -554,8 +562,8 @@ def rules25 : List Rule := kidRules ++ [
 -- par conjoint lorsque les deux réalisent des revenus professionnels); art. 154ter (1) (CIM réservé aux contribuables
 -- non mariés). Placed at the end of rules26 so the delta telescopes after wage/income additions (company car, housing).
 def rules26 : List Rule :=
-  (rules25.filter fun r => r.key != "assessmentUnit") ++ [
-    { key := "assessmentUnit", who := .household, name := "Imposition individuelle des conjoints",
+  (rules25.filter fun r => r.key.name != TaxKernel.K.«assessmentUnit».name) ++ [
+    { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Imposition individuelle des conjoints",
       statute := "L.I.R. art. 3ter (1)-(2) (sur demande conjointe, imposition individuelle pure : par dérogation à l'art. 119 n° 2 b) et c), classe d'impôt 1 pour chacun des deux conjoints; option avec réallocation de l'art. 3ter (3) non modélisée), art. 129b (1) (abattement extra-professionnel de 2 250 EUR par conjoint), art. 154ter (1) (CIM réservé aux contribuables non mariés)",
       taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "separate" && TaxKernel.K.«married».bool h then 1 else 0,
       acts := [.separateIndiv] } ]

@@ -50,7 +50,7 @@ def Result.net (r : Result) (gross : Int) : Int :=
 /-- Split a household total over `n` adults (1 or 2), cents. -/
 def share (n : Nat) (i : Nat) (x : Int) : Int := if n < 2 then x else if i = 0 then half1 x else half2 x
 
-def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := false)
+def compute (c : HouseholdLine) (mode : RentMode) (oecd : Bool := false) (em : Bool := false)
     (employmentExemptions : List (Nat × Int) := []) : Result :=
   let n := c.adults.length
   let y := c.year
@@ -152,7 +152,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     rent := mode }
 
 /-- The rent choice: forced by `--rent=...`, else the one that leaves the household more. -/
-def computeBest (args : List String) (c : Canon) (employmentExemptions : List (Nat × Int) := []) : Result :=
+def computeBest (args : List String) (c : HouseholdLine) (employmentExemptions : List (Nat × Int) := []) : Result :=
   let o := args.contains "--oecd"
   let e := args.contains "--euromod"
   if args.contains "--rent=cedolare" then compute c .cedolare o e employmentExemptions
@@ -175,7 +175,7 @@ def comparisonNationalDue (year : Nat) (amount : Int) : Int :=
 #guard comparisonNationalDue 2026 1200 == 1200
 
 /-- Output in cents (`toJsonCents` prints euros with two decimals). -/
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let r := computeBest args c
   let nationalDue (tax : Irpef) := if args.contains "--euromod" then comparisonNationalDue c.year tax.netta else tax.netta
   let sumOf (f : Irpef → Int) : Int := r.people.foldl (fun a (_, t, _, _, _) => a + f t) 0

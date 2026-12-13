@@ -67,7 +67,7 @@ def person (a : Adult) (spouseNoIncome : Bool) (cicRate : Int) : Person :=
   let cic := if w > 25000 && w ≤ 35000 then min 1250 (divR .down (cicRate * taxable) 10000) else 0
   { nis := divR .halfUp nisC 10000, taxable := taxable, tax := pos (tax - cic) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let cic := (c.int? "bbCicRateBp").getD 0
   let inc (a : Adult) : Int := a.wages + a.selfEmployment + a.pension
   let ps : List Person :=

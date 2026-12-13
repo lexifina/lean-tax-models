@@ -58,6 +58,12 @@ def onemT : CanonGlobal := { id := "c", entity := .company, household := { id :=
 #guard onemDue { onemT with raw := Lean.Json.mkObj [("onemUnpaidAtCommencement", .bool true)] } 1000000 == 5000
 #guard onemDue { onemT with year := 2026, raw := Lean.Json.mkObj [("date", .str "2026-09-24")] } 1000000 == 5000
 #guard onemDue { onemT with year := 2026, raw := Lean.Json.mkObj [("date", .str "2026-09-25")] } 1000000 == 5000
+-- provenance: statute (Arrêté 028/CAB/MIN.ET/FMW/RK/09/2025 art. 1: « 0,5 % de la rémunération mensuelle payée », art. 10 in force on signature 25 September 2025; Arrêté 095/2018 art. 1: 0,2 %)
+-- arithmetic: 2026: floor(50*1234567/10000) = 6172; 2025 undated: 25 Sep 2025 is day 267 (0-based: 243+25-1), so
+-- floor((20*267 + 50*98)*1234567/(10000*365)) = floor(12640*1234567/3650000) = 3463 (3463.55)
+#guard ((onem.run [] { onemT with year := 2026, company := { payroll := 1234567 } } []).map (·.due)) == [6172]
+#guard onemDue { onemT with year := 2026 } 1234567 == 6172
+#guard onemDue onemT 1234567 == 3463
 
 
 def inppLevy : EmployerLevy := { name := "INPP contribution (employer, 3 % / 2 % / 1 % by headcount)", level := .central, companies := true, rules := [{ rateBp := 300, tests := [.employeesAtMost 50], ifUnknown := .gradeC, statute := "Ordonnance-loi 206 of 29 June 1964 and Decree 09/55 of 3 December 2009 (INPP); interministerial rate order after 1984 not read; rates by headcount from PwC Worldwide Tax Summaries, Congo, Democratic Republic of the, Individual - Other taxes, social security section: last reviewed 15 October 2024 (an archived copy 2025-11-14, R4/fetch/swp/pwc_cd_indother_wb20251114.txt) and the same rates on the page last reviewed 21 April 2026 (R4/fetch/swp/pwc_cd_indother_live20261121.txt); up to 50 employees (and State-owned companies): 3 %" }, { rateBp := 200, tests := [.employeesAtLeast 51, .employeesAtMost 300], ifUnknown := .gradeC, statute := "Ordonnance-loi 206 of 29 June 1964 and Decree 09/55 of 3 December 2009 (INPP); interministerial rate order after 1984 not read; rates by headcount from PwC Worldwide Tax Summaries, Congo, Democratic Republic of the, Individual - Other taxes, social security section: last reviewed 15 October 2024 (an archived copy 2025-11-14, R4/fetch/swp/pwc_cd_indother_wb20251114.txt) and the same rates on the page last reviewed 21 April 2026 (R4/fetch/swp/pwc_cd_indother_live20261121.txt); 51 to 300 employees: 2 %" }, { rateBp := 100, tests := [.employeesAtLeast 301], ifUnknown := .gradeC, statute := "Ordonnance-loi 206 of 29 June 1964 and Decree 09/55 of 3 December 2009 (INPP); interministerial rate order after 1984 not read; rates by headcount from PwC Worldwide Tax Summaries, Congo, Democratic Republic of the, Individual - Other taxes, social security section: last reviewed 15 October 2024 (an archived copy 2025-11-14, R4/fetch/swp/pwc_cd_indother_wb20251114.txt) and the same rates on the page last reviewed 21 April 2026 (R4/fetch/swp/pwc_cd_indother_live20261121.txt); more than 300 employees: 1 %" }] }
@@ -95,6 +101,18 @@ def inppT4 : CanonGlobal :=
   | .error _ => default
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((inpp.run [] inppT4 []).map (·.due)) == [300000]
+def inppP50 : CanonGlobal :=
+  match Lean.Json.parse "{\"id\": \"p50\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"payroll\": 1234567, \"employees\": 50}}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+def inppP51 : CanonGlobal :=
+  match Lean.Json.parse "{\"id\": \"p51\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"payroll\": 1234567, \"employees\": 51}}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+-- provenance: statute (INPP rates by headcount: up to 50 employees 3 %, 51 to 300 employees 2 %; source chain in inppLevy.statute)
+-- arithmetic: 50 employees: floor(300*1234567/10000) = 37037; 51 employees: floor(200*1234567/10000) = 24691
+#guard ((inpp.run [] inppP50 []).map (·.due)) == [37037]
+#guard ((inpp.run [] inppP51 []).map (·.due)) == [24691]
 def inppT5 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"c5\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"payroll\": 10000000, \"employees\": 301}}" with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
@@ -106,3 +124,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["ONEM: 2018 art. 1 supplies 0.2% before 25 September 2025; 2025 arts. 1, 6 and 10 supply 0.5% thereafter and for contributions unpaid at commencement. date identifies a remuneration event; onemUnpaidAtCommencement=true identifies outstanding contributions. Without date, annual pay is spread uniformly over calendar days, not inferred actual monthly payments. Employer exemptions, individual adult payment dates and penalties are not modelled (grade C)."] else []) ++ inppLevy.unknown g
 
 end CdGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Décret n° 18/041 du 24 novembre 2018 fixant les taux de cotisations dues à la CNSS art. 2-4, 8, 10 (droitcongolais.info file 830.11.18.8, R4/fetch/cd11); assiet; rate 6.5 % + 5 % + 1.5 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((CdGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [130000]
+#guard ((CdGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13000000000]
+-- B2 payroll tests: end

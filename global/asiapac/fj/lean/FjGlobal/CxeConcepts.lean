@@ -1,6 +1,7 @@
 import FjGlobal.MF
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FjGlobal.ChargeIds
 
 /-!
 # Fiji: company capital-account share gains, 2025 and 2026
@@ -67,13 +68,26 @@ def listingUnpriced (g : CanonGlobal) : Bool :=
   let e := text (companyJson g) "listingExchange"
   listingIndex g <= 0 || (e != "" && e != "SPSE" && e != "South Pacific Stock Exchange")
 
+/-- Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule para (3)(b), law/rates_schedule_20261126.txt
+    (sha256 d36a011fa6b68928), 2026: "in respect of a company listed on the South Pacific Stock Exchange for a period of
+    7 tax years from the date of listing ... 15% for tax year 2023 onwards"; para (3)(c) "in respect of any other company
+    ... 25% for tax year 2023 onwards". -/
+def listedYears : Int := 7
+def listedRate : Int := 1500
+def laterRate : Int := 2500
+/-- Rates Schedule para (7), same file: "The rate of Capital Gains Tax is ... 10%". -/
+def cgtRate : Int := 1000
+-- provenance: statute (Rates Regulations 2016 Schedule para (3)(b),(c),(7), law/rates_schedule_20261126.txt, 2026)
+theorem anchor_listed : listedYears = 7 ∧ listedRate = 15 * 100 ∧ laterRate = 25 * 100 ∧ cgtRate = 10 * 100 := by decide
+
 /-- Replace the former listed-class rate after the year's existing profit and
 loss computation. Withholding and other charges retain their own calculation. -/
 def companyCharge (g : CanonGlobal) (c : Charge) : Option Charge :=
-  if g.entity != .company || !g.company.flags.contains "listed" || c.tax != "Income tax on companies" then some c else
+  if g.entity != .company || !g.company.flags.contains "listed" || !c.isId FjGlobal.ChargeIds.IncomeTaxOnCompanies then some c else
   if listingUnpriced g then none else
-  let rate := if listingIndex g <= 7 then 1500 else 2500
-  some (charge c.oecd c.tax c.base (fun _ => c.relieved)
+  let rate := if listingIndex g <= listedYears then listedRate else laterRate
+  -- L057 (reviewer D13): the rebuilt CIT charge keeps its typed id (it is the same charge at the listed-company rate)
+  some (charge c.oecd c.tax (chargeId := c.chargeId) c.base (fun _ => c.relieved)
     (fun x => divR .down (rate * x) BP) c.credit
     (event := c.event) (level := c.level) (bearer := c.bearer)
     (statute := "Income Tax (Rates of Tax and Levies) Regulations 2016 reg 10(2)-(3), LN 55/2023: SPSE listed-company tax years 1-7 at 15%, later years 25%; 2025 and 2026"))
@@ -84,7 +98,7 @@ def charges (g : CanonGlobal) : List Charge :=
     if amount <= 0 then none else some
       (charge .cit "Capital Gains Tax on company shares" amount
         (fun x => if spse g then 0 else x)
-        (fun x => divR .down (1000 * x) BP)
+        (fun x => divR .down (cgtRate * x) BP)
         (event := event) (statute := statute))
 
 /-- Capital gains and losses are separated from accounts profit; no capital loss

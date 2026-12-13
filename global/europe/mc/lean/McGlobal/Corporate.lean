@@ -438,3 +438,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard mcWht.amount { kind := .services, amount := 100000, toCompany := true } == 0
 
 end McGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/legimonaco_isb_wb.txt: "er du 1er janvier 2020 et à 26,5 % pour les exercices ouverts à compter du 1er janvier 2021. À compter du 1er janvier 2022, le taux normal est fixé à 25 %. Article 22 🔗 Copier le texte de ce", quoted): 25 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 250,000 / 2,500,000
+#guard McGlobal.Corporate.p9cit.citTax { profit := 1000000, turnover := 0 } == 250000
+#guard McGlobal.Corporate.p9cit.citTax { profit := 10000000, turnover := 0 } == 2500000
+-- B3 statute tests: end

@@ -1,6 +1,8 @@
+import RuGlobal.Place
 import RuGlobal.Other
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.FamilyIds
 
 /-! # Russia 2026: транспортный налог, Moscow (builder 5, research I c2025/ru.json entry 7)
 
@@ -32,7 +34,7 @@ def tnHpRate26 (hp : Int) : Int :=
 
 def tnExactHp26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
-  g.year == 2026 && 0 < hp && v.kind == "car" && v.region == "77" && v.fuel == .petrol &&
+  g.year == 2026 && 0 < hp && v.kind == .car && RuGlobal.RuPlace.ofText v.region == RuGlobal.RuPlace.code77 && v.fuel == .petrol &&
     0 ≤ v.value && v.value < 10000000
 
 def tnCharge26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
@@ -47,7 +49,7 @@ def tnCharge26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
     (ms.take 1).map (·.toChargeIn g v k)
 
 def tnF26 : Family :=
-  { name := "5200 Транспортный налог (Москва)", covers := [.useOfGoods],
+  { name := "5200 Транспортный налог (Москва)", id := some RuGlobal.FamilyIds.fam5200, covers := [.useOfGoods],
     run := fun _ g _ =>
       if g.vehicles.zipIdx.any (fun (v, k) => tnExactHp26 g v k) then
         g.vehicles.zipIdx.flatMap (fun (v, k) => tnCharge26 g v k)

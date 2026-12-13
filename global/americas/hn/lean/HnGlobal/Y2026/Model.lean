@@ -2,6 +2,7 @@ import HnGlobal.Model
 import TaxKernel.Global2
 import HnGlobal.Y2026.Pit
 import TaxKernel.Keys
+import HnGlobal.FamilyIds
 
 /-!
 # Honduras: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -16,6 +17,12 @@ from `y2026/build/b1/hn_cfg.json`.
 | PIT | changed (A scale, B deductions; Y2026/Pit.lean, builder 5) | line |
 | 1100 stacked family | rebuilt on the 2026 PIT (`capF26`, builder X4) | replace |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): in 1 reworked arm(s) the tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's 2025 family does not reach (agentD12/vac3.py R1-R7), so the filter kept every charge.
 -/
 
 namespace HnGlobal.Y2026
@@ -30,7 +37,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 
 open AmerCommon in
 /-- The 1.x income tax on the 2026 scale (Acuerdo SAR-01-2026, `k26`): the base the 2026 stacked family stacks on. -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax ((k26.computeWith args c).toJson)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax ((k26.computeWith args c).toJson)
 
 open AmerCommon in
 /-- HN 0 (builder X4): the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2: a family stacked on the PIT is never `.same` when the PIT changed):
@@ -40,10 +47,9 @@ def capF26 : Family := stackFamily pitOf26 "1.x model income tax on household in
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Impuesto Sobre Ventas" => .replace ((HnGlobal.model.families.filter (·.name == "Impuesto Sobre Ventas")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto único sobre ganancias de capital (10 %)", "IHSS Enfermedad y Maternidad (patrono)", "IHSS Invalidez, Vejez y Muerte (patrono)", "INFOP (patrono, 1 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto Sobre Ventas: rate unchanged for 2026 (research hn.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)" } })
-  | "1200 Impuesto sobre la renta (personas jurídicas)" => .replace ((HnGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (personas jurídicas)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto único sobre ganancias de capital (10 %)", "IHSS Enfermedad y Maternidad (patrono)", "IHSS Invalidez, Vejez y Muerte (patrono)", "INFOP (patrono, 1 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). Grade B. WHT on non-residents: dividends 10 %, interest 10 %, royalties 25 %, services 25 % (other income 10 %), as modelled (LISR art. 5). (research B; builder B12)" else "; 2026: 1200 Impuesto sobre la renta (personas jurídicas): rate unchanged for 2026 (research hn.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
+  | "Impuesto Sobre Ventas" => .same "Impuesto Sobre Ventas: rate unchanged for 2026 (research hn.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)"
+  | "1200 Impuesto sobre la renta (personas jurídicas)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). Grade B. WHT on non-residents: dividends 10 %, interest 10 %, royalties 25 %, services 25 % (other income 10 %), as modelled (LISR art. 5). (research B; builder B12)" else "; 2026: 1200 Impuesto sobre la renta (personas jurídicas): rate unchanged for 2026 (research hn.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
   | "1100 ganancias de capital (LISR art. 10)" =>
     .same "PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). Grade B. Capital gains 10 % on the net gain whatever the residence (ZOLITUR 4 %); non-resident seller: buyer withholds 4 % of the value as an advance, as modelled. (builder B12, B)"
   | "3000 INFOP" =>
@@ -106,8 +112,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -144,8 +150,16 @@ def model : GlobalModel :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (HnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((HnGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Impuesto sobre la renta (personas jurídicas)"].all fun n => (HnGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard HnGlobal.model.families.all fun f => (f.name == "Impuesto Sobre Ventas") == (f.id == some HnGlobal.FamilyIds.ImpuestoSobreVentas)
+#guard model.families.all fun f => (f.name == "Impuesto Sobre Ventas") == (f.id == some HnGlobal.FamilyIds.ImpuestoSobreVentas)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking the capital stacking family by its typed id (AmerCommon.capitalStackId) selects exactly the families its printed name did)
+#guard HnGlobal.model.families.all fun f => (f.name == "1100 capital income and gains stacked on the 1.x model") == (f.id == some AmerCommon.capitalStackId)
+#guard model.families.all fun f => (f.name == "1100 capital income and gains stacked on the 1.x model") == (f.id == some AmerCommon.capitalStackId)
 end HnGlobal.Y2026
 
 namespace HnGlobal

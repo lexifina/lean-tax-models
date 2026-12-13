@@ -1,3 +1,4 @@
+import LiGlobal.Sub
 import LiGlobal.Pit
 import LiGlobal.Consumption
 import LiGlobal.Corporate
@@ -19,6 +20,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := LiGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside LiSub, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families ++ [LiGlobal.F2Gains0.family25] ++ [LiGlobal.F2Excise2.family25] ++ [LiGlobal.X1Vehicles5.family25] ++ [LiGlobal.K3Records7.family25],
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent ++ [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax: Steuergesetz (SteG) Art. 1 (version of 1.1.2025, v34) levies none; real estate is in the wealth-tax base at the 4 % notional return; PwC 9.6.2026 'No property taxes are applicable in Liechtenstein' (reviewer R19, B) (reviewer G1)" }],
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -26,7 +28,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (LiTax.country.computeWith args c).toJson :=
   conservative_pit model LiTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

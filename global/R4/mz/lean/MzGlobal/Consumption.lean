@@ -1,3 +1,4 @@
+import MzGlobal.Sub
 import R4Common
 import R4Common.K21
 import TaxKernel.WellFormed
@@ -36,7 +37,7 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "ICE cigarros", perUnitNum := 540, perUnitDen := 1000, vatBp := 1600, statute := "Código do ICE tabela 2402.20.00 (540 MT por mil, 2025)" } ]
 
 def separateIceHeading (customs : CustomsX) : Option String :=
-  (hsNormalize customs.hsRaw).bind fun hs =>
+  (customs.hsRaw.code?).bind fun hs =>
     if ["21069011", "21069013", "21069040", "21069050",
         "23091000", "23099010", "23099020", "24029000",
         "24041100", "24041210", "24041290", "24041900", "24049110", "24049190", "24049200", "24049900",
@@ -124,14 +125,14 @@ def classifiedPureAlcohol (code : String) : Option ClassifiedPureAlcohol :=
   | _ => none
 
 def classifiedAlcoholCode (customs : CustomsX) : Option String :=
-  (hsNormalize customs.hsRaw).bind fun hs =>
+  (customs.hsRaw.code?).bind fun hs =>
     if (aromatisedWineHs hs).isSome || (classifiedPureAlcohol hs).isSome then some hs
     else ["22030060", "22060000", "22042910"].find? (fun code => hsCovers code hs)
 
 def classifiedIceDateSupported (year : Nat) (facts : SpendX) : Bool :=
-  let day := dateKey facts.date
+  let day := dateKey facts.date.text
   if year == 2025 then
-    facts.date == "" || decide (20250101 ≤ day ∧ day ≤ 20251231)
+    facts.date == TaxKernel.Global.DateIn.absent || decide (20250101 ≤ day ∧ day ≤ 20251231)
   else year == 2026 && decide (20260115 ≤ day ∧ day ≤ 20261231)
 
 inductive TobaccoSpecific where
@@ -146,7 +147,7 @@ structure ClassifiedTobacco where
   specific : TobaccoSpecific
 
 def classifiedTobacco (customs : CustomsX) : Option ClassifiedTobacco :=
-  (hsNormalize customs.hsRaw).bind fun hs =>
+  (customs.hsRaw.code?).bind fun hs =>
     let lines : List ClassifiedTobacco :=
       [⟨"2402.10.00", "ICE charutos e cigarrilhas", "cigar or cigarillo", "30(1)(a)", .perKg 550⟩,
        ⟨"2402.20.00", "ICE cigarros", "cigarettes containing tobacco", "30(1)(b)", .perThousandSticks 540⟩,
@@ -161,7 +162,7 @@ def classifiedTobacco (customs : CustomsX) : Option ClassifiedTobacco :=
 def tobaccoOutcome (year : Nat) (spend : Spend) (facts : SpendX) (customs : CustomsX)
     (tariff : ClassifiedTobacco) : Except String Charge :=
   if !classifiedIceDateSupported year facts then .error "applicable dated rate not verified"
-  else if facts.sub == "mzArticle33ControlledDestruction" then
+  else if MzGlobal.MzSub.ofText facts.sub == MzGlobal.MzSub.«mzArticle33ControlledDestruction» then
     .ok (charge .excise tariff.name 0 id (fun _ => 0) (event := facts.sub) (bearer := .consumer)
       (statute := "CICE art. 33(1)(e): destruction by decision and under control of the competent authorities"))
   else
@@ -170,8 +171,8 @@ def tobaccoOutcome (year : Nat) (spend : Spend) (facts : SpendX) (customs : Cust
     | .perThousandSticks rate =>
       if spend.good != .cigarettes || spend.quantity ≤ 0 then .error "positive cigarette count required"
       else
-        let foreign := customs.origin != "" && !["domestic", "MZ", "MOZ"].contains customs.origin
-        let localReduction := !facts.imported && !foreign && facts.sub == "mzArticle28CertifiedLocal"
+        let foreign := customs.origin != TaxKernel.Global.OriginIn.absent && !(customs.origin == TaxKernel.Global.OriginIn.domestic || customs.origin.isOneOf [TaxKernel.Global.Iso3166.MZ])
+        let localReduction := !facts.imported && !foreign && MzGlobal.MzSub.ofText facts.sub == MzGlobal.MzSub.«mzArticle28CertifiedLocal»
         let statute := s!"CICE arts. {tariff.incidence}, 34 and annex HS {tariff.hs}: {rate} MT per thousand cigarettes"
         let qualification := if localReduction then "; CICE art. 28, qualified certified local production" else ""
         let rule : ExciseRule := {
@@ -182,7 +183,7 @@ def tobaccoOutcome (year : Nat) (spend : Spend) (facts : SpendX) (customs : Cust
           statute := statute ++ extension ++ qualification }
         .ok (rule.toCharge year spend facts)
     | .perKg rate =>
-      if !facts.imported || ["domestic", "MZ", "MOZ"].contains customs.origin then
+      if !facts.imported || (customs.origin == TaxKernel.Global.OriginIn.domestic || customs.origin.isOneOf [TaxKernel.Global.Iso3166.MZ]) then
         .error "ordinary import not established; domestic or other valuation not modelled"
       else if customs.customsValue < 0 then .error "declared customs value required"
       else if facts.massG ≤ 0 then .error "positive mass in grams required"
@@ -225,7 +226,7 @@ structure ClassifiedFuel where
   centsPerLitre : Int
 
 def classifiedFuel (customs : CustomsX) : Option ClassifiedFuel :=
-  (hsNormalize customs.hsRaw).bind fun hs =>
+  (customs.hsRaw.code?).bind fun hs =>
     let tariffs : List ClassifiedFuel :=
       [⟨"2710.12.31", "ICE gasolina de aviação", "aviation gasoline", "36(1)(b)", "Gasolinas de aviação — 4,67/Litro", 467⟩,
        ⟨"2710.12.40", "ICE carboreatores", "jet fuel", "36(1)(c)", "Carboreatores (jetfuel) — 1,02/Litro", 102⟩,
@@ -258,7 +259,7 @@ def classifiedFuelCharges (g : CanonGlobal) : List Charge :=
 
 def nonIncidenceIceCharges (g : CanonGlobal) : List Charge :=
   (consumptionC g).filterMap fun (_, facts, customs) =>
-    let tariff : Option (String × String × String) := match hsNormalize customs.hsRaw with
+    let tariff : Option (String × String × String) := match customs.hsRaw.code? with
       | some "33049110" => some ("3304.91.10", "ICE pós para bebés", "Pós para bebés")
       | some "85287210" => some ("8528.72.10", "ICE televisores a cores até 46 polegadas", "De dimensão não superior a 46 Polegadas")
       | _ => none
@@ -621,14 +622,14 @@ def fuel25 : List ExciseRule :=
 
 def relief25 (s : Spend) (x : SpendX) : Int :=
   let alcohol := s.good == .beer || s.good == .wine || s.good == .spirits
-  if alcohol && x.sub == "mzArticle26CustomsDestruction" then 0
-  else if s.good == .cigarettes && x.sub == "mzArticle33ControlledDestruction" then 0
+  if alcohol && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle26CustomsDestruction» then 0
+  else if s.good == .cigarettes && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle33ControlledDestruction» then 0
   else if !x.imported && (alcohol || s.good == .cigarettes) &&
-      x.sub == "mzArticle28CertifiedLocal" then 25
-  else if !x.imported && alcohol && x.sub == "mzArticle27Year1" then 70
-  else if !x.imported && alcohol && x.sub == "mzArticle27Year2" then 80
-  else if !x.imported && alcohol && x.sub == "mzArticle27Year3" then 90
-  else if s.good == .diesel && x.sub == "mzArticle39VerifiedAgriculture" then 50
+      MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle28CertifiedLocal» then 25
+  else if !x.imported && alcohol && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle27Year1» then 70
+  else if !x.imported && alcohol && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle27Year2» then 80
+  else if !x.imported && alcohol && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle27Year3» then 90
+  else if s.good == .diesel && MzGlobal.MzSub.ofText x.sub == MzGlobal.MzSub.«mzArticle39VerifiedAgriculture» then 50
   else 100
 
 def classifiedAlcoholCharges (g : CanonGlobal) : List Charge :=
@@ -640,7 +641,7 @@ def classifiedAlcoholCharges (g : CanonGlobal) : List Charge :=
     let aromatisedWine := aromatisedWineHs code
     let pureAlcohol := classifiedPureAlcohol code
     let product := { spend with good := if opaqueBeer then .beer else (pureAlcohol.map (·.good)).getD .wine }
-    let imported := facts.imported || (customs.origin != "" && customs.origin != "MZ" && customs.origin != "domestic")
+    let imported := facts.imported || (customs.origin != TaxKernel.Global.OriginIn.absent && customs.origin != (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.MZ) && customs.origin != TaxKernel.Global.OriginIn.domestic)
     let production := { facts with imported := imported }
     let relief := relief25 product production
     let factor := if g.year == 2026 && (relief == 70 || relief == 80 || relief == 90) then 100 else relief

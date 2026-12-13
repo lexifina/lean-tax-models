@@ -15,15 +15,15 @@ def roundCharge (ch : Charge) : Charge :=
 def depositGiftEvents (g : CanonGlobal) : List String :=
   (transfersX g).zipIdx.filterMap fun ((transfer, facts), index) =>
     if transfer.kind == .gift && facts.assetKind == some .deposits && transfer.statutoryValue > 0 &&
-        transfer.homeValue ≤ 0 && transfer.businessValue ≤ 0 && facts.realPropertyValue ≤ 0 then
+        transfer.homeValue ≤ 0 && transfer.businessValue ≤ 0 && facts.realPropertyValue.all (· ≤ 0) then
       some s!"transfer {index + 1} (gift)"
     else none
 
 def withRegistration (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun family =>
-    if family.name == MrGlobal.mutImm.name then
+    if family.isFamily MrGlobal.mutImm then
       { family with run := fun args g prior => (family.run args g prior).map roundCharge }
-    else if family.name == MrGlobal.donation.name then
+    else if family.isFamily MrGlobal.donation then
       { family with run := fun args g prior =>
           let deposits := depositGiftEvents g
           (family.run args g prior).filter fun charge => !deposits.contains charge.event }

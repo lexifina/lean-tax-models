@@ -26,7 +26,7 @@ def tax (x : Int) : Int := divR .down (1500 * pos x) BP
 def priorCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || (g.disposals.filter inScope).isEmpty then [] else
   [charge .pit name (isum ((g.disposals.filter inScope).map (·.gain))) (fun _ => gains g.disposals) tax
-     (event := "disposals") (statute := statute)]
+     (event := "disposals") (onDisposal := true) (statute := statute)]
 
 abbrev SaleRecord := Disposal × Lean.Json
 
@@ -66,7 +66,7 @@ def annualResults (g : CanonGlobal) : List (List Charge × List String) :=
     if records.any (fun row => specialSaleFacts row.2) then return ([], [note])
     let items := records.map (·.1)
     if !(items.any (fun item => item.kind == .listedShares && item.proceeds < item.cost)) then
-      let result := (priorCharges { g with disposals := items }).map (fun line => { line with event := event })
+      let result := (priorCharges { g with disposals := items }).map (fun line => { line with event := event, onDisposal := true })
       let warnings := if items.any (fun item => !item.kind.isShares || item.gain < 0) then
         [s!"1100 disposals, adult {seller + 1}: other asset basis, personal exemptions and other losses not fully modelled"] else []
       return (result, warnings)

@@ -41,7 +41,7 @@ def person25 (wage se rent contrib invoices : Int) : Person :=
 def noteSMN : String :=
   "credit D.S. 21531 art. 8 c) 2: 13 % of 2 SMN a month January-April 2025, of 1 SMN from May 2025 (D.S. 5383 disposicion adicional unica)"
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
@@ -188,6 +188,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end BoGlobal

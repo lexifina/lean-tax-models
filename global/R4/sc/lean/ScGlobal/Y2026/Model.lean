@@ -11,6 +11,10 @@ from `y2026/build/b1/sc_cfg.json`.
 |---|---|
 | 5111 Value added tax | same (B): VAT Third Schedule 15 % untouched (SI 20/2025 adds a temporary FIFA ticket exemption, SI 56/2025 renames an authority).  |
 | 5121 Excise tax | same (B): complete screen of the SRC legislation page (fetched 23.11.2026; lists every tax Act and S.I. by tax, current to Act 13  |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 2 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace ScGlobal.Y2026
@@ -26,10 +30,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Value added tax" => .replace ((ScGlobal.model.families.filter (·.name == "5111 Value added tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Business tax on payments to non-residents (s. 8)", "Business tax (entities)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: VAT Third Schedule 15 % untouched (SI 20/2025 adds a temporary FIFA ticket exemption, SI 56/2025 renames an authority). (Reviewer R13; builder B13, B)" } })
-  | "5121 Excise tax" => .replace ((ScGlobal.model.families.filter (·.name == "5121 Excise tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Business tax on payments to non-residents (s. 8)", "Business tax (entities)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: complete screen of the SRC legislation page (fetched 23.11.2026; lists every tax Act and S.I. by tax, current to Act 13 of 2026 and S.I. 68 of 2026): the 2025-26 instruments are SI 9, 102 of 2025 (CRS), SI 20 and 56 of 2025 (VAT First/Second Schedule exemptions, read), SI 55 of 2025 (excise remi ... (Reviewer R13; builder B13, B)" } })
+  | "5111 Value added tax" => .same "VAT Third Schedule 15 % untouched (SI 20/2025 adds a temporary FIFA ticket exemption, SI 56/2025 renames an authority). (Reviewer R13; builder B13, B)"
+  | "5121 Excise tax" => .same "complete screen of the SRC legislation page (fetched 23.11.2026; lists every tax Act and S.I. by tax, current to Act 13 of 2026 and S.I. 68 of 2026): the 2025-26 instruments are SI 9, 102 of 2025 (CRS), SI 20 and 56 of 2025 (VAT First/Second Schedule exemptions, read), SI 55 of 2025 (excise remi ... (Reviewer R13; builder B13, B)"
   | "1200 Business tax (entities)" =>
     .same "Business Tax: the latest instruments are SI 102, 107, 108 of 2024 (in the 2025 model); entities 15 % on the first SCR 1,000,000 and 25 % above unchanged.; Business Tax First Schedule item 3 (non-resident withholding) last amended by SI 107/2024 (in the 2025 model): ordinary technical fees 15 %, qualifying management fees payable by a financial institution operating in Seychelles 33 % under S.I. 92/2010; subject to Business Tax Act ss. 5, 8 and 66. Item 3(e) nonresident deposit and bank-to-bank rates in S.I. 107/2024 retained for 2026. (Reviewer R13; builder B13, B)"
   | "6000 Tourism Marketing Tax (reviewer F3)" => .replace [ScGlobal.F3Company1.family26]
@@ -49,7 +51,7 @@ def model : GlobalModel := ScGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ScGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end ScGlobal.Y2026
 

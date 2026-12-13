@@ -101,3 +101,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000000, toCompany := false, stakeBp := BP } == 80000
 
 end TtGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ird_corporations.txt: "gable profits of the company arising in that year at the rate of 25%, up to 2016-12-31. For income year 2017 the rate was 25% up to $1,000,000.00 and 30% for every dollar over $1,000,000.00.", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 300,000 / 3,000,000
+#guard TtGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 300000
+#guard TtGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 3000000
+-- B3 statute tests: end

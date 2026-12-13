@@ -76,4 +76,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (c0 2025).amount 50000 == 11000
 #guard (c0 2025).amount 200000 == 44000
 
+
+-- provenance: statute (Law 2464-VI art. 8(5) 22 %, art. 1 maximum 20 minimum wages; Budget 4695-IX art. 8 "8647 гривень": 20 x 8,647 = 172,940; 12 x 172,940 = 2,075,280; minimum 12 x 8,647 = 103,764)
+#guard monthlyCeiling 2026 == 172940 && monthlyCeiling 2025 == 160000 && ordinaryBase 2026 50000 Lean.Json.null == 103764 && (c0 2026).ceiling == 2075280 && (c0 2026).sched == Schedule.flat 2200
+
 end UaGlobal.Social

@@ -3,6 +3,7 @@ import CnGlobal.Property
 import TaxKernel.Global2.Attributes
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnGlobal.FamilyIds
 
 /-!
 # China 2025: individual income tax on investment income and gains, stamp duty on share sales (1100, 4400)
@@ -16,19 +17,29 @@ import TaxKernel.KeyRead
 namespace CnGlobal.Capital
 open TaxKernel TaxKernel.Global
 
+/-- L057 (reviewer D5 2026-12-12): the lottery's issuing system (`lotteryType`, "welfare" / "sports"; the reader admits no
+other) and draw mode (`lotteryMode`, "computerDraw" / "instantTicket"); were Strings compared in the grouping. -/
+inductive LotterySystem where
+  | welfare | sports
+  deriving Repr, BEq, DecidableEq, Inhabited
+inductive LotteryMode where
+  | computerDraw | instantTicket
+  deriving Repr, BEq, DecidableEq, Inhabited
+
 /-- 公告2024年第12号 I-II: “不超过10000元暂免”; “同一人在同一期同一游戏中…全部奖金”;
 “即开型彩票以一张彩票奖金为一次中奖收入”. IITLaw2018 arts2(9),3(3),6(6):
 “税率为百分之二十”, “以每次收入额为应纳税所得额”. National, both2025/2026.
 Actual ordinary-draw or physical-ticket identity is required; incomplete input sets
 remain uncomputed. Sources, original words and conditions: owners/CN/LOTTERY_REVIEW.md. -/
+-- L057 (D5): the game, draw issue and ticket are input identifiers (`TaxKernel.Global.RecordId`), compared for equality only.
 structure LotteryPart where
   amount : Int
   person : Nat
-  system : String
-  mode : String
-  game : String
-  issue : String
-  ticket : String
+  system : LotterySystem
+  mode : LotteryMode
+  game : TaxKernel.Global.RecordId
+  issue : TaxKernel.Global.RecordId
+  ticket : TaxKernel.Global.RecordId
   first : Nat
 
 def lotteryRecords (g : CanonGlobal) : List (Lean.Json × Nat) :=
@@ -56,7 +67,7 @@ def lotteryPart (g : CanonGlobal) (j : Lean.Json) (k : Nat) : Option LotteryPart
   let nonblank := fun (s : String) => s.toList.any (fun c => !c.isWhitespace)
   if !((mode == "computerDraw" && nonblank game && nonblank issue) ||
       (mode == "instantTicket" && nonblank ticket)) then none else pure ()
-  some { amount, person := person.toNat, system, mode, game, issue, ticket, first := k }
+  some { amount, person := person.toNat, system := if system == "welfare" then .welfare else .sports, mode := if mode == "computerDraw" then .computerDraw else .instantTicket, game := ⟨game⟩, issue := ⟨issue⟩, ticket := ⟨ticket⟩, first := k }
 
 def lotteryParts (g : CanonGlobal) : List LotteryPart :=
   (lotteryRecords g).filterMap fun (j, k) => lotteryPart g j k
@@ -65,7 +76,7 @@ def lotteryInputReady (g : CanonGlobal) : Bool :=
   g.entity == .household &&
   (lotteryRecords g).all (fun (j, k) => (lotteryPart g j k).isSome) &&
   (lotteryParts g).all (fun a => (lotteryParts g).all (fun b =>
-    a.mode != "instantTicket" || b.mode != "instantTicket" ||
+    a.mode != LotteryMode.instantTicket || b.mode != LotteryMode.instantTicket ||
       a.system != b.system || a.ticket != b.ticket || a.person == b.person))
 
 def lotterySameGroup (a b : LotteryPart) : Bool :=
@@ -112,9 +123,9 @@ def ordinaryInterestCharges (l : IncomeAttrLevy) (g : CanonGlobal) : List Charge
   (incomeItems g l.kind).filterMap fun it =>
     if nationalBondExempt it then none else
     match l.status g it with
-    | .go a => some (charge l.oecd l.tax a (l.window.share g.year it.date)
+    | .go a => some (charge l.oecd l.tax a (l.window.share g.year it.date.text)
         (fun x => divR .down (x * l.rateNum) l.rateDen) (event := it.event)
-        (level := l.level) (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year it.date))
+        (level := l.level) (bearer := l.bearer) (statute := l.statute ++ l.window.shareNote g.year it.date.text))
     | _ => none
 
 def nationalBondCharges (g : CanonGlobal) : List Charge :=
@@ -404,7 +415,7 @@ def homeSaleCharges (g : CanonGlobal) : List Charge :=
     let j := (TaxKernel.K.«disposals».arr g.raw).getD i Lean.Json.null
     (homeSaleBase j d).map fun b =>
       charge .pit "个人所得税 (住房转让所得)" b id (fun v => divR .down (2000 * v) BP)
-        (event := s!"disposal {i + 1}") (level := .central)
+        (event := s!"disposal {i + 1}") (disposal := some i) (level := .central)
         (statute := "个人所得税法 arts2(8),3(3),6(5); 国办发〔2013〕17号 II; five-year self-use and sole-family-home exemption restated in 京政办发〔2013〕17号 II(7); 财税〔2018〕164号 VIII")
 
 def homeSaleWarnings (g : CanonGlobal) : List String :=
@@ -418,16 +429,16 @@ def homeSaleWarnings (g : CanonGlobal) : List String :=
       some s!"1100 home transfer {i + 1}: domestic individual sale and supplied statutory basis/costs; sole-family exemption needs cnSoleFamilyHome and at least60 cnHomeSelfUseMonths, consistent with any holding period; vouchers, valuation adjustments, special basis rules and later reinvestment refunds not computed"
 
 def fam1 : Family :=
-  { name := "1100 capital gains", covers := [.pit],
+  { name := "1100 capital gains", id := some CnGlobal.FamilyIds.fam1100CapitalGains, covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.disposals.zipIdx.filter fun (d, _) => [.unlistedShares, .realEstate, .land].contains d.kind).map fun (d, k) =>
-        charge .pit "个人所得税 (财产转让所得 20 %)" d.gain pos (fun b => divR .down (2000 * b) BP) (event := s!"disposal {k + 1}") (level := .central) (statute := "个人所得税法 art. 2 (8), art. 3 (3)")) ++ homeSaleCharges g }
+        charge .pit "个人所得税 (财产转让所得 20 %)" d.gain pos (fun b => divR .down (2000 * b) BP) (event := s!"disposal {k + 1}") (disposal := some k) (level := .central) (statute := "个人所得税法 art. 2 (8), art. 3 (3)")) ++ homeSaleCharges g }
 
 def fam2 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ => 
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, k) =>
-        charge .transactions "印花税 (证券交易, seller 0.05 %)" d.proceeds pos (fun b => divR .down (5 * b) BP) (event := s!"disposal {k + 1}") (statute := "印花税法 (2021) 税目税率表; 公告2023年第39号")) }
+        charge .transactions "印花税 (证券交易, seller 0.05 %)" d.proceeds pos (fun b => divR .down (5 * b) BP) (event := s!"disposal {k + 1}") (disposal := some k) (statute := "印花税法 (2021) 税目税率表; 公告2023年第39号")) }
 
 def families : List Family := [fam0, fam1, fam2]
 

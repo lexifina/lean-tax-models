@@ -7,8 +7,8 @@ Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 0
 namespace SzGlobal
 open TaxKernel TaxKernel.Global
 
-def enpf : Family :=
-  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (a)-(b) (as reproduced by the Fund, held sz/law/w5/enpf_home_notice_LN5_2025.txt); FT grid declared deviation: 2026 cap (E4,300/month = E51,600/year) applied to 2025-26 tax year (pa/YEARCHECK_FT.md)" (level := .social)
+def enpf : Family := Family.withFamilyId (
+  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (a)-(b) (as reproduced by the Fund, held sz/law/w5/enpf_home_notice_LN5_2025.txt); FT grid declared deviation: 2026 cap (E4,300/month = E51,600/year) applied to 2025-26 tax year (pa/YEARCHECK_FT.md)" (level := .social)) ⟨"SzGlobal.Y2026.Social.enpf26"⟩
 
 def enpfT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 96000, employees := 1 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -18,3 +18,10 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end SzGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (a)-(b) (as reproduced by the Fun; rate 5 %, ceiling 51,600 a year = 51,600 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((SzGlobal.enpf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 515990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25799500]
+#guard ((SzGlobal.enpf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 516000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25800000]
+#guard ((SzGlobal.enpf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 516010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25800000]
+-- B2 payroll tests: end

@@ -9,15 +9,15 @@ So the 2025 rules apply to purchases dated before 1.4.2026 (validTo exclusive), 
 namespace ArGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global ArGlobal.Consumption
 
-def segRules26 : List ExciseRule := segRules "2026-04-01"
+def segRules26 : List ExciseRule := segRules (some (TaxKernel.Global.CalDay.ymd 2026 4 1))
 def segF26 : Family := segFor segRules26
 
 def segDue (y : Nat) (s : Spend) (x : SpendX) : List Int :=
   ((segRules26.filter (·.appliesTo y s x)).take 1).map (·.dutyOn s x)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard segDue 2026 { good := .insurance, amount := 10010 } { date := "2026-03-31" } == [10]
-#guard segDue 2026 { good := .insurance, amount := 10010 } { date := "2026-04-01" } == []
-#guard segDue 2026 { good := .insurance, amount := 12300 } { date := "2026-02-01", imported := true } == [2300]
+#guard segDue 2026 { good := .insurance, amount := 10010 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 31)) } == [10]
+#guard segDue 2026 { good := .insurance, amount := 10010 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 4 1)) } == []
+#guard segDue 2026 { good := .insurance, amount := 12300 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 2 1)), imported := true } == [2300]
 
 end ArGlobal.Y2026.Consumption

@@ -1,4 +1,5 @@
 import PeGlobal.Pit
+import PeGlobal.FamilyIds
 import TaxKernel.Global2
 
 /-!
@@ -30,11 +31,11 @@ def uitV : Int := 5350
 
 /-- D.Leg. 776 arts. 30-33: 1 % of the original value of cars, camionetas and station wagons in their first three years, at least 1.5 % of the UIT. -/
 def vehicular : VehicleTax :=
-  { name := "Impuesto al Patrimonio Vehicular", kinds := ["car", "pickup", "pickupSingleCab", "stationWagon", "van"],
+  { name := "Impuesto al Patrimonio Vehicular", kinds := [.car, .pickup, .pickupSingleCab, .stationWagon, .van],
     regFrom := 2022, regTo := 2024, parts := [(.value, { steps := [(0, 100)], den := 10000 })], minAmount := 80,
     level := .local, statute := "D.Leg. 776 (Ley de Tributación Municipal) arts. 30-33: 1 % of the original value, vehicles up to three years old, at least 1.5 % of the UIT (S/ 5,350 in 2025: 80.25)" }
 
-def vehF : Family := vehicleTaxFamily "Impuesto al Patrimonio Vehicular" [vehicular]
+def vehF : Family := (vehicleTaxFamily "Impuesto al Patrimonio Vehicular" [vehicular]).withFamilyId PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular
 
 def families : List Family := [vehF]
 

@@ -3,6 +3,8 @@ import BrGlobal.Shared.LegalFacts
 import BrGlobal.Shared.StatutoryOps
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BrGlobal.FamilyIds
+import BrGlobal.ChargeIds
 
 /-!
 # Brazil: Simples Nacional turnover-history & ownership-affiliation reader (`BrGlobal.SharedWiring`)
@@ -24,6 +26,10 @@ def coJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«company».
 def hasField (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
 
+/-- One bracket of the Simples Nacional table (LC 123/2006 Anexo I, commerce). **Year (L055, reviewer D4 2026-12-12):**
+the table (`annex1Table`) is the one the model applies to every year it answers (2025, 2026): the Anexo I wording of
+LC 155/2016, in force from 1 January 2018, which neither year amended; a year whose table differs would need its own
+`annex1Table` chosen by the line's year. -/
 structure Annex1Bracket where
   upper : Int
   nominalBp : Int
@@ -287,13 +293,13 @@ def isSimplesReplacedPayrollFamily (name : String) : Bool :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name == "1200 IRPJ" then
+      if (f.id == some BrGlobal.FamilyIds.fam1200Irpj) then
         { f with run := fun args g prev =>
             match evaluateBr g with
             | .eligible irpj csll _ _ annualRpa _ =>
               -- Preserve the year-specific non-resident WHT charges (2025: Lei 9.249/1995 art. 10 & MP 2.159-70/2001 art. 3;
               -- 2026: Lei 9.249/1995 art. 10 §§ 4º-5º inserted by Lei 15.270/2025 art. 8, plus qualifiedTechnicalServices).
-              let whtCharges := (f.run args g prev).filter fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL"
+              let whtCharges := (f.run args g prev).filter fun ch => !BrGlobal.ChargeIds.isIrpj ch && !BrGlobal.ChargeIds.isCsll ch
               let st := "LC 123/2006 arts. 3, 13, 13-A, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12; 2026: LC 214/2025 art. 544 III)"
               [flatCharge .cit "Simples Nacional — IRPJ (LC 123/2006 Anexo I)" irpj (base := annualRpa) (statute := st),
                flatCharge .cit "Simples Nacional — CSLL (LC 123/2006 Anexo I)" csll (base := annualRpa) (statute := st)]
@@ -328,3 +334,22 @@ def dated (d : DatedModel) : DatedModel :=
   { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end BrGlobal.SharedWiring
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): LC 123/2006 Anexo I (redação LC 155/2016, from 1.1.2018; Câmara norma atualizada read
+30.11.2026, law/br_lc123_2006_camara_normaatualizada_20261130.txt): "Alíquotas e Partilha do Simples Nacional -
+Comércio", faixas 180.000,00 / 360.000,00 / 720.000,00 / 1.800.000,00 / 3.600.000,00 / 4.800.000,00 at 4,00 / 7,30 /
+9,50 / 10,70 / 14,30 / 19,00 % less 0 / 5.940 / 13.860 / 22.500 / 87.300 / 378.000; partilha IRPJ / CSLL / Cofins /
+PIS / CPP / ICMS 5,50 / 3,50 / 12,74 / 2,76 / 41,50 / 34,00 % (faixas 1-2), 42,00 / 33,50 % CPP / ICMS (3-5), 13,50 /
+10,00 / 28,27 / 6,13 / 42,10 / - (6). Art. 18 § 1º-A effective rate (RBT12 x Aliq - PD) / RBT12 on a month's receipts of
+100.000,00: RBT12 360.000 -> (26.280 - 5.940) / 360.000 = 5,65 %: DAS 5.650,00, IRPJ 310,75, CSLL 197,75, CPP 2.344,75,
+the rest 2.796,75; RBT12 4.800.000 -> 534.000 / 4.800.000 = 11,125 %: 11.125,00, IRPJ 1.501,875 -> 1.501,88, CSLL
+1.112,50, CPP 4.683,625 -> 4.683,63 (cents half up), the rest 3.826,99. -/
+-- provenance: statute (LC 123/2006 art. 18 § 1º-A and Anexo I, law/br_lc123_2006_camara_normaatualizada_20261130.txt, via anchor anchor_BrGlobal_Req57SimplesSublimit_eppCeiling)
+#guard BrGlobal.SharedWiring.annex1Table.map (fun b => (b.upper, b.nominalBp, b.deduction, b.irpjBp, b.csllBp, b.cofinsBp, b.pisBp, b.cppBp, b.icmsBp)) ==
+  [(180000, 400, 0, 550, 350, 1274, 276, 4150, 3400), (360000, 730, 5940, 550, 350, 1274, 276, 4150, 3400),
+   (720000, 950, 13860, 550, 350, 1274, 276, 4200, 3350), (1800000, 1070, 22500, 550, 350, 1274, 276, 4200, 3350),
+   (3600000, 1430, 87300, 550, 350, 1274, 276, 4200, 3350), (4800000, 1900, 378000, 1350, 1000, 2827, 613, 4210, 0)]
+#guard (let c := BrGlobal.SharedWiring.annex1MonthCents 360000 100000; (c.total, c.irpj, c.csll, c.cpp, c.indirect)) == (565000, 31075, 19775, 234475, 279675)
+#guard (let c := BrGlobal.SharedWiring.annex1MonthCents 4800000 100000; (c.total, c.irpj, c.csll, c.cpp, c.indirect)) == (1112500, 150188, 111250, 468363, 382699)
+-- B8 statute tests: end

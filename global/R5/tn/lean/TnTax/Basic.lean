@@ -118,7 +118,7 @@ def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) (interest : Int 
   let wageOnly := a.selfEmployment == 0 && rent == 0 && interest == 0
   { net := ni, tax := max (taxOn ni) floor, css := css ni wageOnly, cssNumerator := cssTicks ni wageOnly }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 20
   let a1 := c.adult1
   let rent := c.rentalIncome
@@ -198,5 +198,14 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "t", year := 2025, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
 #guard (out { id := "t", year := 2026, adults := [{ wages := 20000 }, { wages := 15000 }], married := false, children := [{ age := 10 }] }).incomeTax = 3512
+
+-- O3C literal pins: begin
+-- provenance: statute (Code IRPP/IS art. 44 I barème LF 2025, same bands as TnGlobal.Residence.bareme; 70010 → 20754, 72012 → 21554, 50005 → 13151 by hand)
+#guard taxOn 70010 = 20754 ∧ taxOn 72012 = 21554 ∧ taxOn 50005 = 13151
+-- provenance: statute (contribution sociale solidaire 0,5 % of taxable income, in ticks of 1/10000 dinar: 0,5 % × 72012 × 10000 = 3600600; 50005 → 2500250; 20023 → 1001150)
+#guard cssTicks 72012 false = 3600600 ∧ cssTicks 50005 false = 2500250 ∧ cssTicks 20023 false = 1001150
+-- provenance: statute (Code IRPP/IS art. 44 II: minimum 0,2 % of turnover, « 300 dinars » floor: 0,2 % × 234567 = 469,1 → 469; 100000 → 200 < 300 → 300; 1234567 → 2469)
+#guard minTax 1 234567 = 469 ∧ minTax 1 100000 = 300 ∧ minTax 1 1234567 = 2469
+-- O3C literal pins: end
 
 end TnTax

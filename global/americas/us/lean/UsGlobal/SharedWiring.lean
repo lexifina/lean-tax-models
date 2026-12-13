@@ -2,6 +2,8 @@ import UsGlobal.IncomeComponents
 import UsGlobal.Shared.StatutoryOps
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.FamilyIds
+import UsGlobal.ChargeIds
 
 /-!
 # United States: shared-interface readers (`UsGlobal.SharedWiring`)
@@ -279,7 +281,7 @@ def withCompanyProfitDelta (g : CanonGlobal) (delta : Int) : CanonGlobal :=
     raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def isStatePitCharge (c : Charge) : Bool :=
-  c.oecd == .pit && (c.level == .state || c.tax.startsWith "California personal income tax")
+  c.oecd == .pit && (c.level == .state || c.isId (UsGlobal.ChargeIds.statePit .CA) || c.isId UsGlobal.ChargeIds.caPitNonresident)
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let fedPitWrapped := fun args (c : Canon) => m.pit args c
@@ -305,11 +307,11 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
                 match ownOpt with
                 | some adjs =>
                   -- federal capital stacking sees reduced federal pass-through income; state families see unreduced CA income
-                  if f.name.startsWith "1100 capital" then applyFedOwnerDeductions gCo adjs else gCo
+                  if f.id == some UsGlobal.FamilyIds.capitalGains || f.id == some AmerCommon.capitalStackId then applyFedOwnerDeductions gCo adjs else gCo
                 | none => gCo
               let baseCharges := f.run args gRun prev
               let extraPte :=
-                if f.name == "1200 California corporation franchise tax" then
+                if f.id == some UsGlobal.FamilyIds.caFranchise then
                   match pteOpt with
                   | some r =>
                     if r.electiveTax > 0 then

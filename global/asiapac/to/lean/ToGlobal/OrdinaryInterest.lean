@@ -78,7 +78,7 @@ private def allocation? (input : CanonGlobal) : Option Allocation := do
 
 private def routedShares := "__toRoutedPropertyShares"
 
-def routed (model : GlobalModel) (input : CanonGlobal) : Canon :=
+def routed (model : GlobalModel) (input : CanonGlobal) : HouseholdLine :=
   let household := model.route input
   match (allocation? input).map (·.shares) with
   | some [amount] =>
@@ -89,7 +89,7 @@ def routed (model : GlobalModel) (input : CanonGlobal) : Canon :=
   | some [first, second] => { household with raw := household.raw.setObjVal! routedShares (toJson [first, second]) }
   | _ => if (household.raw.getObjVal? routedShares).isOk then { household with raw := household.raw.setObjVal! routedShares .null } else household
 
-def assess (pit : List String → Canon → Json) (args : List String) (household : Canon) : Json := Id.run do
+def assess (pit : List String → HouseholdLine → Json) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let result := pit args household
   let shares := arrField household.raw routedShares
   if shares.size != 2 || household.adults.length != 2 then return result

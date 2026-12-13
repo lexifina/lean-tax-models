@@ -10,6 +10,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry CoTax.country
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := (CoGlobal.EmployeeContributions.out args c).incomeTax
+def pitOf (args : List String) (c : HouseholdLine) : Int := (CoGlobal.EmployeeContributions.out args c).incomeTax
 
 end CoGlobal

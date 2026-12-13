@@ -20,7 +20,7 @@ open TaxKernel TaxKernel.Global
 https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10003850
 This records the nil gift-tax result for gift events; other transaction duties are separate. -/
 def families : List Family :=
-  [{ name := "4300 Schenkung (nicht erhoben)", covers := [.estate],
+  [{ name := "4300 Schenkung (nicht erhoben)", covers := [],
      run := fun _ g _ =>
        (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .gift)).map fun (t, i) =>
          charge .estate "Schenkungssteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
@@ -28,7 +28,7 @@ def families : List Family :=
            (statute := "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007") },
    -- ErbStG 1955 § 1 Abs. 1 Z 1 (2025 and 2026):
    -- "aufgehoben durch VfGH, BGBl. I Nr. 9/2007".
-   { name := "4300 Erbschaft (nicht erhoben)", covers := [.estate],
+   { name := "4300 Erbschaft (nicht erhoben)", covers := [],
      run := fun _ g _ =>
        (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .inheritance)).map fun (t, i) =>
          charge .estate "Erbschaftsteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
@@ -36,16 +36,25 @@ def families : List Family :=
            (statute := "ErbStG 1955 § 1 Abs. 1 Z 1: aufgehoben durch VfGH, BGBl. I Nr. 9/2007") },
    -- Vermögensteuergesetz 1954 § 25a, BGBl. 818/1993 Art. XII:
    -- "Dieses Gesetz ist auf Sachverhalte nicht mehr anzuwenden, die nach dem 31. Dezember 1993 liegen."
-   { name := "4200 Vermögensteuer (nicht erhoben)", covers := [.wealth],
+   -- L033 (reviewer D4 2026-12-12): 4200 is cited not levied (`absent` below), so this nil family claims no coverage
+   -- (as the 4300 families above): it books the nil VermStG result for households with assets, nothing is computed.
+   { name := "4200 Vermögensteuer (nicht erhoben)", covers := [],
      run := fun _ g _ =>
        if g.entity == .household && !g.assets.isEmpty then
          [flatCharge .wealth "Vermögensteuer (nicht erhoben)" 0 (event := "assets")
            (statute := "Vermögensteuergesetz 1954 § 25a, BGBl. Nr. 818/1993 Art. XII: seit 1994 nicht anwendbar")]
        else [] }]
 
+/- L033 (reviewer D3 2026-12-12): 4300 is not "not levied" in Austria. ErbStG 1955 is no longer applied (§ 1 (1) Z 1, 2
+"aufgehoben durch VfGH"; § 34 (1) Z 13), but the Stiftungseingangssteuer (StiftEG, BGBl. I Nr. 85/2008: 2,5 % of
+gratuitous transfers to private foundations) is levied: the EStG as at 1.7.2026 (law/estg_2026-07-01.txt) presupposes
+it ("dass für die Zuwendung an die ausländische Stiftung (Vermögensmasse) Stiftungseingangssteuer ... entrichtet
+wurde") and the GrEStG (law/grestg_2025-07-01.html, § 7 (2)) adds a "Stiftungseingangssteueräquivalent" of 2,5 % on
+land given to a foundation. The model does not compute it, so 4300 is neither covered (the two families above book
+the nil ErbStG results for gifts and inheritances under 4300 but claim no coverage) nor cited absent: it is reported
+not modelled. The removed absence entry read: { oecd := .estate, why := "§ 1 (1) Z 1 (Erwerb von Todes wegen) \"aufgehoben durch VfGH, BGBl. I Nr. 9/2007\", Z 2 (Schenkungen) \"aufgehoben durch VfGH, BGBl. I Nr. 39/2007\"; for Z 3 \"Abgaben nach diesem Bundesgesetz werden ... für die die Steuerschuld nach dem 31. Juli 2008 entsteht, nicht mehr erhoben (vgl. § 34 Abs. 1 Z 13)\"" }, -/
 def absent : List Absent :=
-  [{ oecd := .estate, why := "§ 1 (1) Z 1 (Erwerb von Todes wegen) \"aufgehoben durch VfGH, BGBl. I Nr. 9/2007\", Z 2 (Schenkungen) \"aufgehoben durch VfGH, BGBl. I Nr. 39/2007\"; for Z 3 \"Abgaben nach diesem Bundesgesetz werden ... für die die Steuerschuld nach dem 31. Juli 2008 entsteht, nicht mehr erhoben (vgl. § 34 Abs. 1 Z 13)\"" },
-   { oecd := .wealth, why := "\"Außerkrafttreten § 25 a. Dieses Gesetz ist auf Sachverhalte nicht mehr anzuwenden, die nach dem 31. Dezember 1993 liegen.\" (BGBl. ausgegeben am 30. November 1993, 300. Stück)" }]
+  [{ oecd := .wealth, why := "\"Außerkrafttreten § 25 a. Dieses Gesetz ist auf Sachverhalte nicht mehr anzuwenden, die nach dem 31. Dezember 1993 liegen.\" (BGBl. ausgegeben am 30. November 1993, 300. Stück)" }]
 
 def notes : List String := []
 

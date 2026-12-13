@@ -1,4 +1,6 @@
+import RuGlobal.Place
 import RuGlobal.Y2026.Other
+import RuGlobal.FamilyIds
 
 /-!
 Moscow transport tax territorial condition, for 2025 and 2026.
@@ -15,11 +17,11 @@ namespace RuGlobal.TransportScope
 open TaxKernel TaxKernel.Global
 
 def scopedFamily (f : Family) : Family :=
-  if f.name != "5200 Транспортный налог (Москва)" then f else
+  if f.id != some RuGlobal.FamilyIds.fam5200 then f else
   { f with run := fun args g prev =>
-      if g.vehicles.all (fun v => v.region == "77") then f.run args g prev else
+      if g.vehicles.all (fun v => RuGlobal.RuPlace.ofText v.region == RuGlobal.RuPlace.code77) then f.run args g prev else
       g.vehicles.zipIdx.flatMap fun (v, k) =>
-        if v.region != "77" then [] else
+        if RuGlobal.RuPlace.ofText v.region != RuGlobal.RuPlace.code77 then [] else
         if g.year == 2025 then Other.tnCharge25 g v k
         else if g.year == 2026 then Y2026.Other.tnCharge26 g v k else [] }
 
@@ -27,7 +29,7 @@ def withScope (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map scopedFamily
     unsupported := fun args g => m.unsupported args g ++
-      (if g.vehicles.any (fun v => v.region != "77") then
+      (if g.vehicles.any (fun v => RuGlobal.RuPlace.ofText v.region != RuGlobal.RuPlace.code77) then
         ["5200 Транспортный налог: Moscow Law No. 33 art. 1 requires vehicle region 77; another or missing region needs its own schedule (grade C)"]
        else []) }
 

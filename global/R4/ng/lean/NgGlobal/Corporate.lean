@@ -120,4 +120,10 @@ def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["Finance Act 2022 not held (flagged); the 2025 rates rest on FA 2019 (s. 40), FA 2021 (s. 33) and FA 2023 (no change to s. 23, 33 or 40)", "franked investment income (domestic dividends received, CITA s. 80 (3)) is deducted from the s. 33 (2) minimum-tax turnover base; the four-year start-up exclusion and the other s. 33 (3) exclusions are not modelled; tertiary education tax (3 %) and other levies on profits are separate taxes, not modelled here", "services: the Schedule's consultancy / technical / management / professional fees line (10 %) is applied to every service payment abroad; 'supply or rendering of services other than those specifically listed' is 5 % (not distinguished)", "fourteenth pass: 2024 Regulations (gazetted, effective 1 January 2025) replace the 2015 FIRS notice; services to non-resident individuals 5 % -> 10 %"]
 
+
+-- provenance: statute (FA 2019 s. 16 / CITA s. 40: medium "greater than N25,000,000 but less than N100,000,000" 20 kobo per naira; FA 2021 s. 10 min tax 0.5 %; turnover N25,000,001, profit N10,000,000: max(20 % x 10,000,000 = 2,000,000; 0.5 % x 25,000,001 = 125,000) = 2,000,000)
+#guard (let co : Company := { profit := 10000000, turnover := 25000001, lossesForward := 0 }; R4.corpTax (citPick co).1 (citPick co).2 co 1) == 2000000
+-- provenance: statute (FA 2019 s. 16: large company = not small or medium; turnover N100,000,000 is not "less than N100,000,000": 30 % x 10,000,000 = 3,000,000 > 0.5 % x 100,000,000 = 500,000)
+#guard (let co : Company := { profit := 10000000, turnover := 100000000, lossesForward := 0 }; R4.corpTax (citPick co).1 (citPick co).2 co 1) == 3000000
+
 end NgGlobal

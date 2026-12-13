@@ -29,7 +29,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => if c.year == 2026 then copy26 args j else origLine args j
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -42,11 +42,13 @@ def at2026 (j : Json) : Json :=
 
 def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 
-/-! Guards: employee aged 40 (allowance 25 000). 75 000: 50 000 x 11,5 % = 5 750 (2025: 12,5 %, 6 250);
+/-! Guards: employee aged 40 (allowance 25 000). 40 000: tax 15 000 x 11,5 % = 1 725, removed in 2026 by the s. 65G
+credit (BRA Policy Note OGC 002/2026: wages 25 001-50 000, credit up to 2 875) -> 0 (2025 key: 1 875, credit not
+modelled there). 75 000: 50 000 x 11,5 % = 5 750 (2025: 12,5 %, 6 250);
 150 000: 5 750 + 75 000 x 27,5 % = 26 375 (2025: 27 625). -/
 def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard [40000, 75000, 150000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [1725, 5750, 26375]
+#guard [40000, 75000, 150000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 5750, 26375]
 #guard [40000, 75000, 150000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [1875, 6250, 27625]
 #guard copyLine [] (hh 75000) == origLine [] (hh 75000)
 

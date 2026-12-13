@@ -89,12 +89,16 @@ theorem ExLine.adValorem_nonneg (e : ExLine) (s : Spend) (h : 0 ≤ e.advBp) : 0
 
 /-! ## 1200 -/
 
+/-- L057 (reviewer D11): the typed identity of the ordinary CIT charge `corpFamily` makes (the regime's citCharge); later rules
+select it by this id, not by its event and tax texts. -/
+def corpCitId : ChargeId := ⟨"amer.corp.cit"⟩
+
 def corpFamily (fname : String) (regime : Company → CorpRegime) (statute : Company → String) (wht : Wht)
     (extra : CanonGlobal → List Charge := fun _ => []) : Family :=
   { name := fname, covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      [(regime g.company).citCharge g.company (statute g.company)] ++ wht.charges g.company ++ extra g }
+      [((regime g.company).citCharge g.company (statute g.company)).withId corpCitId] ++ wht.charges g.company ++ extra g }
 
 def corpInputsUnread (g : CanonGlobal) (losses debt participation : Bool) : List String :=
   if g.entity != .company then [] else
@@ -153,7 +157,7 @@ def transferFamily (fname : String) (ds : List (TransferDuty × String × Level)
 def disposalCharges (oecd : Oecd) (name : String) (kinds : List AssetKind) (rateBp : Int) (statute : String)
     (g : CanonGlobal) : List Charge :=
   (g.disposals.zipIdx.filter fun (d, _) => kinds.contains d.kind).map fun (d, i) =>
-    charge oecd name d.proceeds id (fun b => divR .down (rateBp * pos b) BP) (event := s!"disposal {i + 1}")
+    charge oecd name d.proceeds id (fun b => divR .down (rateBp * pos b) BP) (event := s!"disposal {i + 1}") (disposal := some i)
       (statute := statute)
 
 def estateFamily (fname : String) (it : InheritanceTax) (statute : String) (level : Level := .central) : Family :=
@@ -176,8 +180,12 @@ def routedAdd (g : CanonGlobal) : HouseholdAdd :=
     dividends := isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)),
     rentalIncome := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)) }
 
+/-- L057 (reviewer D13 2026-12-12): the typed identity of the capital stacking family (`stackFamily`): a model rule that rewrites it
+picks it by `f.id == some capitalStackId`, never by its printed name. -/
+def capitalStackId : FamilyId := ⟨"amer.capitalStack"⟩
+
 def stackFamily (pitOf : List String → Canon → Int) (statute : String) : Family :=
-  { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
+  { name := "1100 capital income and gains stacked on the 1.x model", id := some capitalStackId, covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
       let a := routedAdd g

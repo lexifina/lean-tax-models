@@ -19,13 +19,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -34,7 +34,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -69,8 +69,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -88,7 +88,7 @@ def gainCharges (g : CanonGlobal) : List Charge :=
   let net := sumInts (g.disposals.map fun d => if d.kind.isShares then 0 else d.proceeds - d.costs - d.cost)
   if net <= 0 then [] else
   [charge .pit "Impôt sur les plus-values des particuliers" net (fun x => x - divR .down (1500 * x) BP)
-    (fun y => divR .down (2000 * pos y) BP) (event := "disposals")
+    (fun y => divR .down (2000 * pos y) BP) (event := "disposals") (onDisposal := true)
     (statute := "CGI arts. 120, 122, 124, 125 (abattement 15 %), 126 (impôt libératoire 20 %)")]
 
 /-- CGI art. 63: 10 % final withholding on dividends of private securities « admises à la cote de la BVMAC »: an income
@@ -102,7 +102,7 @@ def wrapDividend (f : Family) : Family :=
       (f.run args rest previous).filter (fun c => c.base != 0) ++
         (g.incomes.zipIdx.filter fun (x, i) => x.kind == .dividend && !x.foreign && flags.getD i false).map fun (x, i) =>
           charge .pit "IRPP — retenue libératoire sur dividendes de valeurs cotées à la BVMAC (10 %)" x.amount id
-            (fun y => divR .down (1000 * pos y) BP) (event := s!"income {i + 1} (dividend, listed)")
+            (fun y => divR .down (1000 * pos y) BP) (event := s!"income {i + 1} (dividend, listed)") (record := some i)
             (statute := "CGI art. 63: 10 % sur les dividendes des valeurs mobilières privées admises à la cote de la BVMAC, prélèvement libératoire") }
 
 set_option linter.unusedVariables false in
@@ -114,7 +114,7 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g ++ (if g.companyOnly then [] else gainCharges g) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (fun f => if f.name == "1100 IRPP — prélèvement libératoire sur revenus de capitaux mobiliers, dividends (20 %)" then wrapDividend f else f) ++ [family m] }
+  { m with families := m.families.map (fun f => if f.isFamily GaGlobal.ircm then wrapDividend f else f) ++ [family m] }
 
 -- base: GaGlobal.dated
 def before : DatedModel := GaGlobal.dated

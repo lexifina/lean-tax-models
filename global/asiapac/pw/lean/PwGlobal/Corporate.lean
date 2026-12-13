@@ -129,4 +129,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard cit.citTax { profit := 1000000 } == 120000
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 
+-- provenance: statute (40 PNC § 1298: «every non-PGST-registered person engaging in any business with an annual gross income exceeding fifty thousand dollars ($50,000) shall ... pay a tax of four percent (4%) of the gross revenues»; taxable revenue 45,678 x 4 % = 1,827.12 -> 1,827 at gross 50,001; at gross 50,000 (not exceeding) the tax is 0)
+#guard (match Lean.Json.parse "{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": {\"pwPgstRegistered\": false, \"pwGrtAnnualGrossRevenue\": 50001, \"pwGrtTaxableRevenue\": 45678}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (profitTaxes g).map (·.due) | .error _ => []) | .error _ => []) == [1827]
+#guard (match Lean.Json.parse "{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": {\"pwPgstRegistered\": false, \"pwGrtAnnualGrossRevenue\": 50000, \"pwGrtTaxableRevenue\": 45678}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (profitTaxes g).map (·.due) | .error _ => []) | .error _ => []) == [0]
+-- provenance: statute (40 PNC § 1506: non-PGST-registered person «with annual gross income of fifty thousand dollars ($50,000) or less must pay an additional business license fee of one hundred dollars ($100)»: gross 50,000 -> 100; gross 50,001 -> none)
+#guard (match Lean.Json.parse "{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": {\"pwPgstRegistered\": false, \"pwGrtAnnualGrossRevenue\": 50000}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (businessLicenseTaxes g).map (·.due) | .error _ => []) | .error _ => []) == [100]
+#guard (match Lean.Json.parse "{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": {\"pwPgstRegistered\": false, \"pwGrtAnnualGrossRevenue\": 50001}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (businessLicenseTaxes g).map (·.due) | .error _ => []) | .error _ => []) == []
+-- provenance: statute (40 PNC § 1421: business profits tax at the highest § 1101 rate, 12 %: 123,457 x 12 % = 14,814.84 -> 14,814; § 1422 (b) (2): «for any other amount, ten percent (10%)»: 123,457 x 10 % = 12,345.7 -> 12,345 for interest, royalties and technical fees)
+#guard cit.citTax { profit := 123457 } == 14814
+#guard [wht.amount { kind := .interest, amount := 123457 }, wht.amount { kind := .royalty, amount := 123457 }, wht.amount { kind := .services, amount := 123457 }] == [12345, 12345, 12345]
+
 end PwGlobal.Corporate

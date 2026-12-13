@@ -17,7 +17,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-- BsTax.out with the contribution (`amount` of an adult's annual wages), the test for the ceiling note, the note and
 the law note as parameters. -/
-def outWith (amount : Int → Int) (above : Int → Bool) (aboveNote law : String) (c : Canon) : Out :=
+def outWith (amount : Int → Int) (above : Int → Bool) (aboveNote law : String) (c : HouseholdLine) : Out :=
   -- S.I. 37/2024 reg. 23(1)(d) and Fifth Schedule distinguish low-wage
   -- retirement-benefit recipients aged 60–64. The July 2024 Board ceiling
   -- is $810 weekly; half is $21,060 annually for evenly spread wages.
@@ -43,8 +43,8 @@ def law1x : String :=
   "no income tax act in force (Bahamas Laws index at 2025-07-01); NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) 3.9 % + reg. 23(1A) 0.75 %; ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent under reg. 52)"
 
 /-- The copy with the 1.x parameters prints the 1.x line. -/
-def out1x (c : Canon) : Out := outWith BsTax.ni.amount (· > BsTax.ceiling25) note1x law1x c
-def hh (ws : List (Nat × Int × Int)) : Canon := { id := "t", adults := ws.map fun (a, w, s) => { age := a, wages := w, selfEmployment := s } }
+def out1x (c : HouseholdLine) : Out := outWith BsTax.ni.amount (· > BsTax.ceiling25) note1x law1x c
+def hh (ws : List (Nat × Int × Int)) : HouseholdLine := { id := "t", adults := ws.map fun (a, w, s) => { age := a, wages := w, selfEmployment := s } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [hh [(40, 20000, 0)], hh [(40, 50000, 0)], hh [(40, 50000, 0), (70, 10000, 0)], hh [(30, 0, 5000)], hh [(40, 31200, 0), (50, 31201, 100)], hh [(60, 20000, 0)], hh [(64, 21060, 0)]].all
   fun c => (out1x c).toJson == (BsTax.out c).toJson
@@ -59,7 +59,7 @@ def note25 : String :=
   "NI ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent = $3,510 monthly under 52-week convention and reg. 52): contributions capped there"
 def law25 : String :=
   "no income tax act in force (Bahamas Laws index at 2025-07-01); NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) 3.9 % + reg. 23(1A) 0.75 %; ceiling $810 weekly effective July 2024 (National Insurance Board Contributions page; $42,120 annual equivalent under reg. 52)"
-def out25 (c : Canon) : Out := outWith ni25.amount (· > ceiling25) note25 law25 c
+def out25 (c : HouseholdLine) : Out := outWith ni25.amount (· > ceiling25) note25 law25 c
 
 def country25 : Country :=
   { BsTax.country with compute := out25, computeWith := fun _ c => out25 c }
@@ -73,6 +73,16 @@ def country25 : Country :=
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
+
+-- provenance: statute (NI (Contributions) Regs Fifth Schedule (S.I. 37/2024), reg. 23(1)(d), (1A): employee 4.65 %; 65+ and the 60-64 class at or below 810*52/2 = 21060 excluded)
+-- age 64, 21061: 21061*465/10000 = 979.3 -> 979; age 64, 21060 -> 0 (60-64 note); age 65, 30000 -> 0 (65+ note); age 59, 21060: 979.29 -> 979
+#guard (out25 { id := "t", adults := [{ age := 64, wages := 21061 }] }).employeeSocial == 979
+#guard (out25 { id := "t", adults := [{ age := 64, wages := 21060 }] }).employeeSocial == 0
+#guard (out25 { id := "t", adults := [{ age := 59, wages := 21060 }] }).employeeSocial == 979
+#guard (out25 { id := "t", adults := [{ age := 65, wages := 30000 }] }).employeeSocial == 0
+#guard (out25 { id := "t", adults := [{ age := 65, wages := 30000 }] }).unsupported.length == 1
+#guard (out25 { id := "t", adults := [{ age := 64, wages := 21060 }] }).unsupported.length == 1
+#guard (out25 { id := "t", adults := [{ age := 64, wages := 21061 }] }).unsupported.length == 0
 
 end BsGlobal

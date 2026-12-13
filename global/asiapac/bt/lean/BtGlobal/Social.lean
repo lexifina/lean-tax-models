@@ -30,12 +30,12 @@ wages are annual basic wage, unless btPFBasic1/2 supplies that base. btPFApplica
 excludes persons outside this scope or not participating. Higher employer contributions
 and public-service scheme rates are not inferred from the employee's actual contribution.
 The existing whole-BTN half-up representation is retained; no statutory rounding rule is asserted. -/
-def employerBasic (c : Canon) (k : Nat) : Int :=
+def employerBasic (c : HouseholdLine) (k : Nat) : Int :=
   let suffix := if k = 0 then "1" else "2"
   let a := (c.adults[k]?).getD {}
   pos ((c.int? ("btPFBasic" ++ suffix)).getD a.wages)
 
-def employerPf (c : Canon) (k : Nat) : Int :=
+def employerPf (c : HouseholdLine) (k : Nat) : Int :=
   let suffix := if k = 0 then "1" else "2"
   if (c.int? ("btPFApplicable" ++ suffix)).getD 1 == 0 then 0 else
     divR .halfUp (500 * employerBasic c k) BP -- s.225: "minimum of 5%"; whole-BTN representation.
@@ -63,5 +63,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (_, k) =>
       s!"adult {k + 1}: employer provident fund minimum under Regulation on Working Conditions 2022 ss.222-225 assumes covered private employment after probation and annual basic wages. btPFApplicable1/2=0 excludes other regimes or pre-participation employment; btPFBasic1/2 supplies basic wage excluding overtime, allowances and benefits. Higher employer contributions and public-service scheme rates remain uncomputed; whole-BTN half-up representation retained"
+
+/- hand arithmetic: s.225 minimum 5 % of basic wage 1,234,567 = 61,728.35 -> 61,728 (whole BTN, half-up) -/
+-- provenance: statute (Regulation on Working Conditions 2022 s.225 "a minimum of 5%")
+#guard employerPf { id := "a", adults := [{ wages := 1234567 }] } 0 == 61728
 
 end BtGlobal.Social

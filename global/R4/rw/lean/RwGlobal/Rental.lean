@@ -95,7 +95,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
     -- The local rental charge is booked by this family once, including the ordinary scalar profile.
     -- Preserve the existing zero legacy line.
     pitCharges := fun pj => (model.pitCharges pj).filter fun ch =>
-      ch.tax != "localIncomeTax" || ch.due == 0
+      !ch.isId legacyLocalIncomeTaxId || ch.due == 0
     families := model.families ++ [{ name := "Local rental income tax", covers := [], run := fun _ g _ => charges g }]
     notes := model.notes ++ [RwTax.rentalScope]
     unsupported := fun args g => model.unsupported args g ++ notes g }

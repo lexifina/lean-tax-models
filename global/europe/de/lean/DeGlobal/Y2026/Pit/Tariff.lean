@@ -123,3 +123,32 @@ def Tarif.estSplit (t : Tarif) (x : Int) : Int := 2 * t.est (x / 2)
 def Tarif.tax (t : Tarif) (joint : Bool) (x : Int) : Int := if joint then t.estSplit x else t.est x
 
 end DeTax26
+
+-- B2 statute tests: begin (expected values computed by exact decimal arithmetic from the § 32a (1) formulas quoted below; not the model's output)
+-- provenance: statute (EStG § 32a (1) VZ 2025 (Steuerfortentwicklungsgesetz, BGBl. 2024 I Nr. 449): "bis 12 096 Euro (Grundfreibetrag): 0; von 12 097 Euro bis 17 443 Euro: (932,30 • y + 1 400) • y; von 17 444 Euro bis 68 480 Euro: (176,64 • z + 2 397) • z + 1 015,13; von 68 481 Euro bis 277 825 Euro: 0,42 • x – 10 911,92; von 277 826 Euro an: 0,45 • x – 19 246,67"; Satz 6: rounded down to the full euro, quoted): each zone end, one euro above it, and 30 000 / 100 000 / 500 000 euros; splitting (§ 32a (5)) at 100 000
+#guard DeTax26.t2025.est 12096 == 0
+#guard DeTax26.t2025.est 12097 == 0
+#guard DeTax26.t2025.est 17443 == 1015
+#guard DeTax26.t2025.est 17444 == 1015
+#guard DeTax26.t2025.est 68480 == 17849
+#guard DeTax26.t2025.est 68481 == 17850
+#guard DeTax26.t2025.est 277825 == 105774
+#guard DeTax26.t2025.est 277826 == 105775
+#guard DeTax26.t2025.est 30000 == 4303
+#guard DeTax26.t2025.est 100000 == 31088
+#guard DeTax26.t2025.est 500000 == 205753
+#guard DeTax26.t2025.estSplit 100000 == 21382
+-- provenance: statute (EStG § 32a (1) from 2026-01-01, as quoted in this module: "bis 12 348 Euro: 0; bis 17 799 Euro: (914,51 • y + 1 400) • y; bis 69 878 Euro: (173,10 • z + 2 397) • z + 1 034,87; bis 277 825 Euro: 0,42 • x – 11 135,63; 0,45 • x – 19 470,38", quoted): each zone end, one euro above it, and 30 000 / 100 000 / 500 000 euros; splitting (§ 32a (5)) at 100 000
+#guard DeTax26.t2026.est 12348 == 0
+#guard DeTax26.t2026.est 12349 == 0
+#guard DeTax26.t2026.est 17799 == 1034
+#guard DeTax26.t2026.est 17800 == 1035
+#guard DeTax26.t2026.est 69878 == 18213
+#guard DeTax26.t2026.est 69879 == 18213
+#guard DeTax26.t2026.est 277825 == 105550
+#guard DeTax26.t2026.est 277826 == 105551
+#guard DeTax26.t2026.est 30000 == 4217
+#guard DeTax26.t2026.est 100000 == 30864
+#guard DeTax26.t2026.est 500000 == 205529
+#guard DeTax26.t2026.estSplit 100000 == 21096
+-- B2 statute tests: end

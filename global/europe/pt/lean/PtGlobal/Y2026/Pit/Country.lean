@@ -13,7 +13,7 @@ import TaxKernel.KeyRead
 namespace PTTax26
 open TaxKernel Lean
 
-def housingRentRateBp (c : Canon) : Int :=
+def housingRentRateBp (c : HouseholdLine) : Int :=
   let lease := c.raw.getObjValD TaxKernel.K.«pt_rentalLease».name
   let exclusiveHousing := (lease.getObjValAs? Bool "exclusiveHousing").toOption.getD true
   let mainland := (lease.getObjValAs? Bool "mainland").toOption.getD true
@@ -26,7 +26,7 @@ def housingRentRateBp (c : Canon) : Int :=
     min rateRentHousing 1000  -- EBF art. 45-C(1): “é de 10 %, salvo quando seja aplicável uma taxa mais favorável”.
   else rateRentHousing
 
-def toPersons (c : Canon) : List Person :=
+def toPersons (c : HouseholdLine) : List Person :=
   let n := c.adults.length
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   let rentRateBp := housingRentRateBp c
@@ -74,13 +74,13 @@ def bestOf (l : List HouseCalc) : HouseCalc :=
   if known.isEmpty then l.headD default else
     known.foldl (fun b h => if h.irs < b.irs then h else b) (known.headD default)
 
-def units (c : Canon) (args : List String) : List String :=
+def units (c : HouseholdLine) (args : List String) : List String :=
   let forced := (c.str? "pt_unit").orElse fun _ =>
     if args.contains "--joint" then some "joint" else if args.contains "--separate" then some "separate" else none
   if c.isCouple && c.married then (match forced with | some u => [u] | none => ["joint", "separate"])
   else if c.isCouple then ["unmarried"] else ["single"]
 
-def englobFrom (args : List String) (c : Canon) : List Englob :=
+def englobFrom (args : List String) (c : HouseholdLine) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
     let capital := TaxKernel.K.«pt_englobCapital».bool c.raw  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
     let gains := TaxKernel.K.«pt_englobGains».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
@@ -104,7 +104,7 @@ def azoresReinvestPct (island municipality : String) : Int :=
   else if ["santa maria", "santamaria", "graciosa", "flores", "corvo"].contains i then 4000
   else 0
 
-def azoresReinvestDeduction (c : Canon) (y : YP) (decls : List DeclCalc) : Int :=
+def azoresReinvestDeduction (c : HouseholdLine) (y : YP) (decls : List DeclCalc) : Int :=
   if y.year != 2026 || regionKey (c.str? "region") != "azores" || !c.adults.any (·.selfEmployment > 0) then 0 else
   match c.raw.getObjVal? TaxKernel.K.«ptAzoresReinvestment».name with
   | .ok j =>
@@ -120,13 +120,13 @@ def azoresReinvestDeduction (c : Canon) (y : YP) (decls : List DeclCalc) : Int :
 #guard azoresReinvestPct "Terceira" "Praia da Vitória" == 2500 && azoresReinvestPct "Pico" "" == 3000
 
 /-- The unsupported line on regions (unchanged for the mainland and other years). -/
-def regionNote (c : Canon) (y : YP) : String :=
+def regionNote (c : HouseholdLine) (y : YP) : String :=
   let k := regionKey (c.str? "region")
   if y.year != 2026 || k == "" then "Azores/Madeira regional rates"
   else if k == "madeira" then "Madeira 2026: DLR 3/2001/M art. 2.º table (DLR 8/2025/M) and art. 2.º-A applied; art. 4.º (30 % off the art. 71.º taxas liberatórias) not applied"
   else "Açores 2026: DLR 2/99/A art. 4.º n.º 1 (national art. 68.º and 68.º-A rates less 30 %) applied; the autonomous rates of arts. 71.º-72.º are not reduced in this model; art. 6.º reinvestment deduction only on ptAzoresReinvestment with sectorListed (art. 6.º n.º 4 list for 2026 not held)"
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68
   -- table before Lei 55-A/2025 (the only mid-year change to a 2025 tax or contribution parameter in this model)
   let y := if args.contains "--start-of-year" && c.year = 2025 then y2025start else regionalYP (regionKey (c.str? "region")) (ypFor c.year)

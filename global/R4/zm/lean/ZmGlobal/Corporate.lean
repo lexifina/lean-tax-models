@@ -723,6 +723,9 @@ def companyRentalCharges (is2026 : Bool) (g : CanonGlobal) (isExempt : Bool) : L
         ("Rental Income Tax (Charging Schedule para 5 (e))", stBase)
     [flatCharge .cit nm due (base := rent) (bearer := .entity) (statute := st)]
 
+/-- Per-employee amount of the s. 43D deduction (2026: Act No. 17 of 2025 s. 5, "two thousand five hundred Kwacha"). -/
+def disabledEmpPerEmp (is2026 : Bool) : Int := if is2026 then 2500 else 2000
+
 /-- Corporate deduction for full-time employment of persons with disabilities (ITA Cap. 323 s. 43D (1)-(2)):
 * ITA Cap. 323 s. 43D (1) (held `owners/ZM/law/zm_ita_cap323.pdf`, sha256 `ee9fc06f...`):
   `"A deduction shall be allowed in ascertaining the gains or profits of a business in respect of each handicapped person who
@@ -741,7 +744,7 @@ def companyRentalCharges (is2026 : Bool) (g : CanonGlobal) (isExempt : Bool) : L
 def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × String :=
   let n := pos (TaxKernel.K.«disabledEmployees».int (g.raw.getObjValD TaxKernel.K.«company».name) 0)
   if n ≤ 0 || zmProfit ≤ 0 then (0, "") else
-  let perEmp := if is2026 then 2500 else 2000
+  let perEmp := disabledEmpPerEmp is2026
   let ded := min zmProfit (n * perEmp)
   let st :=
     if is2026 then
@@ -749,6 +752,9 @@ def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × S
     else
       "; ITA Cap. 323 s. 43D (1)-(2) (Act No. 20 of 2020 s. 43D (2), ZRA Practice Note No. 1/2021 p. 11 & ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
   (ded, st)
+
+/-- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b) turnover limit ("below eight hundred thousand kwacha"). -/
+def sdlDedTurnoverLimit : Int := 800000
 
 /-- Corporate deduction for Skills Development Levy payable or paid (2025 & 2026):
 ITA Cap. 323 s. 43E, repealed and replaced by Income Tax (Amendment) Act No. 22 of 2024 s. 5 (assent 20 Dec 2024,
@@ -761,7 +767,7 @@ Development Levy Act No. 46 of 2016 s. 6 (1) (b), employers with annual turnover
 no deduction applies when `0 < company.turnover < 800 000`. -/
 def sdlDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
   if zmProfit ≤ 0 then (0, "") else
-  if 0 < g.company.turnover && g.company.turnover < 800000 then (0, "") else
+  if 0 < g.company.turnover && g.company.turnover < sdlDedTurnoverLimit then (0, "") else
   let coRaw := g.raw.getObjValD TaxKernel.K.«company».name
   let s1 := pos (TaxKernel.K.«skillsDevelopmentLevy».int coRaw 0)
   let s2 := pos (TaxKernel.K.«skillsDevelopmentLevyPaid».int coRaw 0)
@@ -1469,3 +1475,21 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate26.run [] { id := "cf_2026_consultancy_6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "consultancy"), ("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [300000]
 
 end ZmGlobal
+
+-- B7 statute tests: begin (kwacha, charge year 2026; expected values by arithmetic from the anchored Act No. 17 of 2025 amounts (ZmGlobal/Anchors.lean); not the model's output)
+section B7Railway
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7rail (opYr : Nat) (profit losses : Nat) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"z\",\"year\":2026,\"entity\":\"company\",\"company\":\{\"profit\":{profit},\"lossesForward\":{losses},\"sector\":\"railwayPppSpv\",\"pppOperationYear\":{opYr}}}"
+/- Income Tax Act Cap. 323 as amended by Act No. 17 of 2025 (from 1 January 2026), railway-sector PPP SPV: Charging
+   Schedule para 5 (m): 0 % in operation years 1-5, 10 % in years 6-15, 12 % in years 16-25; s. 30 (1A): losses set off
+   against at most 70 % of the income. Profit 1 000 000: year 3 -> 0; year 10 -> 100 000; year 20 -> 120 000.
+   Year 10 with 2 000 000 of losses brought forward: 1 000 000 - 700 000 = 300 000 taxable, 10 % = 30 000. -/
+-- provenance: statute (Income Tax Act Cap. 323 s. 30 (1A), Charging Schedule para 5 (m) (Act No. 17 of 2025), via anchor anchor_ZmGlobal_citRailwayPpp26_loss)
+#guard [(ZmGlobal.pickCorpRegime true (b7rail 3 1000000 0)).1.citTax (b7rail 3 1000000 0).company, (ZmGlobal.pickCorpRegime true (b7rail 10 1000000 0)).1.citTax (b7rail 10 1000000 0).company, (ZmGlobal.pickCorpRegime true (b7rail 20 1000000 0)).1.citTax (b7rail 20 1000000 0).company] == [0, 100000, 120000]
+#guard (ZmGlobal.pickCorpRegime true (b7rail 10 1000000 2000000)).1.citTax (b7rail 10 1000000 2000000).company == 30000
+end B7Railway
+-- B7 statute tests: end

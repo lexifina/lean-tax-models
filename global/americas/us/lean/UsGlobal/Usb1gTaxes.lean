@@ -401,9 +401,11 @@ def r_3077c02c (g : CanonGlobal) : List Charge :=
     let post2016 := pos (TaxKernel.K.«priorCtGiftTaxPost2016».int o)
     let excl := if g.year == 2025 then 13990000 else 15000000
     let cap := pos (15000000 - post2016)
-    let preCredit := min (bpOf (pos (estateVal - excl)) 1200) cap
+    -- § 12-391(d)(1)(E): the gift-tax credit is taken against the schedule tax; the tax payable after the credit
+    -- may not exceed $15,000,000 reduced by gift taxes paid for gifts on or after 1 Jan 2016.
+    let scheduleTax := bpOf (pos (estateVal - excl)) 1200
     [charge .estate s!"Connecticut resident estate tax with gift credit" estateVal id
-       (fun _ => pos (preCredit - post2005))
+       (fun _ => min (pos (scheduleTax - post2005)) cap)
        (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(d)(1)(E), (g)(9); {g.year}")]
 
 -- snippet 31503366
@@ -827,8 +829,11 @@ def r_85aae615 (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
-    [charge .excise s!"Guam hotel occupancy tax" (pos (TaxKernel.K.«hotelRoomCharges».int o)) id (fun x => bpOf x 400)
-       (level := .state) (statute := s!"11 GCA Ch. 30 / Form GRT-1: 4%; {g.year}")]
+    -- 11 GCA § 30101(a)(2)-(3) (Global law united-states-guam-law, current text): 11 % of the rental price from 1 April 1995;
+    -- 4 % only for a registered bed and breakfast (A21, 12 Dec 2026; the rule charged 4 % on every hotel stay)
+    let rate : Int := if TaxKernel.K.«bedAndBreakfast».bool o then 400 else 1100
+    [charge .excise s!"Guam hotel occupancy tax" (pos (TaxKernel.K.«hotelRoomCharges».int o)) id (fun x => bpOf x rate)
+       (level := .state) (statute := s!"11 GCA § 30101(a)(2)-(3): 11 % (registered bed and breakfast 4 %); {g.year}")]
 
 -- snippet 86318630
 -- USC-US-CITY-86318630 | Nashville Metro Levy Ordinances BL2025 / BL2026
@@ -1073,11 +1078,15 @@ def r_aa14208b (g : CanonGlobal) : List Charge :=
     let gross := pos (TaxKernel.K.«grossEstate».int o)
     let ctSitus := min (pos (TaxKernel.K.«ctSitusProperty».int o)) gross
     let priorGift := pos (TaxKernel.K.«priorCtGiftTaxPost2005».int o)
+    let post2016 := pos (TaxKernel.K.«priorCtGiftTaxPost2016».int o)
+    let cap := pos (15000000 - post2016)
     let excl := if g.year == 2025 then 13990000 else 15000000
-    let preCredit := min (bpOf (pos (gross - excl)) 1200) 15000000
-    let apportioned := if gross > 0 then preCredit * ctSitus / gross else 0
+    -- § 12-391(e)(1)(D): the schedule tax is multiplied by the Connecticut fraction, the gift-tax credit is taken,
+    -- and the tax payable may not exceed $15,000,000 reduced by gift taxes paid for gifts on or after 1 Jan 2016.
+    let scheduleTax := bpOf (pos (gross - excl)) 1200
+    let apportioned := if gross > 0 then scheduleTax * ctSitus / gross else 0
     [charge .estate s!"Connecticut nonresident estate tax" ctSitus id
-       (fun _ => pos (apportioned - priorGift))
+       (fun _ => min (pos (apportioned - priorGift)) cap)
        (level := .state) (statute := s!"Conn. Gen. Stat. § 12-391(e)(1)(D), (g)(9); {g.year}")]
 
 -- snippet ab9f54cb

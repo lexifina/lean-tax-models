@@ -1,6 +1,7 @@
 import KhGlobal.Corporate
 import TaxKernel.Global2
 import TaxKernel.Keys
+import KhGlobal.FamilyIds
 
 /-!
 # Cambodia: petroleum and mineral operation income, 2025 and 2026
@@ -110,7 +111,7 @@ def oldScope : String :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != "1200 corporate income tax and withholding" then f else
+      if f.id != some KhGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then f else
       { f with run := fun args g prev =>
         let prior := f.run args g prev
         if !selected g then prior else

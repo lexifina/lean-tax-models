@@ -61,7 +61,7 @@ R$ 67,54/month per child under 14 for an employee with monthly remuneração (su
 Both parents qualify independently when both are eligible employees (INSS / Decreto nº 3.048/1999).
 Not modelled: disabled children aged >= 14 (no disability field on `Child`), vaccination/school certificates
 (assumed met), and RGPS employee-retiree eligibility (art. 65 parágrafo único: requires RGPS employee-retiree
-status, retirement type and sex-specific age 60/65, none of which are `Canon.Adult` fields). -/
+status, retirement type and sex-specific age 60/65, none of which are `HouseholdLine.Adult` fields). -/
 def salarioFamiliaCap26 : Int := 198038
 def salarioFamiliaCota26 : Int := 6754
 
@@ -93,14 +93,14 @@ def decl26 (ti prev : Int) (deps : Nat) : Int × Bool := decl26F none ti prev de
 
 /-- The elected form from household key `declaracao` (or `brDeclarationForm`): "completa"/"completo"/"complete" or
 "simplificada"/"simplificado"/"simplified"; anything else: none. -/
-def formOf (c : Canon) : Option Bool :=
+def formOf (c : HouseholdLine) : Option Bool :=
   let v := (match c.raw.getObjVal? TaxKernel.K.«declaracao».name with
     | .ok (.str s) => s
     | _ => match c.raw.getObjVal? TaxKernel.K.«brDeclarationForm».name with | .ok (.str s) => s | _ => "").toLower
   if ["completa", "completo", "complete"].contains v then some false
   else if ["simplificada", "simplificado", "simplified"].contains v then some true else none
 
-def unsup26 (c : Canon) : List String :=
+def unsup26 (c : HouseholdLine) : List String :=
   (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
   (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
   (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding or art. 16-A annual minimum IRPFM; complete optional inputs are assessed separately (Lei 15.270/2025); a line with one earner, no interest or capital gains and no brIrpfmAnnual record gets the art. 16-A annual minimum on the aggregate (dividends taken as paid from results of 2026 on, no art. 16-B reducer)"] else []) ++
@@ -109,7 +109,7 @@ def unsup26 (c : Canon) : List String :=
    "medical, education, alimony, private-pension (PGBL) deductions: no contract input",
    "INSS employee bands 2026 of Portaria Interministerial MPS/MF 13/2026 (A)"]
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let n := c.nChildren
   let nSf := c.childrenUnder 14
   -- household `brArt12Contributions` (reais): the year's contributions under Lei 9.250 art. 12 I-III, made by the first adult
@@ -200,3 +200,61 @@ def hhKids (adults : List (Nat × Nat)) (ages : List Nat) : Json :=
 #guard jInt (pitLine26 [] (hhKids [(0, 0)] [6])) "benefits" == 0
 
 end BrGlobal.Y2026
+
+-- B7 statute tests: begin (centavos, ano-calendário 2026; expected values by the statute's rule from the anchored cap (BrGlobal/Anchors.lean); not the model's output)
+/- Lei 9.250/1995 art. 10 (redação da Lei 15.270/2025), X: the desconto simplificado replaces all legal deductions with
+   20 % of the taxable income, "limitado a R$ 17.640,00" a partir do ano-calendário 2026. So the simplified return on
+   R$ 300.000,00 is the complete return with R$ 17.640,00 of deductions (20 % = 60.000 above the cap); on R$ 50.000,00 the
+   complete return with R$ 10.000,00 (20 % below the cap); on R$ 88.200,00 both equal R$ 17.640,00. The taxpayer takes the
+   lower: with no other deductions the simplified one (true), with R$ 30.000,00 of deductions the complete one (false). -/
+-- provenance: statute (Lei 9.250/1995 art. 10 X (Lei 15.270/2025), via anchor anchor_BrGlobal_Y2026_simplifiedCap26)
+#guard (BrGlobal.Y2026.decl26F (some true) 30000000 0 0).1 == (BrGlobal.Y2026.decl26F (some false) 30000000 1764000 0).1
+#guard (BrGlobal.Y2026.decl26F (some true) 5000000 0 0).1 == (BrGlobal.Y2026.decl26F (some false) 5000000 1000000 0).1
+#guard (BrGlobal.Y2026.decl26F (some true) 8820000 0 0).1 == (BrGlobal.Y2026.decl26F (some false) 8820000 1764000 0).1
+#guard (BrGlobal.Y2026.decl26F (some true) 30000000 0 0).1 < (BrGlobal.Y2026.decl26F (some false) 30000000 0 0).1
+#guard (BrGlobal.Y2026.decl26F none 30000000 0 0).2 == true
+#guard (BrGlobal.Y2026.decl26F none 30000000 3000000 0).2 == false
+-- B7 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection), ano-calendário 2026. Lei 11.482/2007 art. 1 XII (from May 2025, Lei 15.191/2025) monthly
+table and parágrafo único (annual table = the sum of the monthly tables; law/l11482_planalto_20261211.txt): exempt to
+12 x 2.428,80 = 29.145,60; 7,5 % less 12 x 182,16 = 2.185,92 to 12 x 2.826,65 = 33.919,80: 29.145,61 -> 0,00075 (750
+ticks); 33.919,80 -> 7,5 % x 4.774,20 = 358,065. (The 15 % and higher bands are not tested here: the model follows the
+Receita annual print 4.729,91 / 8.105,85 / 10.904,66, while 12 x the monthly parcelas gives 4.729,92 / 8.105,88 /
+10.904,76; left as a lead.) Lei 9.250 art. 11-A (Lei 15.270/2025; law/l9250_planalto_20261211.txt): reduction up to
+2.694,15 to 60.000,00; "R$ 8.429,73 - (0,095575 x rendimentos tributáveis)" to 88.200,00: 60.000,01 -> 2.695,23;
+70.000,00 -> 8.429,73 - 6.690,25 = 1.739,48; above 88.200,00 none. -/
+-- provenance: statute (Lei 11.482/2007 art. 1 XII and parágrafo único, Lei 9.250/1995 art. 11-A, law/l11482_planalto_20261211.txt, law/l9250_planalto_20261211.txt)
+#guard BrGlobal.Y2026.annual26 2914560 == 0 && BrGlobal.Y2026.annual26 2914561 == 750 && BrGlobal.Y2026.annual26 3391980 == 358065000
+#guard BrGlobal.Y2026.reduction26 6000000 == 269415 && BrGlobal.Y2026.reduction26 6000001 == 269523
+#guard BrGlobal.Y2026.reduction26 7000000 == 173948 && BrGlobal.Y2026.reduction26 8820001 == 0
+-- B8 statute tests: end
+
+-- MQ6 statute tests: begin
+/- MQ6 (B8 lead on the 15 % and higher bands of the 2026 annual table, settled; model right). Receita Federal, "Tabelas
+2026", Tabela de Incidência Anual "A partir do exercício 2027 (ano-calendário 2026)" (law/rfb_tabelas_2026_mq6_20261212.txt):
+até 29.145,60 isento; 7,5 % parcela 2.185,92 to 33.919,80; 15 % parcela 4.729,91 to 45.012,60; 22,5 % parcela 8.105,85 to
+55.976,16; 27,5 % parcela 10.904,66 above. Lei 11.482/2007 art. 1 parágrafo único (law/l11482_planalto_20261211.txt): the
+annual table is the one "correspondente à soma das tabelas progressivas mensais" in force in the months of the year; with
+the same XII table all of 2026 its limits are 12 x the monthly ones and its rates the monthly ones. The parcelas follow
+from those limits and rates (each parcela = the previous one + the rate step x the band's lower limit: 2.185,92 +
+7,5 % x 33.919,80 = 4.729,905; + 7,5 % x 45.012,60 = 8.105,85; + 5 % x 55.976,16 = 10.904,658), not from 12 x the
+monthly parcelas (4.729,92 / 8.105,88 / 10.904,76), which are themselves the monthly derivation rounded to centavos;
+Receita has printed its annual tables the same way since 2016 (1.713,58 / 4.257,57 / 7.633,51 / 10.432,32 against 12 x
+142,80 / 354,80 / 636,13 / 869,36). The annual return (ajuste) is computed with the printed annual table, so the model's
+parcelas are the in-force ones. Ticks = 1/10000 centavo. By hand: 33.919,81 -> 15 % x 33.919,81 - 4.729,91 = 358,0615;
+40.000,00 -> 6.000,00 - 4.729,91 = 1.270,09 (12 x monthly would give 1.270,08); 45.012,60 -> 2.021,98; 45.012,61 ->
+22,5 % - 8.105,85 = 2.021,98725; 50.000,00 -> 3.144,15; 55.976,16 -> 4.488,786; 55.976,17 -> 4.488,78675; 100.000,00 ->
+27.500,00 - 10.904,66 = 16.595,34. Through decl26F (completa, Lei 9.250 art. 11-A on rendimentos of 70.000,00: 8.429,73 -
+6.690,25 = 1.739,48; on 80.000,00: 8.429,73 - 7.646,00 = 783,73): rendimentos 70.000,00 with 25.000,00 deducted -> base
+45.000,00 -> 2.020,09 - 1.739,48 = 280,61; with 20.000,00 deducted -> 3.144,15 - 1.739,48 = 1.404,67; rendimentos 80.000,00
+-> 11.095,34 - 783,73 = 10.311,61; 100.000,00 -> 16.595,34 (no reduction above 88.200,00). -/
+-- provenance: statute (Receita Federal Tabelas 2026, annual table for ano-calendário 2026, law/rfb_tabelas_2026_mq6_20261212.txt; Lei 11.482/2007 art. 1 XII and parágrafo único; Lei 9.250/1995 art. 11-A)
+#guard [3391981, 4000000, 4501260, 4501261, 5000000, 5597616, 5597617, 10000000].map BrGlobal.Y2026.annual26 ==
+  [358061500, 1270090000, 2021980000, 2021987250, 3144150000, 4488786000, 4488786750, 16595340000]
+#guard BrGlobal.Y2026.decl26F (some false) 7000000 2500000 0 == (28061, false)
+#guard BrGlobal.Y2026.decl26F (some false) 7000000 2000000 0 == (140467, false)
+#guard BrGlobal.Y2026.decl26F (some false) 8000000 0 0 == (1031161, false)
+#guard BrGlobal.Y2026.decl26F (some false) 10000000 0 0 == (1659534, false)
+-- MQ6 statute tests: end

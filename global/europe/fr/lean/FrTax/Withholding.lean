@@ -1,4 +1,5 @@
 import FrTax.Liquidation
+import FrTax.TableAnchors
 
 /-!
 # Withholding tax rates (prélèvement à la source, CGI art. 204 A to 204 N)
@@ -107,6 +108,15 @@ def gridLows : Nat → Zone → Option (List Int)
   | 2026, .gm => some [2008,2170,2420,2728,2833,2930,3026,3362,4639,6005,6772,7858,8644,9577,11115,14953,19020,30482,64341]
   | _, _ => none
 
+-- provenance: statute (expected grids parsed from CGI art. 204 H, III, 1, a) to c) in the versions written by loi n° 2020-1721, 2021-1900, 2022-1726, 2023-1322, 2025-127 and 2026-103: law/cgi_204H_v<year>_france-law.md, Global law repository lexifina/france-law = DILA LEGI text, sha256 in FrTax/TableAnchors.lean; parser the build tools)
+/-- The twenty rates and, for every rate year 2021-2026 and the three zones, the nineteen lower bounds are those art. 204 H,
+III, 1 prints in the version written by that year's finance law. -/
+theorem gridLows_matches_source :
+    gridRates = FrTableAnchors.expectedGridRates ∧
+    ([2021, 2022, 2023, 2024, 2025, 2026].flatMap fun y =>
+      [(Zone.gm, "gm"), (Zone.gmr, "gmr"), (Zone.metropole, "metropole")].map fun (z, n) => (y, n, gridLows y z))
+      = FrTableAnchors.expectedGridLows.map (fun (y, n, v) => (y, n, some v)) := by decide
+
 /-- How many lower bounds are at or below the base: the index of the bracket the base falls in ("supérieure ou
 égale à ... et inférieure à ..."). -/
 def countLe : List Int → Int → Nat
@@ -137,6 +147,7 @@ theorem countLe_le (l : List Int) (b : Int) : countLe l b ≤ l.length := by
 
 theorem gridRates_mono : ∀ j, j < 20 → ∀ i, i < j + 1 → gridRates.getD i 0 ≤ gridRates.getD j 0 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem gridRates_le_43 : ∀ i, i < 20 → gridRates.getD i 0 ≤ 430 := by decide
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

@@ -27,3 +27,12 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CNSS: remuneration floor and exclusions (Loi n° 2011-006 art. 12) not applied"] else []) ++ (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["AMU: employer share taken at the statutory minimum (half of 10 %)"] else [])
 
 end TgGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Décret n° 2012-038/PR art. 2 (17,5 % employer); rate 17,5 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((TgGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [175000]
+#guard ((TgGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [17500000000]
+-- provenance: statute (Décret n° 2023-096 art. 12 (10 %, at least half by the employer); rate 5 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((TgGlobal.amu.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [50000]
+#guard ((TgGlobal.amu.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [5000000000]
+-- B2 payroll tests: end

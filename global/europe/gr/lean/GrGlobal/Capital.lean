@@ -31,7 +31,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 1500).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Φόρος υπεραξίας από μεταβίβαση μετοχών (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "ΚΦΕ (ν. 4172/2013) άρθρα 42(1), 43 (15 %)")]
+  [charge .pit "Φόρος υπεραξίας από μεταβίβαση μετοχών (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "ΚΦΕ (ν. 4172/2013) άρθρα 42(1), 43 (15 %)")]
 
 /-- Recorded listed-share sales; listing venue describes the security, not the place of execution. -/
 def rawShareSales (g : CanonGlobal) : List Lean.Json :=

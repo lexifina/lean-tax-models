@@ -72,7 +72,7 @@ def sdlExempt (g : CanonGlobal) : Bool :=
   (flagSocial g "zaSdlNationalProvincialEntity" &&
     (g.raw.getObjValAs? Int "zaSdlVotedExpenditureBp").toOption.getD 0 >= 8000)
 
-def sdl : Family :=
+def sdl : Family := Family.withFamilyId (
   let base := sdlLevy.family
   { base with
     run := fun args g prev =>
@@ -80,7 +80,7 @@ def sdl : Family :=
         (sdlLevy.lines g).filterMap fun (facts, wages, event) =>
           -- Skills Development Levies Act s. 4(b): remuneration paid or payable by that employer to all its employees.
           let payroll := if facts.payroll < 0 then facts.payroll else max facts.payroll wages
-          sdlLevy.chargeOf { facts with payroll := payroll } wages event }
+          sdlLevy.chargeOf { facts with payroll := payroll } wages event }) ⟨"ZaGlobal.sdl"⟩
 
 def sdlT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"t0\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t0\", \"year\": 2025, \"adults\": [{\"age\": 40, \"wages\": 300000, \"employerPayroll\": 2000000}]}}" with
@@ -117,3 +117,10 @@ def socialNotes (g : CanonGlobal) : List String :=
   if g.year == 2025 || g.year == 2026 then ["UIF/SDL final exemptions: zaPublicServiceEmployment means national/provincial Public Service Act officers/employees. UIF Act s. 4(1)(a) exempts constant hours below 24 per month; an adult's nonnegative integer zaUifMonthlyHours overrides common hours set with zaUifMonthlyHoursKnown. The hours rule applies to employee and employer UIF, not SDL. Changing monthly hours and municipal exemptions are not represented. SDL s. 4(d) uses zaSdlNationalProvincialEntity and zaSdlVotedExpenditureBp >= 8000; zaSdlPboExempt requires qualifying SDL s. 4(c) PBO status. The SDL threshold uses employer payroll as a proxy for expected next 12 months."] else []
 
 end ZaGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Unemployment Insurance Contributions Act 4 of 2002 s. 6; earnings ceiling from 1 June 2021 (SARS page 'Unemployment Insurance Fund', fetched 2026-11-21, R4/fetc; rate 1 %, ceiling 212 544 a year = 212,544 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((ZaGlobal.uifLegacy.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 2125430000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [21254300]
+#guard ((ZaGlobal.uifLegacy.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 2125440000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [21254400]
+#guard ((ZaGlobal.uifLegacy.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 2125450000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [21254400]
+-- B2 payroll tests: end

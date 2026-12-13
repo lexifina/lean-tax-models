@@ -27,7 +27,7 @@ def utmP : Int := 67429
 def permisoTbl : QtyTable := { steps := [(0, 100), (60 * utmP, 200), (120 * utmP, 300), (250 * utmP, 400), (400 * utmP, 450)], den := 10000 }
 
 def permiso : VehicleTax :=
-  { name := "Impuesto por permiso de circulación", regTo := 2024, kinds := ["car", "motorcycle", "van", "pickup", "pickupSingleCab", "stationWagon"],
+  { name := "Impuesto por permiso de circulación", regTo := 2024, kinds := [.car, .motorcycle, .van, .pickup, .pickupSingleCab, .stationWagon],
     parts := [(.value, permisoTbl)], minAmount := utmP / 2, level := .local, statute := "DL 3.063 (Ley de Rentas Municipales), texto refundido D. 2.385/1996 art. 12 a) (LeyChile idNorma 18967, version 2025-07-01): automobiles, station wagons, vans, pickups, motorcycles: progressive and cumulative scale on the precio corriente en plaza (SII list): to 60 UTM 1 %, to 120 UTM 2 %, to 250 UTM 3 %, to 400 UTM 4 %, above 4.5 %; at least half a UTM" }
 
 /-- DL 3.063 art. 12 last paragraph: a first permit of month m uses the UTM of month m - 2 (SII: Nov 2024 ... Oct 2025). -/
@@ -53,7 +53,7 @@ def permisoF : Family := vehicleTaxFamily "permiso de circulación" permisoTs
 /-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
-  { name := "derechos de aduana", country := "CL", vatBp := 1900,
+  { name := "derechos de aduana", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CL), vatBp := 1900,
     lines := [],
     otherBp := 600,
     preferences := [],
@@ -65,11 +65,11 @@ def customsF : Family := customsFamily [tariff] "5123 customs import duties (Ley
 /-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
-    let hs := (hsNormalize c.hsRaw).getD ""
-    if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
-    let o := if c.origin == "" then "not given" else c.origin
+    let hs := (c.hsRaw.code?).getD ""
+    if !(x.imported || c.origin != TaxKernel.Global.OriginIn.absent) || tariff.isDomestic c || !tariff.takesGood s.good then [] else
+    let o := if c.origin == TaxKernel.Global.OriginIn.absent then "not given" else c.origin.text
     let pre := s!"5120 derechos de aduana: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if ["US", "CA", "MX", "GB", "CH", "LI", "NO", "IS", "KR", "CN", "JP", "AU", "NZ", "SG", "BN", "MY", "VN", "TH", "ID", "IN", "HK", "TR", "PA", "CR", "SV", "GT", "HN", "NI", "CO", "PE", "EC", "BO", "VE", "AR", "BR", "PY", "UY", "CU", "AE", "PH", "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"].contains c.origin then [pre ++ "Chile has a trade agreement with this origin whose tariff schedule is not read here; the 6 % MFN duty is booked and may overstate (grade C)"] else []) ++
+    (if (c.origin.isOneOf [TaxKernel.Global.Iso3166.US, TaxKernel.Global.Iso3166.CA, TaxKernel.Global.Iso3166.MX, TaxKernel.Global.Iso3166.GB, TaxKernel.Global.Iso3166.CH, TaxKernel.Global.Iso3166.LI, TaxKernel.Global.Iso3166.NO, TaxKernel.Global.Iso3166.IS, TaxKernel.Global.Iso3166.KR, TaxKernel.Global.Iso3166.CN, TaxKernel.Global.Iso3166.JP, TaxKernel.Global.Iso3166.AU, TaxKernel.Global.Iso3166.NZ, TaxKernel.Global.Iso3166.SG, TaxKernel.Global.Iso3166.BN, TaxKernel.Global.Iso3166.MY, TaxKernel.Global.Iso3166.VN, TaxKernel.Global.Iso3166.TH, TaxKernel.Global.Iso3166.ID, TaxKernel.Global.Iso3166.IN, TaxKernel.Global.Iso3166.HK, TaxKernel.Global.Iso3166.TR, TaxKernel.Global.Iso3166.PA, TaxKernel.Global.Iso3166.CR, TaxKernel.Global.Iso3166.SV, TaxKernel.Global.Iso3166.GT, TaxKernel.Global.Iso3166.HN, TaxKernel.Global.Iso3166.NI, TaxKernel.Global.Iso3166.CO, TaxKernel.Global.Iso3166.PE, TaxKernel.Global.Iso3166.EC, TaxKernel.Global.Iso3166.BO, TaxKernel.Global.Iso3166.VE, TaxKernel.Global.Iso3166.AR, TaxKernel.Global.Iso3166.BR, TaxKernel.Global.Iso3166.PY, TaxKernel.Global.Iso3166.UY, TaxKernel.Global.Iso3166.CU, TaxKernel.Global.Iso3166.AE, TaxKernel.Global.Iso3166.PH, TaxKernel.Global.Iso3166.AT, TaxKernel.Global.Iso3166.BE, TaxKernel.Global.Iso3166.BG, TaxKernel.Global.Iso3166.HR, TaxKernel.Global.Iso3166.CY, TaxKernel.Global.Iso3166.CZ, TaxKernel.Global.Iso3166.DK, TaxKernel.Global.Iso3166.EE, TaxKernel.Global.Iso3166.FI, TaxKernel.Global.Iso3166.FR, TaxKernel.Global.Iso3166.DE, TaxKernel.Global.Iso3166.GR, TaxKernel.Global.Iso3166.HU, TaxKernel.Global.Iso3166.IE, TaxKernel.Global.Iso3166.IT, TaxKernel.Global.Iso3166.LV, TaxKernel.Global.Iso3166.LT, TaxKernel.Global.Iso3166.LU, TaxKernel.Global.Iso3166.MT, TaxKernel.Global.Iso3166.NL, TaxKernel.Global.Iso3166.PL, TaxKernel.Global.Iso3166.PT, TaxKernel.Global.Iso3166.RO, TaxKernel.Global.Iso3166.SK, TaxKernel.Global.Iso3166.SI, TaxKernel.Global.Iso3166.ES, TaxKernel.Global.Iso3166.SE]) then [pre ++ "Chile has a trade agreement with this origin whose tariff schedule is not read here; the 6 % MFN duty is booked and may overstate (grade C)"] else []) ++
     (if hs.startsWith "84" || hs.startsWith "85" then [pre ++ "a capital good under Ley 18.634 is duty-free (Ley 18.687 art. 1 inc. 3); household goods are taken as not capital goods (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g

@@ -15,7 +15,29 @@ import IlGlobal.Other
 namespace IlGlobal
 open TaxKernel TaxKernel.Global
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ capitalUnsupported g ++ socialUnsupported g ++ propertyUnsupported g ++ transfersUnsupported g ++ vehiclesUnsupported g ++ customsUnsupported g
+/-- L018 (reviewer D4 2026-12-12): a stated sex the reader does not recognise (`IlTax.parseSex`: F / M / female / male) was
+read as unspecified without a word, so the OECD Taxing Wages convention (a single adult M, a couple M then F) replaced
+it silently: ITO s. 36א (the woman's ½ credit point) and s. 66(ג)(3)-(4) then follow the convention. One note per such
+value (`adults[k].sex`, or the legacy `adult1Sex` / `adult2Sex`), naming the sex read; the answer is unchanged. An
+absent sex is the documented convention and shows in `detail.sexes`. Both tax years (2025 and the 2026 plan) report it. -/
+def sexNotes (g : CanonGlobal) : List String :=
+  let c := g.household
+  let n := c.adults.length
+  let read (k : Nat) : String := if IlTax.sexOf c k n then "F" else "M"
+  (List.range n).flatMap fun k =>
+    let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
+    let own : List String := match a.getObjVal? TaxKernel.K.«sex».name with
+      | .ok (.str s) => if (IlTax.parseSex s).isSome then [] else
+          [s!"adults[{k}].sex \"{s}\" not recognised (F, M, female, male): read as {read k}"]
+      | .ok v => [s!"adults[{k}].sex {v.compress} is not a string: read as {read k}"]
+      | .error _ => []
+    let legacyKey := if k == 0 then "adult1Sex" else "adult2Sex"
+    let legacy : List String := if k ≥ 2 then [] else match c.str? legacyKey with
+      | some s => if (IlTax.parseSex s).isSome then [] else [s!"{legacyKey} \"{s}\" not recognised (F, M, female, male): read as {read k}"]
+      | none => []
+    own ++ legacy
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String := sexNotes g ++ consumptionUnsupported g ++ corporateUnsupported g ++ capitalUnsupported g ++ socialUnsupported g ++ propertyUnsupported g ++ transfersUnsupported g ++ vehiclesUnsupported g ++ customsUnsupported g
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry IlTax.country) with
@@ -24,7 +46,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (IlTax.country.computeWith args c).toJson :=
   conservative_pit model IlTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

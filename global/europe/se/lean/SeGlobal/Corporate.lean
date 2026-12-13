@@ -1,5 +1,6 @@
 import SeGlobal.Pit
 import TaxKernel.WellFormed
+import SeGlobal.ChargeIds
 
 /-!
 # SE 2025: Statlig inkomstskatt för juridiska personer (1200) and withholding on payments abroad
@@ -23,7 +24,7 @@ namespace SeGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Statlig inkomstskatt för juridiska personer",   sched := Schedule.flat 2060 }
+  { name := "Statlig inkomstskatt för juridiska personer", chargeId := some SeGlobal.ChargeIds.StatligInkomstskattForJuridiskaPersoner,   sched := Schedule.flat 2060 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
@@ -83,3 +84,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht2.amount { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } == 0
 
 end SeGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/il_1999-1229_riksdagen_20261127.txt: "upphävts genom lag (2009:197). 9 d § Har upphävts genom lag (2009:197). Juridiska personer 10 § För juridiska personer är den statliga inkomstskatten 20,6 procent av den beskattningsbara ink", quoted): 20.6 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 206,000 / 2,060,000
+#guard SeGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 206000
+#guard SeGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 2060000
+-- B3 statute tests: end

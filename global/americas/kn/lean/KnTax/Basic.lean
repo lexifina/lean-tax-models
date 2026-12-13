@@ -54,7 +54,7 @@ def hsdl2025 (w : Int) : Int := divR .down (6 * hsdlTicks thresholdH1 w + 6 * hs
 
 def hsdlPerson (a : Adult) : Int := if a.age < 16 then 0 else hsdl2025 a.wages
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let s := sumInts (c.adults.map ssPerson)
   let h := sumInts (c.adults.map hsdlPerson)
   let uns := if c.adults.any (fun a => a.selfEmployment > 0) then ["self-employed social security contributions not modelled"] else []

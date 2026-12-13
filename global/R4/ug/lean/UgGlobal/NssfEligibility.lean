@@ -2,6 +2,7 @@ import UgTax.Legacy
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UgGlobal.FamilyIds
 
 /-!
 # Uganda: employee standard-contribution eligibility, keys 2025 and 2026
@@ -47,7 +48,7 @@ def employerBaseRelevant (a : Adult) (raw : Json) : Bool :=
     (TaxKernel.K.«ugNssfEligibleCooperativeMember».bool raw ||
       decide (TaxKernel.K.«age».int raw (-1) < 0) || decide (16 ≤ a.age))
 
-def contributionBaseNotes (c : Canon) : List String :=
+def contributionBaseNotes (c : HouseholdLine) : List String :=
   if c.adults.zipIdx.any (fun (a, i) =>
       employeeBaseRelevant a ((TaxKernel.K.«adults».arr c.raw).getD i Json.null)) then
     ["2100 NSSF employee contribution: supplied statutory-period base cannot be annualized; amount not computed"]
@@ -58,7 +59,7 @@ def employerBaseUnknown (g : CanonGlobal) : Bool :=
     employerBaseRelevant a ((TaxKernel.K.«adults».arr g.household.raw).getD i Json.null))
 
 /-- Employee share excluded by eligibility conditions or not computed for a transition year. -/
-def excludedShare (c : Canon) : Int :=
+def excludedShare (c : HouseholdLine) : Int :=
   sumInts (c.adults.zipIdx.map fun (a, i) =>
     let raw := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
     let ageKnown := decide (TaxKernel.K.«age».int raw (-1) ≥ 0)
@@ -69,7 +70,7 @@ def excludedShare (c : Canon) : Int :=
     else (UgTax.person a).2.2)
 
 /-- An end-of-year age is insufficient to calculate standard shares for transition years. -/
-def transitionNotes (c : Canon) : List String :=
+def transitionNotes (c : HouseholdLine) : List String :=
   let boundary := if c.adults.zipIdx.any (fun (a, i) =>
       let raw := (TaxKernel.K.«adults».arr c.raw).getD i Json.null
       (a.age == 16 || a.age == 55) && decide (a.wages > 0) &&
@@ -87,7 +88,7 @@ def transitionNotes (c : Canon) : List String :=
   boundary ++ unknown
 
 /-- The child's separate return needs the missing-month disclosure on the parent global output. -/
-def childTransitionNotes (c : Canon) : List String :=
+def childTransitionNotes (c : HouseholdLine) : List String :=
   if (TaxKernel.K.«children».arr c.raw).any (fun child =>
       let age := TaxKernel.K.«age».int child (-1)
       (decide (age < 0) || age == 15 || age == 16 || age == 55) &&
@@ -95,12 +96,12 @@ def childTransitionNotes (c : Canon) : List String :=
     ["2100 NSSF employee standard contribution for child earnings: age and annual wages do not establish monthly eligibility; amount not computed"]
   else []
 
-def patchOut (c : Canon) (o : Out) : Out :=
+def patchOut (c : HouseholdLine) (o : Out) : Out :=
   { o with
     employeeSocial := pos (o.employeeSocial - excludedShare c),
     unsupported := o.unsupported ++ transitionNotes c ++ contributionBaseNotes c }
 
-def patchJson (c : Canon) (j : Json) : Json :=
+def patchJson (c : HouseholdLine) (j : Json) : Json :=
   let x := excludedShare c
   let j' := if x == 0 then j else
     j.setObjVal! TaxKernel.K.«employeeSocial».name (toJson (pos (TaxKernel.K.«employeeSocial».int j - x)))
@@ -150,7 +151,7 @@ def employerOlderUnknown (g : CanonGlobal) : Bool :=
       !(TaxKernel.K.«ugNssfStandardContributionExempt».bool raw)
 
 /-- Carry the uncomputed child employer contribution to the household output. -/
-def childEmployerTransitionNotes (c : Canon) : List String :=
+def childEmployerTransitionNotes (c : HouseholdLine) : List String :=
   if (TaxKernel.K.«children».arr c.raw).any (fun child =>
       let age := TaxKernel.K.«age».int child (-1)
       (decide (age < 0) || age == 15 || age == 16) && decide (TaxKernel.K.«childEarnings».int child > 0)) then
@@ -170,7 +171,7 @@ def withEmployeeAge (m : GlobalModel) : GlobalModel :=
       (if employerAgeUnknown g then ["2200 NSSF employer contribution: adult age unavailable and special status not determined; amount not computed"] else []) ++
       (if specialContributionUnknown g then ["2200 NSSF employer special contribution for excepted employee: classification not modelled"] else []),
     families := m.families.map fun f =>
-      if f.name == "2200 NSSF standard contribution (employer share)" then
+      if (f.id == some UgGlobal.FamilyIds.fam2200NssfStandardContributionEmployerS) then
         { f with run := fun args g prior => (f.run args g prior).filter fun c => !(excludedStandardCharge g c) }
       else f }
 
@@ -178,7 +179,7 @@ def withEmployeeAge (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with
     base := withEmployeeAge d.base,
-    years := d.years.map fun m => if m.year == "2026" then withEmployeeAge m else m }
+    years := d.years.map fun m => if (toString m.year) == "2026" then withEmployeeAge m else m }
 
 /-- The legacy household interface remains the 2025 country, with the same employee eligibility. -/
 def country : Country :=

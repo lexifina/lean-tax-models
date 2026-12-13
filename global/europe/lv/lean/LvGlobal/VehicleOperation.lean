@@ -8,7 +8,7 @@ open TaxKernel TaxKernel.Global
 def taxName : String := "Transportlīdzekļa ekspluatācijas nodoklis"
 
 def electricExemption : VehicleTax :=
-  { name := taxName, kinds := ["car", "motorcycle", "tricycle", "quadricycle", "bus", "truck"], fuels := [.electric],
+  { name := taxName, kinds := [.car, .motorcycle, .tricycle, .quadricycle, .bus, .truck], fuels := [.electric],
     statute := "Transportlīdzekļa ekspluatācijas nodokļa un uzņēmumu vieglo transportlīdzekļu nodokļa likums, 6. panta pirmās daļas 15. punkts" }
 
 def electricYears (year : Nat) : Bool := year == 2025 || year == 2026
@@ -17,7 +17,7 @@ def electricVehicle (vehicle : Vehicle) : Bool :=
   vehicle.fuel == .electric && electricExemption.kinds.contains vehicle.kind
 
 private def busTariff : VehicleTax :=
-  { name := taxName, kinds := ["bus"], «when» := [(.massKg, 0, 3500)],
+  { name := taxName, kinds := [.bus], «when» := [(.massKg, 0, 3500)],
     parts := [(.massKg, { bands := [(0, 21), (1501, 39), (1801, 72), (2101, 87), (2601, 114)] })],
     statute := "Transportlīdzekļa ekspluatācijas nodokļa un uzņēmumu vieglo transportlīdzekļu nodokļa likums, 4. panta desmitās daļas 1.–5. punkts" }
 

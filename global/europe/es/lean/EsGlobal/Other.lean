@@ -1,3 +1,4 @@
+import EsGlobal.Place
 import EsGlobal.Pit
 import TaxKernel.Global2
 
@@ -37,10 +38,10 @@ namespace EsGlobal.Other
 open TaxKernel TaxKernel.Global
 
 def p10esIedmtR (lo hi bp : Int) (st : String) : VehicleTax :=
-  { name := "Impuesto especial sobre determinados medios de transporte", kinds := ["car"], occasion := .registration, fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng], when := [(.co2GKm, lo, hi)], parts := [(.value, QtyTable.perUnit bp 10000)], statute := st }
+  { name := "Impuesto especial sobre determinados medios de transporte", kinds := [.car], occasion := .registration, fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng], when := [(.co2GKm, lo, hi)], parts := [(.value, QtyTable.perUnit bp 10000)], statute := st }
 /-- Ley 38/1992 art. 69 a), 70 (Península e Illes Balears, no autonomous rates): first definitive registration in Spain -/
 def p10esIedmt : List VehicleTax :=
-  [{ name := "Impuesto especial sobre determinados medios de transporte", kinds := ["car"], occasion := .registration,    when := [(.co2GKm, -1, 120)], statute := "Ley 38/1992 art. 70.1 epígrafe 1.º a), 70.2 b): CO2 not above 120 g/km, 0 por 100" },  p10esIedmtR 120 159 475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 2.º, 70.2 b): CO2 above 120 and below 160 g/km, 4,75 por 100",  p10esIedmtR 159 199 975 "Ley 38/1992 art. 69 a), 70.1 epígrafe 3.º, 70.2 b): CO2 from 160 to below 200 g/km, 9,75 por 100",  p10esIedmtR 199 1000000 1475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 4.º a), 70.2 b): CO2 of 200 g/km or more, 14,75 por 100"]
+  [{ name := "Impuesto especial sobre determinados medios de transporte", kinds := [.car], occasion := .registration,    when := [(.co2GKm, -1, 120)], statute := "Ley 38/1992 art. 70.1 epígrafe 1.º a), 70.2 b): CO2 not above 120 g/km, 0 por 100" },  p10esIedmtR 120 159 475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 2.º, 70.2 b): CO2 above 120 and below 160 g/km, 4,75 por 100",  p10esIedmtR 159 199 975 "Ley 38/1992 art. 69 a), 70.1 epígrafe 3.º, 70.2 b): CO2 from 160 to below 200 g/km, 9,75 por 100",  p10esIedmtR 199 1000000 1475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 4.º a), 70.2 b): CO2 of 200 g/km or more, 14,75 por 100"]
 /-- TRLRHL art. 95.1 A) turismos national tariff, cents, by caballos fiscales: <8, 8-11, 12-15, 16-19, ≥20 -/
 def p10esIvtmT : QtyTable := QtyTable.ofCeilings [(7, 1262), (11, 3408), (15, 7194), (19, 8961)] 11200
 
@@ -54,7 +55,7 @@ def sumaMunicipalIvtmTable (lt8 a8to11 a12to15 a16to19 ge20 : Int) : QtyTable :=
 /-- One IVTM VehicleTax entry for a known Alicante municipality, using the SUMA amount table. -/
 def ivtmForMunicipality (region name : String) (tbl : QtyTable) : VehicleTax :=
   { name := s!"Impuesto sobre vehículos de tracción mecánica ({name})",
-    kinds := ["car"], region := region,
+    kinds := [.car], region := region,
     parts := [(.fiscalHp, tbl)],
     multiplierBp := 100, level := .local,
     statute := s!"TRLRHL arts. 95.1, 95.4; SUMA Gestión Tributaria 2026 (Alicante prov.): {name} official ordinance amounts" }
@@ -97,7 +98,7 @@ def p10esIvtmAlicante : List VehicleTax :=
 
 /-- National IVTM (default for municipalities without a known coefficient). -/
 def p10esIvtm : List VehicleTax :=
-  [{ name := "Impuesto sobre vehículos de tracción mecánica", kinds := ["car"], parts := [(.fiscalHp, p10esIvtmT)],    multiplierBp := 100, level := .local,    statute := "TRLRHL (RDLeg. 2/2004) art. 95.1 A): cuadro de tarifas, turismos (without a municipal coefficient, art. 95.4)" }]
+  [{ name := "Impuesto sobre vehículos de tracción mecánica", kinds := [.car], parts := [(.fiscalHp, p10esIvtmT)],    multiplierBp := 100, level := .local,    statute := "TRLRHL (RDLeg. 2/2004) art. 95.1 A): cuadro de tarifas, turismos (without a municipal coefficient, art. 95.4)" }]
 
 /-- Combined IVTM list: Alicante municipalities first (matched by region), then national default.
     A car with region 03065 takes the Elx entry before the national fallback. -/
@@ -105,9 +106,9 @@ def p10esIvtmAll : List VehicleTax := p10esIvtmAlicante ++ p10esIvtm
 
 def firstAcquisitionQuarters? (year : Nat) (vehicle : Vehicle) : Option Nat := do
   guard (vehicle.newReg && vehicle.firstRegYear == year)
-  let (fromYear, month, day) ← isoYmd? vehicle.heldFrom
+  let (fromYear, month, day) ← vehicle.heldFrom.ymd?
   guard (fromYear == year && month == vehicle.firstRegMonth && day == vehicle.firstRegDay)
-  guard (isoYmd? vehicle.heldTo == some (year, 12, 31))
+  guard (vehicle.heldTo.ymd? == some (year, 12, 31))
   return 4 - (month - 1) / 3 -- TRLRHL art. 96.1–3: «por trimestres naturales en los casos de primera adquisición».
 
 def ivtmCharges (g : CanonGlobal) : List Charge :=
@@ -115,11 +116,11 @@ def ivtmCharges (g : CanonGlobal) : List Charge :=
     let rule ← p10esIvtmAll.find? (·.computesIn g vehicle)
     let ordinary := rule.toChargeIn g vehicle index
     if g.year != 2025 && g.year != 2026 then return ordinary
-    let quarters := if !vehicle.newReg && vehicle.months == 12 && vehicle.region == "03065" then some 4
+    let quarters := if !vehicle.newReg && vehicle.months == 12 && EsGlobal.EsMunicipality.ofText vehicle.region == EsGlobal.EsMunicipality.elx then some 4
                     else firstAcquisitionQuarters? g.year vehicle
     let some count := quarters | return ordinary
     let cents := divR .halfUp (rule.basic g.year vehicle * (count : Int)) 4
-    let ordinance := if vehicle.region == "03065" then "Ordenanza IVTM Elx art. 2.1(a), BOP 241 de 19.12.2023" else rule.statute
+    let ordinance := if EsGlobal.EsMunicipality.ofText vehicle.region == EsGlobal.EsMunicipality.elx then "Ordenanza IVTM Elx art. 2.1(a), BOP 241 de 19.12.2023" else rule.statute
     let base := rule.shownBase g.year vehicle
     return charge rule.oecd rule.name base.1 (fun _ => base.2) (fun _ => divR .down cents 100)
       (event := ordinary.event) (level := rule.level)
@@ -174,5 +175,35 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- National default: HP 11 → 34.08 EUR (3408 cents)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (p10esIvtm.head!).amount 2025 { kind := "car", fiscalHp := 11, fuel := .petrol, firstRegYear := 2019 } == 34
+
+/-- Test helper: parse one JSON input line (empty entity on a parse error). -/
+private def otherTestLine (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => { id := "x", household := default })
+  | .error _ => { id := "x", household := default }
+
+-- provenance: statute (Ordenanza fiscal IVTM Elx art. 2.1(a), BOP Alicante nº 241 de 19.12.2023, held
+-- exchange/law/ES/elx_bop_2023_010831.pdf sha256 02a99d862660f2e8…, in force 1.1.2024 and unchanged for 2026 in the
+-- held texts: «De menos de 8 caballos fiscales 23,44 / De 8 hasta 11,99 … 63,36 / De 12 hasta 15,99 … 133,80 /
+-- De 16 hasta 19,99 … 166,64 / De 20 caballos fiscales en adelante 208,28»). Band edges 7|8, 11|12, 15|16, 19|20 hp, in cents.
+#guard [7,8,11,12,15,16,19,20].map (fun h => ((p10esIvtmAll.find? (·.region == "03065")).get!).basic 2026 {kind := .car, fiscalHp := h, region := "03065"}) == [2344, 6336, 6336, 13380, 13380, 16664, 16664, 20828]
+-- provenance: statute (same Elx art. 2.1(a): 20 hp «208,28» EUR; whole-year amount in EUR rounded down = 208; no further coefficient)
+#guard ((p10esIvtmAll.find? (·.region == "03065")).get!).yearAmount 2026 {kind := .car, fiscalHp := 20, region := "03065"} == 208
+-- provenance: statute (TRLRHL art. 95.1 A) «De 20 caballos fiscales en adelante 112,00», no municipal coefficient: 112 EUR)
+#guard (p10esIvtm.head!).yearAmount 2026 {kind := .car, fiscalHp := 20} == 112
+-- provenance: statute (TRLRHL arts. 95.1 A), 96.1–3: first acquisition on 10.5.2026, held to 31.12.2026: period starts
+-- in the 2nd quarter, «por trimestres naturales»: quarters II–IV = 3; 112,00 × 3/4 = 84,00 EUR = 8 400 cents)
+#guard (ivtmCharges (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":20,\"fuel\":\"petrol\",\"firstRegYear\":2026,\"firstRegDate\":\"2026-05-10\",\"heldFrom\":\"2026-05-10\",\"heldTo\":\"2026-12-31\",\"months\":8}]}")).map (·.due) == [84]
+#guard (ivtmCharges (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":20,\"fuel\":\"petrol\",\"firstRegYear\":2026,\"firstRegDate\":\"2026-05-10\",\"heldFrom\":\"2026-05-10\",\"heldTo\":\"2026-12-31\",\"months\":8}]}")).all (fun c => (c.statute.splitOn "3/4 trimestres naturales; cuota (céntimos): 8400").length == 2)
+-- provenance: statute (TRLRHL art. 96.3 needs the holding to the year end; held only to 30.12.2026 the quarter rule is not
+-- applied: the kernel's monthly estimate 112 × 8/12 = 74,67 → 74 EUR, flagged grade C)
+#guard (ivtmCharges (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":20,\"fuel\":\"petrol\",\"firstRegYear\":2026,\"firstRegDate\":\"2026-05-10\",\"heldFrom\":\"2026-05-10\",\"heldTo\":\"2026-12-30\",\"months\":8}]}")).map (·.due) == [74]
+#guard (unsupported [] (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":20,\"fuel\":\"petrol\",\"firstRegYear\":2026,\"firstRegDate\":\"2026-05-10\",\"heldFrom\":\"2026-05-10\",\"heldTo\":\"2026-12-30\",\"months\":8}]}")).any (fun m => (m.splitOn "5200 IVTM: monthly estimate").length == 2)
+-- provenance: statute (Elx art. 2.1(a) + TRLRHL art. 96.1: a car held the whole year in Elx: 4/4 quarters, 63,36 EUR → 63)
+#guard (ivtmCharges (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":8,\"fuel\":\"petrol\",\"firstRegYear\":2019,\"region\":\"03065\"}]}")).all (fun c => c.due == 63 && (c.statute.splitOn "Elx art. 2.1(a), BOP 241 de 19.12.2023; TRLRHL art. 96; 4/4").length == 2)
+-- provenance: statute (Ley 38/1992 art. 70.1 epígrafe 1.º b): the 0 % tier above 120 g/km needs a single non-combustion
+-- motor; an electric car of 121 g/km is flagged, a whole-year used car is not flagged for part-year months)
+#guard (unsupported [] (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"co2GKm\":121,\"fiscalHp\":20,\"fuel\":\"electric\",\"firstRegYear\":2026}]}")).any (fun m => (m.splitOn "art. 70.1 epígrafe 1.º b) requires").length == 2)
+#guard !((unsupported [] (otherTestLine "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":45}],\"children\":[]},\"assets\":[{\"kind\":\"vehicle\",\"value\":30000,\"vehicleKind\":\"car\",\"fiscalHp\":8,\"fuel\":\"petrol\",\"firstRegYear\":2019,\"region\":\"03065\"}]}")).any (fun m => (m.splitOn "monthly estimate").length == 2))
 
 end EsGlobal.Other

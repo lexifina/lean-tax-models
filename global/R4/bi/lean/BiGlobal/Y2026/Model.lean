@@ -10,6 +10,10 @@ from `y2026/build/b1/bi_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C108) read with research_m/idb5.py --year 2026 (cache customs/ |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace BiGlobal.Y2026
@@ -25,8 +29,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5123 customs import duties" => .replace ((BiGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impôt sur les plus-values", "Impôt sur les revenus du capital (dividendes)", "Impôt sur les revenus du capital (intérêts)", "Retenue à la source (art. 122)", "Impôt sur les revenus des sociétés", "INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)", "INSS pensions, employer contribution (6 % up to 450 000 BIF a month)", "Taxe sur la valeur ajoutée", "Taxe de consommation (alcool et autres boissons, 22 08)", "Taxe de consommation (autres vins)", "Taxe de consommation (bière)", "Taxe de consommation (carburant)", "Taxe de consommation (cigarettes)", "Taxe de consommation (limonades, sodas, jus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C108) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C108_2026, 74 requests) for the 22 HS6 of customs/packs/bi.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C108): 51 ... (Reviewer R6; builder B7, B)" } })
+  | "5123 customs import duties" => .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C108) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C108_2026, 74 requests) for the 22 HS6 of customs/packs/bi.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C108): 51 ... (Reviewer R6; builder B7, B)"
   | "5121 Taxe de consommation" =>
     .same "both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, January-June 2026) and the LF 2026/2027 (from 1.7.2026); finances.gov.bi lists no other finance law after June 2025. (Reviewer R17; builder B15, B)"
   | "1200 Impôt sur les revenus des sociétés" =>
@@ -80,8 +83,11 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard BiGlobal.model.families.all fun f => (f.name == BiGlobal.excise.name) == f.isFamily BiGlobal.excise
+#guard model.families.all fun f => (f.name == BiGlobal.excise.name) == f.isFamily BiGlobal.excise
 end BiGlobal.Y2026
 
 namespace BiGlobal

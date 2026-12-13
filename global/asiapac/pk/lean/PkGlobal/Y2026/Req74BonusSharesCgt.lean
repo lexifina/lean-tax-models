@@ -71,6 +71,24 @@ open TaxKernel TaxKernel.Global Lean
 def familyName : String :=
   "1100 Bonus shares capital gains tax cost basis (ITO s. 37A, s. 236Z; ITR 2002 rr. 13L(1)(d)(iii), 13P(q)(ii))"
 
+/-- The section under which tax on the bonus shares was paid (ITO 2001 ss. 236Z, 236M, 236N, or none). L057 (reviewer D4
+2026-12-12): was a String compared with literals; a value outside the list is `other`, treated as none (as before). -/
+inductive TaxPaidUnder where
+  | s236Z | s236M | s236N | none_ | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def TaxPaidUnder.ofString : String → TaxPaidUnder
+  | "236Z" => .s236Z | "236M" => .s236M | "236N" => .s236N | "none" => .none_ | s => .other s
+
+/-- The cost-basis rule read (ITR 2002 r. 13L(1)(d)(iii), r. 13P(q)(ii), or the ex-bonus comparator). L057 (reviewer D4
+2026-12-12): was a String; a value outside the list is `other`, read as r. 13L (the default branch, as before). -/
+inductive BasisRule where
+  | r13L | r13P | exBonus | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def BasisRule.ofString : String → BasisRule
+  | "13L" => .r13L | "13P" => .r13P | "exBonus" => .exBonus | s => .other s
+
 structure BonusDisposal where
   proceeds        : Int
   exBonusValue    : Int := 0
@@ -80,8 +98,8 @@ structure BonusDisposal where
   oldCost         : Int := 0
   entitlementDate : String := "2025-07-01"
   disposalDate    : String := "2026-06-30"
-  taxPaidUnder    : String := "236Z"
-  basisRule       : String := "13L"
+  taxPaidUnder    : TaxPaidUnder := .s236Z
+  basisRule       : BasisRule := .r13L
   atl             : Bool := true
   include236Z     : Bool := false
   deriving Repr, BEq
@@ -145,7 +163,7 @@ Cost basis of disposed bonus shares under Income Tax Rules 2002:
   - ex-bonus price if `taxPaidUnder` is `"236Z"`, `"236M"`, or `"236N"`, else `0`.
 -/
 def costBasis (d : BonusDisposal) : Int :=
-  if d.basisRule == "13P" then
+  if d.basisRule == .r13P then
     if d.entitlementDate ≥ "2014-07-01" && d.entitlementDate ≤ "2018-06-30" then
       pos d.exBonusValue
     else
@@ -153,13 +171,13 @@ def costBasis (d : BonusDisposal) : Int :=
       if totalShares > 0 && d.oldCost > 0 && d.sharesDisposed > 0 then
         divR .halfUp (pos d.oldCost * pos d.sharesDisposed) totalShares
       else 0
-  else if d.basisRule == "exBonus" then
-    if d.taxPaidUnder == "236Z" || d.taxPaidUnder == "236M" || d.taxPaidUnder == "236N" then
+  else if d.basisRule == .exBonus then
+    if d.taxPaidUnder == .s236Z || d.taxPaidUnder == .s236M || d.taxPaidUnder == .s236N then
       pos d.exBonusValue
     else 0
   else
     -- Literal Rule 13L(1)(d)(iii) (default)
-    if d.taxPaidUnder == "236M" || d.taxPaidUnder == "236N" then
+    if d.taxPaidUnder == .s236M || d.taxPaidUnder == .s236N then
       pos d.exBonusValue
     else 0
 
@@ -192,7 +210,7 @@ def cgtDue (d : BonusDisposal) : Int :=
 
 /-- ITO 2001 s. 236Z(1)–(2), (7) & Tenth Schedule Rule 1 final tax on issuance of bonus shares. -/
 def tax236ZDue (d : BonusDisposal) : Int :=
-  if d.include236Z && d.taxPaidUnder == "236Z" && d.exBonusValue > 0 then
+  if d.include236Z && d.taxPaidUnder == .s236Z && d.exBonusValue > 0 then
     let ratePermille : Int := if d.atl then 100 else 200
     divR .halfUp (pos d.exBonusValue * ratePermille) 1000
   else 0
@@ -219,8 +237,8 @@ private def parseItem (item : Json) (fallbacks : List Json) (proceedsFallback : 
   let oldCost := (firstInt srcs ["oldCost", "oldTotalCost"]).getD 0
   let entitlementDate := (firstStr srcs ["entitlementDate", "acquired"]).getD "2025-07-01"
   let disposalDate := (firstStr srcs ["disposalDate", "date"]).getD "2026-06-30"
-  let taxPaidUnder := (firstStr srcs ["taxPaidUnder"]).getD "236Z"
-  let basisRule := (firstStr srcs ["basisRule"]).getD "13L"
+  let taxPaidUnder := TaxPaidUnder.ofString ((firstStr srcs ["taxPaidUnder"]).getD "236Z")
+  let basisRule := BasisRule.ofString ((firstStr srcs ["basisRule"]).getD "13L")
   let atl := (firstBool srcs ["atl", "activeTaxpayer"]).getD true
   let include236Z := (firstBool srcs ["include236Z"]).getD false
   { proceeds, exBonusValue, sharesDisposed, bonusShares, oldShares, oldCost,
@@ -247,9 +265,9 @@ def items (g : CanonGlobal) : List BonusDisposal :=
 
 private def cgtStatute (d : BonusDisposal) : String :=
   let basisCite :=
-    if d.basisRule == "13P" then
+    if d.basisRule == .r13P then
       "ITR 2002 r. 13P(q)(ii) (FBR consolidation 15.09.2026 pp. 50-52: cost spread over old + bonus shares for entitlement < 2014-07-01 or >= 2018-07-01; ex-bonus price for 2014-07-01..2018-06-30)"
-    else if d.basisRule == "exBonus" then
+    else if d.basisRule == .exBonus then
       "ITR 2002 r. 13L(1)(d)(iii) ex-bonus price basis comparator (treating s. 236Z on par with omitted ss. 236M/236N)"
     else
       "ITR 2002 r. 13L(1)(d)(iii) (FBR consolidation 15.09.2026 p. 17: ex-bonus price only if tax paid under omitted ss. 236M/236N; zero in any other case, including ITO s. 236Z)"
@@ -343,3 +361,14 @@ private def dues (g : CanonGlobal) : List Int :=
 #guard dues (gl "{\"schema\":\"global/2.0\",\"id\":\"t12\",\"country\":\"PK\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000}}") == []
 
 end PkGlobal.Y2026.Req74BonusSharesCgt
+
+-- B6 statute tests: begin (rupees, disposals on 30 June 2026 with no cost; expected values by arithmetic from the anchored rate table (PkGlobal/Anchors.lean); not the model's output)
+/- ITO 2001 First Schedule Part I Division VII: securities acquired from 1 July 2024 15 %; acquired 1 July 2022 to 30 June
+   2024 by holding period (3 to 4 years 7,5 %); 1 July 2013 to 30 June 2022 12,5 %; before 1 July 2013 0 %.
+   gain 1 000 000: 150 000; 75 000; 125 000; 0. -/
+-- provenance: statute (ITO 2001 First Schedule Part I Division VII, via anchor anchor_PkGlobal_Y2026_Req74BonusSharesCgt_cgtRatePermille)
+#guard PkGlobal.Y2026.Req74BonusSharesCgt.cgtDue { proceeds := 1000000, entitlementDate := "2025-07-01", disposalDate := "2026-06-30" } == 150000
+#guard PkGlobal.Y2026.Req74BonusSharesCgt.cgtDue { proceeds := 1000000, entitlementDate := "2023-01-01", disposalDate := "2026-06-30" } == 75000
+#guard PkGlobal.Y2026.Req74BonusSharesCgt.cgtDue { proceeds := 1000000, entitlementDate := "2014-01-01", disposalDate := "2026-06-30" } == 125000
+#guard PkGlobal.Y2026.Req74BonusSharesCgt.cgtDue { proceeds := 1000000, entitlementDate := "2013-06-30", disposalDate := "2026-06-30" } == 0
+-- B6 statute tests: end

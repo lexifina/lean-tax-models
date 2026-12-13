@@ -5,10 +5,10 @@ import TaxKernel.KeyRead
 namespace SzGlobal.WageRecords
 open TaxKernel TaxKernel.Global
 
-private def ordinary (household : Canon) (income : Income) : Bool :=
+private def ordinary (household : HouseholdLine) (income : Income) : Bool :=
   !income.foreign && income.amount > 0 && income.person < household.adults.length
 
-def addRecords (entity : CanonGlobal) (household : Canon) : Canon :=
+def addRecords (entity : CanonGlobal) (household : HouseholdLine) : HouseholdLine :=
   if entity.entity != .household then household else
     entity.incomes.foldl (fun current income =>
       if income.kind == .wages && ordinary current income then
@@ -19,7 +19,7 @@ def withWages (entity : CanonGlobal) : CanonGlobal :=
   { entity with household := addRecords entity entity.household }
 
 def wageFamily (family : Family) : Family :=
-  if family.name != SzGlobal.enpf.name && family.name != SzGlobal.Y2026.Social.enpf26.name then family else
+  if !family.isFamily SzGlobal.enpf && !family.isFamily SzGlobal.Y2026.Social.enpf26 then family else
     { family with run := fun args entity previous => family.run args (withWages entity) previous }
 
 private def employerHousingNotes (entity : CanonGlobal) : List String :=

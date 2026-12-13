@@ -150,8 +150,8 @@ structure FlowLevy where
   /-- at most this much of the exempt flow is exempt in a whole year (`none`: all of it); scaled like the flow -/
   exemptCap : Option Int := none
   /-- the levy applies to flows made on `validFrom <= date < validTo` (`""`: open), as `ExciseRule` -/
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   /-- the entities it applies to (`none`: every entity) -/
   entity : Option EntityKind := none
   level : Level := .central
@@ -161,16 +161,16 @@ structure FlowLevy where
 
 namespace FlowLevy
 
-def openWindow (l : FlowLevy) : Bool := l.validFrom == "" && l.validTo == ""
+def openWindow (l : FlowLevy) : Bool := l.validFrom.isNone && l.validTo.isNone
 
 /-- Days of `year` inside the levy's window. -/
-def windowDays (l : FlowLevy) (year : Nat) : Nat := endDay year l.validTo - startDay year l.validFrom
+def windowDays (l : FlowLevy) (year : Nat) : Nat := endDayOf year l.validTo - startDayOf year l.validFrom
 
 /-- The levy applies on the line's date (a dated line) or for part of its year (an undated line). -/
 def applies (l : FlowLevy) (year : Nat) (date : String) : Bool :=
   l.openWindow ||
     match dayOfYear? year date with
-    | some d => decide (startDay year l.validFrom ≤ d) && decide (d < endDay year l.validTo)
+    | some d => decide (startDayOf year l.validFrom ≤ d) && decide (d < endDayOf year l.validTo)
     | none => decide (0 < l.windowDays year)
 
 def forEntity (l : FlowLevy) (g : CanonGlobal) : Bool :=

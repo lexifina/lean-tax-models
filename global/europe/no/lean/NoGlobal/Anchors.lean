@@ -1,8 +1,15 @@
 import NoGlobal.Consumption
 import NoGlobal.Corporate
+import NoGlobal.Other
+import NoGlobal.Property
+import NoGlobal.Social
+import NoGlobal.Y2026.Consumption
 import NoGlobal.Y2026.Engangs
+import NoGlobal.Y2026.Pit.Household
 import NoGlobal.Y2026.Pit.Person
 import NoGlobal.Y2026.Pit.Years
+import NoGlobal.Y2026.PitLine
+import NoGlobal.Y2026.Vehicles
 import NoGlobal.Y2026.Wealth
 
 /-!
@@ -13,6 +20,16 @@ times the model unit (money x1, rates x100 per percentage point). The expected v
 text by the anchoring tool, never copied from the model, so a wrong number in the model breaks the build.
 Text, file and SHA-256 are in each docstring; `the anchor check` re-verifies them against the saved files.
 -/
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_tfa2026_20261211.txt (sha256 241561eb05b60681, offset 2005), in force: 2026: "§ 2. Avgift skal betales med følgende beløp (kr) per døgn: Avgiftsgrupper Trafikkforsikringsavtale som tegnes eller har hovedforfall, og gebyr som er mottatt før 1. mars 2025 fra 1. mars 2025 t.o.m. februar 2026 fra 1. mars 2026 eller senere Avgiftsgruppe a personbiler, varebiler, campingbiler, busser, kombinerte biler, lastebiler, samt trekkbiler med tillatt totalvekt fra og med 3 500 kg 7,60 6,3". Reviewed. -/
+-- provenance: statute (Stortingsvedtak om avgift på trafikkforsikringer for 2026 (FOR-2025-12-18-2756) § 2, column «fra 1. mars 2025 t.o.m. februar 2026»: e «0,38», f «8,96», a «6,38», d «5,39» kr per døgn -> øre x 365; the column «fra 1. mars 2026 eller senere» (0,39 / 9,16 / 6,52 / 5,51) is not modelled)
+theorem anchor_no_tfa26 : NoGlobal.Y2026.Vehicles.tfa26.map (·.fixed) = [38*365, 896*365, 638*365, 539*365] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_tfa2026_20261211.txt (sha256 241561eb05b60681, offset 2005), in force: 2026: "§ 2. Avgift skal betales med følgende beløp (kr) per døgn: Avgiftsgrupper Trafikkforsikringsavtale som tegnes eller har hovedforfall, og gebyr som er mottatt før 1. mars 2025 fra 1. mars 2025 t.o.m. februar 2026 fra 1. mars 2026 eller senere Avgiftsgruppe a personbiler, varebiler, campingbiler, busser, kombinerte biler, lastebiler, samt trekkbiler med tillatt totalvekt fra og med 3 500 kg 7,60 6,3". Reviewed. -/
+-- provenance: statute (Stortingsvedtak om avgift på trafikkforsikringer for 2026 (FOR-2025-12-18-2756) § 2, column «før 1. mars 2025» (contracts still on that hovedforfall): e «0,37», f «8,70», a «7,60», d «5,23» kr per døgn -> øre x 365)
+theorem anchor_no_p11noTfa : NoGlobal.Other.p11noTfa.map (·.fixed) = [37*365, 870*365, 760*365, 523*365] := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/stv_skatt2026_20261211.txt (sha256 1936d1a094f2e9be, offset 6589), in force: Stortingets skattevedtak 2026 (FOR-2025-12-18-2747, as amended by FOR-2026-06-19-1243), Lovdata, § 3-1: "trinnskatt til staten med - 1,7 pst. for den delen av inntekten som overstiger 226 100 kroner, - 4,0 pst. for den delen av inntekten som overstiger 318 300 kroner, - 13,7 pst. for den delen av inntekten som overstiger 725 050 kroner, - 16,8 pst. for den delen av inntekten som overstiger 980 100 kroner, og - 17,8 pst. for den delen av inntekten som overstiger 1 467 200 kroner". Reviewed. -/
@@ -81,3 +98,71 @@ theorem anchor_NoGlobal_Y2026_Engangs_eng26 : NoGlobal.Y2026.Engangs.eng26.map (
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/stv_skatt2026_20261211.txt (sha256 1936d1a094f2e9be, offset 10117), in force: Stortingets skattevedtak for inntektsåret 2026 § 3-5 (lovdata): "Av aksjeutbytte som utdeles til aksjonær som er hjemmehørende i utlandet, svares skatt til staten med 25 pst. eller i tilfelle den sats som følger av skatteavtale med fremmed stat.". Reviewed. -/
 theorem anchor_NoGlobal_Corporate_p8wht : NoGlobal.Corporate.p8wht.rules.head?.map (·.rateBp) = some 2500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 24914), in force: § 6-61 (1)-(2): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(1) Sjøfolk gis fradrag med inntil 30 prosent av inntekten om bord, begrenset til 86 300 kroner. | (2) Sjøfolk er personer som har arbeid om bord på skip i fart som hovedbeskjeftigelse såfremt arbeidet varer til sammen minst 130 dager i samme inntektsår.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_seafarerDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 25013), in force: § 6-61 (2): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(2) Sjøfolk er personer som har arbeid om bord på skip i fart som hovedbeskjeftigelse såfremt arbeidet varer til sammen minst 130 dager i samme inntektsår.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_qualifyingSeafarerBoundary
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 24055), in force: § 6-60 (1): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(1) Skattyter som i minst 130 dager av inntektsåret personlig har drevet eller deltatt i fiske eller fangst på havet eller langs kysten, gis fradrag med inntil 30 prosent av netto arbeidsinntekt av fisket eller fangsten, begrenset til 160 000 kroner.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_fishingAllowance
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 24055), in force: § 6-60 (1): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(1) Skattyter som i minst 130 dager av inntektsåret personlig har drevet eller deltatt i fiske eller fangst på havet eller langs kysten, gis fradrag med inntil 30 prosent av netto arbeidsinntekt av fisket eller fangsten, begrenset til 160 000 kroner.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_standaloneFishingDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 24055), in force: § 6-60 (1): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(1) Skattyter som i minst 130 dager av inntektsåret personlig har drevet eller deltatt i fiske eller fangst på havet eller langs kysten, gis fradrag med inntil 30 prosent av netto arbeidsinntekt av fisket eller fangsten, begrenset til 160 000 kroner.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_standaloneFishingBusinessDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-61_20261211.txt (sha256 46d92ed2e2db8be7, offset 24055), in force: § 6-60 (1): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(1) Skattyter som i minst 130 dager av inntektsåret personlig har drevet eller deltatt i fiske eller fangst på havet eller langs kysten, gis fradrag med inntil 30 prosent av netto arbeidsinntekt av fisket eller fangsten, begrenset til 160 000 kroner.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_combinedFishingDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-19_20261211.txt (sha256 efd3e28d52d6d390, offset 32493), in force: § 6-20 (3): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "(3) Fradrag er betinget av at skattyter er lønnstaker eller aktiv fisker og betaler slik kontingent. Fradrag kan samlet gis med inntil 8 700 kroner eller med en forholdsmessig del av dette beløpet når fradragsberettiget kontingent er betalt bare for en del av året.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_householdUnionDuesDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_6-19_20261211.txt (sha256 efd3e28d52d6d390, offset 30110), in force: § 6-19 (2): skatteloven (lov 26. mars 1999 nr. 14), lovdata.no current text fetched 11.12.2026 (endret ved lov 22. des 2025 nr. 119, i kraft 1.1.2026 med virkning fra inntektsåret 2026); private def: anchor theorem in NoGlobal/Y2026/Pit/Household.lean before persons: "Fradrag gis kun til aktiv yrkesutøver eller næringsdrivende og er betinget av at det senest ved utløpet av fristen for å levere skattemelding legges frem attest for innbetalt kontingent. Fradrag kan enten gis med inntil 8 700 kroner eller med inntil to promille av samlet utbetalt lønn.". Reviewed. -/
+example := @NOTax26.anchor_NOTax26_fishingBusinessDuesDeduction
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/no_innst_3s_2025-2026_skatter_avgifter_2026_stortinget_20261127.txt (sha256 41b36f9711797832, offset 147053), in force: Innst. 3 S (2025-2026), finance committee recommendation "Skatter og avgifter 2026", Komiteens tilråding (the resolutions; adoption in Storting case 104915, also in the exchange) (stortinget.no PDF, pdftotext -raw; copied by A25 from exchange/law/NO + ARCHIVE_INDEX), vedtak om fastsetting av avgifter mv. til folketrygden for 2026 § 3 (1): sone I 14,1 pst.: "§ 3 Satser for arbeidsgiveravgift etter sone (1) Satsene for arbeidsgiveravgift for inntektsåret 2026 er: – Sone I: 14,1 pst.". Reviewed. -/
+theorem anchor_NoGlobal_Social_c0_a25 : NoGlobal.Social.c0.sched = TaxKernel.Schedule.flat 1410 ∧ NoGlobal.Social.c0.ceiling = -1 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/no_innst_3s_2025-2026_skatter_avgifter_2026_stortinget_20261127.txt (sha256 41b36f9711797832, offset 215712), in force: Innst. 3 S (2025-2026), finance committee recommendation "Skatter og avgifter 2026", Komiteens tilråding (the resolutions; adoption in Storting case 104915, also in the exchange) (stortinget.no PDF, pdftotext -raw; copied by A25 from exchange/law/NO + ARCHIVE_INDEX), vedtak om dokumentavgift for 2026 § 1: 2,5 pst. of the base, at least kr 250 (kr 4 000 000 gives kr 100 000; kr 5 000 gives kr 250): "Fra 1. januar 2026 skal det i henhold til lov 12. desember 1975 nr. 59 om dokumentavgift betales avgift til statskassen ved tinglysing av dokument som overfører hjemmel til fast eiendom, herunder bygning på fremmed grunn og tilhørende festerett til tomta. Avgift skal betales med 2,5 pst. av avgiftsgrunnlaget, men minst kr 250.". Reviewed. -/
+theorem anchor_NoGlobal_Property_dokDuty_a25 : NoGlobal.Property.dokDuty 4000000 4000000 = 4000000 * 25 / 1000 ∧ NoGlobal.Property.dokDuty 5000 5000 = 250 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_alkohol2026_lovdata_20261213.txt (sha256 3899886e60484989, offset 1675), in force: Stortingsvedtak om avgift på alkohol for 2026 (FOR-2025-12-18-2753, lovdata.no/dokument/STV/forskrift/2025-12-18-2753, fetched 2026-12-13) § 1, in force from 1.1.2026; the tenth entry 3,31 is tobacco, FOR-2025-12-18-2754 § 1 «Sigaretter 3,31 per stk» (law/stv_tobakk2026_lovdata_20261213.txt). perUnitNum in øre (kr x100).: "Brennevinsbasert over 0,7 9,23 per volumprosent per liter Annen over 0,7 t.o.m. 2,7 3,72 per liter over 2,7 t.o.m. 3,7 13,98 per liter over 3,7 t.o.m. 4,7 24,20 per liter over 4,7 t.o.m. 22 5,41 per volumprosent per liter". Reviewed.B. -/
+theorem anchor_NoGlobal_Y2026_Consumption_saerRules26_o5b : (NoGlobal.Y2026.Consumption.saerRules26.take 10).map (·.perUnitNum) = [923, 372, 1398, 2420, 541, 372, 1398, 2420, 541, 331] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_co2mineral2026_lovdata_20261213.txt (sha256 17404233695c585c, offset 3273), in force: Stortingsvedtak om CO2-avgift på mineralske produkter for 2026 (FOR-2025-12-18-2763) § 1 første ledd bokstav a/b, in force from 1.1.2026: mineralolje kr 4,42, bensin «b. Bensin: kr 3,80 per liter»; øre per liter. Covers roadFuelCarbon26 (private def, which uses these named defs).: "a. Mineralolje (generell sats): kr 4,42 per liter.". Reviewed.B. -/
+theorem anchor_NoGlobal_Y2026_Consumption_co2_o5b : NoGlobal.Y2026.Consumption.co2Petrol26 = 380 ∧ NoGlobal.Y2026.Consumption.co2MineralOil26 = 442 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_co2mineral2026_endr483_lovdata_20261213.txt (sha256 94128d5f40df8a1e, offset 1776), in force: FOR-2026-03-26-483 amending the 2026 CO2-avgift vedtak § 1 første ledd bokstav a (new sixth strekpunkt), in force from 1.4/1.5.2026 to 1.9.2026: autodiesel kr 3,09 per liter (øre).: "- autodiesel: kr 3,09 per liter.". Reviewed.B. -/
+theorem anchor_NoGlobal_Y2026_Consumption_co2AutodieselReduced26_o5b : NoGlobal.Y2026.Consumption.co2AutodieselReduced26 = 309 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/no_innst_3s_2025-2026_skatter_avgifter_2026_stortinget_20261127.txt (sha256 41b36f9711797832, offset 135222), in force: Innst. 3 S (2025-2026) Stortingets skattevedtak 2026 § 3-9, in force for income year 2026: 25 pst. (x100). Pins nrLineNo rate.: "§ 3-9 Skatt til staten for personer bosatt i utlandet Skattyter som skattlegges etter reglene i skatteloven kapittel 20, svarer skatt til staten med 25 pst. av inntekten.". Reviewed.B. -/
+theorem anchor_NoGlobal_Y2026_nrPayeRate26_o5b : NoGlobal.Y2026.nrPayeRate26 = 25 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/no_innst_3s_2025-2026_skatter_avgifter_2026_stortinget_20261127.txt (sha256 41b36f9711797832, offset 55232), in force: Innst. 3 S (2025-2026) Stortingets skattevedtak 2026 § 3-1 trinnskatt trinn 3 limit 725 050 kroner (income year 2026), used as the PAYE-scheme wage ceiling in nrLineNo, in øre (x100).: "13,7 pst. for den delen av inntekten som overstiger 725 050 kroner". Reviewed.B. -/
+theorem anchor_NoGlobal_Y2026_nrPayeCapOre26_o5b : NoGlobal.Y2026.nrPayeCapOre26 = 725050 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stv_mva2026_20261211.txt (sha256 3cec2bad467a7d37, offset 1805), in force: Stortingsvedtak om merverdiavgift for 2026 (FOR-2025-12-18-2752) § 2 25 pst., § 3 «Merverdiavgift beregnes med 15 pst. av omsetning ... av næringsmidler», § 4 «beregnes med 12 pst. ... persontransport», in force from 1.1.2026 (bp).: "§ 2. Alminnelig sats Merverdiavgift beregnes med 25 pst. av avgiftspliktig omsetning". Reviewed.B. -/
+theorem anchor_NoGlobal_Consumption_noRate_o5b : NoGlobal.Consumption.noRate .other "noOrdinaryDomestic" = some (25*100) ∧ NoGlobal.Consumption.noRate .food "noFoodRetail" = some (15*100) ∧ NoGlobal.Consumption.noRate .transport "noDomesticPassenger" = some (12*100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sktl_kap6_lovdata_20261213.txt (sha256 48d070f1c6cfee41, offset 70584), in force: Skatteloven (LOV-1999-03-26-14) § 6-47 første ledd bokstav c/d, current consolidated text on lovdata (fetched 2026-12-13), in force for 2026: IPS deduction cap 25 000 kroner (whole kroner).: "Samlet fradrag etter bokstav c og d kan ikke overstige 25 000 kroner per år.". Reviewed.B. -/
+theorem anchor_NOTax26_yp2026_ipsCap_o5b : NOTax26.yp2026.ipsCap = 25000 := by decide

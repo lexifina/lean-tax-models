@@ -2,6 +2,7 @@ import TaxKernel.Global2
 import XkGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import XkGlobal.FamilyIds
 
 /-!
 # XK 2026: Simplified Quarterly Corporate Income Tax Regime for Small Taxpayers (Law No. 06/L-105 art. 38(2.1))
@@ -176,6 +177,25 @@ structure QuarterEntry where
   rentalWhtWithheld : Bool := false
   deriving Repr, Inhabited
 
+/-- The language version of Law No. 06/L-105 a reading follows (L057, reviewer D4 2026-12-12: was a String compared with
+`"en"`; any other value read as the Albanian text). A value outside the list is `other`, read as before (not English)
+and reported in the notes. -/
+inductive TextLanguage where
+  | sq | sr | en | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def TextLanguage.ofString : String → TextLanguage
+  | "sq" => .sq | "sr" => .sr | "en" => .en | s => .other s
+
+/-- How the English text's minimum is read: in `words` or `numerals` (L057, reviewer D4 2026-12-12: was a String compared
+with `"numerals"`). A value outside the list is `other`, read as words (as before) and reported. -/
+inductive EnFloorReading where
+  | words | numerals | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def EnFloorReading.ofString : String → EnFloorReading
+  | "words" => .words | "numerals" => .numerals | s => .other s
+
 structure SmallCitInput where
   hasGrossSignal : Bool := false
   explicitSmallFlag : Bool := false
@@ -198,8 +218,8 @@ structure SmallCitInput where
   priorPeriodOver30kLockIn : Bool := false
   atkReturnApproved : Bool := true
   ngoCommercial : Bool := false
-  textLanguage : String := "sq"
-  enFloorReading : String := "words"
+  textLanguage : TextLanguage := .sq
+  enFloorReading : EnFloorReading := .words
   enStrictThreshold : Bool := false
   deriving Repr, Inhabited
 
@@ -274,8 +294,8 @@ def readInput (g : CanonGlobal) : SmallCitInput :=
   let priorPeriodOver30kLockIn := boolField2 p s "priorPeriodOver30kLockIn" false
   let atkReturnApproved := boolField2 p s "atkReturnApproved" true
   let ngoCommercial := boolField2 p s "ngoCommercial" false
-  let textLanguage := (strField2 p s "textLanguage" "sq").toLower
-  let enFloorReading := (strField2 p s "enFloorReading" "words").toLower
+  let textLanguage := TextLanguage.ofString (strField2 p s "textLanguage" "sq").toLower
+  let enFloorReading := EnFloorReading.ofString (strField2 p s "enFloorReading" "words").toLower
   let enStrictThreshold := boolField2 p s "enStrictThreshold" false
   let rentalWhtWithheld := boolField2 p s "rentalWhtWithheld" false
   let rentalStandardDeduction := boolField2 p s "rentalStandardDeduction" false
@@ -353,7 +373,7 @@ def readInput (g : CanonGlobal) : SmallCitInput :=
 
 /-- Active quarterly floor in millieuros (EUR 37.50 authentic SQ/SR vs EUR 0.375 EN words reading). -/
 def floorMilliOf (inp : SmallCitInput) : Int :=
-  if inp.textLanguage == "en" && inp.enFloorReading != "numerals" then floorMilliEnWords
+  if inp.textLanguage == .en && inp.enFloorReading != .numerals then floorMilliEnWords
   else floorMilliAuth
 
 /-- True iff the company qualifies for the Law No. 06/L-105 art. 38(2.1) simplified quarterly CIT regime. -/
@@ -366,7 +386,7 @@ def applies (g : CanonGlobal) : Bool :=
         || !inp.atkReturnApproved || inp.ngoCommercial then false
     -- Guard existing profit-only company inputs that carry default turnover = 0 without opting into small-CIT zero-income
     else if inp.annualGross == 0 && g.company.profit > 0 && !inp.explicitSmallFlag && inp.quarters.isNone then false
-    else if inp.textLanguage == "en" && inp.enStrictThreshold then
+    else if inp.textLanguage == .en && inp.enStrictThreshold then
       inp.annualGross == grossThresholdEur
     else
       inp.annualGross <= grossThresholdEur
@@ -463,7 +483,7 @@ def evalSmallCit (g : CanonGlobal) : Option EvalOutcome :=
       ++ (if zeroQuarters > 0 then ["art. 38(2.1.4) zero-income quarter EUR 0"] else [])
     let detail := if parts.isEmpty then "art. 38(2.1.4)" else String.intercalate "; " parts
     let langTag :=
-      if inp.textLanguage == "en" && inp.enFloorReading != "numerals" then
+      if inp.textLanguage == .en && inp.enFloorReading != .numerals then
         " [EN text: 'thirty seven point five cents (37.5€)' words reading EUR 0.375/qtr]"
       else ""
     let stat :=
@@ -475,7 +495,7 @@ def evalSmallCit (g : CanonGlobal) : Option EvalOutcome :=
            mixedTradeAndServices := mixedTS }
 
 private def baseCitRun (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
-  match XkGlobal.Corporate.families.find? (fun f => f.name == "1200 Tatimi në të ardhurat e korporatave") with
+  match XkGlobal.Corporate.families.find? (fun f => f.id == some XkGlobal.FamilyIds.fam1200TatimiNeTeArdhuratEKorporatave) with
   | some f => f.run args g prev
   | none => []
 
@@ -483,7 +503,7 @@ set_option linter.unusedVariables false in
 /-- Replacement for the 2026 ordinary CIT family: suppresses 10% profit CIT when art. 38(2.1) applies,
     while preserving 10% ordinary CIT and all WHT charges verbatim for every other company. -/
 def ordinaryCitFamily26 : Family :=
-  { name := "1200 Tatimi në të ardhurat e korporatave",
+  { name := "1200 Tatimi në të ardhurat e korporatave", id := some XkGlobal.FamilyIds.fam1200TatimiNeTeArdhuratEKorporatave,
     covers := [.cit],
     run := fun args g prev =>
       if g.entity != .company then []
@@ -507,7 +527,7 @@ def notes (g : CanonGlobal) : List String :=
     match evalSmallCit g with
     | some out =>
       let enFloorNote :=
-        if inp.textLanguage == "en" && inp.enFloorReading != "numerals" && out.floorApplied then
+        if inp.textLanguage == .en && inp.enFloorReading != .numerals && out.floorApplied then
           ["1200 XK art. 38(2.1.1)/(2.1.2): EN published text reads 'thirty seven point five cents (37.5€) per quarter' (EUR 0.375/qtr in words vs EUR 37.50/qtr in authentic Albanian/Serbian text and parenthetical numeral; up to EUR 148.50/year divergence across 4 active quarters)"]
         else []
       let zeroQNote :=
@@ -524,9 +544,17 @@ def notes (g : CanonGlobal) : List String :=
         else []
       let deadlineNote :=
         ["1200 XK art. 38(1)-(2.1): quarterly installment due dates (15 Apr, 15 Jul, 15 Oct, 15 Jan) aggregated to annual total"]
-      enFloorNote ++ zeroQNote ++ excessWhtNote ++ mixedNote ++ deadlineNote
+      -- L057/L018 (reviewer D4 2026-12-12): a language or reading outside the lists is reported (read as before)
+      let unknownNote :=
+        (match inp.textLanguage with
+          | .other v => [s!"1200 XK art. 38: textLanguage \"{v}\" is not sq, sr or en: the Albanian text is read"]
+          | _ => []) ++
+        (match inp.enFloorReading with
+          | .other v => [s!"1200 XK art. 38: enFloorReading \"{v}\" is not words or numerals: read as words"]
+          | _ => [])
+      enFloorNote ++ zeroQNote ++ excessWhtNote ++ mixedNote ++ deadlineNote ++ unknownNote
     | none =>
-      if inp.textLanguage == "en" && inp.enStrictThreshold && inp.hasGrossSignal
+      if inp.textLanguage == .en && inp.enStrictThreshold && inp.hasGrossSignal
           && inp.annualGross > 0 && inp.annualGross < grossThresholdEur then
         ["1200 XK art. 38(2.1): EN published text omits 'up to' before EUR 30,000 ('annual gross income of thirty thousand (€30.000) Euro'); under enStrictThreshold=true, ordinary 10% CIT applies (authentic Albanian/Serbian text covers gross income <= EUR 30,000)"]
       else []

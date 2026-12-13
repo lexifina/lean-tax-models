@@ -1,3 +1,4 @@
+import ZaGlobal.Sub
 import R4Common
 import R4Common.K21
 import R4Common.Dated
@@ -131,7 +132,7 @@ def zeroRatedFoodSubs : List String :=
    "freshVegetables", "freshFruit", "lentils", "rice", "vegetableOil", "legumes"]
 
 def zeroRatedLine (s : Spend) (x : SpendX) : Bool :=
-  (s.good == .food && zeroRatedFoodSubs.contains x.sub) || (s.good == .other && x.sub == "sanitaryPads")
+  (s.good == .food && zeroRatedFoodSubs.contains x.sub) || (s.good == .other && ZaGlobal.ZaSub.ofText x.sub == ZaGlobal.ZaSub.«sanitaryPads»)
 
 def zeroRatedLines (g : CanonGlobal) : List Spend := ((consumptionX g).filter fun (s, x) => zeroRatedLine s x).map (·.1)
 
@@ -143,7 +144,7 @@ def withoutZeroRated (g : CanonGlobal) : CanonGlobal :=
 def zeroRatedCharges (g : CanonGlobal) : List Charge :=
   let zs := zeroRatedLines g
   if zs.isEmpty then [] else
-  [charge .vat vatX.name (isum (zs.map (·.amount))) id (fun _ => 0) (event := "basket") (bearer := .consumer)
+  [charge .vat vatX.name (isum (zs.map (·.amount))) id (fun _ => 0) (eventTag := some .basket) (bearer := .consumer)
     (statute := "VAT Act 89 of 1991 s. 11 (1) (j), Sch. 2 Part B (basic foodstuffs: brown bread, maize meal, rice, milk, eggs, fresh fruit and vegetables, dried beans, lentils, samp, mealie rice, tinned pilchards, milk powder, vegetable oil, legumes; SARS VAT 404 para 6.3.1), item 22 (sanitary towels (pads), from 1 April 2019): zero rate (food lines with one of those sub-categories, other/sanitaryPads)")]
 
 def vat : Family :=
@@ -153,14 +154,14 @@ def vat : Family :=
       if !zaBasketReady g || g.consumption.isEmpty then [] else
       [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
         (fun _ => isum ((zaBasketAmounts g).map (·.getD 0)))
-        (event := "basket") (bearer := .consumer) (statute := zaStatute)]
-    else old.filter (fun c => c.event != "supplies")) ++
+        (eventTag := some .basket) (bearer := .consumer) (statute := zaStatute)]
+    else old.filter (fun c => !c.isEvent .supplies)) ++
     (if zaBusinessActive g && g.entity == .company then
       if !zaBusinessReady g || g.company.sales.isEmpty then [] else
       [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
         (fun _ => isum ((zaBusinessAmounts g).map (·.getD 0)))
-        (event := "supplies") (bearer := .consumer) (statute := zaStatute)]
-    else old.filter (fun c => c.event == "supplies")) }
+        (eventTag := some .supplies) (bearer := .consumer) (statute := zaStatute)]
+    else old.filter (fun c => c.isEvent .supplies)) }
 
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
@@ -180,7 +181,7 @@ def accises : List R4.Exc :=
     { good := .spirits, name := "Excise duty spirits (whisky)", perUnitNum := 292910, perUnitDen := 1000, vatBp := 1500, onPureAlcohol := true, statute := "Sch. 1 Part 2A 104.23.05 (2208.30.10) (Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): R292.91 per litre of absolute alcohol" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1089, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (Act 45 of 2024 Part I (deemed in operation from 21 February 2024)): R10.89 per 10 cigarettes" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1140, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): R11.40 per 10 cigarettes" } ]
-def exciseWin : List (String × String) := [("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", "")]
+def exciseWin : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay) := [(none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none)]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
 def excise : Family := exciseRuleFamily "Specific excise duties (Schedule 1 Part 2A)" accisesD

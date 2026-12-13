@@ -44,6 +44,7 @@ theorem nat_bases :
 
 theorem local_progressive : localSched.progressive = true := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem local_eq (x : Int) : 10 * localSched.ticks x = natSched.ticks x := by
   simp only [Schedule.ticks, localSched, natSched, Schedule.ofList, List.map, bandsTicks, pos]
   omega

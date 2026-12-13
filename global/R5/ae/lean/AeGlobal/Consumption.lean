@@ -1,3 +1,4 @@
+import AeGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
@@ -98,7 +99,7 @@ def aeLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
   if date == "" then TaxKernel.K.«date».str g.raw else date
 
 def aeBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ae"
+  (consumptionX g).any fun (_,x) => AeGlobal.AeScope.ofText x.sub == .scoped
 
 def aeBasketRates (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -119,7 +120,7 @@ def aeBasket (g : CanonGlobal) : List Charge :=
     let bp := r.getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := aeScopedStatute)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := aeScopedStatute)]
 
 def aeRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def aeBusinessActive (g : CanonGlobal) : Bool := (aeRegime g).startsWith "ae"
@@ -154,7 +155,7 @@ def aeBusiness (g : CanonGlobal) : List Charge :=
   let due := if aeRegime g == "aeResidentUnregistered2025" then 0 else
     isum ((g.company.sales.zip (aeBusinessRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := aeScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := aeScopedStatute)]
 
 def consumption : Family :=
   { name := "5111 VAT, 5121 excise tax", covers := [.vat, .excise],
@@ -174,7 +175,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if !aeBasketActive g && g.consumption.any (·.good == .insurance) then ["insurance: life insurance exempt (art. 42), other insurance taxed: all taxed at 5 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the FTA standard price list floor (CD 52/2019 art. 13) not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && AeGlobal.AeSub.ofText x.sub == AeGlobal.AeSub.unstated) then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -210,3 +211,12 @@ end AeGlobal
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(AeGlobal.aeDate "2025-13-01") && !(AeGlobal.aeDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in this module's docstring; not the model's output)
+-- provenance: statute (Cabinet Decision 52/2019 art. 12: "Tobacco and tobacco products 100% ... Sweetened drinks 50%", on the price before excise and the 5 % VAT, as quoted): a price of 2,100,000 incl. VAT and a 100 % excise is 1,000,000 + 1,000,000 + 5 %; 1,575,000 incl. VAT and a 50 % excise -> 500,000
+#guard (AeGlobal.excise.getD 3 default).dutyOn { good := .cigarettes, amount := 2100000 } {} == 1000000
+#guard (AeGlobal.excise.getD 4 default).dutyOn { good := .tobaccoOther, amount := 2100000 } {} == 1000000
+#guard (AeGlobal.excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 1575000 } { sub := "sweetenedDrinks" } == 500000
+-- provenance: statute (VAT Executive Regulation art. 7(1): "The Mandatory Registration Threshold shall be AED 375,000"; 5 % standard rate, as quoted): taxable supplies 375,000 (not above the threshold) / 400,000
+#guard AeGlobal.vat.net { turnover := 400000, sales := [{ good := .other, net := 400000 }] } == 20000
+-- B2 statute tests: end

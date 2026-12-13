@@ -1,6 +1,7 @@
 import DeGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DeGlobal.FamilyIds
 
 /-!
 # Germany: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -114,30 +115,51 @@ def transfersX (g : CanonGlobal) : List (Transfer × Json) :=
   g.transfers.zipIdx.map (fun (t, i) => (t, rs.getD i Json.null))
 def erbOverride (g : CanonGlobal) : Bool := (transfersX g).any (fun (_, r) => anyKey r erbKeys)
 
+/-- ErbStG § 13b (4) Nr. 5 S. 1: Finanzmittel count as Verwaltungsvermögen "soweit er 15 Prozent des anzusetzenden
+Werts des Betriebsvermögens ... übersteigt" (bp). -/
+def finanzmittelSockelBp : Int := 1500
+/-- ErbStG § 13b (2) S. 2: no relief when Verwaltungsvermögen is "mindestens 90 Prozent des gemeinen Werts" (bp). -/
+def vvAusschlussBp : Int := 9000
+/-- ErbStG § 13b (7) S. 1: unschädliches Verwaltungsvermögen "10 Prozent des um den Nettowert des
+Verwaltungsvermögens gekürzten gemeinen Werts" (bp). -/
+def unschaedlichBp : Int := 1000
+/-- ErbStG § 13a (1) S. 1: "zu 85 Prozent steuerfrei (Verschonungsabschlag)" (bp). -/
+def verschonungRegelBp : Int := 8500
+/-- ErbStG § 13a (10) Nr. 1: "ein Verschonungsabschlag von 100 Prozent" (bp). -/
+def verschonungOptionBp : Int := 10000
+/-- ErbStG § 13a (10) S. 2: option only if Verwaltungsvermögen is "nicht zu mehr als 20 Prozent" (bp). -/
+def optionVvMaxBp : Int := 2000
+/-- ErbStG § 13a (1) S. 1 and § 13c (1) S. 1: the limit "von 26 Millionen Euro". -/
+def grossErwerbGrenze : Int := 26000000
+/-- ErbStG § 13c (1) S. 1: "um jeweils einen Prozentpunkt für jede vollen 750 000 Euro". -/
+def abschmelzSchritt : Int := 750000
+/-- ErbStG § 13a (2) S. 1-2: Abzugsbetrag "150 000 Euro", reduced "um 50 Prozent" of the excess over 150 000 Euro. -/
+def abzugsbetrag : Int := 150000
+
 /-- § 13b (2)-(4), (7): (begünstigtes Vermögen, net Verwaltungsvermögen share in bp). -/
 def beguenstigt (t : Transfer) (r : Json) : Int × Int :=
   let bv := pos t.businessValue
   if bv == 0 then (0, 0) else
   let cash := pos (TaxKernel.K.«deBusinessCash».int r)
-  let cashVv := if TaxKernel.K.«pre2013CashRule».bool r then 0 else pos (cash - bp bv 1500)
+  let cashVv := if TaxKernel.K.«pre2013CashRule».bool r then 0 else pos (cash - bp bv finanzmittelSockelBp)
   let rental := if TaxKernel.K.«deHousingCompany».bool r then 0 else pos (TaxKernel.K.«deRentalPropertyInBusiness».int r)
   let vv := min bv (pos (TaxKernel.K.«deBusinessAdminAssets».int r) + cashVv + rental)
   let share := vv * 10000 / bv
-  if share ≥ 9000 then (0, share) else
-  let unsch := bp (bv - vv) 1000
+  if share ≥ vvAusschlussBp then (0, share) else
+  let unsch := bp (bv - vv) unschaedlichBp
   (bv - pos (vv - unsch), share)
 
 def abschlagBp (t : Transfer) (r : Json) : Int :=
   let (beg, share) := beguenstigt t r
-  let full := TaxKernel.K.«deOptionFullRelief».bool r && share ≤ 2000
-  let base := if full then 10000 else 8500
-  if beg ≤ 26000000 then base else pos (base - 100 * ((beg - 26000000) / 750000))
+  let full := TaxKernel.K.«deOptionFullRelief».bool r && share ≤ optionVvMaxBp
+  let base := if full then verschonungOptionBp else verschonungRegelBp
+  if beg ≤ grossErwerbGrenze then base else pos (base - 100 * ((beg - grossErwerbGrenze) / abschmelzSchritt))
 
 def exemptPart (t : Transfer) (r : Json) : Int :=
   let (beg, _) := beguenstigt t r
   let ab := bp beg (abschlagBp t r)
   let rest := beg - ab
-  let abzug := if abschlagBp t r == 10000 then 0 else pos (150000 - pos (rest - 150000) / 2)
+  let abzug := if abschlagBp t r == verschonungOptionBp then 0 else pos (abzugsbetrag - pos (rest - abzugsbetrag) / 2)
   ab + min rest abzug
 
 def erbCharge (t : Transfer) (r : Json) (i : Nat) : Charge :=
@@ -168,14 +190,34 @@ def lawAsOf (g : CanonGlobal) : String :=
 def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
 /-! ## Kapitalertragsteuer credit for a company -/
 def kapKeys : List String := ["kapEStWithheld"]
+/-- EStG § 36a (5) Nr. 1: not applied when the Kapitalerträge "nicht mehr als 20 000 Euro betragen". -/
+def kapBagatell36a : Int := 20000
+/-- EStG § 36a (2) S. 1: "Die Mindesthaltedauer umfasst 45 Tage". -/
+def kapHaltetage36a : Int := 45
+/-- EStG § 36a (3) S. 1: risk "im Umfang von mindestens 70 Prozent" (bp). -/
+def kapRisikoBp36a : Int := 7000
+/-- EStG § 36a (1)-(3), (5) Nr. 1: three fifths not credited when the holding days are below 45 or the value-change
+risk below 70 %, unless the Kapitalerträge are "nicht mehr als 20 000 Euro" (so the rule applies only above 20 000). -/
+def kapFails36a (pre2016 : Bool) (dividends days riskBp : Int) : Bool :=
+  !pre2016 && dividends > kapBagatell36a && (days < kapHaltetage36a || riskBp < kapRisikoBp36a)
+-- provenance: statute (EStG § 36a (5) Nr. 1 "nicht mehr als 20 000 Euro betragen": 20 000 exactly is outside the rule)
+#guard kapFails36a false 20000 10 9000 == false
+-- provenance: statute (EStG § 36a (5) Nr. 1: 20 001 > 20 000, 44 < 45 days (§ 36a (2) S. 1) -> rule applies)
+#guard kapFails36a false 20001 44 9000 == true
+-- provenance: statute (EStG § 36a (2) S. 1 "Die Mindesthaltedauer umfasst 45 Tage": 45 days and 70 % risk -> no restriction)
+#guard kapFails36a false 137453 45 7000 == false
+-- provenance: statute (EStG § 36a (3) "mindestens 70 Prozent": 6 999 bp < 7 000 bp -> restriction)
+#guard kapFails36a false 137453 61 6999 == true
+-- provenance: statute (EStG § 36a applies from 2016 (§ 52 (35a)); pre-2016 rule flag -> never)
+#guard kapFails36a true 137453 3 0 == false
 def kapCharges (g : CanonGlobal) : List Charge :=
   let j := coJ g
   if g.entity != .company || !TaxKernel.K.«kapEStWithheld».has j then [] else
   let w := pos (TaxKernel.K.«kapEStWithheld».int j)
   let certOnly := TaxKernel.K.«kapEStCertificateOnly».bool j
   let withheld := if certOnly && (TaxKernel.K.«pre2012CumExRule».bool j || lawBeforeD g "2012-01-01") then 0 else w
-  let fails := !(TaxKernel.K.«pre2016CumCumRule».bool j || lawBeforeD g "2016-01-01") && g.company.dividendsReceived ≥ 20000
-    && (TaxKernel.K.«dividendHoldingDays».int j (TaxKernel.K.«holdingDaysAroundDividend».int j) < 45 || TaxKernel.K.«minValueRiskBp».int j < 7000)
+  let fails := kapFails36a (TaxKernel.K.«pre2016CumCumRule».bool j || lawBeforeD g "2016-01-01") g.company.dividendsReceived
+    (TaxKernel.K.«dividendHoldingDays».int j (TaxKernel.K.«holdingDaysAroundDividend».int j)) (TaxKernel.K.«minValueRiskBp».int j)
   -- only tax levied by deduction is credited (§ 36 (2) Nr. 2, before 2012 as well: "die durch Steuerabzug erhobene
   -- Einkommensteuer"; BGH 28.7.2021, 1 StR 519/20): a certificate for which no tax was withheld gives no credit
   let cr := if fails then withheld * 2 / 5 else withheld
@@ -203,7 +245,7 @@ def s17Charges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let x := isum (xs.map (fun (d, _) => s17Gain d))
   let h := hh g
   [flatCharge .pit "ESt und SolZ auf Veräußerungsgewinne nach § 17 EStG (Teileinkünfteverfahren)" (jsonIncomeTax (Y.pit args (TaxKernel.K.«rentalIncome».addInt h x)) - jsonIncomeTax (Y.pit args h))
-     (base := isum (xs.map (fun (d, _) => d.gain))) (event := "disposals")
+     (base := isum (xs.map (fun (d, _) => d.gain))) (event := "disposals") (onDisposal := true)
      (statute := "EStG § 17 (1)-(3), § 3 Nr. 40 c, § 3c (2); AStG § 6 (1), (4) (deemed sale on emigration, seven instalments)")]
 
 
@@ -346,7 +388,7 @@ theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
   simp [unlessF, h]
 
 def overrideF (f : Family) : Family :=
-  if f.name == "4300 ErbSt" then unlessF f erbOverride (fun _ g _ => erbCharges g)
+  if f.id == some DeGlobal.FamilyIds.fam4300Erbst then unlessF f erbOverride (fun _ g _ => erbCharges g)
   else f
 
 def extraFamily (Y : Yr) (soc : List Family) : Family :=
@@ -366,7 +408,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
       let v := buergergeld Y benefitPit c.raw
       (pj.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int pj + v))).setObjVal! TaxKernel.K.«benefitsAdded».name
         (Json.mkObj [("buergergeld", toJson v), ("statute", Json.str "SGB II §§ 7, 9, 11, 11b (2)-(3), 19-22; RBEG/Regelbedarfe 2025 and 2026 (563/506/471/390/357 EUR); BKGG § 6 (Kindergeld 255/259 EUR as income of the child)")]),
-    families := m.families.map overrideF ++ [extraFamily Y (m.families.filter (·.name == "2200/3000 employer contributions"))],
+    families := m.families.map overrideF ++ [extraFamily Y (m.families.filter ((·.id == some DeGlobal.FamilyIds.fam22003000EmployerContributions)))],
     unsupported := fun args g =>
       let u := m.unsupported args g ++ carPensionUnsupported Y args g ++ -- SGB VI §§6(1b),168(1)1b
         (if TaxKernel.K.«buergergeldClaim».bool g.household.raw then
@@ -407,3 +449,46 @@ example : DeGlobal.Cover.bp 12345 10000 = 12345 := by decide
 -- provenance: property (independent expected value: 1 bp of 10,000 is 1)
 example : DeGlobal.Cover.bp 10000 1 = 1 := by decide
 -- B1 helper tests: end
+
+-- B7 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored § 17 amounts and § 32a tariff (DeGlobal/Anchors.lean); not the model's output)
+section B7S17
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- EStG § 17 Abs. 3: Freibetrag 9 060 EUR x share, reduced by the gain above 36 100 EUR x share; § 3 Nr. 40 c with § 3c
+   Abs. 2: 60 % taxed. A resident with no other income sells a whole company (stake 100 %) for 50 000 (cost 0): Freibetrag
+   9 060 - 13 900 -> 0; 60 % x 50 000 = 30 000; less the § 10c Pauschbetrag 36: zvE 29 964; § 32a Abs. 1 Satz 2 Nr. 3
+   (2026): z = 1,2165, (173,10 z + 2 397) z + 1 034,87 = 4 206,99 -> 4 206 (Soli below the Freigrenze).
+   For 20 000: Freibetrag 9 060; 60 % x 10 940 = 6 564, below the Grundfreibetrag: 0. -/
+-- provenance: statute (EStG § 17 Abs. 3, § 3 Nr. 40 c, § 32a Abs. 1 (2026), via anchor anchor_DeGlobal_Cover_s17Gain_17)
+#guard (DeGlobal.Cover.s17Charges DeGlobal.Cover.y26 [] (b7g "{\"id\":\"s\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":50000,\"cost\":0,\"stakeBp\":10000}]}")).map (·.due) == [4206]
+#guard (DeGlobal.Cover.s17Charges DeGlobal.Cover.y26 [] (b7g "{\"id\":\"s\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":20000,\"cost\":0,\"stakeBp\":10000}]}")).map (·.due) == [0]
+end B7S17
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (Bürgergeld children, company car 2026, wrong-number detection)
+/- B9: SGB XII Anlage zu § 28, row "1. Januar 2026 563 506 451 471 390 357" (law/sgb_12_anlage_b9_20261212.txt, fetched
+2026-12-12, ARCHIVE_INDEX): Regelbedarfsstufe 6 to the sixth birthday (age 5 -> 357), 5 from the seventh year to the 14th
+birthday (6, 13 -> 390), 4 from the 15th year to the 18th birthday (14, 17 -> 471); SGB II § 20 (2) S. 2 Nr. 1 / § 23 Nr. 1:
+Regelbedarfsstufe 3 for an adult child under 25 in the parents' household (18 -> 451). kidRb had no test.
+EStG § 6 (1) Nr. 4 S. 2 Nr. 3 (law/estg___6_b9_20261212.txt: "nur zu einem Viertel ..., wenn das Kraftfahrzeug keine
+Kohlendioxidemission ... hat und der Bruttolistenpreis ... nicht mehr als 100 000 Euro beträgt"), Nr. 5 (half: at most 50 g
+CO2 per km or at least 80 km electric range), § 8 (2) S. 2-3 (1 % a month, 0,03 % per km of the commute), list price rounded
+down to 100 Euro (LStR R 8.1 (9) Nr. 1 S. 6): electric 100 000 acquired 1.7.2025 -> 100 000 / 4 x 1 % x 12 = 3 000; electric
+100 100 -> half: 6 006; hybrid 45 050 (-> 45 000), 17 km: range 80 km -> 22 500 x 1 % x 12 = 2 700 + 22 500 x 0,03 % x 17 x 12
+= 1 377 -> 4 077; range 79 km and 51 g -> 5 400 + 2 754 = 8 154; 50 g -> 4 077. -/
+section B9Cover
+open Lean
+private def b9j (s : String) : Json := match Json.parse s with | .ok j => j | .error _ => Json.null
+-- provenance: statute (SGB XII Anlage zu § 28 (row 1.1.2026), SGB II §§ 20 (2), 23 Nr. 1, law/sgb_12_anlage_b9_20261212.txt)
+#guard [(5, 357), (6, 390), (13, 390), (14, 471), (17, 471), (18, 451)].all fun (age, rb) => DeGlobal.Cover.kidRb age == rb
+-- provenance: statute (EStG § 6 (1) Nr. 4 S. 2 Nr. 3, Nr. 5, § 8 (2) S. 2-3, law/estg___6_b9_20261212.txt)
+#guard [("{\"carListPrice\":100000,\"carFuelType\":\"electric\",\"carAcquiredDate\":\"2025-07-01\"}", 3000),
+    ("{\"carListPrice\":100100,\"carFuelType\":\"electric\",\"carAcquiredDate\":\"2025-07-01\"}", 6006),
+    ("{\"carListPrice\":45050,\"carFuelType\":\"hybrid\",\"carAcquiredDate\":\"2025-07-01\",\"carElectricRangeKm\":80,\"carCo2\":51,\"carCommuteKm\":17}", 4077),
+    ("{\"carListPrice\":45050,\"carFuelType\":\"hybrid\",\"carAcquiredDate\":\"2025-07-01\",\"carElectricRangeKm\":79,\"carCo2\":51,\"carCommuteKm\":17}", 8154),
+    ("{\"carListPrice\":45050,\"carFuelType\":\"hybrid\",\"carAcquiredDate\":\"2025-07-01\",\"carElectricRangeKm\":79,\"carCo2\":50,\"carCommuteKm\":17}", 4077)].all fun (a, x) =>
+  DeGlobal.Cover.carBenefit (b9j a) == x
+end B9Cover
+-- B9 statute tests: end

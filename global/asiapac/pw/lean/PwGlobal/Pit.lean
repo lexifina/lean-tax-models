@@ -16,7 +16,7 @@ private def addAmounts (left right : JsonNumber) : JsonNumber :=
   ⟨left.mantissa * (10 : Int) ^ (scale - left.exponent) +
     right.mantissa * (10 : Int) ^ (scale - right.exponent), scale⟩
 
-private def routeWages (g : CanonGlobal) : Canon :=
+private def routeWages (g : CanonGlobal) : HouseholdLine :=
   let household := g.household
   let rawIncomes := TaxKernel.K.«incomes».arr g.raw
   let additions := g.incomes.zipIdx.filterMap fun (income, index) =>
@@ -44,6 +44,6 @@ private def routeWages (g : CanonGlobal) : Canon :=
 def base : GlobalModel := { GlobalModel.ofCountry PwTax.country with route := routeWages }
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end PwGlobal

@@ -1,6 +1,8 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.ChargeIds
+import CoGlobal.Corporate
 
 /-! # Qualified ordinary external-credit interest withholding, 2025 and 2026
 
@@ -78,7 +80,7 @@ def inputQualified (g : CanonGlobal) (i : Nat) : Bool :=
 
 def paymentCharge (i : Nat) (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .withheld && c.level == .central &&
-    c.tax == "Withholding tax (non-residents)" && c.event == s!"payment {i + 1} (interest)"
+    c.isId CoGlobal.ChargeIds.WhtInterestNonResidents && c.event == s!"payment {i + 1} (interest)"
 
 /-- Preserve prior assessments when a different class or credit already applies. -/
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) (i : Nat) : Bool :=
@@ -108,11 +110,14 @@ def notes (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String
       [s!"External credit interest payment {i + 1}: fully confirmed ordinary taxable direct external loan originated from2011; actual contractual term {term g i} whole calendar months. Domestic liability only,15% from12months and20% below; no source exemption, PPP/preferential/Andean/treaty reduction inferred. Other payments and ordinary company tax retained; declaration/payment precision requires other facts."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map fun f =>
       { f with run := fun args g previous => (f.run args g previous).map (replaceCharge m args g) },
     unsupported := fun args g => m.unsupported args g ++ notes m args g }
 
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }
+-- provenance: test (the interest withholding charge carries the typed id the pick reads; other kinds do not)
+#guard (CoGlobal.Corporate.wht.chargeOf { kind := .interest, amount := 100, toCompany := true } 0).isId CoGlobal.ChargeIds.WhtInterestNonResidents
+#guard !(CoGlobal.Corporate.wht.chargeOf { kind := .royalty, amount := 100, toCompany := true } 0).isId CoGlobal.ChargeIds.WhtInterestNonResidents
 end CoGlobal.ExternalCreditInterest

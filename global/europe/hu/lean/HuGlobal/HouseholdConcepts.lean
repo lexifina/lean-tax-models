@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -474,28 +479,28 @@ def qualifiedOverlap (h : Json) (field : String) : Int :=
   else if field == "interest" then interestPart else dividendPart
 
 def rules25 : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Végkielégítés adója és járuléka",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Végkielégítés adója és járuléka",
     statute := "Szja tv. 24. § (1) a) (nem önálló tevékenységből származó jövedelem, a végkielégítés is); Tbj. 27. § (1) (járulékalap); Szja tv. 29/F. § (2) b) (a törvényes végkielégítést meghaladó rész nem jogosult a fiatalok kedvezményére)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .income] },
-  { key := "businessRevenue", who := .adult, name := "Kisadózó vállalkozók tételes adója",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Kisadózó vállalkozók tételes adója",
     statute := "2022. évi XIII. törvény 2-3. § (kisadózó), 7. § (1), (4)-(5) (havi 50 000 Ft; 18 millió Ft feletti bevétel 40 %-a)",
-    taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then TaxKernel.K.«businessRevenue».int a else 0, acts := [.alias "kataRevenue"] },
-  { key := "businessRevenue", who := .adult, name := "Egyéni vállalkozói jövedelem (vállalkozói kivét)",
+    taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then TaxKernel.K.«businessRevenue».int a else 0, acts := [.alias TaxKernel.K.«kataRevenue»] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Egyéni vállalkozói jövedelem (vállalkozói kivét)",
     statute := "Szja tv. 49/A-49/C. § (vállalkozói kivét, 9%-os vállalkozói jövedelemadó és vállalkozói osztalékalap külön kezelendő; a native selfEmployment átalányadózást használ)",
     taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "childInvestmentIncome", who := .child, name := "A gyermek kamatjövedelmének adója",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "A gyermek kamatjövedelmének adója",
     statute := "Szja tv. 1. §, 65. § (kamatjövedelem 15 %); Szocho tv. (13 %)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "A gyermek bérjövedelmének adója és járuléka",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "A gyermek bérjövedelmének adója és járuléka",
     statute := "Szja tv. 1. §, 24. §; 29/F. § (25 év alattiak kedvezménye)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income from a long-term investment contract held for the five-year period (interest)",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income from a long-term investment contract held for the five-year period (interest)",
     statute := "Szja tv. 67/B. § (tartós befektetésből származó jövedelem: az ötéves lekötési időszak utolsó napján megállapított lekötési hozam után az adó mértéke nulla százalék)",
-    taxable := fun h _ => 0 - qualifiedOverlap h "interest", acts := [.add "interest" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income from a long-term investment contract held for the five-year period (dividends)",
+    taxable := fun h _ => 0 - qualifiedOverlap h "interest", acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income from a long-term investment contract held for the five-year period (dividends)",
     statute := "Szja tv. 67/B. § (tartós befektetésből származó jövedelem: az ötéves lekötési időszak utolsó napján megállapított lekötési hozam után az adó mértéke nulla százalék)",
-    taxable := fun h _ => 0 - qualifiedOverlap h "dividends", acts := [.add "dividends" .income] } ]
+    taxable := fun h _ => 0 - qualifiedOverlap h "dividends", acts := [.add TaxKernel.K.«dividends» .income] } ]
 
 /-- Szja tv. 44/A. § (1) (text in force, njt.hu): the member of a voluntary mutual fund "rendelkezhet az összevont
 adóalapja adójának az adókedvezmények levonása után fennmaradó részéből" of the transfer to the fund account of
@@ -505,7 +510,7 @@ funds in the year). The amount goes to the member's fund account, not to the mem
 reduction of the tax, limited to the tax of the household. Not carried: the 10 % heads of b) (health-fund lock-up
 and prevention services), the 44/B. § pension savings account and 44/C. § pension insurance statements. -/
 def voluntaryFundRule : Rule :=
-  { key := "huVoluntaryFundContributions", who := .adult, name := "Önkéntes kölcsönös pénztári nyilatkozat (20 %)",
+  { key := TaxKernel.K.«huVoluntaryFundContributions», who := .adult, name := "Önkéntes kölcsönös pénztári nyilatkozat (20 %)",
     statute := "Szja tv. 44/A. § (1) a): 20 % of the year's payments into a voluntary mutual fund, at most 150 000 Ft, out of the tax on the consolidated base, transferred to the member's fund account",
     taxable := fun a _ => pos (TaxKernel.K.«huVoluntaryFundContributions».int a), acts := [.credit "Önkéntes kölcsönös pénztári nyilatkozat (20 %)" 2000 150000 false] }
 

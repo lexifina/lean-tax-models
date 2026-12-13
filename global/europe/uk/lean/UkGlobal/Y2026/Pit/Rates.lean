@@ -178,7 +178,9 @@ def Charged.nsMainTax (p : Params) (c : Charged) : Int :=
 /-- A Scottish taxpayer's rate limits (pence): the upper limits of the starter, basic, intermediate, higher and
 advanced rates. s. 414(2)(b) increases "the upper limit for the Scottish basic rate and the limits for any Scottish
 rates above the Scottish basic rate" by the grossed-up gift; FA 2004 s. 192(4A) does the same for relieved pension
-contributions when a Scottish rate above the Scottish basic rate is chargeable. -/
+contributions when a Scottish rate above the Scottish basic rate is chargeable. **Year (L055, reviewer D4 2026-12-12):** never stored: each value is built
+in `Person` from the year's `Params` (`scotStarterLimit` … of the tax year, plus the Gift Aid and relief-at-source
+extensions of that line), so it carries that year's limits and no other; it needs no year of its own. -/
 structure ScotLimits where
   starter : Int
   basic : Int

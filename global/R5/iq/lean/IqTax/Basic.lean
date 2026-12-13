@@ -45,7 +45,7 @@ def ageExtra (a : Adult) : Int := if a.age > 63 then 300000 else 0
 /-- G-res, 2026 key (2025 figures unchanged): art. 12 (1) «يمنح الشخص المقيم الأعفاءات التالية» gives the allowances to a
 resident person only; art. 13 (1) (ب) «دخل الفرد غير المقيم» bears the same 3/5/10/15 % scale with no allowance.
 An adult with `resident` (or `taxResident`) false is a non-resident (art. 1 (11)). -/
-def nonResident26 (c : Canon) (k : Nat) : Bool :=
+def nonResident26 (c : HouseholdLine) (k : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
   c.year ≥ 2026 && k < c.adults.length && (!TaxKernel.K.«resident».bool a true || !TaxKernel.K.«taxResident».bool a true)
 
@@ -55,7 +55,7 @@ deductible from taxable income (PwC WWTS Iraq: "Contributions to a social securi
 Model quality sweep, 1 Dec 2026. -/
 def employee5 (a : Adult) : Int := pos a.wages * 5 / 100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
   -- Art. 7 (6) (أ), Direct Deduction Instructions 1/2007 art. 6 First, Law 18/2023 art. 45: retirement pensions exempt
@@ -97,5 +97,25 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard employee5 { age := 40, wages := 12000000, selfEmployment := 0, pension := 0 } = 600000
 #guard taxOn 250000 = 7500 ∧ taxOn 500000 = 20000 ∧ taxOn 1000000 = 70000 ∧ taxOn 2000000 = 220000
 #guard (out { id := "ret", year := 2025, adults := [{ age := 65, wages := 0, selfEmployment := 0, pension := 12000000 }], married := false, children := [] }).incomeTax = 0
+
+-- provenance: statute (Income Tax Law 113/1982 as amended, law/itl113.html.txt sha 7e73f420…: art. 12 (1) (أ) «مبلغ مليونين وخمسمائة ألف دينار» 2,500,000 to the taxpayer, «مليوني دينار» 2,000,000 for the wife without income, art. 12 (1) (ج) «ثلاثة ملايين ومئتي الف» 3,200,000 widow/divorcee, art. 12 (2) «مئتي ألف» 200,000 per child under 18; art. 13 scale 3/5/10/15 %; Law 18/2023 art. 14 Second (a) 5 % worker contribution)
+/- Scale: tax(x) = 7,500 + 12,500 + 50,000 + 15 % (x - 1,000,000) for x > 1,000,000, rounded down.
+A single, wages 12,345,684: 5 % = 617,284; income 11,728,400; less 2,500,000 = 9,228,400; tax 70,000 + 1,234,260 = 1,304,260.
+B single parent, one child aged 17: allowance 3,200,000 + 200,000 = 3,400,000; 8,328,400; tax 70,000 + 1,099,260 = 1,169,260.
+  With the child aged 18 instead the child does not count: as A, 1,304,260.
+C married, spouse without income, two children (5, 9): allowance 2,500,000 + 2,000,000 + 400,000 = 4,900,000; 6,828,400;
+  tax 70,000 + 874,260 = 944,260.
+D married, one child (5): wages 12,345,685 (5 % = 617,284; 11,728,401) and spouse 1,234,567 (5 % = 61,728; 1,172,839).
+  Separate: tax(11,728,401 - 2,700,000 = 9,028,401) = 1,274,260 (1,274,260.15 down) + tax(1,172,839 - 2,500,000 < 0) = 0.
+  Joint: 12,901,240 - 4,700,000 = 8,201,240; tax 70,000 + 1,080,186 = 1,150,186; the lower, 1,150,186.
+E married, one child (5): wages 12,345,684 (11,728,400) and 9,876,547 (5 % = 493,827; 9,382,720).
+  Separate: tax(9,028,400) = 1,274,260 + tax(6,882,720) = 70,000 + 882,408 = 952,408; sum 2,226,668.
+  Joint: 21,111,120 - 4,700,000 = 16,411,120; tax 70,000 + 2,311,668 = 2,381,668; the lower, 2,226,668. -/
+#guard (out { id := "A", year := 2026, adults := [{ age := 40, wages := 12345684 }] }).incomeTax = 1304260
+#guard (out { id := "B", year := 2026, adults := [{ age := 40, wages := 12345684 }], children := [{ age := 17 }] }).incomeTax = 1169260
+#guard (out { id := "B18", year := 2026, adults := [{ age := 40, wages := 12345684 }], children := [{ age := 18 }] }).incomeTax = 1304260
+#guard (out { id := "C", year := 2026, married := true, adults := [{ age := 40, wages := 12345684 }, { age := 40, wages := 0 }], children := [{ age := 5 }, { age := 9 }] }).incomeTax = 944260
+#guard (out { id := "D", year := 2026, married := true, adults := [{ age := 40, wages := 12345685 }, { age := 40, wages := 1234567 }], children := [{ age := 5 }] }).incomeTax = 1150186
+#guard (out { id := "E", year := 2026, married := true, adults := [{ age := 40, wages := 12345684 }, { age := 40, wages := 9876547 }], children := [{ age := 5 }] }).incomeTax = 2226668
 
 end IqTax

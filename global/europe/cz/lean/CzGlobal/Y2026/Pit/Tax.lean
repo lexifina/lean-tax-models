@@ -118,3 +118,19 @@ def withheld (x : Int) : Int := bpFloor (pos x) withholdingRate
 def cit (b : Int) : Int := bpFloor (floorTo 1000 b) citRate
 
 end CzTax26
+
+-- B5 statute tests: begin (Kč; expected values by arithmetic from the anchored caps (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ZDP § 7 odst. 7: výdaje 80 % "nejvýše však do částky 1 600 000 Kč", 60 % do 1 200 000 Kč, 40 % do 800 000 Kč, 30 % do 600 000 Kč, via anchor anchor_A11_CzTax26_expenseCap): receipts 1 000 000 / 2 000 000 / 3 000 000 Kč
+#guard CzTax26.flatExpenses 1000000 80 == 800000
+#guard CzTax26.flatExpenses 2000000 80 == 1600000
+#guard CzTax26.flatExpenses 3000000 80 == 1600000
+#guard CzTax26.flatExpenses 1000000 60 == 600000
+#guard CzTax26.flatExpenses 2000000 60 == 1200000
+#guard CzTax26.flatExpenses 3000000 60 == 1200000
+#guard CzTax26.flatExpenses 1000000 40 == 400000
+#guard CzTax26.flatExpenses 2000000 40 == 800000
+#guard CzTax26.flatExpenses 3000000 40 == 800000
+#guard CzTax26.flatExpenses 1000000 30 == 300000
+#guard CzTax26.flatExpenses 2000000 30 == 600000
+#guard CzTax26.flatExpenses 3000000 30 == 600000
+-- B5 statute tests: end

@@ -25,7 +25,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -64,8 +64,14 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
+
+/-- ITA Cap. 338 s. 5, Schedule 4 Part II: annual threshold of gross rental income of an individual (UGX). -/
+def rentalThreshold : Int := 2820000
+
+/-- ITA Cap. 338 Schedule 4 Part II: rental tax rate of an individual above the threshold (basis points). -/
+def rentalRateBp : Int := 1200
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -77,7 +83,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
         | _ => Lean.Json.null
       if h.dividends == 0 then [] else dividendCharges h.dividends source "household dividends") -- Schedule 4 Part IX para. 2: explicit listed-company exception.
   ++ (if true then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 4, 6 (1), Schedule 4 Part I (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
-  ++ (if true then ((let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 2820000 < x then [charge .pit "Rental tax (individual)" x (fun y => pos (y - 2820000)) (fun y => pct 1200 y) (event := "household rent") (statute := "ITA s. 5, 6 (2), Schedule 4 Part II: nil to UGX 2,820,000 of gross rental income a year, 12 % above")] else [])) else [])
+  ++ (if true then ((let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if rentalThreshold < x then [charge .pit "Rental tax (individual)" x (fun y => pos (y - rentalThreshold)) (fun y => pct rentalRateBp y) (eventTag := some .householdRent) (statute := "ITA s. 5, 6 (2), Schedule 4 Part II: nil to UGX 2,820,000 of gross rental income a year, 12 % above")] else [])) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -110,7 +116,7 @@ def family (m : GlobalModel) : Family :=
 
 /-- Preserve ordinary interest as the general rule; payer/instrument data select only
 s. 139(a)'s express exception. Income records retain person ownership in UgTax.out. -/
-def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def interestRoute (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   let payers := match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with | .ok j => j | _ => Lean.Json.null
   -- ITA ss. 6(1), 7(1): "chargeable income of an individual" and "of a company" are assessed separately.
@@ -143,5 +149,29 @@ def canonicalInterest : CanonGlobal :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax ((withMF UgGlobal.model).computeGlobal [] canonicalInterest).pit == 1824000
 
+
+
+/-- Rental tax of an individual at non-round gross rent UGX 7,654,325 (2026 path: `charges` is the household family of both
+year keys). URA Guide FY2025/26 s. 7.6.1 (law/ug_ura_guide_fy2025-26_ed8_20261127.txt): "the threshold for payment of tax is
+Shs. 2,820,000" and "Tax is charged at a flat rate of 12% for individuals". Hand arithmetic: 7,654,325 - 2,820,000 =
+4,834,325; 12 % x 4,834,325 = 580,119 exactly (a threshold one shilling higher gives 580,118.88 -> 580,118). -/
+def rentT : CanonGlobal :=
+  { id := "r", household := { id := "r", adults := [{ age := 40, wages := 0 }] },
+    incomes := [{ kind := .rent, amount := 7654325 }] }
+-- provenance: statute (URA Guide FY2025/26 s. 7.6.1, ITA Cap. 338 Sch. 4 Part II: threshold 2,820,000, 12 %; arithmetic in docstring)
+#guard ((charges UgGlobal.model [] rentT).filter (·.tax == "Rental tax (individual)")).map (·.due) == [580119]
+/-- The Guide's own worked example (s. 7.6.2): gross rents 3,500,000 + 900,000 + 600,000 = 5,000,000; "12% X 2,180,000 =
+261,600". -/
+def rentEx : CanonGlobal :=
+  { id := "re", household := { id := "re", adults := [{ age := 40, wages := 0 }] },
+    incomes := [{ kind := .rent, amount := 3500000 }, { kind := .rent, amount := 900000 }, { kind := .rent, amount := 600000 }] }
+-- provenance: official-example (URA Guide FY2025/26 s. 7.6.2: "Rental tax payable = Shs. 261,600")
+#guard ((charges UgGlobal.model [] rentEx).filter (·.tax == "Rental tax (individual)")).map (·.due) == [261600]
+/-- At exactly the threshold no rental tax is charged ("Not exceeding Shs. 2,820,000": nil). -/
+def rentAt : CanonGlobal :=
+  { id := "ra", household := { id := "ra", adults := [{ age := 40, wages := 0 }] },
+    incomes := [{ kind := .rent, amount := 2820000 }] }
+-- provenance: statute (URA Guide FY2025/26 Sch. 4 Part II table: "Not exceeding Shs. 2,820,000" nil)
+#guard ((charges UgGlobal.model [] rentAt).filter (·.tax == "Rental tax (individual)")).length == 0
 
 end UgGlobal.MF

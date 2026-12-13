@@ -1,3 +1,4 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -35,7 +36,7 @@ def facts (g : CanonGlobal) (i : Nat) : Json :=
 def eligible (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
   let j := facts g i
   let cat := TaxKernel.K.«usNjRtfCategory».str j
-  (g.year == 2025 || g.year == 2026) && p.region == "NJ" &&
+  (g.year == 2025 || g.year == 2026) && UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«NJ» &&
     p.kind.isRealEstate && p.price >= 100 &&
     TaxKernel.K.«usNjRtfEligibilityEstablished».bool j &&
     (["ordinary", "partial", "newConstruction"].contains cat)

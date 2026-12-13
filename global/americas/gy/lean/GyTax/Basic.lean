@@ -85,7 +85,7 @@ def electChildTo2 (adults : List Adult) (kids sj ot : Int) (choice : Option Int)
         t1 < t0 || (t1 == t0 && p00.chargeable + p1k.chargeable < p0k.chargeable + p10.chargeable)
   | _ => false
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder 18
   let sj := (c.int? "secondJobIncome").getD 0
   let ot := (c.int? "overtimeIncome").getD 0

@@ -62,3 +62,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
 
 end BbGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ita_2024-15.txt: "pany to whom section 43(10) and (11) applies. (2) For the avoidance of doubt, group relief shall be available only to a company which is subject to a 9 per cent corporation tax rate pursuant", quoted): 9 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 90,000 / 900,000
+#guard BbGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 90000
+#guard BbGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 900000
+-- B3 statute tests: end

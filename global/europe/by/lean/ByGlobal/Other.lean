@@ -32,9 +32,9 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
 def p11byInd : QtyTable := QtyTable.ofCeilings [(1500, 70), (1750, 92), (2000, 116), (2250, 138), (2500, 161), (3000, 183)] 253
 def p11byOrg : QtyTable := QtyTable.ofCeilings [(1000, 183), (2000, 237), (3000, 289)] 368
 def p11byZero : List VehicleTax :=
-  [{ name := "Транспортный налог", kinds := ["car"], fuels := [.electric],    statute := "НК ст. 307-2 п. 2: M1 cars driven only by an electric motor are not an object of the tax to 31 December 2025" },  { name := "Транспортный налог", kinds := ["car"], regTo := 1991,    statute := "НК ст. 307-2 п. 2: vehicles made no later than 1991 are not an object of the tax" }]
+  [{ name := "Транспортный налог", kinds := [.car], fuels := [.electric],    statute := "НК ст. 307-2 п. 2: M1 cars driven only by an electric motor are not an object of the tax to 31 December 2025" },  { name := "Транспортный налог", kinds := [.car], regTo := 1991,    statute := "НК ст. 307-2 п. 2: vehicles made no later than 1991 are not an object of the tax" }]
 def p11byVeh (company : Bool) : List VehicleTax :=
-  p11byZero ++ [{ name := "Транспортный налог", kinds := ["car"], parts := [(.massKg, if company then p11byOrg else p11byInd)],   statute := if company then "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 1.1: organisation, passenger car by permitted maximum mass (BYN a year)"
+  p11byZero ++ [{ name := "Транспортный налог", kinds := [.car], parts := [(.massKg, if company then p11byOrg else p11byInd)],   statute := if company then "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 1.1: organisation, passenger car by permitted maximum mass (BYN a year)"
                else "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 2.1: individual, passenger car by permitted maximum mass (BYN a year)" }]
 
 set_option linter.unusedVariables false in

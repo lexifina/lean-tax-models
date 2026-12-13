@@ -48,8 +48,8 @@ def ipiF (perPack : Int) (lbl : String) (cidePerM3 : Int := 100) (cideLbl : Stri
 
 def families : List Family :=
   [Family.dated "5121 IPI (cigarros, bebidas, demais tabacos), CIDE-combustíveis" [.excise]
-    (versions [("2026-01-01", ipiF 225 "2,25"), ("2026-08-01", ipiF 350 "3,50"), ("2026-10-10", ipiF 350 "3,50" 0 cideSt0),
-      ("2026-11-10", ipiF 350 "3,50")])]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), ipiF 225 "2,25"), ((TaxKernel.Global.CalDay.ymd 2026 8 1), ipiF 350 "3,50"), ((TaxKernel.Global.CalDay.ymd 2026 10 10), ipiF 350 "3,50" 0 cideSt0),
+      ((TaxKernel.Global.CalDay.ymd 2026 11 10), ipiF 350 "3,50")])]
 
 /-- builder B14: CIDE-combustíveis is computed in 2026 (research br 7): nothing listed -/
 def unsupported (_ : List String) (_ : CanonGlobal) : List String :=
@@ -72,3 +72,15 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String :=
 #guard (families.length == 1)
 
 end BrGlobal.Y2026.Excise
+
+-- B9 statute tests: begin (IPI cigarettes and CIDE 2026 at large quantities, wrong-number detection)
+/- B9: the existing 2026 guards use 1 000 cigarettes and 1 000 l, so the centavos round away (50 maços x 2,25 + 50,025 =
+162,525 -> 162). RIPI art. 212-B as set by Decreto 12.127/2024 (law/d12127_wb.txt: "R$ 2,25" per maço or box) and by Decreto
+12.922/2026 from 1.8.2026 (law/d12922_planalto_20261211.txt: "R$ 3,50"), specific part only (retail price 0): 1 000 000
+cigarettes = 50 000 maços -> 112 500 / 175 000; Decreto 5.060/2004 art. 1 I as given by Decreto 8.395/2015 (law/d5060_wb.htm:
+"R$ 100,00 (cem reais) por metro cúbico de gasolinas") on 1 234 567 l = 1 234,567 m3 -> 123 456,70 -> 123 456 (reais, down). -/
+-- provenance: statute (RIPI art. 212-B (Decretos 12.127/2024, 12.922/2026), Decreto 5.060/2004 art. 1 I, law/d12922_planalto_20261211.txt, law/d5060_wb.htm)
+#guard BrGlobal.Y2026.Excise.ipiCig26 225 { good := .cigarettes, amount := 0, quantity := 1000000000 } == 112500
+#guard BrGlobal.Y2026.Excise.ipiCig26 350 { good := .cigarettes, amount := 0, quantity := 1000000000 } == 175000
+#guard BrGlobal.Y2026.Excise.cide26 100 { good := .petrol, amount := 1, quantity := 1234567000 } == 123456
+-- B9 statute tests: end

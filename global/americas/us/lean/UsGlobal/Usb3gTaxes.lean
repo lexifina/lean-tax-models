@@ -2635,14 +2635,19 @@ def r_d5000071 (g : CanonGlobal) : List Charge :=
 
 -- snippet d66970d5
 -- USC-TX-d66970d5 | Tex. Tax Code § 151.304
+-- A22, 12 Dec 2026, LAW FIX: Tex. Tax Code § 151.304 (b) (1) (Global law united-states-texas-law@7211dde, current text):
+-- "one or two sales of taxable items ... at retail during a 12-month period by a person who does not habitually engage ...
+-- in the business of selling taxable items at retail" is an occasional sale at any price; the $3,000 of (b) (5) (D) is a
+-- separate rule for an individual's personal-use property (calendar-year receipts, no permit), not a cap on (b) (1).
+-- The rule exempted only sales of at most $3,000; now any sale within the one-or-two limit ((b) (5) not modelled).
 def r_d66970d5 (g : CanonGlobal) : List Charge :=
   match input g TaxKernel.K.«txOccasionalSale» with
   | none => []
   | some o =>
     if !yearOk g then [] else
     [charge .salesTax s!"Texas occasional sale sales tax" (pos (TaxKernel.K.«price».int o)) id
-       (fun x => if TaxKernel.K.«occasionalSale».bool o && pos (TaxKernel.K.«salesCount12Mo».int o) <= 2 && x <= 3000 then 0 else x * 625 / 10000)
-       (level := .state) (statute := s!"Tex. Tax Code § 151.304; {g.year}")]
+       (fun x => if TaxKernel.K.«occasionalSale».bool o && pos (TaxKernel.K.«salesCount12Mo».int o) <= 2 then 0 else x * 625 / 10000)
+       (level := .state) (statute := s!"Tex. Tax Code § 151.304 (a), (b) (1): one or two sales in 12 months by a non-habitual seller exempt at any price; § 151.051 (b) 6.25 %; {g.year}")]
 
 -- snippet d72bfce9
 -- USC-US-CNTY-d72bfce9 | Cook County, IL Code § 74-106(11)
@@ -3126,7 +3131,7 @@ def r_ff3feb7e (g : CanonGlobal) : List Charge :=
   | some o =>
     if !yearOk g then [] else
     [charge .transactions s!"Arkansas real property transfer tax" (pos (TaxKernel.K.«consideration».int o)) id
-       (fun x => if x <= 100 then 0 else x * 33 / 10000)
+       (fun x => if x <= 100 then 0 else ((x + 999) / 1000) * 33 / 10)
        (level := .state) (statute := s!"Ark. Code § 26-60-105; {g.year}")]
 
 -- snippet fff27108
@@ -3169,8 +3174,9 @@ def r_14028b4f (g : CanonGlobal) : List Charge :=
     let nonCash := pos (TaxKernel.K.«nonCashDecals».int o)
     let cash := pos (TaxKernel.K.«cashDecals».int o)
     let cashRate := if g.year >= 2027 then 350 else 250
+    let nonCashRate := if g.year >= 2027 then 70 else 35
     [charge .excise s!"Nebraska mechanical amusement device tax" (nonCash + cash) id
-       (fun _ => nonCash * 70 + cash * cashRate)
+       (fun _ => nonCash * nonCashRate + cash * cashRate)
        (level := .state) (statute := s!"Neb. Rev. Stat. §§ 77-3004, 77-3004.01; {g.year}")]
 
 -- snippet 1e3c062e
@@ -3347,7 +3353,9 @@ def r_9d91b6e1 (g : CanonGlobal) : List Charge :=
     let carShareHalfHours := pos (TaxKernel.K.«carShareHalfHours».int o)
     let largeTourMonths := pos (TaxKernel.K.«largeTourVehicleMonths».int o)
     let smallTourMonths := pos (TaxKernel.K.«smallTourVehicleMonths».int o)
-    let dayCents := if g.year >= 2027 then 800 else 750
+    -- HRS 251-2 (a): "$5 a day"; "Beginning January 1, 2022, and each subsequent year on January 1 until December 31, 2027,
+    -- the rental motor vehicle surcharge tax shall increase by $0.50": 2025 $7.00, 2026 $7.50, 2027 $8.00 (A23 law fix: 2025 was 750)
+    let dayCents := if g.year >= 2027 then 800 else if g.year == 2026 then 750 else 700
     let baseUnits := rentalDays + carShareDays + carShareHalfHours + largeTourMonths + smallTourMonths
     [charge .excise s!"Hawaii rental motor vehicle surcharge" baseUnits id
        (fun _ => ((rentalDays + carShareDays) * dayCents + carShareHalfHours * 25) / 100 + largeTourMonths * 66 + smallTourMonths * 16)
@@ -3362,9 +3370,18 @@ def r_9e2bd5ca (g : CanonGlobal) : List Charge :=
     if !yearOk g then [] else
     let classA := pos (TaxKernel.K.«classAVehicles».int o)
     let truckW := pos (TaxKernel.K.«classBTruckWeightLbs».int o)
-    let truckFee := if truckW > 0 then 28 + ((truckW + 999) / 1000) * 5 else 0
+    -- 17A-10-3(a)(2) Class B, in cents; "or fraction of one thousand pounds" = ceiling on the excess weight:
+    -- (A) 10,001-16,000 lb: "$28 plus $5 for each one thousand pounds ... exceeds ten thousand pounds"
+    -- (B) >16,000 and <55,000 lb: "$78.50 plus $10 for each one thousand ... exceeds sixteen thousand pounds"
+    -- (C) 55,000 lb or more: "$737.50 plus $15.75 for each one thousand ... exceeds fifty-five thousand pounds"
+    let kOver (t : Int) : Int := (max (truckW - t) 0 + 999) / 1000
+    let truckCents : Int :=
+      if truckW <= 0 then 0
+      else if truckW <= 16000 then 2800 + kOver 10000 * 500
+      else if truckW < 55000 then 7850 + kOver 16000 * 1000
+      else 73750 + kOver 55000 * 1575
     [charge .other s!"West Virginia vehicle registration fee" (classA + truckW) id
-       (fun _ => classA * 50 + truckFee)
+       (fun _ => (classA * 5000 + truckCents + 50) / 100)
        (level := .state) (statute := s!"W. Va. Code § 17A-10-3; {g.year}")]
 
 -- snippet a06bab16

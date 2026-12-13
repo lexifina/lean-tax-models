@@ -25,7 +25,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (ByTax26.country.computeWith args c).toJson
 
-/-- The line as of tax year 2026; a non-object (a company line without a household: `Canon.raw` = `null`) is passed
+/-- The line as of tax year 2026; a non-object (a company line without a household: `HouseholdLine.raw` = `null`) is passed
 on unchanged (PATTERN, fix reviewer 2026-11-22). -/
 def at2026 (j : Json) : Json :=
   match j with

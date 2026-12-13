@@ -1,6 +1,7 @@
 import NpGlobal.Model
 import TaxKernel.Global2.MultiYear
 import NpGlobal.Periods
+import NpGlobal.FamilyIds
 
 /-! # Nepal 2026: key 2026 = income year 2082/83 (17 July 2025 - 16 July 2026; the 2025 model is 2081/82)
 
@@ -13,7 +14,9 @@ later events as grade C. Builder 3. -/
 namespace NpGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-def cut : String := "2026-07-17"
+-- L057 D5: the day as a typed value (the version start); its text below
+def cutDay : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2026 7 17
+def cut : String := cutDay.iso
 
 def stop (f : Family) : Family := { f with run := fun _ _ _ => [] }
 
@@ -34,7 +37,7 @@ def retained26 (f : Family) : Family :=
     { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; representativeeventrule retainedafterFY2082/83. OperativeFY2083/84VAT/gains amendments notread." } }
 
 /-- ReadFY2082/83 period, then explicitly labelled retention for remaining2026 calendar events. -/
-def ver (f : Family) : Dated Family := versions [("2025-07-17", f), (cut, retained26 f)]
+def ver (f : Family) : Dated Family := versions [((TaxKernel.Global.CalDay.ymd 2025 7 17), f), (cutDay, retained26 f)]
 
 /-- Extend only the2026 event coverage; the annual income-year periods and all2025 periods are unchanged. -/
 def eventPeriods26 : Periods := NpGlobal.periods.map fun p =>
@@ -54,7 +57,7 @@ def notes26 (g : CanonGlobal) : List String :=
   else []
 
 def gBasket : CanonGlobal := { id := "h", household := { id := "h" }, consumption := [{ good := .other, amount := 11300 }] }
-def vat25 : Family := (NpGlobal.model.families.filter (·.name == "5111 Value added tax")).headD (stop { name := "x", covers := [], run := fun _ _ _ => [] })
+def vat25 : Family := Family.withFamilyId ( (NpGlobal.model.families.filter ((·.id == some NpGlobal.FamilyIds.fam5111ValueAddedTax))).headD (stop { name := "x", covers := [], run := fun _ _ _ => [] })) NpGlobal.FamilyIds.fam5111ValueAddedTax
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatFamilies26.length == 1 && gainsFamilies26.length == 1
 #guard (vat25.run [] gBasket []).length > 0

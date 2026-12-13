@@ -2,6 +2,7 @@ import IeGlobal.Y2026.Model
 import IeGlobal.EmploymentEmoluments
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IeGlobal.FamilyIds
 
 /-!
 # Ireland: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -221,7 +222,7 @@ theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
   simp [unlessF, h]
 
 def overrideF (f : Family) : Family :=
-  if f.name == "1200 Corporation tax" then
+  if f.id == some IeGlobal.FamilyIds.fam1200CorporationTax then
     unlessF f ctOverride (fun args g prev =>
       if TaxKernel.K.«section110Company».bool (coJ g) then [s110Charge g]
       else (f.run args (ctG g) prev).map (fun c => { c with statute := c.statute ++ "; TCA 1997 s. 291A (80 % cap)" }))

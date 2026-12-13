@@ -44,14 +44,24 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
 def p11dkA : QtyTable := QtyTable.ofCeilings [(58, 840), (65, 940), (73, 980), (80, 1040), (87, 1100), (102, 1160), (116, 1260), (131, 1380), (145, 1460), (160, 2220), (174, 2980), (189, 3780), (203, 4540), (218, 5300), (232, 6060), (246, 6800), (262, 7600), (277, 8360), (290, 9120), (319, 10620), (350, 12220), (377, 13720), (409, 15240), (433, 16780), (461, 18320), (492, 19840), (519, 21380), (548, 22960), (581, 24480), (605, 26000), (645, 27500)] 29080
 /-- § 3 c stk. 1 A, stk. 4: udligningsafgift for diesel cars, 2025 (half-year amounts − 30 %, rounded up to 10 kr), a year -/
 def p11dkU : QtyTable := QtyTable.ofCeilings [(58, 240), (65, 240), (73, 240), (80, 240), (87, 240), (102, 240), (116, 1040), (131, 1860), (145, 2000), (160, 2200), (174, 2380), (189, 2560), (203, 2760), (218, 2940), (232, 3180), (246, 3360), (262, 3600), (277, 3760), (290, 3940), (319, 4360), (350, 4720), (377, 5100), (409, 5540), (433, 5860), (461, 6220), (492, 6680), (519, 7040), (548, 7420), (581, 7840), (605, 8240), (645, 8740)] 9160
-def p11dkVeh : List VehicleTax :=
-  [{ name := "Brændstofforbrugsafgift (grøn ejerafgift)", kinds := ["car"], fuels := [.diesel], regFrom := 2021, parts := [(.co2GKm, p11dkA), (.co2GKm, p11dkU)],    statute := "brændstofforbrugsafgiftsloven § 3 c stk. 1 A, stk. 3, 4: CO2-baseret afgift and udligningsafgift (diesel), cars first registered from 1 July 2021, 2025 amounts" },  { name := "Brændstofforbrugsafgift (grøn ejerafgift)", kinds := ["car"], fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other], regFrom := 2021,    parts := [(.co2GKm, p11dkA)],    statute := "brændstofforbrugsafgiftsloven § 3 c stk. 1 A, stk. 3: CO2-baseret afgift, cars first registered from 1 July 2021, 2025 amounts" }]
+/-- brændstofforbrugsafgiftsloven § 3 c stk. 1 A, stk. 3, 2. pkt.: CO2-baseret afgift from 2026 (half-year amounts of stk. 1 A
++ 17,2 %, rounded up to whole kroner divisible by ten, two periods), kroner a year by g CO2/km.
+Text (lov/1997/360 § 3 c, `dk/law/braendstof_par003c_mirror.md`): "Fra og med kalenderåret 2026 forhøjes de i stk. 1 under A
+angivne beløb for CO2-baseret afgift med 17,2 pct." E.g. højst 58 g: 390 kr × 1,172 = 457,08, rounded up to 460, × 2 = 920. -/
+def p11dkA26 : QtyTable := QtyTable.ofCeilings [(58, 920), (65, 1040), (73, 1080), (80, 1140), (87, 1200), (102, 1280), (116, 1400), (131, 1520), (145, 1600), (160, 2440), (174, 3260), (189, 4160), (203, 5000), (218, 5820), (232, 6660), (246, 7480), (262, 8360), (277, 9200), (290, 10040), (319, 11680), (350, 13440), (377, 15100), (409, 16760), (433, 18460), (461, 20160), (492, 21840), (519, 23520), (548, 25260), (581, 26940), (605, 28600), (645, 30280)] 32000
+/-- the CO2 table for year `y`: § 3 c stk. 3 (+6,5 % for 2025, +17,2 % from 2026) -/
+def p11dkAFor (y : Nat) : QtyTable := if y ≥ 2026 then p11dkA26 else p11dkA
+/-- the taxes for year `y` (the udligningsafgift −30 % holds for 2025 and 2026, § 3 c stk. 4) -/
+def p11dkVehFor (y : Nat) : List VehicleTax :=
+  [{ name := "Brændstofforbrugsafgift (grøn ejerafgift)", kinds := [.car], fuels := [.diesel], regFrom := 2021, parts := [(.co2GKm, p11dkAFor y), (.co2GKm, p11dkU)],    statute := "brændstofforbrugsafgiftsloven § 3 c stk. 1 A, stk. 3, 4: CO2-baseret afgift and udligningsafgift (diesel), cars first registered from 1 July 2021, amounts of year y" },  { name := "Brændstofforbrugsafgift (grøn ejerafgift)", kinds := [.car], fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other], regFrom := 2021,    parts := [(.co2GKm, p11dkAFor y)],    statute := "brændstofforbrugsafgiftsloven § 3 c stk. 1 A, stk. 3: CO2-baseret afgift, cars first registered from 1 July 2021, amounts of year y" }]
+
+def p11dkVeh : List VehicleTax := p11dkVehFor 2025
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Brændstofforbrugsafgift (grøn ejerafgift) (pass 11)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p11dkVeh g (firstOnly := true) }]
+       vehicleTaxCharges (p11dkVehFor g.year) g (firstOnly := true) }]
 
 def absent : List Absent :=
   []
@@ -60,8 +70,8 @@ def notes : List String := ["DK 5200 Brændstofforbrugsafgift (grøn ejerafgift)
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Brændstofforbrugsafgift (grøn ejerafgift)" p11dkVeh g).isEmpty then ["5200 Brændstofforbrugsafgift (grøn ejerafgift): a vehicle lacks an attribute the rate needs (grade C)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Brændstofforbrugsafgift (grøn ejerafgift)" p11dkVeh g).isEmpty then ["5200 Brændstofforbrugsafgift (grøn ejerafgift): a vehicle no rule reaches: cars first registered before July 2021 (km/l tables of § 3, not an input attribute), vans, other kinds (grade C)"] else [])
+  (if !(vehicleTaxUnknown "Brændstofforbrugsafgift (grøn ejerafgift)" (p11dkVehFor g.year) g).isEmpty then ["5200 Brændstofforbrugsafgift (grøn ejerafgift): a vehicle lacks an attribute the rate needs (grade C)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Brændstofforbrugsafgift (grøn ejerafgift)" (p11dkVehFor g.year) g).isEmpty then ["5200 Brændstofforbrugsafgift (grøn ejerafgift): a vehicle no rule reaches: cars first registered before July 2021 (km/l tables of § 3, not an input attribute), vans, other kinds (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.firstRegYear == 2021) then ["5200 grøn ejerafgift: a car first registered in 2021 is taken as registered from 1 July 2021 (§ 3 c)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .diesel) then ["5200 grøn ejerafgift: a diesel car is taken as having a measured particle emission of at most 5 mg/km (no § 3 b surcharge of 1 000 kr)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 registreringsafgift (registreringsafgiftsloven) on a car registered in the year not modelled (grade C)"] else [])
@@ -77,5 +87,15 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p11amt p11dkVeh { kind := "car", fuel := .diesel, co2GKm := 140, firstRegYear := 2022 } == 3460
 #guard p11amt p11dkVeh { kind := "car", fuel := .electric, co2GKm := 0, firstRegYear := 2024 } == 840
 #guard p11amt p11dkVeh { kind := "car", fuel := .petrol, co2GKm := 120, firstRegYear := 2019 } == -1
+
+-- provenance: statute (brændstofforbrugsafgiftsloven § 3 c stk. 1 A and stk. 3, 2. pkt., from 2026: base per 6 months × 1,172,
+-- rounded up to 10 kr, × 2. 120 g is in the band over 116 to 131 (base 640): 640 × 1,172 = 750,08 -> 760, × 2 = 1520.
+-- Over 645 g: 13650 × 1,172 = 15997,8 -> 16000, × 2 = 32000. Diesel 140 g: CO2 base 680 × 1,172 = 796,96 -> 800, × 2 = 1600,
+-- plus udligningsafgift 2026 (stk. 4, −30 %) 2000 a year, total 3600.)
+#guard p11dkA26.amount 120 == 1520
+#guard p11dkA26.amount 58 == 920
+#guard p11dkA26.amount 646 == 32000
+#guard (match (p11dkVehFor 2026).find? (·.computes 2026 { kind := "car", fuel := .diesel, co2GKm := 140, firstRegYear := 2022 }) with
+  | some t => t.amount 2026 { kind := "car", fuel := .diesel, co2GKm := 140, firstRegYear := 2022 } | none => -1) == 3600
 
 end DkGlobal.Other

@@ -102,7 +102,7 @@ private def allNonresident (g : CanonGlobal) : Bool :=
   let xs := adultsJson g
   !xs.isEmpty && xs.all PtGlobal.NonresidentIncome.isNonresident
 
-private def prepCanon26 (g : CanonGlobal) (reg : String) : Canon :=
+private def prepCanon26 (g : CanonGlobal) (reg : String) : HouseholdLine :=
   let raw0 := match g.household.raw with
     | .obj _ => g.household.raw.setObjVal! TaxKernel.K.«year».name (toJson (2026 : Int))
     | other => other

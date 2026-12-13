@@ -2,6 +2,8 @@ import ClGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import ClGlobal.FamilyIds
+import ClGlobal.ChargeIds
 
 /-!
 # Chile 2025: 1200 primera categoría and impuesto adicional (pilot, unchanged)
@@ -35,7 +37,7 @@ is 1 % at the close of 2025; it is (art. cuarto a): 1,0 % from the fifth month a
 The 25 % of art. 20 inc. 1 was charged before the fix. -/
 def idpcRate (co : Company) : Int := if isProPyme co then 1250 else 2700
 
-def idpc (co : Company) : CorpRegime := { name := "Impuesto de primera categoría", sched := Schedule.flat (idpcRate co) }
+def idpc (co : Company) : CorpRegime := { name := "Impuesto de primera categoría", chargeId := some ClGlobal.ChargeIds.ImpuestoDePrimeraCategoria, sched := Schedule.flat (idpcRate co) }
 
 /-- LIR art. 31 N° 3: use a supplied eligible loss balance only against the non-dividend taxable base.
 The input balance is assumed to have been evidenced and adjusted under the statute. -/
@@ -64,7 +66,7 @@ def whtOther : Wht :=
 theorem whtOther_valid : TaxKernel.Global.Wht.wf whtOther = true := by decide
 
 def corporate : Family :=
-  { name := "1200 primera categoría, impuesto adicional", covers := [.cit],
+  { name := "1200 primera categoría, impuesto adicional", id := some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional, covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let r := idpc g.company

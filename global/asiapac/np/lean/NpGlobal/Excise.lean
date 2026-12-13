@@ -1,3 +1,4 @@
+import NpGlobal.Sub
 import NpGlobal.Pit
 import TaxKernel.Global2
 
@@ -24,11 +25,11 @@ def fa : Nat → String
   | 2082 => "Excise Duty Act 2058 Schedule as substituted by Finance Act 2082 s. 36 (8) (17.7.2025-16.7.2026)"
   | _ => "Excise Duty Act 2058 Schedule as substituted by Finance Act 2083 s. 56 (16) (from 17.7.2026; gazette scan, OCR)"
 
-def win (act : Nat) : String × String :=
+def win (act : Nat) : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay :=
   match act with
-  | 2081 => ("", "2025-07-17")
-  | 2082 => ("2025-07-17", "2026-07-17")
-  | _ => ("2026-07-17", "")
+  | 2081 => (none, (some (TaxKernel.Global.CalDay.ymd 2025 7 17)))
+  | 2082 => (some (TaxKernel.Global.CalDay.ymd 2025 7 17), (some (TaxKernel.Global.CalDay.ymd 2026 7 17)))
+  | _ => (some (TaxKernel.Global.CalDay.ymd 2026 7 17), none)
 
 def cig (act : Nat) (sub : String) (perK : Int) (what : String) : ExciseRule :=
   { good := .cigarettes, name := "Excise duty (cigarettes)", sub, perUnitNum := perK, perUnitDen := 1000,
@@ -56,8 +57,8 @@ Rs. 460/litre through 17 percent ABV, Rs. 535/litre above 17 percent.
 Official Law Commission copy: https://giwmscdnone.gov.np/media/pdf_upload/%E0%A4%86%E0%A4%B0%E0%A5%8D%E0%A4%A5%E0%A4%BF%E0%A4%95%20%E0%A4%90%E0%A4%A8%2C%20%E0%A5%A8%E0%A5%A6%E0%A5%AE%E0%A5%A8_tgydlry.pdf
 The July commencement question is unresolved; this route covers explicit August-December2025 dates only. -/
 def qualifiedGrapeWine (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  g.year == 2025 && s.good == .wine && x.sub == "grape" && !x.imported &&
-  x.date >= "2025-08-01" && x.date < "2026-01-01" && s.abvBp > 50 && s.quantity > 0
+  g.year == 2025 && s.good == .wine && NpGlobal.NpSub.ofText x.sub == NpGlobal.NpSub.«grape» && !x.imported &&
+  x.date.text >= "2025-08-01" && x.date.text < "2026-01-01" && s.abvBp > 50 && s.quantity > 0
 
 def grapeWineCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
@@ -74,7 +75,7 @@ def families : List Family :=
 
 def unsupported (g : CanonGlobal) : List String :=
   let xs := consumptionX g
-  (if xs.any (fun (s, x) => s.good == .cigarettes && !(["nonFilter", "le70mm", "70to75mm", "75to85mm", "gt85mm"].contains x.sub)) then
+  (if xs.any (fun (s, x) => s.good == .cigarettes && !([NpGlobal.NpSub.«nonFilter», NpGlobal.NpSub.«le70mm», NpGlobal.NpSub.«70to75mm», NpGlobal.NpSub.«75to85mm», NpGlobal.NpSub.«gt85mm»].contains (NpGlobal.NpSub.ofText x.sub))) then
     ["5121 Excise duty (cigarettes): type not given (consumption sub nonFilter, le70mm, 70to75mm, 75to85mm or gt85mm); not computed"] else [])
   ++ (if xs.any (fun (s, x) => [Good.spirits, .wine, .tobaccoOther, .petrol, .diesel].contains s.good && !qualifiedGrapeWine g s x) then
     ["5121 Excise duty (spirits by strength, wine, other tobacco, fuel and the other schedule rows): not modelled (grade C)"] else [])
@@ -83,20 +84,20 @@ def d (y : Nat) (s : Spend) (x : SpendX) : List Int :=
   (rules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 200 filter cigarettes up to 70 mm: FA 2081 200 x 1.740 = 348; FA 2082 200 x 1.792 = 358.4; FA 2083 200 x 1.845 = 369
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-03-01", sub := "le70mm" } == [348]
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01", sub := "le70mm" } == [358]
-#guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2026-03-01", sub := "le70mm" } == [358]
-#guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2026-09-01", sub := "le70mm" } == [369]
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 1)), sub := "le70mm" } == [348]
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)), sub := "le70mm" } == [358]
+#guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 1)), sub := "le70mm" } == [358]
+#guard d 2026 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 9 1)), sub := "le70mm" } == [369]
 -- the boundary: 16.7.2025 FA 2081, 17.7.2025 FA 2082 (1 000 non-filter: 755 / 778)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-16", sub := "nonFilter" } == [755]
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-17", sub := "nonFilter" } == [778]
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := "2025-07-17", sub := "gt85mm" } == [4410]
-#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01" } == []
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 7 16)), sub := "nonFilter" } == [755]
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 7 17)), sub := "nonFilter" } == [778]
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 1000000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 7 17)), sub := "gt85mm" } == [4410]
+#guard d 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == []
 -- 10 l of beer: 2 400 in 2025 and to 16.7.2026, 2 550 from 17.7.2026
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard d 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2025-09-01" } == [2400]
-#guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-07-16" } == [2400]
-#guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-07-17" } == [2550]
+#guard d 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [2400]
+#guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 7 16)) } == [2400]
+#guard d 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 7 17)) } == [2550]
 
 end NpGlobal.Excise

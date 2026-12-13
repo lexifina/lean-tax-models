@@ -1,6 +1,7 @@
 import AlGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AlGlobal.FamilyIds
 
 /-!
 # AL 2025 and 2026: individual financial-instrument gains
@@ -74,15 +75,18 @@ def taxable (g : CanonGlobal) : Int :=
 
 def tax (x : Int) : Int := divR .down (1500 * pos x) BP
 
+/-- L057 (reviewer D11): the typed identity of the capital-gains charge (Liquidation selects it by this id). -/
+def gainsId : ChargeId := ⟨"al.capitalGains"⟩
+
 def charges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || (g.disposals.filter (selected g)).isEmpty then [] else
-  [charge .pit name (isum ((g.disposals.filter (selected g)).map fun d =>
+  [(charge .pit name (isum ((g.disposals.filter (selected g)).map fun d =>
      if financial d && ordinaryOwner g d.person then priceGain d else d.gain))
-     (fun _ => taxable g) tax (event := "disposals") (statute := statute)]
+     (fun _ => taxable g) tax (event := "disposals") (onDisposal := true) (statute := statute)).withId gainsId]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 Gains of individuals on shares and property (reviewer G1)", covers := [],
+  [{ name := "1100 Gains of individuals on shares and property (reviewer G1)", id := some AlGlobal.FamilyIds.fam1100GainsOfIndividualsOnSharesAndProp, covers := [],
      run := fun args g prev => charges g }]
 
 def absent : List Absent :=

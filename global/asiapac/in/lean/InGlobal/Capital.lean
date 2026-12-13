@@ -1,4 +1,5 @@
 import InGlobal.Pit
+import InGlobal.FamilyIds
 
 /-!
 # India FY 2025-26: securities transaction tax and the capital gains tax on listed equity (4400, 1100)
@@ -15,14 +16,14 @@ def fam0 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ => 
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, k) =>
-        charge .transactions "Securities transaction tax (seller, 0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {k + 1}") (statute := "Finance (No. 2) Act 2004 s. 98 (b)")) }
+        charge .transactions "Securities transaction tax (seller, 0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "Finance (No. 2) Act 2004 s. 98 (b)")) }
 
 /-- s. 111A / 112A on the year's listed-equity gains, cess 4 %. -/
 def eqTax (st lt : Int) : Int :=
   let t := divR .down (2000 * pos st) BP + divR .down (1250 * pos (lt - 125000)) BP
   t + t * 4 / 100
 def cgF : Family :=
-  { name := "1100 capital gains on listed equity (s. 111A, 112A)", covers := [.pit],
+  { name := "1100 capital gains on listed equity (s. 111A, 112A)", id := some InGlobal.FamilyIds.fam1100CapitalGainsOnListedEquityS111A11, covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       let ds := g.disposals.filter (·.kind == .listedShares)
       if ds.isEmpty then [] else

@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import FrGlobal.ChargeIds
 
 /-!
 # FR 2025: Impôt sur les sociétés (1200) and withholding on payments abroad
@@ -49,7 +50,7 @@ and relief conditions are unchanged; this rounds the final principal tax. -/
 -- A5 law fix 11 Dec 2026: CGI art. 219 I b "chiffre d'affaires n'excédant pas 10 millions d'euros" includes 10 000 000 €
 -- (the kernel test is turnover ≤ smallTurnover; it was 9 999 999).
 def cit : CorpRegime :=
-  { name := "Impôt sur les sociétés",   sched := Schedule.flat 2500, round := Rule.unitHalfUp,   smallTurnover := 10000000,   smallSched := Schedule.ofList [(0, 1500), (42500, 2500)],   lossFull := 1000000,   lossExcessBp := 5000,   participationBp := 9500,   participationMinBp := 500 }
+  { name := "Impôt sur les sociétés", chargeId := some FrGlobal.ChargeIds.ImpotSurLesSocietes,   sched := Schedule.flat 2500, round := Rule.unitHalfUp,   smallTurnover := 10000000,   smallSched := Schedule.ofList [(0, 1500), (42500, 2500)],   lossFull := 1000000,   lossExcessBp := 5000,   participationBp := 9500,   participationMinBp := 500 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide

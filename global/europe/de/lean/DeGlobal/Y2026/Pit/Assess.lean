@@ -597,3 +597,46 @@ def assess (o : Opts) (h : Household) : Result :=
     kindergeldKept := sum (·.kindergeldKept) }
 
 end DeTax26
+
+-- B5 statute tests: begin (cents unless stated; expected values by arithmetic from the anchored tables (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (EStG § 24a Satz 5 table: the year after the 64th birthday 2025: 13,2 % höchstens 627 Euro; 2026: 12,8 % höchstens 608 Euro, of Arbeitslohn and positive other income, rounded up to the full euro, via anchor anchor_DeTax26_P_altersentlastung): tax year 2026, aged 64 / 65 (2026 row) / 66 (2025 row), wages 3 000 / 20 000 euros
+#guard DeTax26.altersentlastungC 64 2000000 0 (yr := 2026) == 0
+#guard DeTax26.altersentlastungC 65 300000 0 (yr := 2026) == 38400
+#guard DeTax26.altersentlastungC 65 2000000 0 (yr := 2026) == 60800
+#guard DeTax26.altersentlastungC 66 300000 0 (yr := 2026) == 39600
+#guard DeTax26.altersentlastungC 66 2000000 0 (yr := 2026) == 62700
+-- provenance: statute (EStG § 19 (2) Satz 3 table: Versorgungsbeginn 2025: 13,2 % höchstens 990 Euro + Zuschlag 297 Euro; 2026: 12,8 % höchstens 960 Euro + 288 Euro; § 9a Satz 1 Nr. 1 b): Werbungskosten-Pauschbetrag 102 Euro, via anchor anchor_DeTax26_vfbRow): Versorgungsbezüge 5 000 / 10 000 euros a year, began 2026 / 2025 (euros)
+#guard DeTax26.versorgungE19 { age := 66, versorgungsbezug := 5000, versorgungsbeginn := 2026 } 2026 == 3970
+#guard DeTax26.versorgungE19 { age := 66, versorgungsbezug := 10000, versorgungsbeginn := 2026 } 2026 == 8650
+#guard DeTax26.versorgungE19 { age := 66, versorgungsbezug := 5000, versorgungsbeginn := 2025 } 2026 == 3941
+#guard DeTax26.versorgungE19 { age := 66, versorgungsbezug := 10000, versorgungsbeginn := 2025 } 2026 == 8611
+-- provenance: statute (EStG § 22 Nr. 1 Satz 3 a) aa) table: Besteuerungsanteil 50 % for a pension beginning in 2005 or earlier, 83,5 % in 2025, 84 % in 2026, via anchor anchor_DeTax26_P_besteuerungsanteil): gesetzliche Rente 20 000 euros a year, beginning 2005 / 2025 / 2026
+#guard DeTax26.taxablePensionC { age := 80, pension := 20000, pensionStartYear := 2005 } 2026 == 1000000
+#guard DeTax26.taxablePensionC { age := 67, pension := 20000, pensionStartYear := 2025 } 2026 == 1670000
+#guard DeTax26.taxablePensionC { age := 67, pension := 20000, pensionStartYear := 2026 } 2026 == 1680000
+-- provenance: statute (SGB V § 241: allgemeiner Beitragssatz 14,6 %, employee half 7,3 %, via anchor anchor_DeTax26_P_kvEmployeeBp; § 242a with the BMG notices: durchschnittlicher Zusatzbeitragssatz 2,5 % (2025) / 2,9 % (2026), half each): wage 50 000 euros (below the BBG)
+#guard (DeTax26.svPerson 40 50000 0 0 false 1).kv == 427500
+#guard (DeTax26.svPerson 40 50000 0 0 false 1 (yr := 2026)).kv == 437500
+-- B5 statute tests: end
+
+-- B9 statute tests: begin (2026 assessment: § 32d and § 24a at non-round amounts, wrong-number detection)
+/- B9 (euro cents, 2026): EStG § 32d (1) (law/estg___32d.txt: "Die Einkommensteuer für Einkünfte aus Kapitalvermögen ... beträgt
+25 Prozent"; Sätze 3-4: with Kirchensteuer (e - 4q) / (4 + k)) with § 20 (9) 1 000 Euro: a single employee earning 100 000
+adds interest of 12 345: 25 % x 11 345 = 2 836,25; with 9 % Kirchensteuer 11 345 / 4,09 = 2 773,83 and 9 % of it 249,64 more
+Kirchensteuer; interest 1 000 adds nothing, 1 001 adds 0,25 (through assess, the difference with and without the interest).
+EStG § 24a (law/estg___24a_20261211.txt), row of the year after the 64th birthday, wages 4 250 (amounts exact to the euro):
+aged 70 (row 2021, 15,2 %) 646; 69 (2022, 14,4 %) 612; 68 (2023, 14,0 %) 595; 67 (2024, 13,6 %) 578; 66 (2025, 13,2 %) 561;
+wages 10 000: the row caps 722 / 684 / 665 / 646 / 627 (the existing guards test ages 64-66 only). -/
+section B9Assess
+private def b9h (i : Int) : DeTax26.Household := { year := 2026, adults := [{ age := 40, wages := 100000 }], interest := i }
+-- provenance: statute (EStG § 32d (1) Sätze 1, 3-4, § 20 (9), law/estg___32d.txt, via anchor anchor_DeTax26_P_abgeltungBp_a22)
+#guard (DeTax26.assess {} (b9h 12345)).incomeTax - (DeTax26.assess {} (b9h 0)).incomeTax == 283625
+#guard (DeTax26.assess { kistBp := 900 } (b9h 12345)).incomeTax - (DeTax26.assess { kistBp := 900 } (b9h 0)).incomeTax == 277383
+#guard (DeTax26.assess { kistBp := 900 } (b9h 12345)).kist - (DeTax26.assess { kistBp := 900 } (b9h 0)).kist == 24964
+#guard (DeTax26.assess {} (b9h 1000)).incomeTax - (DeTax26.assess {} (b9h 0)).incomeTax == 0
+#guard (DeTax26.assess {} (b9h 1001)).incomeTax - (DeTax26.assess {} (b9h 0)).incomeTax == 25
+-- provenance: statute (EStG § 24a Sätze 1, 3, 5, law/estg___24a_20261211.txt, via anchor anchor_DeTax26_P_altersentlastung)
+#guard [(70, 64600, 72200), (69, 61200, 68400), (68, 59500, 66500), (67, 57800, 64600), (66, 56100, 62700)].all fun (age, a, cap) =>
+  DeTax26.altersentlastungC age 425000 0 (yr := 2026) == a && DeTax26.altersentlastungC age 1000000 0 (yr := 2026) == cap
+end B9Assess
+-- B9 statute tests: end

@@ -38,7 +38,7 @@ def mnCarExciseRules : List VehicleTax :=
   let mk (lo hi : Int) (lbl : String) (b1 b2 b3 b4 b5 : Int) : VehicleTax :=
     { name := s!"Онцгой албан татвар — суудлын автомашин ({lbl})",
       oecd := .excise, occasion := .registration,
-      kinds := ["car"], fuels := [.petrol, .diesel],
+      kinds := [.car], fuels := [.petrol, .diesel],
       when := [(.age, lo, hi)],
       parts := [(.engineCcm, QtyTable.ofCeilings [(1500, b1), (2500, b2), (3500, b3), (4500, b4)] b5)],
       proRata := false, level := .central,
@@ -56,20 +56,20 @@ def carExciseFam : Family :=
 /-- Law on Auto Transport and Self-Propelled Vehicles Tax (1992, lawId=333) art. 5.1 statutory min-max range
 for Ulaanbaatar (capital & subordinate cities): `(minRate, maxRate, isPerCc, description)`. -/
 def mnAnnualVehicleRange (v : Vehicle) : Option (Int × Int × Bool × String) :=
-  if v.kind == "car" && v.fuel == .electric then
+  if v.kind == .car && v.fuel == .electric then
     some (0, 100000, false, "electric car (Law 333 art. 5.1.11: 0-100,000 MNT/yr in Ulaanbaatar)")
-  else if v.kind == "car" && v.engineCcm > 0 then
+  else if v.kind == .car && v.engineCcm > 0 then
     if v.engineCcm < 2001 then
       some (16, 96, true, "passenger car <2001 cm3 (Law 333 art. 5.1.3a: 16-96 MNT/cm3 in Ulaanbaatar)")
     else if v.engineCcm < 3001 then
       some (18, 108, true, "passenger car 2001-3000 cm3 (Law 333 art. 5.1.3b: 18-108 MNT/cm3 in Ulaanbaatar)")
     else
       some (22, 132, true, "passenger car >=3001 cm3 (Law 333 art. 5.1.3v: 22-132 MNT/cm3 in Ulaanbaatar)")
-  else if v.kind == "motorcycle" then
+  else if v.kind == .motorcycle then
     some (2000, 6000, false, "2-wheel motorcycle (Law 333 art. 5.1.1: 2,000-6,000 MNT/yr in Ulaanbaatar)")
-  else if (v.kind == "van" || v.kind == "microbus") && (v.seats < 0 || v.seats ≤ 15) then
+  else if (v.kind == .van || v.kind == .microbus) && (v.seats < 0 || v.seats ≤ 15) then
     some (35000, 105000, false, "microbus <=15 seats (Law 333 art. 5.1.4: 35,000-105,000 MNT/yr in Ulaanbaatar)")
-  else if v.kind == "bus" then
+  else if v.kind == .bus then
     some (52000, 156000, false, "bus (Law 333 art. 5.1.5: 52,000-156,000 MNT/yr in Ulaanbaatar)")
   else none
 
@@ -122,7 +122,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
             else some s!"5200 annual vehicle tax ({desc}): localRates.vehicleTax = {r.text} {unitLbl} outside statutory range {lo}-{hi} {unitLbl} (grade C, not clamped)"
   let exciseUnknown := vehicleTaxUnknown "imported passenger car excise (Law 434 art. 6.3)" mnCarExciseRules g
   let exciseScope := vs.zipIdx.flatMap fun (v, k) =>
-    if !v.newReg || v.kind != "car" then [] else
+    if !v.newReg || v.kind != .car then [] else
     (if v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .lpg || v.fuel == .electric then
       [s!"5121 vehicle {k + 1} ({v.source}): Law on Excise Tax art. 6.8 sets 0-50 % of art. 6.3 for hybrid/LPG/electric cars by Government resolution (not read, grade C)"] else [])
     ++ (if v.fuel == .unknown then

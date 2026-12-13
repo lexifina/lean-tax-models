@@ -1,6 +1,7 @@
 import NlGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NlGlobal.FamilyIds
 
 /-!
 # Netherlands: optional inputs read on top of the released model (2025 and 2026 keys)
@@ -324,7 +325,9 @@ def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
       { a with wages := a.wages + bijtelling Y ((adults g).getD i Json.null) } } }
   let before := soc.flatMap (fun f => f.run args g [])
   let employer := (soc.flatMap (fun f => f.run args g' [])).map fun c =>
-    let old := isum ((before.filter (fun b => b.tax == c.tax && b.event == c.event)).map (·.due))
+    -- L057 (reviewer D18): the same premium in the run without the benefit is picked by its typed charge id
+    -- (NlGlobal.Social.contribChargeId / whkChargeId), not by its printed label
+    let old := isum ((before.filter (fun b => b.chargeId.isSome && b.chargeId == c.chargeId && b.event == c.event)).map (·.due))
     flatCharge c.oecd (c.tax ++ " op bijtelling") (c.due - old) (base := tot)
       (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := c.statute ++ "; Wfsv16(1),WetLB13bis(1): taxable private-use car benefit in the same employer premium base")
@@ -494,9 +497,9 @@ example : ∃ (p : CanonGlobal → Bool) (g : CanonGlobal), p g = false :=
   ⟨fun g => g.entity == .company, { id := "w", household := { id := "w" } }, by decide⟩
 
 def overrideF (f : Family) : Family :=
-  if f.name == "4300 erfbelasting" then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
-  else if f.name == "1200 Vennootschapsbelasting" then unlessF f ctOverride (fun args g prev => f.run args (ctG g) prev)
-  else if f.name == "4400 transfer duties" then unlessF f wbrOverride (fun args g prev => f.run args (wbrG g) prev)
+  if (f.id == some NlGlobal.FamilyIds.fam4300Erfbelasting) then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
+  else if (f.id == some NlGlobal.FamilyIds.fam1200Vennootschapsbelasting) then unlessF f ctOverride (fun args g prev => f.run args (ctG g) prev)
+  else if (f.id == some NlGlobal.FamilyIds.fam4400TransferDuties) then unlessF f wbrOverride (fun args g prev => f.run args (wbrG g) prev)
   else f
 
 def extraFamily (Y : Yr) (soc : List Family) : Family :=
@@ -518,7 +521,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
         | .ok adj =>
           let adjusted := m.pit args { adj with id := c.id, year := c.year }
           pj.setObjVal! TaxKernel.K.«benefits».name (toJson (TaxKernel.K.«benefits».int adjusted)),
-      families := m.families.map overrideF ++ [extraFamily Y (m.families.filter (·.name == "2200/3000 employer contributions"))] }
+      families := m.families.map overrideF ++ [extraFamily Y (m.families.filter ((·.id == some NlGlobal.FamilyIds.fam22003000EmployerContributions)))] }
 
 def model25 : GlobalModel := wrap y25 NlGlobal.model
 def model26 : GlobalModel := wrap y26 NlGlobal.Y2026.model

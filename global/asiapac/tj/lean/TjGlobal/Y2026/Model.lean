@@ -23,10 +23,7 @@ open TaxKernel TaxKernel.Global
 
 set_option linter.unusedVariables false in
 /-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed grade C. -/
-def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
-  (((TjGlobal.model.families.filter fun f => [].contains f.name).flatMap fun f => f.run args g []).filter
-    fun ch => ["Withholding tax on dividends (12 %, final)", "Withholding tax on interest (12 %, final)", "Tax on real estate (residential)", "Андози арзиши иловашуда (НДС)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
-    fun t => s!"{t}: 2026 not modelled (grade C)"
+def droppedNotes (args : List String) (g : CanonGlobal) : List String := []  -- L057 (reviewer D14 2026-12-12): the generated body filtered the 2025 families by `[].contains f.name` (always false), so it listed nothing
 
 def corporate26 : Family :=
   { name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -102,7 +99,7 @@ def stateDutySale26 : Family :=
         if !(p.kind == .home || p.kind == .realEstate) then none else
         let area := TaxKernel.K.«areaM2».int (tjPurchaseJson g i)
         if area ≤ 0 then none else
-        some (flatCharge .transactions "State duty, notarised sale of immovable property" (divR .down (area * tjDutyPercent p.region * 78) 100)
+        some (flatCharge .transactions "State duty, notarised sale of immovable property" (divR .down (area * tjDutyPercent p.region * Budget.indicator26) 100)
           (event := s!"purchase {i + 1}") (base := area)
           (statute := "Law on State Duty art. 4 (7) 1) в): per m2 of total area, 40 % (Dushanbe) to 5 % (countryside) of the calculation indicator (78 somoni in 2026)")) }
 
@@ -121,7 +118,10 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: statute (Law on State Duty art. 4(7)1)(в), global/asiapac/tj/law/state_duty_art4_20231217.md): "шаҳри Душанбе - 40 %", "шаҳри Хуҷанд - 30 %", "шаҳрҳои Бохтар, Кӯлоб ва Хоруғ - 20 %", "дигар шаҳрҳо ва шаҳракҳо - 10 %", "деҳот - 5 %" of the indicator per m2
+#guard tjDutyPercent "dushanbe" == 40 && tjDutyPercent "khujand" == 30 && tjDutyPercent "kulob" == 20 && tjDutyPercent "town" == 10 && tjDutyPercent "rural" == 5
 
 end TjGlobal.Y2026
 

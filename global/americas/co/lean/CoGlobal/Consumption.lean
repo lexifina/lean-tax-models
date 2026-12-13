@@ -1,3 +1,4 @@
+import CoGlobal.Sub
 import CoGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -111,7 +112,7 @@ def coScopedStatuteFor (year : Nat) : String :=
   else coScopedStatute
 
 def coBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "co"
+  (consumptionX g).any fun (_,x) => CoGlobal.CoScope.ofText x.sub == .scoped
 
 def coBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -131,7 +132,7 @@ def coBasket (g : CanonGlobal) : List Charge :=
   else if !coBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((coBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
 
 def coRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def coBusinessActive (g : CanonGlobal) : Bool := (coRegime g).startsWith "co"
@@ -155,7 +156,7 @@ def coBusiness (g : CanonGlobal) : List Charge :=
   if !coBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((coBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := coScopedStatuteFor g.year)]
 
 def vatF : Family :=
   { name := "Impuesto sobre las Ventas (IVA)", covers := [.vat],
@@ -182,20 +183,20 @@ in force to 31 Jan 2025) and Resolucion 000008 de 2025 (from 1 Feb 2025). An und
 /-- centavos per US gallon -> `perUnitNum / perUnitDen` pesos per litre -/
 def galNum (c : Int) : Int := c * 1000000000
 def galDen : Int := 100 * 3785411784
-def fuelRule (good : Good) (name : String) (c : Int) (fr to : String) (st : String) : ExciseRule :=
+def fuelRule (good : Good) (name : String) (c : Int) (fr to : Option TaxKernel.Global.CalDay) (st : String) : ExciseRule :=
   { good, name, perUnitNum := galNum c, perUnitDen := galDen, validFrom := fr, validTo := to, statute := st }
 def r24 : String := "DIAN Res. 000007 de 2024 art. "
 def r25 : String := "DIAN Res. 000008 de 2025 art. "
 def ingNac : String := "Impuesto nacional a la gasolina y al ACPM"
 def carbono : String := "Impuesto nacional al carbono"
-def gas24 : ExciseRule := fuelRule .petrol ingNac 72470 "" "2025-02-01" (r24 ++ "1 num. 1 (Ley 1607 art. 168, Ley 1819 art. 219): gasolina corriente $724,70 per gallon, to 31 Jan 2025")
-def gas25 : ExciseRule := fuelRule .petrol ingNac 76239 "2025-02-01" "" (r25 ++ "1 num. 1 (Ley 1607 art. 168, Ley 1819 art. 219): gasolina corriente $762,39 per gallon from 1 Feb 2025")
-def acpm24 : ExciseRule := fuelRule .diesel ingNac 69365 "" "2025-02-01" (r24 ++ "1 num. 1: ACPM $693,65 per gallon, to 31 Jan 2025")
-def acpm25 : ExciseRule := fuelRule .diesel ingNac 72971 "2025-02-01" "" (r25 ++ "1 num. 1: ACPM $729,71 per gallon from 1 Feb 2025")
-def cGas24 : ExciseRule := fuelRule .petrol carbono 18637 "" "2025-02-01" (r24 ++ "2 (Ley 1819 art. 222, Ley 2277 art. 48): gasolina $186,37 per gallon, to 31 Jan 2025")
-def cGas25 : ExciseRule := fuelRule .petrol carbono 19793 "2025-02-01" "" (r25 ++ "2 (Ley 1819 art. 222, Ley 2277 art. 48): gasolina $197,93 per gallon from 1 Feb 2025")
-def cAcpm24 : ExciseRule := fuelRule .diesel carbono 21063 "" "2025-02-01" (r24 ++ "2: ACPM $210,63 per gallon, to 31 Jan 2025")
-def cAcpm25 : ExciseRule := fuelRule .diesel carbono 22369 "2025-02-01" "" (r25 ++ "2: ACPM $223,69 per gallon from 1 Feb 2025")
+def gas24 : ExciseRule := fuelRule .petrol ingNac 72470 none (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) (r24 ++ "1 num. 1 (Ley 1607 art. 168, Ley 1819 art. 219): gasolina corriente $724,70 per gallon, to 31 Jan 2025")
+def gas25 : ExciseRule := fuelRule .petrol ingNac 76239 (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) none (r25 ++ "1 num. 1 (Ley 1607 art. 168, Ley 1819 art. 219): gasolina corriente $762,39 per gallon from 1 Feb 2025")
+def acpm24 : ExciseRule := fuelRule .diesel ingNac 69365 none (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) (r24 ++ "1 num. 1: ACPM $693,65 per gallon, to 31 Jan 2025")
+def acpm25 : ExciseRule := fuelRule .diesel ingNac 72971 (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) none (r25 ++ "1 num. 1: ACPM $729,71 per gallon from 1 Feb 2025")
+def cGas24 : ExciseRule := fuelRule .petrol carbono 18637 none (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) (r24 ++ "2 (Ley 1819 art. 222, Ley 2277 art. 48): gasolina $186,37 per gallon, to 31 Jan 2025")
+def cGas25 : ExciseRule := fuelRule .petrol carbono 19793 (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) none (r25 ++ "2 (Ley 1819 art. 222, Ley 2277 art. 48): gasolina $197,93 per gallon from 1 Feb 2025")
+def cAcpm24 : ExciseRule := fuelRule .diesel carbono 21063 none (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) (r24 ++ "2: ACPM $210,63 per gallon, to 31 Jan 2025")
+def cAcpm25 : ExciseRule := fuelRule .diesel carbono 22369 (some (TaxKernel.Global.CalDay.ymd 2025 2 1)) none (r25 ++ "2: ACPM $223,69 per gallon from 1 Feb 2025")
 def fuelRules : List ExciseRule := [gas24, gas25, acpm24, acpm25, cGas24, cGas25, cAcpm24, cAcpm25]
 
 def exciseF : Family :=

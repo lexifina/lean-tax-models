@@ -1,6 +1,7 @@
 import UsGlobal.Capital
 import UsGlobal.Y2026.PitLine
 import TaxKernel.Keys
+import UsGlobal.FamilyIds
 
 /-!
 # United States 2026: 1100 capital income and gains stacked on the 2026 PIT
@@ -15,7 +16,7 @@ namespace UsGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal UsGlobal.Capital
 
 def capF : Family :=
-  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
+  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", id := some UsGlobal.FamilyIds.capitalGains, covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
       if UsGlobal.CapitalX.isExtended g then UsGlobal.CapitalX.charges (Y2026.pitOf26 args) g (UsGlobal.CapitalX.xAdd 2026 g) "Income tax on additional capital income and gains (2026 PIT, stacked)" else

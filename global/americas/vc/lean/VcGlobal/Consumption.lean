@@ -27,8 +27,12 @@ Cap. 445 ss. 2, 8(1),(4), 11(2),(5), 27: an already registered supplier accounts
 namespace VcGlobal.Consumption
 open TaxKernel TaxKernel.Global AmerCommon VcGlobal
 
+/-- VAT registration threshold (annual sales, XCD): Inland Revenue Department, Taxes page (fetched 11.12.2026):
+"All relevant businesses grossing in sales of $300,000.00 XCD annually." -/
+def vatThreshold : Int := 300000
+
 def vat : Vat :=
-  { name := "Value Added Tax", standard := 1600, reduced := 1100, threshold := 300000,
+  { name := "Value Added Tax", standard := 1600, reduced := 1100, threshold := vatThreshold,
     classOf := fun gd => match gd with
       | .hotels => .reduced
       | .electricity | .gas | .petrol | .diesel | .water | .newspapers => .zero
@@ -58,7 +62,7 @@ def registeredVat : Family :=
       if g.entity == .company && g.company.turnover ≤ vat.threshold && status.toOption == some true then
         let net := vat.outputTax g.company.sales - divR .down (vat.inputTax g.company.inputs * vat.proRataBp g.company.sales) BP
         entries.map fun entry =>
-          if entry.event == "supplies" then
+          if entry.isEvent .supplies then
             { entry with gross := net, due := net, statute := vatStatute ++ "; Cap. 445 ss. 2, 8(4), 11(2), 27: effective VAT registration; net of modelled input credits, not a cash refund determination" }
           else entry
       else entries }
@@ -82,3 +86,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .petrol, amount := 1160 } == 0
 
 end VcGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ird_taxes_20250425024416.txt: "led and taxes paid? On or before the 15th of the month following the tax period in which it was collected. What is the current rate? Standard Rated - 16% Accommodation (Rooms) - 11% Zero Rat", quoted): standard rate 16 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 160,000, and a tax-inclusive price of 1,160,000 holds 160,000
+#guard VcGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 160000
+#guard VcGlobal.Consumption.vat.embedded { good := .other, amount := 1160000 } == 160000
+-- provenance: statute (law/ird_taxes_20250425024416.txt: "Accommodation (Rooms) - 11%", quoted): the 11 % class on a net base of 1,000,000 = 110,000
+#guard VcGlobal.Consumption.vat.rate .reduced * 1000000 / 10000 == 110000
+-- B3 statute tests: end

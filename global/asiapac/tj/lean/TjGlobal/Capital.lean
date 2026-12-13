@@ -20,9 +20,17 @@ def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
-        charge .pit "Withholding tax on dividends (12 %, final)" i.amount pos (fun b => divR .down (1200 * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "Tax Code 2021 art. 237 (1), (2)"))
+        charge .pit "Withholding tax on dividends (12 %, final)" i.amount pos (fun b => divR .down (TjTax.divRate * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "Tax Code 2021 art. 237 (1), (2)"))
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .interest && !i.foreign).map fun (i, k) =>
-        charge .pit "Withholding tax on interest (12 %, final)" i.amount pos (fun b => divR .down (1200 * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "Tax Code 2021 art. 238 (1), (3)")) }
+        charge .pit "Withholding tax on interest (12 %, final)" i.amount pos (fun b => divR .down (TjTax.intRate * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "Tax Code 2021 art. 238 (1), (3)")) }
+
+/-- art. 189(1)(11): a home held "на камтар аз 2 сол" (not less than 2 years); dates are yyyymmdd numbers, so two
+years are 2 x 10 000. -/
+def holdTwoYears : Nat := 2 * 10000
+/-- art. 189(1)(3)(а): gifts exempt up to "100 нишондиҳанда барои ҳисобҳо дар як сол". -/
+def giftCapIndicators : Int := 100
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): art. 189(1)(11) "на камтар аз 2 сол"; art. 189(1)(3)(а) "аз 100 нишондиҳанда барои ҳисобҳо дар як сол зиёд набошад"
+theorem anchor_capital_limits : holdTwoYears = 2 * 10000 ∧ giftCapIndicators = 100 := by decide
 
 private def saleDay (value : Lean.Json) : Option Nat := do
   let text ← value.getStr?.toOption
@@ -159,7 +167,7 @@ def homeSale (g : CanonGlobal) : Option (Int × Bool) := do
   let proceeds ← (record.getObjValD TaxKernel.K.«proceeds».name).getInt?.toOption
   let cost ← (record.getObjValD TaxKernel.K.«cost».name).getInt?.toOption
   guard (cost > 0 && proceeds > cost)
-  let long := sold >= acquired + 20000
+  let long := sold >= acquired + holdTwoYears
   let decision := record.getObjValD TaxKernel.K.«incomeTaxExempt».name
   guard (if long then decision == .bool true else [Lean.Json.null, .bool false].contains decision)
   return (proceeds - cost, long)
@@ -171,14 +179,14 @@ def homeSaleFamily : Family :=
   { name := "1100 ordinary personal home sale", covers := [.pit], run := fun _ g _ =>
       match homeSale g with
       | none => []
-      | some (gain, exempt) => [charge .pit "Income tax on sale of a home" gain pos (fun amount => if exempt then 0 else TjTax.pct 1500 amount)
+      | some (gain, exempt) => [charge .pit "Income tax on sale of a home" gain pos (fun amount => if exempt then 0 else TjTax.pct TjTax.otherRate amount)
           (event := "home sale") (level := .central) (statute := if exempt then "TC 189(1)(11): на камтар аз 2 сол; reported exemption after asset, use and ownership tests" else "TC 183(3), 189(1)(11), 213-215: бо меъёри 15 фоиз; ordinary nonemployment gain before two years, documented whole-home cash sale and unadjusted purchase basis")] }
 
 def giftReview (g : CanonGlobal) (indicator : Int) : Bool :=
   g.entity == .household && g.household.adults.zipIdx.any fun (_, index) =>
     let gifts := g.transfers.filter fun receipt =>
       receipt.kind == .gift && receipt.person == index && receipt.relation == .unrelated
-    sumInts (gifts.map fun receipt => pos receipt.value) > 100 * indicator
+    sumInts (gifts.map fun receipt => pos receipt.value) > giftCapIndicators * indicator
 
 def families : List Family := [fam0, homeSaleFamily, portfolioFamily, privateShareFamily]
 
@@ -198,5 +206,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 1000 }] } []).map (·.due) == [120]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .interest, amount := 1000 }] } []).map (·.due) == [120]
+
+/- art. 237(1) 12 %, art. 238(1) 12 %, rounded down: 987 654 x 0.12 = 118 518.48 -> 118 518; 876 543 x 0.12 = 105 185.16 -> 105 185. -/
+-- provenance: statute (Tax Code ed. 17.06.2026 arts. 237(1), 238(1): "бо меъёри 12 фоиз"; tj_tc_20260617_tj.pdf sha256 871545b22cff88c9)
+#guard (fam0.run [] { id := "t", household := { id := "t" }, incomes := [{ kind := .dividend, amount := 987654 }, { kind := .interest, amount := 876543 }] } []).map (·.due) == [118518, 105185]
 
 end TjGlobal.Capital

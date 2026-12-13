@@ -115,11 +115,11 @@ def PropertyTax.wf (p : PropertyTax) : Bool :=
     && (match p.homeSched with | some s => s.wf | none => true) && nn p.multiplierBp
 
 /-- Wealth tax: the valuation share of every asset kind in `0..10000` bp, home exemption and allowance `≥ 0`, entry
-threshold `-1` (none) or `≥ 0`, schedule well formed, cap `-1` (none) or in `0..10000` bp, cap relief share in
+threshold `none` or `≥ 0`, schedule well formed, cap `none` or in `0..10000` bp, cap relief share in
 `0..10000` bp. -/
 def WealthTax.wf (w : WealthTax) : Bool :=
-  assetKinds.all (fun k => bp (w.valuation k)) && nn w.homeExempt && nn w.allowance && capOk w.entryThreshold
-    && w.sched.wf && (w.capBp == -1 || bp w.capBp) && bp w.capMaxReliefBp
+  assetKinds.all (fun k => bp (w.valuation k)) && nn w.homeExempt && nn w.allowance && w.entryThreshold.all (fun t => decide (0 ≤ t))
+    && w.sched.wf && w.capBp.all bp && bp w.capMaxReliefBp
 
 /-- An inheritance-tax class: allowance `≥ 0`, schedule and slab rows well formed, top slab rate in `0..10000` bp. -/
 def TaxClass.wf (c : TaxClass) : Bool := nn c.allowance && c.sched.wf && WF.slab c.slab && bp c.slabTop

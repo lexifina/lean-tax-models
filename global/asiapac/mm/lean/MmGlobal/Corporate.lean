@@ -33,14 +33,18 @@ def incomeTaxClass (g : CanonGlobal) : String :=
   | .ok co => TaxKernel.K.«mmIncomeTaxClass».str co
   | .error _ => ""
 
+/-- UTL 2025/2026 s. 23 (c) (Yangon Stock Exchange listed public companies) and s. 24 (a) (oil and gas exploration and production), basis points. -/
+def citYsxBp : Int := 1700
+def citOilGasBp : Int := 2500
+
 def citChargeFor (g : CanonGlobal) : Charge :=
   match incomeTaxClass g with
   | "ysxPublicOrdinary" =>
-    ({ cit with sched := Schedule.flat 1700 } : CorpRegime).citCharge g.company
+    ({ cit with sched := Schedule.flat citYsxBp } : CorpRegime).citCharge g.company
       -- both years: “၁၇ ရာခိုင်နှုန်းဖြင့်” (s.23(c)); YSX public-company condition required
       "Union Taxation Law 2025 s.23(c); Yangon Stock Exchange listed public company, ordinary net profit, no s.6 relief"
   | "oilGasExplorationProduction" =>
-    ({ cit with sched := Schedule.flat 2500 } : CorpRegime).citCharge g.company
+    ({ cit with sched := Schedule.flat citOilGasBp } : CorpRegime).citCharge g.company
       -- both years: “၂၅ ရာခိုင်နှုန်းဖြင့်” (s.24(a)); Myanmar exploration/production condition required
       "Union Taxation Law 2025 s.24(a); Myanmar oil and gas exploration and production net profit, no s.6 relief"
   | _ => cit.citCharge g.company citStatute

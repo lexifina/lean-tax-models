@@ -1,5 +1,6 @@
 import KgGlobal.Pit
 import TaxKernel.WellFormed
+import KgGlobal.ChargeIds
 
 /-!
 # Kyrgyzstan 2025: VAT (5111), sales tax (5112) and excises (5121)
@@ -34,11 +35,11 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def excise : Excise :=
   { rates := [
-      { good := .spirits, name := "Акциз (водка, ликеро-водочные изделия)", perUnitNum := 300,
+      { good := .spirits, name := "Акциз (водка, ликеро-водочные изделия)", chargeId := some KgGlobal.ChargeIds.tax2, perUnitNum := 300,
         statute := "Налоговый кодекс ст. 336 ч. 1 стр. 2-3 (литр 300 сомов)" },
-      { good := .wine, name := "Акциз (вина)", perUnitNum := 100, statute := "ст. 336 ч. 1 стр. 5 (литр 100 сомов)" },
-      { good := .beer, name := "Акциз (пиво)", perUnitNum := 30, statute := "ст. 336 ч. 1 стр. 8 (литр 30 сомов)" },
-      { good := .cigarettes, name := "Акциз (сигареты)", perUnitNum := 3000, perUnitDen := 1000,
+      { good := .wine, name := "Акциз (вина)", chargeId := some KgGlobal.ChargeIds.tax, perUnitNum := 100, statute := "ст. 336 ч. 1 стр. 5 (литр 100 сомов)" },
+      { good := .beer, name := "Акциз (пиво)", chargeId := some KgGlobal.ChargeIds.tax3, perUnitNum := 30, statute := "ст. 336 ч. 1 стр. 8 (литр 30 сомов)" },
+      { good := .cigarettes, name := "Акциз (сигареты)", chargeId := some KgGlobal.ChargeIds.tax4, perUnitNum := 3000, perUnitDen := 1000,
         statute := "ст. 336 ч. 1 стр. 12 1) (1000 штук, 2025: 3000 сомов)" }] }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -49,7 +50,7 @@ def salesTaxBp (co : Company) : Int := if co.flags.contains "trade" || co.flags.
 
 def salesTax (co : Company) : Charge :=
   let rev := isum (co.sales.map (·.net))
-  charge .salesTax "Налог с продаж" rev id (fun x => divR .down (salesTaxBp co * pos x) BP) (event := "supplies")
+  charge .salesTax "Налог с продаж" rev id (fun x => divR .down (salesTaxBp co * pos x) BP) (eventTag := some .supplies)
     (bearer := .consumer) (statute := "Налоговый кодекс ст. 366 ч. 1, ст. 368 ч. 1 1) (1 % торговля/производство, 2 % прочие)")
 
 def vatStatute : String := "Налоговый кодекс 2022 ст. 254 (12 %), ст. 255, 265, 267, 268, 270"
@@ -80,4 +81,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (salesTax { sales := [{ good := .other, net := 1000000 }], flags := ["trade"] }).due == 10000
 #guard (salesTax { sales := [{ good := .other, net := 1000000 }] }).due == 20000
 
+-- provenance: statute (Tax Code art. 254 12 %; art. 336(1) rows 2-3 300, 5 100, 8 30 som per litre, 12 1) 3000 som per 1000 sticks (2025))
+-- embedded VAT: floor(1234567*1200/11200) = floor(132275.03) = 132275; spirits 1234567 ml: floor(1234567*300/1000) = 370370;
+-- wine floor(1234567*100/1000) = 123456; beer floor(1234567*30/1000) = 37037; 1234567 sticks: floor(1234567*3000/1000000) = 3703
+#guard vat.embedded { good := .food, amount := 1234567 } == 132275
+#guard excise.duty { good := .spirits, amount := 100, quantity := 1234567, abvBp := 4000 } == 370370
+#guard excise.duty { good := .wine, amount := 100, quantity := 1234567 } == 123456
+#guard excise.duty { good := .beer, amount := 100, quantity := 1234567 } == 37037
+#guard excise.duty { good := .cigarettes, amount := 100, quantity := 1234567 } == 3703
 end KgGlobal.Consumption

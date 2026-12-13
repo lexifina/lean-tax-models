@@ -1,3 +1,4 @@
+import CmGlobal.Sub
 import R4Common
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -36,8 +37,8 @@ theorem tva_valid : TaxKernel.Global.Vat.wf tva = true := by decide
 asserts local production; a contrary imported fact prevents this treatment. -/
 def localStapleExempt (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
   (g.year == 2025 || g.year == 2026) && !x.imported &&
-  ((s.good == .food && ["localMaizeFlour", "localCassavaFlour", "localPatateFlour"].contains x.sub) ||
-   ((s.good == .food || s.good == .other) && x.sub == "localMaizeBran"))
+  ((s.good == .food && [CmGlobal.CmSub.«localMaizeFlour», CmGlobal.CmSub.«localCassavaFlour», CmGlobal.CmSub.«localPatateFlour»].contains (CmGlobal.CmSub.ofText x.sub)) ||
+   ((s.good == .food || s.good == .other) && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«localMaizeBran»))
 
 def vat : Family :=
   { R4.vatFamily tva "CGI art. 142 (1) a) (17,5 %); art. C 53, C 54 (1) (centimes additionnels communaux 10 % of the VAT: 19,25 %); art. 128 exemptions not read" with
@@ -48,7 +49,7 @@ def vat : Family :=
         let amount := isum (eligible.map fun (s, _) => s.amount)
         let excluded := isum (eligible.map fun (s, _) => tva.embedded s)
         cs.map fun c =>
-          if c.event == "basket" then
+          if c.isEvent .basket then
             { c with relieved := c.relieved - amount, gross := c.gross - excluded, due := c.due - excluded, statute := "CGI art. 142(1)(a), C53-C54: ordinary VAT and communal centimes; art. 128(6)(a), annex I: specified locally produced flour and maize bran exempt" }
           else c }
 
@@ -68,23 +69,23 @@ def classifiedExcise (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if (g.year != 2025 && g.year != 2026) || s.quantity < 0 || s.amount < 0 then none
   else if s.good == .petrol || s.good == .diesel then
     if g.year == 2026 && s.good == .petrol &&
-        !(["super", "superDiplomaticReciprocityQuota"].contains x.sub) then none else
-      some (if x.sub == "diplomaticReciprocityQuota" ||
-                (s.good == .petrol && x.sub == "superDiplomaticReciprocityQuota") then 0
+        !([CmGlobal.CmSub.«super», CmGlobal.CmSub.«superDiplomaticReciprocityQuota»].contains (CmGlobal.CmSub.ofText x.sub)) then none else
+      some (if CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«diplomaticReciprocityQuota» ||
+                (s.good == .petrol && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«superDiplomaticReciprocityQuota») then 0
             else divR .down (s.quantity * (if s.good == .petrol then 110 else 65)) 1000)
   else if x.imported then none
   else if g.year == 2026 then none
   else
     let b := (s.amount / 1000) * 1000
     if s.good == .beer && s.quantity % 650 == 0 &&
-        ["domesticBeer65clReturnableValue", "domesticBeer65clNonReturnableValue"].contains x.sub then
+        [CmGlobal.CmSub.«domesticBeer65clReturnableValue», CmGlobal.CmSub.«domesticBeer65clNonReturnableValue»].contains (CmGlobal.CmSub.ofText x.sub) then
       some (b / 4 + (s.quantity / 650) *
-        (if x.sub == "domesticBeer65clNonReturnableValue" then 90 else 75))
-    else if s.good == .wine && x.sub == "domesticWineReturnableValue" then
+        (if CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«domesticBeer65clNonReturnableValue» then 90 else 75))
+    else if s.good == .wine && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«domesticWineReturnableValue» then
       some (b / 4 + divR .down (s.quantity * 2) 10)
-    else if s.good == .spirits && x.sub == "domesticWhiskyReturnableValue" then
+    else if s.good == .spirits && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«domesticWhiskyReturnableValue» then
       some (b / 4 + divR .down (s.quantity * 8) 10)
-    else if s.good == .cigarettes && x.sub == "domesticTobaccoValue" then
+    else if s.good == .cigarettes && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«domesticTobaccoValue» then
       some (divR .down (b * 30) 100)
     else none
 
@@ -108,7 +109,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
     else ["CGI art. 128 (VAT exemptions) not read: every basket line at 17,5 % + 10 % CAC"])
   ++ (if (consumptionX g).any (fun (s, x) => (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic) && (classifiedExcise g s x).isNone) then
     ["CGI art. 142: unclassified drinks lack statutory value, manufacturing class or container facts; no excise computed"] else [])
-  ++ (if g.year == 2026 && (consumptionX g).any (fun (s, x) => s.good == .beer && x.sub == "domesticBeer65clNonReturnableValue") then
+  ++ (if g.year == 2026 && (consumptionX g).any (fun (s, x) => s.good == .beer && CmGlobal.CmSub.ofText x.sub == CmGlobal.CmSub.«domesticBeer65clNonReturnableValue») then
     ["CGI art. 228 octies/nonies: producer or importer environmental levy on non-returnable containers not modelled"] else [])
   ++ (if g.year == 2026 && (consumptionX g).any (fun (s, x) => s.good == .petrol && (classifiedExcise g s x).isNone) then
     ["taxe spéciale sur les produits pétroliers: 2026 petrol grade not modelled"] else [])
@@ -124,3 +125,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .food, amount := 11924 } == 1924
 
 end CmGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/cgi2026_dgi_full_20261211.txt: "aux secteurs à marge administrée visés à l’article 21 du Code Général des Impôts, les retenues visées ci-dessus sont effectuées aux taux ci-après : - 19,25% pour la TVA ; Code Général des Im", quoted): standard rate 19.25 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 192,500, and a tax-inclusive price of 1,192,500 holds 192,500
+#guard CmGlobal.tva.outputTax [{ good := .other, net := 1000000 }] == 192500
+#guard CmGlobal.tva.embedded { good := .other, amount := 1192500 } == 192500
+-- B3 statute tests: end

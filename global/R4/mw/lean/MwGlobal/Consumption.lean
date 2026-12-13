@@ -60,13 +60,13 @@ def accisesUsd (r : FxRate) : List R4.Exc :=
 def exciseUsdGoods : List Good := [.cigarettes]
 def exciseUsd : Family :=
   { name := "5121 Excise duty (US$ duties)", covers := [.excise],
-    run := fun a g p => match fxFor g "USD" none with
+    run := fun a g p => match fxFor g TaxKernel.Global.Iso4217.USD none with
       | some r => (R4.exciseFamily "Excise duty (US$ duties)" (accisesUsd r)).run a g p
       | none => [] }
 def exciseUsdNotes (g : CanonGlobal) : List String :=
-  if (fxFor g "USD" none).isNone && g.consumption.any (fun s => exciseUsdGoods.contains s.good)
+  if (fxFor g TaxKernel.Global.Iso4217.USD none).isNone && g.consumption.any (fun s => exciseUsdGoods.contains s.good)
   then [fxUnknownLine "5121" "Excise duty" "USD"] else []
-def usdTestRate0 : FxRate := { currency := "USD", num := 173500, den := 100, source := "test rate", date := "2025-07-01" }
+def usdTestRate0 : FxRate := { currency := TaxKernel.Global.Iso4217.USD, num := 173500, den := 100, source := "test rate", date := "2025-07-01" }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges (accisesUsd usdTestRate0) [{ good := .cigarettes, amount := 10000, quantity := 20000, abvBp := 0 }] []).map (·.due) == [520]
 

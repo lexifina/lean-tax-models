@@ -31,7 +31,7 @@ def p10ieO : QtyTable := QtyTable.ofCeilings [(0, 120), (50, 140), (80, 150), (9
 /-- para. 3 (d): M1 registered 1 July 2008 - 31 December 2020, CO2 (NEDC) -/
 def p10ieD : QtyTable := QtyTable.ofCeilings [(0, 120), (80, 170), (100, 180), (110, 190), (120, 200), (130, 270), (140, 280), (155, 400), (170, 600), (190, 790), (225, 1250)] 2400
 def p10ieVeh : List VehicleTax :=
-  [{ name := "Motor tax", kinds := ["car"], regFrom := 2021, parts := [(.co2GKm, p10ieO)], level := .local,    statute := "Finance (Excise Duties) (Vehicles) Act 1952, Sch. Part I para. 3 (o) (WLTP CO2 bands)" },  { name := "Motor tax", kinds := ["car"], regFrom := 2008, regTo := 2020, parts := [(.co2GKm, p10ieD)], level := .local,    statute := "Finance (Excise Duties) (Vehicles) Act 1952, Sch. Part I para. 3 (d) (CO2 bands)" }]
+  [{ name := "Motor tax", kinds := [.car], regFrom := 2021, parts := [(.co2GKm, p10ieO)], level := .local,    statute := "Finance (Excise Duties) (Vehicles) Act 1952, Sch. Part I para. 3 (o) (WLTP CO2 bands)" },  { name := "Motor tax", kinds := [.car], regFrom := 2008, regTo := 2020, parts := [(.co2GKm, p10ieD)], level := .local,    statute := "Finance (Excise Duties) (Vehicles) Act 1952, Sch. Part I para. 3 (d) (CO2 bands)" }]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

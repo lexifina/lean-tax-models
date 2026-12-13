@@ -329,7 +329,9 @@ def vehicleAdValoremCalc (fmv : Int) (preMar2013 nonTitled : Bool) (millsM : Int
   let eligible := preMar2013 || nonTitled
   let assessed := divR .halfUp (pos fmv * 40) 100
   let baseTax := if eligible then millTax assessed millsM else 0
-  let pen := if eligible && late then divR .halfUp (baseTax * 10) 100 else 0
+  -- O.C.G.A. 48-5-451(a): "a penalty of 10 percent of the tax due or $5.00, whichever is greater"
+  -- (amounts in whole dollars; 48-5-451(b) voluntary-cancellation relief not modelled)
+  let pen := if eligible && late && baseTax > 0 then max (divR .halfUp (baseTax * 10) 100) 5 else 0
   (assessed, baseTax, pen)
 
 def vehicleAdValoremCharges (g : CanonGlobal) : List Charge :=
@@ -383,5 +385,10 @@ def families : List Family := [family]
 #guard vehicleAdValoremCalc 20000 true false 30000 false == (8000, 240, 0)
 #guard vehicleAdValoremCalc 20000 true false 30000 true == (8000, 240, 24)
 #guard vehicleAdValoremCalc 20000 false false 30000 false == (8000, 0, 0)
+/- provenance: statute (O.C.G.A. 48-5-451(a) "10 percent of the tax due or $5.00, whichever is greater":
+   fmv 2,345 -> assessed 40% = 938; 938 x 31.25 mills = 29.3125 -> 29; 10% = 2.9 -> 3 < 5 -> penalty 5) -/
+#guard vehicleAdValoremCalc 2345 true false 31250 true == (938, 29, 5)
+/- provenance: statute (O.C.G.A. 48-5-451(a): fmv 23,457 -> assessed 9,383 (9,382.8); x 31.25 mills = 293.21875 -> 293; 10% = 29.3 -> 29 > 5) -/
+#guard vehicleAdValoremCalc 23457 true false 31250 true == (9383, 293, 29)
 
 end UsGlobal.GeorgiaTaxes

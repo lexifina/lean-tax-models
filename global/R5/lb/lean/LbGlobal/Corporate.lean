@@ -128,7 +128,7 @@ def corpDisposalCharges (g : CanonGlobal) : List Charge :=
     let remLoss' := pos (remLoss - usedLoss)
     if taxableGain == 0 then (remLoss', cs) else
     let ch := charge .cit "ضريبة أرباح التحسين (المادة 45)" gain (fun _ => taxableGain) (fun b => divR .down (1500 * b) BP)
-      (event := s!"disposal {i + 1}")
+      (event := s!"disposal {i + 1}") (onDisposal := true)
       (statute := "DL 144/1959 art. 45(3) (Law 64/2017) & MoF Decision 517/2018 arts. 13-14 (15 % CGT on fixed assets, net of same-year capital losses & enterprise losses)")
     (remLoss', ch :: cs)) (lossPool, [])
   revCharges.reverse

@@ -10,18 +10,18 @@ Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$) (Vehicle Registra
 namespace ZwGlobal
 open TaxKernel TaxKernel.Global
 
-def stampImmovable : Family :=
-  R4.transferBandFamily "Stamp duty on the registration of acquisitions of immovable property (Item 6 (1) marginal bands)" [.home, .realEstate, .land] [(5000, 70), (15000, 300), (100000, 500)] 600 true 0 "Finance Act [Chapter 23:04] Chapter II (stamp duties under the Stamp Duties Act [Chapter 23:09]) Schedule Item 6 (1) (Schedule substituted by Act 3 of 2009; consolidation to 2024, R4/fetch/zw8/zw_4235.txt). Liability: the acquirer (duty on registering the acquisition in the Deeds Registry)"
+def stampImmovable : Family := Family.withFamilyId (
+  R4.transferBandFamily "Stamp duty on the registration of acquisitions of immovable property (Item 6 (1) marginal bands)" [.home, .realEstate, .land] [(5000, 70), (15000, 300), (100000, 500)] 600 true 0 "Finance Act [Chapter 23:04] Chapter II (stamp duties under the Stamp Duties Act [Chapter 23:09]) Schedule Item 6 (1) (Schedule substituted by Act 3 of 2009; consolidation to 2024, R4/fetch/zw8/zw_4235.txt). Liability: the acquirer (duty on registering the acquisition in the Deeds Registry)") ⟨"ZwGlobal.stampImmovable"⟩
 
 def stampImmovableT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 4000 }, { kind := .home, price := 10000 }, { kind := .home, price := 50000 }, { kind := .home, price := 200000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((stampImmovable.run [] stampImmovableT []).map (·.due)) == [28, 185, 2085, 10585]
 
 
-def zinaraTaxes : List VehicleTax := [{ name := "Vehicle licence fee (ZINARA, 12 months, by mass)", parts := [(.massKg, QtyTable.ofCeilings [(1500, 120), (2250, 150), (3000, 180), (3750, 360), (4250, 450), (5000, 540), (5750, 600), (6250, 630), (7000, 720), (7750, 780), (9250, 840), (10000, 900), (10750, 1200)] 1800)], currency := "USD", fxRate := some { currency := "USD", num := 269502, den := 10000, source := "RBZ interbank rate, ZWG mid rate (RATES_01_JULY_2025.pdf)", date := "2025-07-01" }, statute := "Vehicle Registration and Licensing Regulations, 1999 (SI 427 of 1999) Third Schedule Part II as substituted by SI 67 of 2024 (Gazette 12 April 2024): 12-month tariff in US$ by mass, payable in ZiG at the ruling exchange rate of the day" }]
+def zinaraTaxes : List VehicleTax := [{ name := "Vehicle licence fee (ZINARA, 12 months, by mass)", parts := [(.massKg, QtyTable.ofCeilings [(1500, 120), (2250, 150), (3000, 180), (3750, 360), (4250, 450), (5000, 540), (5750, 600), (6250, 630), (7000, 720), (7750, 780), (9250, 840), (10000, 900), (10750, 1200)] 1800)], currency := (some TaxKernel.Global.Iso4217.USD), fxRate := some { currency := TaxKernel.Global.Iso4217.USD, num := 269502, den := 10000, source := "RBZ interbank rate, ZWG mid rate (RATES_01_JULY_2025.pdf)", date := "2025-07-01" }, statute := "Vehicle Registration and Licensing Regulations, 1999 (SI 427 of 1999) Third Schedule Part II as substituted by SI 67 of 2024 (Gazette 12 April 2024): 12-month tariff in US$ by mass, payable in ZiG at the ruling exchange rate of the day" }]
 
-def zinara : Family :=
-  vehicleTaxFamily "Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$)" zinaraTaxes
+def zinara : Family := Family.withFamilyId (
+  vehicleTaxFamily "Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$)" zinaraTaxes) ⟨"ZwGlobal.zinara"⟩
 
 def zinaraT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"t0\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t0\", \"year\": 2025, \"adults\": [{\"age\": 40, \"wages\": 100000}]}, \"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"massKg\": 1200}]}" with
@@ -70,3 +70,8 @@ def otherNotes (g : CanonGlobal) : List String :=
   (if false then ["nineteenth pass: C -> A. The tariff is applied by the vehicle's mass (massKg, every vehicle kind; the table has no kind column); a licence for fewer than 12 months ('months') is the 12-month amount pro rata, which is what the 4-10-month columns print. Hand cases: 1 200 kg -> US$120 -> ZWG 3 234 at 26.9502 (3 210 with fxRates.USD 26.75 on the line); 1 500 kg -> 3 234; 1 501 kg -> US$150 -> 4 042; 5 200 kg -> US$600 -> 16 170; 12 000 kg -> US$1 800 -> 48 510; no mass -> listed (grade C)"] else []) ++ vehicleTaxUnknown "Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$)" zinaraTaxes g
 
 end ZwGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from Item 6 (1) as quoted in this module's docstring; not the model's output)
+-- provenance: statute (Finance Act [Chapter 23:04] Schedule Item 6 (1), per $100 of the value: to $5 000 0,70; $5 000 to $15 000 3,00; $15 000 to $100 000 5,00; above $100 000 6,00, quoted): band ends 5 000 / 15 000 / 100 000 and 100 100 (multiples of $100)
+#guard ((ZwGlobal.stampImmovable.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000 }, { kind := .home, price := 15000 }, { kind := .home, price := 100000 }, { kind := .home, price := 100100 }] } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [35, 335, 4585, 4591]
+-- B2 statute tests: end

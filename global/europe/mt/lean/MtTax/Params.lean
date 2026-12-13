@@ -274,3 +274,39 @@ Children's Allowance (Fourteenth Schedule: 6.5 % per child under 16, fixed weekl
 within 6-11. The flag is accepted and changes nothing (400 households per year, round 10). -/
 
 end MtTax
+
+-- B2 statute tests: begin (cents for the formulas, euros x bp for the schedules; expected values hand-computed from ITA art. 56(1) as quoted above; not the model's output)
+-- provenance: statute (ITA art. 56(1)(b) single: "does not exceed €12,000 … 0%; … 15% … €1,800; … 25% … €3,400; exceeds €60,000 … 35% … €9,400"; (1)(a) married: €15,000 / €23,000 / €60,000, €2,250 / €4,550 / €10,550; parent: €13,000 / €17,500 / €60,000, €1,950 / €3,700 / €9,700, quoted): each band limit and one euro above it
+#guard MtTax.singleFormula 12000 == 0
+#guard MtTax.singleFormula 12001 == 15
+#guard MtTax.singleFormula 16000 == 60000
+#guard MtTax.singleFormula 16001 == 60025
+#guard MtTax.singleFormula 60000 == 1160000
+#guard MtTax.singleFormula 60001 == 1160035
+#guard MtTax.singleFormula 100000 == 2560000
+#guard MtTax.marriedFormula 15000 == 0
+#guard MtTax.marriedFormula 15001 == 15
+#guard MtTax.marriedFormula 23000 == 120000
+#guard MtTax.marriedFormula 23001 == 120025
+#guard MtTax.marriedFormula 60000 == 1045000
+#guard MtTax.marriedFormula 60001 == 1045035
+#guard MtTax.parentFormula 13000 == 0
+#guard MtTax.parentFormula 13001 == 15
+#guard MtTax.parentFormula 17500 == 67500
+#guard MtTax.parentFormula 17501 == 67525
+#guard MtTax.parentFormula 60000 == 1130000
+#guard MtTax.parentFormula 60001 == 1130035
+#guard MtTax.singleSched.ticks 60000 == 116000000
+#guard MtTax.singleSched.ticks 100000 == 256000000
+#guard MtTax.marriedSched.ticks 60000 == 104500000
+#guard MtTax.parentSched.ticks 60000 == 113000000
+-- provenance: statute (ITA art. 56(1) before Act IX of 2025 (YA 2025), single: "exceeds €9,100 but is less than €14,501 … 15% … €1,365; exceeds €14,500 but is less than €19,501 … 25% … €2,815; exceeds €19,500 but is less than €60,001 … 25% … €2,725; exceeds €60,000 … 35% … €8,725", quoted): each limit and one euro above it
+#guard MtTax.singleYA2025 9100 == 0
+#guard MtTax.singleYA2025 9101 == 15
+#guard MtTax.singleYA2025 14500 == 81000
+#guard MtTax.singleYA2025 14501 == 81025
+#guard MtTax.singleYA2025 19500 == 206000
+#guard MtTax.singleYA2025 19501 == 215025
+#guard MtTax.singleYA2025 60000 == 1227500
+#guard MtTax.singleYA2025 60001 == 1227535
+-- B2 statute tests: end

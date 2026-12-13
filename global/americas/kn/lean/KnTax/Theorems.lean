@@ -6,7 +6,7 @@ namespace KnTax
 open TaxKernel
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
+theorem incomeTax_zero (c : HouseholdLine) : (out c).incomeTax = 0 := rfl
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The HSDL notch (s. 3(2)(a)-(b)): one dollar above the $27,040 threshold the employee owes 3.5 % of the whole
@@ -25,6 +25,7 @@ theorem hsdl_top_marginal : hsdlTicks thresholdH2 100001 - hsdlTicks thresholdH2
 /-- 2025 weighting: a wage between the two thresholds pays half a year's levy. -/
 theorem hsdl2025_between : hsdl2025 25000 = 437 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ss_above_ceiling {x : Int} (h : 78000 ≤ x) : ss.ticks x = 500 * 78000 := by
   have := Contribution.ticks_above_ceiling ss (by decide) h
     (by simp [ss, Contribution.flatCapped, ssCeiling]; omega)

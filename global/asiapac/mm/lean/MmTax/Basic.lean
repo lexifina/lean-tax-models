@@ -55,7 +55,7 @@ in multi-adult cases, wages and business must belong to different adults, and ho
 interest requires a single adult.
 Special regimes, further relief and interest expenses are not computed; explicit contrary
 facts exclude this path. Sources: global/owners/MM/SOURCES.md and INTEREST_REVIEW.md. -/
-def ordinaryBusinessScope (c : Canon) : Bool :=
+def ordinaryBusinessScope (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026)
   && (c.adults.all (fun a => a.selfEmployment == 0) || !(c.bool? "mmSpecialBusinessTreatment" |>.getD false))
   && !(c.bool? "mmAdditionalIncomeRelief" |>.getD false)
@@ -77,7 +77,7 @@ def ordinaryBusinessScope (c : Canon) : Bool :=
 /-- ITL s. 8(b): salary is assessed separately from professional/business income.
 Only the uncapped basic-relief case with no stated exceptional facts is computed.
 Sources and remaining limitations: global/owners/MM/MIXED_INCOME_REVIEW.md. -/
-def mixedBusinessScope (c : Canon) : Bool :=
+def mixedBusinessScope (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026)
   && !(c.bool? "mmSpecialBusinessTreatment" |>.getD false)
   && !(c.bool? "mmAdditionalIncomeRelief" |>.getD false)
@@ -93,7 +93,7 @@ def mixedBusinessScope (c : Canon) : Bool :=
 
 /-- An explicitly non-resident adult is not calculated on the resident schedule.
 Other adult residence defaults to resident if not stated; household false affects both. -/
-def adultNonresident (c : Canon) (i : Nat) : Bool :=
+def adultNonresident (c : HouseholdLine) (i : Nat) : Bool :=
   (c.bool? "taxResident" == some false) ||
   (match c.raw.getObjValAs? (Array Lean.Json) "adults" with
    | .ok adults =>
@@ -106,7 +106,7 @@ def adultNonresident (c : Canon) (i : Nat) : Bool :=
 /-- Partial salary result for two unmarried adults without dependants or other income.
 The non-resident adult's income tax is uncomputed. ITL s. 4(b), UTL ss. 19 and 24;
 conditions and sources: global/owners/MM/NONRESIDENT_SALARY_REVIEW.md. -/
-def twoAdultNonresidentSalary (c : Canon) : Bool :=
+def twoAdultNonresidentSalary (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.length == 2
   && !c.married && c.children.isEmpty
   && (c.adults.all fun a => a.wages >= 0 && a.selfEmployment == 0 && a.pension == 0)
@@ -121,14 +121,14 @@ deducted. In the case of income under the salary head, the income tax shall be l
 subsection (c) of section 19 of this Law." One explicitly non-resident adult whose `nationality` is stated and is not
 Myanmar, salary only: the s. 19(c) scale (`sched`) on the whole salary, no exemption or relief. Key 2026 only (the 2026 Law
 is held in Burmese; this section not re-read there). Without a stated nationality the household stays uncomputed. -/
-def adultNationality (c : Canon) : String :=
+def adultNationality (c : HouseholdLine) : String :=
   let a : Lean.Json := match c.raw.getObjValAs? (Array Lean.Json) "adults" with
     | .ok adults => adults[0]?.getD Lean.Json.null
     | .error _ => Lean.Json.null
   let s : String := ((a.getObjValAs? String "nationality").toOption.getD "").trimAscii.toString.toUpper
   if s.isEmpty then ((c.str? "nationality").getD "").trimAscii.toString.toUpper else s
 
-def nonresidentForeignSalary (c : Canon) : Bool :=
+def nonresidentForeignSalary (c : HouseholdLine) : Bool :=
   c.year == 2026 && c.adults.length == 1 && adultNonresident c 0
   && (c.adults.all fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   && c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0
@@ -137,7 +137,7 @@ def nonresidentForeignSalary (c : Canon) : Bool :=
 /-- Do not apply the resident calculation to a single explicitly non-resident adult.
 Nationality, income source, treaty and exemption treatment require separate assessment.
 See global/owners/MM/NONRESIDENT_SALARY_REVIEW.md. -/
-def nonresidentIncomeScope (c : Canon) : Bool :=
+def nonresidentIncomeScope (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.length == 1 && !nonresidentForeignSalary c
   && ((c.adults.any fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0)
       || c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.rentalIncome != 0)
@@ -151,7 +151,7 @@ def nonresidentIncomeScope (c : Canon) : Bool :=
 /-- The remaining households with an explicitly non-resident adult need income-source,
 nationality and family-relief allocation before an overall income tax can be reported.
 The simple two-adult salary-only case is handled as a partial result separately. -/
-def nonresidentUncomputed (c : Canon) : Bool :=
+def nonresidentUncomputed (c : HouseholdLine) : Bool :=
   nonresidentIncomeScope c ||
   ((c.year == 2025 || c.year == 2026) && c.adults.length == 2
    && !twoAdultNonresidentSalary c
@@ -163,7 +163,7 @@ def ordinaryBusinessTax (net : Int) : Int × Int :=
   let ti := pos (net - basicRelief net)
   (sched.tax Rule.unitDown ti, ti)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let idx := List.range c.adults.length
   let sal (a : Adult) : Int := pos a.wages
   let top : Nat := match c.adults with
@@ -229,7 +229,7 @@ initial registration age <= 60 (not an input; standard 2 % rate applied); ITL s.
 def employeeSsb (wages : Int) : Int :=
   divR .down (200 * min (pos wages) 3600000) BP
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let base := out c
   let idx := List.range c.adults.length
   let empSsb : Int :=

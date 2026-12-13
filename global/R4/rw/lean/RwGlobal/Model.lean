@@ -1,3 +1,4 @@
+import RwGlobal.Sub
 import RwTax.Legacy
 import RwGlobal.Consumption
 import RwGlobal.Corporate
@@ -16,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry RwTax.country) with
+    inputNotes := RwGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside RwSub, reported
     families := [vat, excise, corporate, whtDiv, whtInt, pension, maternity, hazards], unsupported,
     notes := ["Rwanda 2025 (R4): Law Nº 027/2022 of 20/10/2022 on income taxes, as amended by Law Nº 051/2023 of 05/09/2023 and Law Nº 014/2025 of 27/05/2025"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (RwTax.country.computeWith args c).toJson :=
   conservative_pit model RwTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

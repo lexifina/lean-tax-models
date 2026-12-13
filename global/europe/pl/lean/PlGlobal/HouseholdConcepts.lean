@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -263,7 +268,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
-    let h' := if r.key == "companyCarListPrice" && field == "wages" && scalarFullYearCarOnly person then
+    let h' := if r.key.name == TaxKernel.K.«companyCarListPrice».name && field == "wages" && scalarFullYearCarOnly person then
       mapIdx h' "adults" ai (fun a => a.setObjVal! TaxKernel.K.«plHealth83MonthlyCarOnly».name (Json.bool true))
       else h'
     let g' := withHh g h'
@@ -460,7 +465,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -510,7 +515,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey  -- L058/L057 (reviewer D4): a declared key, was a String
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -537,7 +542,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end PlGlobal.HouseholdConcepts
 
@@ -554,72 +559,77 @@ def plRycz (lim : Int) (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».boo
 /- PIT art. 12 ust. 2a pkt 1-2 (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592):
 "250 zł miesięcznie" for a car "o mocy silnika do 60 kW" or an electric/hydrogen vehicle;
 "400 zł miesięcznie" for other cars. Full-year values are 3 000 zł and 4 800 zł. -/
+/-- PIT art. 12 ust. 2a pkt 1: 250 zł per month (low-power, electric or hydrogen cars). -/
+def plCarSmallMonthly : Int := 250
+/-- PIT art. 12 ust. 2a pkt 2: 400 zł per month (other cars). -/
+def plCarOtherMonthly : Int := 400
+
 def plCar (a : Json) : Int :=
   if TaxKernel.K.«carFuelType».str a == "electric" || TaxKernel.K.«carFuelType».str a == "hydrogen"
     || (TaxKernel.K.«companyCarEnginePowerKw».has a && TaxKernel.K.«companyCarEnginePowerKw».int a ≤ 60)
-    || (TaxKernel.K.«companyCarEngineKw».has a && TaxKernel.K.«companyCarEngineKw».int a ≤ 60) then 3000 else 4800
+    || (TaxKernel.K.«companyCarEngineKw».has a && TaxKernel.K.«companyCarEngineKw».int a ≤ 60) then 12 * plCarSmallMonthly else 12 * plCarOtherMonthly
 
 def plRules (ryczLim : Int) : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Przychód z akcji w programie motywacyjnym",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Przychód z akcji w programie motywacyjnym",
     statute := "updof art. 24 ust. 11-12b (program motywacyjny: brak przychodu przy nabyciu, opodatkowanie przy zbyciu); poza programem art. 11 ust. 2a (wartość rynkowa)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "Wypłata nazwana odprawą przy trwającym zatrudnieniu (wynagrodzenie)",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Wypłata nazwana odprawą przy trwającym zatrudnieniu (wynagrodzenie)",
     statute := "rozporządzenie MPiPS z 18.12.1998 (Dz.U. 2025 poz. 316) § 2 ust. 1 pkt 3: outside the contribution base are only «odprawy, odszkodowania i rekompensaty wypłacane pracownikom z tytułu wygaśnięcia lub rozwiązania stosunku pracy»; a payment stated with employmentContinues true is not paid on the ending of the employment and is ordinary pay (updof art. 12 ust. 1), in the contribution base",
-    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then TaxKernel.K.«terminationPayment».int a else 0, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "PIT od odprawy",
+    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then TaxKernel.K.«terminationPayment».int a else 0, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "PIT od odprawy",
     statute := "updof art. 12 ust. 1 (niezwolniona odprawa jako przychód ze stosunku pracy); art. 21 ust. 1 pkt 3 (wyjątki od zwolnienia); art. 22 ust. 2 pkt 1 (koszty pracownicze); art. 27 ust. 1 (skala); rozporządzenie MPiPS z 18.12.1998 § 2 ust. 1 pkt 3 (poza podstawą składek)",
     taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then 0 else TaxKernel.K.«terminationPayment».int a,
     -- PIT art. 12 ust. 1, art. 22 ust. 2 pkt 1 and art. 27 ust. 1 (Dz.U. 2025 poz. 163; 2026 poz. 592): employment PIT base, not a direct PIT charge.
-    acts := [.alias "plPitOnlyEmploymentBenefit"] },
-  { key := "employerPensionContribution", who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
+    acts := [.alias TaxKernel.K.«plPitOnlyEmploymentBenefit»] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "PIT od wpłaty pracodawcy do PPK",
     statute := "updof art. 12 ust. 1 (wpłata podstawowa i dodatkowa finansowana przez pracodawcę do PPK do 4 % wynagrodzenia jest przychodem pracownika); ustawa o PPK art. 2 ust. 1 pkt 40 i art. 26 ust. 1-2, 5 (Dz.U. 2024 poz. 427; Dz.U. 2026 poz. 192); ustawa o PPE art. 24 ust. 2, 5; updof art. 26 ust. 1 pkt 2",
-    taxable := fun a _ => ppkQualifiedContribution a, acts := [.alias "plPitOnlyEmploymentBenefit"] },
-  { key := "employerPensionContribution", who := .adult, name := "Wpłata pracodawcy ponad limit programu (przychód ze stosunku pracy)",
+    taxable := fun a _ => ppkQualifiedContribution a, acts := [.alias TaxKernel.K.«plPitOnlyEmploymentBenefit»] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Wpłata pracodawcy ponad limit programu (przychód ze stosunku pracy)",
     statute := "ustawa o pracowniczych programach emerytalnych art. 24 ust. 2 (Dz.U. 2026 poz. 777): «Kwota wpłacanej składki podstawowej nie może przekroczyć 7 % wynagrodzenia uczestnika»; ustawa o PPK art. 26 ust. 1-2, 5 (Dz.U. 2026 poz. 192): 1,5 % + do 2,5 %, tylko te wpłaty «nie są wliczane do wynagrodzenia stanowiącego podstawę» składek; updof art. 12 ust. 1: the part of the stated employer payment above 7 % of the stated remuneration (the higher of the two plan limits) cannot be a plan contribution and is ordinary employment income, in the contribution base",
     taxable := fun a _ => pos (pos (TaxKernel.K.«employerPensionContribution».int a) - 7 * ppkStatedRemuneration a / 100),
-    acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Wykorzystywanie samochodu służbowego do celów prywatnych",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Wykorzystywanie samochodu służbowego do celów prywatnych",
     statute := "updof art. 12 ust. 2a (250 zł miesięcznie dla silnika o mocy do 60 kW oraz pojazdów elektrycznych i napędzanych wodorem, 400 zł dla pozostałych); podstawa składek",
     taxable := fun a _ => plCar a,
-    acts := [.add "wages" .income] },
-  { key := "businessRevenue", who := .adult, name := "Dochód z działalności (zasady ogólne)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Dochód z działalności (zasady ogólne)",
     statute := "updof art. 14, 22 (przychód minus koszty uzyskania przychodu)",
     taxable := fun a _ => if plRycz ryczLim a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Ryczałt od przychodów ewidencjonowanych",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Ryczałt od przychodów ewidencjonowanych",
     statute := "ustawa o zryczałtowanym podatku dochodowym art. 6 ust. 4 i art. 4 ust. 2 (przychody do 2 mln EUR po kursie NBP z 1 października: 8 569 200 zł w 2025, 8 517 200 zł w 2026), art. 12 ust. 1 (3 % handel, 8,5 % usługi, 17 % wolne zawody)",
     taxable := fun a _ => if plRycz ryczLim a then bp (TaxKernel.K.«businessRevenue».int a) (plRate a) else 0,
     acts := [.flat "Ryczałt od przychodów ewidencjonowanych" 10000] },
-  { key := "childInvestmentIncome", who := .child, name := "Podatek od odsetek dziecka",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Podatek od odsetek dziecka",
     statute := "updof art. 3 ust. 1, art. 30a ust. 1 pkt 3 i ust. 7 (19 % zryczałtowany podatek od odsetek, nie łączy się z dochodami na zasadach ogólnych)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "PIT i składki dziecka",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "PIT i składki dziecka",
     statute := "updof art. 3 ust. 1, art. 7 ust. 1 (dochody z pracy małoletniego nie podlegają doliczeniu do dochodów rodziców), art. 12; art. 21 ust. 1 pkt 148 (zwolnienie do 26 lat)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Nieodpłatne świadczenie mieszkaniowe",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Nieodpłatne świadczenie mieszkaniowe",
     statute := "updof art. 11 ust. 2a pkt 3 (równowartość czynszu najmu), art. 12 ust. 1; art. 21 ust. 1 pkt 19 (zwolnienie dla pracowników zamiejscowych do 500 zł miesięcznie, nie stosowane)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income from saving on an individual retirement account (interest)",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income from saving on an individual retirement account (interest)",
     statute := "ustawa o PIT art. 21 ust. 1 pkt 58a (wolne od podatku dochody z tytułu oszczędzania na indywidualnym koncie emerytalnym, uzyskane w związku z gromadzeniem i wypłatą środków przez oszczędzającego)",
     -- PIT art. 21 ust. 1 pkt 58a and art. 30a ust. 1 pkt 3, ust. 7 (Dz.U. 2025 poz. 163; 2026 poz. 592): separately supplied qualifying IKE income leaves ordinary interest taxable.
-    taxable := fun _ _ => 0, acts := [.add "interest" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income from saving on an individual retirement account (dividends)",
+    taxable := fun _ _ => 0, acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income from saving on an individual retirement account (dividends)",
     statute := "ustawa o PIT art. 21 ust. 1 pkt 58a (wolne od podatku dochody z tytułu oszczędzania na indywidualnym koncie emerytalnym, uzyskane w związku z gromadzeniem i wypłatą środków przez oszczędzającego)",
     -- PIT art. 21 ust. 1 pkt 58a and art. 30a ust. 1 pkt 4, ust. 7 (Dz.U. 2025 poz. 163; 2026 poz. 592): separately supplied qualifying IKE income leaves ordinary dividends taxable.
-    taxable := fun _ _ => 0, acts := [.add "dividends" .income] } ]
+    taxable := fun _ _ => 0, acts := [.add TaxKernel.K.«dividends» .income] } ]
 
 /-- 2 000 000 EUR × 4,2846 PLN (tabela 191/A/NBP/2024 z 1.10.2024) = 8 569 200 PLN; × 4,2586 PLN (190/A/NBP/2025 z 1.10.2025) = 8 517 200 PLN. -/
 def rules25 : List Rule := plRules 8569200
 def rules26 : List Rule := plRules 8517200
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Przychód w wysokości wartości rynkowej",
+  { key := TaxKernel.K.«buyerConnected», name := "Przychód w wysokości wartości rynkowej",
     statute := "updof art. 19 ust. 1 i 3-4 (przychodem jest cena z umowy; gdy cena bez uzasadnionej przyczyny znacznie odbiega od wartości rynkowej, przychód określa się według wartości rynkowej), art. 23o (podmioty powiązane)",
     rw := connectedRw 10000 false } ]
 def disp26 : List DispRule := disp25
 
 /-! Net value of a qualifying inherited residential interest within the recipient's 110 square metre allowance. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Inherited residential interest valuation",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Inherited residential interest valuation",
     statute := "Inheritance and Gift Tax Act art. 16(1)-(2), official consolidated text Dz.U. 2026 poz. 478, https://eli.gov.pl/api/acts/DU/2026/478/text/T/D20260478L.pdf (qualified inherited dwelling net value up to 110 square metres, subject to recipient class, ownership, residence and retention conditions; group III additionally requires a qualifying care contract)",
     rw := fun _ xs => xs.map (fun j =>
       let cut := if TaxKernel.K.«kind».str j == "inheritance" then

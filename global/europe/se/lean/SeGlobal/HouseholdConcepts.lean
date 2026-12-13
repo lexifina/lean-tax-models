@@ -73,31 +73,39 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +123,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -259,7 +267,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
     -- SAL 2 kap. 10 a §: Social replaces this added market value with the declared employer value.
-    let h' := if r.who == .adult && r.key == "employerHousingValue" && field == "wages" then
+    let h' := if r.who == .adult && r.key.name == TaxKernel.K.«employerHousingValue».name && field == "wages" then
       mapIdx h' "adults" ai (fun a => a.setObjVal! TaxKernel.K.«__seHousingMarketAdded».name (toJson x)) else h'
     let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
@@ -360,8 +368,8 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let raw := r.taxable p h0
-    let x := if r.key == "investmentLoanInterest" then investmentInterestDeduction st.g.year p raw
-      else if r.key == "homeLoanInterest" then homeInterestDeduction st.g.year p raw else raw
+    let x := if r.key.name == TaxKernel.K.«investmentLoanInterest».name then investmentInterestDeduction st.g.year p raw
+      else if r.key.name == TaxKernel.K.«homeLoanInterest».name then homeInterestDeduction st.g.year p raw else raw
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := (TaxKernel.K.«disposals».arr g.raw).toList
@@ -461,7 +469,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -523,57 +531,57 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Kapitalinkomstskatt för barnet",
     statute := "IL 3 kap. 3 § (obegränsat skattskyldig), 42 kap. 1 §, 65 kap. 7 § (30 % på inkomst av kapital); barnet beskattas självt",
-    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (true) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "employeeShareBenefit", who := .adult, name := "Förmån av personaloptioner och aktier",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Förmån av personaloptioner och aktier",
     statute := "IL 10 kap. 11 §, 11 kap. 1 § (förmånen beskattas som inkomst av tjänst när optionen utnyttjas); 11 a kap. (kvalificerade personaloptioner: ingen förmånsbeskattning)",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add "wages" .income] },
-  { key := "retirementLumpSum", who := .adult, name := "Engångsbelopp från pensionsförsäkring",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then 0 else x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Engångsbelopp från pensionsförsäkring",
     statute := "IL 10 kap. 5 § och 11 kap. 1 § (pension, även engångsbelopp, tas upp i inkomstslaget tjänst)",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.add "pension" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Inkomstskatt och arbetsgivaravgifter på avgångsvederlag",
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.add TaxKernel.K.«pension» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Inkomstskatt och arbetsgivaravgifter på avgångsvederlag",
     statute := "IL 10 kap. 1 §, 11 kap. 1 § (ersättningar på grund av tjänst); SAL 2 kap. 1, 10 §§",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Särskild löneskatt på pensionskostnader",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Särskild löneskatt på pensionskostnader",
     statute := "IL 11 kap. 6 § (tjänstepensionspremier är inte skattepliktiga för den anställde); lag (1991:687) om särskild löneskatt på pensionskostnader 1-2 §§ (24,26 %)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [.levy .payroll .employer .central "Särskild löneskatt på pensionskostnader" 2426] },
-  { key := "homeLoanInterest", who := .household, name := "Ränteutgifter i inkomstslaget kapital",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Ränteutgifter i inkomstslaget kapital",
     statute := "IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: qualifying loans remain deductible; other interest is half deductible in 2025 and not deductible in 2026",
-    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias "interestPaid"] },
-  { key := "investmentLoanInterest", who := .household, name := "Ränteutgifter i inkomstslaget kapital",
+    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias TaxKernel.K.«interestPaid»] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Ränteutgifter i inkomstslaget kapital",
     statute := "IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: qualifying loans remain deductible; other interest is half deductible in 2025 and not deductible in 2026",
-    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias "interestPaid"] },
-  { key := "childInvestmentIncome", who := .child, name := "Kapitalinkomstskatt för barnet",
+    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias TaxKernel.K.«interestPaid»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Kapitalinkomstskatt för barnet",
     statute := "IL 3 kap. 3 § (obegränsat skattskyldig), 42 kap. 1 §, 65 kap. 7 § (30 % på inkomst av kapital)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Barnets egen inkomstskatt och avgifter",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Barnets egen inkomstskatt och avgifter",
     statute := "IL 3 kap. 3 §, 11 kap. 1 §; SAL 2 kap. 1 §",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Förmån av bostad",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Förmån av bostad",
     statute := "IL 61 kap. 2 § (förmåner värderas till marknadsvärdet), 11 kap. 1 §; SAL 2 kap. 10 §",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
   -- Lag (1990:659) 2 §: an explicitly supplied aggregate Swedish passive-business tax base.
-  { key := "sePassiveBusinessTaxBase", who := .adult, name := "Särskild löneskatt på passiv näringsverksamhet",
+  { key := TaxKernel.K.«sePassiveBusinessTaxBase», who := .adult, name := "Särskild löneskatt på passiv näringsverksamhet",
     statute := "Lag (1990:659) 2 §: 24,26 procent på svenskt passivt underlag; ingen skatt under 1 000 kronor",
     taxable := fun a h => let x := TaxKernel.K.«sePassiveBusinessTaxBase».int a
       if TaxKernel.K.«seRentalBusinessProperty».bool h then if x >= 1000 then x else 0 else 0,
     acts := [.levy .payroll .entity .central "Särskild löneskatt på passiv näringsverksamhet" 2426] },
-  { key := "farmIncome", who := .adult, name := "Inkomst av näringsverksamhet (jordbruk)",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Inkomst av näringsverksamhet (jordbruk)",
     statute := "IL 13 kap. 1 § (näringsverksamhet), 14 kap.; SAL 3 kap. (egenavgifter)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] } ]
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Omkostnadsbelopp vid arv, testamente och gåva",
+  { key := TaxKernel.K.«acquiredBy», name := "Omkostnadsbelopp vid arv, testamente och gåva",
     statute := "IL 44 kap. 21 § (förvärv genom arv, testamente, gåva eller bodelning: förvärvaren inträder i överlåtarens skattemässiga situation)",
     rw := basisRw false false false },
-  { key := "donatedToCharity", name := "Gåva av tillgång till en godkänd gåvomottagare",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gåva av tillgång till en godkänd gåvomottagare",
     statute := "IL 67 kap. 20-26 §§ (skattereduktion endast för gåvor i pengar); en gåva är ingen avyttring (IL 44 kap. 3 §)",
     rw := charityRw2 true 0 } ]
 

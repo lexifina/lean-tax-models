@@ -1,3 +1,4 @@
+import CmGlobal.Sub
 import CmTax.Legacy
 import CmGlobal.Consumption
 import CmGlobal.Corporate
@@ -19,12 +20,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry CmTax.country) with
+    inputNotes := CmGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside CmSub, reported
     families := [vat, excise, corporate, succession, donation, timbreGradue, patente, timbreAuto, ircmDiv, ircmInt, cfcFne, cnpsPf, cnpsPvid, cnpsAt, mutBati, mutNonBati, foncier], unsupported, absent := absentList,
     notes := ["Cameroon 2025 (R4): CGI edition 2024 + LF 2025 circular"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (CmTax.country.computeWith args c).toJson :=
   conservative_pit model CmTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

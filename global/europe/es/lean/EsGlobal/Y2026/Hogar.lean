@@ -92,4 +92,27 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard base 60000 == 60200 && (monthly 60000 false).1 == 3852
 #guard base 600000 == 510120
 
+-- O2C pins (13 Dec 2026). Source: Orden PJC/297/2026 (exchange/law/ES/boe_pjc297_2026.html, sha256 d979080f…),
+-- in force from 1.1.2026. art. 15.1 escala: "3.º Desde 510,01 Hasta 693,00 602,00 … 8.º Desde 1.424,41 Retribución
+-- mensual". Each guard is the first cent of the next tramo, so it takes that tramo's base (hand-read from the table).
+-- provenance: statute (Orden PJC/297/2026 art. 15.1)
+#guard base 51001 == 60200 && base 69301 == 78500 && base 87701 == 97000 && base 106101 == 115100
+-- provenance: statute (Orden PJC/297/2026 art. 15.1: tramo 7 "Hasta 1.424,40 1.424,40"; tramo 8 = retribución mensual)
+#guard base 124201 == 142440 && base 142441 == 142441 && base 32901 == 43600
+/- Temporal contract, monthly pay 1.445,42 € (tramo 8, base 1.445,42). art. 15.3 "4,70 por ciento a cargo del empleado"
+-> 67,93; art. 16 "0,15 por ciento" -> 2,17; art. 35.1.2.º "1, 60 por ciento, a cargo del empleado" -> 23,13: 93,23.
+Employer: CC «23,60» -> 341,12 less RDL 16/2022 DA 1ª.1 20 % (4,72 % -> 68,22); MEI «0,75» -> 10,84; desempleo
+«6,70» -> 96,84; FOGASA «0,20» -> 2,89; AT/EP CNAE 97 1,50 -> 21,68: 405,15. Each item rounded half-up to the cent. -/
+-- provenance: statute (Orden PJC/297/2026 arts. 15.3, 16, 35; RDL 16/2022 DA 1ª.1; LGSS DA 61ª)
+#guard monthly 144542 true == (9323, 40515)
+/- Annual pay 17.345 € (twelve equal months, art. 15.1 / LGSS art. 147.1): 17.345 / 12 = 1.445,4167 -> 1.445,42;
+annual employee 12 x 93,23 = 1.118,76 -> 1.119; employer 12 x 405,15 = 4.861,80 -> 4.862; base 12 x 1.445,42 =
+17.345,04 -> 17.345. -/
+private def o2cHogar : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse "{\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"household\",\"household\":{\"id\":\"o2c\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":17345,\"esEmpleadoHogar\":true,\"esContratoTemporal\":true}],\"married\":false,\"children\":[]}}" with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (Orden PJC/297/2026 arts. 15, 16, 35; RDL 16/2022 DA 1ª.1)
+#guard ((charges [] o2cHogar []).filter (fun c => c.tax.startsWith "Cotización")).map (fun c => (c.due, c.base)) == [(1119, 17345), (4862, 17345)]
+
 end EsGlobal.Y2026.Hogar

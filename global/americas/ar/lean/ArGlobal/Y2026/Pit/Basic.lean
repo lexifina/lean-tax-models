@@ -147,7 +147,7 @@ wages; full 18% when additional judicial remuneration). Applies in 2026 to adult
 judicialSalary > 0 unless opted out via arLaw24018=false (provincial/non-Annex-I posts);
 arJudicialSalaryAdditional overrides additional vs wage-subset classification (when omitted, subset if
 judgeAppointedYear is supplied and judicialSalary <= wages, otherwise additional). -/
-def judicialContribCents (c : Canon) (i : Nat) (w5 : Bool) : Int :=
+def judicialContribCents (c : HouseholdLine) (i : Nat) (w5 : Bool) : Int :=
   let rawAdults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
   let a := rawAdults.getD i Lean.Json.null
   let ad := c.adults.getD i default
@@ -202,12 +202,12 @@ def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool
 -- Y2026 (builder B17): LIG art. 26 n) as substituted by Ley 27.802 art. 192 (B.O. 6.3.2026) exempts rent of property let as casa habitación
 -- from 1.1.2026. The household's own rentalIncome is taxed by this line only when the stacked family says the let property is not a dwelling
 -- (it sets the key arRentStacked on the line it asks for); the PIT line itself cannot read the let property's use, so it leaves the rent out.
-def rentTaxable (c : Canon) : Bool :=
+def rentTaxable (c : HouseholdLine) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«arRentStacked».name with
   | .ok (Lean.Json.bool true) => true
   | _ => false
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let w5 := (c.bool? "w5Contrib").getD true

@@ -1,3 +1,4 @@
+import TnGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.WellFormed
@@ -61,7 +62,7 @@ def consumptionDuty2025 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
   (consumptionX g).filterMap fun (s,x) =>
     if x.imported then none else
-    if x.sub == "statutoryExciseValue" && s.amount >= 0 &&
+    if TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«statutoryExciseValue» && s.amount >= 0 &&
        (s.good == .cigarettes || (s.good == .spirits && s.abvBp > 0 && s.abvBp < 8000)) then
       let bp : Int := if s.good == .cigarettes then 13500 else 10000
       some (charge .excise "Droit de consommation: statutory value" s.amount id
@@ -70,12 +71,12 @@ def consumptionDuty2025 (g : CanonGlobal) : List Charge :=
         (statute := "Law88-62arts1-4/table2025:distilledbeverages100%,cigarettes135%; establisheddomesticvalue excludingexcise/VAT"))
     else if s.quantity <= 0 then none else
       let micros : Option Int :=
-        if (s.good == .beer && x.sub == "classifiedBeer" && s.abvBp > 0 && s.abvBp <= 10000) ||
-           (s.good == .wine && x.sub == "classifiedBottledWine" && s.abvBp > 0 && s.abvBp <= 10000) then some 2400000
-        else if s.good == .petrol && x.sub == "premiumUnleaded" then some 413820
-        else if s.good == .petrol && x.sub == "regular" then some 218010
-        else if s.good == .diesel && x.sub == "standard" then some 121160
-        else if s.good == .diesel && x.sub == "lowSulfur" then some 296181
+        if (s.good == .beer && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«classifiedBeer» && s.abvBp > 0 && s.abvBp <= 10000) ||
+           (s.good == .wine && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«classifiedBottledWine» && s.abvBp > 0 && s.abvBp <= 10000) then some 2400000
+        else if s.good == .petrol && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«premiumUnleaded» then some 413820
+        else if s.good == .petrol && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«regular» then some 218010
+        else if s.good == .diesel && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«standard» then some 121160
+        else if s.good == .diesel && TnGlobal.TnSub.ofText x.sub == TnGlobal.TnSub.«lowSulfur» then some 296181
         else none
       micros.map fun r => charge .excise "Droit de consommation: quantity" s.quantity id
         (fun q => divR .down (q*r) 1000000000)
@@ -115,5 +116,24 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .rent, amount := 10000 } == 0
 #guard elecHigh [{ good := .electricity, amount := 1, quantity := 3600001 }] && !elecHigh [{ good := .electricity, amount := 1, quantity := 3600000 }]
 #guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .petrol, amount := 0, quantity := 1000000 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "petrol"), ("sub", "premiumUnleaded"), ("quantity", 1000000)]])] }).map (·.due) == [413]
+
+-- O3C literal pins: begin
+-- provenance: statute (Law 88-62 art. 1/4, code_tva_2022.txt l.2987, 3058-3064: unleaded 41,382, regular 21,801, diesel 12,116, low-sulphur diesel 29,6181 D/hl; wine/classified beer 2,4 D/l; quantity in ml, due = q × rate / 1e9 down)
+-- 1001816431 × 218010 / 1e9 = 218406.000 → 218406
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .petrol, amount := 0, quantity := 1001816431 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "petrol"), ("sub", "regular"), ("quantity", 1001816431)]])] }).map (·.due) == [218406]
+-- 1053408716 × 121160 / 1e9 = 127631.000 → 127631
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .diesel, amount := 0, quantity := 1053408716 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "diesel"), ("sub", "standard"), ("quantity", 1053408716)]])] }).map (·.due) == [127631]
+-- 1023593681 × 296181 / 1e9 = 303169.000 → 303169
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .diesel, amount := 0, quantity := 1023593681 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "diesel"), ("sub", "lowSulfur"), ("quantity", 1023593681)]])] }).map (·.due) == [303169]
+-- 1006084772 × 413820 / 1e9 = 416338.000 → 416338
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .petrol, amount := 0, quantity := 1006084772 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "petrol"), ("sub", "premiumUnleaded"), ("quantity", 1006084772)]])] }).map (·.due) == [416338]
+-- 999789167 × 2400000 / 1e9 = 2399494.001 → 2399494
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .wine, amount := 0, quantity := 999789167, abvBp := 1200 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "wine"), ("sub", "classifiedBottledWine"), ("quantity", 999789167)]])] }).map (·.due) == [2399494]
+-- provenance: statute (code_tva art. 7: 7 % health, 13 % gas-oil (art. 7(3), EX 27-10); embedded VAT = amount × r/(1+r) down: 1234567×700/10700 = 80766,9 → 80766; ×1300/11300 = 142029,9 → 142029)
+#guard tva.embedded { good := .health, amount := 1234567 } == 80766 ∧ tva.embedded { good := .diesel, amount := 1234567 } == 142029
+-- provenance: statute (Law 88-62 table 2025, code_tva l.3029: cigarettes « 135 % », distilled beverages below 80 % vol 100 % of the established value: 12345 × 135 % = 16665,75 → 16665; spirits 7999 bp → 12345; 8000 bp → not this rule)
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .cigarettes, amount := 12345 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "cigarettes"), ("sub", "statutoryExciseValue"), ("amount", 12345)]])] }).map (·.due) == [16665]
+#guard (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .spirits, amount := 12345, abvBp := 7999 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "spirits"), ("sub", "statutoryExciseValue"), ("amount", 12345)]])] }).map (·.due) == [12345] && (consumptionDuty2025 { id := "t", household := { id := "t" }, year := 2026, consumption := [{ good := .spirits, amount := 12345, abvBp := 8000 }], raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("good", "spirits"), ("sub", "statutoryExciseValue"), ("amount", 12345)]])] }).map (·.due) == []
+-- O3C literal pins: end
 
 end TnGlobal

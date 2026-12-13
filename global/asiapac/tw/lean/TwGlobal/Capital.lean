@@ -27,7 +27,7 @@ def fam1 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ => 
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares, .unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .transactions "證券交易稅 (0.3 %)" d.proceeds pos (fun b => divR .down (30 * b) BP) (event := s!"disposal {k + 1}") (statute := "證券交易稅條例 art. 2 (1)")) }
+        charge .transactions "證券交易稅 (0.3 %)" d.proceeds pos (fun b => divR .down (30 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "證券交易稅條例 art. 2 (1)")) }
 
 /-- 所得稅法 art. 14-4 (3) 1 (individuals, residents): rate by holding period. -/
 def hgRate (m : Nat) : Int := if m ≤ 24 then 4500 else if m ≤ 60 then 3500 else if m ≤ 120 then 2000 else 1500
@@ -35,7 +35,7 @@ def hgF : Family :=
   { name := "1100 房地合一 property gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
-        charge .pit "房地合一所得稅" d.gain pos (fun b => divR .down (hgRate d.heldMonths * b) BP) (event := s!"disposal {i + 1}") (statute := "所得稅法 art. 14-4 (3) 1") }
+        charge .pit "房地合一所得稅" d.gain pos (fun b => divR .down (hgRate d.heldMonths * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "所得稅法 art. 14-4 (3) 1") }
 
 def families : List Family := [fam0, fam1, hgF]
 

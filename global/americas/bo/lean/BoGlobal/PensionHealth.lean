@@ -32,7 +32,7 @@ contribution totals, preventing a second charge of that part.
 namespace BoGlobal
 open TaxKernel
 
-def pensionHealthAdditional (c : Canon) : Int :=
+def pensionHealthAdditional (c : HouseholdLine) : Int :=
   let computed :=
     match c.int? "boPensionHealthContribution" with
     | some x => pos x
@@ -50,5 +50,13 @@ def pensionHealthAdditional (c : Canon) : Int :=
     pos ((c.int? "boIndependentContrib").getD 0)
   let included := min supplied (pos ((c.int? "boPensionHealthAlreadyIncluded").getD 0))
   pos (computed - included)
+
+-- provenance: statute (D.S. 822 art. 32 I: "descuento del tres por ciento (3%) para salud"; pension 123457*3 % = 3703.71 -> 3704 (half up); D.S. 24668 art. 8: "retención del cinco por ciento (5%) de la pensión mensual" (COSSMIL): 123457*5 % = 6172.85 -> 6173; fixed rates in force 2026)
+def o2dPensionLine (cossmil : Bool) : HouseholdLine :=
+  { id := "o2d", year := 2026, adults := [({ pension := 123457 } : Adult)],
+    raw := if cossmil then Lean.Json.mkObj [("boPensionCossmil", Lean.Json.bool true)] else Lean.Json.null }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard pensionHealthAdditional (o2dPensionLine false) == 3704
+#guard pensionHealthAdditional (o2dPensionLine true) == 6173
 
 end BoGlobal

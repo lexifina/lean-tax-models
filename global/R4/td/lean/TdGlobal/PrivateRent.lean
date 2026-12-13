@@ -6,7 +6,7 @@ import TaxKernel.KeyRead
 namespace TdGlobal.PrivateRent
 open Lean TaxKernel TaxKernel.Global
 
-private def netRent (year : Nat) (g : CanonGlobal) (household : Canon) : Except String (Option Int) := do
+private def netRent (year : Nat) (g : CanonGlobal) (household : HouseholdLine) : Except String (Option Int) := do
   if g.entity != .household then return none
   let rents := (TaxKernel.K.«incomes».arr g.raw).toList.filter (fun row => TaxKernel.K.«kind».str row == "rent")
   if !rents.any (fun row => TaxKernel.K.«basis».str row == "gross" && TaxKernel.K.«propertyUse».str row == "private") then return none

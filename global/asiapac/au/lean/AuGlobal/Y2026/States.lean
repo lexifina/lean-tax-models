@@ -741,3 +741,37 @@ private def wageLine (w : Nat) (extraAdult : String := "") (extraTop : String :=
 #guard (ownHouseholdPayroll (wageLine 108674 "" "" 2025)).isEmpty
 
 end AuGlobal.Y2026.States
+
+-- B5 statute tests: begin (dollars; expected values by arithmetic from the anchored rate tables (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Land Tax Act 2010 (Qld) Sch. 1 (individuals): nil below $600,000; $500 plus 1 cent for each $1 over $600,000; $4,500 plus 1.65 cents over $1,000,000; $37,500 plus 1.25 cents over $3,000,000; $62,500 plus 1.75 cents over $5,000,000; $150,000 plus 2.25 cents over $10,000,000, via anchor anchor_AuGlobal_Y2026_States_qldLandInd): QLD land of an individual valued 599,999 / 600,000 / 1,000,000 / 3,000,000 / 5,000,000 / 12,000,000
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 599999 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == []
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 600000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [500]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 1000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [4500]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 3000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [37500]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 5000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [62500]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, assets := [{ kind := .land, value := 12000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [195000]
+-- provenance: statute (Land Tax Act 2010 (Qld) Sch. 2 (companies and trustees): nil below $350,000; $1,450 plus 1.7 cents for each $1 over $350,000; $33,750 plus 1.5 cents over $2,250,000; $75,000 plus 2.25 cents over $5,000,000; $187,500 plus 2.75 cents over $10,000,000, via anchor anchor_AuGlobal_Y2026_States_qldLandCo): QLD land of a company valued 349,999 / 350,000 / 2,250,000 / 6,000,000 / 12,000,000
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, entity := .company, assets := [{ kind := .land, value := 349999 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == []
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, entity := .company, assets := [{ kind := .land, value := 350000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [1450]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, entity := .company, assets := [{ kind := .land, value := 2250000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [33750]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, entity := .company, assets := [{ kind := .land, value := 6000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [97500]
+#guard (AuGlobal.Y2026.States.ownLandTax { id := "q", year := 2026, household := default, entity := .company, assets := [{ kind := .land, value := 12000000 }], raw := Lean.Json.mkObj [("region", Lean.Json.str "QLD")] }).map (·.due) == [242500]
+-- B5 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Duties Act 2001 (Qld) Schedule 3 (law/qld_duties2001_whole_20261211.txt): nil to $5,000;
+$1.50 for each $100, or part of $100, over $5,000; $1,050 + $3.50 over $75,000; $17,325 + $4.50 over $540,000; $38,025 +
+$5.75 over $1m. At each threshold and one dollar above (one more $100 part; whole dollars, half up as the model reports):
+5,000 -> 0; 5,001 -> 1.50 -> 2; 75,000 -> 1,050; 75,001 -> 1,053.50 -> 1,054; 540,000 -> 17,325; 540,001 -> 17,329.50 ->
+17,330; 1,000,000 -> 38,025; 1,000,001 -> 38,030.75 -> 38,031; 600,000 -> 17,325 + 600 x 4.50 = 20,025. -/
+-- provenance: statute (Duties Act 2001 (Qld) Schedule 3, law/qld_duties2001_whole_20261211.txt)
+#guard [5000, 5001, 75000, 75001, 540000, 540001, 1000000, 1000001, 600000].map AuGlobal.Y2026.States.qldGeneral == [0, 2, 1050, 1054, 17325, 17330, 38025, 38031, 20025]
+/- Duties Act 2000 (Vic) (law/vic_duties2000_v141_auth_20261211.txt) s. 28 (1) general rates (1.4 %; $350 + 2.4 % over
+$25,000; $2,870 + 6 % over $130,000; 5.5 % of the value from $960,000; $110,000 + 6.5 % over $2m) and s. 57J PPR table
+($2,870 + 5 % over $130,000; $18,370 + 6 % over $440,000, to $550,000), rounded to the whole dollar, fifty cents down:
+25,000 -> 350; 130,000 -> 2,870; 500,000 -> 25,070; 960,000 -> 52,670; 1,000,000 -> 55,000; 2,500,000 -> 142,500; PPR
+300,000 -> 11,370; 130,011 -> 2,870.55 -> 2,871; 440,000 -> 18,370; 500,000 -> 21,970; 550,000 -> 24,970. -/
+-- provenance: statute (Duties Act 2000 (Vic) ss. 28 (1), 57J, law/vic_duties2000_v141_auth_20261211.txt)
+#guard [25000, 130000, 500000, 960000, 1000000, 2500000].map AuGlobal.Y2026.States.vicGeneral == [350, 2870, 25070, 52670, 55000, 142500]
+#guard [300000, 130011, 440000, 500000, 550000].map AuGlobal.Y2026.States.vicPpr == [11370, 2871, 18370, 21970, 24970]
+-- B8 statute tests: end

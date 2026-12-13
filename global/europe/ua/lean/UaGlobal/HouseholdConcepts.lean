@@ -67,26 +67,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -95,7 +100,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -274,7 +279,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -329,21 +334,21 @@ def uaSingle (mzp : Int) (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».b
 
 def uaRules (mzp : Int) : List Rule := [
   -- Tax Code 177.2 and Law 2464-VI 7(1)(2): general-system net profit also enters the ESV base.
-  { key := "businessRevenue", who := .adult, name := "Податки та ЄСВ з доходу фізичної особи-підприємця на загальній системі",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Податки та ЄСВ з доходу фізичної особи-підприємця на загальній системі",
     statute := "ПКУ ст. 177.2: чистий оподатковуваний дохід; Закон 2464-VI ст. 7 ч. 1 п. 2: на суму доходу (прибутку), отриманого від їх діяльності, що підлягає обкладенню податком на доходи фізичних осіб",
-    taxable := fun a _ => if uaSingle mzp a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Єдиний податок третьої групи і військовий збір",
+    taxable := fun a _ => if uaSingle mzp a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Єдиний податок третьої групи і військовий збір",
     statute := "ПКУ п. 291.4 (третя група: дохід до 1 167 мінімальних заробітних плат на 1 січня: 8 000 грн у 2025, 8 647 грн у 2026, Закон № 4695-IX), п. 293.3 (5 % доходу); підрозд. 10 розд. XX п. 16-1 (військовий збір 1 % доходу)",
     taxable := fun a _ => if uaSingle mzp a then pos (TaxKernel.K.«businessRevenue».int a - 1167 * mzp) else 0, acts := [.flat "Єдиний податок на суму перевищення (15 % замість 5 %)" 1000] },
-  { key := "businessRevenue", who := .adult, name := "Єдиний податок третьої групи і військовий збір",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Єдиний податок третьої групи і військовий збір",
     statute := "ПКУ п. 291.4, п. 293.3 (5 % доходу), п. 293.4 (15 % до суми перевищення); підрозд. 10 розд. XX п. 16-1 (військовий збір 1 %)",
     taxable := fun a _ => if uaSingle mzp a then TaxKernel.K.«businessRevenue».int a else 0, acts := [.flat "Єдиний податок (5 %)" 500, .flat "Військовий збір (1 %)" 100] },
-  { key := "childInvestmentIncome", who := .child, name := "ПДФО дитини з процентів",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "ПДФО дитини з процентів",
     statute := "ПКУ ст. 162 (платники податку), п. 167.1 (18 %)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "ПДФО дитини з заробітної плати",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "ПДФО дитини з заробітної плати",
     statute := "ПКУ ст. 162, п. 164.2.1",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules25 : List Rule := uaRules 8000
 def rules26 : List Rule := uaRules 8647
@@ -357,6 +362,12 @@ open TaxKernel TaxKernel.Global Lean
 
 def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
 def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+
+
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 291.4 group 3 "1167" minimum wages x 8,647 (Budget 4695-IX art. 8): 4 x 1,167 x 8,647 = 40,364,196; 3 x 13,454,732 = 40,364,196 inside, 13,454,733 outside)
+theorem o4b_single_bound : (4:Int) * 1167 * 8647 = 40364196 := by decide
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 291.4, boundary of uaSingle as above)
+#guard uaSingle 8647 (Json.mkObj [("simplifiedRegime", Json.bool true), ("businessRevenue", toJson (13454732:Int))]) == true && uaSingle 8647 (Json.mkObj [("simplifiedRegime", Json.bool true), ("businessRevenue", toJson (13454733:Int))]) == false
 
 end UaGlobal.HouseholdConcepts
 

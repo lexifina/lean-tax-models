@@ -32,7 +32,7 @@ namespace CaTax
 open TaxKernel Lean
 
 /-- Children under 18 (CCB "qualified dependant", s. 122.6). -/
-def kids (c : Canon) : List Nat := (c.children.map (·.age)).filter (· < 18)
+def kids (c : HouseholdLine) : List Nat := (c.children.map (·.age)).filter (· < 18)
 
 /-- ITA s. 122.61(1): CCB for one year of the payment period, on adjusted family net income `afni`. -/
 def ccb (ages : List Nat) (afni : Int) (y : YP := y2025) : Int :=
@@ -128,7 +128,7 @@ structure HouseholdOut where
 
 /-- Optional extra input `wagesCents` (one number per adult): wages in cents, for the OECD check whose average wage
 is not a whole number of dollars. -/
-def wagesCents (c : Canon) : List (Option Int) :=
+def wagesCents (c : HouseholdLine) : List (Option Int) :=
   match c.raw.getObjVal? TaxKernel.K.«wagesCents».name with
   | .ok (.arr a) => a.toList.map fun j => match j with
     | .num n => some (n.mantissa / ((10 : Int) ^ n.exponent))
@@ -138,10 +138,10 @@ def wagesCents (c : Canon) : List (Option Int) :=
 /-- Optional extra inputs `investmentShare1` / `rrspShare1` (basis points, 0 to 10000): the share of the household's
 investment income / RRSP contributions held by the first adult (default: equal split, the contract's convention).
 Used by the allocation searches; the law attributes income to whoever owns the capital (ITA s. 74.1). -/
-def share1 (c : Canon) (k : String) : Option Int := (c.int? k).map fun v => max 0 (min 10000 v)
+def share1 (c : HouseholdLine) (k : String) : Option Int := (c.int? k).map fun v => max 0 (min 10000 v)
 
 /-- Spouses or common-law partners (ITA s. 248(1) "common-law partner"; kernel input field `cohabiting`). -/
-def isSpouses (c : Canon) : Bool :=
+def isSpouses (c : HouseholdLine) : Bool :=
   c.adults.length = 2 && (c.married || (c.bool? "cohabiting").getD false)
 
 /-- CPP Act 12(1)(c), (1.1), (1.2), Regulations 83.1 (2025 and 2026):
@@ -162,13 +162,13 @@ def cppElectionOf (raw : Json) : Bool :=
   (raw.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false &&
     (raw.getObjValAs? Bool "cppRetirementPensionPayable").toOption.getD false
 
-def cppElectionNotes (c : Canon) : List String :=
+def cppElectionNotes (c : HouseholdLine) : List String :=
   let adults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   if adults.any (fun a => (a.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false) then
     ["CPP election: only declared valid full-year CPP Act 12(1)(c), (1.1), (1.2) conditions with pension payable exclude contributions. Midyear changes, employer-specific mixtures and section 13(3) contributions are not computed; pension receipts must be supplied separately."]
   else []
 
-def toPersons (c : Canon) (o : Options) : List Person :=
+def toPersons (c : HouseholdLine) (o : Options) : List Person :=
   let n := c.adults.length
   let wc := wagesCents c
   let si := share1 c "investmentShare1"
@@ -206,7 +206,7 @@ def toPersons (c : Canon) (o : Options) : List Person :=
     | l => l
   else ps
 
-def household (c : Canon) (o : Options := {}) : HouseholdOut :=
+def household (c : HouseholdLine) (o : Options := {}) : HouseholdOut :=
   let y := ypFor c.year
   -- benefits: the payment period whose base taxation year is this income year (ITA s. 122.6)
   let yb := benefitParams c.year
@@ -292,7 +292,7 @@ def personDetail (r : PersonOut) : Json :=
     ("onTaxReductionCents", Lean.toJson r.on.reduction), ("onLiftCents", Lean.toJson r.on.lift),
     ("onTaxCents", Lean.toJson r.on.tax), ("onHealthPremiumCents", Lean.toJson r.on.ohp)]
 
-def out (o : Options) (c : Canon) : Out :=
+def out (o : Options) (c : HouseholdLine) : Out :=
   let h := household c o
   let incomeTaxC := h.fedTax - h.cwb
   let benefitsC := h.ccb + h.ocb + h.gst + h.ostc
@@ -325,7 +325,7 @@ namespace CaTax
 open TaxKernel
 
 /-- Net income of the household in cents (contract: gross − taxes − contributions + benefits), unrounded. -/
-def netCents (c : Canon) (o : Options := {}) : Int :=
+def netCents (c : HouseholdLine) (o : Options := {}) : Int :=
   let h := household c o
   dol c.gross - (h.fedTax - h.cwb) - h.onTax - h.ohp - h.social + (h.ccb + h.ocb + h.gst + h.ostc)
 

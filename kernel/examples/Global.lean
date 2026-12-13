@@ -73,8 +73,8 @@ def pt : PropertyTax := { sched := Schedule.ofList [(0, 0), (8000, 400), (30000,
                           onAnnualValue := true }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard pt.amount { kind := .home, value := 2000000, annualValue := 40000 } == 880 + 600
-def wt : WealthTax := { sched := Schedule.flat 100, allowance := 700000, entryThreshold := 1300000,
-                        homeExempt := 300000, capBp := 6000, capMaxReliefBp := 8000 }
+def wt : WealthTax := { sched := Schedule.flat 100, allowance := 700000, entryThreshold := some 1300000,
+                        homeExempt := 300000, capBp := some 6000, capMaxReliefBp := 8000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wt.base [{ kind := .deposits, value := 1299999 }] == 0             -- entry threshold: a notch
 #guard wt.base [{ kind := .deposits, value := 1300000 }] == 600000
@@ -142,7 +142,7 @@ def cig : ExciseRate := { good := .cigarettes, perUnitNum := 10, perUnitDen := 1
 #guard ({ rateBp := 545, threshold := 1200000, deduct := false } : PayrollTax).amount 1200001 == 65400
 
 /-! ## A toy jurisdiction end to end -/
-def toyPit (c : Canon) : Out :=
+def toyPit (c : HouseholdLine) : Out :=
   let w := sumInts (c.adults.map (·.wages))
   Out.make c "ZZ" "ZZD" ((Schedule.ofList [(0, 0), (10000, 2000)]).tax {} w) (employeeSocial := w / 10)
 
@@ -155,11 +155,11 @@ def toyModel : GlobalModel :=
   |>.withFamily { name := "capital gains", covers := [], run := fun _ g _ =>
                     g.disposals.zipIdx.map fun (d, i) =>
                       charge .pit "toy CGT" d.gain (fun _ => gr.taxable 1 1 d) (fun x => x * 2500 / 10000)
-                        (event := s!"disposal {i + 1}") }
+                        (event := s!"disposal {i + 1}") (onDisposal := true) }
   |>.withFamily { name := "VAT", covers := [.vat], run := fun _ g _ =>
                     if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption "toy VAT act"] }
 
-def hh : Canon := { id := "h1", adults := [{ wages := 50000 }] }
+def hh : HouseholdLine := { id := "h1", adults := [{ wages := 50000 }] }
 
 -- the adapter leaves the 1.x line unchanged (also a theorem: `adapter_unchanged`)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

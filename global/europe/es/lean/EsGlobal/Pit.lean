@@ -63,6 +63,18 @@ def bookedQuotas (stateCents madridCents : Int) : Int × Int :=
 #guard bookedQuotas (-51) 49 == (0, 0)
 #guard bookedQuotas (-50) 0 == (0, 0)
 #guard bookedQuotas 80 81 == (1, 1)
+-- provenance: statute (law/lirpf_boe_20261211.txt, DT 38.2: «contratos de arrendamiento de vivienda que se hubieran celebrado entre las fechas de entrada en vigor de la Ley 12/2023, de 24 de mayo [26 May 2023] ... y el 1 de diciembre de 2026, se les aplicará la reducción prevista en el apartado 2 del artículo 23 ... en su redacción vigente a 31 de diciembre de 2025» = 50 %; the model reads 1 Dec 2026 itself as the new wording): first day in, day before out, last day before 1 Dec 2026 in, 1 Dec 2026 without the art. 23.2(a) facts out, lease year 2027 > tax year 2026 out
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2023-05-26\"}").toOption.bind ordinaryResidentialRentPct) == some 50
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2023-05-25\"}").toOption.bind ordinaryResidentialRentPct) == none
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2026-11-30\"}").toOption.bind ordinaryResidentialRentPct) == some 50
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2026-12-01\"}").toOption.bind ordinaryResidentialRentPct) == none
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2027-01-15\",\"rentalSameLandlordConfirmed\":true,\"rentalLandlordNotLargeHolder\":true,\"rentalInitialMonthlyRent\":950,\"rentalPreviousIndexedMonthlyRent\":1000}").toOption.bind ordinaryResidentialRentPct) == none
+-- provenance: statute (law/lirpf_boe_20261211.txt, art. 23.2(a) 2026 wording: «2.º En el que la renta inicial no sea superior a la última renta del anterior contrato ... en un 50 por ciento»; «1.º ... rebajado en más de un 5 por ciento» is not modelled -> none): initial 950.00 vs previous 1,000.00 is a 5.00 % cut (100 x 95000 = 95 x 100000) -> 50; 949.99 is a 5.001 % cut -> none; same landlord and not a large holder confirmed
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2026-12-01\",\"rentalSameLandlordConfirmed\":true,\"rentalLandlordNotLargeHolder\":true,\"rentalInitialMonthlyRent\":950,\"rentalPreviousIndexedMonthlyRent\":1000}").toOption.bind ordinaryResidentialRentPct) == some 50
+#guard ((Json.parse "{\"year\":2026,\"rentalArticle23OrdinaryConditionsConfirmed\":true,\"rentalLeaseSignedOn\":\"2026-12-01\",\"rentalSameLandlordConfirmed\":true,\"rentalLandlordNotLargeHolder\":true,\"rentalInitialMonthlyRent\":949.99,\"rentalPreviousIndexedMonthlyRent\":1000}").toOption.bind ordinaryResidentialRentPct) == none
+-- provenance: property (cent allocation of the booked state and Madrid quotas, LIRPF art. 79 sum): 12,828.99 + 11,707.01 = 24,536.00 -> floors 12,828 + 11,707, one unit left, state cents 99 >= 01 -> (12,829, 11,707); 12,828.50 + 11,707.50 = 24,536.00, cents 50 >= 50 -> state gets the unit -> (12,829, 11,707)
+#guard bookedQuotas 1282899 1170701 == (12829, 11707)
+#guard bookedQuotas 1282850 1170750 == (12829, 11707)
 
 def bookedReturn (year : String) (result : Json) : Json :=
   if year != "2025" && year != "2026" then result else
@@ -76,12 +88,12 @@ def bookedReturn (year : String) (result : Json) : Json :=
     | _, _ => result
   | _ => result
 
-def bookedPit (m : GlobalModel) (args : List String) (household : Canon) : Json :=
-  bookedReturn m.year (m.pit args household)
+def bookedPit (m : GlobalModel) (args : List String) (household : HouseholdLine) : Json :=
+  bookedReturn (toString m.year) (m.pit args household)
 
-def base : GlobalModel := GlobalModel.ofLine "ES" "Spain" "EUR" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "ES" "Spain" "EUR" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end EsGlobal

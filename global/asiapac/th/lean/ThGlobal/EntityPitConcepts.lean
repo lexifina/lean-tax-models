@@ -1,6 +1,7 @@
 import ThGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ThGlobal.FamilyIds
 
 /-!
 # Personal income tax for non-juristic business entities
@@ -24,8 +25,12 @@ def keyed (g : CanonGlobal) : Bool :=
   g.entity == .company && ["partnership", "bodyOfPersons"].contains (kind g)
 def residentPartnerCount (g : CanonGlobal) : Int :=
   TaxKernel.K.«residentPartnerCount».int (companyJ g) (-1)
+/-- Revenue Code s. 47 (1) (ก) and (6): 60 000 baht per resident partner, together at most 120 000 baht
+(2 partners' worth). -/
+def perPartnerAllowance : Int := 60000
+def partnerAllowanceCap : Int := 120000
 def allowance (g : CanonGlobal) : Int :=
-  60000 * min 2 (pos (residentPartnerCount g))
+  min partnerAllowanceCap (perPartnerAllowance * pos (residentPartnerCount g))
 def due (g : CanonGlobal) : Int :=
   max (ThTax.progressive (pos (g.company.profit - allowance g)))
       (ThTax.minTax (pos g.company.turnover))
@@ -41,7 +46,7 @@ def family : Family :=
       else [] }
 
 def wrapFamily (f : Family) : Family :=
-  if f.name == "1200 corporate income tax and withholding" then
+  if f.id == some ThGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then
     { f with run := fun args g previous => if keyed g then [] else f.run args g previous }
   else f
 

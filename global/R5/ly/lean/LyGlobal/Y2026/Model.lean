@@ -31,7 +31,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 social security (employer)" =>
     .same "Social Security Fund contribution table (ssf.gov.ly/?page_id=654, read 26.11.2026): 'من 1991/06/01 م الى الآن' (from 1 June 1991 until now); national employer 10.500 % of salary, non-national employer 11.250 % when input lyEmployerForeign = true (Fund decision 182/1991 art. 1(b)-(c), effective for wage contributions under art. 2; owner 26.11.2026, B)"
-  | "1200 ضريبة الدخل على الشركات وضريبة الجهاد" => .replace (([LyGlobal.Y2026.corporate26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t) })
+  | "1200 ضريبة الدخل على الشركات وضريبة الجهاد" => .replace (([LyGlobal.Y2026.corporate26]).map fun f => { f with run := fun a g p => f.run a g p })
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -73,7 +73,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LyGlobal.model.families.filter plan.isUnknown).map (·.name) == ["4400 ضريبة الدمغة (التصرفات العقارية)"]
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end LyGlobal.Y2026
 

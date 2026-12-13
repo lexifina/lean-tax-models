@@ -26,7 +26,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -61,12 +61,16 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025" || m.year == "2026") then (let x := h.interest; if 0 < x then [charge .pit "Withholding tax on interest (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household interest") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (b) (ii) (15 %, other sources)")] else []) else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.dividends; if 0 < x then [charge .pit "Withholding tax on dividends (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household dividends") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (a) (15 %)")] else []) else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax and Affordable Housing Levy on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 3 (2) (a), Third Schedule Head B para 1 (bands, on top of employment income); Affordable Housing Act 2024 s. 4 (2) (b) (1.5 % of gross income not from employment)") (base := sumInts (a.map (·.2)))] else []) else [])
-  ++ (if m.year == "2026" then (let y := nrRent g h.rentalIncome; if 0 < y then [charge .pit "Non-resident rental income tax" y (fun z => pct 10000 (pos z)) (fun z => pct 3000 z) (event := "household rent") (statute := "ITA s. 6B (1) (Act No. 19 of 2026 s. 4); Third Schedule Head B para 3 (c) (i) (30 % of the gross rent of immovable property, final)")] else []) else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.rentalIncome - (if m.year == "2026" then nrRent g h.rentalIncome else 0); if 0 < x then (if (decide (288000 < x) && (decide (15000000 < 0) || decide (x ≤ 15000000))) then [charge .pit "Residential rental income tax" x (fun y => pct 10000 (pos y)) (fun y => pct 750 y) (event := "household rent") (statute := "ITA s. 6A (1); Third Schedule Head B para 10 (7.5 % of gross rent between KES 288,000 and 15,000,000 a year)")] else (let a := (split g h.rentalIncome).filter (fun (i, _) => !(m.year == "2026" && nrAdult g i)); [flatCharge .pit "Income tax and Affordable Housing Levy on rental income" (stackedFrom m args g (([]) ++ (if (m.year == "2025" || m.year == "2026") then seOf g else [])) a) (event := "household rent") (statute := "ITA s. 3 (2) (b), Third Schedule Head B para 1 (rent outside the s. 6A band, at the bands); Affordable Housing Act 2024 s. 4 (2) (b)") (base := x)])) else []) else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then ((let se := sumInts ((seOf g).map (·.2)); if 0 < se && sumInts (h.adults.map (·.wages)) ≤ 0 then [charge .sscSelf "Social Health Insurance Fund contribution (household not in salaried employment)" se id (fun y => max 3600 (pct 275 y)) (event := "household") (level := .social) (statute := "Social Health Insurance (General) Regulations 2024 reg. 18 (1)-(2): 2.75 % of household income, at least KES 300 a month")] else [])) else [])
+  (if (m.year == 2025 || m.year == 2026) then (let x := h.interest; if 0 < x then [charge .pit "Withholding tax on interest (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household interest") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (b) (ii) (15 %, other sources)")] else []) else [])
+  ++ (if (m.year == 2025 || m.year == 2026) then (let x := h.dividends; if 0 < x then [charge .pit "Withholding tax on dividends (resident)" x (fun y => pct 10000 (pos y)) (fun y => pct 1500 y) (event := "household dividends") (statute := "ITA s. 35 (1); Third Schedule Head B para 5 (a) (15 %)")] else []) else [])
+  ++ (if (m.year == 2025 || m.year == 2026) then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax and Affordable Housing Levy on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 3 (2) (a), Third Schedule Head B para 1 (bands, on top of employment income); Affordable Housing Act 2024 s. 4 (2) (b) (1.5 % of gross income not from employment)") (base := sumInts (a.map (·.2)))] else []) else [])
+  ++ (if m.year == 2026 then (let y := nrRent g h.rentalIncome; if 0 < y then [charge .pit "Non-resident rental income tax" y (fun z => pct 10000 (pos z)) (fun z => pct 3000 z) (eventTag := some .householdRent) (statute := "ITA s. 6B (1) (Act No. 19 of 2026 s. 4); Third Schedule Head B para 3 (c) (i) (30 % of the gross rent of immovable property, final)")] else []) else [])
+  ++ (if (m.year == 2025 || m.year == 2026) then (let x := h.rentalIncome - (if m.year == 2026 then nrRent g h.rentalIncome else 0); if 0 < x then (if (decide (288000 < x) && (decide (15000000 < 0) || decide (x ≤ 15000000))) then [charge .pit "Residential rental income tax" x (fun y => pct 10000 (pos y)) (fun y => pct 750 y) (eventTag := some .householdRent) (statute := "ITA s. 6A (1); Third Schedule Head B para 10 (7.5 % of gross rent between KES 288,000 and 15,000,000 a year)")] else (let a := (split g h.rentalIncome).filter (fun (i, _) => !(m.year == 2026 && nrAdult g i)); [flatCharge .pit "Income tax and Affordable Housing Levy on rental income" (stackedFrom m args g (([]) ++ (if (m.year == 2025 || m.year == 2026) then seOf g else [])) a) (eventTag := some .householdRent) (statute := "ITA s. 3 (2) (b), Third Schedule Head B para 1 (rent outside the s. 6A band, at the bands); Affordable Housing Act 2024 s. 4 (2) (b)") (base := x)])) else []) else [])
+  ++ (if (m.year == 2025 || m.year == 2026) then ((let se := sumInts ((seOf g).map (·.2)); if 0 < se && sumInts (h.adults.map (·.wages)) ≤ 0 then [charge .sscSelf "Social Health Insurance Fund contribution (household not in salaried employment)" se id (fun y => max 3600 (pct 275 y)) (event := "household") (level := .social) (statute := "Social Health Insurance (General) Regulations 2024 reg. 18 (1)-(2): 2.75 % of household income, at least KES 300 a month")] else [])) else [])
+
+/-- ITA s. 7 (2): the exclusion applies unless the receiving company "controls directly or indirectly less than
+twelve and one-half per cent of the voting power" of the payer (basis points). -/
+def divParticipationMinBp : Int := 1250
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -74,7 +78,7 @@ non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
   let dom := pos (co.dividendsReceived - pos (TaxKernel.K.«foreignDividendsReceived».int (match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok j => j | _ => Json.null) 0))
-  min (pos co.dividendsReceived) ((if (m.year == "2025" || m.year == "2026") && decide (1250 ≤ g.company.participationBp) then pct 10000 dom else 0))
+  min (pos co.dividendsReceived) ((if (m.year == 2025 || m.year == 2026) && decide (divParticipationMinBp ≤ g.company.participationBp) then pct 10000 dom else 0))
 
 def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
   let co := g.company
@@ -97,3 +101,56 @@ def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.ma
 def dated : DatedModel := { KeGlobal.Cover.dated with base := withMF KeGlobal.Cover.dated.base, years := KeGlobal.Cover.dated.years.map withMF }
 
 end KeGlobal.MF
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): the 2026 household heads of `KeGlobal.MF.charges` on the 2026 model, by hand.
+ITA s. 6A with Third Schedule Head B para 10: residential rent "more than two hundred and eighty-eight thousand
+shillings" and not above fifteen million: 7.5 % of the gross rent: 288,001 -> 21,600 (21,600.075, the shilling
+dropped); 15,000,000 -> 1,125,000; 15,000,001 and 288,000 fall outside the band (Head B para 1 bands, s. 3 (2) (b)).
+Head B para 5 (b) (ii), (a): 15 % on resident interest and dividends: 1,000,000 -> 150,000. Social Health Insurance
+(General) Regulations 2024 reg. 18: a household not in salaried employment pays 2.75 % of household income, at least
+KES 300 a month: business income 1,000,000 -> 27,500; 100,000 -> 2,750 < 3,600 (12 x 300) -> 3,600. -/
+-- provenance: statute (ITA Cap. 470 s. 6A, Third Schedule Head B paras 5 and 10; SHI (General) Regulations 2024 reg. 18, via anchor anchor_KeGlobal_rentTax / anchor_KeGlobal_intWht_a21)
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "r", household := { id := "r", adults := [{ age := 40 }], rentalIncome := 288001 } }).map (·.due)) == [21600]
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "r", household := { id := "r", adults := [{ age := 40 }], rentalIncome := 15000000 } }).map (·.due)) == [1125000]
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "r", household := { id := "r", adults := [{ age := 40 }], rentalIncome := 15000001 } }).map (·.tax)) == ["Income tax and Affordable Housing Levy on rental income"]
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "r", household := { id := "r", adults := [{ age := 40 }], rentalIncome := 288000 } }).map (·.tax)) == ["Income tax and Affordable Housing Levy on rental income"]
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "i", household := { id := "i", adults := [{ age := 40 }], interest := 1000000 } }).map (·.due)) == [150000]
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "d", household := { id := "d", adults := [{ age := 40 }], dividends := 1000000 } }).map (·.due)) == [150000]
+#guard (((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "s", household := { id := "s", adults := [{ age := 40, selfEmployment := 1000000 }] } }).filter (·.oecd == .sscSelf)).map (·.due)) == [27500]
+#guard (((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "s", household := { id := "s", adults := [{ age := 40, selfEmployment := 100000 }] } }).filter (·.oecd == .sscSelf)).map (·.due)) == [3600]
+/- ITA s. 6B (1) with Third Schedule Head B para 3 (c) (i): rent of immovable property paid to a non-resident, 30 % of the
+gross amount, final; that share leaves the s. 6A band: 1,000,000 -> 300,000 and nothing else. Business income of a
+household in 2026 is charged at the bands (s. 3 (2) (a)) and, with no wages, SHIF (reg. 18). s. 7 (2): a resident
+company controlling twelve and one-half per cent or more of the payer's voting power leaves the dividend out of its
+taxable profit: 1,000,000 at 12.5 % -> 1,000,000 exempt; at 12.49 % -> none. -/
+-- provenance: statute (ITA Cap. 470 s. 6B (1), Third Schedule Head B para 3 (c) (i), s. 3 (2) (a), s. 7 (2); SHI (General) Regulations 2024 reg. 18, via anchor anchor_KeGlobal_nonResident_a21)
+#guard (match Lean.Json.parse "{\"id\":\"n\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40,\"resident\":false}],\"rentalIncome\":1000000}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (KeGlobal.MF.charges KeGlobal.Y2026.model [] g).map (·.due) == [300000] | .error _ => false) | .error _ => false)
+#guard ((KeGlobal.MF.charges KeGlobal.Y2026.model [] { id := "s", household := { id := "s", adults := [{ age := 40, selfEmployment := 1000000 }] } }).map (·.tax)) == ["Income tax and Affordable Housing Levy on business income", "Social Health Insurance Fund contribution (household not in salaried employment)"]
+#guard KeGlobal.MF.exemptDivs KeGlobal.Y2026.model { id := "c", entity := .company, household := { id := "c" }, company := { dividendsReceived := 1000000, participationBp := 1250 } } == 1000000
+#guard KeGlobal.MF.exemptDivs KeGlobal.Y2026.model { id := "c", entity := .company, household := { id := "c" }, company := { dividendsReceived := 1000000, participationBp := 1249 } } == 0
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection), more of the 2026 path. The fixtures' taxable income exactly (the tax itself is rounded to
+the shilling, so a one-shilling change of wages can hide in it): 1,200,000 -> 1,078,680 (as above); 2,400,000 -> 2,400,000
+- 75,600 - 66,000 - 36,000 = 2,222,400 (ITA s. 22A: NSSF 75,600 below 30 % and 360,000; SHIF 2.75 % of 200,000 x 12; AHL
+1.5 % x 12). VAT Act s. 5 (2) (b) 16 % on a registered company's sales of 1,000,025 -> 160,004 (whole-shilling sales tax only: 16 % of
+it is a whole number of shillings). -/
+-- provenance: statute (ITA Cap. 470 ss. 12C, 22A, Third Schedule Head B para 9; NSSF Act 2013 Third Schedule; VAT Act Cap. 476 s. 5 (2) (b), law/ke_income_tax_act_2026_kra_official.pdf.txt, via anchor anchor_KeGlobal_totCharge_a21 / anchor_KeGlobal_vatK)
+#guard KeGlobal.Y2026.Pit.hR.adults.map (fun a => (KeGlobal.Y2026.Pit.person26 none a true).taxable) == [1078680]
+#guard KeGlobal.Y2026.Pit.hNR.adults.map (fun a => (KeGlobal.Y2026.Pit.person26 none a true).taxable) == [1078680]
+#guard KeGlobal.Y2026.Pit.hHi.adults.map (fun a => (KeGlobal.Y2026.Pit.person26 none a true).taxable) == [2222400]
+#guard (match Lean.Json.parse "{\"id\":\"v\",\"year\":2026,\"entity\":\"company\",\"date\":\"2026-03-15\",\"company\":{\"vatRegime\":\"keRegistered2026\",\"vatDomesticResident\":true,\"vatOrdinaryCorporation\":true,\"sales\":[{\"good\":\"other\",\"sub\":\"keOrdinaryDomestic\",\"net\":1000025}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (KeGlobal.Y2026.keOrdinaryBusiness26 g).map (·.due) == [160004] | .error _ => false) | .error _ => false)
+-- B8 statute tests (2): end
+
+-- B8 statute tests (3): begin
+/- B8 (wrong-number detection): ITA s. 7 (2) (law/ke_income_tax_act_2026_kra_official.pdf.txt): a resident company controlling
+12.5 % or more of a resident payer leaves that dividend out of its profit; of 1,000,000 received, 500,000 paid by
+non-resident companies stays taxable: 500,000 exempt (the min with the total had hidden the rate). -/
+-- provenance: statute (ITA Cap. 470 s. 7 (2), law/ke_income_tax_act_2026_kra_official.pdf.txt)
+#guard (match Lean.Json.parse "{\"id\":\"c\",\"year\":2026,\"entity\":\"company\",\"company\":{\"dividendsReceived\":1000000,\"foreignDividendsReceived\":500000,\"participationBp\":1250}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => KeGlobal.MF.exemptDivs KeGlobal.Y2026.model g == 500000 | .error _ => false) | .error _ => false)
+-- B8 statute tests (3): end

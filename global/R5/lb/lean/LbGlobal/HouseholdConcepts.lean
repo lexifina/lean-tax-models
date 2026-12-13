@@ -67,26 +67,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -95,7 +100,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -274,7 +279,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -320,31 +325,31 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## LB: Income Tax Law (Decree-Law 144/1959) -/
 
 def rules25 : List Rule := [
-  { key := "employerHousingValue", who := .adult, name := "Employer-provided housing (benefit in kind, Title II & NSSF)",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Employer-provided housing (benefit in kind, Title II & NSSF)",
     statute := "DL 144/1959 art. 49 (المنافع النقدية والعينية: cash and non-cash employment benefits) & SSC arts. 68(1), 69 (المنافع المقدمة عيناً ولا سيما المسكن)",
-    taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a), acts := [.add "wages" .every] },
-  { key := "employeeShareBenefit", who := .adult, name := "Employee share/equity award benefit (Title II & NSSF)",
+    taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a), acts := [.add TaxKernel.K.«wages» .every] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Employee share/equity award benefit (Title II & NSSF)",
     statute := "DL 144/1959 art. 49 (المنافع النقدية والعينية: cash and non-cash employment benefits) & SSC art. 68(1)",
-    taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a), acts := [.add "wages" .every] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+    taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a), acts := [.add TaxKernel.K.«wages» .every] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Income Tax Law (Decree-Law 144/1959) (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "businessRevenue", who := .adult, name := "Title I real-profit business income (revenue less deductible costs)",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Title I real-profit business income (revenue less deductible costs)",
     statute := "DL 144/1959 art. 7 (إن الربح الصافي هو مجموع واردات المكلف الخاضعة للضريبة بعد تنزيل جميع النفقات والأعباء) & art. 32 (4-25 %)",
-    taxable := fun a _ => pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun a _ => pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Law (Decree-Law 144/1959) (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEmployedByParent", who := .child, name := "Child wages deductible from parent's Title I business profit",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEmployedByParent», who := .child, name := "Child wages deductible from parent's Title I business profit",
     statute := "DL 144/1959 art. 7(4) (الرواتب والأجور وكل ما يدفع للمستخدمين والعملة بدلاً عن خدماتهم; subject to arm's-length limit art. 7 disallowance 6)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then pos (TaxKernel.K.«childEarnings».int c) else 0, acts := [.sub "selfEmployment" .pit] } ]
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then pos (TaxKernel.K.«childEarnings».int c) else 0, acts := [.sub TaxKernel.K.«selfEmployment» .pit] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Cost basis of real estate acquired by inheritance or gift (appraised value at acquisition)",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost basis of real estate acquired by inheritance or gift (appraised value at acquisition)",
     statute := "DL 144/1959 art. 45(3)(c) & MoF Decision 517/2018 art. 19(3)(ب) (Decision 990/2019, legiliban_dec517_2018_art45.html: إذا كان التملك ناتجاً عن طريق الإنتقال إرث/وصية/هبة تعتمد كقيمة تملك القيمة التي تم تخمينها)",
     rw := basisRw true true true },
-  { key := "donatedToCharity", name := "Charitable donation of asset (no disposal gain; Title I 10 % cap)",
+  { key := TaxKernel.K.«donatedToCharity», name := "Charitable donation of asset (no disposal gain; Title I 10 % cap)",
     statute := "DL 144/1959 art. 45(3)(c) (gratuitous transfer not a taxable real-estate sale) & art. 7(9) / Decree 14913/1970 (Decree 1785/1979: deductible up to 10 % of Title I net profit)",
     rw := charityRw2 true 2 } ]
 def disp26 : List DispRule := disp25

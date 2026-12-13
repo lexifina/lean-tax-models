@@ -3,6 +3,8 @@ import RwGlobal.Y2026.Model
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RwGlobal.FamilyIds
+import RwGlobal.ChargeIds
 
 /-!
 # RW: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -22,7 +24,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -61,8 +63,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- The ordinary dividend scalar represents the existing resident-payer withholding
 profile under art. 60, not an assertion about an individual's registration history.
@@ -116,8 +118,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Withholding tax on interest (15 %)" .interest (h.interest) "household interest" else [])
-  ++ (if m.year == "2025" || m.year == "2026" then
+  (if (m.year == 2025 || m.year == 2026) && (true) then viaRecord m args g "1100 Withholding tax on interest (15 %)" .interest (h.interest) "household interest" else [])
+  ++ (if m.year == 2025 || m.year == 2026 then
         if h.dividends ≤ 0 then [] else
         match scalarDividendRate g with
         | none => []
@@ -126,21 +128,21 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
             viaRecord m args g "1100 Withholding tax on dividends (15 %)" .dividend (h.dividends) "household dividends"
           else
             -- Art. 60: « cinq pourcent (5%) », listed securities and Rwanda/EAC resident.
-            [charge .pit "Withholding tax on listed dividends (5 %)" h.dividends.toNat id
+            [charge .pit "Withholding tax on listed dividends (5 %)" (chargeId := some RwGlobal.ChargeIds.WithholdingTaxOnListedDividends5) h.dividends.toNat id
               (fun y => y * 5 / 100) (event := "household dividends")
-              (statute := if m.year == "2026" then
+              (statute := if m.year == 2026 then
                 "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83); 2026: Law 027/2022 art. 60 reduced-rate para. 1° (listed dividends 5 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read"
               else
                 "Law 027/2022 art. 60, reduced-rate paragraph 1° (Official Gazette Special 28/10/2022 p. 83)")]
       else [])
-  ++ (if (m.year == "2025" || m.year == "2026") then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Personal income tax on business profit" x id (fun y => (Schedule.ofList [(0, 0), (720000, 1000), (1200000, 2000), (2400000, 3000)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "Law 027/2022 art. 12: 0 % to RWF 720,000, 10 % to 1,200,000, 20 % to 2,400,000, 30 % above")) else none)) else [])
+  ++ (if (m.year == 2025 || m.year == 2026) then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Personal income tax on business profit" x id (fun y => (Schedule.ofList [(0, 0), (720000, 1000), (1200000, 2000), (2400000, 3000)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "Law 027/2022 art. 12: 0 % to RWF 720,000, 10 % to 1,200,000, 20 % to 2,400,000, 30 % above")) else none)) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
-  { name := "statutory corrections (household heads)", covers := [],
+  { name := "statutory corrections (household heads)", id := some RwGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads, covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m], unsupported := fun args g => m.unsupported args g ++ scalarDividendNotes g }

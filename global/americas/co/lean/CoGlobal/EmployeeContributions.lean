@@ -152,7 +152,7 @@ qualification for the model's assigned claimant, including custody/support
 certification under Law2411 art3. Neither age nor a general disability input
 establishes these facts. Other relatives and claimant allocation remain outside
 the current child profile. Original URLs/hashes/words: owners/CO/FIXES.md. -/
-def qualifiedChildren (c : Canon) : Nat :=
+def qualifiedChildren (c : HouseholdLine) : Nat :=
   let raw := (c.raw.getObjValAs? (Array Json) "children").toOption.getD #[]
   (c.children.zipIdx.filter fun (child, i) =>
     let record := (raw[i]?).getD Json.null
@@ -163,7 +163,7 @@ def qualifiedChildren (c : Canon) : Nat :=
 /-- ET arts. 38(a), 40-1 and 41: `coQualifiedBankInterestReceived` is the part
 of household interest received from supervised Colombian financial intermediaries
 by its sole adult, a resident individual not required to keep books. -/
-def qualifiedBankInterest2025 (c : Canon) : Int :=
+def qualifiedBankInterest2025 (c : HouseholdLine) : Int :=
   if c.year != 2025 || c.adults.length != 1 then 0 else
   let amount := (PaidPensionHealth.integerField c.raw "coQualifiedBankInterestReceived").getD 0
   if amount <= c.interest then amount else 0
@@ -172,7 +172,7 @@ def qualifiedBankInterest2025 (c : Canon) : Int :=
 documented current rental deficit, not a carried loss. Gross rents are unknown:
 only use the net figure when adding gross receipts could not increase the
 limited exemptions. Taxable interest and rent must belong to the same adult. -/
-def currentRentalOffset (c : Canon) (p : CoTax.Person) : Int :=
+def currentRentalOffset (c : HouseholdLine) (p : CoTax.Person) : Int :=
   if c.adults.length != 1 || !(c.bool? "coDocumentedCurrentRentalDeficit").getD false ||
       c.rentalIncome >= 0 || c.interest <= 0 then 0 else
   let uvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
@@ -206,7 +206,7 @@ private def interestPaidKey := "coBankInterestMandatoryContributionsPaid"
 The one-based adult number certifies the sole liable borrower who paid all the qualifying
 interest. Wages and household order do not identify the payer. Joint borrowing and
 allocation of pooled capital income between two adults are not determined here. -/
-private def homeInterestPayer (c : Canon) : Option Nat := do
+private def homeInterestPayer (c : HouseholdLine) : Option Nat := do
   let count := c.adults.length
   let adults := TaxKernel.K.«adults».arr c.raw
   guard (adults.size == count && adults.all (fun adult => adult.getObj?.isOk))
@@ -223,14 +223,14 @@ private def homeInterestPayer (c : Canon) : Option Nat := do
 /-- ET arts. 55, 56, 336(2): actual current-year mandatory SGSSS/SGP payments by
 the sole resident adult, documented, unreimbursed, attributable exclusively to
 the taxable bank interest and not claimed elsewhere. No liability is inferred. -/
-private def bankInterestPaid (original : Canon) (taxableInterest : Int) : Int :=
+private def bankInterestPaid (original : HouseholdLine) (taxableInterest : Int) : Int :=
   let amount := (PaidPensionHealth.integerField original.raw interestPaidKey).getD 0
   if amount > 0 && amount <= taxableInterest && original.adults.length == 1 &&
       (TaxKernel.K.«adults».arr original.raw).size == 1 && (TaxKernel.K.«adults».arr original.raw).all residentProfile &&
       residentProfile original.raw && noItems original.raw "incomes" && noItems original.raw "disposals" &&
       PaidPensionHealth.integerField original.raw "interest" == some original.interest then amount else 0
 
-def out (args : List String) (original : Canon) : Out :=
+def out (args : List String) (original : HouseholdLine) : Out :=
   let statedHome := (PaidPensionHealth.integerField original.raw "homeLoanInterest").getD 0
   let homePayer := homeInterestPayer original
   let eligibleHome := homePayer.isSome && residentProfile original.raw &&
@@ -347,7 +347,7 @@ def declaredYearMatches (record : Json) (year : Nat) : Bool :=
 asset, after fiscal cost, ordinary recapture, exemptions and loss offsets. The general
 input requires completed holding months; the existing land input includes the term.
 Neither input includes inventory or amounts also reported as itemized disposals. -/
-private def confirmedFixedGain (c : Canon) : Int :=
+private def confirmedFixedGain (c : HouseholdLine) : Int :=
   let amount := if (c.raw.getObjVal? fixedGainKey).isOk then
     if (c.raw.getObjVal? landKey).isOk || (PaidPensionHealth.integerField c.raw "coFixedAssetHeldMonths").getD 0 < 24 then 0 -- ET art. 300: «un término de dos años o más».
     else (PaidPensionHealth.integerField c.raw fixedGainKey).getD 0
@@ -360,14 +360,14 @@ private def confirmedFixedGain (c : Canon) : Int :=
 
 private def gainNote := "capitalGains: unclassified aggregate gains have no determined tax here. Report itemized disposals, or declare one final taxable amount under ET arts. 300 and 314: coTaxableFixedAssetGain with coFixedAssetHeldMonths, or coTaxableFixedLandGain under its land-specific conditions."
 
-private def hasEmployerPlan (c : Canon) : Bool :=
+private def hasEmployerPlan (c : HouseholdLine) : Bool :=
   (TaxKernel.K.«adults».arr c.raw).any fun adult => TaxKernel.K.«employerPensionContribution».int adult > 0
 
 private def planNote := "Employer pension allocation: PIT and employee contributions on the allocation are undetermined without its tax and salary facts. coVestedVoluntaryPensionConfirmed certifies one ordinary private employee, twelve full equal periods, additional vested current-year funding to a supervised voluntary individual account, no withdrawal, AFC, other exempt payments or deductions. coPrivatePensionPayTreatment separately classifies the payment as salary or agreed nonSalary remuneration. Unclassified funding is not an exemption."
 
 /-- ET 126-1, 206(10), 336(3): the employer payment is included in labour income;
 the plan exemption and the subsequent wage exemption share one annual ceiling. -/
-private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option Out := do
+private def planOut (args : List String) (c : HouseholdLine) (ordinary : Out) : Option Out := do
   guard ((c.year == 2025 || c.year == 2026) && !args.contains "--oecd" &&
     (c.bool? "w5Contrib").getD true && !TaxKernel.K.«coPlanOutsideResidentHousehold».bool c.raw &&
     residentProfile c.raw && c.adults.length == 1 &&
@@ -422,7 +422,7 @@ private def planOut (args : List String) (c : Canon) (ordinary : Out) : Option O
 -- subsidio familiar en dinero (cuota monetaria) for permanent workers earning <= 4 SMMLV
 -- (>= 96 hrs/mo) whose combined household income <= 6 SMMLV, per dependant child <= 18
 -- (2026 SMMLV 1,750,905 COP, Decreto 1469/2025 & Decreto 0159/2026; 2025 SMMLV 1,423,500 COP).
-private def withSubsidioFamiliar (args : List String) (c : Canon) (o : Out) : Out :=
+private def withSubsidioFamiliar (args : List String) (c : HouseholdLine) (o : Out) : Out :=
   let cuota := TaxKernel.K.«coSubsidioFamiliarMonthlyCuota».int c.raw
   if cuota <= 0 || args.contains "--oecd" || !(c.year == 2025 || c.year == 2026) || !residentProfile c.raw then o else
   let minAnnual := 12 * minimumWage c.year
@@ -436,7 +436,7 @@ private def withSubsidioFamiliar (args : List String) (c : Canon) (o : Out) : Ou
     unsupported := o.unsupported.filter (fun s => !s.startsWith "subsidio familiar")
     detail := o.detail ++ [Out.d "subsidioFamiliarMonthlyCuota" cuota, Out.d "subsidioFamiliarAnnual" sub] }
 
-private def assessedOut (args : List String) (c : Canon) : Out :=
+private def assessedOut (args : List String) (c : HouseholdLine) : Out :=
   let wages := out args c
   let ordinary := withSubsidioFamiliar args c (if !hasEmployerPlan c then wages else
     (planOut args c wages).getD { wages with unsupported := wages.unsupported ++ [planNote] })
@@ -453,7 +453,7 @@ private def assessedOut (args : List String) (c : Canon) : Out :=
       [Out.d "taxableFixedAssetGain" gain, Out.d "fixedAssetOccasionalTax" tax]
       else [Out.d "taxableFixedLandGain" gain, Out.d "fixedLandOccasionalTax" tax]) }
 
-private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
+private def landRoute (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let routed := m.route g
   let routed := if hasEmployerPlan routed && (g.entity != .household || !residentProfile g.raw ||
       !noItems g.raw "incomes" || !noItems g.raw "disposals" || !g.incomes.isEmpty || !g.disposals.isEmpty ||
@@ -475,9 +475,32 @@ def wrap (m : GlobalModel) : GlobalModel :=
     route := landRoute m
     pit := fun args c =>
       if c.raw == Json.null then m.pit args c else
-      (assessedOut args (if m.year == "2026" then { c with year := 2026 } else c)).toJson
+      (assessedOut args (if m.year == 2026 then { c with year := 2026 } else c)).toJson
     unsupported := fun args g => m.unsupported args g ++
       (if g.household.capitalGains > 0 && confirmedFixedGain (landRoute m g) < g.household.capitalGains then
         [gainNote] else []) }
 
 end CoGlobal.EmployeeContributions
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/et/estatuto_tributario_obj_20.transcription.txt: "ET art. 241 table (image estatuto_tributario_obj_20.gif): 0-1090 0%; >1090-1700 19%; >1700-4100 28% + 116 UVT; >4100-8670 33% + 788 UVT; >8670-18970 35% + 2296 UVT; >18970-31000 37% + 5901 UVT; >31000 39% + 10352 UVT", quoted; unit value law/dian_res_0193_2024.txt: "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025", quoted): the law's row formula at each start x 49,799 pesos - 1 / = / + 1 (an exact upper endpoint stays in its row: "hasta") and 10 % above 31,000 UVT; the tax is within half a peso of the exact amount (ticks = 10,000 x pesos)
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 54280909 - 0).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 54280910 - 0).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 54280911 - 1900).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 84658299 - 57717039100).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 84658300 - 57717041000).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 84658301 - 57766842800).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 204175899 - 392416117200).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 204175900 - 392416120000).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 204175901 - 392416123300).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 431757329 - 1143434835700).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 431757330 - 1143434839000).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 431757331 - 1143385043500).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 944687029 - 2938638986500).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 944687030 - 2938638990000).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 944687031 - 2938638993700).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 1543768999 - 5155242275300).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 1543769000 - 5155242279000).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 1543769001 - 5155192483900).natAbs ≤ 5000
+#guard (10000 * CoGlobal.EmployeeContributions.tax2412025 1698145900 - 5757262390000).natAbs ≤ 5000
+-- B4 unit-scaled statute tests: end

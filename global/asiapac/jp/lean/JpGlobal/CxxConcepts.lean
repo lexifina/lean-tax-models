@@ -1,6 +1,8 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
+import JpGlobal.ChargeIds
 
 /-!
 # JP: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -40,7 +42,7 @@ def optStr (j : Json) (ks : List String) : Option String :=
 def adultsJ (g : CanonGlobal) : List Json := (TaxKernel.K.«adults».arr g.household.raw).toList
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -124,6 +126,9 @@ structure Exit where
   orValue : Int := 0
   minTotalGain : Int := -1
   kind : ExitKind
+  /-- L057 (reviewer D16 2026-12-12): the typed id of the charges this rule makes (later rules pick them by it, not by their
+  tax text); not printed -/
+  chargeId : Option ChargeId := none
   deriving Inhabited
 
 /-- a rule keyed to the day the asset sold was acquired (`acquisitionDate` on the disposal) -/
@@ -136,15 +141,20 @@ structure AcqRule where
   name : String
   statute : String
   kinds : List AssetKind
-  /-- acquired before this date (YYYY-MM-DD) -/
-  before : String
-  /-- and on or after this date ("" = no lower bound) -/
-  onOrAfter : String := ""
+  /-- acquired before this day. L057 (reviewer D4 2026-12-12): a typed calendar day checked when the table is built (was a
+  `YYYY-MM-DD` String, compared as text; `iso` gives the same text) -/
+  before : TaxKernel.Global.CalDay
+  /-- and on or after this day (`none` = no lower bound; L057, reviewer D4: was a String, `""` for none) -/
+  onOrAfter : Option TaxKernel.Global.CalDay := none
   /-- only holdings below this stake (bp; −1 = any) -/
   stakeBelowBp : Int := -1
   kind : AcqKind := .exempt
   deriving Inhabited
 
+/-- The cross-border and time rules of one model (inbound regimes, work abroad (`ForeignWork`), non-residents, exit,
+acquisition dates). **Year (L055, reviewer D4 2026-12-12):** the year is not a field: `wrapModel` asks `rules m.year` for
+the year of each model of the dated model, and in this model `rules` ignores the year, so one rule set holds for every
+year it answers (the 2025 base and its year plans); a rule that changes with the year must branch in `rules`. -/
 structure Rules where
   inbound : List Inbound := []
   foreignWork : Option ForeignWork := none
@@ -180,7 +190,7 @@ def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int) : Op
       && (!r.election || elected || (decide (r.autoAbove ≥ 0) && decide (w > r.autoAbove)))
       && (!r.foreignersOnly || !isNational cc a)
 
-def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def inboundCharges (cc : String) (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let c := g.household
   let child := c.children.any (fun k => decide (k.age < 18))
   let year : Int := (optInt g.raw [TaxKernel.K.«year».name]).getD ((optInt c.raw [TaxKernel.K.«year».name]).getD 2025)
@@ -195,7 +205,7 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a [TaxKernel.K.«yearsNonResidentBefore».name]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
-def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def foreignWorkCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
   | some f =>
@@ -213,7 +223,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
-def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def nonResidentCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
   | none => []
   | some n =>
@@ -229,7 +239,7 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
         | .bands bs => bandsTax bs w
       some (flatCharge .pit s!"{n.name} (adult {i + 1})" (t - scale) (base := w) (statute := n.statute))
 
-def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def exitCharges (rs : Rules) (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.exit with
   | none => []
   | some e =>
@@ -254,7 +264,7 @@ def exitCharges (rs : Rules) (pit : List String → Canon → Json) (args : List
           | .flat bp => mulBp gain bp
           | .bands bs => bandsTax bs gain
           | .ordinary incl => jsonIncomeTax (pit args (withWages c i (mulBp gain incl))) - jsonIncomeTax (pit args c)
-        some (flatCharge .pit s!"{e.name} (adult {i + 1})" t (event := s!"departure {d}") (base := gain) (statute := e.statute))
+        some (flatCharge .pit s!"{e.name} (adult {i + 1})" t (event := s!"departure {d}") (base := gain) (statute := e.statute) (chargeId := e.chargeId))
 
 /-- whole months from date `a` to date `b` (YYYY-MM-DD), 0 when unreadable or negative -/
 def monthsBetween (a b : String) : Nat :=
@@ -282,7 +292,7 @@ def acqAdjust (rs : Rules) (g : CanonGlobal) : CanonGlobal :=
         | .obj _ => (r.setObjVal! TaxKernel.K.«heldMonths».name (toJson hm)).setObjVal! TaxKernel.K.«acquiredYear».name (toJson ay)
         | _ => r
       let stake := (optInt r [TaxKernel.K.«stakeBp».name]).getD d.stakeBp
-      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before) && (x.onOrAfter == "" || decide (a ≥ x.onOrAfter))
+      match rs.acq.find? (fun x => x.kinds.contains d.kind && decide (a < x.before.iso) && x.onOrAfter.all (fun d => decide (a ≥ d.iso))
           && (decide (x.stakeBelowBp < 0) || decide (stake < x.stakeBelowBp))) with
       | none => (d1, r1)
       | some x =>
@@ -325,12 +335,13 @@ def nr (_yr : String) : NonResident :=
 def ex (_yr : String) : Exit :=
   { name := "国外転出時課税 (所得税法 60条の2)",
     statute := "所得税法 60条の2 (resident five of the ten years before; securities of ¥100 million or more; deemed sale at market value); 租税特別措置法 37条の10, 37条の11 (15 %); 復興特別所得税 2.1 %",
-    kinds := [.listedShares, .unlistedShares, .bonds], minYears := 5, minTotalValue := 99999999, kind := .flat 1532 }
+    kinds := [.listedShares, .unlistedShares, .bonds], minYears := 5, minTotalValue := 99999999, kind := .flat 1532,
+    chargeId := some JpGlobal.ChargeIds.DepartureTax }
 def rules (_yr : String) : Rules :=
   { nonResident := some (nr _yr), exit := some (ex _yr) }
 
-def family (yr : String) (pit : List String → Canon → Json) : Family :=
-  { name := "cross-border and time concepts (CXX)", covers := [],
+def family (yr : String) (pit : List String → HouseholdLine → Json) : Family :=
+  { name := "cross-border and time concepts (CXX)", id := some JpGlobal.FamilyIds.crossBorderAndTimeConceptsCxx, covers := [],
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "JP" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
@@ -341,8 +352,8 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
       | _ => cs }
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
-  let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  let rs := rules (toString m.year)
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family (toString m.year) m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end JpGlobal.CxxConcepts

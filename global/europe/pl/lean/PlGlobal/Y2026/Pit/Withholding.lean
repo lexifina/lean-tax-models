@@ -56,3 +56,14 @@ def annualAlone (p : PersonIn) : Int :=
   (compute { adults := [p] }).incomeTax
 
 end PlTax26
+
+-- B5 statute tests: begin (grosze / whole złoty; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ustawa o PIT art. 21 ust. 1 pkt 148 and ust. 44: wages of a taxpayer under 26 exempt up to "85 528 zł" a year, via anchor anchor_PlTax26_zeroPitLimit): one month of 5 000 zł with 0 / 84 528 / 85 528 zł already exempt
+#guard (PlTax26.whMonth true false false {} 500000).cumExempt == 500000
+#guard (PlTax26.whMonth true false false {} 500000).advances == 0
+#guard (PlTax26.whMonth true false false { cumExempt := 8452800 } 500000).cumExempt == 8552800
+#guard (PlTax26.whMonth true false false { cumExempt := 8552800 } 500000).cumExempt == 8552800
+-- provenance: statute (ustawa o PIT art. 22 ust. 2 pkt 1-2: koszty uzyskania przychodów "250 zł" a month (300 zł for a commuter), via anchor anchor_PlTax26_kup; art. 26 ust. 1 pkt 2 ZUS 9,76 + 1,5 + 2,45 %; art. 27 ust. 1 12 %; art. 32 ust. 3 kwota zmniejszająca 300 zł with PIT-2; Ordynacja podatkowa art. 63 § 1 rounding): January advance on 10 000 zł, 2026: (10 000 - 250 - 1 371) x 12 % - 300 = 705,48 -> 705 zł; commuter (10 000 - 300 - 1 371) x 12 % - 300 = 699,48 -> 699 zł
+#guard (PlTax26.whMonth false true false {} 1000000).advances == 705
+#guard (PlTax26.whMonth false true true {} 1000000).advances == 699
+-- B5 statute tests: end

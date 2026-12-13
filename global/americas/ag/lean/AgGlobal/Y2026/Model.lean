@@ -12,6 +12,8 @@ from `y2026/build/b1/ag_cfg.json`.
 |---|---|
 | ABST, company income tax | unchanged (B) | same |
 | PIT, others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
 -/
 
 namespace AgGlobal.Y2026
@@ -27,10 +29,10 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Antigua and Barbuda Sales Tax" => .replace ((AgGlobal.model.families.filter (·.name == "Antigua and Barbuda Sales Tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: ABST 17 % unchanged for 2026 (research ag.json, B)" } })
-  | "1200 Income tax (companies)" => .replace ((AgGlobal.model.families.filter (·.name == "1200 Income tax (companies)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: 2026 measures (reviewer R9): the 2026 Budget Statement (4.12.2025) creates no tax and changes no rate: it keeps ABST zero-rating of essential foods, fuel, LPG and electricity subsidies, suspends the CET on selected foods, and relies on compliance (ABST digitisation, e-invoicing, customs scanning, a new IRD system). The 2025 laws on laws.gov.ag (Acts 1-23, S.R.O. (research B; builder B12)" else "; 2026: Company income tax 25 % unchanged for 2026 (research ag.json, B)") } })
+  | "Antigua and Barbuda Sales Tax" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: ABST 17 % unchanged for 2026 (research ag.json, B)" } })
+  | "1200 Income tax (companies)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: 2026 measures (reviewer R9): the 2026 Budget Statement (4.12.2025) creates no tax and changes no rate: it keeps ABST zero-rating of essential foods, fuel, LPG and electricity subsidies, suspends the CET on selected foods, and relies on compliance (ABST digitisation, e-invoicing, customs scanning, a new IRD system). The 2025 laws on laws.gov.ag (Acts 1-23, S.R.O. (research B; builder B12)" else "; 2026: Company income tax 25 % unchanged for 2026 (research ag.json, B)") } })
   | "2200 Social Security and Medical Benefits (employer)" =>
     .same "S.I. 60 of 2016 Schedule 1 ends at the 2025 row (rates reach the stated maximum by 1.1.2025), so 2026 keeps the 2025 rates: private employee 7 %, employer 9 % (public 6 % / 9 %), ceiling $6,500 a month (Schedule 2); (builder B15, B)"
   | "1100 capital income and gains stacked on the 1.x model" =>
@@ -61,6 +63,11 @@ def ubt (profit : Int) : Int :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ubt 42000 == 0 ∧ ubt 120000 == 6240 ∧ ubt 186000 == 11520 ∧ ubt 286000 == 36520 ∧ ubt (-5) == 0
+
+-- provenance: statute (UBT Act 2016 Schedule I, income year 2017 and subsequent years, sole trader: "$0.00 to $42,000.00 0%", "$42,001.00 to $186,000.00 8%", "$186,000.00 and over 25%")
+/- 123,457: (123,457 - 42,000) x 8 % = 6,516.56 -> 6,516; 200,000: 144,000 x 8 % = 11,520 + 14,000 x 25 % = 3,500 -> 15,020;
+286,001: 11,520 + 100,001 x 25 % = 25,000.25 -> 36,520. -/
+#guard ubt 123457 == 6516 ∧ ubt 200000 == 15020 ∧ ubt 286001 == 36520
 
 def ubtFamily26 : Family :=
   { name := "1100 Unincorporated Business Tax", covers := [.pit],
@@ -115,8 +122,8 @@ def model : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -125,12 +132,14 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (AgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((AgGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [AgGlobal.Capital.capF.name]
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["Antigua and Barbuda Sales Tax", "1200 Income tax (companies)"].all fun n => (AgGlobal.model.families.filter (·.name == n)).length == 1
 end AgGlobal.Y2026
 
 namespace AgGlobal

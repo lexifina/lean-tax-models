@@ -47,7 +47,7 @@ a different actual market value is stated; the statutory floor cannot lower it. 
 def gain (x : Disposal) (j : Json) : Int :=
   max x.proceeds (TaxKernel.K.«marketValue».int j x.proceeds) - x.cost - x.costs
 
-def basisKnown (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
+def basisKnown (g : CanonGlobal) (c : HouseholdLine) (x : Disposal) (j : Json) : Bool :=
   x.kind.isShares && supportedClass j && PropertyGains.nativeFactsKnown j &&
   PropertyGains.datesKnown g j && FamilyReceipts.personKnown c j &&
   SavingsRecords.resident c j &&
@@ -72,7 +72,7 @@ def currentLoss (j : Json) (amount : Int) : Option Int :=
 /-- None means unresolved scope, not a legally determined exemption. Article5(k)
 exempt losses never offset other savings. Nonexempt current losses stay with their
 actual owner, subject to article24(4) and the ordinary documented-sale contract. -/
-def taxable (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Option Int :=
+def taxable (g : CanonGlobal) (c : HouseholdLine) (x : Disposal) (j : Json) : Option Int :=
   if !basisKnown g c x j then none else
   if exempt g j then some 0 else
   let amount := gain x j
@@ -89,7 +89,7 @@ cent. A `bonds` disposal therefore adds its result (proceeds less cost and costs
 no holding threshold applies to it. -/
 def debtIncome (x : Disposal) : Int := x.proceeds - x.cost - x.costs
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if !SavingsRecords.current g || g.entity == .company || !(g.disposals.any (fun x => x.kind.isShares || x.kind == .bonds))
   then c else
@@ -128,4 +128,28 @@ def model (m : GlobalModel) : GlobalModel :=
 
 def dated (d : DatedModel) : DatedModel :=
   { base := model d.base, years := d.years.map model }
+/-! O6C exact-value checks (national Andorra IRPF art. 5(k), 2026; Llei 5/2014 text per owners/AD/SECURITIES_REVIEW.md).
+Gain = 53719 - 21347 = 32372 (art. 25-26). `some 0` = exempt, `none` = facts unresolved (not computed). -/
+def o6cJ (s : String) : Json := (Json.parse s).toOption.getD Json.null
+def o6cG (s : String) : CanonGlobal := match (parseGlobal (o6cJ s)).toOption with | some g => g | none => default
+def o6cT (d : String) : List (Option Int) :=
+  let g := o6cG ("{\"schema\":\"global/2.0\",\"year\":2026,\"id\":\"p\",\"household\":{\"adults\":[{\"wages\":40000}]},\"disposals\":[" ++ d ++ "]}")
+  let c := AdGlobal.Y2026.model.route g
+  (PropertyGains.items g).map fun (x,j) => taxable g c x j
+-- provenance: statute (IRPF 5(k) «com a mínim, durant els deu anys anteriors a la transmissió»: 2016-03-15 to 2026-03-15 is ten years, exempt; one day less is not, and with no stake history the case is unresolved)
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"acquired\":\"2016-03-15\",\"date\":\"2026-03-15\"}" == [some 0]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"acquired\":\"2016-03-15\",\"date\":\"2026-03-14\"}" == [none]
+-- provenance: statute (IRPF 5(k) «no hagi tingut una participació superior al 25 %»: max related stake 2500 bp exempt; 2501 bp taxable 32372, also when the current stake is 2400 bp; a current stake 2501 bp alone proves the exemption unavailable)
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":2500,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\",\"adShareMaxRelatedStakeBp\":2500}" == [some 0]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":2501,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\",\"adShareMaxRelatedStakeBp\":2501}" == [some 32372]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":2400,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\",\"adShareMaxRelatedStakeBp\":2501}" == [some 32372]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":2501,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\"}" == [some 32372]
+-- provenance: property (a stake is at most 100 % = 10000 bp: 10000 computed 32372, 10001 rejected; same for the related-stake maximum)
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":10000,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\"}" == [some 32372]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":10001,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\"}" == [none]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":10000,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\",\"adShareMaxRelatedStakeBp\":10000}" == [some 32372]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":10000,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\",\"adShareMaxRelatedStakeBp\":10001}" == [none]
+-- provenance: property (the equity path takes only indexBp 10000 (= coefficient 1.0): computed 32372; any other index is left not computed)
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":3000,\"indexBp\":10000,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\"}" == [some 32372]
+#guard o6cT "{\"kind\":\"listedShares\",\"proceeds\":53719,\"cost\":21347,\"stakeBp\":3000,\"indexBp\":10001,\"acquired\":\"2020-03-15\",\"date\":\"2026-03-14\"}" == [none]
 end AdGlobal.SecuritiesGains

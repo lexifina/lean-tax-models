@@ -99,7 +99,7 @@ def model : GlobalModel := TmGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard ((employerPension26.run [] { id := "w", household := { id := "w", adults := [{ wages := 36000 }] } } []).map (·.due)) == [7200]
 #guard ((employerPension26.run [] { id := "c2", household := { id := "c2", adults := [{ wages := 45000 }, { wages := 25000 }] } } []).map (·.due)) == [9000, 5000]
 #guard ((employerPension26.run [] { id := "z", household := { id := "z", adults := [{ wages := 0 }] } } []).map (·.due)) == []

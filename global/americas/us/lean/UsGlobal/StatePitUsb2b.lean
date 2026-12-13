@@ -795,3 +795,18 @@ def ncCompanyCharges (g : CanonGlobal) : List Charge :=
   fran ++ cit ++ ptet ++ prop
 
 end UsGlobal.StatePitB2
+
+-- B7 statute tests: begin (dollars, tax year 2026, wage-only resident households, federal AGI = wages; expected values by arithmetic from the anchored rate (UsGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Nc
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- N.C.G.S. § 105-153.7 (a): 3.99 % for taxable years beginning after 2025; § 105-153.5 (a) (1): standard deduction
+   $12,750 single, $25,500 married filing jointly. Single on 112,750: (112,750 - 12,750) x 3.99 % = 3,990; on 122,750:
+   4,389 (3.99 % of 10,000 more = 399); joint on 62,750 + 62,750: (125,500 - 25,500) x 3.99 % = 3,990. -/
+-- provenance: statute (N.C.G.S. §§ 105-153.7 (a), 105-153.5 (a) (1), via anchor anchor_UsGlobal_StatePitB2_ncRateBp)
+#guard [112750, 122750].map (fun w => (UsGlobal.StatePitB2.ncCompute (b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"NC\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).map (·.tax)) == [some 3990, some 4389]
+#guard (UsGlobal.StatePitB2.ncCompute (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"NC\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":62750},{\"age\":40,\"wages\":62750}]}}")).map (·.tax) == some 3990
+end B7Nc
+-- B7 statute tests: end

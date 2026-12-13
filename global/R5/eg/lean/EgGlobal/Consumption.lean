@@ -1,3 +1,4 @@
+import EgGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
@@ -80,7 +81,7 @@ The current model applies the small-business result only with complete facts. -/
 
 def vatBasketLines (g : CanonGlobal) : List Spend :=
   (consumptionX g).map fun (s, x) =>
-    if s.good == .water && x.sub == "egBottledStillWater" then { s with good := .other } else s
+    if s.good == .water && EgGlobal.EgSub.ofText x.sub == EgGlobal.EgSub.«egBottledStillWater» then { s with good := .other } else s
 
 def vatCompanyRaw (g : CanonGlobal) : Lean.Json :=
   match g.raw.getObjVal? TaxKernel.K.«company».name with
@@ -160,13 +161,13 @@ def cigStatute : String :=
 
 def cigCharges (g : CanonGlobal) : List Charge :=
   ((consumptionX g).zipIdx.filter fun ((s, _), _) => s.good == .cigarettes).map fun ((s, x), i) =>
-    charge .excise "ضريبة الجدول (السجائر)" s.amount id (fun _ => cigTax s.amount s.quantity x.imported (dayOfYear? g.year x.date))
+    charge .excise "ضريبة الجدول (السجائر)" s.amount id (fun _ => cigTax s.amount s.quantity x.imported (dayOfYear? g.year x.date.text))
       (event := s!"cigarettes {i + 1}") (bearer := .consumer) (statute := cigStatute)
 
 /-! ### Table tax on soft drinks -/
 
 def softDrinks : ExciseRule :=
-  { good := .nonAlcoholic, sub := "softDrinks", name := "ضريبة الجدول (المياه الغازية)", adValoremBp := 800,
+  { good := .nonAlcoholic, sub := EgGlobal.EgSub.«softDrinks».text, name := "ضريبة الجدول (المياه الغازية)", adValoremBp := 800,
     valueBase := .retail, statute := "VAT Law 67/2016 art. 12, Table ثانياً item 1 (8 % of the final consumer price, notes (1)-(2))" }
 
 def consumption : Family :=

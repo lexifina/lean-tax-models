@@ -123,6 +123,13 @@ def seRate : Int := 3920
 def seMinBase : Int := 143695 * 12
 /-- 3,5 × PP = 8.382,22 €/month (FURS LZP_7_2025 "3,5 PP"), × 12. -/
 def seMaxBase : Int := 838222 * 12
+/-- MQ3 (12 Dec 2026, law fix): ZPIZ-2 145. člen (2) (NPB 27, law/zpiz2_npb27_20261211.txt): "Za zavarovance iz 15. člena
+tega zakona se tako ugotovljeni dobiček za določitev zavarovalne osnove iz prejšnjega odstavka zniža za 25 %";
+Pravilnik o določanju zavarovalne osnove (Ur. l. RS 89/13, 11/15, 83/16, 72/17; PISRS PRAV11769 NPB 3,
+law/prav11769_npb3_20261212.txt) 2. člen (2) "Za zavarovance iz 15. člena ZPIZ-2 se dobiček iz prejšnjega odstavka zniža
+za 25 %" and 3. člen (2): a flat-rate s.p.'s profit is revenue less the normirani odhodki, before contributions. The
+reduction of the s.p. (15. člen) profit, in basis points; 25 % since 2016 (2014: 30 %, 2015: 28 %, 410. člen (3)). -/
+def seProfitReduction : Int := 2500
 
 /-- s.p. as a side occupation (not insured under ZPIZ-2 čl. 15): lump sums (FURS "Plačevanje pavšalnih prispevkov v
 letu 2025", refs/fu_Pavsalni_prispevki_2025.txt): pension/disability "46,28 EUR mesečno" to 31.3.2025 and "49,15" from
@@ -210,3 +217,16 @@ eura" (ZSDP-1 čl. 77, annual, no income test). -/
 def largeFamily (n : Nat) : Int := if n ≥ 4 then 60386 else if n = 3 then 49693 else 0
 
 end SiTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zpzr_npb1_20261211.txt: "atero se ugotavlja davčna osnova, v skladu z zakonom, ki ureja pokojninsko in invalidsko zavarovanje, obvezno zavarovan na podlagi samozaposlitve za polni delovni čas neprekinjeno vsaj devet mesecev, po stopnji: | Če znaša davčna osnova, za leto za katero se izračunava dohodnina, v eur | znaša dohodnina v eurih | nad | do | | | 72.000 | 20 % | 72.000 | | 14.400 + 35 % nad 72.000 – če zav", quoted; bands as printed: from 0: 20 %; from 72,000: 35 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard SiTax26.normSchedFull26.ticks 7199999 == 14399998000
+#guard SiTax26.normSchedFull26.ticks 7200000 == 14400000000
+#guard SiTax26.normSchedFull26.ticks 7200001 == 14400003500
+#guard SiTax26.normSchedFull26.ticks 7920000 == 16920000000
+-- provenance: statute (law/zpzr_npb1_20261211.txt: "e ugotavlja davčna osnova, v skladu z zakonom, ki ureja pokojninsko in invalidsko zavarovanje, ni bil obvezno zavarovan na podlagi samozaposlitve za polni delovni čas neprekinjeno vsaj devet mesecev, po stopnji: | Če znaša davčna osnova, za leto za katero se izračunava dohodnina, v eur | znaša dohodnina v eurih | nad | do | | | 33.000 | 20 % | 33.000 | | 6.600 + 35 % nad 33.000 (2) Ne gl", quoted; bands as printed: from 0: 20 %; from 33,000: 35 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard SiTax26.normSchedPart26.ticks 3299999 == 6599998000
+#guard SiTax26.normSchedPart26.ticks 3300000 == 6600000000
+#guard SiTax26.normSchedPart26.ticks 3300001 == 6600003500
+#guard SiTax26.normSchedPart26.ticks 3630000 == 7755000000
+-- B3 band statute tests: end

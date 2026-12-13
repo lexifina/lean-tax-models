@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -405,7 +410,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -462,67 +467,91 @@ open TaxKernel TaxKernel.Global Lean
 def ngNmw (_ : Json) : Int := 840000  /- NTA 2025 Fifth Schedule Part II para 5 (1)-(2): "exceeding the National Minimum Wage"; National Minimum Wage (Amendment) Act 2024, in force 29 July 2024: N70,000/month × 12 = N840,000/year; same amount applies 2025 and 2026 (no later amendment read). Year parameter of the statute; not read from case input. -/
 
 def rules25 : List Rule := [
-  { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (b), 4 (1) (a), 4 (2) ('five per cent of the amount expended by him in acquiring the asset, but if that amount cannot be so ascertained, five per cent of the market value of the asset at the time of the acquisition')",
     taxable := fun a _ => bp (pos (TaxKernel.K.«companyCarListPrice».int a)) 500,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Benefit in kind: employer-provided living accommodation",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Benefit in kind: employer-provided living accommodation",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (b), 5 (1) ('treated as being in receipt (in addition to any other emoluments) of emoluments at an annual rate equal to the annual value of the premises')",
     taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "farmIncome", who := .adult, name := "Gain or profit from agricultural trade or livestock",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Gain or profit from agricultural trade or livestock",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (a), 9 ('The gain or profit of an individual from any land used by him for agricultural purposes or from live-stock')",
     taxable := fun a _ => pos (TaxKernel.K.«farmIncome».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Gain or profit from trade, business, profession or vocation (gross revenue less allowable expenses)",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Gain or profit from trade, business, profession or vocation (gross revenue less allowable expenses)",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (a) ('gain or profit from any trade, business, profession or vocation'), 20 (1) ('there shall be deducted all outgoing and expenses, or any part thereof, wholly, exclusively, necessarily and reasonably incurred during that period and ultimately borne by that individual in the production of the income')",
     taxable := fun a _ => pos (pos (TaxKernel.K.«businessRevenue».int a) - pos (TaxKernel.K.«businessCosts».int a)),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of an unmarried infant child under a parent's settlement",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of an unmarried infant child under a parent's settlement",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 s. 16, Second Schedule Part II paras. 4 (1)-(2), 8 (settlement income paid to or for the benefit of an unmarried infant child exceeding N500 is treated as the settlor parent's income); s. 70 (1)-(2), (7); Deduction of Tax at Source (Withholding) Regulations 2024 reg. 3 (a), First Schedule (10 % final WHT on interest)",
     taxable := fun c _ => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > 500 then x else 0,
-    acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+    acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 s. 16, Second Schedule Part II para. 4 (2), s. 70 (1)-(2), (7) (an adult child, or an infant child with settlement income up to N500, is taxed on their own return)",
     taxable := fun c _ => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > 500 then 0 else x,
-    acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income",
+    acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (b), 10 (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
+
+/-- NTA 2025 s. 14 (1) (a): '5% of the amount expended by the employer' (bp). -/
+def carBikBp26 : Int := 500
+/-- NTA 2025 s. 14 (6): 'subject to a maximum of 20% of annual gross income' (bp). -/
+def housingCapBp26 : Int := 2000
 
 def rules26 : List Rule := [
-  { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
     statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) s. 14 (1) (a) ('5% of the amount expended by the employer in acquiring the asset, but if that amount cannot be so ascertained, 5% of the market value of the asset at the time of the acquisition')",
-    taxable := fun a _ => bp (pos (TaxKernel.K.«companyCarListPrice».int a)) 500,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Benefit in kind: employer-provided living accommodation (capped at 20 % of gross employment income)",
+    taxable := fun a _ => bp (pos (TaxKernel.K.«companyCarListPrice».int a)) carBikBp26,
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Benefit in kind: employer-provided living accommodation (capped at 20 % of gross employment income)",
     statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) s. 14 (6) ('additional emoluments equal to the annual rental value of the premises, subject to a maximum of 20% of annual gross income from the employment, excluding the rental value')",
     taxable := fun a _ =>
-      let grossEmp := pos (TaxKernel.K.«wages».int a) + bp (pos (TaxKernel.K.«companyCarListPrice».int a)) 500
-      min (pos (TaxKernel.K.«employerHousingValue».int a)) (bp grossEmp 2000),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "farmIncome", who := .adult, name := "Assessable profit from agricultural trade or livestock",
+      let grossEmp := pos (TaxKernel.K.«wages».int a) + bp (pos (TaxKernel.K.«companyCarListPrice».int a)) carBikBp26
+      min (pos (TaxKernel.K.«employerHousingValue».int a)) (bp grossEmp housingCapBp26),
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Assessable profit from agricultural trade or livestock",
     statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) ss. 4 (1) (a) ('profits or gains from any trade, business, profession or vocation'), 20 (1), 28 (1), 28 (2) (a) (i), 58 and Fourth Schedule (NASS s. 162 (1) (p) / LIRS s. 163 (1) (p) agricultural holiday applies to companies only)",
     taxable := fun a _ => pos (TaxKernel.K.«farmIncome».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Assessable profit from trade, business, profession or vocation (gross revenue less allowable expenses)",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Assessable profit from trade, business, profession or vocation (gross revenue less allowable expenses)",
     statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) ss. 4 (1) (a) ('profits or gains from any trade, business, profession or vocation'), 20 (1) ('there shall be deducted all expenses for that period wholly and exclusively incurred in the production of the income'), 28 (1), 28 (2) (a) (i), 58 and Fourth Schedule",
     taxable := fun a _ => pos (pos (TaxKernel.K.«businessRevenue».int a) - pos (TaxKernel.K.«businessCosts».int a)),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of an unmarried infant child under a parent's settlement",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of an unmarried infant child under a parent's settlement",
     statute := "Nigeria Tax Act, 2025 s. 16, Fifth Schedule Part II paras. 5 (1)-(2), 9 (settlement income paid to or for an unmarried infant child exceeding the National Minimum Wage is treated as the settlor parent's Chapter Two income); ss. 4 (1) (b), 28 (2) (a) (iii), (b) (iv), 58 and Fourth Schedule; Nigeria Tax Administration Act, 2025 s. 51 (5)",
     taxable := fun c h => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > ngNmw h then x else 0,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own Chapter Two tax on investment income",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own Chapter Two tax on investment income",
     statute := "Nigeria Tax Act, 2025 s. 16, Fifth Schedule Part II para. 5 (2), ss. 28 (2) (a) (iii), 58 and Fourth Schedule (an adult child, or an infant child with settlement income not exceeding the National Minimum Wage, is taxed on their own return)",
     taxable := fun c h => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > ngNmw h then 0 else x,
-    acts := [.ownPit "selfEmployment"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income",
+    acts := [.ownPit TaxKernel.K.«selfEmployment»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income",
     statute := "Nigeria Tax Act, 2025 ss. 3 (b), 4 (2) (a), 13 (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
+
+
+def ruleAtT (l : List Rule) (i : Nat) (a : Json) : Int := match l[i]? with | some r => r.taxable a Json.null | none => -1
+-- provenance: statute (National Minimum Wage (Amendment) Act 2024: N70,000 a month x 12 = N840,000 a year)
+#guard ngNmw Lean.Json.null == 840000
+-- provenance: statute (PITA s. 4(2) benefit of an employer motor vehicle "five per cent" of cost: 12,345,678 x 5 % = 617,283.9 -> 617,283)
+#guard (ruleAtT rules25 0 (Lean.Json.mkObj [("companyCarListPrice", Lean.toJson (12345678 : Int))])) == 617283
+-- provenance: statute (PITA Second Schedule Part II para 4(2): infant child (under 18) income above N500 is the parent's)
+#guard (ruleAtT rules25 4 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (501 : Int))])) == 501
+#guard (ruleAtT rules25 4 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (500 : Int))])) == 0
+#guard (ruleAtT rules25 4 (Lean.Json.mkObj [("age", Lean.toJson (18 : Int)), ("childInvestmentIncome", Lean.toJson (501 : Int))])) == 0
+#guard (ruleAtT rules25 5 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (501 : Int))])) == 0
+#guard (ruleAtT rules25 5 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (500 : Int))])) == 500
+#guard (ruleAtT rules25 5 (Lean.Json.mkObj [("age", Lean.toJson (18 : Int)), ("childInvestmentIncome", Lean.toJson (501 : Int))])) == 501
+-- provenance: statute (NTA 2025 Fifth Schedule Part II para 5(1)-(2): child under 18, income exceeding the National Minimum Wage N840,000)
+#guard (ruleAtT rules26 4 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (840001 : Int))])) == 840001
+#guard (ruleAtT rules26 4 (Lean.Json.mkObj [("age", Lean.toJson (18 : Int)), ("childInvestmentIncome", Lean.toJson (840001 : Int))])) == 0
+#guard (ruleAtT rules26 5 (Lean.Json.mkObj [("age", Lean.toJson (17 : Int)), ("childInvestmentIncome", Lean.toJson (840001 : Int))])) == 0
+#guard (ruleAtT rules26 5 (Lean.Json.mkObj [("age", Lean.toJson (18 : Int)), ("childInvestmentIncome", Lean.toJson (840001 : Int))])) == 840001
 
 end NgGlobal.HouseholdConcepts
 

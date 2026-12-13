@@ -90,4 +90,16 @@ def dues (g : CanonGlobal) : List Int := (propertyF.run [] g []).map (·.due)
 #guard (payrollF.run [] (hh "") []).map (·.due) == [18000]
 #guard dues (hh "") == []
 
+/- Pins of the art. 274 bands (one rate on the whole rental value, per mille, rounded down) and the 1,000 G minimum:
+50,000 x 6.6 % = 3,300; 50,001 x 7.7 % = 3,850.08 -> 3,850; 100,000 x 7.7 % = 7,700; 100,001 x 8.8 % = 8,800.09 -> 8,800;
+150,000 x 8.8 % = 13,200; 150,001 x 9.9 % = 14,850.1 -> 14,850; 200,000 x 9.9 % = 19,800; 200,001 x 11 % = 22,000.11 -> 22,000;
+15,151 x 6.6 % = 999.97 -> 999, raised to the minimum 1,000. -/
+-- provenance: statute (Code fiscal of 30.9.2026 arts. 271, 274 as quoted in `levies`: 6.6 % to 50,000 G ... 11 % above 200,000, minimum 1,000 G)
+#guard [50000, 50001, 100000, 100001, 150000, 150001, 200000, 200001, 15151].map cfpbRate.due
+  == [3300, 3850, 7700, 8800, 13200, 14850, 19800, 22000, 1000]
+/- Registration duty minimum (art. 231 1. b. as quoted in `transfers`): price 10,000 G: 500 + 4 % x 10,000 = 900, raised to
+the 1,000 G minimum; price 123,457 G: 500 + 4,938.28 -> 500 + 4,938 = 5,438. -/
+-- provenance: statute (Code fiscal of 30.9.2026 arts. 227, 229, 231 1. b. as quoted in `transfers`)
+#guard [10000, 123457].map (transfers.head!.rate.due) == [1000, 5438]
+
 end HtGlobal.Y2027.CodeFiscal

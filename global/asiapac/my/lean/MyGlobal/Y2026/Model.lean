@@ -4,6 +4,7 @@ import MyGlobal.Y2026.Vehicle
 import MyGlobal.Y2026.Property
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MyGlobal.FamilyIds
 
 /-!
 # Malaysia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -56,7 +57,7 @@ def salesTaxBusinessCharges26 (g : CanonGlobal) : List Charge :=
   let due := if salesTaxStatus g == "unregisteredBelowThreshold" then 0 else
     isum ((salesTaxSupplies g).map fun j => divR .down (nonnegField j "net" * (salesTaxRate j).getD 0) BP)
   [charge .salesTax "Sales tax (Act 806)" net id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := salesTaxSource ++ "; carried forward, 2026 unverified")]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := salesTaxSource ++ "; carried forward, 2026 unverified")]
 
 def salesTaxImportReady26 (g : CanonGlobal) (j : Lean.Json) : Bool :=
   let dt := TaxKernel.K.«date».str j
@@ -102,7 +103,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5112 Sales tax (Act 806) basket" =>
     .same "Sales Tax (Rate of Sales Tax) Order 2025 P.U. (A) 170/2025 para. 2(1): 10 % general rate on taxable goods, subject to statutory exceptions and para. 2(3) scheduled rates; 2026: same rate (MySST 2026 announcements do not show a rate change for clothing or other goods; carried forward, 2026 unverified)"
   | "5126 Service tax (Act 807)" =>
-    .replace ((MyGlobal.model.families.filter (·.name == "5126 Service tax (Act 807)")).map fun f =>
+    .replace ((MyGlobal.model.families.filter ((·.id == some MyGlobal.FamilyIds.fam5126ServiceTaxAct807))).map fun f =>
       { f with run := fun a g p => ((f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Lesen kenderaan motor" then MyGlobal.Y2026.Vehicle.lkm26 else "; 2026: Reviewer R14: PwC WTS Malaysia, last reviewed 16 June 2026. Grade B. Corporate other taxes: service tax generally 8 %, 6 % for food and beverage, construction, telecommunication, private healthcare and education services; the same 8 % / 6 % split as the 2025 model (P.U. (A) 64/2024, P.U. (A) 173/2025). The First Schedule scope and thresholds remain unread (as in 2025). (research B; builder B16: kept; the entry 6 charges of this family: MyGlobal.Y2026.Vehicle)") }) ++ MyGlobal.Y2026.Vehicle.evCharges g })
   | "5121 Excise duty (Excise Act 1976) (reviewer X2)" => .replace [MyGlobal.X2Excise5.family26]
   | "4400 stamp duty on share contract notes" =>
@@ -127,7 +128,7 @@ def plan : YearPlan :=
 /-- The new2025 own-account contribution does not extend the2026 coverage list. -/
 def modelBase26 : GlobalModel :=
   ({ MyGlobal.model with families := MyGlobal.model.families.map fun f =>
-      if f.name == MyGlobal.Social.fam0.name then
+      if (f.id == some MyGlobal.FamilyIds.fam2200EmployerSocialContributions) then
         { f with covers := MyGlobal.Social.legacyFam0.covers }
       else f } : GlobalModel).forYear plan
 
@@ -162,8 +163,13 @@ def model : GlobalModel :=
 -- Qualified Act806 subset retained with explicit2026unverified provenance.
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MyGlobal.model.families.all fun f => (f.name == "5126 Service tax (Act 807)") == (f.id == some MyGlobal.FamilyIds.fam5126ServiceTaxAct807)
+#guard model.families.all fun f => (f.name == "5126 Service tax (Act 807)") == (f.id == some MyGlobal.FamilyIds.fam5126ServiceTaxAct807)
+#guard MyGlobal.model.families.all fun f => (f.name == "2200 employer social contributions") == (f.id == some MyGlobal.FamilyIds.fam2200EmployerSocialContributions)
+#guard model.families.all fun f => (f.name == "2200 employer social contributions") == (f.id == some MyGlobal.FamilyIds.fam2200EmployerSocialContributions)
 end MyGlobal.Y2026
 
 namespace MyGlobal

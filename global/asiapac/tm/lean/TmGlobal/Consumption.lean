@@ -1,3 +1,4 @@
+import TmGlobal.Sub
 import TmGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -66,7 +67,7 @@ def domesticCharges25 (g : CanonGlobal) : List Charge :=
     if exciseBp s <= 0 then [] else
     if x.imported then [] else
       let rate := exciseBp s
-      let due := if x.sub == "statutoryValue" then
+      let due := if TmGlobal.TmSub.ofText x.sub == TmGlobal.TmSub.«statutoryValue» then
         divR .down (pos s.amount * rate) (BP - rate)
         else divR .down (pos s.amount * rate) (BP + vat.rateOf s.good)
       [charge .excise "Акциз" s.amount id (fun _ => due) (event := s.good.name)

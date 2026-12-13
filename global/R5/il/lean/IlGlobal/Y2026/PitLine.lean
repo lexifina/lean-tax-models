@@ -69,9 +69,9 @@ def socialFamilies26 : List Family := [social26, nhiPensioner26]
 #guard (IlGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 120000 }] } } []).map (·.due) == [4070, 2259]
 
 /- Employee: below the 2025 band (5,000 a month) nothing moves; at 8,000 a month the 2026 band still takes more at the low rates than 2025; above the 2025 ceiling (60,000 a month) the higher 2026 ceiling takes more. -/
-def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 60000 }] }
-def hMid : Canon := { id := "a", adults := [{ age := 40, wages := 96000 }] }
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 720000 }] }
+def hLo : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 60000 }] }
+def hMid : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 96000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 720000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hLo).employeeSocial = (IlTax.country.computeWith [] hLo).employeeSocial
 #guard (k26.computeWith [] hLo).incomeTax = (IlTax.country.computeWith [] hLo).incomeTax
@@ -93,7 +93,7 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 720000 }] }
 #guard IlTax26.exertionScale.tax Rule.unitHalfUp 700000 - IlTax26.exertionScale.tax Rule.unitHalfUp 600000 == 47000
 
 /-- Capital income and gains stacked on the 2026 PIT (the 2025 family captured the 2025 PIT). -/
-def pit26Of (args : List String) (c : Canon) : Int := jsonIncomeTax (k26.computeWith args c).toJson
+def pit26Of (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (k26.computeWith args c).toJson
 /-- ITO s. 88: the real gain is the capital gain less the inflationary amount (the original price times the CPI rise from
 acquisition to sale, `indexBp` = CPI at sale / CPI at acquisition); s. 91 (d): the inflationary amount accrued from 1994 is
 exempt. A gain smaller than its inflationary amount is all inflationary (no real loss); a loss is kept as given. -/
@@ -117,3 +117,13 @@ def capital26 : Family :=
         (statute := "Income Tax Ordinance s. 91, 125B as applied by the 1.x model (25 %); 2026: stacked on the 2026 income tax (s. 121 bands of the Economic Efficiency Law 2026); s. 88, 91 (d): a disposal giving the CPI factor is taxed on its real gain only")] }
 
 end IlGlobal.Y2026
+
+-- B6 statute tests: begin (shekels, 2026; expected values from the anchored NII amounts (IlGlobal/Anchors.lean); not the model's output)
+/- National Health Insurance Law 1994 s. 14 (e) (1)-(2), NII amounts from 1 January 2026: a couple both paid an old-age
+   pension pays 340 a month once: 4 080 a year; a single pensioner 237 a month: 2 844; with income supplement 123: 1 476.
+   No pay, so the other 2026 social families charge nothing. -/
+-- provenance: statute (NHI Law s. 14 (e) (1)-(2), via anchor anchor_IlGlobal_Y2026_nhiPensioner26)
+#guard ((IlGlobal.Y2026.socialFamilies26.flatMap fun f => f.run [] { id := "t", year := 2026, household := { id := "t", married := true, adults := [{ age := 70 }, { age := 70 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("ilOldAgePensionReceived", Lean.Json.bool true)], Lean.Json.mkObj [("ilOldAgePensionReceived", Lean.Json.bool true)]])] } } []).map (·.due)).foldl (· + ·) 0 == 4080
+#guard ((IlGlobal.Y2026.socialFamilies26.flatMap fun f => f.run [] { id := "t", year := 2026, household := { id := "t", adults := [{ age := 70 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("ilOldAgePensionReceived", Lean.Json.bool true)]])] } } []).map (·.due)).foldl (· + ·) 0 == 2844
+#guard ((IlGlobal.Y2026.socialFamilies26.flatMap fun f => f.run [] { id := "t", year := 2026, household := { id := "t", adults := [{ age := 70 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("ilOldAgePensionReceived", Lean.Json.bool true), ("ilIncomeSupplement", Lean.Json.bool true)]])] } } []).map (·.due)).foldl (· + ·) 0 == 1476
+-- B6 statute tests: end

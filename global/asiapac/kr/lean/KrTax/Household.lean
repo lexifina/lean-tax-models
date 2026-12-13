@@ -47,10 +47,10 @@ structure HhOut where
   childAllowance : Int
   deriving Repr
 
-def kidAges (c : Canon) : List Nat := (c.children.filter (fun k => k.age ≤ childMaxAge)).map (·.age)
+def kidAges (c : HouseholdLine) : List Nat := (c.children.filter (fun k => k.age ≤ childMaxAge)).map (·.age)
 
 /-- Birth order of children born in the year (age 0), counting the older children first. -/
-def birthOrders (c : Canon) : List Nat :=
+def birthOrders (c : HouseholdLine) : List Nat :=
   let older := (c.children.filter (fun k => k.age > 0)).length
   let born := (c.children.filter (fun k => k.age = 0)).length
   (List.range born).map (fun i => older + i + 1)
@@ -63,7 +63,7 @@ children born from 2022-01-01 only (부칙 제4조), so every child under 2 in 2
 located) are listed as unsupported, round 8; read with the child's age at the end of the year, 12 months); with `krHomeCare` (children not at a
 어린이집/유치원), 양육수당 (영유아보육법 §34의2) of 100,000 won a month for children aged 2 to 7 (24–85 months; the amount
 from the 보건복지부 guidance as reported in OECD TaxBEN Korea 2025 §4.3.2). -/
-def childBenefits (c : Canon) : Int :=
+def childBenefits (c : HouseholdLine) : Int :=
   let home := (c.bool? "krHomeCare").getD false
   (c.children.map fun k =>
     (if k.age ≤ childAllowanceMaxAge then childAllowanceMonthly * (if c.year = 2022 ∧ k.age = 7 then 9 else 12) else 0)
@@ -72,14 +72,14 @@ def childBenefits (c : Canon) : Int :=
 
 /-- 소득세법 §50①·③, §59의2①, 소득세법 시행령 §106①·②2: 공제대상부양가족이 둘 이상의 거주자에게 해당하고
 신고서 지정(`krClaimant`)이 없는 경우 해당 과세기간의 종합소득금액이 가장 많은 거주자의 공제대상부양가족으로 한다. -/
-def defaultClaimant (c : Canon) : Nat :=
+def defaultClaimant (c : HouseholdLine) : Nat :=
   match c.adult2? with
   | none => 0
   | some a2 =>
     let inv := c.interest / 2 + c.dividends / 2
     if depIncome a2 inv > depIncome c.adult1 inv then 1 else 0
 
-def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Bool) : HhOut :=
+def household (c : HouseholdLine) (claimant : Nat) (std : Option Bool) (incentives : Bool) : HhOut :=
   let a1 := c.adult1
   let couple := c.isCouple
   let kids := kidAges c

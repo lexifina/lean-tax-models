@@ -8,7 +8,7 @@ open TaxKernel TaxKernel.Global Lean
 private def itemKey := "_liRoutedPensionItems"
 private def source := "SteG Art. 12 Abs. 1 Bst. e, Art. 14 Abs. 2 Bst. e, Art. 15 Abs. 1 Bst. b und Abs. 2 Bst. k, Art. 16 Abs. 2 Bst. d, Art. 18-19"
 
-private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+private def route (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine :=
   let household := model.route entity
   let items := (entity.incomes.zip (TaxKernel.K.«incomes».arr entity.raw).toList).filterMap fun (parsed, raw) =>
     if parsed.kind == .pension && raw.getObjValD TaxKernel.K.«amount».name != toJson (0 : Nat) then some raw else none
@@ -47,13 +47,13 @@ private def aggregateRp (adult : Adult) (raw : Json) : Except String Int := do
   if total != pension then throw "benefit amounts do not reconcile to the adult's gross pension"
   return taxable
 
-private def active (household : Canon) : Bool :=
+private def active (household : HouseholdLine) : Bool :=
   !(arrField household.raw itemKey).isEmpty || household.adults.zipIdx.any fun (adult, index) =>
     let raw := ((TaxKernel.K.«adults».arr household.raw)[index]?).getD .null
     adult.pension != 0 || (raw.getObjValD TaxKernel.K.«pension».name != .null && raw.getObjValD TaxKernel.K.«pension».name != toJson (0 : Nat)) ||
       (raw.getObjValD TaxKernel.K.«pensionBenefits».name != .null && raw.getObjValD TaxKernel.K.«pensionBenefits».name != .arr #[])
 
-private def income (household : Canon) : Except String (List Int) := do
+private def income (household : HouseholdLine) : Except String (List Int) := do
   if international household.raw || !["", "ordinary"].contains (TaxKernel.K.«municipalAssessment».str household.raw) then
     throw "ordinary resident assessment of domestic benefits not established"
   let mut incomes := #[]
@@ -69,7 +69,7 @@ private def income (household : Canon) : Except String (List Int) := do
 
 private def message (reason : String) := "Pension and dependent income taxes: " ++ reason ++ " (SteG Art. 12, 14-16)"
 
-private def applyIncome (year : String) (household : Canon) (result : Json) : Json := Id.run do
+private def applyIncome (year : String) (household : HouseholdLine) (result : Json) : Json := Id.run do
   let detail := result.getObjValD TaxKernel.K.«detail».name
   if !active household || TaxKernel.K.«payrollUnpriced».bool detail then return result
   match income household with
@@ -87,11 +87,11 @@ private def applyIncome (year : String) (household : Canon) (result : Json) : Js
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     route := route model
-    pit := fun args household => applyIncome model.year household (model.pit args household)
+    pit := fun args household => applyIncome (toString model.year) household (model.pit args household)
     pitCharges := fun result =>
       let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
-        if !["incomeTax", "localIncomeTax"].contains item.tax || TaxKernel.K.«pensionSource».str detail == "" then some item
+        if !(item.isId legacyIncomeTaxId || item.isId legacyLocalIncomeTaxId) || TaxKernel.K.«pensionSource».str detail == "" then some item
         else if TaxKernel.K.«pensionUnpriced».bool detail then none
         else some { item with statute := item.statute ++ "; " ++ source }
     unsupported := fun args entity => model.unsupported args entity ++ (if entity.companyOnly then [] else

@@ -2,6 +2,8 @@ import CoGlobal.Y2026.Social
 import CoGlobal.EmployeeContributions
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-! # Declared ordinary employer payroll, 2025 and 2026
 ET114-1: eligible declaring employers, each worker earning "menos de diez (10)
@@ -81,9 +83,9 @@ def family (f : Family) : Family :=
       if !selected g then old else
       let companyAmount := if g.entity == .company then companyDue g else some 0
       if companyAmount.isNone || (g.entity != .company && !known g) then
-        old.filter (fun c => c.tax != "SENA 2 % and ICBF 3 %") else
+        old.filter (fun c => !c.isId CoGlobal.ChargeIds.SENA2AndIcbf3) else
       old.map fun c =>
-        if c.tax != "SENA 2 % and ICBF 3 %" then c else
+        if !c.isId CoGlobal.ChargeIds.SENA2AndIcbf3 then c else
         let amount := if g.entity == .company then companyAmount.getD 0 else workerDue g.year c.base
         let statute := "ET114-1/par1; Law21/1982 arts12(2)/17; Law89/1988 art1/par1; confirmed ordinary eligible employer with twelve equal salary periods, SENA2%+ICBF3% only at/above10current-yearSMMLV; no base floor/cap; official sources/conditions owners/CO/FIXES.md"
         { c with gross := amount, credit := 0, due := amount, statute } }
@@ -105,7 +107,7 @@ def adjustCompanyHealth (g : CanonGlobal) (assessments : List Charge) : List Cha
     let health := if g.year == 2026 then Y2026.Social.healthEmp26 else Social.healthEmp
     let adjustment := (wages.map health).sum - AmerCommon.payrollAmount health g.company
     assessments.map fun assessment =>
-      if assessment.tax != "Pension and health (employer)" then assessment else
+      if !assessment.isId CoGlobal.ChargeIds.PensionAndHealthEmployer then assessment else
       let statute := assessment.statute ++ "; ET art. 114-1: health assessed on supplied worker wages"
       { assessment with gross := assessment.gross + adjustment, due := assessment.due + adjustment, statute }
 
@@ -158,19 +160,19 @@ private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) 
     return (s!"adult {index + 1}", { annualIBC, payrollSalary := salary, exempt114 })
 
 private def allocationCharge (year : Nat) (basis : AllocationBase) (assessment : Charge) : Option Charge := do
-  if assessment.tax == "Caja de compensación familiar 4 %" || assessment.tax == "SENA 2 % and ICBF 3 %" then
+  if assessment.isId CoGlobal.ChargeIds.CajaDeCompensacionFamiliar4 || assessment.isId CoGlobal.ChargeIds.SENA2AndIcbf3 then
     let salary := basis.payrollSalary -- Ley 21/1982 art. 17: «la totalidad de los pagos ... integrantes del salario».
-    let amount ← if assessment.tax == "Caja de compensación familiar 4 %" then some (Social.cajaEmp salary)
+    let amount ← if assessment.isId CoGlobal.ChargeIds.CajaDeCompensacionFamiliar4 then some (Social.cajaEmp salary)
       else basis.exempt114.map (fun exempt => if exempt then 0 else ordinarySenaIcbf salary)
     let statute := assessment.statute ++ "; CST arts. 127–128; Ley 21/1982 arts. 12, 17; Ley 89/1988 art. 1; ET art. 114-1 (worker salary payroll, without the social insurance floor or cap)"
     return { assessment with base := salary, gross := amount, credit := 0, due := amount, statute }
-  if !["Pension contribution (employer)", "Health contribution (employer)", "ARL premium (employer, class I)"].contains assessment.tax then
+  if !(assessment.isId CoGlobal.ChargeIds.PensionContributionEmployer || assessment.isId CoGlobal.ChargeIds.HealthContributionEmployer || assessment.isId CoGlobal.ChargeIds.ARLPremiumEmployerClassI) then
     return assessment
   let base := basis.annualIBC
   let healthDue := divR .down (850 * base) BP -- Ley 100 art. 204: «a cargo del empleador será del 8.5%».
-  let amount ← if assessment.tax == "Health contribution (employer)" then
+  let amount ← if assessment.isId CoGlobal.ChargeIds.HealthContributionEmployer then
       basis.exempt114.map (fun exempt => if exempt then 0 else healthDue)
-    else if assessment.tax == "Pension contribution (employer)" then
+    else if assessment.isId CoGlobal.ChargeIds.PensionContributionEmployer then
       some (if year == 2026 then Y2026.Social.pensionEmp26 base else Social.pensionEmp base)
     else some (if year == 2026 then Y2026.Social.arlEmp26 base else Social.arlEmp base)
   let statute := assessment.statute ++ "; CST arts. 127–128; Ley 1393/2010 art. 30; Decreto 1295/1994 art. 17; annualised monthly contribution base"
@@ -178,11 +180,11 @@ private def allocationCharge (year : Nat) (basis : AllocationBase) (assessment :
 
 private def workerFamily (f : Family) : Family :=
   { f with run := fun args g ts =>
-      if f.name == Social.paraF.name && g.entity != .household then f.run args g ts else
+      if (f.id == some CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf) && g.entity != .household then f.run args g ts else
       let events := oldAgePensionerEvents g
       let allocations := allocationBases g
       (f.run args g ts).filterMap fun assessment =>
-        if assessment.tax == "Pension contribution (employer)" && events.contains assessment.event then
+        if assessment.isId CoGlobal.ChargeIds.PensionContributionEmployer && events.contains assessment.event then
           let statute := "Ley 100 de 1993 art. 17; Ley 797 de 2003 art. 4 (cessation of mandatory employer pension)"
           some { assessment with gross := 0, credit := 0, due := 0, statute }
         else match allocations.lookup assessment.event with
@@ -191,8 +193,8 @@ private def workerFamily (f : Family) : Family :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun f =>
-    if f.name == CoGlobal.Social.paraF.name then workerFamily (family f) else
-    if f.name == CoGlobal.Social.sscF.name then workerFamily f else f
+    if (f.id == some CoGlobal.FamilyIds.fam3000AportesParafiscalesCajaSenaIcbf) then workerFamily (family f) else
+    if (f.id == some CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut) then workerFamily f else f
   let unsupported := fun args g => Id.run do
     let allocations := allocationBases g
     return m.unsupported args g ++ notes g ++

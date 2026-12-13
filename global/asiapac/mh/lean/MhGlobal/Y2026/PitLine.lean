@@ -35,7 +35,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => if c.year == 2026 then copy26 args j else origLine args j
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (PATTERN.md, at2026 form). -/
 def at2026 (j : Json) : Json :=
   match j with

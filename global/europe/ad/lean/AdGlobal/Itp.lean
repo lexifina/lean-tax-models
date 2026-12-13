@@ -1,3 +1,4 @@
+import AdGlobal.Place
 import AdGlobal.VehicleOwnership
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -18,7 +19,7 @@ def outside (j : Json) : Bool := TaxKernel.K.«adItpOutsideAndorra».bool j
 def exempt (j : Json) : Bool :=
   ["publicBody", "church", "maritalCommunity", "securedRight"].contains (transferClass j)
 def alv (p : Purchase) : Bool :=
-  ["Andorra la Vella", "andorra-la-vella"].contains p.region
+  [AdGlobal.AdPlace.alv].contains (AdGlobal.AdPlace.ofText p.region)
 
 def dateOk (g : CanonGlobal) (j : Json) : Bool :=
   let s := TaxKernel.K.«date».str j (TaxKernel.K.«date».str g.raw)
@@ -139,4 +140,28 @@ def model (m : GlobalModel) : GlobalModel :=
   let extended := { m with families := m.families ++ [family] }
   { extended with unsupported := fun args g => (m.unsupported args g).filter (· != oldNote) ++ unsupported g }
 def dated (d : DatedModel) : DatedModel := { base := model d.base, years := d.years.map model }
+/-! O6C probe pins (13 Dec 2026), 2026 key. ITP act art. 8 (1) «El tipus de gravamen estatal és de l'1%»; Andorra la Vella
+ordinacio tributaria 2026 art. 53 (2) 3 %; Llei 3/2024 art. 8 (1) as replaced by Llei 2/2026 art. 29 (law/mirror_lleis_2026-002_article-029.md):
+«del 6 per cent sobre el valor real» (a), «del 10 per cent» (b). Expected values: base x rate, half-up to whole euros. -/
+def o6cDue (pur : String) : List Int :=
+  match (Json.parse ("{\"schema\":\"global/2.0\",\"year\":2026,\"id\":\"p\",\"household\":{\"adults\":[{\"wages\":40000}]},\"purchases\":[" ++ pur ++ "]}")).bind parseGlobal with
+  | .ok g => (charges g).map (·.due) | .error _ => [-1]
+-- provenance: statute (art. 8 (1) 1 % and ALV art. 53 (2) 3 %: 187350 x 1 % = 1873.5 -> 1874; 187350 x 3 % = 5620.5 -> 5621)
+#guard o6cDue "{\"kind\":\"home\",\"price\":187350,\"region\":\"Andorra la Vella\"}" == [1874, 5621]
+-- provenance: statute (art. 8 (1) 1 % only outside Andorra la Vella: 250050 x 1 % = 2500.5 -> 2501)
+#guard o6cDue "{\"kind\":\"home\",\"price\":250050,\"region\":\"Encamp\"}" == [2501]
+-- provenance: statute (Llei 3/2024 art. 8 (1) (a) 6 %: 250050 x 6 % = 15003; plus ITP 1 % = 2501)
+#guard o6cDue "{\"kind\":\"home\",\"price\":250050,\"region\":\"Encamp\",\"adForeignInvestmentTaxable\":true}" == [2501, 15003]
+-- provenance: statute (Llei 3/2024 art. 8 (1) (b) 10 %: 250050 x 10 % = 25005; plus ITP 1 % = 2501)
+#guard o6cDue "{\"kind\":\"home\",\"price\":250050,\"region\":\"Encamp\",\"adForeignInvestmentTaxable\":true,\"adForeignInvestmentHighBand\":true}" == [2501, 25005]
+-- provenance: statute (ITP art. 7 (10) base = 3333 bp x 1,000,000 = 333300; art. 8 (1) 1 % = 3333)
+#guard o6cDue "{\"kind\":\"unlistedShares\",\"price\":90000,\"realEstateCompanyShareDeal\":true,\"adItpStakeAfterBp\":3333,\"adItpCompanyShareValue\":1000000}" == [3333]
+-- provenance: statute (ITP art. 7 (10) base = 1,234,567 x 3337 / 10000 = 411975.0079 -> 411975; art. 8 (1) 1 % = 4119.75 -> 4120)
+#guard o6cDue "{\"kind\":\"unlistedShares\",\"price\":90000,\"realEstateCompanyShareDeal\":true,\"adItpStakeAfterBp\":3337,\"adItpCompanyShareValue\":1234567}" == [4120]
+-- provenance: statute (ITP art. 3 (2) (a) «més d'una cinquena part»: a stake of exactly 2000 bp is not taxed; 2001 bp: 2001/10000 x 1,000,000 = 200100 x 1 % = 2001)
+#guard o6cDue "{\"kind\":\"unlistedShares\",\"price\":90000,\"realEstateCompanyShareDeal\":true,\"adItpStakeAfterBp\":2000,\"adItpCompanyShareValue\":1000000}" == []
+#guard o6cDue "{\"kind\":\"unlistedShares\",\"price\":90000,\"realEstateCompanyShareDeal\":true,\"adItpStakeAfterBp\":2001,\"adItpCompanyShareValue\":1000000}" == [2001]
+-- provenance: property (a purchase dated 2026-12-31 lies in the 2026 year: 187350 -> ITP 1874 + ALV 5621; a 13th month is no date)
+#guard o6cDue "{\"kind\":\"home\",\"price\":187350,\"region\":\"Andorra la Vella\",\"date\":\"2026-12-31\"}" == [1874, 5621]
+#guard o6cDue "{\"kind\":\"home\",\"price\":187350,\"region\":\"Andorra la Vella\",\"date\":\"2026-13-01\"}" == []
 end AdGlobal.Itp

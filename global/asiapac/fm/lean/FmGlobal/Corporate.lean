@@ -139,6 +139,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (grtCharge { turnover := 2000 } 0).due == 0
 #guard mcRegime.citTax { profit := 400000000 } == 88000000
 #guard mcRegime.citTax { profit := 1000000 } == 210000
+-- provenance: statute (54 FSMC 321 as amended by PL 21-09: 300m x 21% + 200m x 25% + 112345678 x 30% = 63000000 + 50000000 + 33703703.4 -> 146703703)
+#guard mcRegime.citTax { profit := 612345678 } == 146703703
 #guard (grtCharge { turnover := 100000, payroll := 20000 }).due == 2180
 #guard (grtCharge { turnover := 100000, payroll := 20000 } 25000).due == 2030
 #guard (grtCharge { turnover := 100000, payroll := 20000, flags := ["fmPayrollNotDeductible"] }).due == 2780

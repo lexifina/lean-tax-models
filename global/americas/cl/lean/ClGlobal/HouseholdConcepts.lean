@@ -69,26 +69,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -97,7 +102,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -282,7 +287,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -349,16 +354,16 @@ def terminationTaxable (ufCents : Int) (adult : Json) : Int :=
       pos (pay - min yrs 11 * cap90Uf)
 
 def rulesFor (ufCents : Int) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Indemnización por años de servicio sobre el monto legal",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Indemnización por años de servicio sobre el monto legal",
     statute := "Código del Trabajo arts. 163 inc. 2, 172 inc. final, 178 inc. 1 (indemnización legal, tope 11 años y 90 UF); LIR art. 17 N° 13",
     taxable := fun adult _ => terminationTaxable ufCents adult,
-    acts := [.add "wages" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Impuesto del hijo sobre intereses",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Impuesto del hijo sobre intereses",
     statute := "LIR art. 3 (personas residentes), art. 20 N° 2, art. 52 (impuesto global complementario)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Impuesto único del hijo sobre sueldos",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impuesto único del hijo sobre sueldos",
     statute := "LIR art. 42 N° 1, art. 43",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 -- Mid-year SII UF (30-06-2025: 39,267.07 CLP from ClTax.ufPrev[6]; 30-06-2026: 40,820.31 CLP from ClTax26.ufPrev[6]).
 def rules25 : List Rule := rulesFor (ClTax.ufPrev.getD 6 3926707)
@@ -366,7 +371,7 @@ def rules25 : List Rule := rulesFor (ClTax.ufPrev.getD 6 3926707)
 def rules26 : List Rule := rulesFor (ClTax26.ufPrev.getD 6 4082031)
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Enajenación a una persona relacionada",
+  { key := TaxKernel.K.«buyerConnected», name := "Enajenación a una persona relacionada",
     statute := "LIR art. 17 N° 8 (no se aplica el tratamiento de ingreso no renta ni el impuesto único a enajenaciones a relacionados); Código Tributario art. 64 (tasación al valor corriente en plaza)",
     rw := flagRw "relatedBuyer" } ]
 

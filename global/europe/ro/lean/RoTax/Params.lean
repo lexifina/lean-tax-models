@@ -162,6 +162,13 @@ def citRate : Int := 1600
 /-- art. 51 alin. (1): micro-enterprise tax 1 % (revenue up to 60.000 euro, not the listed CAEN codes) or 3 %. -/
 def microLow : Int := 100
 def microHigh : Int := 300
+/-- Codul fiscal art. 220^3 alin. (1) (in force 2025): "Cota contribuției asiguratorii pentru muncă este de 2,25%".
+L004 (reviewer D6 2026-12-12): was the literal 225 written into `microRoute`. -/
+def camRate2025 : Int := 225
+/-- The 2025 micro-enterprise switch in lei: art. 51 alin. (1) b) pct. 1, 3 % for revenue "peste 60.000 euro", converted
+by art. 52 alin. (5) at the rate "valabil la închiderea exercițiului financiar precedent": BNR, 31.12.2024, 4,9741 lei
+per euro, so 60 000 x 4,9741 = 298 446 lei. L004 (reviewer D6 2026-12-12): was the literal 298446 in `microRoute`. -/
+def microThresholdLei2025 : Int := 298446
 /-- art. 47 alin. (1) lit. c): revenue "nu au depășit echivalentul în lei a 250.000 euro, respectiv 100.000 euro
 începând cu 1 ianuarie 2026"; lit. g) at least one employee. -/
 def microCeilingEur2025 : Int := 250000
@@ -225,5 +232,12 @@ def indexUp (x r : Int) : Int := (x * (1000 + r) + 999) / 1000
 
 theorem allowance_indexation :
     indexUp 600 51 = 631 ∧ indexUp 243 51 = 256 ∧ indexUp 631 138 = 719 ∧ indexUp 256 138 = 292 := by decide
+
+/- O3C tests. Codul fiscal art. 97 alin. (8^1) (held law/cf_20261211.txt, in force 2026): "(i) prin aplicarea unei cote
+   de 3% asupra fiecărui câștig ... mai mare de 365 de zile"; "(ii) prin aplicarea unei cote de 6%"; art. 123 alin. (1^2):
+   "cotei de 16% asupra câștigului net anual impozabil". 2025 (cf_wb20251125): 1 % / 3 % / 10 %. -/
+-- provenance: statute (Codul fiscal art. 97 alin. (8^1), art. 123 alin. (1^2), in force 2026 and 2025)
+#guard [gainRateForYear 2026 "long", gainRateForYear 2026 "short", gainRateForYear 2026 "foreign",
+        gainRateForYear 2025 "long", gainRateForYear 2025 "short", gainRateForYear 2025 "foreign"] == [300, 600, 1600, 100, 300, 1000]
 
 end RoTax

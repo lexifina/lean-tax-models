@@ -548,7 +548,7 @@ Age 64 with a birthday on 1 January needs an exact start-age input, absent from 
 def classOf (p : Person) (hasChild : Bool) : TaxClass :=
   if hasChild || p.age ≥ 65 then .c1a else .c1
 
-def units (c : Canon) (individual : Bool) : List Unit' :=
+def units (c : HouseholdLine) (individual : Bool) : List Unit' :=
   let kids := c.nChildren > 0
   let ps := c.adults.zipIdx.map fun (a, i) =>
     { Person.ofAdult a with monthlyCissmC := LuTax.MonthlyWageCredit.annualCredit? c i }
@@ -576,7 +576,7 @@ def units (c : Canon) (individual : Bool) : List Unit' :=
 
 /-- Test probes (extra input fields, for the validation harness): `luRIA` (euros, a rounded RIA) gives the cote and the
 cote + majoration of each class; `luGross` gives the CIS and CI-CO2 (cents); `luRIAC` (cents) gives the CIM (cents). -/
-def probe (c : Canon) : List (String × Lean.Json) :=
+def probe (c : HouseholdLine) : List (String × Lean.Json) :=
   (match c.int? "luRIA" with
    | some x => [TaxClass.c1, .c1a, .c2].flatMap fun k =>
        [Out.d ("cote_" ++ k.name) (cote k x), Out.d ("tax_" ++ k.name) (taxWithFE k x)]
@@ -590,7 +590,7 @@ def probe (c : Canon) : List (String × Lean.Json) :=
 
 /-- Under art. 3ter (2) each spouse with professional income gets 2 250 of abattement (art. 129b (1)); applied here as a
 reduction of the RIA through `Unit'.assess` would need the other spouse's income: added after the fact. -/
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let indiv := args.contains "--individual"
   let eurostat := args.contains "--eurostat"
@@ -657,7 +657,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "LU", name := "Luxembourg", currency := "EUR", year := "2025", compute := out,

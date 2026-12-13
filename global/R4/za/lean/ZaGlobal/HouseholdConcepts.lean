@@ -75,32 +75,37 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
   | scaleIncrement (name : String) (bands : List (Int × Int)) (priorKey : String)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -119,7 +124,7 @@ structure Rule where
   contextualTaxable : Option (Json → CanonGlobal → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -444,12 +449,12 @@ private def aggregateGain (g : CanonGlobal) : Option Disposal :=
   | _ => none
 
 private def withAggregateGain (stack : Family) : Family :=
-  if stack.name != "1100 income stacked on the 1.x income tax" then stack else
+  if (stack.id != some TaxKernel.Global.stackFamilyId) then stack else
   { stack with run := fun args g prev =>
       match aggregateGain g with
       | some netGain =>
         (stack.run args { g with disposals := [netGain] } prev).map fun charge =>
-          { charge with event := "household capital gains" } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
+          { charge with event := "household capital gains", onDisposal := false } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
       | none => stack.run args g prev }
 
 private def unallocatedGainNotes (g : CanonGlobal) : List String :=
@@ -469,7 +474,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -581,48 +586,48 @@ private def za18A (cgt : StackRule) (_h : Json) (g : CanonGlobal) : Int :=
     min don (bp (pos (ordinary + gain)) 1000)
 
 def zaRules (cap11F : Int) (cgt : StackRule) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Tax on a severance benefit (lump sum table)",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Tax on a severance benefit (lump sum table)",
     statute := "Income Tax Act s. 1 (1) severance benefit, para. (d) of gross income; Second Schedule paras. 5-6 (0 % to R550,000, 18 % to R770,000, 27 % to R1,155,000, 36 % above)",
     taxable := fun adult _ => if ZaGlobal.Cover.zaSeveranceEligible adult then pos (TaxKernel.K.«terminationPayment».int adult) else 0,
     -- Act 3 of 2026 Schedule I para. 9 (b)-(c): the tax on a retirement fund lump sum benefit or a severance benefit is
     -- the table tax on the aggregate of that benefit and the other such benefits, less the table tax on the others:
     -- one R550 000 band for both. The year's retirement lump sum is the prior amount of the severance benefit.
     acts := [.scaleIncrement "Tax on severance benefit" zaLump "retirementLumpSum"] },
-  { key := "retirementLumpSum", who := .adult, name := "Tax on a retirement fund lump sum benefit",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Tax on a retirement fund lump sum benefit",
     statute := "Income Tax Act Second Schedule paras. 2, 5; Act 3 of 2026 Schedule I para. 9(b)(i)-(ii): tax the current and qualifying prior taxable benefits together and subtract tax on the prior taxable benefits",
     taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a,
     acts := [.scaleIncrement "Tax on retirement lump sum" zaLump "zaPriorRetirementLumpSumTaxable"] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer retirement fund contributions above the deduction limit",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer retirement fund contributions above the deduction limit",
     statute := "Income Tax Act Seventh Schedule para. 12D and s. 11F(2), (4): employer contributions included as a fringe benefit; deduction limited to R350 000, 27.5 % of the higher of remuneration and taxable income, and taxable income excluding taxable capital gains",
     taxable := fun adult _ => pos (TaxKernel.K.«employerPensionContribution».int adult - zaS11FWageLimit cap11F adult),
     contextualTaxable := some (zaS11FEmployerNet cap11F cgt),
-    acts := [.add "wages" .pit] },
-  { key := "zaS11FUnusedWageOnlyContributions", who := .adult, name := "Deduction for prior unused retirement fund contributions",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«zaS11FUnusedWageOnlyContributions», who := .adult, name := "Deduction for prior unused retirement fund contributions",
     statute := "Income Tax Act s. 11F(2)–(4): qualifying unused contributions deemed current, subject to the remaining deduction limits in the full-year wage profile",
     taxable := fun adult _ =>
       let unused := pos (TaxKernel.K.«zaS11FUnusedWageOnlyContributions».int adult)
       let current := pos (TaxKernel.K.«employerPensionContribution».int adult)
       min unused (pos (zaS11FWageLimit cap11F adult - current)),
-    acts := [.sub "wages" .pit] },
-  { key := "companyCarListPrice", who := .adult, name := "Fringe benefit: right of use of a motor vehicle",
+    acts := [.sub TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Fringe benefit: right of use of a motor vehicle",
     statute := "Income Tax Act Seventh Schedule para. 7 (4) (3.5 % of the determined value for each month; 3.25 % with maintenance plan not applied)",
-    taxable := fun adult _ => ZaGlobal.Cover.ordinaryCompanyCarBenefit adult, acts := [.add "wages" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "Gain on vesting of an equity instrument",
+    taxable := fun adult _ => ZaGlobal.Cover.ordinaryCompanyCarBenefit adult, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Gain on vesting of an equity instrument",
     statute := "Income Tax Act s. 8C (gain on vesting of an equity instrument acquired by virtue of employment is income)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "farmIncome", who := .adult, name := "Farming income",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Farming income",
     statute := "Income Tax Act s. 26 and First Schedule (farming operations: taxable income from farming)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of a minor child from a parent's donation",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of a minor child from a parent's donation",
     statute := "Income Tax Act s. 7 (3) (income received by a minor child by reason of a donation, settlement or other disposition by the parent is the parent's income)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Normal tax of an adult child on investment income",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Normal tax of an adult child on investment income",
     statute := "Income Tax Act s. 5 (an adult child is taxed on their own taxable income)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on remuneration",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on remuneration",
     statute := "Income Tax Act s. 5 (normal tax on the child's own taxable income)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "charitable", who := .household, name := "Deduction of donations to approved public benefit organisations",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«charitable», who := .household, name := "Deduction of donations to approved public benefit organisations",
     statute := "Income Tax Act s. 18A (1): donations deducted up to 10 % of taxable income before the deduction (lump sum and severance benefits excluded)",
     taxable := fun h _ => TaxKernel.K.«charitable».int h,
     contextualTaxable := some (za18A cgt),
@@ -633,13 +638,13 @@ def rules25 : List Rule := zaRules 350000 ZaGlobal.zaCgt
 def rules26 : List Rule := zaRules 350000 ZaGlobal.Y2026.zaCgt26
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Disposal to a connected person",
+  { key := TaxKernel.K.«buyerConnected», name := "Disposal to a connected person",
     statute := "Income Tax Act Eighth Schedule para. 38 (1) (non-arm's length disposal to a connected person: market value), para. 39 (loss on disposal to a connected person ring-fenced)",
     rw := connectedRw 0 true },
-  { key := "acquiredBy", name := "Base cost of an asset received by donation, inheritance or from a spouse",
+  { key := TaxKernel.K.«acquiredBy», name := "Base cost of an asset received by donation, inheritance or from a spouse",
     statute := "Income Tax Act Eighth Schedule para. 38 (1) (donation: market value), s. 9HA (1) and s. 25 (2) (a) (heir: market value at death), s. 9HB (1) (b) (spouse: roll-over at the transferor's base cost)",
     rw := basisRw true true false },
-  { key := "donatedToCharity", name := "Donation of an asset to a public benefit organisation",
+  { key := TaxKernel.K.«donatedToCharity», name := "Donation of an asset to a public benefit organisation",
     statute := "Income Tax Act Eighth Schedule para. 62 (capital gain disregarded), s. 18A (deduction up to 10 % of taxable income)",
     rw := charityRw2 true 2 } ]
 

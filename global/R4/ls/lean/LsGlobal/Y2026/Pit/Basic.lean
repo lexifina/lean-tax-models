@@ -47,7 +47,7 @@ def personTax (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - credit
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax (12 * 5100) = 0 ∧ personTax (12 * 5100 + 12) > 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
@@ -64,6 +64,17 @@ def out (c : Canon) : Out :=
 
 def country : Country := { code := "LS", name := "Lesotho (year of assessment 2025/26)", currency := "LSL", year := "2025", compute := out }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+
+/- 2026/27 (LN 24/2026 regs 3,4; ITA 1993 s.9 + Third Schedule rates 20 %/30 %):
+   taxable M121 000: 20 % x 77 760 = 15 552; 30 % x (121 000 - 77 760 = 43 240) = 12 972;
+   15 552 + 12 972 = 28 524; less credit 12 240 = 16 284.
+   taxable M70 000 (inside the 20 % band): 14 000 - 12 240 = 1 760. -/
+-- provenance: statute (LN 24 of 2026 regs 3 and 4; ITA 1993 Third Schedule; arithmetic by hand)
+#guard personTax 121000 = 16284
+-- provenance: statute (LN 24 of 2026 reg 3 band edge: 20 % x 77 760 = 15 552 - 12 240 = 3 312; +10 above band at 30 % = 3)
+#guard personTax 77760 = 3312 ∧ personTax 77770 = 3315
+-- provenance: statute (LN 24 of 2026 reg 4 credit 12 240; 20 % x 70 000 = 14 000 - 12 240 = 1 760)
+#guard personTax 70000 = 1760
 
 theorem sched_progressive : sched.progressive = true := by decide
 

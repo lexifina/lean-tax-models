@@ -2,6 +2,7 @@ import UsGlobal.Pit
 import UsGlobal.StateParams26
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 /-!
 # Iowa 2026 individual income tax refinements, local surtaxes, composite/PTET, and household sales tax
 
@@ -52,7 +53,8 @@ def isPtetHh (h : Json) : Bool :=
       || TaxKernel.K.«iowaIncome».has h || TaxKernel.K.«iaPtetIncome».has h
 
 structure IaRes where
-  filing : String
+  /-- L057 (reviewer D6 2026-12-12): typed (was a String) -/
+  filing : StateEngine26.StFiling
   fedAgi : Int
   stAgi : Int
   taxable : Int
@@ -73,14 +75,14 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
   let r ← StateEngine26.engineCompute StateParams26.pIA g
   let f ← StateEngine26.fed26? g g.raw
   let fsRaw := (TaxKernel.K.«filingStatus».str h).toLower
-  let isHoh := !g.household.married && (r.filing == "hoh" || TaxKernel.K.«headOfHousehold».bool h
+  let isHoh := !g.household.married && (r.filing == UsGlobal.StateEngine26.StFiling.hoh || TaxKernel.K.«headOfHousehold».bool h
     || fsRaw == "hoh" || fsRaw == "head_of_household")
   let isQss := !g.household.married && (TaxKernel.K.«survivingSpouse».bool h || TaxKernel.K.«qualifyingSurvivingSpouse».bool h
     || fsRaw == "qss" || fsRaw == "surviving_spouse" || fsRaw == "qualifying_surviving_spouse")
-  let effFiling := if g.household.married then r.filing else if isQss then "qss" else if isHoh then "hoh" else r.filing
+  let effFiling := if g.household.married then r.filing else if isQss then UsGlobal.StateEngine26.StFiling.qss else if isHoh then UsGlobal.StateEngine26.StFiling.hoh else r.filing
   -- 2026 federal standard deduction delta when headOfHousehold/survivingSpouse flag is set without children
-  let hohDelta : Int := if r.filing != "single" then 0 else if isQss then 16100 else if isHoh then 8050 else 0
-  let exTot' : Int := r.exemptions + (if r.filing == "single" && (isHoh || isQss) then 40 else 0)
+  let hohDelta : Int := if r.filing != UsGlobal.StateEngine26.StFiling.single then 0 else if isQss then 16100 else if isHoh then 8050 else 0
+  let exTot' : Int := r.exemptions + (if r.filing == UsGlobal.StateEngine26.StFiling.single && (isHoh || isQss) then 40 else 0)
   let fcGain := pos (TaxKernel.K.«foreclosureGain».int h)
   let pre23Nol := pos (TaxKernel.K.«iaPre2023NolCarryover».int h)
   let hasItem := TaxKernel.K.«itemizedDeductions».has h
@@ -98,7 +100,7 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
   let iaNet := pos (f.agi + iaMods + fcGain - pre23Nol)
   let filers := if g.household.married then g.household.adults.take 2 else g.household.adults.take 1
   let any65 := filers.any (fun a => a.age >= 65)
-  let isJointOrHoh := effFiling == "mfj" || effFiling == "hoh" || effFiling == "qss"
+  let isJointOrHoh := effFiling == UsGlobal.StateEngine26.StFiling.mfj || effFiling == UsGlobal.StateEngine26.StFiling.hoh || effFiling == UsGlobal.StateEngine26.StFiling.qss
   let thr : Int := if any65 then (if isJointOrHoh then 32000 else 24000) else (if isJointOrHoh then 13500 else 9000)
   -- § 422.5(2)(a),(3)(a): dependent-claimed-by-another exclusion and MFS combined-income exclusion
   let isClaimedDep := TaxKernel.K.«claimedAsDependent».bool h false || TaxKernel.K.«isDependent».bool h false
@@ -108,7 +110,7 @@ def iaCompute26 (g : CanonGlobal) : Option IaRes := do
     else (if claimerMarried then 13500 else 9000)
   let depBar := isClaimedDep && (!TaxKernel.K.«claimerNetIncome».has h || TaxKernel.K.«claimerNetIncome».int h > claimerThr)
   let mfsLim : Int := if any65 then 32000 else 13500
-  let mfsBar := effFiling == "mfs" && TaxKernel.K.«spouseNetIncome».has h && (iaNet + pos (TaxKernel.K.«spouseNetIncome».int h) > mfsLim)
+  let mfsBar := effFiling == UsGlobal.StateEngine26.StFiling.mfs && TaxKernel.K.«spouseNetIncome».has h && (iaNet + pos (TaxKernel.K.«spouseNetIncome».int h) > mfsLim)
   let (gross0, altApplied) :=
     if depBar || mfsBar then (regGross, false)
     else if iaNet <= thr then (0, false)
@@ -183,7 +185,7 @@ def pit26Charges (g : CanonGlobal) : List Charge :=
         [charge .pit "Iowa income tax (part-year resident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
           (statute := s!"Iowa Code §§ 422.5, 422.7, 422.12 (2026); part-year ratio_after_credits: full-year taxLeft {r.taxLeft} * {s} / {r.stAgi}")]
       | none =>
-        [charge .pit "Iowa income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
+        [charge .pit "Iowa income tax" r.stAgi (chargeId := some (UsGlobal.ChargeIds.statePit .IA)) (fun _ => r.taxable) (fun _ => r.gross)
           (credit := r.credit) (refundable := true) (level := .state)
           (statute := s!"Iowa Code §§ 422.5(1)-(3),(6),(11), 422.7, 422.9, 422.12, 422.16C(5) (2026): {r.filing}, fedAgi {r.fedAgi}, iaNet {r.iaNet}, taxable {r.taxable}, gross {r.gross}, alt {r.altApplied}, credit {r.credit}")]
   -- § 422.5(7)(a)-(b): 25% of separate federal tax on IRC 402(e) lump-sum distribution

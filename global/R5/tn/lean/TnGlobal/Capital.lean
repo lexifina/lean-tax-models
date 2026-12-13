@@ -77,14 +77,14 @@ def capital : Family :=
           if tnPropertyExempt d then none else
           let inh := TaxKernel.K.«acquiredBy».str (tnDispJson g i) == "inheritance"
           some (charge .pit "IRPP: plus-value immobilière" (pos (d.proceeds - d.cost)) (fun _ => tnPropertyGain d)
-            (fun b => b * tnPropertyRate inh d / 10000) (event := s!"disposal {i + 1}")
+            (fun b => b * tnPropertyRate inh d / 10000) (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := if inh then "Code IRPP-IS art. 27-2, 28-IV (cost + 10 % a year), 44-III-1 (10 % inherited property regardless of holding)"
                         else "Code IRPP-IS art. 27-2, 28-IV (cost + 10 % a year), 44-III-1 (15 % within 5 years, 10 % after)"))
         else if d.kind.isShares then
           match tnShareRate g.year d with
           | some r =>
             some (charge .pit "IRPP: plus-value de cession de titres" (pos (d.proceeds - d.cost - d.costs)) (fun b => min (pos b) (tnShareNetOf g i))
-              (fun b => b * r / 10000) (event := s!"disposal {i + 1}")
+              (fun b => b * r / 10000) (event := s!"disposal {i + 1}") (onDisposal := true)
               (statute := "Code IRPP-IS art. 31 bis (net of the year's losses), 33 (2nd paragraph), 38(17), 44-III-3 (10 % / 15 %, LF 2023)"))
           | none => none
         else none }
@@ -110,5 +110,18 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
 #guard tnShareRate 2026 { kind := .unlistedShares, proceeds := 100000, cost := 50000, heldMonths := 15, acquiredYear := 2025 } == some 1500
 #guard tnShareRate 2026 { kind := .listedShares, proceeds := 100000, cost := 50000, heldMonths := 15, acquiredYear := 2024 } == none
 #guard tnShareRate 2026 { kind := .listedShares, proceeds := 100000, cost := 50000, heldMonths := 6, acquiredYear := 2010 } == none
+
+-- O3C literal pins: begin
+-- provenance: statute (Code IRPP-IS art. 44-III-1: 15 % on property sold within 5 years (59 months), 10 % from 5 years (60 months))
+#guard tnPropertyRate false { kind := .realEstate, proceeds := 1, cost := 0, heldMonths := 59 } == 1500
+#guard tnPropertyRate false { kind := .realEstate, proceeds := 1, cost := 0, heldMonths := 60 } == 1000
+-- provenance: statute (art. 38(17), 44-III-3: sale ≤ end of year after acquisition: 10 % listed / 15 % unlisted; later: exempt listed, 10 % unlisted; heldMonths fallback 12/24)
+#guard tnShareRate 2025 { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 11 } == some 1500
+#guard tnShareRate 2025 { kind := .listedShares, proceeds := 1, cost := 0, heldMonths := 11 } == some 1000
+#guard tnShareRate 2025 { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 12 } == none
+#guard tnShareRate 2025 { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 23 } == none
+#guard tnShareRate 2025 { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 24 } == some 1000
+#guard tnShareRate 2025 { kind := .listedShares, proceeds := 1, cost := 0, heldMonths := 24 } == none
+-- O3C literal pins: end
 
 end TnGlobal

@@ -4,12 +4,14 @@ import KzGlobal.Y2026.Pit
 import KzGlobal.Y2026.Req100Env639Cat23
 import KzGlobal.Y2026.Req37Land579
 import KzGlobal.Y2026.Req38Veh830
+import KzGlobal.Y2026.Req48Ukm538
 import KzGlobal.Y2026.Req60Osms820
 import KzGlobal.Y2026.Req67CondoLand583
 import KzGlobal.Y2026.Req68Div370
 import KzGlobal.Y2026.Req71Env640
 import KzGlobal.Y2026.Req83Env639
 import KzGlobal.Y2026.Req93Env639Water
+import KzGlobal.Y2026.Req98Map232
 import KzGlobal.Y2026.Req99Met781
 import KzGlobal.Y2026.SinglePayment
 import KzGlobal.Y2026.Social
@@ -23,6 +25,74 @@ times the model unit (money x1, rates x100 per percentage point). The expected v
 text by the anchoring tool, never copied from the model, so a wrong number in the model breaks the build.
 Text, file and SHA-256 are in each docstring; `the anchor check` re-verifies them against the saved files.
 -/
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон РК от 2025 № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 4) (МРП с 1 января 2026 года), adilet Z2500000239 saved 2026-12-11: "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге; 2) минимальный размер государственной базовой пенсионной выплаты – 35 596 тенге; 3) минимальный размер пенсии – 69 049 тенге; 4) месячный расчетный показатель – 4 325 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_mrp26 : KzGlobal.Y2026.mrp26 = 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 2025231), in force: Налоговый кодекс 2025 № 214-VIII ст. 682 п. 1 подп. 6), in force 1.1.2026 (adilet K2500000214 saved 2026-12-11); МРП 4 325 from budget law 239-VIII ст. 7 подп. 4): "6) дивиденды, выплачиваемые лицу, прямо или косвенно владеющему не менее двадцатью пятью процентами капитала юридического лица – резидента, выплачивающего дивиденды: | № | Сумма облагаемого дохода | Ставка | 1 | до 230 000-кратного месячного расчетного показателя* (включительно) | 5 процентов". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Consumption_divCap26 : KzGlobal.Y2026.Consumption.divCap26 = 230000 * 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон РК от 2025 № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 4) (МРП с 1 января 2026 года), adilet Z2500000239 saved 2026-12-11: "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге; 2) минимальный размер государственной базовой пенсионной выплаты – 35 596 тенге; 3) минимальный размер пенсии – 69 049 тенге; 4) месячный расчетный показатель – 4 325 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Pit_mrp : KzGlobal.Y2026.Pit.mrp = 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон РК от 2025 № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 4) (МРП с 1 января 2026 года), adilet Z2500000239 saved 2026-12-11: "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге; 2) минимальный размер государственной базовой пенсионной выплаты – 35 596 тенге; 3) минимальный размер пенсии – 69 049 тенге; 4) месячный расчетный показатель – 4 325 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req38Veh830_mrp26 : KzGlobal.Y2026.Req38Veh830.mrp26 = 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 1622096), in force: Налоговый кодекс 2025 № 214-VIII ст. 537 п. 6 подп. 1) строка 8, in force 1.1.2026: "8. | из 2205, 2206, 2208 | Алкогольная продукция (кроме вин, вина наливом (виноматериала), пива и пивного напитка) | 2 805 теңге /литр 100 % спирта". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req48Ukm538_rateSpirits26 : KzGlobal.Y2026.Req48Ukm538.rateSpirits26 = 2805 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 1622246), in force: Налоговый кодекс 2025 № 214-VIII ст. 537 п. 6 подп. 1) строка 9, in force 1.1.2026: "9. | из 2204 | Вино | 38 теңге /литр". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req48Ukm538_rateWine26 : KzGlobal.Y2026.Req48Ukm538.rateWine26 = 38 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 1) (МЗП с 1 января 2026 года): "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req60Osms820_mzp26 : KzGlobal.Y2026.Req60Osms820.mzp26 = 85000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_osms_adilet_20261211.txt (sha256 16b7a5f954eec885, offset 67371), in force: Закон РК об ОСМС (Z1500000405) ст. 27 п. 1, ставка с 1.1.2022, still in force 2026 (adilet saved 2026-12-11): "Статья 27. Отчисления на обязательное социальное медицинское страхование 1. Отчисления работодателей, подлежащие уплате в фонд, устанавливаются в размере: с 1 июля 2017 года – 1 процента от объекта исчисления отчислений; с 1 января 2018 года – 1,5 процентов от объекта исчисления отчислений; с 1 января 2020 года – 2 процентов от объекта исчисления отчислений; с 1 января 2022 года – 3 процентов от о". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req60Osms820_standardRateBp : KzGlobal.Y2026.Req60Osms820.standardRateBp = 3 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 2425762), in force: Налоговый кодекс 2025 ст. 822 п. 1, с 1 января 2026 года 24,8 % (permille 248): "Статья 822. Ставка единого платежа и доля в нем индивидуального подоходного налога с доходов, облагаемых у источника выплаты 1. Ставка единого платежа, применяемая к объекту обложения, составляет: с 1 января 2026 года – 24,8 процента". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req60Osms820_singlePayRatePermille : KzGlobal.Y2026.Req60Osms820.singlePayRatePermille = 248 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_osms_adilet_20261211.txt (sha256 16b7a5f954eec885, offset 67801), in force: Закон об ОСМС ст. 27 п. 1-1, с 1 января 2026 года 12,1 % (permille 121): "1-1. Для плательщиков единого платежа размер отчислений от ставки единого платежа, установленной пунктом 1 статьи 822 Налогового кодекса Республики Казахстан, составляет с: 1 января 2023 года – 15,0 процента 1 января 2024 года – 13,95 процента; 1 января 2025 года – 12,6 процента; 1 января 2026 года – 12,1 процента". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req60Osms820_singlePayOsmsSharePermille : KzGlobal.Y2026.Req60Osms820.singlePayOsmsSharePermille = 121 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон РК от 2025 № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 4) (МРП с 1 января 2026 года), adilet Z2500000239 saved 2026-12-11: "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге; 2) минимальный размер государственной базовой пенсионной выплаты – 35 596 тенге; 3) минимальный размер пенсии – 69 049 тенге; 4) месячный расчетный показатель – 4 325 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req68Div370_mrp26 : KzGlobal.Y2026.Req68Div370.mrp26 = 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 662824), in force: Налоговый кодекс 2025 № 214-VIII ст. 232 п. 4 (пяти рабочих дней), in force 1.1.2026; number written in words, so no text_value: "4. Уполномоченный орган в течение пяти рабочих дней со дня представления заявления направляет лицу решение об отказе в принятии заявления". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req98Map232_intakeNoticeWorkingDays : KzGlobal.Y2026.Req98Map232.intakeNoticeWorkingDays = 5 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 663457), in force: Налоговый кодекс 2025 № 214-VIII ст. 232 п. 5 (сорока пяти календарных дней), in force 1.1.2026; number written in words, so no text_value: "5. Уполномоченный орган рассматривает заявление в течение сорока пяти календарных дней со дня его получения". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req98Map232_reviewPeriodCalendarDays : KzGlobal.Y2026.Req98Map232.reviewPeriodCalendarDays = 45 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 664291), in force: Налоговый кодекс 2025 № 214-VIII ст. 232 п. 7 часть вторая (двух рабочих дней), in force 1.1.2026; number written in words, so no text_value: "Решение об отказе в проведении процедуры взаимного согласования представляется лицу в течение двух рабочих дней со дня его вынесения". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req98Map232_reviewRefusalWorkingDays : KzGlobal.Y2026.Req98Map232.reviewRefusalWorkingDays = 2 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 665375), in force: Налоговый кодекс 2025 № 214-VIII ст. 232 п. 10 (семи рабочих дней), in force 1.1.2026; number written in words, so no text_value: "10. Уполномоченный орган направляет лицу информацию о решении, принятом по итогам проведения процедуры взаимного согласования, в течение семи рабочих дней". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Req98Map232_finalOutcomeWorkingDays : KzGlobal.Y2026.Req98Map232.finalOutcomeWorkingDays = 7 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_budget2026_adilet_20261211.txt (sha256 830ef6bbdd410c83, offset 5461), in force: Закон РК от 2025 № 239-VIII О республиканском бюджете на 2026-2028 годы, ст. 7 подп. 4) (МРП с 1 января 2026 года), adilet Z2500000239 saved 2026-12-11: "Статья 7. Установить с 1 января 2026 года: 1) минимальный размер заработной платы – 85 000 тенге; 2) минимальный размер государственной базовой пенсионной выплаты – 35 596 тенге; 3) минимальный размер пенсии – 69 049 тенге; 4) месячный расчетный показатель – 4 325 тенге". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Subsoil_mrp26 : KzGlobal.Y2026.Subsoil.mrp26 = 4325 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 1876654), in force: Налоговый кодекс 2025 ст. 639 п. 2 строка 16 (с 1 января 2026 года до 1 января 2028 года), МРП per kg; model in hundredths: "2. Ставки платы за выбросы загрязняющих веществ от стационарных источников объектов первой категории, за исключением объектов жизнеобеспечения первой категории с 1 января 2026 года до 1 января 2028 года и объектов второй, третьей категорий, составляют: | № п/п | Виды загрязняющих веществ | Ставки платы за 1 тонну (МРП) | Ставки платы за 1 килограмм (МРП) | 1 | 2 | 3 | 4 | 1. | Оксиды серы (SOx) | ". Reviewed. -/
+theorem anchor_KzGlobal_Y2026_Subsoil_benzapyrenePerKg : KzGlobal.Y2026.Subsoil.benzapyrenePerKg = 99660 := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 1088725), in force: Tax Code 2025 No. 214-VIII (in force 1.1.2026) art. 363 1), adilet consolidated text (revision 1.7.2026); MRP 4 325 tenge from 1.1.2026: Law 239-VIII on the 2026-2028 budget art. 7 4) (law/kz_budget2026_adilet_20261211.txt): "Статья 363. Ставки налога Облагаемые доходы физического лица подлежат обложению по следующим ставкам индивидуального подоходного налога: 1) доходы, кроме указанных в подпунктах 2) – 4) настоящей статьи, за календарный год – по следующей прогрессивной шкале ставок: | № | Сумма облагаемого дохода | Ставка | 1 | до 8500-кратного месячного расчетного показателя* (включительно) | 10 процентов | 2 | свы". Reviewed. -/
@@ -218,7 +288,7 @@ theorem anchor_KzGlobal_Y2026_Req100Env639Cat23_wasteRows : (KzGlobal.Y2026.Req1
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 2356311), in force: Налоговый кодекс РК 2025 (K2500000214), adilet.zan.kz text fetched 11.12.2026, in force from 1.1.2026: ст. 781 п. 1 подп. 1) table: 22 rows with a single 2026 rate (chrome 21,06 ... graphite 3,5 %), bp; gold / silver (price-dependent subpara 3-4), uranium (subpara 2, anchored separately), coal and gem rows not in this anchor: "1) полезные ископаемые, за исключением указанных в подпункте 2) настоящего пункта: | № п/п | Наименование полезных ископаемых, минерального сырья, в том числе прошедшего только первичную переработку | Ставки, в процентах (%) | 1 | 2 | 3 | 4 | 1. | Руды черных, цветных | Хромовая руда (концентрат) | 21,06 | Марганцевая, железо-марганцевая руда (концентрат) | 3,25 | Железная руда (концентрат) | 3,64". Reviewed. -/
-theorem anchor_KzGlobal_Y2026_Req99Met781_mineralTable : (["chromeOre", "manganeseOre", "ironOre", "copper", "zinc", "lead", "platinum", "palladium", "aluminium", "tin", "nickel", "vanadium", "borates", "potash", "barite", "talc", "gypsum", "sulfur", "fluorite", "wollastonite", "shungite", "graphite"].map fun k => ((KzGlobal.Y2026.Req99Met781.mineralTable.find? (·.key == k)).map (·.rate2026Bp))) = [some 2106, some 325, some 364, some 855, some 1050, some 1040, some 650, some 650, some 38, some 390, some 780, some 520, some 350, some 600, some 450, some 200, some 560, some 600, some 300, some 350, some 200, some 350] := by decide
+theorem anchor_KzGlobal_Y2026_Req99Met781_mineralTable : (["chromeOre", "manganeseOre", "ironOre", "copper", "zinc", "lead", "platinum", "palladium", "aluminium", "tin", "nickel", "vanadium", "borates", "potash", "barite", "talc", "gypsum", "sulfur", "fluorite", "wollastonite", "shungite", "graphite"].map fun k => ((KzGlobal.Y2026.Req99Met781.mineralTable.find? (·.key.name == k)).map (·.rate2026Bp))) = [some 2106, some 325, some 364, some 855, some 1050, some 1040, some 650, some 650, some 38, some 390, some 780, some 520, some 350, some 600, some 450, some 200, some 560, some 600, some 300, some 350, some 200, some 350] := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/kz_taxcode_adilet_20261211.txt (sha256 48d2a9b3bd520863, offset 2053987), in force: Налоговый кодекс РК 2025 (K2500000214), adilet.zan.kz text fetched 11.12.2026, in force from 1.1.2026: ст. 689 п. 1: net income of a non-resident PE 15 % (the model default when no treaty rate is given): "облагается корпоративным подоходным налогом на чистый доход по ставке 15 процентов". Reviewed. -/

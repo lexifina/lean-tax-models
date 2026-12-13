@@ -1,6 +1,7 @@
 import UsGlobal.StatePitUsb2b
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # United States: state personal income taxes of Georgia (and, later, MI VA AZ IN MD)
@@ -733,7 +734,7 @@ def vaCharges (g : CanonGlobal) : List Charge :=
     -- the pass-through entity": input flag `vaPtetAddback` (false: no credit).
     let pt := if TaxKernel.K.«vaPtetAddback».bool (hr g) true then pos (TaxKernel.K.«vaPtetCredit».int (hr g)) else 0
     let own := if r.refundable > 0 then r.credit else min (pos r.credit) (pos r.tax)
-    [charge .pit "Virginia income tax" r.vagi (fun _ => r.taxable) (fun _ => r.tax)
+    [charge .pit "Virginia income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .VA)) r.vagi (fun _ => r.taxable) (fun _ => r.tax)
       (credit := (if pt > 0 then own + pt else r.credit)) (refundable := decide (r.refundable > 0) || pt > 0) (level := .state)
       (statute := s!"Va. Code 58.1-322 (federal AGI {r.agi}), 58.1-322.02 1, 3, 4, 8, 15, 17, 18 (Virginia AGI {r.vagi}), 58.1-322.03 1 (standard $8,750/$17,500 or itemized less income taxes), 2 a, b ($930, $800), 3, 4, 5 ($12,000 age deduction), 7, 58.1-321 A ($11,950/$23,900), 58.1-320 (2/3/5/5.75 % on {r.taxable}), 58.1-324 B, 58.1-339.8 ({r.credit}); {r.how}; tax years 2025, 2026")]
 
@@ -1382,3 +1383,39 @@ def ptetCompanyCharges (g : CanonGlobal) : List Charge :=
     ++ miWithholdingChargesFor g (g.raw.getObjValD TaxKernel.K.«company».name)
 
 end UsGlobal.StatePitB3
+
+-- B7 statute tests: begin (dollars, tax year 2026, wage-only resident households, federal AGI = wages; expected values by arithmetic from the anchored rates (UsGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Pit2c
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7one (st : String) (w : Nat) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"{st}\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}}"
+private def b7two (st : String) (w1 w2 : Nat) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"u\",\"year\":2026,\"household\":\{\"usState\":\"{st}\",\"married\":true,\"adults\":[\{\"age\":40,\"wages\":{w1}},\{\"age\":40,\"wages\":{w2}}]}}"
+/- Indiana, IC 6-3-2-1 (b) (7): 2.95 % of adjusted gross income for 2026; IC 6-3-1-3.5 (a) (3): $1,000 for each filer.
+   Single on 101,000: (101,000 - 1,000) x 2.95 % = 2,950; on 111,000: 3,245 (2.95 % of 10,000 more = 295);
+   joint on 51,000 + 51,000: (102,000 - 2,000) x 2.95 % = 2,950. -/
+-- provenance: statute (IC 6-3-2-1 (b) (7), 6-3-1-3.5 (a) (3), via anchor anchor_UsGlobal_StatePitB3_inRate_rate)
+#guard [101000, 111000].map (fun w => (UsGlobal.StatePitB3.inCompute (b7one "IN" w)).map (·.tax)) == [some 2950, some 3245]
+#guard (UsGlobal.StatePitB3.inCompute (b7two "IN" 51000 51000)).map (·.tax) == some 2950
+/- Arizona, A.R.S. § 43-1011 A 9: 2.5 % of taxable income; § 43-1041 A, H: standard deduction for 2026 $16,100 single,
+   $32,200 joint. Single on 56,100: (56,100 - 16,100) x 2.5 % = 1,000; on 66,100: 1,250; joint on 36,100 + 36,100:
+   (72,200 - 32,200) x 2.5 % = 1,000. -/
+-- provenance: statute (A.R.S. §§ 43-1011 A 9, 43-1041 A, H, via anchor anchor_UsGlobal_StatePitB3_azRateBp_2026)
+#guard [56100, 66100].map (fun w => (UsGlobal.StatePitB3.azCompute (b7one "AZ" w)).map (·.tax)) == [some 1000, some 1250]
+#guard (UsGlobal.StatePitB3.azCompute (b7two "AZ" 36100 36100)).map (·.tax) == some 1000
+/- Michigan, MCL 206.51 (1) (b): 4.25 %; MCL 206.30 (2), (7): $5,900 a person for 2026. Single on 105,900:
+   (105,900 - 5,900) x 4.25 % = 4,250; on 115,900: 4,675; joint on 55,900 + 55,900: (111,800 - 11,800) x 4.25 % = 4,250.
+   MCL 206.522 (1) (a): homestead credit 60 % of the property tax above 3.2 % of total household resources (a household
+   under 65 with resources below the $64,100 phase-out start): resources 40,000, tax 3,000: (3,000 - 1,280) x 60 % =
+   1,032; resources 50,000, tax 2,000: (2,000 - 1,600) x 60 % = 240. -/
+-- provenance: statute (MCL 206.51 (1) (b), 206.30 (2), (7), via anchor anchor_UsGlobal_StatePitB3_miRateBp_2026)
+#guard [105900, 115900].map (fun w => (UsGlobal.StatePitB3.miCompute (b7one "MI" w)).map (·.tax)) == [some 4250, some 4675]
+#guard (UsGlobal.StatePitB3.miCompute (b7two "MI" 55900 55900)).map (·.tax) == some 4250
+-- provenance: statute (MCL 206.522 (1) (a), via anchor anchor_UsGlobal_miHomesteadCredit_mi_a)
+#guard (UsGlobal.StatePitB3.miCompute (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"MI\",\"propertyTaxPaid\":3000,\"adults\":[{\"age\":40,\"wages\":40000}]}}")).map (·.homestead) == some 1032
+#guard (UsGlobal.StatePitB3.miCompute (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"MI\",\"propertyTaxPaid\":2000,\"adults\":[{\"age\":40,\"wages\":50000}]}}")).map (·.homestead) == some 240
+end B7Pit2c
+-- B7 statute tests: end

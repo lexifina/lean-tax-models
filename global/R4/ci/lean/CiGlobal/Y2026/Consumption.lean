@@ -1,3 +1,4 @@
+import CiGlobal.Sub
 import CiGlobal.Consumption
 import TaxKernel.Global2
 
@@ -25,11 +26,18 @@ classification and the distinct customs-value base.
 namespace CiGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
+/-- CGI art. 419 3 (third paragraph) and art. 1085 3° (fifth paragraph), as rewritten by loi n° 2025-987
+(annexe fiscale 2026) art. 26, in force 1 January 2026: « Cette valeur ne peut être inférieure à : - 20 000 francs
+les 1000 cigarettes pour les produits fabriqués dans un Etat lié à la Côte d'Ivoire par un accord d'union
+douanière ». Francs per 1 000 cigarettes; spend quantity is in thousandths of a cigarette, hence the factor
+1 000 000 (= 1 000 cigarettes × 1 000) in `domesticCigaretteReady26`. -/
+def cigaretteFloorPer1000Linked26 : Int := 20000
+
 def domesticCigaretteReady26 (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : Bool :=
-  s.good == .cigarettes && x.sub == "statutoryExciseValue" &&
+  s.good == .cigarettes && CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» &&
     readOrigin g j s == .flag false &&
     s.quantity > 0 && s.amount >= 0 &&
-    s.amount * 1000000 >= s.quantity * 20000
+    s.amount * 1000000 >= s.quantity * cigaretteFloorPer1000Linked26
 
 def domesticCigaretteCharges26 (g : CanonGlobal) : List Charge :=
   (originLines g).flatMap fun ((s, x), j, _) =>
@@ -40,7 +48,7 @@ def domesticCigaretteCharges26 (g : CanonGlobal) : List Charge :=
     else []
 
 def domesticBeerReady26 (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : Bool :=
-  s.good == .beer && x.sub == "statutoryExciseValue" &&
+  s.good == .beer && CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» &&
     readOrigin g j s == .flag false && s.amount >= 0
 
 def domesticBeerCharges26 (g : CanonGlobal) : List Charge :=
@@ -59,17 +67,17 @@ def exciseFamilies26 : List Family :=
 def exciseNotes26 (g : CanonGlobal) : List String :=
   let ls := originLines g
   (if ls.any (fun ((s, x), j, _) =>
-      s.good == .cigarettes && x.sub == "statutoryExciseValue" &&
+      s.good == .cigarettes && CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» &&
       !domesticCigaretteReady26 g s x j) then
     ["5121 declared statutory cigarette base not computed: domestic cigarettes require explicit local origin, a positive stick count and a legal base meeting CGI art. 419(1); imported cigarettes require the distinct customs base and manufacturing-state customs-union class under arts. 419(3), 1085"]
   else []) ++
   (if ls.any (fun ((s, x), j, _) =>
-      s.good == .beer && x.sub == "statutoryExciseValue" &&
+      s.good == .beer && CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» &&
       !domesticBeerReady26 g s x j) then
     ["5121 declared statutory beer base not computed: the domestic branch requires explicit local origin and a nonnegative ex-factory base excluding VAT under CGI art. 419(1); imported beer requires its customs base under art. 419(3)"]
   else []) ++
   if ls.any (fun ((s, x), _, _) =>
-      s.good != .cigarettes && s.good != .beer && x.sub == "statutoryExciseValue") then
+      s.good != .cigarettes && s.good != .beer && CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue») then
     ["5121 declared statutory excise base for this other good is not computed in 2026"]
   else []
 

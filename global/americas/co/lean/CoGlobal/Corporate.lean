@@ -2,6 +2,8 @@ import CoGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-!
 # Colombia 2025: impuesto sobre la renta de personas jurídicas (1200)
@@ -29,7 +31,7 @@ theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
 def citStatute : String := "Estatuto Tributario art. 240 (35 %)"
 
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)" }, { kind := .royalty, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)" }, { kind := .services, rateBp := 2000, statute := "ET art. 408 incs. 1-2 (20 %)" }, { kind := .dividend, rateBp := 2000, statute := "ET art. 245 (Ley 2277 de 2022 art. 4: 20 %)" }] }
+  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)", chargeId := some CoGlobal.ChargeIds.WhtInterestNonResidents }, { kind := .royalty, rateBp := 2000, statute := "ET art. 408 inc. 1 (20 %)" }, { kind := .services, rateBp := 2000, statute := "ET art. 408 incs. 1-2 (20 %)" }, { kind := .dividend, rateBp := 2000, statute := "ET art. 245 (Ley 2277 de 2022 art. 4: 20 %)" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
@@ -79,11 +81,15 @@ def simpleCharge (g : CanonGlobal) : Charge :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard simpleRates {} == [160, 200, 350, 450] && simpleUvt 2026 == 52374 && simpleUvt 2025 == 49799
 
+/-- L057 (reviewer D11): the typed identity of the ordinary income-tax charge (regime.citCharge); ShareLoss,
+CompanyOccasionalGains and DirectForeignTaxCredit select it by this id. -/
+def citId : ChargeId := ⟨"co.cit"⟩
+
 def citF : Family :=
-  { name := "1200 Impuesto sobre la renta (personas jurídicas)", covers := [.cit, .incomeOther],
+  { name := "1200 Impuesto sobre la renta (personas jurídicas)", id := some CoGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasJurid, covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      (if simpleApplies g then [simpleCharge g] else [regime.citCharge g.company citStatute])
+      (if simpleApplies g then [simpleCharge g] else [(regime.citCharge g.company citStatute).withId citId])
       ++ wht.charges g.company }
 
 /-! ## Impuesto de industria y comercio (ICA) and avisos y tableros, Bogotá D.C. (2 Dec 2026)

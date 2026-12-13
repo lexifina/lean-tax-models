@@ -136,7 +136,7 @@ Conditions status (2026):
   in 2025 (0 in 2026).
 * 2nd child (18.000 TL/year) & 3rd+ child (60.000 TL/year) through age 5 (60th month inclusive): modelled for
   `age ≤ 1` in 2026 (annualized 12 months; partial birth-month proration in birth year not modelled because
-  `Canon.Child` stores whole-year `age` only).
+  `HouseholdLine.Child` stores whole-year `age` only).
 * Residence in Turkey (Madde 5(1)(c)): input flag (`resident`, `taxResident`, `nonResident`; defaults to resident
   when unstated).
 * Turkish citizenship of at least one parent (Madde 5(1)(b)): input flag (`citizen`, `turkishCitizen`; defaults to
@@ -147,7 +147,7 @@ def dogumYardimiFirstOneTimeTL26 : Int := 5000
 def dogumYardimiSecondMonthlyTL26 : Int := 1500
 def dogumYardimiThirdPlusMonthlyTL26 : Int := 5000
 
-def dogumYardimiEligible26 (c : Canon) : Bool :=
+def dogumYardimiEligible26 (c : HouseholdLine) : Bool :=
   if c.adults.isEmpty then false else
   let topResident :=
     TaxKernel.K.«resident».bool c.raw true &&
@@ -172,7 +172,7 @@ def dogumYardimiEligible26 (c : Canon) : Bool :=
 
 /-- Annual 2026 birth-grant cash benefit (TL) under Decree-Law No. 633 Ek Madde 4
     as amended by Law No. 7546 Art. 14. Invoked exclusively by the 2026 model. -/
-def dogumYardimi26 (c : Canon) : Int :=
+def dogumYardimi26 (c : HouseholdLine) : Int :=
   if !dogumYardimiEligible26 c || c.children.isEmpty then 0 else
   let agesDesc := (c.children.map (·.age)).mergeSort (fun a b => decide (a ≥ b))
   sumInts (agesDesc.zipIdx.map fun (age, idx) =>
@@ -184,7 +184,7 @@ def dogumYardimi26 (c : Canon) : Int :=
     else dogumYardimiThirdPlusMonthlyTL26 * 12)
 
 /-- `TrTax.out` with the 2026 person; one more unsupported line names the values kept from 2025. -/
-def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
+def out26WithHousing (c : HouseholdLine) (housingValues : List Int) (employeeRates : List Int := [])
     (rentOwner : Option Nat := none) : Out :=
   let rentShares := TrTax.homeRentalShares c rentOwner
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
@@ -214,7 +214,7 @@ def out26WithHousing (c : Canon) (housingValues : List Int) (employeeRates : Lis
                 Out.dStr "note" "individual assessment; no PIT child relief (GVK art. 31 disability only; art. 32 repealed by Law 7349); tax-exempt cash birth benefit under Decree-Law 633 Ek Madde 4 (Law 7546 art. 14) for children born >= 1.1.2025"])
     (unsupported := unsup)
 
-def out26 (c : Canon) : Out := out26WithHousing c []
+def out26 (c : HouseholdLine) : Out := out26WithHousing c []
 
 def k26 : Country :=
   { TrTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
@@ -223,7 +223,7 @@ def evidence : String :=
   "GVK m. 103 tariffs 2026 (GVGT 332, RG 31.12.2025), minimum wage 33 030 TL (AÜTK 2025/1), 5510 s. 82 ceiling 9 x (Kanun 7566 md. 24), rent exemption 58 000 TL; birth grant Decree-Law 633 Ek Madde 4 (Law 7546 art. 14, RG 30.03.2025; Regulation 9721, RG 10.04.2025); employee MYÖ 9 % unchanged; GSS 5 %, İSK 1 %, stamp duty 7,59 per mille kept (not re-read); Y2026/Pit.lean"
 
 /- A minimum-wage earner (12 x 33 030 = 396 360 TL): the exemption takes all the wage tax. -/
-def hMw : Canon := { id := "a", adults := [{ age := 35, wages := 396360 }] }
+def hMw : HouseholdLine := { id := "a", adults := [{ age := 35, wages := 396360 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hMw).incomeTax = 0
 /- Year boundary: 396 360 TL in 2025 is above the 2025 minimum wage (312 066 TL): wage tax is due. -/
@@ -234,28 +234,28 @@ def hMw : Canon := { id := "a", adults := [{ age := 35, wages := 396360 }] }
 #guard (TrTax.country.computeWith [] hMw).employeeSocial = 59454
 /- Ceiling: 4 000 000 TL a year (333 333 TL a month) is above 9 x 33 030 = 297 270 TL: premiums 15 % x 12 x 297 270 =
 535 086 TL in 2026; in 2025 the ceiling is 7,5 x 26 005,50 = 195 041,25: 15 % x 12 x 195 041,25 = 351 074 TL. -/
-def hHi : Canon := { id := "a", adults := [{ age := 35, wages := 4000000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 35, wages := 4000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 535086
 #guard (TrTax.country.computeWith [] hHi).employeeSocial = 351074
 /- Rent exemption: 58 000 TL of rent alone is exempt in 2026 (only 47 000 TL in 2025). -/
-def hRent : Canon := { id := "a", adults := [{ age := 60 }], rentalIncome := 58000 }
+def hRent : HouseholdLine := { id := "a", adults := [{ age := 60 }], rentalIncome := 58000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hRent).incomeTax = 0
 #guard (TrTax.country.computeWith [] hRent).incomeTax > 0
 /- General tariff on 1 000 000 TL of self-employment income: 232 500 TL in 2026; 2025: 185 000 + 35 % x 200 000 =
 255 000 TL. -/
-def hSe : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 1000000 }] }
+def hSe : HouseholdLine := { id := "a", adults := [{ age := 45, selfEmployment := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax = 232500
 #guard (TrTax.country.computeWith [] hSe).incomeTax = 255000
 /- GVK arts. 21(2), 74(3), 85(2), 103: self-employment return bars residential rent exemption (670 000 TL base),
 while standalone residential rent below the art. 103 wage bracket 3 limit keeps the exemption. -/
-def hSeRent : Canon := { id := "a", adults := [{ age := 45, selfEmployment := 500000 }], rentalIncome := 200000 }
+def hSeRent : HouseholdLine := { id := "a", adults := [{ age := 45, selfEmployment := 500000 }], rentalIncome := 200000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSeRent).incomeTax = 143400
 #guard (TrTax.country.computeWith [] hSeRent).incomeTax = 149900
-def hRentOnly200k : Canon := { id := "a", adults := [{ age := 45 }], rentalIncome := 200000 }
+def hRentOnly200k : HouseholdLine := { id := "a", adults := [{ age := 45 }], rentalIncome := 200000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hRentOnly200k).incomeTax = 18105
 
@@ -278,3 +278,14 @@ def hRentOnly200k : Canon := { id := "a", adults := [{ age := 45 }], rentalIncom
 #guard (TrTax.country.computeWith [] { hMw with children := [{ age := 0 }] }).benefits = 0
 
 end TrGlobal.Y2026.Pit
+
+-- B6 statute tests: begin (kuruş, 2026 income; expected values by arithmetic from the anchored exemption (TrGlobal/Anchors.lean) and the quoted GVK articles; not the model's output)
+/- GVK md. 21: residential rent of 58 000 TL a year exempt (2026) for a person whose gross income is at most the md. 21
+   limit and who is not a business filer; md. 74: 15 % lump-sum costs. Rent 100 000: (100 000 - 58 000) x 85 % =
+   35 700 TL; 58 000: 0; 58 001: 1 TL x 85 % = 0,85 TL; as a business filer 100 000 x 85 % = 85 000 TL. -/
+-- provenance: statute (GVK md. 21 58 000 TL (2026), via anchor anchor_TrGlobal_Y2026_Pit_rentExemptTL26; md. 74 %15)
+#guard TrGlobal.Y2026.Pit.rentNet26 100000 100000 == 3570000
+#guard TrGlobal.Y2026.Pit.rentNet26 58000 58000 == 0
+#guard TrGlobal.Y2026.Pit.rentNet26 58001 58001 == 85
+#guard TrGlobal.Y2026.Pit.rentNet26 100000 100000 true == 8500000
+-- B6 statute tests: end

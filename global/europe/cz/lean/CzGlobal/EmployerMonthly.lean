@@ -1,5 +1,6 @@
 import CzGlobal.Model
 import TaxKernel.Global2
+import CzGlobal.FamilyIds
 
 /-!
 Czechia, national employer social security: explicit uniform monthly profile,
@@ -111,21 +112,21 @@ def monthlyGross (y : Nat) (m : Int) : Int :=
   -- §6(1),7(1)(a)/(3),15a(1)/(2)(a)/(4);48-times annual ceiling.
 
 def replace (y : Nat) (g : CanonGlobal) (c : Charge) : Charge :=
-  if c.tax != "Pojistné na sociální zabezpečení (zaměstnavatel)" then c else
+  if !c.isId CzGlobal.ChargeIds.ErSocialSecurity then c else
   let w := g.household.adults.foldl (fun n a => n + a.wages) 0
   let m := w / 12
   let cr := if eligible y g m then 12 * ceilDiv (5 * m) 100 else 0 -- §7b(1):5%, monthly ceil.
   charge .sscEmployer c.tax w (fun x => min x (48 * average y))
     (fun _ => monthlyGross y m) (credit := cr) (event := c.event)
-    (level := c.level) (bearer := .employer)
+    (level := c.level) (bearer := .employer) (chargeId := c.chargeId)
     (statute := s!"zákon589/1992 Sb. §§5a(1)(a),6(1),7(1)(a)/(3),7a-7c,15a,23b(4); {y}; declared sole ordinary employee/employment, twelve constant full months, explicit claim mode and actual applicable notification/filing; social-security charge only")
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
-  let y := if m.year == "2025" then 2025 else 2026
+  if m.year != 2025 && m.year != 2026 then m else
+  let y := if m.year == 2025 then 2025 else 2026
   { m with
     families := m.families.map fun f =>
-      if f.name != "2200/3000 employer contributions" then f else
+      if f.id != some CzGlobal.FamilyIds.fam22003000EmployerContributions then f else
       { f with run := fun args g prev =>
           let old := f.run args g prev
           if !requested g || outside g then old else old.map (replace y g) }

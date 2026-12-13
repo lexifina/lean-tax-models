@@ -58,7 +58,7 @@ def legacyRouteNote : String :=
 def withSource (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == PeGlobal.Capital.capF.name then
+      if (f.id == some AmerCommon.capitalStackId) then
         { f with run := fun args g prior => f.run args (domesticInputs g) prior }
       else f,
     unsupported := fun args g =>

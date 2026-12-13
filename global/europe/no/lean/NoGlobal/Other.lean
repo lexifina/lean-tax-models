@@ -61,9 +61,9 @@ private def datedTrafficInsurance (year : Nat) (vehicle : Vehicle) (raw : Lean.J
     Option (Nat × Int × String) := do
   if vehicle.firstRegYear == 0 || vehicle.firstRegYear > year || year - vehicle.firstRegYear >= 30 ||
       (year != 2025 && year != 2026) then none else
-  let electricVan := vehicle.kind == "van" && ([.electric, .hydrogen] : List VehicleFuel).contains vehicle.fuel
+  let electricVan := vehicle.kind == .van && ([.electric, .hydrogen] : List VehicleFuel).contains vehicle.fuel
   let policyKey ← if electricVan then some "noElectricVanTrafficInsurance"
-    else if (vehicle.kind == "car" || vehicle.kind == "van") && vehicle.fuel == .diesel then
+    else if (vehicle.kind == .car || vehicle.kind == .van) && vehicle.fuel == .diesel then
       some "noDieselTrafficInsurance" else none
   let policy := raw.getObjValD policyKey
   if !TaxKernel.K.«verifiedOrdinaryDomesticPolicy».bool policy then none else
@@ -111,7 +111,7 @@ def hasUnverifiedDieselTrafficInsurance (g : CanonGlobal) : Bool :=
 
 /-- engangsavgift § 2: 12,44 kr per kg of egenvekt above 500 kg (den 100: kroner); § 5: vrakpantavgift 2 400 kr -/
 def p11noEng : List VehicleTax :=
-  [{ name := "Engangsavgift på motorvogner", kinds := ["car"], fuels := [.electric, .hydrogen], occasion := .registration, fixed := 2400,    parts := [(.massKg, { steps := [(500, 1244)], den := 100 })],    statute := "Stortingsvedtak om engangsavgift på motorvogner mv. 2025 § 2 (12,44 kr per kg of egenvekt above 500 kg; § 3 applies only to piston combustion engines), § 5 (vrakpantavgift 2 400 kr)" }]
+  [{ name := "Engangsavgift på motorvogner", kinds := [.car], fuels := [.electric, .hydrogen], occasion := .registration, fixed := 2400,    parts := [(.massKg, { steps := [(500, 1244)], den := 100 })],    statute := "Stortingsvedtak om engangsavgift på motorvogner mv. 2025 § 2 (12,44 kr per kg of egenvekt above 500 kg; § 3 applies only to piston combustion engines), § 5 (vrakpantavgift 2 400 kr)" }]
 
 private def registrationWeight25 (mass : Int) : Int :=
   QtyTable.marginalNum [(500, 2985), (1200, 7438), (1400, 23245), (1500, 27034)] mass
@@ -168,8 +168,8 @@ private def motorcycleRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
   some (displacement, (50000 + components) / 100, s!"{decision} §§ 1, 3(f), 5 and 7; FOR-2001-03-19-268 §§ 3-1 and 3-2.")
 
 private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
-  let isVan := vehicle.kind == "van"
-  if (!isVan && vehicle.kind != "car") || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  let isVan := vehicle.kind == .van
+  if (!isVan && vehicle.kind != .car) || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
   let facts := raw.getObjValD (if isVan then "noNewCombustionVanRegistration" else "noNewCombustionVehicleRegistration")
   if !boolField facts (if isVan then "verifiedOrdinaryNewClass2Van" else "verifiedOrdinaryNewPassengerCar") then none else
   let month ← firstRegistrationMonth year vehicle facts
@@ -213,7 +213,7 @@ above 1 200 kg and CO₂ per g/km 800 / 1 600 / 3 200 / 5 000; § 4: bruksfradra
 § 3-3 (never below the avgift of a vehicle 20 years old) and the alternative value-based deduction of § 3-4 are not
 modelled. -/
 private def usedImportRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
-  if year != 2026 || vehicle.kind != "car" || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  if year != 2026 || vehicle.kind != .car || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
   if !vehicle.newReg || vehicle.firstRegYear == 0 || vehicle.firstRegYear ≥ year || vehicle.massKg ≤ 0 || vehicle.co2GKm < 0 then none else
   let (regMonth, regDay) : Nat × Nat := match isoYmd? (TaxKernel.K.«heldFrom».str raw) with
     | some (y, m, d) => if y == year then (m, d) else (7, 1)
@@ -230,7 +230,7 @@ private def usedImportRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.
   some (mass, øre / 100, s!"FOR-2025-12-18-2755 §§ 1, 2, 3 (a), 4 and 5; FOR-2001-03-19-268 § 3-3 (bruksfradrag {pct} % for an age of {months} months).")
 
 private def verifiedRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) :=
-  if vehicle.kind == "motorcycle" then motorcycleRegistration year vehicle raw else
+  if vehicle.kind == .motorcycle then motorcycleRegistration year vehicle raw else
   match combustionRegistration year vehicle raw with
   | some r => some r
   | none => usedImportRegistration year vehicle raw

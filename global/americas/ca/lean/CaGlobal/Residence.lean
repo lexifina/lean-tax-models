@@ -145,7 +145,7 @@ def family (y : Nat) : TaxKernel.Global.Family :=
          (statute := "ITA ss. 2 (3), 115 (1), 118.94, 122.7 (1); Taxation Act, 2007 ss. 10.1, 20 (9), 21.1, 24 (1)")] ++ nrCharges y g }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 

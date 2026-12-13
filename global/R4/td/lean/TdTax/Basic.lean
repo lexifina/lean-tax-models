@@ -35,6 +35,9 @@ Employee CNPS contributions: rate not reached; optional input `cnpsEmployee` (an
 namespace TdTax
 open TaxKernel
 
+-- provenance: statute (LF 2026 art. 30, CGI art. 229 (nouveau) IV: IGL for turnover below 50 millions of FCFA)
+def iglTurnoverMax : Int := 50000000
+
 def pct (bp x : Int) : Int := divR .halfUp (x * bp) 10000
 
 /-- CGI art. 1 IV as rewritten by LF 2023 art. 36. -/
@@ -56,7 +59,7 @@ def ordinaryResident (adult : Lean.Json) : Bool :=
     | .error _ => true
     | .ok value => value.getStr?.toOption.any (fun country => country.toUpper == "TD")
 
-private def residentCapitalScope (c : Canon) : Bool :=
+private def residentCapitalScope (c : HouseholdLine) : Bool :=
   residentFlags c.raw && (TaxKernel.K.«adults».arr c.raw).all ordinaryResident
 
 def psaMonth : Int := 400        -- LF 2024 (circular 001)
@@ -98,7 +101,7 @@ private def annualWage (wages social : Int) : Person :=
   let taxable := pos (pos wages - pos social)
   { taxable := taxable, tax := sched.tax Rule.unitDown taxable }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let soc := (c.int? "cnpsEmployee").getD 0
   let n := c.adults.length
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
@@ -131,7 +134,7 @@ def out (c : Canon) : Out :=
   uncomputed here (IGL by turnover class and zone: TdGlobal/RetailRegime.lean facts). -/
   let seOn (a : Adult) (i : Nat) : Int :=
     if modelYear && a.selfEmployment > 0 &&
-        (a.selfEmployment ≥ 50000000 || adultFacts[i]?.any (fun adult => TaxKernel.K.«tdRegimeReel».bool adult)) then a.selfEmployment else 0
+        (a.selfEmployment ≥ iglTurnoverMax || adultFacts[i]?.any (fun adult => TaxKernel.K.«tdRegimeReel».bool adult)) then a.selfEmployment else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     if unpriced.getD i false || adultFacts[i]?.any (fun adult => TaxKernel.K.«tdQualifyingDisability».bool adult) then wage (seOn a i) 0
     else wage (a.wages - Int.ofNat ((transport[i]?.join).getD 0) + seOn a i) (share i)

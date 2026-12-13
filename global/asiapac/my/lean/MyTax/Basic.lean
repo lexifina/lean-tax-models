@@ -94,6 +94,29 @@ def eisSen (w : Int) (age : Nat) : Int :=
 #guard epfMonthly 30000 40 = 3300 ∧ epfMonthly 5000 60 = 0
 #guard socsoSen 650 40 = 325 ∧ socsoSen 5050 40 = 2525 ∧ socsoSen 5950 40 = 2975 ∧ socsoSen 9000 40 = 2975 ∧ socsoSen 150 40 = 85
 #guard eisSen 350 40 = 70 ∧ eisSen 5050 40 = 1010 ∧ eisSen 5950 40 = 1190 ∧ eisSen 9000 40 = 1190 ∧ eisSen 5000 60 = 0
+-- Act 4 Third Schedule Part I employee column (AGC online 2026, law/my_socso1969_act4_online2026_agc.txt l. 4057-4128):
+-- "1. Wages up to RM30 ... 10 sen", "2. ... exceed RM30 but not RM50 ... 20 sen", "3. ... RM50 ... RM70 ... 30 sen",
+-- "4. ... RM70 ... RM100 ... 40 sen", "5. ... RM100 ... RM140 ... 60 sen", "6. ... RM140 ... RM200 ... 85 sen",
+-- "7. ... RM200 but not RM300 ... RM1.25", "30. ... RM2,500 but not RM2,600 ... RM12.75", "65. ... exceed RM6,000 ... RM29.75".
+-- Inputs RM1 below each upper bound, then RM6,543 (row 65).
+-- provenance: statute (Act 4 Third Schedule para 2 Part I, employee column, AGC online 2026)
+#guard [(29, 10), (49, 20), (69, 30), (99, 40), (139, 60), (199, 85), (299, 125), (2546, 1275), (6543, 2975)].all
+  fun (w, s) => socsoSen w 40 = s
+-- Act 800 Second Schedule para 2 (law/my_eis2017_act800_agc.txt l. 2546+; rows 55-65 per Act A1725 s. 3):
+-- "1. Wages up to RM30 ... 5 sen", "2. ... RM30 ... RM50 ... 10 sen", "3. ... 15 sen", "4. ... 20 sen", "5. ... RM100 ...
+-- RM140 ... 25 sen", "6. ... RM140 ... RM200 ... 35 sen", "30. ... RM2,500 but not exceed RM2,600 ... RM5.10",
+-- "65. When wages exceed RM6,000 ... RM11.90". First Schedule para 8: not "an employee who has not attained the age of
+-- eighteen years or who has attained the age of sixty years": age 17 -> nil, age 18 -> RM5.10 at RM2,546.
+-- provenance: statute (Act 800 Second Schedule para 2 as amended by Act A1725; First Schedule para 8)
+#guard [(29, 5), (49, 10), (69, 15), (99, 20), (139, 25), (199, 35), (2546, 510), (6543, 1190)].all
+  fun (w, s) => eisSen w 40 = s
+-- provenance: statute (Act 800 First Schedule para 8: ages 18 to 59 only)
+#guard eisSen 2546 17 = 0 ∧ eisSen 2546 18 = 510 ∧ eisSen 2546 59 = 510 ∧ eisSen 2546 60 = 0
+-- Act 452 Third Schedule Part A (law/my_epf1991_act452_online2026_agc.txt l. 4809-4815): "From 19,900.01 to 20,000.00 ...
+-- 2,200.00"; above RM20,000.00 "the contribution by the employee shall be calculated at the rate of 11% of the amount of
+-- wages for the month ... cents shall be rounded to the next ringgit": RM20,001 x 11 % = 2,200.11 -> 2,201.
+-- provenance: statute (Act 452 Third Schedule Part A, AGC online 2026)
+#guard epfMonthly 19950 40 = 2200 ∧ epfMonthly 20001 40 = 2201
 
 /-- Annual employee contributions of one adult: (EPF, SOCSO + EIS), ringgit.
 Employees' Social Security Act 1969 (Act 4) Third Schedule para. 2 (as amended by Act A1724 s. 3;
@@ -195,6 +218,12 @@ def contributions26 (a : Adult) : Int × Int :=
 #guard epfAnnualExact 240000 45 = 26400 ∧ epfAnnualExact 240001 45 = 26412
 #guard epfAnnualExact 114001 60 = 0
 
+-- YA 2026, annual wages RM30,541: monthly 30,541 / 12 = 2,545.08.
+-- EPF Part A "From 2,540.01 to 2,560.00 ... 282.00" (employee) x 12 = 3,384.
+-- SOCSO Part I row 30 "RM2,500 but not RM2,600 ... RM12.75"; EIS row 30 "RM5.10"; (12.75 + 5.10) x 12 = 214.20 -> 214.
+-- provenance: statute (Act 452 Third Schedule Part A; Act 4 Third Schedule Part I; Act 800 Second Schedule, AGC online 2026)
+#guard contributions26 { age := 40, wages := 30541 } = (3384, 214)
+
 /-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
 ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next
 15,000 ... 1 per cent; ...") charges exact sen without truncating each person's tax down to whole ringgit;
@@ -210,7 +239,7 @@ def person (statutory : Int) (spouseNoIncome : Bool) (nChildren : Nat) (relief :
   let (tk, ci) := personTicks statutory spouseNoIncome nChildren relief
   (divR .halfUp tk BP, ci)
 
-def outWith (contrib : Adult → Int × Int) (c : Canon) : Out :=
+def outWith (contrib : Adult → Int × Int) (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
@@ -246,13 +275,30 @@ def outWith (contrib : Adult → Int × Int) (c : Canon) : Out :=
       (if c.capitalGains ≠ 0 then ["capital gains: RPGT / CGT regimes not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exemption conditions not read"] else []))
 
-def out (c : Canon) : Out := outWith contributions c
+def out (c : HouseholdLine) : Out := outWith contributions c
 
-def out26 (c : Canon) : Out := outWith contributions26 c
+def out26 (c : HouseholdLine) : Out := outWith contributions26 c
 
 def country : Country := { code := "MY", name := "Malaysia (YA 2025)", currency := "MYR", year := "2025", compute := out }
 
 def country26 : Country := { code := "MY", name := "Malaysia (YA 2026)", currency := "MYR", year := "2026", compute := out26 }
+
+-- YA 2026, one resident aged 40, wages RM98,764 (monthly 8,230.33):
+-- EPF Part A "From 8,200.01 to 8,300.00 ... 913.00" x 12 = 10,956 -> s. 49(1)(b) "not exceeding four thousand ringgit": 4,000.
+-- SOCSO row 65 RM29.75 + EIS row 65 RM11.90 = 41.65 x 12 = 499.80 -> 500 -> s. 46(1)(n) "a maximum of three hundred and
+-- fifty ringgit": 350. Chargeable 98,764 - 9,000 - 4,000 - 350 = 85,414.
+-- Sch. 1 Part I: 3,700 on the first 70,000 (0 + 150 + 450 + 900 + 2,200), "next 30,000 ... 19 per cent": 15,414 x 0.19 =
+-- 2,928.66; total 6,628.66 -> 6,629 (a cap one ringgit higher gives 6,628.47 -> 6,628). employeeSocial 10,956 + 500.
+-- With a child aged 17: s. 48(2)(a) "two thousand ringgit for each child", s. 48(5)(a) "under the age of eighteen years":
+-- 83,414 -> 3,700 + 13,414 x 0.19 = 6,248.66 -> 6,249; a child aged 18 (no full-time-instruction input) gives no relief.
+-- provenance: statute (ITA 1967 ss. 46(1)(n), 48(2)(a), 48(5)(a), 49(1)(b), Sch. 1 Part I; AGC online 2026)
+#guard (out26 { id := "t", year := 2026, adults := [{ age := 40, wages := 98764 }] }).incomeTax = 6629
+-- provenance: statute (same computation as above)
+#guard (out26 { id := "t", year := 2026, adults := [{ age := 40, wages := 98764 }] }).employeeSocial = 11456
+-- provenance: statute (ITA 1967 s. 48(2)(a), 48(5)(a))
+#guard (out26 { id := "t", year := 2026, adults := [{ age := 40, wages := 98764 }], children := [{ age := 17 }] }).incomeTax = 6249
+-- provenance: statute (ITA 1967 s. 48(5)(a): a child of 18 not in full-time instruction is not "under the age of eighteen")
+#guard (out26 { id := "t", year := 2026, adults := [{ age := 40, wages := 98764 }], children := [{ age := 18 }] }).incomeTax = 6629
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
 theorem sched_progressive : sched.progressive = true := by decide
@@ -262,3 +308,23 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (person (35000 + 9000 + 1) false 0).1 - (person (35000 + 9000) false 0).1 = 400
 
 end MyTax
+
+-- B5 statute tests: begin (ringgit; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ITA 1967 s. 46 (1) (a): individual relief RM9,000, via anchor anchor_MyTax_individualRelief; s. 47 spouse RM4,000; s. 48 child RM2,000; s. 6A (2) rebate RM400 (and RM400 for a spouse with no income) where chargeable income "does not exceed thirty-five thousand ringgit", via anchor anchor_MyTax_rebateLimit; First Schedule Part I: 0 % to 5,000, 1 % to 20,000, 3 % to 35,000, 6 % to 50,000): (tax, chargeable income)
+#guard MyTax.person 44000 false 0 == (200, 35000)
+#guard MyTax.person 44001 false 0 == (600, 35001)
+#guard MyTax.person 48000 true 0 == (0, 35000)
+#guard MyTax.person 50000 false 2 == (720, 37000)
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (ringgit; expected values by arithmetic from the anchored ITA 1967 amounts (MyTax/Anchors.lean) and Schedule 1 Part I; not the model's output)
+/- Income Tax Act 1967 s. 46 (1) (a): individual relief RM9,000 (s. 47 (1) (a) spouse RM4,000, s. 48 child RM2,000);
+   s. 6A (2) (a), (3): rebate RM400 when chargeable income does not exceed RM35,000 (RM400 more for a spouse without
+   income); Schedule 1 Part I: 0 % to 5,000, 1 % to 20,000, 3 % to 35,000, 6 % to 50,000.
+   Statutory income 44,000: chargeable 35,000, tax 150 + 450 = 600 less 400 = 200; 44,001: chargeable 35,001, no rebate,
+   600.06 -> 600 (to the ringgit). 50,000 with a spouse without income and 2 children: chargeable
+   50,000 - 9,000 - 4,000 - 4,000 = 33,000, tax 150 + 3 % x 13,000 = 540 less 800 = 0. -/
+-- provenance: statute (ITA 1967 ss. 6A, 46 (1) (a), via anchors anchor_MyTax_individualRelief / anchor_MyTax_rebateLimit)
+#guard [(MyTax.personTicks 44000 false 0).2, (MyTax.personTicks 44001 false 0).2, (MyTax.personTicks 50000 true 2).2] == [35000, 35001, 33000]
+#guard [(MyTax.personTicks 44000 false 0).1 / 10000, (MyTax.personTicks 44001 false 0).1 / 10000, (MyTax.personTicks 50000 true 2).1] == [200, 600, 0]
+-- B7 statute tests: end

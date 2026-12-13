@@ -54,8 +54,13 @@ def base (g : CanonGlobal) (person : Nat) : Int :=
   pos (((g.disposals.zipIdx.filter fun (d, i) => security d && d.person == person && !bvmac (raw.getD i Json.null)).foldl
     (fun s (d, _) => s + d.proceeds - d.cost) 0) - carried g person)
 
+/-- CGI art. 110 (LF 2026): ordinary IRCM rate, percent. -/
+def ircmRateOrdinary : Int := 15
+/-- CGI art. 110 (LF 2026): IRCM rate on undisclosed income ("revenus occultes"), percent. -/
+def ircmRateUndisclosed : Int := 35
+
 def ircmRate (g : CanonGlobal) : Int :=
-  if TaxKernel.K.«undisclosed».bool g.household.raw false then 35 else 15
+  if TaxKernel.K.«undisclosed».bool g.household.raw false then ircmRateUndisclosed else ircmRateOrdinary
 
 /-- model review, 2 Dec 2026: receipts stated as typed `incomes` records (kind dividend, interest) are the same gross
 receipts as the household scalars (CGI art. 103: "quelle que soit leur provenance"; art. 109 a), e)); before, a typed
@@ -101,7 +106,7 @@ def rentCharges (g : CanonGlobal) : List Charge :=
   let gross := pos g.household.rentalIncome + typed
   if gross <= 0 then [] else
   [charge .pit "IRF (revenus fonciers, loyers 9%)" gross id
-    (fun b => divR .down (9 * b) 100) (event := "household rent")
+    (fun b => divR .down (9 * b) 100) (eventTag := some .householdRent)
     (statute := "Loi 42-2025 art. 47; CGI arts. 111 a), 111 C, 111 D, 112, 113 (2026): 9 % of gross rents")]
 
 /-- model review, 2 Dec 2026. LF 2026 (Loi n° 42-2025 du 31 décembre 2025 art. 47, JO édition spéciale n° 3-2026 pp. 55-56),
@@ -143,7 +148,7 @@ def diagnostics (g : CanonGlobal) : List String :=
   (if ((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx).any (fun (_,i) => incomplete g i) then
     ["IRCM securities: missing cost, foreign tax-base adjustment, current loss ordering, undisclosed income or special transfer classification is not computed for the affected person."] else [])
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   { m with
     families := m.families ++ [family]
     unsupported := fun a g => m.unsupported a g ++ diagnostics g }

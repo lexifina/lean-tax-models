@@ -33,3 +33,12 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard VcGlobal.Social.nis.amount 100000 == 4368
 
 end VcGlobal.Y2026.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/nis_employers_guide.txt (NIS employers guide, current): "the employer pays 7.5%. Insurable earnings will correspond to all earnings up to $62, 400.00 per year", quoted): ceiling 62,400, rate 7.5 %: ticks (rate bp x earnings) at 62,399 / 62,400 / 62,401 = 46,799,250 / 46,800,000 / 46,800,000; earnings above 62,400 add nothing, 62,399 counts less
+#guard VcGlobal.Y2026.Social.nis26.ticks 62399 == 46799250
+#guard VcGlobal.Y2026.Social.nis26.ticks 62400 == 46800000
+#guard VcGlobal.Y2026.Social.nis26.ticks 62401 == 46800000
+#guard VcGlobal.Y2026.Social.nis26.ticks 62401 == VcGlobal.Y2026.Social.nis26.ticks 62400 && VcGlobal.Y2026.Social.nis26.ticks 124800 == VcGlobal.Y2026.Social.nis26.ticks 62400
+#guard decide (VcGlobal.Y2026.Social.nis26.ticks 62399 < VcGlobal.Y2026.Social.nis26.ticks 62400)
+-- B4 contribution ceiling statute tests: end

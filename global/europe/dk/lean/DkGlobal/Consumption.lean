@@ -1,5 +1,6 @@
 import DkGlobal.Pit
 import TaxKernel.WellFormed
+import DkGlobal.ChargeIds
 
 /-!
 # DK 2025: Merværdiafgift (moms) (5111); excises not modelled in this pass
@@ -39,10 +40,10 @@ def vatStatute : String := "Momsloven (LBK nr 209 af 27/02/2024) § 33 (25 pct.)
 
 def excise : Excise :=
   { rates := [
-      { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 9677, perUnitDen := 5000, adValoremBp := 100, statute := "TEDB DK manufactured tobacco (1.7.2025): 1935.4 DKK per 1 000 cigarettes + 1.0 % of the retail selling price" },
-      { good := .beer, name := "Excise duty on beer", perUnitNum := 2437, perUnitDen := 50, onPureAlcohol := true, statute := "TEDB DK beer (1.7.2025): 48.74 DKK per hl and % vol (= per litre of pure alcohol)" },
-      { good := .wine, name := "Excise duty on still wine", perUnitNum := 563, perUnitDen := 50, statute := "TEDB DK still wine (1.7.2025): 1126 DKK per hl of product" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 150, onPureAlcohol := true, statute := "TEDB DK ethyl alcohol (1.7.2025): 15000 DKK per hl of pure alcohol" }] }
+      { good := .cigarettes, name := "Excise duty on cigarettes", chargeId := some DkGlobal.ChargeIds.ExciseDutyOnCigarettes, perUnitNum := 9677, perUnitDen := 5000, adValoremBp := 100, statute := "TEDB DK manufactured tobacco (1.7.2025): 1935.4 DKK per 1 000 cigarettes + 1.0 % of the retail selling price" },
+      { good := .beer, name := "Excise duty on beer", chargeId := some DkGlobal.ChargeIds.ExciseDutyOnBeer, perUnitNum := 2437, perUnitDen := 50, onPureAlcohol := true, statute := "TEDB DK beer (1.7.2025): 48.74 DKK per hl and % vol (= per litre of pure alcohol)" },
+      { good := .wine, name := "Excise duty on still wine", chargeId := some DkGlobal.ChargeIds.ExciseDutyOnStillWine, perUnitNum := 563, perUnitDen := 50, statute := "TEDB DK still wine (1.7.2025): 1126 DKK per hl of product" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", chargeId := some DkGlobal.ChargeIds.ExciseDutyOnEthylAlcohol, perUnitNum := 150, onPureAlcohol := true, statute := "TEDB DK ethyl alcohol (1.7.2025): 15000 DKK per hl of pure alcohol" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
@@ -58,7 +59,7 @@ def cigaretteDue2025 (s : Spend) : Int :=
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
-  lines.map fun s => charge .excise "Excise duty on cigarettes" s.quantity id
+  lines.map fun s => charge .excise "Excise duty on cigarettes" (chargeId := some DkGlobal.ChargeIds.ExciseDutyOnCigarettes) s.quantity id
     (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
     (statute := "Tobaksafgiftsloven consolidatednotice170/2024 section1(1)no1:193.54oere per cigarette plus1%retail; fullformula has no additional minimum; https://www.retsinformation.dk/eli/lta/2024/170/pdf")
 
@@ -69,7 +70,7 @@ The2025 rate is separately recorded by EC TEDB at1July2025. -/
 def spiritCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .spirits)
   if g.year != 2025 then excise.charges lines else
-  lines.map fun s => charge .excise "Excise duty on ethyl alcohol" s.quantity id
+  lines.map fun s => charge .excise "Excise duty on ethyl alcohol" (chargeId := some DkGlobal.ChargeIds.ExciseDutyOnEthylAlcohol) s.quantity id
     (fun q => divR .down (pos q * pos s.abvBp * 150) 10000000)
     (event := "spirits") (bearer := .consumer)
     (statute := "Spiritusafgiftsloven section2(1):150DKK/L pure alcohol; Skattestyrelsen E.A.3.1.5 https://info.skat.dk/data.aspx?oid=1976656 ; EC TEDB1July2025 rate")
@@ -80,11 +81,11 @@ annual nettoprisindeks-indexed energy + CO2 excise per 1 000 litres at ambient t
 SKM Mineralolieafgiftsloven 2026 table). -/
 def fuelExcise2025 : Excise :=
   { rates := [
-      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", perUnitNum := 5299, perUnitDen := 1000,
+      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftBlyfriBenzin98Pct, perUnitNum := 5299, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 14 & § 32 a (3 457 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 1 842 DKK/1 000 l) = 5 299 DKK/1 000 l (2025, TEDB 4066)" },
-      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", perUnitNum := 4208, perUnitDen := 1000,
+      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftSvovlfriDiesel68P, perUnitNum := 4208, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 6 & § 32 a (2 101 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 107 DKK/1 000 l) = 4 208 DKK/1 000 l (2025, TEDB 4066)" },
-      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3502, perUnitDen := 1000,
+      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftFyringsgasolie, perUnitNum := 3502, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (1 241 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 261 DKK/1 000 l) = 3 502 DKK/1 000 l (2025, TEDB 4066)" }] }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -92,11 +93,11 @@ theorem fuelExcise2025_valid : TaxKernel.Global.Excise.wf fuelExcise2025 = true 
 
 def fuelExcise2026 : Excise :=
   { rates := [
-      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", perUnitNum := 5353, perUnitDen := 1000,
+      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftBlyfriBenzin98Pct, perUnitNum := 5353, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 14 & § 32 a (SKM 2026: 3 492 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 1 861 DKK/1 000 l) = 5 353 DKK/1 000 l (2026, TEDB 4066)" },
-      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", perUnitNum := 4250, perUnitDen := 1000,
+      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftSvovlfriDiesel68P, perUnitNum := 4250, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 6 & § 32 a (SKM 2026: 2 122 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 128 DKK/1 000 l) = 4 250 DKK/1 000 l (2026, TEDB 4066)" },
-      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3538, perUnitDen := 1000,
+      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", chargeId := some DkGlobal.ChargeIds.EnergiafgiftOgCo2AfgiftFyringsgasolie, perUnitNum := 3538, perUnitDen := 1000,
         statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (SKM 2026: 1 254 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 284 DKK/1 000 l) = 3 538 DKK/1 000 l (2026, TEDB 4066)" }] }
 
 -- provenance: property (well-formedness of the parameter record)

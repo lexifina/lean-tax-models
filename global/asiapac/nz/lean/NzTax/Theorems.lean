@@ -70,6 +70,7 @@ theorem sched2024_eq : sched2024 =
 theorem schedOld_eq : schedOld =
     ⟨[⟨0, 1050⟩, ⟨1400000, 1750⟩, ⟨4800000, 3000⟩, ⟨7000000, 3300⟩, ⟨18000000, 3900⟩]⟩ := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem spec_eq_statute (a : Int) : specTicks a = sched2025.ticks (nzd a) := by
   rw [sched2025_eq]
   simp only [specTicks, nzd, Schedule.ticks, bandsTicks, pos]
@@ -104,6 +105,7 @@ theorem composite_le_dayweighted (x : Int) :
 
 theorem ietc25_eq (ni : Int) : ietc p2025 ni = ietcSetting 520 24000 66000 70000 1300 ni := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem ietc_le_max (ni : Int) : ietc p2025 ni ≤ 52000 := by
   rw [ietc25_eq]; unfold ietcSetting; split <;> (try simp only [nzd, pos, BP]) <;> omega
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

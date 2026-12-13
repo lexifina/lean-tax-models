@@ -69,3 +69,26 @@ def careIndividuals (h : Household) : Nat := (h.dependents.filter isCareIndividu
 /-! ## Properties -/
 
 end TaxCode26.Individual.D
+
+-- B5 statute tests: begin (expected values from the anchored rule (Anchors.lean) and the quoted provision; not the model's output)
+-- provenance: statute (26 U.S.C. § 21 (b) (1) (A): a qualifying individual is a dependent "who has not attained age 13", (B) or one physically or mentally incapable of self-care who lives with the taxpayer more than half the year, via anchor anchor_TaxCode26_Individual_D_isCareIndividual): dependants aged 12 / 13 / 30 disabled
+#guard TaxCode26.Individual.D.careIndividuals { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 12 }, { age := 13 }] } == 1
+#guard TaxCode26.Individual.D.careIndividuals { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 12 }, { age := 30, disabled := true }] } == 2
+#guard TaxCode26.Individual.D.careIndividuals { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 30, disabled := true, monthsWithTaxpayer := 6 }] } == 0
+-- B5 statute tests: end
+
+-- B9 statute tests: begin (dependent care credit 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 21 (a)(2) as amended by Pub. L. 119-21 (law/usc26_21_olrc_20261211.txt: "50 percent (A) reduced
+(but not below 35 percent) by 1 percentage point for each $2,000 or fraction thereof by which ... adjusted gross income ...
+exceeds $15,000, and (B) further reduced (but not below 20 percent) by 1 percentage point for each $2,000 ($4,000 in the case
+of a joint return) or fraction thereof by which ... exceeds $75,000 ($150,000 in the case of a joint return)"): AGI 15,000 ->
+50; 15,001 -> 49; 43,000 -> 36; 45,000 -> 35; 75,000 -> 35; 75,001 -> 34; 103,001 -> 35 - 15 = 20; 200,000 -> 20; joint
+150,001 -> 34; joint 191,000 -> 35 - 11 = 24. § 21 (c) $3,000 / $6,000 and (d)(1): one child, 5,000 spent, AGI 60,000 ->
+35 % x 3,000 = 1,050; joint, two children, 9,000 spent, spouse earning 4,321, AGI 160,000 -> 32 % x 4,321 = 1,382.72 -> 1,383. -/
+-- provenance: statute (IRC § 21 (a)(2), (c), (d)(1), law/usc26_21_olrc_20261211.txt, via anchor anchor_TaxCode26_Individual_D_cdccPercent2026)
+#guard [(false, 15000, 50), (false, 15001, 49), (false, 43000, 36), (false, 45000, 35), (false, 75000, 35), (false, 75001, 34),
+    (false, 103001, 20), (false, 200000, 20), (true, 150001, 34), (true, 191000, 24)].all fun (j, agi, pct) =>
+  TaxCode26.Individual.D.cdccPercent2026 j agi == pct
+#guard TaxCode26.Individual.D.cdcc2026 .single 1 5000 0 50000 0 60000 == 1050
+#guard TaxCode26.Individual.D.cdcc2026 .mfj 2 9000 0 50000 4321 160000 == 1383
+-- B9 statute tests: end

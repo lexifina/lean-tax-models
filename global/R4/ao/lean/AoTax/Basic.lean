@@ -82,7 +82,7 @@ def groupBTax (x : Int) : Int := pos x * 25 / 100
 #guard monthTax 200000 = 20499 ∧ monthTax 200001 = 31250
 #guard monthTax 100000 = 0 ∧ monthTax 100001 = 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let irt := sumInts (c.adults.map fun a => yearIRT a.wages)
   let ss := sumInts (c.adults.map fun a => yearINSS a.wages)
   let gb := sumInts (c.adults.map fun a => groupBTax a.selfEmployment)

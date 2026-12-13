@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UkGlobal.ChargeIds
 
 /-!
 # Augmented profits for corporation tax (2025 and 2026)
@@ -106,8 +107,8 @@ def wrapF (f : Family) : Family :=
   { f with run := fun args g prev =>
     let cs := f.run args g prev
     if !applicable g then cs else
-    (cs.filter (fun c => c.tax != "Small profits limits shared with associated companies")).filterMap fun c =>
-      if c.tax != "Corporation tax" || c.oecd != .cit || c.bearer != .entity then some c else
+    (cs.filter (fun c => !c.isId UkGlobal.ChargeIds.AssociatedCompaniesSharedLimits)).filterMap fun c =>
+      if !c.isId UkGlobal.ChargeIds.CorporationTax || c.oecd != .cit || c.bearer != .entity then some c else
       let bounds := receiptBounds g
       let lo := tax c.relieved bounds.1 (TaxKernel.K.«associatedCompanies@count».int (coJ g))
         (TaxKernel.K.«accountingPeriodMonths».int (coJ g) 12)

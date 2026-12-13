@@ -56,12 +56,12 @@ def absentOrEmptyArray (j : Json) (k : String) : Bool :=
   | .ok (.arr a) => a.isEmpty
   | _ => false
 
-def rawAdult (c : Canon) : Json :=
+def rawAdult (c : HouseholdLine) : Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => (a[0]?).getD Json.null
   | _ => Json.null
 
-def eligible (c : Canon) : Bool :=
+def eligible (c : HouseholdLine) : Bool :=
   let a := c.adults.headD {}
   (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
   -- Ley 113 art.18(f): classified social-security pensions are exempt.
@@ -89,7 +89,7 @@ theorem schedule25_valid : TaxKernel.Schedule.wf schedule25 = true := by decide
 
 /-- Ley 113 arts.17(e),18(f),20,22,26(1): one resident owner,
 nonbusiness rent and an identified exempt social-security pension. -/
-def rentalEligible (c : Canon) : Bool :=
+def rentalEligible (c : HouseholdLine) : Bool :=
   let a := c.adults.headD {}
   (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
   c.rentalIncome > 0 && a.wages == 0 && a.selfEmployment == 0 && a.pension >= 0 &&
@@ -110,7 +110,7 @@ def rentalEligible (c : Canon) : Bool :=
     ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions",
      "cuRentalAdvancePaid", "cuSelfSocialContributionPaid"].all (absentOrZero j))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   if rentalEligible c then
     let base := pos (c.rentalIncome - CuTax.minimoExento)
     let tax := CuTax.sched.tax Rule.unitDown base

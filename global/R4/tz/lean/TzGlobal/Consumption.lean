@@ -3,6 +3,7 @@ import R4Common.K21
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import TzGlobal.FamilyIds
 
 /-!
 # Tanzania 2025: VAT (5111) — grade B; excise not modelled
@@ -28,7 +29,7 @@ def vatT : Vat := { name := "Value Added Tax", standard := 1800 }
 -- provenance: property (well-formedness of the parameter record)
 theorem vatT_valid : TaxKernel.Global.Vat.wf vatT = true := by decide
 
-def vatLegacy : Family := R4.vatFamily vatT "VAT Act Cap. 148 s. 5 (1) (18 %); exempt schedule not read"
+def vatLegacy : Family := Family.withFamilyId ( R4.vatFamily vatT "VAT Act Cap. 148 s. 5 (1) (18 %); exempt schedule not read") TzGlobal.FamilyIds.fam5111ValueAddedTax
 
 /-- TanzaniaVATCap148RE2023ss5-6/ScheduleI,FA2024s110,FA2025ss2/124/135;qualifiedMainland2025;cashhousehold/registeredbuyer;credits-registrationthreshold-16percentnoticeunpriced. Sources: https://www.tra.go.tz/images/uploads/acts/The_Value_Added_Tax_Act.pdf https://www.tra.go.tz/images/uploads/acts/THE_FINANCE_ACT%2C_2025.pdf https://www.tra.go.tz/images/uploads/acts/Finance_Act_2024_%281%29.pdf -/
 def tzDate (date : String) : Bool :=
@@ -119,19 +120,19 @@ def tzCharges (g : CanonGlobal) : List Charge :=
   (if tzBasketReady g && !g.consumption.isEmpty then
     [charge .vat vatT.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((tzBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := tzStatute)] else []) ++
+      (eventTag := some .basket) (bearer := .consumer) (statute := tzStatute)] else []) ++
   (if g.entity == .company && tzBusinessReady g && !g.company.sales.isEmpty then
     [charge .vat vatT.name (isum (g.company.sales.map (·.net))) id
       (fun _ => isum ((tzBusinessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := tzStatute)] else [])
+      (eventTag := some .supplies) (bearer := .consumer) (statute := tzStatute)] else [])
 
-def vat : Family :=
+def vat : Family := Family.withFamilyId (
   { name := vatLegacy.name, covers := vatLegacy.covers, run := fun es g rs =>
       let old := vatLegacy.run es g rs
-      (old.filter (fun c => (c.event == "basket" && !tzBasketActive g) ||
-        (c.event == "supplies" && !tzBusinessActive g))) ++
-      ((tzCharges g).filter (fun c => (c.event == "basket" && tzBasketActive g) ||
-        (c.event == "supplies" && tzBusinessActive g))) }
+      (old.filter (fun c => (c.isEvent .basket && !tzBasketActive g) ||
+        (c.isEvent .supplies && !tzBusinessActive g))) ++
+      ((tzCharges g).filter (fun c => (c.isEvent .basket && tzBasketActive g) ||
+        (c.isEvent .supplies && tzBusinessActive g))) }) TzGlobal.FamilyIds.fam5111ValueAddedTax
 
 def consumptionNotesLegacy (g : CanonGlobal) : List String :=
   (if g.consumption.isEmpty then [] else
@@ -150,17 +151,17 @@ litre [new]" (100 % locally grown barley: 620.00 / 630.00). The new rates apply 
 rules, an undated basket line is split by days. Local beer is taken as brewed from imported or partly imported
 barley. -/
 def beerRules : List ExciseRule :=
-  [{ good := .beer, name := "Excise duty (beer, local)", perUnitNum := 918, imported := some false, validTo := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2203.00 (Tshs 918/l to 30 June 2025, FA 2025 old rate)" },
-   { good := .beer, name := "Excise duty (beer, local)", perUnitNum := 928, imported := some false, validFrom := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2203.00 as amended by FA 2025 (Tshs 928/l from 1 July 2025)" },
-   { good := .beer, name := "Excise duty (beer, imported)", perUnitNum := 96390, perUnitDen := 100, imported := some true, validTo := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2203.00 (Tshs 963.90/l to 30 June 2025)" },
-   { good := .beer, name := "Excise duty (beer, imported)", perUnitNum := 97390, perUnitDen := 100, imported := some true, validFrom := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2203.00 as amended by FA 2025 (Tshs 973.90/l from 1 July 2025)" },
-   { good := .spirits, name := "Excise duty (spirits)", perUnitNum := 438606, perUnitDen := 100, validTo := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2208.30-2208.70 (whisky, rum, gin, vodka, liqueurs: Tshs 4,386.06/l, FA 2025 old rate)" },
-   { good := .spirits, name := "Excise duty (spirits)", perUnitNum := 441106, perUnitDen := 100, validFrom := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2208.30-2208.70 as amended by FA 2025 (Tshs 4,411.06/l from 1 July 2025)" },
+  [{ good := .beer, name := "Excise duty (beer, local)", perUnitNum := 918, imported := some false, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2203.00 (Tshs 918/l to 30 June 2025, FA 2025 old rate)" },
+   { good := .beer, name := "Excise duty (beer, local)", perUnitNum := 928, imported := some false, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2203.00 as amended by FA 2025 (Tshs 928/l from 1 July 2025)" },
+   { good := .beer, name := "Excise duty (beer, imported)", perUnitNum := 96390, perUnitDen := 100, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2203.00 (Tshs 963.90/l to 30 June 2025)" },
+   { good := .beer, name := "Excise duty (beer, imported)", perUnitNum := 97390, perUnitDen := 100, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2203.00 as amended by FA 2025 (Tshs 973.90/l from 1 July 2025)" },
+   { good := .spirits, name := "Excise duty (spirits)", perUnitNum := 438606, perUnitDen := 100, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2208.30-2208.70 (whisky, rum, gin, vodka, liqueurs: Tshs 4,386.06/l, FA 2025 old rate)" },
+   { good := .spirits, name := "Excise duty (spirits)", perUnitNum := 441106, perUnitDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2208.30-2208.70 as amended by FA 2025 (Tshs 4,411.06/l from 1 July 2025)" },
    { good := .nonAlcoholic, name := "Excise duty (sweetened / flavoured waters)", perUnitNum := 6710, perUnitDen := 100, statute := "Cap. 147 R.E. 2023 Fourth Schedule 2202.10.00 (Tshs 67.10/l, local and imported; not amended by FA 2024 or FA 2025)" },
-   { good := .wine, name := "Excise duty (wine, domestic grapes > 75 %)", perUnitNum := 200, imported := some false, validTo := "2025-07-01", statute := "Cap. 147 R.E. 2023 Fourth Schedule 2204.21.00 (Tshs 200/l to 30 June 2025)" },
-   { good := .wine, name := "Excise duty (wine, domestic grapes > 75 %)", perUnitNum := 215, imported := some false, validFrom := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2204.21.00 as substituted by FA 2025 (Tshs 215/l from 1 July 2025)" },
-   { good := .wine, name := "Excise duty (wine, other)", perUnitNum := 5600, imported := some true, validTo := "2025-07-01", statute := "Cap. 147 R.E. 2023 Fourth Schedule 2204.21.00 other (Tshs 5,600/l to 30 June 2025)" },
-   { good := .wine, name := "Excise duty (wine, other)", perUnitNum := 5615, imported := some true, validFrom := "2025-07-01", statute := "Cap. 147 Fourth Schedule 2204.21.00 other, as substituted by FA 2025 (Tshs 5,615/l from 1 July 2025)" },
+   { good := .wine, name := "Excise duty (wine, domestic grapes > 75 %)", perUnitNum := 200, imported := some false, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 R.E. 2023 Fourth Schedule 2204.21.00 (Tshs 200/l to 30 June 2025)" },
+   { good := .wine, name := "Excise duty (wine, domestic grapes > 75 %)", perUnitNum := 215, imported := some false, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2204.21.00 as substituted by FA 2025 (Tshs 215/l from 1 July 2025)" },
+   { good := .wine, name := "Excise duty (wine, other)", perUnitNum := 5600, imported := some true, validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 R.E. 2023 Fourth Schedule 2204.21.00 other (Tshs 5,600/l to 30 June 2025)" },
+   { good := .wine, name := "Excise duty (wine, other)", perUnitNum := 5615, imported := some true, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), statute := "Cap. 147 Fourth Schedule 2204.21.00 other, as substituted by FA 2025 (Tshs 5,615/l from 1 July 2025)" },
    { good := .cigarettes, name := "Excise duty (cigarettes, filter, domestic tobacco > 75 %)", perUnitNum := 3531, perUnitDen := 100, imported := some false, statute := "Cap. 147 R.E. 2023 Fourth Schedule 2402.20.10 (Tshs 35,310 per mille; FA 2024 only adds the words 'Locally produced', FA 2025 does not amend it)" },
    { good := .cigarettes, name := "Excise duty (cigarettes, other)", perUnitNum := 670761, perUnitDen := 10000, imported := some true, statute := "Cap. 147 R.E. 2023 Fourth Schedule 2402.20.10 other (Tshs 67,076.10 per mille)" },
    { good := .petrol, name := "Excise duty (motor spirit)", perUnitNum := 379, statute := "Cap. 147 R.E. 2023 Fourth Schedule 2710.12.10 (Tshs 379/l; not amended by FA 2024-2025)" },
@@ -174,7 +175,7 @@ def classifiedRule (good : Good) (sub : String) (rate : Int) (den : Int := 1)
     (maxAbv : Int := 100000) : ExciseRule :=
   { good, sub, name := "Excise duty (classified domestic product)", imported := some false,
     perUnitNum := rate, perUnitDen := den, maxAbvBp := maxAbv,
-    validFrom := "2025-07-01", validTo := "2026-01-01",
+    validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
     statute := "Finance Act 11/2025 Part VIII, Fourth Schedule HS2203/2204/2208 (effective1July2025)" }
 
 def classifiedRules : List ExciseRule :=
@@ -188,8 +189,9 @@ def classifiedRules : List ExciseRule :=
 
 def excise : Family :=
   { exciseRuleFamily "excise duty (Cap. 147 Fourth Schedule, FA 2025)" beerRules with
+    id := some TzGlobal.FamilyIds.fam5121ExciseDuty
     run := fun _ g _ => (consumptionX g).flatMap fun (s, x) =>
-      let cs := if g.year == 2025 && x.date >= "2025-07-01" && x.date < "2026-01-01"
+      let cs := if g.year == 2025 && x.date.text >= "2025-07-01" && x.date.text < "2026-01-01"
                 then classifiedRules.filter (·.appliesTo g.year s x) else []
       let rs := if cs.isEmpty then beerRules.filter (·.appliesTo g.year s x) else cs
       rs.map (·.toCharge g.year s x) }
@@ -241,3 +243,42 @@ end TzGlobal
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(TzGlobal.tzDate "2025-13-01") && !(TzGlobal.tzDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "rter Made from 100 % Locally l Tshs. Tshs. Grown Barley 630.00 680.40 per per litre litre Made from wholly or partially l Tshs. Tshs. Imported Barley 928 per 1,002.2 litre 4 per litre Imported", quoted; 928 Tshs. per litre, stout and porter made from wholly or partially imported barley): 1,000 litres x 928 = 928,000
+#guard (TzGlobal.beerRules[1]!).perUnit { good := .beer, amount := 0, quantity := 1000000 } == 928000
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "4,003.0 4,323.2 0 per 4 per litre litre Imported products under this heading: 2208.20.00 - Spirits obtained by l Tshs. Tshs. distilling grape wine or 4,411.06 4,763.94 grape marc per litre per litre", quoted; 4411.06 Tshs. per litre, 2208.20.00 imported spirits from grape wine or marc): 1,000 litres x 4411.06 = 4,411,060.00
+#guard (TzGlobal.beerRules[5]!).perUnit { good := .spirits, amount := 0, quantity := 1000000 } == 4411060
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "fortified wines; grape must other than that of heading 20.09 2204.10.00 - Sparkling wine With the domestic grapes ɭ Tshs. Tshs. content exceeding 75% 215.00 232.20 per litre per litre Other ɭ Tshs", quoted; 215.00 Tshs. per litre, sparkling wine with domestic grapes content exceeding 75%): 1,000 litres x 215.00 = 215,000.00
+#guard (TzGlobal.beerRules[8]!).perUnit { good := .wine, amount := 0, quantity := 1000000 } == 215000
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "20.09 2204.10.00 - Sparkling wine With the domestic grapes ɭ Tshs. Tshs. content exceeding 75% 215.00 232.20 per litre per litre Other ɭ Tshs. Tshs. 5,615 per 6,064.20 litre per litre -Other win", quoted; 5615 Tshs. per litre, other sparkling wine): 1,000 litres x 5615 = 5,615,000
+#guard (TzGlobal.beerRules[10]!).perUnit { good := .wine, amount := 0, quantity := 1000000 } == 5615000
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "ip and containing 14,936.40 16,151.3 domestic tobacco per mil 1 per mil exceeding 75% Locally produced with mil Tshs. Tshs. filter tip and containing 35,310.00 38,154.8 domestic tobacco per mil 0 per", quoted; 35310.00 Tshs. per mille, locally produced with filter tip and domestic tobacco exceeding 75%): 1,000 sticks x 35.31 = 35,310.00
+#guard (TzGlobal.beerRules[11]!).perUnit { good := .cigarettes, amount := 0, quantity := 1000000 } == 35310
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "lly produced with mil Tshs. Tshs. filter tip and containing 35,310.00 38,154.8 domestic tobacco per mil 0 per mil exceeding 75% Other mil Tshs. Tshs. 67,076.10 72,462.1 per mil 9 per mil 2402.20.90 -", quoted; 67076.10 Tshs. per mille, other cigarettes with filter tip): 10,000 sticks x 67.0761 = 670,761.0000
+#guard (TzGlobal.beerRules[12]!).perUnit { good := .cigarettes, amount := 0, quantity := 10000000 } == 670761
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "than those containing biodiesel and other than waste oils: -- Light oils and preparations: 2710.12.10 --- Motor Spirit (gasoline) l TZS. TZS. regular 379.00 379.00 per per litre litre 2710.12.20 -", quoted; 379.00 TZS per litre, 2710.12.10 motor spirit (gasoline) regular): 1,000 litres x 379.00 = 379,000.00
+#guard (TzGlobal.beerRules[13]!).perUnit { good := .petrol, amount := 0, quantity := 1000000 } == 379000
+-- provenance: statute (law/tz_finance_act_2026.pdf.txt: "ing Kerosene l TZS. TZS. (IK) 465.00 465.00 per per litre litre 2710.19.31 ---- Gas oil (automotive, light, l TZS. TZS. amber for high speed engines) 255.00 255.00 per per litre litre --- Residual", quoted; 255.00 TZS per litre, 2710.19.31 gas oil): 1,000 litres x 255.00 = 255,000.00
+#guard (TzGlobal.beerRules[14]!).perUnit { good := .diesel, amount := 0, quantity := 1000000 } == 255000
+-- B4 excise statute tests: end
+
+-- O5C survivor pins (13 Dec 2026): rates read from the held texts. VAT Act Cap.148 R.E.2023 s.5(1) (mirror tanzania-law acts/2014/005-value-added-tax-act/sec-005.md, blob 2a75c64c): "eighteen percent", unchanged by FA2024-FA2026; FA 2025 Part VIII (TRA THE_FINANCE_ACT,_2025.pdf, held global/loopholes/search/OSLC/evidence/TZ_FA2025_law.txt, sha256 2a72316582...) old and new specific rates.
+-- provenance: statute (VAT Act Cap.148 s.5(1): "eighteen percent"): standard rate 1800 bp
+#guard TzGlobal.vatT.standard == 1800
+-- provenance: statute (VAT Act Cap.148 s.5(1) "eighteen percent" for the taxable supplies outside Schedule Part I; FA2025 s.135 item 9(3) foreign newspapers and item 13(7) reinsurance): each named taxable sub reads 1800 bp
+#guard [TzGlobal.tzRate .other "tzOrdinaryDomestic" "2025-08-01", TzGlobal.tzRate .food "tzProcessedConfectionery" "2025-08-01", TzGlobal.tzRate .health "tzNonqualifyingWellnessService" "2025-08-01", TzGlobal.tzRate .education "tzNonapprovedCommercialTraining" "2025-08-01", TzGlobal.tzRate .rent "tzCommercialOfficeRent" "2025-08-01", TzGlobal.tzRate .insurance "tzNonlifePropertyInsurance" "2025-08-01", TzGlobal.tzRate .insurance "tzReinsurance" "2025-03-01", TzGlobal.tzRate .financial "tzFeeBasedFinancialService" "2025-08-01", TzGlobal.tzRate .water "tzBottledWater" "2025-08-01", TzGlobal.tzRate .transport "tzTaxiFare" "2025-08-01", TzGlobal.tzRate .newspapers "tzForeignPrintedNewspaperDomesticSale" "2025-08-01"].all (· == some 1800)
+-- provenance: statute (FA2025 Fourth Schedule 2203.00 "918.00 per 928.00 per" litre, old column; beer made from imported barley): 1,000 litres x 918 = 918,000
+#guard (TzGlobal.beerRules[0]!).perUnit { good := .beer, amount := 0, quantity := 1000000 } == 918000
+-- provenance: statute (FA2025 Fourth Schedule 2203.00 imported "963.90 per 973.90 per" litre, old column): 1,000 litres x 963.90 = 963,900
+#guard (TzGlobal.beerRules[2]!).perUnit { good := .beer, amount := 0, quantity := 1000000 } == 963900
+-- provenance: statute (FA2025 Fourth Schedule 2208 "4,386.06    4,411.06" old column): 1,000 litres x 4,386.06 = 4,386,060
+#guard (TzGlobal.beerRules[4]!).perUnit { good := .spirits, amount := 0, quantity := 1000000 } == 4386060
+-- provenance: statute (Cap.147 R.E.2023 Fourth Schedule 2204.21.00 Tshs 200 per litre and other Tshs 5,600 per litre, the FA2025 old column): 1,000 litres x 200 = 200,000; x 5,600 = 5,600,000
+#guard (TzGlobal.beerRules[7]!).perUnit { good := .wine, amount := 0, quantity := 1000000 } == 200000
+#guard (TzGlobal.beerRules[9]!).perUnit { good := .wine, amount := 0, quantity := 1000000 } == 5600000
+-- provenance: statute (FA2025 Fourth Schedule new column: 630.00 local barley beer, 928 imported barley beer, 215 / 5,615 wine, "3,978.00 4,003.00" local vodka, "ready to drink of not more than 7% Alcohol By Volume (ABV) 2,466.45 2,491.45", "540.00 565.00" grape marc): x 1,000 litres each
+#guard (TzGlobal.classifiedRules.zip [TaxKernel.Global.Good.beer, .beer, .wine, .wine, .spirits, .spirits, .spirits]).map (fun (r, g) => r.perUnit { good := g, amount := 0, quantity := 1000000, abvBp := 500 }) == [630000, 928000, 215000, 5615000, 4003000, 2491450, 565000]
+-- provenance: statute (FA2025 Fourth Schedule: "of not more than 7% Alcohol By Volume (ABV)"): 700 bp
+#guard (TzGlobal.classifiedRules[5]!).maxAbvBp == 700
+

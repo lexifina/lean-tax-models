@@ -3,6 +3,7 @@ import TaxKernel.Global2.Employer
 import TaxKernel.Global2.Vehicle
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 /-!
 # FR 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -422,7 +423,7 @@ def microSocialF : Family :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some FrGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.payroll, .sscEmployer],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g ++ salaryF.run args g prev }, microSocialF]
 

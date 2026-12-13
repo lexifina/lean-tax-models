@@ -60,3 +60,13 @@ def socialLevies (d : Decl) : Int :=
   if total < 61 then 0 else total
 
 end FrTax26
+
+-- B6 statute tests: begin (euros, income 2026; expected values by arithmetic from the anchored base (FrGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- CGI art. 32: micro-foncier rents less 30 %; CSS L. 136-6 and L. 136-8: CSG 9,2 % + CRDS 0,5 % on property income and the
+   7,5 % prélèvement de solidarité (17,2 % in all). Micro-foncier rents 10 000 (box 4BE): base 7 000, 679 + 525 = 1 204;
+   real-regime result 10 000 (4BA): 970 + 750 = 1 720. -/
+-- provenance: statute (CGI art. 32, CSS L. 136-6, L. 136-8, via anchor anchor_FrTax26_psPropertyBase)
+#guard FrTax26.socialLevies { year := 2026, boxes := Std.HashMap.ofList [("4BE", 10000)] } == 1204
+#guard FrTax26.socialLevies { year := 2026, boxes := Std.HashMap.ofList [("4BA", 10000)] } == 1720
+#guard FrTax26.psPropertyBase { year := 2026, boxes := Std.HashMap.ofList [("4BE", 10000)] } == 7000
+-- B6 statute tests: end

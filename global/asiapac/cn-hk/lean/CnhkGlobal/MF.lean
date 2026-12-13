@@ -28,7 +28,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -72,14 +72,14 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.rentalIncome; if 0 < x then [charge .pit "Property tax" x (fun y => pct 8000 (pos y)) (fun y => pct 1500 y) (event := "household rent") (statute := "IRO s. 5 (1), 5B (2) (15 % of the rent less 20 %)")] else []) else [])
+  (if true then (let x := h.rentalIncome; if 0 < x then [charge .pit "Property tax" x (fun y => pct 8000 (pos y)) (fun y => pct 1500 y) (eventTag := some .householdRent) (statute := "IRO s. 5 (1), 5B (2) (15 % of the rent less 20 %)")] else []) else [])
   ++ (if true then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Profits tax (unincorporated business)" x id (fun y => (Schedule.ofList [(0, 750), (2000000, 1500)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "IRO s. 14 (2), Schedule 8 Part 2: 7.5 % on the first HKD 2,000,000, 15 % above")) else none)) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
@@ -117,5 +117,16 @@ def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.ma
 def before : DatedModel := CnhkGlobal.Cover.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+-- O3C literal pins: begin
+-- provenance: statute (IRO s. 5 (1), 5B (2): property tax 15 % of rent less 20 % repairs allowance; s. 14 (2), Sch. 8 Part 2: 7.5 % on first 2,000,000, 15 % above)
+-- rent 100,003: net 80 % = 80,002.4 -> 80,002; 15 % = 12,000.3 -> 12,000
+-- self-employment 2,000,100: 2,000,000 * 7.5 % = 150,000 + 100 * 15 % = 15 -> 150,015
+-- self-employment 2,010,000: 150,000 + 10,000 * 15 % = 1,500 -> 151,500
+#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 40, selfEmployment := 2000100 }], rentalIncome := 100003 })).map (·.due) == [12000, 150015]
+#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 40, selfEmployment := 2010000 }] })).map (·.due) == [151500]
+-- provenance: statute (IRO s. 26 (a): a dividend from a corporation chargeable to profits tax is not included: 100 % exempt)
+#guard exemptDivs CnhkGlobal.model { id := "c", entity := .company, household := { id := "c" }, company := { dividendsReceived := 500003 } } == 500003
+-- O3C literal pins: end
 
 end CnhkGlobal.MF

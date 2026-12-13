@@ -60,3 +60,14 @@ def families : List Family := [predialF26, alcabalaF26]
 #guard predialF26.name == predialF.name && alcabalaF26.name == alcabalaF.name
 
 end PeGlobal.Y2026.Transfers
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/dleg776.ocr.txt: "D.Leg. 776 art. 13 (OCR): escala progresiva acumulativa ... Hasta 15 UIT 0.2% Mas de 15 UIT y hasta 60 UIT 0.6% Mas de 60 UIT 1.0%", quoted; unit value law/elperuano_ds301-2025-ef.txt: "D.S. 301-2025-EF art. 1: Durante el año 2026, el valor de la Unidad Impositiva Tributaria (UIT) ... será de S/ 5 500,00", quoted): impuesto predial 2026; band starts x 5,500; expected ticks (rate bp x amount) = band arithmetic at each start - 1 / = / + 1 and 10 % above the top start
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 82499 == 1649980
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 82500 == 1650000
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 82501 == 1650060
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 329999 == 16499940
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 330000 == 16500000
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 330001 == 16500100
+#guard PeGlobal.Y2026.Transfers.predialSched26.ticks 363000 == 19800000
+-- B4 unit-scaled statute tests: end

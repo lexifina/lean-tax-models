@@ -12,9 +12,9 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.EstateEngine26
 
 def pDC : EstateParams :=
-  { state := "DC",
+  { state := .DC,
     stateName := "District of Columbia",
-    estateMode := "credit",
+    estateMode := .credit,
     exclusion := 4988400,
     estateBands := [{ upTo := 1000000, rateE8 := 0 }, { upTo := 1500000, rateE8 := 6400000 }, { upTo := 2000000, rateE8 := 7200000 }, { upTo := 2500000, rateE8 := 8000000 }, { upTo := 3000000, rateE8 := 8800000 }, { upTo := 3500000, rateE8 := 9600000 }, { upTo := 4000000, rateE8 := 10400000 }, { upTo := 5000000, rateE8 := 11200000 }, { upTo := 6000000, rateE8 := 12000000 }, { upTo := 7000000, rateE8 := 12800000 }, { upTo := 8000000, rateE8 := 13600000 }, { upTo := 9000000, rateE8 := 14400000 }, { upTo := 10000000, rateE8 := 15200000 }, { upTo := 0, rateE8 := 16000000 }],
     estateCite := "D.C. Code § 47-3701(14)(D); § 47-3702(a-1)(1); 2026 D-76 Instruction Book ($4,988,400 exclusion)",
@@ -23,9 +23,9 @@ def pDC : EstateParams :=
     notModelled := ["Nonresident decedent estate tax (D.C. Code § 47-3703)", "Proportionate reduction for real or tangible personal property having taxable situs outside DC (D.C. Code § 47-3702(a-1)(2))", "Estate deductions beyond the spouse and charity rule (debts, administration expenses, conservation easements)"] }
 
 def pHI : EstateParams :=
-  { state := "HI",
+  { state := .HI,
     stateName := "Hawaii",
-    estateMode := "excess",
+    estateMode := .excess,
     exclusion := 5490000,
     estateBands := [{ upTo := 1000000, rateE8 := 10000000 }, { upTo := 2000000, rateE8 := 11000000 }, { upTo := 3000000, rateE8 := 12000000 }, { upTo := 4000000, rateE8 := 13000000 }, { upTo := 5000000, rateE8 := 14000000 }, { upTo := 10000000, rateE8 := 15700000 }, { upTo := 0, rateE8 := 20000000 }],
     estateCite := "HRS §§ 236E-6(a), 236E-8(b)",
@@ -34,14 +34,14 @@ def pHI : EstateParams :=
     notModelled := ["Hawaii generation-skipping transfer (GST) tax (HRS § 236E-17; USC-HI-b6f43ad8 covers both Hawaii estate tax, modelled here, and GST tax, which is outside the estate engine)", "Exclusion reduction for lifetime taxable gifts reducing the federal applicable exclusion amount and federal return unified credit rules (HRS § 236E-6(a)(2)-(3))", "DSUE / portability rules and Hawaii civil union spousal treatment (HRS § 236E-2, DOTAX 2026 Outline)", "Add-back of IRC sec. 2058 state death tax deduction and federal deductions beyond spouse/charity (HRS § 236E-7(1))", "Nonresident and nonresident noncitizen Hawaii-situs property apportionment fractions (HRS §§ 236E-6(b), 236E-7(2)-(3), 236E-8(a)(2))", "Credit for death taxes paid to another state on non-reciprocal property (HRS § 236E-8(c))", "QDOT and federal installment deferral provisions (HRS § 236E-9(e))"] }
 
 def pIL : EstateParams :=
-  { state := "IL",
+  { state := .IL,
     stateName := "Illinois",
     deferKeys := [],
     cites := "35 ILCS 405/1 et seq.; 35 ILCS 405/2(b), 405/3(b); 35 ILCS 405/2, 405/3; 35 ILCS 405/2(b)",
     notModelled := ["Illinois estate tax (35 ILCS 405/2(b), 405/3(b); $4,000,000 threshold cliff): omitted because the statutory interrelated computation does not reduce to fixed brackets on the estate. Per Form 700 and CalcHtm.js, the tax solves circularly for T = min(Credit2011(E - T - 60000), 0.40 * (E + Gifts - T - 4000000)), which turns every § 2011 rate r into r/(1+r) (non-terminating fractions), imposes an effective 28.5714...% (0.40/1.40) cap between $4,000,000 and ~$5.27M, and incorporates adjusted taxable gifts separately via Line 5.", "Illinois-only QTIP election (35 ILCS 405/2(b-1), Form 700 Schedule C)", "Nonresident decedent and out-of-state situs apportionment (35 ILCS 405/3(a)-(b), Form 700 Schedules B and D)", "Adjusted taxable gifts add-back and lack of federal DSUE portability (35 ILCS 405/2(b), Form 700 Line 5)", "Illinois generation-skipping transfer (GST) tax (35 ILCS 405/4)", "Installment deferral under 35 ILCS 405/6(b) / IRC § 6166 (Form 4350-A)", "Note on statute source: direct https://www.ilga.gov/legislation/ilcs/ilcs3.asp?ActID=609&ChapterID=8 timed out (an archived copy 404/unreachable); verified via Illinois Attorney General official statutory guidance, Form 700, and official calculator."] }
 
 def pKY : EstateParams :=
-  { state := "KY",
+  { state := .KY,
     stateName := "Kentucky",
     classes := [{ name := "A", relations := ["spouse", "child", "grandchild", "parent", "sibling", "nieceNephew"], exempt := 0, bands := [], whole := false }, { name := "Charity", relations := ["charity"], exempt := 0, bands := [], whole := false }, { name := "B", relations := ["otherRelative"], exempt := 1000, bands := [{ upTo := 9000, rateE8 := 4000000 }, { upTo := 19000, rateE8 := 5000000 }, { upTo := 29000, rateE8 := 6000000 }, { upTo := 44000, rateE8 := 8000000 }, { upTo := 59000, rateE8 := 10000000 }, { upTo := 99000, rateE8 := 12000000 }, { upTo := 199000, rateE8 := 14000000 }, { upTo := 0, rateE8 := 16000000 }], whole := false }, { name := "C", relations := ["unrelated"], exempt := 500, bands := [{ upTo := 9500, rateE8 := 6000000 }, { upTo := 19500, rateE8 := 8000000 }, { upTo := 29500, rateE8 := 10000000 }, { upTo := 44500, rateE8 := 12000000 }, { upTo := 59500, rateE8 := 14000000 }, { upTo := 0, rateE8 := 16000000 }], whole := false }],
     inhCite := "KRS 140.010, 140.060, 140.070, 140.080 (2026 Ky. Acts ch. 198, secs. 40-41, 68)",
@@ -50,9 +50,9 @@ def pKY : EstateParams :=
     notModelled := ["revenue.ky.gov returned HTTP 403 Forbidden (Get-Help/Pages/Forms.aspx, News, Property, Individual, Tax-Professionals); all parameters read from official Kentucky Legislature statutes KRS 140.010, 140.060, 140.070, 140.080, 140.130, 140.210", "KRS 140.070(2)-(3) split within schema relation otherRelative: daughter-in-law, son-in-law, aunt, uncle, and great-grandchild are Class B ($1,000 exemption, 4%-16%), whereas more distant relatives such as cousins or great-nieces/nephews fall in Class C ($500 exemption, 6%-16%); otherRelative is mapped to Class B", "KRS 140.070(3) Class C tax on transfers to institutions not exempt under KRS 140.060", "KRS 140.130 Kentucky pick-up estate tax ($0 while federal state death tax credit under IRC sec. 2011 is repealed)", "KRS 140.090 estate deductions (debts, funeral/administration expenses, federal estate tax) and KRS 140.080(2) nonresident exemption apportionment", "KRS 140.210 5% early-payment discount (within 9 months for deaths before July 1, 2026; within 14 months for deaths on or after July 1, 2026)"] }
 
 def pME : EstateParams :=
-  { state := "ME",
+  { state := .ME,
     stateName := "Maine",
-    estateMode := "excess",
+    estateMode := .excess,
     exclusion := 7160000,
     estateBands := [{ upTo := 3000000, rateE8 := 8000000 }, { upTo := 6000000, rateE8 := 10000000 }, { upTo := 0, rateE8 := 12000000 }],
     estateCite := "36 M.R.S. §§ 4102(5), 4103(1), 4119",
@@ -61,7 +61,7 @@ def pME : EstateParams :=
     notModelled := ["Situs apportionment ratio for resident estates with out-of-state real/tangible property and nonresident estates (36 M.R.S. §§ 4103(1), 4104)", "Credit for death taxes paid to another jurisdiction on out-of-state real/tangible property (36 M.R.S. § 4103(2))", "Maine QTIP election and Maine elective property add-back in surviving spouse estate (36 M.R.S. § 4102(4), (6), (7)(A)-(B))", "One-year gift add-back for IRC § 2503 taxable gifts made within 1 year before death (36 M.R.S. § 4102(1), (7)(C))", "Installment payment / extension for closely held businesses (36 M.R.S. § 4109)"] }
 
 def pNE : EstateParams :=
-  { state := "NE",
+  { state := .NE,
     stateName := "Nebraska",
     classes := [{ name := "Spouse", relations := ["spouse"], exempt := 0, bands := [], whole := false }, { name := "Charity", relations := ["charity"], exempt := 0, bands := [], whole := false }, { name := "Class 1", relations := ["child", "grandchild", "parent", "sibling"], exempt := 100000, bands := [{ upTo := 0, rateE8 := 1000000 }], whole := false }, { name := "Class 2", relations := ["nieceNephew", "otherRelative"], exempt := 40000, bands := [{ upTo := 0, rateE8 := 11000000 }], whole := false }, { name := "Class 3", relations := ["unrelated"], exempt := 25000, bands := [{ upTo := 0, rateE8 := 15000000 }], whole := false }],
     inhCite := "Neb. Rev. Stat. §§ 77-2001, 77-2004, 77-2005, 77-2005.01, 77-2006, 77-2007.03, 77-2007.04",
@@ -70,9 +70,9 @@ def pNE : EstateParams :=
     notModelled := ["Direct https://nebraskalegislature.gov/ timed out; statutory sections read from  captures alongside https://revenue.nebraska.gov/PAD/inheritance-tax", "Exemption for beneficiaries under 22 years of age (Neb. Rev. Stat. §§ 77-2004(3), 77-2005(2), 77-2006(2)); engine models adult recipient transfers", "Split within schema relation otherRelative: under § 77-2004(2), grandparents, great-grandchildren, acknowledged children (>=10 years) and their descendants, and spouses/surviving spouses of Class 1 relatives (e.g., son-in-law, daughter-in-law) are Class 1 ($100,000 exemption, 1%); under § 77-2005(1), uncles, aunts, lineal descendants of uncles/aunts/nieces/nephews (e.g., first cousins), and their spouses are Class 2 ($40,000 exemption, 11%); more distant relatives fall in Class 3 ($25,000 exemption, 15%); otherRelative is mapped to Class 2", "Neb. Rev. Stat. § 77-2004(3) exemptions for homestead allowance, exempt property, and family maintenance allowance, and § 77-2002 3-year contemplation-of-death transfer add-back", "Neb. Rev. Stat. § 77-2007.04(1)-(3) domestic/in-state-use/reciprocity conditions for charitable, religious, scientific, and educational exemptions", "Neb. Rev. Stat. § 77-2001 situs rules for nonresident decedents and county-level administration/reporting (§ 77-2015)", "Open row USC-NE-de2093b0 (gift): Neb. Rev. Stat. ch. 77 levies no state gift tax (outside EstateEngine26, which ignores kind == 'gift')"] }
 
 def pOR : EstateParams :=
-  { state := "OR",
+  { state := .OR,
     stateName := "Oregon",
-    estateMode := "excess",
+    estateMode := .excess,
     exclusion := 1000000,
     estateBands := [{ upTo := 500000, rateE8 := 10000000 }, { upTo := 1500000, rateE8 := 10250000 }, { upTo := 2500000, rateE8 := 10500000 }, { upTo := 3500000, rateE8 := 11000000 }, { upTo := 4500000, rateE8 := 11500000 }, { upTo := 5500000, rateE8 := 12000000 }, { upTo := 6500000, rateE8 := 13000000 }, { upTo := 7500000, rateE8 := 14000000 }, { upTo := 8500000, rateE8 := 15000000 }, { upTo := 0, rateE8 := 16000000 }],
     estateCite := "ORS 118.010(4)",
@@ -81,16 +81,16 @@ def pOR : EstateParams :=
     notModelled := ["Natural resource and agricultural/forestland property exemption (ORS 118.140, 118.145; Or. Laws 2025 ch. 577 & ch. 595, USC-OR-3960adab)", "Oregon special marital property election and survivor inclusion (ORS 118.010(3)(a)(B), 118.013, 118.016) and separate state elections (ORS 118.010(8))", "Add-back of IRC sec. 2058 state death tax deduction and federal deductions beyond spouse/charity (ORS 118.010(3))", "Out-of-state property apportionment ratio for resident decedents (ORS 118.010(5)) and nonresident apportionment (ORS 118.010(6))", "Qualified family-owned business interest additional tax (ORS 118.120)"] }
 
 def pRI : EstateParams :=
-  { state := "RI",
+  { state := .RI,
     stateName := "Rhode Island",
     deferKeys := [],
     cites := "R.I. Gen. Laws § 44-22-1.1(a)(4); R.I. Gen. Laws Ch. 44-22; R.I. Gen. Laws § 44-22-1(g)(7)",
     notModelled := ["Rhode Island estate tax (R.I. Gen. Laws § 44-22-1.1(a)(4)): omitted because the 2026 CPI-U-adjusted Rhode Island credit amount (indexed annually from the $64,400 base in 2015, rounded up to the nearest $5 increment) could not be read from an official source in this session. Official Division of Taxation and Executive pages returned HTTP 403 (https://tax.ri.gov/tax-sections/estate-tax, https://dor.ri.gov/, https://omb.ri.gov/), https://rules.sos.ri.gov/ presented a login page (and /organizations/280 returned 404), https://ridoa.ri.gov/ and https://budget.ri.gov/ were unreachable, and https://webserver.rilegislature.gov/ and https://www.rilegislature.gov/ timed out.", "Under R.I. Gen. Laws § 44-22-1.1(a)(4), the estate tax for deaths on or after Jan 1, 2015 equals the maximum 26 U.S.C. § 2011 state death tax credit (as in effect Jan 1, 2001, computed on the federal taxable estate less $60,000) minus the CPI-U-indexed Rhode Island credit.", "Situs apportionment for estates with property having a tax situs outside Rhode Island (R.I. Gen. Laws § 44-22-1.1(b), (e))"] }
 
 def pVT : EstateParams :=
-  { state := "VT",
+  { state := .VT,
     stateName := "Vermont",
-    estateMode := "excess",
+    estateMode := .excess,
     exclusion := 5000000,
     estateBands := [{ upTo := 0, rateE8 := 16000000 }],
     estateCite := "32 V.S.A. § 7442a(b)",

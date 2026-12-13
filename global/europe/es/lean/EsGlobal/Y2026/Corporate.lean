@@ -88,4 +88,7 @@ def withRelatedInterest (g : CanonGlobal) : CanonGlobal :=
 def families : List Family :=
   familiesBase0.map fun f => { f with run := fun args g prev => f.run args (withRelatedInterest g) prev }
 
+-- provenance: statute (Ley 27/2014 art. 18.1 "por su valor de mercado"; market interest = principal x rate bp / 10000: 12345679 x 300 / 10000 = 370370.37 -> 370370 (truncated); excess not deductible 500000 - 370370 = 129630)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"relatedLoanInterest\":500000,\"relatedLoanPrincipal\":12345679,\"marketInterestRateBp\":300}}" with | .ok j => (match parseGlobal j with | .ok g => relatedInterestExcess g == 129630 | .error _ => false) | .error _ => false)
+
 end EsGlobal.Y2026.Corporate

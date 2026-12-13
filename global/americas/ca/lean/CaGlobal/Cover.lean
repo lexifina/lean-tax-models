@@ -7,6 +7,8 @@ import CaGlobal.Corporate
 import CaGlobal.Y2026.Pit.Household
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CaGlobal.FamilyIds
+import CaGlobal.ChargeIds
 
 /-!
 # Canada: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -67,7 +69,7 @@ structure Res where
 /-- The 1.x household computation of `NS` (`CaTax.household`, the same code line for line) with each adult's `Person`
 adjusted by `adj` before the computation and, for benefits, a non-resident cohabiting spouse's income `spouseInc`
 (cents) counted in the family's adjusted income (ITA s. 122.6 "adjusted income", s. 122.5). -/
-def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : CaTax.HouseholdOut :=
+def hh25 (c : HouseholdLine) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : CaTax.HouseholdOut :=
   let o : CaTax.Options := {}
   let y := CaTax.ypFor c.year
   let yb := CaTax.benefitParams c.year
@@ -117,7 +119,7 @@ def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : 
 
 /-- Income tax (federal less CWB, Ontario, health premium) and benefits in dollars, each as the 1.x `out` rounds them;
 each person's net income, taxable income, basic federal tax and Ontario tax + premium (cents). -/
-def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : Res :=
+def res25 (c : HouseholdLine) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : Res :=
   let h := hh25 c adj spouseInc
   { tax := CaTax.toDollars (h.fedTax - h.cwb) + CaTax.toDollars h.onTax + CaTax.toDollars h.ohp,
     onTax := CaTax.toDollars h.onTax, ohp := CaTax.toDollars h.ohp,
@@ -141,7 +143,7 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
 /-- The 1.x household computation of `NS` (`CaTax26.household`, the same code line for line) with each adult's `Person`
 adjusted by `adj` before the computation and, for benefits, a non-resident cohabiting spouse's income `spouseInc`
 (cents) counted in the family's adjusted income (ITA s. 122.6 "adjusted income", s. 122.5). -/
-def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : CaTax26.HouseholdOut :=
+def hh26 (c : HouseholdLine) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : CaTax26.HouseholdOut :=
   let o : CaTax26.Options := {}
   let y := CaTax26.ypFor c.year
   let yb := CaTax26.benefitParams c.year
@@ -191,7 +193,7 @@ def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseIn
 
 /-- Income tax (federal less CWB, Ontario, health premium) and benefits in dollars, each as the 1.x `out` rounds them;
 each person's net income, taxable income, basic federal tax and Ontario tax + premium (cents). -/
-def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : Res :=
+def res26 (c : HouseholdLine) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : Res :=
   let h := hh26 c adj spouseInc
   { tax := CaTax26.toDollars (h.fedTax - h.cwb) + CaTax26.toDollars h.onTax + CaTax26.toDollars h.ohp,
     onTax := CaTax26.toDollars h.onTax, ohp := CaTax26.toDollars h.ohp,
@@ -214,7 +216,7 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
 
 /-! ## Inputs of one adult -/
 
-def adultsOf (c : Canon) : List Json := arr (c.raw.getObjValD TaxKernel.K.«adults».name)
+def adultsOf (c : HouseholdLine) : List Json := arr (c.raw.getObjValD TaxKernel.K.«adults».name)
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
 def lawAsOf (g : CanonGlobal) : String :=
   TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) "9999-12-31"))
@@ -301,16 +303,16 @@ def forCapital (g : CanonGlobal) : CanonGlobal :=
 
 /-! ## The adjusted household -/
 
-def spousalShift (c : Canon) : Int × Int :=
+def spousalShift (c : HouseholdLine) : Int × Int :=
   let s := c.raw.getObjValD TaxKernel.K.«spousalLoan».name
   if !TaxKernel.K.«spousalLoan».has c.raw then (0, 0) else
   let valid := TaxKernel.K.«rateBp».int s ≥ TaxKernel.K.«prescribedRateBp».int s && TaxKernel.K.«interestPaid».bool s
   let moved := if valid then pos (TaxKernel.K.«loanInterest».int s) else pos (TaxKernel.K.«income».int s)
   (moved * 100, TaxKernel.K.«lender».int s 0)
 
-def spouseIncome (c : Canon) : Int := 100 * pos (TaxKernel.K.«nonResidentSpouseIncome».int c.raw)
+def spouseIncome (c : HouseholdLine) : Int := 100 * pos (TaxKernel.K.«nonResidentSpouseIncome».int c.raw)
 
-def keyedC (c : Canon) : Bool :=
+def keyedC (c : HouseholdLine) : Bool :=
   (adultsOf c).any (fun a => ["stockOptionBenefit", "companyCarStandbyBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
     "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage",
     "investmentLoanInterest"].any (has a ·))
@@ -332,7 +334,7 @@ SHA256 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
 CRA2025 Schedule3 line23 "Inclusion rate x 50%":
 https://www.canada.ca/content/dam/cra-arc/formspubs/pbg/5000-s3/5000-s3-25e.pdf,
 SHA256 ec701834cf36e16319a2d44cd208819f1508ca6a80ec9b95110dc481cdeaabc1. -/
-def propExtra (_c : Canon) (_cg : Int) : Int := 0
+def propExtra (_c : HouseholdLine) (_cg : Int) : Int := 0
 
 /-- ITA146(5)(a)-(b), both2025/2026: eligible premiums paid after1990 and before the
 60-day deadline may be claimed except amounts previously deducted or otherwise excluded.
@@ -370,7 +372,7 @@ ITA ss. 12(1)(c), 20(1)(c)(i), both 2025/2026: "received or receivable by the
  ITA18(1)(a),67 also require that taxpayer's income purpose and a reasonable expense.
  Undeclared multi-adult allocation is unpriced, for both2025/2026. Official
  I-3.3 FullText URL, version and hash above. -/
-def investmentLoanDeduction (c : Canon) (i : Nat) : Int :=
+def investmentLoanDeduction (c : HouseholdLine) (i : Nat) : Int :=
   let ads := adultsOf c
   let a := ads.getD i Json.null
   let individuallyDeclared := ads.any (fun p => TaxKernel.K.«investmentLoanInterest».has p)
@@ -382,7 +384,7 @@ def investmentLoanDeduction (c : Canon) (i : Nat) : Int :=
   -- not "borrowed money used for the purpose of earning income from a business or property".
   if use == "tfsa" || use == "TFSA" || use == "privateResidence" || use == "personal" then 0 else amount
 
-def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
+def resOf (y : Nat) (c : HouseholdLine) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
   let ex (cg : Int) : Int := if prop then propExtra c cg else 0
   if y ≥ 2026 then
     res26 { c with year := 2026 } (fun i p =>
@@ -581,13 +583,13 @@ def whtCharges (g : CanonGlobal) : List Charge :=
         (if TaxKernel.K.«couponStrippingArrangement».bool p && !(TaxKernel.K.«couponRuleBefore2022».bool p || lawBeforeD g "2022-04-07") then TaxKernel.K.«relatedLenderRateBp».int p 2500
          else if TaxKernel.K.«armsLength».bool p then 0 else 2500)
       else if kind == "services" && TaxKernel.K.«armsLength».bool p then 0 else 2500
-    charge .incomeOther "Part XIII tax" amt id (fun x => bp x r) (event := s!"payment {i + 1} ({kind})") (bearer := .withheld)
+    charge .incomeOther "Part XIII tax" amt id (fun x => bp x r) (event := s!"payment {i + 1} ({kind})") (bearer := .withheld) (chargeId := some CaGlobal.ChargeIds.PartXiii)
       (statute := "ITA s. 212 (1) (b): interest to an arm's-length non-resident exempt unless participating; s. 212 (3.94): interest on a coupon stripping arrangement taxed as if paid to the non-arm's-length lender; s. 212 (1) (a), (2), (4): 25 %")
 
 def hstAssignment (g : CanonGlobal) : List Charge :=
   ((disposalsJ g).zipIdx.filter fun (d, _) => TaxKernel.K.«newHomeAssignment».bool d && !TaxKernel.K.«assignmentRuleBefore2022».bool d).map fun (d, i) =>
     let x := pos (TaxKernel.K.«assignmentConsideration».int d (gainOf d))
-    charge .vat "HST on the assignment of a new-home purchase agreement" x id (fun b => bp b 1300) (event := s!"disposal {i + 1}")
+    charge .vat "HST on the assignment of a new-home purchase agreement" x id (fun b => bp b 1300) (event := s!"disposal {i + 1}") (onDisposal := true)
       (statute := "ETA s. 123 (1) 'residential complex', 'builder' as amended (Budget 2022, from 7 May 2022): the assignment of an agreement of purchase and sale of a new home is a taxable supply; s. 165 (1)-(2), Sch. VIII (13 % in Ontario)")
 
 def svt (g : CanonGlobal) (r : Res) : List Charge :=
@@ -601,7 +603,7 @@ def svt (g : CanonGlobal) (r : Res) : List Charge :=
     charge .propertyRecurrent "Speculation and vacancy tax (B.C.)" v id (fun b => bp b 300) (event := s!"asset {i + 1}") (level := .state)
       (statute := "Speculation and Vacancy Tax Act (B.C.) s. 1 'satellite family' (most of the spouses' worldwide income not reported in Canada), s. 4 (3 % from 2023 for foreign owners and satellite families)")
 
-def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
+def oasRecovery (y : Nat) (c : HouseholdLine) (r : Res) : List Int :=
   (adultsOf c).zipIdx.map fun (a, i) =>
     min (pos (TaxKernel.K.«oasPension».int a)) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
 
@@ -753,7 +755,7 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
     [flatCharge .pit "localIncomeTax" dOn (level := .local)
       (statute := "Ontario province: Taxation Act, 2007 ss. 4(1), 6, 16-17; provincial income tax on the optional inputs")])
   ++ (if dOhp == 0 then [] else
-    [flatCharge .pit "OntarioHealthPremium" dOhp
+    [flatCharge .pit "OntarioHealthPremium" dOhp (chargeId := some CaGlobal.ChargeIds.ohp)
       (statute := "Ontario province: Taxation Act, 2007 s. 24(0.1),(1),(2); premium on combined income")])
   ++ (if ab == 0 then [] else [flatCharge .pit "Alberta income tax in place of Ontario (residence on 31 December)" ab (level := .state)
       (statute := "Income Tax Regulations s. 2601 (1) (residence on the last day of the year); Alberta Personal Income Tax Act ss. 4, 21(c)(ii) (8 % to $60,000 / $61,200; 10, 12, 13, 14, 15 %; eligible-dividend credit 227/770 of gross-up), BPA $22,323 / $22,769, supplemental credit; Ontario tax and health premium removed")])
@@ -776,7 +778,7 @@ def coverF (y : Nat) : Family :=
 
 /-- Benefits of a keyed household: the 1.x benefits recomputed with the adjusted persons and the non-resident spouse's
 income, plus the GIS (single seniors). -/
-def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
+def benefitsDelta (y : Nat) (c : HouseholdLine) (dg : List Json) : Int :=
   let g : CanonGlobal := { id := c.id, household := c, raw := Json.mkObj [("household", c.raw), ("disposals", Json.arr dg.toArray)] }
   let r0 := resOf y c plainAdj 0
   let rGross := resOf y c (adjOf g) (spouseIncome c) true
@@ -802,15 +804,15 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
   r1.ben - r0.ben + gisV + oasV
 
 def wrapFam (f : Family) : Family :=
-  if f.name == "1100 capital income and gains (all disposals) stacked on the 1.x model" then
+  if (f.id == some CaGlobal.FamilyIds.fam1100CapitalIncomeAndGainsAllDisposals) then
     { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCapital g) p }
-  else if f.name == "1200 federal and Ontario CIT, Part XIII" then
+  else if (f.id == some CaGlobal.FamilyIds.fam1200FederalAndOntarioCitPartXiii) then
     { f with run := fun a g p =>
         if !keyed g then f.run a g p else
         let cs := f.run a g p
-        let cs := if TaxKernel.K.«entityKind».str g.raw == "trust" then cs.filter (fun ch => ch.tax == "Part XIII tax") else cs
+        let cs := if TaxKernel.K.«entityKind».str g.raw == "trust" then cs.filter (fun ch => CaGlobal.ChargeIds.isPartXiii ch) else cs
         if (arr ((co g).getObjValD TaxKernel.K.«paymentsAbroad».name)).any (fun q => TaxKernel.K.«armsLength».has q || TaxKernel.K.«couponStrippingArrangement».has q)
-        then cs.filter (fun ch => ch.tax != "Part XIII tax") else cs }
+        then cs.filter (fun ch => !CaGlobal.ChargeIds.isPartXiii ch) else cs }
   else f
 
 def unsupported (g : CanonGlobal) : List String :=
@@ -970,14 +972,26 @@ def provRows26 (prov : String) : List (Int × Int × Int) :=
   | "YT" => [(500000, 1500, 18193), (181440, 1280, 7193), (117045, 1090, 3745), (58523, 900, 1522), (0, 640, 0)]
   | _ => []
 
+/-- T4127, 123rd edition (1 July 2026; law/cra_t4127_123rd_20260701.txt), Table 8.1 rows for the first payroll in July 2026
+on, read by `srcProvince26`; only Prince Edward Island is modelled (MQ6, 12.12.2026): PEI Income Tax Act s. 7 (f)
+(2026, c. 12, s. 1; law/pei_income_tax_act_consol_20260529_mq6_20261212.txt) "plus 20.00% of the amount by which the
+amount taxable exceeds $200,000" for the 2026 and subsequent taxation years; the 123rd edition: "Since the employers have
+used a lower tax rate for the first six months of the year, a prorated rate of 21% will apply for the remaining six
+months" (KP 10,464 = 6,464 + (0.21 - 0.19) x 200,000). The rows below $200,000 are those of the January table. -/
+def provRowsJul26 (prov : String) : List (Int × Int × Int) :=
+  match prov with
+  | "PE" => [(200000, 2100, 10464), (142520, 1900, 6464), (106890, 1762, 4497), (65820, 1660, 3407), (33928, 1347, 1347), (0, 950, 0)]
+  | _ => provRows26 prov
+
 -- source: the 123rd edition (law/cra_t4127_123rd_20260701.pdf, sha256 69d86d952cb14c786fdcc0321ec293f66db1529276ef310217b3ade47db25671) for PE's corrected 5th bracket
 -- provenance: statute (expected table parsed from the official source law/cra_t4127_122nd_20260101.pdf (CRA T4127, 122nd edition, Table 8.1), sha256 72fdfe17ebf4d88c8447300c014c6691e1134ef8cfdb6e91c140430b95de1854; parser the build tools)
 /-- The provincial brackets the model reads are CRA's Table 8.1 for 1 January 2026, for every province but Ontario (its rows
 are inline in `srcDeduction26`) and Prince Edward Island. PE: the 122nd edition prints the 5th threshold as 142,250 (KP
 6,460); the 123rd edition (1 July 2026) prints 142,520 (KP 6,464), which is 140,000 indexed by 1.8 %; the model holds
 142,520, checked here against the 123rd edition's PE rows below its new 6th bracket (200,000, PEI budget of 14 April
-2026, prorated 21 % from July). Not in this January-edition model: that bracket, BC's lowest rate 5.60 % (6.14 % prorated)
-and NL's basic amount 13,094 (15,000 prorated) of the 123rd edition. -/
+2026, prorated 21 % from July); that bracket is read from July by `srcProvince26` through `provRowsJul26` (MQ6). Not in
+this January-edition model: BC's lowest rate 5.60 % (6.14 % prorated) and NL's basic amount 13,094 (15,000 prorated)
+of the 123rd edition. -/
 theorem provRows26_matches_source :
     (CaTableAnchors.expectedT4127Jan2026.filter (fun r => r.1 != "ON" && r.1 != "PE")).length = 10 ∧
     (CaTableAnchors.expectedT4127Jan2026.filter (fun r => r.1 != "ON" && r.1 != "PE")).all
@@ -994,7 +1008,11 @@ basic amount, 2 to 10 the mid-points). Province rules: Alberta K5P = ((K1P + K2P
 S = the lesser of T4 and $575, falling by 3.56 % of A above $25,570, nil above $41,722; Manitoba BPAMB $15,780 to
 $200,000 of net income, nil from $400,000; Yukon BPAYT = BPAF and K4P = the lesser of 0.064 × A and 0.064 × $1,501.
 Labour-sponsored fund credits (LCP) need a deduction the line does not state. Quebec has no T2 in T4127 (Revenu
-Québec). Returns the annual provincial or territorial deduction in cents; amounts inside are millionths of a dollar. -/
+Québec). Prince Edward Island (MQ6, 12.12.2026): the 123rd edition (1 July 2026) applies from the first payroll in July
+(`provRowsJul26`, 21 % prorated above $200,000), so with the wages paid evenly over the year the annual deduction is half
+the T4 of the January rows plus half the T4 of the July rows (equal from both below an annual A of $200,000). The
+123rd edition's changes for British Columbia and Newfoundland and Labrador are not modelled. Returns the annual
+provincial or territorial deduction in cents; amounts inside are millionths of a dollar. -/
 def srcProvince26 (wages : Int) (code : Nat) (prov : String) : Option Int :=
   let M : Int := 1000000
   let w := wages * M
@@ -1024,17 +1042,19 @@ def srcProvince26 (wages : Int) (code : Nat) (prov : String) : Option Int :=
   match table with
   | none => none
   | some (rows, low, basic, mid2, step) =>
-    let vk : Int × Int := match rows.find? (fun r => a ≥ r.1 * M) with
+    let vkOf (rs : List (Int × Int × Int)) : Int × Int := match rs.find? (fun r => a ≥ r.1 * M) with
       | some r => (r.2.1, r.2.2)
       | none => (0, 0)
-    let v := vk.1
-    let kp := vk.2
     let tcp : Int := if code == 0 then 0 else if code == 1 then basic else mid2 + ((min code 10 : Nat) - 2 : Int) * step
     let k1p := low * tcp / 10000
     let k2p := low * credits / 10000
     let k4p : Int := if prov == "YT" then 640 * (min w (1501 * M)) / 10000 else 0
     let k5p : Int := if prov == "AB" then max 0 (k1p + k2p - 4896 * M) / 4 else 0
-    let t4 := max 0 (v * a / 10000 - kp * M - k1p - k2p - k4p - k5p)
+    let t4Of (rs : List (Int × Int × Int)) : Int :=
+      let vk := vkOf rs
+      max 0 (vk.1 * a / 10000 - vk.2 * M - k1p - k2p - k4p - k5p)
+    -- PE: January table for the first six months, the 123rd edition's July table for the last six (MQ6)
+    let t4 := if prov == "PE" then (t4Of rows + t4Of (provRowsJul26 "PE")) / 2 else t4Of rows
     let s : Int :=
       if prov != "BC" then 0
       else if a ≤ 25570 * M then min t4 (575 * M)
@@ -1043,6 +1063,27 @@ def srcProvince26 (wages : Int) (code : Nat) (prov : String) : Option Int :=
     some ((max 0 (t4 - s) + 5000) / 10000)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard srcProvince26 0 1 "AB" == some 0 ∧ srcProvince26 52000 1 "ON" == none ∧ srcProvince26 52000 1 "QC" == none
+
+-- MQ6 statute tests: begin
+/- MQ6 (B8 lead "expectedT4127Jul2026 is read only for PE", PEI part): PEI Income Tax Act s. 7 (e)-(f) for 2026 (2026, c. 12,
+s. 1; law/pei_income_tax_act_consol_20260529_mq6_20261212.txt): 19.00 % from $142,520 to $200,000, 20.00 % above; CRA
+T4127 123rd edition (law/cra_t4127_123rd_20260701.txt, Table 8.1 PE: A 200,000, V 0.2100, KP 10,464) from the first
+payroll in July, the 122nd edition's PE rows before. Annual wages paid evenly: half of each year's T4. By hand, claim code
+1 (TCP 15,000, K1P = 9.50 % x 15,000 = 1,425), wages 300,000: CPP 5.95 % x 71,100 = 4,230.45 (maximum), F5 = 4,230.45 x
+1/5.95 = 711.00, CPP2 4 % x 10,400 = 416, A = 298,873; EI 1.63 % x 68,900 = 1,123.07; K2P = 9.50 % x (3,519.45 + 1,123.07)
+= 441.0394; January T4 = 19 % x 298,873 - 6,464 - 1,425 - 441.0394 = 48,455.8306; July T4 = 21 % x 298,873 - 10,464 -
+1,425 - 441.0394 = 50,433.2906; annual 49,444.5606 -> $49,444.56 (was 48,455.83). Code 0, wages 500,000 (A 498,873):
+87,880.8306 and 93,858.2906 -> 90,869.56. Wages 200,000 (A 198,873, below the new bracket): 19 % x 198,873 - 6,464 -
+1,425 - 441.0394 = 29,455.8306 -> 29,455.83 from both tables. -/
+-- provenance: statute (PEI Income Tax Act s. 7 (f), 2026 c. 12; CRA T4127 123rd edition, 1 July 2026, Table 8.1 PE)
+#guard srcProvince26 300000 1 "PE" == some 4944456
+#guard srcProvince26 500000 0 "PE" == some 9086956
+#guard srcProvince26 200000 1 "PE" == some 2945583
+-- provenance: statute (expected table parsed from law/cra_t4127_123rd_20260701.pdf by the build tools)
+theorem provRowsJul26_PE_matches_source :
+    (CaTableAnchors.expectedT4127Jul2026.find? (·.1 == "PE")).map (·.2) = some (provRowsJul26 "PE") := by
+  decide +kernel
+-- MQ6 statute tests: end
 
 /-- Federal source deduction for 2026 of an employee in Quebec. CRA T4127, 122nd edition (1 January 2026), Option 1:
 «Only for employees in Quebec: F5Q = C × (0.0100/0.0630) + C2»; «K2Q = [(0.14 × (0.0530 × (I1 – $3,500.00), maximum

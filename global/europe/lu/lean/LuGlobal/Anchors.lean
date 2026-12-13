@@ -1,4 +1,7 @@
+import LuGlobal.Capital
+import LuGlobal.Consumption
 import LuGlobal.Corporate
+import LuGlobal.CxeConcepts
 import LuGlobal.Social
 import LuGlobal.Y2026.Pit.Params
 import LuGlobal.Y2026.Social
@@ -229,6 +232,26 @@ theorem anchor_LuGlobal_Social_c1_rate : LuGlobal.Social.c1.sched = TaxKernel.Sc
 theorem anchor_LuGlobal_Social_c2_rate : LuGlobal.Social.c2.sched = TaxKernel.Schedule.flat (50 / 2) := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_2012-12-21_n2_art5_o4_luxembourg-law.md (sha256 2a5f0a10f63b72fc, offset 292), in force: Loi modifiée du 30 juin 1976 art. 6, 1. as replaced by loi du 21.12.2012 art. 5, 1°; same wording in the Legilux consolidation of 1.1.2024 (law/loi_1976-06-30_art6_o4_luxembourg-law.md), in force 2026; text 107 %/109 % of the tax = surcharge 7 %/9 % (700/900 bp): "l’impôt sur le revenu des personnes physiques est porté à 107% du montant". Reviewed. -/
+theorem anchor_LuTax26_feRate : LuTax26.feRate = 700 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_2012-12-21_n2_art5_o4_luxembourg-law.md (sha256 2a5f0a10f63b72fc, offset 542), in force: Loi modifiée du 30 juin 1976 art. 6, 1., second sentence (loi 21.12.2012 art. 5, 1°), in force 2026; text 107 %/109 % of the tax = surcharge 7 %/9 % (700/900 bp): "Le même impôt est porté à 109% pour la tranche de revenu imposable ajusté dépassant respectivement 150.000 euros en classes 1 et 1a ou 300.000 euros en classe 2.". Reviewed. -/
+theorem anchor_LuTax26_feRateHigh : LuTax26.feRateHigh = 900 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_2012-12-21_n2_art5_o4_luxembourg-law.md (sha256 2a5f0a10f63b72fc, offset 542), in force: Loi modifiée du 30 juin 1976 art. 6, 1. (loi 21.12.2012 art. 5, 1°), in force 2026: "Le même impôt est porté à 109% pour la tranche de revenu imposable ajusté dépassant respectivement 150.000 euros en classes 1 et 1a ou 300.000 euros en classe 2.". Reviewed. -/
+theorem anchor_LuTax26_feThreshold12 : LuTax26.feThreshold12 = 150000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_2012-12-21_n2_art5_o4_luxembourg-law.md (sha256 2a5f0a10f63b72fc, offset 542), in force: Loi modifiée du 30 juin 1976 art. 6, 1. (loi 21.12.2012 art. 5, 1°: '300.000 euros'; the Legilux 2024 consolidation prints '300.00 €', a typo), in force 2026: "Le même impôt est porté à 109% pour la tranche de revenu imposable ajusté dépassant respectivement 150.000 euros en classes 1 et 1a ou 300.000 euros en classe 2.". Reviewed. -/
+theorem anchor_LuTax26_feThreshold2 : LuTax26.feThreshold2 = 300000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_2016-12-23_n11_art9_o4_luxembourg-law.md (sha256 72dbc96d510307bf, offset 190), in force: Loi modifiée du 23.12.2005 (RELIBI) art. 6, 1. (original 10 %, law/loi_2005-12-23_relibi_art6_o4_luxembourg-law.md) as amended by loi 23.12.2016 art. 9, 1° from 1.1.2017; no later amendment found in the luxembourg-law mirror: "A l’article 6, paragraphe 1er, les termes «10 pour cent» sont remplacés par les termes «20 pour cent».". Reviewed. -/
+theorem anchor_LuTax26_relibiRate : LuTax26.relibiRate = 2000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/LIR_2026-01-01_ver08052026.txt (sha256 791c341ec06682ca, offset 710571), in force: L.I.R., texte coordonné en vigueur au 1er janvier 2026 (ACD, actualisé 08/05/2026), art. 174 (1) (the 16 % on the whole income above 200 000 equals the marginal chain: 24 500 + 30 % x 25 000 = 16 % x 200 000): "1° 14 pour cent lorsque le revenu imposable ne dépasse pas 175 000 euros ; 2° 24 500 euros plus 30 pour cent du revenu dépassant 175 000 euros lorsque le revenu imposable est compris entre 175 000 euros et 200 001 euros ; 3° 16 pour cent lorsque le revenu imposable dépasse 200 000 euros". Reviewed. -/
 theorem anchor_LuGlobal_Corporate_cit : LuGlobal.Corporate.cit.sched = TaxKernel.Schedule.ofList [(0, 1400), (175000, 3000), (200000, 1600)] ∧ 24500 + 30 * 25000 / 100 = 16 * 200000 / 100 := by decide
 
@@ -243,3 +266,19 @@ theorem anchor_LuTax26_rentree_2026 : LuTax26.rentree6 = 115 ∧ LuTax26.rentree
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/LIR_2026-01-01_ver08052026.txt (sha256 791c341ec06682ca, offset 445380), in force: L.I.R. art. 148 (1), texte coordonné en vigueur au 1er janvier 2026 (actualisation 08/05/2026); family carried to 2026 (.same): "(1) Le taux de la retenue est fixé à 15%.". Reviewed. -/
 theorem anchor_LuGlobal_Corporate_p8wht : (LuGlobal.Corporate.p8wht.rules.map (·.rateBp)).head? = some (15 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_tva_2025-01-01.txt (sha256 ce3e0d74b0ebd6ba, offset 91366), in force: Loi modifiée du 12 février 1979 concernant la TVA, texte coordonné au 1er janvier 2025 (pfi.public.lu); the 2026 coordinated text is not saved, the model applies the same rates in 2025 and 2026: art. 39 § 3: "3. Le taux normal de la taxe sur la valeur ajoutée applicable aux opérations imposables est fixé à dix- sept pour cent de la base d'imposition établie conformément aux dispositions des articles 28 à 38. Le taux réduit de la taxe est fixé à huit pour cent de ladite base d'imposition. Le taux super-réduit de la taxe est fixé à trois pour cent de ladite base d'imposition. Le taux intermédiaire de la ". Reviewed. -/
+theorem anchor_LuGlobal_Consumption_vat : LuGlobal.Consumption.vat.standard = 17 * 100 ∧ LuGlobal.Consumption.vat.reduced = 8 * 100 ∧ LuGlobal.Consumption.vat.superReduced = 3 * 100 ∧ LuGlobal.Consumption.vat.reduced2 = 14 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi_tva_2025-01-01.txt (sha256 ce3e0d74b0ebd6ba, offset 239507), in force: Loi modifiée du 12 février 1979 concernant la TVA, texte coordonné au 1er janvier 2025 (pfi.public.lu); the 2026 coordinated text is not saved, the model applies the same rates in 2025 and 2026: art. 57bis § 1: "Art.57bis 1. Sont exonérées de la taxe sur la valeur ajoutée les livraisons de biens et les prestations de services effectuées à l’intérieur du pays par un assujetti établi au Grand-Duché de Luxembourg dont le chiffre d’affaires annuel au Grand-Duché de Luxembourg n’excède pas le seuil de 50 000 euros.". Reviewed. -/
+theorem anchor_LuGlobal_Consumption_vat_threshold : LuGlobal.Consumption.vat.threshold = 50000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/LIR_2026-01-01_ver08052026.txt (sha256 791c341ec06682ca, offset 228777), in force: L.I.R. art. 99bis (2), texte coordonné en vigueur au 1er janvier 2026 (ACD, actualisé 08/05/2026); six-month rule art. 99bis (1) 1. b) same text: "Les bénéfices de spéculation ne sont pas imposables, lorsque le bénéfice total réalisé pendant l’année civile est inférieur à 500 euros.". Reviewed. -/
+theorem anchor_LuGlobal_Capital_p10luMov : LuGlobal.Capital.p10luMov.exclusion.amount = 500 ∧ LuGlobal.Capital.p10luMov.exclusion.threshold = true := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/LIR_2026-01-01_ver08052026.txt (sha256 791c341ec06682ca, offset 635476), in force: L.I.R. art. 166 (1) and (4), texte coordonné en vigueur au 1er janvier 2026 (ACD, actualisé 08/05/2026). Anchored: div and liq tiers (10 % = 1000 bp, EUR 1 200 000, 12 months = 365 days, 100 % exempt). The 6 000 000 gain threshold rests on the règlement grand-ducal of 21.12.2001 (art. 166 (9)), not saved: not anchored here.; 12 months written «douze mois»: "pendant une période ininterrompue d’au moins douze mois et que pendant toute cette période le taux de participation ne descend pas au-dessous du seuil de 10 pour cent ou le prix d’acquisition au-dessous de 1.200.000 euros.". Reviewed. -/
+theorem anchor_LuGlobal_CxeConcepts_params26 : (LuGlobal.CxeConcepts.params26.div.map (·.tiers)) = some [(1000, 1200000, 365, 10000)] ∧ (LuGlobal.CxeConcepts.params26.liq.map (·.tiers)) = some [(1000, 1200000, 365, 10000)] := by decide

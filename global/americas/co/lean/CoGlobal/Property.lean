@@ -1,5 +1,6 @@
 import CoGlobal.Pit
 import TaxKernel.WellFormed
+import CoGlobal.FamilyIds
 
 /-!
 # Colombia 2025: impuesto al patrimonio (4200); inheritances grade C
@@ -44,7 +45,7 @@ theorem wt_valid : TaxKernel.Global.WealthTax.wf wt = true := by decide
 def wtDue (as : List Asset) : Int := if liquid.netWealth as < 72000 * uvt then 0 else wt.gross as
 
 def wealthF : Family :=
-  { name := "4200 impuesto al patrimonio", covers := [.wealth],
+  { name := "4200 impuesto al patrimonio", id := some CoGlobal.FamilyIds.fam4200ImpuestoAlPatrimonio, covers := [.wealth],
     run := fun _ g _ =>
       if g.entity == .company || g.assets.isEmpty then [] else
       [charge .wealth wt.name (liquid.netWealth g.assets) (fun _ => wt.base g.assets) (fun _ => wtDue g.assets)
@@ -68,3 +69,21 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wtScale.tax {} (239000 * uvt) == 1420 * uvt
 
 end CoGlobal.Property
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/et/estatuto_tributario_pr012.txt: "ARTÍCULO 296-3 TARIFA ... >0 72.000 0,0% 0 > 72.000 122.000 0,5% (Base Gravable en UVT menos 72.000 UVT) x 0,5% > 122.000 239.000 1,0% (...) x 1,0% + 250 UVT >239.000 En adelante 1,5% (...) x 1,5% + 1.420 UVT PARÁGRAFO. La tarifa del uno coma cinco por ciento (1,5%) sólo aplicará de manera temporal durante los años 2023, 2024, 2025 y 2026", quoted; unit value law/dian_res_0193_2024.txt: "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025", quoted): impuesto al patrimonio 2025; band starts x 49,799; expected ticks (rate bp x amount) = band arithmetic at each start - 1 / = / + 1 and 10 % above the top start
+#guard CoGlobal.Property.wtScale.ticks 3585527999 == 0
+#guard CoGlobal.Property.wtScale.ticks 3585528000 == 0
+#guard CoGlobal.Property.wtScale.ticks 3585528001 == 50
+#guard CoGlobal.Property.wtScale.ticks 6075477999 == 124497499950
+#guard CoGlobal.Property.wtScale.ticks 6075478000 == 124497500000
+#guard CoGlobal.Property.wtScale.ticks 6075478001 == 124497500100
+#guard CoGlobal.Property.wtScale.ticks 11901960999 == 707145799900
+#guard CoGlobal.Property.wtScale.ticks 11901961000 == 707145800000
+#guard CoGlobal.Property.wtScale.ticks 11901961001 == 707145800150
+#guard CoGlobal.Property.wtScale.ticks 13092157100 == 885675215000
+-- provenance: statute (same text: the printed tax at 122,000 UVT is 250 UVT = 12,449,750)
+#guard CoGlobal.Property.wtScale.ticks 6075478000 == 124497500000
+-- provenance: statute (same text: the printed tax at 239,000 UVT is 1,420 UVT = 70,714,580)
+#guard CoGlobal.Property.wtScale.ticks 11901961000 == 707145800000
+-- B4 unit-scaled statute tests: end

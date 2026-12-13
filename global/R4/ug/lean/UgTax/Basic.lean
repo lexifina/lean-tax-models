@@ -79,7 +79,7 @@ def interestSupported (j : Lean.Json) : Bool :=
 def interestScopeMessage : String :=
   "1100 interest income: foreign source or trustee, resident retirement fund, or exempt organisation recipient requires separate assessment; amount not computed"
 
-def interestScopeNotes (c : Canon) : List String :=
+def interestScopeNotes (c : HouseholdLine) : List String :=
   let aggregate := pos c.interest != 0 && !(interestSupported (interestMeta c.raw))
   let records := (TaxKernel.K.«incomes».arr c.raw).any (fun j => interestString j "kind" == "interest" &&
     pos (TaxKernel.K.«amount».int j) != 0 && !(interestSupported j))
@@ -102,7 +102,7 @@ def interestRate (j : Lean.Json) : Int :=
 
 /-- Aggregate ownership is split as in the existing household adapter; explicit income
 records retain their person's index. Foreign-source credits remain outside this rule. -/
-def interestShare (c : Canon) (i : Nat) : Int :=
+def interestShare (c : HouseholdLine) (i : Nat) : Int :=
   let source := interestMeta c.raw
   let x := if !(interestSupported source) || interestFinal source then 0 else pos c.interest
   let aggregate := if 2 ≤ c.adults.length then
@@ -121,7 +121,7 @@ def personWithInterest (a : Adult) (interest : Int) : Int × Int × Int :=
 
 def person (a : Adult) : Int × Int × Int := personWithInterest a 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.zipIdx.map fun (a, i) => personWithInterest a (interestShare c i)
   let unsup :=
     interestScopeNotes c ++

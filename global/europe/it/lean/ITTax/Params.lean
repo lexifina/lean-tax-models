@@ -134,6 +134,26 @@ unica". -/
 def romaRate : Int := 90
 def romaExempt : Int := eur 14000
 
+/-- Regime forfettario (L. 190/2014 art. 1): c. 64 imposta sostitutiva "pari al 15 per cento"; c. 54 a) ricavi o
+compensi "non superiori a euro 85.000"; c. 71 the regime "cessa di avere applicazione dall'anno stesso in cui i ricavi o
+i compensi percepiti sono superiori a 100.000 euro". L004 (reviewer D6 2026-12-12): were literals in the K2 statements. -/
+def forfettarioRateBp : Int := 1500
+def forfettarioEntryLimit : Int := eur 85000
+def forfettarioExitLimit : Int := eur 100000
+/-- D.Lgs. 209/2023 art. 5 c. 1 (impatriati): the income "concorrono alla formazione del reddito complessivo
+limitatamente al 50 per cento del loro ammontare". L004 (reviewer D6 2026-12-12): was the literal 5000 in the K4 statement. -/
+def impatriatiExemptBp : Int := 5000
+
+/-- L. 190/2014 allegato 4 (as replaced by L. 208/2015 art. 1 c. 111, in force from 1.1.2016), row 8 "Attivita'
+professionali, scientifiche, tecniche, sanitarie, di istruzione, servizi finanziari e assicurativi": coefficiente di
+redditivita' "78%". L004 (reviewer A20 2026-12-12): was the literal 7800 in the K2 statements. -/
+def forfettarioCoeffProfBp : Int := 7800
+
+/-- L. 207/2024 art. 1 c. 385: "Per i premi e le somme erogati nell'anno 2025 l'aliquota dell'imposta sostitutiva sui
+premi di produttivita', di cui all'articolo 1, comma 182, della legge 28 dicembre 2015, n. 208, e' ridotta al 5 per
+cento". L004 (reviewer A20 2026-12-12): was the literal 500 in `premioTaxes`. -/
+def premioRateBp2025 : Int := 500
+
 /-! ## INPS employee contributions 2025 (ordinary employee in industry; worker first insured after 1995) -/
 /-- FPLD employee 9,19 % + 0,30 % employee share of CIGS/FIS (the OECD's 9,49 %). The 0,30 % is D.Lgs. 148/2015 art. 23
 c. 1 (normattiva, text in force from 1-1-2022, read !vig=2025-01-01 in round 8: "contributo ordinario nella misura dello
@@ -306,3 +326,14 @@ def lazio2022Detr : Int := eur 300
 def lazio2022DetrHi : Int := eur 40000
 
 end ITTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/l207_2024_vig20250701.txt: "lo 11, in materia di determinazione dell'imposta, il comma 1 è sostituito dal seguente: «1. L'imposta lorda è determinata applicando al reddito complessivo, al netto degli oneri deducibili indicati nell'articolo 10, le seguenti aliquote per scaglioni di reddito: a) fino a 28.000 euro, 23 per cento; b) oltre 28.000 euro e fino a 50.000 euro, 35 per cento; c) oltre 50.000 euro, 43 per cent", quoted; bands as printed: from 0: 23 %; from 28,000: 35 %; from 50,000: 43 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard ITTax.irpefSched.ticks 2799999 == 6439997700
+#guard ITTax.irpefSched.ticks 2800000 == 6440000000
+#guard ITTax.irpefSched.ticks 2800001 == 6440003500
+#guard ITTax.irpefSched.ticks 4999999 == 14139996500
+#guard ITTax.irpefSched.ticks 5000000 == 14140000000
+#guard ITTax.irpefSched.ticks 5000001 == 14140004300
+#guard ITTax.irpefSched.ticks 5500000 == 16290000000
+-- B3 band statute tests: end

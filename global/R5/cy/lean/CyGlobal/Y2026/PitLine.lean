@@ -14,7 +14,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .ok c => CYTax26R.outJson (CYTax26.country.computeWith args c)
   | .error e => Json.mkObj [("id", Json.str ((j.getObjValAs? String "id").toOption.getD "")), ("error", Json.str e)]
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=

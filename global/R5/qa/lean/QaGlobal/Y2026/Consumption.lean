@@ -13,12 +13,12 @@ tiers from 2026-07-07 (without `"sugarMg100ml"`: no tier, 0). Builder 3. -/
 namespace QaGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-def before (e : ExciseRule) : ExciseRule := { e with validFrom := "2026-01-01", validTo := "2026-07-07" }
-def after (e : ExciseRule) (st : String) : ExciseRule := { e with validFrom := "2026-07-07", validTo := "", statute := st }
+def before (e : ExciseRule) : ExciseRule := { e with validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 7) }
+def after (e : ExciseRule) (st : String) : ExciseRule := { e with validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 7), validTo := none, statute := st }
 
 def sweet (sub : String) : ExciseRule :=
   { good := .nonAlcoholic, sub, name := "الضريبة الانتقائية", sugarBands := [(5000, 77, 100), (8000, 106, 100)],
-    validFrom := "2026-07-07",
+    validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 7),
     statute := "Law 25/2018 as amended by Law 2/2026, Schedule 2 (from 2026-07-07): sweetened drinks per litre, QAR 0 / 0.77 / 1.06 by sugar per 100 ml" }
 
 def sched1 : String := "Law 25/2018 art. 2 as replaced by Law 2/2026, Schedule 1 (from 2026-07-07): 100 %"
@@ -36,10 +36,10 @@ def consumptionFamilies26 : List Family := [consumption26]
 /- Guards (dated lines): carbonated drinks 150 QAR in March pay 50 (50 % before tax), in August the litre tiers: 10
 litres at 8 g pay 10 (10.6 down); energy drinks 100 % in both halves; tobacco 3 000 -> 1 500 in both halves. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard ((excise26.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 150 } { sub := "softDrinks", date := "2026-03-01" }) == 50
-#guard ((excise26.getD 7 default).dutyOn { good := .nonAlcoholic, amount := 150, quantity := 10000 } { sub := "softDrinks", sugarMg100ml := 8000, date := "2026-08-01" }) == 10
-#guard ((excise26.getD 6 default).dutyOn { good := .nonAlcoholic, amount := 200 } { sub := "energyDrinks", date := "2026-08-01" }) == 100
-#guard ((excise26.getD 4 default).dutyOn { good := .cigarettes, amount := 3000 } { date := "2026-08-01" }) == 1500
+#guard ((excise26.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 150 } { sub := "softDrinks", date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 1)) }) == 50
+#guard ((excise26.getD 7 default).dutyOn { good := .nonAlcoholic, amount := 150, quantity := 10000 } { sub := "softDrinks", sugarMg100ml := 8000, date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 8 1)) }) == 10
+#guard ((excise26.getD 6 default).dutyOn { good := .nonAlcoholic, amount := 200 } { sub := "energyDrinks", date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 8 1)) }) == 100
+#guard ((excise26.getD 4 default).dutyOn { good := .cigarettes, amount := 3000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 8 1)) }) == 1500
 #guard excise26.length == 9
 
 end QaGlobal.Y2026

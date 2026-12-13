@@ -1,3 +1,5 @@
+import AuGlobal.Sub
+import AuGlobal.Place
 import AuGlobal.Pit
 import AuGlobal.Corporate
 import AuGlobal.Social
@@ -16,6 +18,7 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
+    inputNotes := fun g => AuGlobal.placeNotes g ++ AuGlobal.subNotes g,  -- L057 (reviewer D10): places and sub-categories outside the model's types, reported
     families := Corporate.families ++ Social.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Customs.families ++ Other.families,
     absent := Corporate.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
@@ -26,12 +29,12 @@ def model : GlobalModel := Stack.withStackFrozen model0 Stack.rules
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
-theorem model0_pit (args : List String) (c : Canon) :
+theorem model0_pit (args : List String) (c : HouseholdLine) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c.raw := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 1.x PIT line is unchanged by the stacking (kernel `withStack_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit :=
   Stack.withStackFrozen_pit model0 Stack.rules _ args _
 

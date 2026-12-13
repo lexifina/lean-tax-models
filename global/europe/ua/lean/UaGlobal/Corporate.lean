@@ -71,3 +71,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht2.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
 
 end UaGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ptk_wb20261012.txt: "135 доповнено пунктом 135.2 згідно із Законом № 1946-IX від 14.12.2021 } Стаття 136. Ставки податку 136.1. Базова (основна) ставка податку становить 18 відсотків. 136.1 - 1 . Базова (основн", quoted): 18 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 180,000 / 1,800,000
+#guard UaGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 180000
+#guard UaGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 1800000
+-- B3 statute tests: end

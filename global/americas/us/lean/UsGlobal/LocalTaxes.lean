@@ -2,6 +2,7 @@ import UsGlobal.TableAnchorsGa
 import UsGlobal.NyPit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 /-!
 # US local income taxes: New York City resident personal income tax, Yonkers resident income tax surcharge
 (usbaws1, 30 Nov 2026)
@@ -173,7 +174,7 @@ def yonkersCharges (g : CanonGlobal) : List Charge :=
   let isYonkersRes : Bool := TaxKernel.K.«yonkersResident».bool h (TaxKernel.K.«nyResident».bool h (TaxKernel.K.«resident».bool h true)) && !TaxKernel.K.«nonresident».bool h
   if isYonkersRes then
     let agi := agiOf g
-    let nys : Int := isum ((NyPit.charges g agi).filter (fun c => c.tax == "New York State personal income tax") |>.map (fun c => pos c.due))
+    let nys : Int := isum ((NyPit.charges g agi).filter (fun c => c.isId (UsGlobal.ChargeIds.statePit .NY)) |>.map (fun c => pos c.due))
     [charge .pit "Yonkers resident income tax surcharge" nys id (fun x => divR .down (x * 1675) 10000) (level := .local)
       (statute := s!"N.Y. Tax Law § 1321 (Yonkers resident income tax surcharge, 16.75 % of the net state tax as in the IT-201-I 2025 worksheet and IT-2105-I 2026 line 22a); {g.year}")]
   else if g.year != 2026 then []

@@ -73,6 +73,18 @@ def snapMonth (fy27 : Bool) (n : Nat) (earned unearned : Int) (elderly : Bool) :
 #guard snapMonth false 1 0 0 false == 298 ∧ snapMonth false 4 2000 0 false == 994 - (30 * (2000 - 400 - 223) + 99) / 100
 #guard snapMonth false 4 3500 0 false == 0 ∧ snapMonth true 1 1700 0 false == 25 ∧ snapMonth true 2 1900 0 false == 171
 
+/- Pins the 20 % earned-income deduction and the 30 % benefit reduction (O1C). Law: 7 USC 2014(e)(2)(B) (law/usc7_2014_gl_20261213.md)
+"a household with earned income shall be allowed a deduction of 20 percent of all earned income"; 7 USC 2017(a)
+(law/usc7_2017_gl_20261213.md) "the thrifty food plan reduced by an amount equal to 30 per centum of the household's income
+... rounded to the nearest lower whole dollar"; FY 2026 figures from law/fns_snap_cola_fy26memo_wb20251226_20261213.txt.
+Case 1, FY 2026, 3 persons, earned 1,537 a month: 20 % = 307.40 -> net 1,537 - 307.40 - 209 = 1,020.60 (or 1,021 with the
+deduction in whole dollars); 30 % = 306.18 (306.30); allotment 785 - 306.18 = 478.82 (478.70) -> 478.
+Case 2, FY 2026, 1 person, unearned 913: net 913 - 209 = 704; 30 % = 211.20; 298 - 211.20 = 86.80 -> 86.
+Case 3, FY 2027, 5 persons, earned 2,203 and unearned 461: gross 2,664 <= 4,191; 20 % of 2,203 = 440.60; net 2,664 - 440.60 - 268
+= 1,955.40 (1,956 with 440); 30 % = 586.62 (586.80); 1,217 - 586.62 = 630.38 (630.20) -> 630. -/
+-- provenance: statute (7 USC 2014(e)(2)(B), 2017(a); FNS FY2026/FY2027 tables; arithmetic above)
+#guard snapMonth false 3 1537 0 false == 478 ∧ snapMonth false 1 0 913 false == 86 ∧ snapMonth true 5 2203 461 false == 630
+
 def snapYear (j : Json) : Int :=
   if !TaxKernel.K.«usSnapClaimed».bool j then 0 else
   let st := (TaxKernel.K.«usState».str j).toUpper

@@ -117,6 +117,9 @@ def pensionRowAdjustment (j : Json) : Int :=
   let cap := divR .down (1500 * pos (TaxKernel.K.«deductibleRemuneration».int j)) BP
   pos (TaxKernel.K.«bookedExpense».int j) - min (pos (TaxKernel.K.«paid».int j)) cap
 
+-- provenance: statute (Ministerial Decision No. 115 of 2023 (law/md115-2023-mof-ar-pension-funds-2023-05-18.pdf.txt): employer contribution deductible up to «(%15» of the deductible remuneration. Row: paid 50,000, booked 60,000, remuneration 287,345: cap = floor(1500 * 287,345 / 10,000) = floor(43,101.75) = 43,101; adjustment = 60,000 - min(50,000, 43,101) = 16,899)
+#guard pensionRowAdjustment (Json.mkObj [("paid", toJson (50000 : Int)), ("bookedExpense", toJson (60000 : Int)), ("deductibleRemuneration", toJson (287345 : Int))]) == 16899
+
 def pensionAdjustment (g : CanonGlobal) : Int :=
   let rows := pensionRows g
   rows.foldl (fun total j =>
@@ -192,3 +195,21 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard ct.taxableProfit { profit := 1000000, lossesForward := 2000000 } == 250000
 
 end AeGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in this module; not the model's output)
+-- provenance: statute (FDL 47/2022 art. 3(1): 0 % on Taxable Income up to the amount set by Cabinet Decision 116/2022 (AED 375,000) and 9 % above, as quoted in this module's docstring): taxable income 374,999 / 375,000 / 375,100 / 10,375,000
+#guard AeGlobal.ct.citTax { profit := 374999 } == 0
+#guard AeGlobal.ct.citTax { profit := 375000 } == 0
+#guard AeGlobal.ct.citTax { profit := 375100 } == 9
+#guard AeGlobal.ct.citTax { profit := 10375000 } == 900000
+-- provenance: statute (FDL 47/2022 art. 37(2): "Tax Loss ... shall not exceed 75%" of the Taxable Income before Tax Loss relief, quoted): income 1,000,000 with losses 749,999 / 750,000 / 750,001 brought forward
+#guard AeGlobal.ct.taxableProfit { profit := 1000000, lossesForward := 749999 } == 250001
+#guard AeGlobal.ct.taxableProfit { profit := 1000000, lossesForward := 750000 } == 250000
+#guard AeGlobal.ct.taxableProfit { profit := 1000000, lossesForward := 750001 } == 250000
+-- provenance: statute (FDL 47/2022 art. 30(1): net interest expenditure deductible up to 30 % of EBITDA; Ministerial Decision 126/2023 art. 8: not below AED 12,000,000, as quoted in this module): EBITDA 10,000,000 with interest 12,000,000 / 12,000,001; EBITDA 50,000,000 (cap 15,000,000) with interest 20,000,000
+#guard AeGlobal.ct.interestDisallowed { interestExpense := 12000000, ebitda := 10000000 } == 0
+#guard AeGlobal.ct.interestDisallowed { interestExpense := 12000001, ebitda := 10000000 } == 1
+#guard AeGlobal.ct.interestDisallowed { interestExpense := 20000000, ebitda := 50000000 } == 5000000
+-- provenance: statute (FDL 47/2022 art. 22(1): dividends from a resident juridical person not included in Taxable Income, quoted): profit 1,375,000 of which 1,000,000 resident dividends -> taxable 375,000 -> 0
+#guard AeGlobal.ct.citTax { profit := 1375000, dividendsReceived := 1000000 } == 0
+-- B2 statute tests: end

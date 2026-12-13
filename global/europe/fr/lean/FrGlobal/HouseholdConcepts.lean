@@ -94,18 +94,18 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
@@ -125,13 +125,18 @@ inductive Act where
   | pensionPayroll
   | termination (pass : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   /-- Alternative supplied inputs activate the rule once, retaining its fact conditions. -/
   otherKeys : List String := []
   who : Who
@@ -151,7 +156,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -301,6 +306,43 @@ def frAffPass (person : Json) (pass : Int) : Int :=
   let d := TaxKernel.K.«frAffiliationDays».int person
   if 0 < d && d < 365 then divR .halfUp (pass * d) 365 else pass
 
+/-- CSS L. 136-3 III « abattement de 26 % »; D. 136-5 I-II bounds « 1,76 % » and « 130 % » of PASS.
+Real-regime self-employment base in cents; `pass` and `x` in euros. -/
+def frRealBaseCents (pass x : Int) : Int :=
+  let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
+  pos (x * 100 - abatCents)
+
+/-- CSS D. 613-1: « Nul » up to 110 % PASS; « [(3,10 %) / (0,3 × PSS)] × (r - 1,1 × PSS) » to 140 %;
+« Egal à 3,10 % » from 140 %. CSS L. 133-10 whole-euro rounding. Base in cents. -/
+def frFamilyAmt (pass baseCents : Int) : Int :=
+  if baseCents ≤ pass * 110 then 0
+  else if baseCents ≥ pass * 140 then divR .halfUp (baseCents * 310) 1000000
+  else divR .halfUp (baseCents * 310 * (baseCents - pass * 110)) (pass * 30 * 1000000)
+
+/-- CSS D. 621-3 I / D. 632-1-2: assessed base between a minimum (bp of PASS) and a cap (multiples of PASS), in cents. -/
+def frInsuranceAssessed (pass minimumBp capPass baseCents : Int) : Int :=
+  min (pass * 100 * capPass) (max (divR .halfUp (pass * minimumBp) 100) baseCents)
+
+/-- CSS D. 633-3 I-II « 17,15 % » capped plus « 0,72 % »; D. 635-7 « 8,1 % » to one PASS, « 9,1 % » to
+« quatre fois » PASS. Numerator over 1e6 (cents × bp). -/
+def frPensionNumerator (pass assessed : Int) (complementary : Bool) : Int :=
+  if complementary then
+    min assessed (pass * 100) * 810 + pos (min assessed (pass * 400) - pass * 100) * 910
+  else min assessed (pass * 100) * 1715 + assessed * 72
+
+/-- CT R. 1234-2: « Un quart de mois » per year up to ten years, « Un tiers de mois » beyond (months of service). -/
+def frTermLegalCents (salary months : Int) : Int :=
+  salary * min months 120 / 48 + salary * pos (months - 120) / 36
+
+/-- CGI art. 80 duodecies 1(3°): exempt part = max(legal minimum, min(6 PASS, max(2 × prior gross, half the payment))),
+never above the payment. Cents, `pass` in euros. -/
+def frTermExPit (payment minimum pass prior : Int) : Int :=
+  min payment (max minimum (min (6 * pass * 100) (max (2 * prior) (payment / 2))))
+
+/-- CGI art. 154 quinquies I: « 3,8 points » (CSG 3,8 %), « 4,2 points » (6,6 %), « 5,9 points » (8,3 %). -/
+def frPensionCsgDedBp (rateBp : Int) : Int :=
+  if rateBp == 430 then 380 else if rateBp == 740 then 420 else 590
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -382,8 +424,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .realActivityLevy pass rateBp =>
     let pass := frAffPass person pass
     -- CSS L. 136-3 III: « abattement de 26 % »; D. 136-5 I-II: « 1,76 % » and « 130 % » of PASS.
-    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
-    let baseCents := pos (x * 100 - abatCents)
+    let baseCents := frRealBaseCents pass x
     -- CSS L. 136-8 I(1°) « 9,2 % » CSG; ordonnance 96-50 art. 19 « 0,5 % » CRDS;
     -- CSS L. 133-10: « arrondi à l'euro le plus proche » for each contribution.
     let t := divR .halfUp (baseCents * rateBp) 1000000
@@ -394,8 +435,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let pass := frAffPass person pass
     -- CSSL131-6I/L136-3III and D136-5: ordinary real activity base,26%
     -- abatement bounded by «1,76%» and «130%» PASS, both2025/2026.
-    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
-    let baseCents := pos (x * 100 - abatCents)
+    let baseCents := frRealBaseCents pass x
     let t := frHealthAmount pass baseCents
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
@@ -406,23 +446,19 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- travailleur indépendant on the L.131-6 base (L.136-3 III « abattement de 26 % », D.136-5 bounds).
     -- D.613-1: 1° « Nul lorsque ce revenu est inférieur ou égal à 110 % » of the PASS; 2° between 110 %
     -- and 140 %: « Taux = [(3,10 %) / (0,3 × PSS)] × (r - 1,1 × PSS) »; 3° « Egal à 3,10 % » from 140 %.
-    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
-    let baseCents := pos (x * 100 - abatCents)
+    let baseCents := frRealBaseCents pass x
     -- CSS L.133-10: « arrondi à l'euro le plus proche » for the annual contribution.
-    let t := if baseCents ≤ pass * 110 then 0
-      else if baseCents ≥ pass * 140 then divR .halfUp (baseCents * 310) 1000000
-      else divR .halfUp (baseCents * 310 * (baseCents - pass * 110)) (pass * 30 * 1000000)
+    let t := frFamilyAmt pass baseCents
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
   | .realActivityInsurance pass minimumBp capPass rateBp =>
     let pass := frAffPass person pass
     -- CSS L.136-3 III / D.136-5: « 26 % », with « 1,76 % » / « 130 % » PASS bounds.
-    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
-    let baseCents := pos (x * 100 - abatCents)
+    let baseCents := frRealBaseCents pass x
     -- CSS D.621-3 I: minimum « 40 % », cap « cinq fois » PASS, « 0,50 % ».
     -- CSS D.632-1/2: minimum « 11,5 % », « dans la limite du plafond », « 1,3 % ».
-    let assessed := min (pass * 100 * capPass) (max (divR .halfUp (pass * minimumBp) 100) baseCents)
+    let assessed := frInsuranceAssessed pass minimumBp capPass baseCents
     let t := divR .halfUp (assessed * rateBp) 1000000 -- CSS L.133-10, annual whole-euro contribution.
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
@@ -433,15 +469,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- prorated) and applies only where the affiliation is "au moins égale à quatre-vingt-dix jours" in the year.
     let minimumCents := if 0 < TaxKernel.K.«frAffiliationDays».int person && TaxKernel.K.«frAffiliationDays».int person < 90 then 0 else minimumCents
     -- CSS L.136-3 III / D.136-5: « abattement de 26 % », bounded by « 1,76 % » / « 130 % » of PASS.
-    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
-    let baseCents := pos (x * 100 - abatCents)
+    let baseCents := frRealBaseCents pass x
     let assessed := if complementary then baseCents else max minimumCents baseCents
     -- CSS D.633-2: full-year ordinary active workers, minimum « 450 fois » the January hourly SMIC.
     -- CSS D.633-3 I-II: « 17,15 % » capped plus « 0,72 % » on the entire assessment base.
     -- CSS D.635-7(1°)-(2°): « 8,1 % » through one PASS, then « 9,1 % » through « quatre fois » PASS.
-    let numerator := if complementary then
-        min assessed (pass * 100) * 810 + pos (min assessed (pass * 400) - pass * 100) * 910
-      else min assessed (pass * 100) * 1715 + assessed * 72
+    let numerator := frPensionNumerator pass assessed complementary
     -- CSS L.133-10: « arrondi à l'euro le plus proche » for the whole annual contribution.
     let t := divR .halfUp numerator 1000000
     if t == 0 then st else
@@ -460,9 +493,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- after the statutory comparison of the twelve- and three-month means.
     let months := pos (TaxKernel.K.«terminationServiceMonths».int person)
     let salary := cents "terminationReferenceMonthlySalary"
-    let legal := salary * min months 120 / 48 + salary * pos (months - 120) / 36
+    let legal := frTermLegalCents salary months
     let minimum := max legal (cents "terminationStatutoryMinimum")
-    let exPit := min payment (max minimum (min (6 * pass * 100) (max (2 * prior) (payment / 2))))
+    let exPit := frTermExPit payment minimum pass prior
     -- CSS L.242-1 II(7°): two PASS; all subject above ten PASS.
     let exSocial := if x > 10 * pass then 0 else min exPit (2 * pass * 100)
     let pitPart := divR .halfUp (pos (payment - exPit)) 100
@@ -500,7 +533,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- CGI art. 154 quinquies I (2023-03-11 to 2026-06-27, then 2026-06-27 onward):
     -- « 3,8 points » at 3.8 % CSG, « 4,2 points » at 6.6 %, « 5,9 points » at
     -- 8.3 %, deductible « du montant brut des sommes payées ».
-    let dedBp := if rateBp == 430 then 380 else if rateBp == 740 then 420 else 590
+    let dedBp := frPensionCsgDedBp rateBp
     let deductible := divR .halfUp (x * dedBp) BP
     let g' := withHh g (mapIdx h "adults" ai (fun a => TaxKernel.K.«pension».addInt a (-deductible)))
     let pitDelta := delta m args g g' .pit "CSG déductible sur pension de retraite"
@@ -712,7 +745,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -762,7 +795,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey  -- L058/L057 (reviewer D4): a declared key, was a String
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -789,7 +822,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end FrGlobal.HouseholdConcepts
 
@@ -817,27 +850,27 @@ def frAbat (a : Json) : Int :=
   if TaxKernel.K.«businessActivity».str a == "goods" then 7100 else if TaxKernel.K.«businessActivity».str a == "profession" then 3400 else 5000
 
 def frRules (pass bnc : Int) : List Rule := [
-  { key := "assessmentUnit", who := .household, name := "Imposition distincte des époux l'année du mariage",
+  { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Imposition distincte des époux l'année du mariage",
     statute := "CGI art. 6, 1 (imposition commune des époux et partenaires de PACS) et 5 (l'année du mariage ou de la conclusion du PACS, les époux peuvent opter pour l'imposition distincte); the children are attached to the first adult",
     -- CGI art. 6(5): « peuvent toutefois opter pour l'imposition distincte » in the marriage year.
     taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "separate" && TaxKernel.K.«marriedThisYear».bool h && ((TaxKernel.K.«adults».arr h).toList).length == 2 then 1 else 0,
     acts := [.separate] },
-  { key := "terminationPayment", who := .adult, name := "Indemnité de licenciement: impôt et contributions",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Indemnité de licenciement: impôt et contributions",
     statute := "CGI art. 80 duodecies 1 3°; CSS L.242-1 II 7°, L.136-1-1 III 5°, L.136-8 I 1°; ordonnance 96-50 arts.14/19; CT R.1234-2/4; DILA F987 verified 2026-11-20 (ordinary dismissal, excluding notice/pay for leave and PSE)",
     taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a),
     acts := [.termination pass] },
   -- CGI82 / CSSL242-1 / L241-13III: housing is actual remuneration before
   -- the pension's separate PIT and payroll inclusions; assess it once.
-  { key := "employerHousingValue", who := .adult, name := "Avantage en nature logement",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Avantage en nature logement",
     statute := "CGI art. 82; arrêté du 10 décembre 2002 art. 1-2 (logement: valeur locative ou forfait), CSS art. L242-1",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Impôt sur le revenu: cotisations patronales de retraite supplémentaire au-delà de 8 %",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Impôt sur le revenu: cotisations patronales de retraite supplémentaire au-delà de 8 %",
     statute := "CGI art. 83 2° (déductibles dans la limite de 8 % de la rémunération annuelle brute, plafonnée à huit PASS)",
-    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - bp (min (pensionCashWages a) (8 * pass)) 800), acts := [.capturePensionWages, .add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Cotisations sociales au-delà de 5 %",
+    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - bp (min (pensionCashWages a) (8 * pass)) 800), acts := [.capturePensionWages, .add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Cotisations sociales au-delà de 5 %",
     statute := "CSS art. L242-1 al. 6 (exclues de l'assiette dans la limite de la plus élevée de 5 % du PASS et de 5 % de la rémunération plafonnée à cinq PASS, D242-1)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - max (bp pass 500) (bp (min (pensionCashWages a) (5 * pass)) 500)), acts := [.pensionPayroll] },
-  { key := "employerPensionContribution", who := .adult, name := "CSG et CRDS sur les contributions patronales",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "CSG et CRDS sur les contributions patronales",
     statute := "CSS art. L136-1-1 III 4° (CSG 9,2 %), ordonnance 96-50 art. 14 (CRDS 0,5 %), sur 100 % des contributions sans abattement (complément à la part déjà soumise via l'excédent social)",
     taxable := fun a _ =>
       let x := pos (TaxKernel.K.«employerPensionContribution».int a)
@@ -847,7 +880,7 @@ def frRules (pass bnc : Int) : List Rule := [
       let abated := pos (min (w + sTax) (4 * pass) - min w (4 * pass))
       min x sscEx + bp abated 175,
     acts := [.levy .pit .entity .social "CSG et CRDS" 970] },
-  { key := "employerPensionContribution", who := .adult, name := "Forfait social",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Forfait social",
     statute := "CSS art. L137-15, L137-16 (20 % des contributions patronales exclues de l'assiette des cotisations); L133-10 (2015 onward): montant arrondi a l'euro le plus proche,0.50 pour1; annual aggregate convention",
     taxable := fun a _ =>
       -- CSSL133-10 includes « leurs assiettes déclarées »: round the
@@ -856,22 +889,22 @@ def frRules (pass bnc : Int) : List Rule := [
         (divR .halfUp (min (pensionCashWages a) (5 * pass) * 500) BP)
       min (TaxKernel.K.«employerPensionContribution».int a) cap,
     acts := [.levyRounded .sscEmployer .employer .social "Forfait social" 2000] },
-  { key := "businessRevenue", who := .adult, name := "Bénéfice au régime réel",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Bénéfice au régime réel",
     statute := "CGI art. 38, 93 (bénéfice: recettes moins charges), CSS art. L613-1 (cotisations des travailleurs indépendants sur le revenu)",
     taxable := fun a _ => if frMicro a (frLim pass a) then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Impôt sur le revenu: régime micro (abattement forfaitaire)",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Impôt sur le revenu: régime micro (abattement forfaitaire)",
     statute := "CGI art. 50-0 1 (micro-BIC: abattement 71 % ventes, 50 % prestations; 188 700 et 77 700 EUR jusqu'en 2025, 203 100 et 83 600 EUR de 2026 à 2028), art. 102 ter (micro-BNC: 34 %, 77 700 puis 83 600 EUR)",
     taxable := fun a _ => if frMicro a (frLim pass a) then TaxKernel.K.«businessRevenue».int a - bp (TaxKernel.K.«businessRevenue».int a) (frAbat a) else 0,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
     statute := "CSS art. L613-7; D613-4 (12,3 % ventes, 21,2 % prestations BIC, BNC 24,6 % en 2025 et 25,6 % en 2026)",
     taxable := fun a _ => if frMicro a (frLim pass a) then TaxKernel.K.«businessRevenue».int a else 0,
     acts := [] },
-  { key := "childInvestmentIncome", who := .child, name := "Revenus d'un enfant mineur imposés au foyer",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Revenus d'un enfant mineur imposés au foyer",
     statute := "CGI art. 6 1 (le foyer fiscal comprend les enfants mineurs et leurs revenus)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Dividends retained in a share savings plan",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Dividends retained in a share savings plan",
     statute := "CGI art. 157, 5° bis; art. 163 quinquies D (income and gains in a PEA are exempt from income tax if no withdrawal occurs in the first five years); art. 157, 5° bis, BOI-RPPM-RCM-40-50-30 §§ 30, 140-190: income of unlisted securities (taxFavouredAccountUnlistedIncome) is exempt only up to 10 % of their value in the plan (taxFavouredAccountUnlistedValue), the excess is taxable",
     -- f29 correction (2026-11-26): the cap on income of unlisted securities. BOI-RPPM-RCM-40-50-30 (version of
     -- 26/10/2026, bofip.impots.gouv.fr/bofip/1560-PGP.html, fetched 2026-11-26; Légifrance refused the article page, 403):
@@ -885,7 +918,7 @@ def frRules (pass bnc : Int) : List Rule := [
       let acc := min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h))
       let unl := min acc (pos (TaxKernel.K.«taxFavouredAccountUnlistedIncome».int h))
       let over := pos (unl - divR .down (1000 * pos (TaxKernel.K.«taxFavouredAccountUnlistedValue».int h)) BP)
-      0 - (acc - over), acts := [.add "dividends" .income] },
+      0 - (acc - over), acts := [.add TaxKernel.K.«dividends» .income] },
   -- PEA withdrawal (BL-FR-05). CGI art. 150-0 A II 2 a (france-law HEAD): the net gain realised since the opening is
   -- taxable "en cas de retrait de titres ou de liquidités ou de rachat avant l'expiration de la cinquième année";
   -- art. 157 5° bis: after that the products and gains of the plan are exempt from income tax. CSS art. L. 136-7 II 5°
@@ -895,11 +928,11 @@ def frRules (pass bnc : Int) : List Rule := [
   -- 2025). Inputs: `taxFavouredAccountWithdrawalGain` (net gain in the sums withdrawn) and `taxFavouredAccountYears`
   -- (age of the plan in whole years; absent = five or more). The historic rates of gains accrued before 2018 are
   -- not applied.
-  { key := "taxFavouredAccountWithdrawalGain", who := .household, name := "PEA: retrait avant cinq ans (gain imposable)",
+  { key := TaxKernel.K.«taxFavouredAccountWithdrawalGain», who := .household, name := "PEA: retrait avant cinq ans (gain imposable)",
     statute := "CGI art. 150-0 A II 2 a, art. 200 A 5: the net gain of a withdrawal before the end of the fifth year is taxed as a securities gain (12,8 % or the scale) with the social levies",
     taxable := fun h _ => if TaxKernel.K.«taxFavouredAccountYears».has h && TaxKernel.K.«taxFavouredAccountYears».int h < 5 then pos (TaxKernel.K.«taxFavouredAccountWithdrawalGain».int h) else 0,
-    acts := [.add "capitalGains" .income] },
-  { key := "taxFavouredAccountWithdrawalGain", who := .household, name := "PEA: prélèvements sociaux sur le gain du retrait après cinq ans",
+    acts := [.add TaxKernel.K.«capitalGains» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountWithdrawalGain», who := .household, name := "PEA: prélèvements sociaux sur le gain du retrait après cinq ans",
     statute := "CGI art. 157 5° bis (gain exempt from income tax after five years); CSS art. L. 136-7 II 5°, L. 136-8 I 2° (10,6 % for income 2026), ordonnance 96-50 art. 16, 19 (0,5 %), CGI art. 235 ter (7,5 %): 18,6 % in 2026, 17,2 % in 2025",
     taxable := fun h _ => if TaxKernel.K.«taxFavouredAccountYears».has h && TaxKernel.K.«taxFavouredAccountYears».int h < 5 then 0 else pos (TaxKernel.K.«taxFavouredAccountWithdrawalGain».int h),
     acts := [.levy .pit .entity .social "Prélèvements sociaux sur le gain du PEA" (if pass ≥ 48060 then 1860 else 1720)] } ]
@@ -909,7 +942,7 @@ def frSocial (bnc : Int) (a : Json) : Int :=
   if TaxKernel.K.«businessActivity».str a == "goods" then 1230 else if TaxKernel.K.«businessActivity».str a == "profession" then bnc else 2120
 
 def frMicroSocial (pass bnc : Int) : Rule :=
-  { key := "businessRevenue", who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
     statute := "CSS art. L613-7, D613-4 (12,3 % ventes, 21,2 % prestations BIC, 24,6 % BNC en 2025 et 25,6 % en 2026); L133-10: nearest EUR, half EUR upward; annual receipt aggregate convention, declaration-period receipts not supplied",
     -- CSS L.133-10, both years: «arrondi à l'euro le plus proche»;
     -- «La fraction d'euro égale à 0,50 est comptée pour 1».
@@ -968,7 +1001,7 @@ CSS L. 136-8 I(1°): « 9,2 % » activity CSG. The supplied BIC trade/service re
 costs must describe ordinary non-agricultural activity before own contributions;
 unknown regime or missing costs are not assessed by this rule. -/
 def frRealServiceCsg (pass : Int) : Rule :=
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "CSG sur revenu d'activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "CSG sur revenu d'activité indépendante",
     statute := "CSS L. 136-3 I(1°)-(2°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural BIC or BNC activity, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 920] }
@@ -977,7 +1010,7 @@ def frRealServiceCsg (pass : Int) : Rule :=
 L. 136-1-1 to L. 136-4 conditions; art. 19: « 0,5 % ». The taxable
 base and explicit real-BIC input conditions match the CSG activity rule. -/
 def frRealServiceCrds (pass : Int) : Rule :=
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "CRDS sur revenu d’activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "CRDS sur revenu d’activité indépendante",
     statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°)-(2°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural BIC or BNC activity, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
@@ -987,11 +1020,11 @@ CSS D.633-2/3 and D.635-7; decree 2024-688 art.6: « à compter du 1er janvier 2
 The explicit real-regime/BIC contract covers receipts/costs or declared net profit; part-year affiliation,
 family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
 def frRealServicePensions (pass minimumCents : Int) : List Rule := [
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Retraite de base sur activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Retraite de base sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime L631-1 activity, no contribution relief",
     taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityPension pass minimumCents false] },
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Retraite complémentaire sur activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Retraite complémentaire sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime L631-1 activity, no contribution relief",
     taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityPension pass 0 true] } ]
@@ -1002,7 +1035,7 @@ worker expressly declares the standard tariff via frIndependentStandardHealth.
 Special convention-based schemes, contribution relief and partial years are not
 inferred. Official2025/2026 versions and French words: ownfrb/SOURCES.md. -/
 def frRealHealth (pass : Int) : Rule :=
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"],
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"],
     who := .adult, name := "Assurance maladie-maternité sur activité indépendante",
     statute := "CSS L131-6I,L136-3I/III,D136-5,L621-1,L621-3I,D621-1/D621-2(1°)-(6°); decree2024-688art6: non-agricultural periods from1January2025; ordinary standard tariff, no contribution relief, annual aggregate",
     taxable := fun a _ => if TaxKernel.K.«frIndependentStandardHealth».bool a then frRealActivityProfit a else frRealL6311Profit a,
@@ -1014,7 +1047,7 @@ the PASS, « Taux = [(3,10 %) / (0,3 × PSS)] × (r - 1,1 × PSS) » between 110
 140 %. CLEISS 2026 (régime des indépendants): 52 866 EUR / 67 284 EUR, « 0 à 3,1 % », « 3,1 % ».
 Ordinary full-year real-regime activity, no contribution relief. -/
 def frRealFamily (pass : Int) : Rule :=
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"],
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"],
     who := .adult, name := "Allocations familiales sur activité indépendante",
     statute := "CSS L.613-1; D.613-1 1°-3° (decree 2024-688 art.6, periods from 2025): nil to 110 % PASS, progressive to 3,10 % at 140 % PASS; base L.131-6 I, L.136-3 I/III, D.136-5; L.133-10; ordinary full-year real-regime activity, no contribution relief",
     taxable := fun a _ => frRealActivityProfit a,
@@ -1025,11 +1058,11 @@ Ordinary full-year active BIC trade/services use the same express real-regime ba
 as the pension rules. Rates/floors/caps verified from official DILA XML;
 SOURCES.md in ownfrb records dated URLs, hashes and operative French text. -/
 def frRealServiceInsurance (pass : Int) : List Rule := [
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Indemnités journalières sur activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Indemnités journalières sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime L631-1 activity, no contribution relief; 2025/2026",
     taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityInsurance pass 4000 5 50] }, -- D.621-3 I: «40 %», «cinq fois», «0,50 %».
-  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Invalidité-décès sur activité indépendante",
+  { key := TaxKernel.K.«businessRevenue», otherKeys := ["selfEmployment", "frIndependentRealProfit"], who := .adult, name := "Invalidité-décès sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime L631-1 activity, no contribution relief; 2025/2026",
     taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityInsurance pass 1150 1 130] } ] -- D.632-1/2: «11,5 %», one PASS, «1,3 %».
@@ -1062,7 +1095,7 @@ def frPensionSocialRate (year : Int) (h : Json) : Int :=
   else 910
 
 def frPensionSocialRule (year rateBp : Int) : Rule :=
-  { key := "pension", who := .adult, name := "Prélèvements sociaux sur pension de retraite",
+  { key := TaxKernel.K.«pension», who := .adult, name := "Prélèvements sociaux sur pension de retraite",
     statute := "CSS L. 136-8 II 2°, III, III bis, III ter; ordonnance 96-50 arts. 14 I, 19; CSS L. 137-41; CNAV year-specific one-share mainland RFR thresholds; French mandatory health coverage, ordinary retirement pension",
     taxable := fun a h => if frPensionSocialRate year h == rateBp then pos (TaxKernel.K.«pension».int a) else 0,
     acts := [.pensionSocial rateBp] }
@@ -1077,7 +1110,7 @@ BOI-RSA-BASE-20-20 II-C-1-b §240 prorates the annual forfait by actual availabi
 months. This period correction covers ordinary non-electric cars; existing electric
 valuation and annual cap are retained outside this period-specific calculation. -/
 def frCar (year evCap : Int) : Rule :=
-  { key := "companyCarListPrice", who := .adult, name := "Avantage en nature véhicule (évaluation forfaitaire)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Avantage en nature véhicule (évaluation forfaitaire)",
     statute := "CGI art. 82; CSS art. L242-1; arrêté du 10 décembre 2002 art. 3 as amended by the arrêté du 25 février 2025 (véhicule acheté mis à disposition depuis le 1er février 2025: 15 % du coût d'achat par an, 20 % lorsque l'employeur prend en charge le carburant; véhicule électrique respectant l'éco-score: abattement de 70 % dans la limite de 4 582 EUR en 2025 et 4 641,60 EUR en 2026); vehicles over five years (10 %), leased vehicles (50 % of the annual cost) not modelled; BOI-RSA-BASE-20-20 II-C-1-b §240 and JO Senat ministerial answer05279 (5November2026): explicit companyCarLegacyPlacement for a purchased non-electric car retains9% of TTC purchase price,12% with employer-paid fuel; annual forfait prorated by actual availability months; ordinary annual input means full-year availability (legacy January rate in2025; post-transition rate in2026); an explicit cohort flag overrides that convention; missing2025new-placement period remains unassessed",
     taxable := fun a _ =>
       -- BOI-RSA-BASE-20-20 §240: legacy « 9 % », « 12 % » with fuel.
@@ -1091,21 +1124,21 @@ def frCar (year evCap : Int) : Rule :=
         -- BOI-RSA-BASE-20-20 §240: annual amount * actual months / 12.
         -- Retain tariff fractions through proration; whole-EUR wage input at the boundary.
         divR .halfUp (pos (TaxKernel.K.«companyCarListPrice».int a) * rate * months) (BP * 12),
-    acts := [.add "wages" .income] }
+    acts := [.add TaxKernel.K.«wages» .income] }
 
 -- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100 ++ [frRealHealth 47100, frRealFamily 47100]
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == TaxKernel.K.«businessRevenue» && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100 ++ [frRealHealth 47100, frRealFamily 47100]
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
 -- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060 ++ [frRealHealth 48060, frRealFamily 48060]
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == TaxKernel.K.«businessRevenue» && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060 ++ [frRealHealth 48060, frRealFamily 48060]
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",
+  { key := TaxKernel.K.«acquiredBy», name := "Prix d'acquisition d'un bien reçu par donation ou succession",
     statute := "CGI art. 150-0 D 1 (valeur retenue pour les droits de mutation à titre gratuit), art. 150 VB I (immeubles)",
     rw := basisRw true true true },
-  { key := "donatedToCharity", name := "Don d'un bien à un organisme d'intérêt général",
+  { key := TaxKernel.K.«donatedToCharity», name := "Don d'un bien à un organisme d'intérêt général",
     statute := "CGI art. 200 1 (réduction de 66 % dans la limite de 20 % du revenu imposable; le don n'est pas une cession)",
     rw := charityRw true true } ]
 
@@ -1113,7 +1146,7 @@ def disp26 : List DispRule := disp25
 
 /-! Value of a home that was the deceased's principal residence and was occupied by a qualifying survivor at death. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Inherited principal residence valuation",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Inherited principal residence valuation",
     statute := "CGI art. 764 bis, BOI-ENR-DMTG-10-40-10-30 (version in force from 12 September 2012 to today), https://bofip.impots.gouv.fr/bofip/1774-PGP.html/identifiant%3DBOI-ENR-DMTG-10-40-10-30-20120912 (20 percent reduction in inherited home value when a qualifying survivor occupies the deceased's principal residence at death)",
     rw := fun _ xs => xs.map (fun j =>
       let home := min (pos (TaxKernel.K.«qualifyingHomeValue».int j)) (pos (TaxKernel.K.«value».int j))
@@ -1165,3 +1198,73 @@ example : FrGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+
+-- provenance: property (L057 reviewer D14: the typed key test agrees with the name test it replaced on every rule of the lists the code runs on)
+#guard (FrGlobal.HouseholdConcepts.frRules 47100 2460 ++ FrGlobal.HouseholdConcepts.frRules 48060 2560).all fun r => (r.key == TaxKernel.K.«businessRevenue») == (r.key.name == "businessRevenue")
+
+-- O2DHouseholdPins: exact-value tests for the 2026 self-employed contribution helpers (PASS 2026 = 48 060 €, CLEISS 2026;
+-- base in cents, results in euros unless stated; divR .halfUp = round half up).
+-- provenance: statute (CSS D. 621-2 1°: « inférieur à 20 % ... le taux est nul »; base 5 000 € < 9 612 € = 20 % PASS -> 0)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 500000 == 0
+-- provenance: statute (CSS D. 621-2 2°: 0 % at 20 % PASS to 1,5 % at 40 %; 15 000 € = 31,2108 % PASS; rate = 150 × 11,2108/20 = 84,0824 bp; 15 000 × 0,840824 % = 126,12 -> 126)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 1500000 == 126
+-- provenance: statute (CSS D. 621-2 3°: 1,5 % at 40 % to 4 % at 60 %; 23 456,78 € = 48,8073 % PASS; rate = 150 + 250 × 8,8073/20 = 260,091 bp; 23 456,78 × 2,60091 % = 610,09 -> 610)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 2345678 == 610
+-- provenance: statute (CSS D. 621-2 4°: 4 % at 60 % to 6,5 % at 110 %; 40 123,45 € = 83,4862 % PASS; rate = 400 + 250 × 23,4862/50 = 517,431 bp; 40 123,45 × 5,17431 % = 2 076,11 -> 2 076)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 4012345 == 2076
+-- provenance: statute (CSS D. 621-2 5°: 6,5 % at 110 % to 7,7 % at 200 %; 76 543,21 € = 159,266 % PASS; rate = 650 + 120 × 49,266/90 = 715,688 bp; 76 543,21 × 7,15688 % = 5 478,08 -> 5 478)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 7654321 == 5478
+-- provenance: statute (CSS D. 621-2 6°: 7,7 % at 200 % to 8,5 % at 300 %; 123 456,78 € = 256,880 % PASS; rate = 770 + 80 × 56,880/100 = 815,504 bp; 123 456,78 × 8,15504 % = 10 067,95 -> 10 068)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 12345678 == 10068
+-- provenance: statute (CSS D. 621-1: « 8,50 % » up to « trois fois » PASS = 144 180 €, « 6,5 % » above; 176 543,21 €: 144 180 × 8,5 % = 12 255,30 + 32 363,21 × 6,5 % = 2 103,61; total 14 358,91 -> 14 359)
+#guard FrGlobal.HouseholdConcepts.frHealthAmount 48060 17654321 == 14359
+-- provenance: statute (CSS D. 136-5: abatement floor « 1,76 % » PASS = 845,856 € -> 84 586 cents; 26 % of 2 000 € = 520 € is below it; base = 200 000 - 84 586 = 115 414 cents)
+#guard FrGlobal.HouseholdConcepts.frRealBaseCents 48060 2000 == 115414
+-- provenance: statute (CSS L. 136-3 III « abattement de 26 % »: 123 457 € × 26 % = 32 098,82 € between the floor and the cap; base = 12 345 700 - 3 209 882 = 9 135 818 cents)
+#guard FrGlobal.HouseholdConcepts.frRealBaseCents 48060 123457 == 9135818
+-- provenance: statute (CSS D. 136-5: abatement cap « 130 % » PASS = 62 478 €; 300 000 € × 26 % = 78 000 € capped; base = 30 000 000 - 6 247 800 = 23 752 200 cents)
+#guard FrGlobal.HouseholdConcepts.frRealBaseCents 48060 300000 == 23752200
+-- provenance: statute (CSS D. 613-1: « Nul » up to 110 % PASS = 52 866 €; 50 000 € -> 0)
+#guard FrGlobal.HouseholdConcepts.frFamilyAmt 48060 5000000 == 0
+-- provenance: statute (CSS D. 613-1: [(3,10 %)/(0,3 × PSS)] × (r - 1,1 × PSS); 60 000 € × 3,1 % × (60 000 - 52 866)/14 418 = 1 860 × 0,494798 = 920,32 -> 920)
+#guard FrGlobal.HouseholdConcepts.frFamilyAmt 48060 6000000 == 920
+-- provenance: statute (CSS D. 613-1: « Egal à 3,10 % » from 140 % PASS = 67 284 €; 80 000 € × 3,1 % = 2 480)
+#guard FrGlobal.HouseholdConcepts.frFamilyAmt 48060 8000000 == 2480
+-- provenance: statute (CSS D. 621-3 I minimum 40 % PASS = 19 224 € -> 1 922 400 cents; cap 5 PASS = 240 300 € -> 24 030 000 cents; in-between bases unchanged)
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 4000 5 1000000 == 1922400
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 4000 5 5000000 == 5000000
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 4000 5 30000000 == 24030000
+-- provenance: statute (CSS D. 632-1/2: minimum 11,5 % PASS = 5 526,90 € -> 552 690 cents; cap 1 PASS -> 4 806 000 cents)
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 1150 1 300000 == 552690
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 1150 1 2000000 == 2000000
+#guard FrGlobal.HouseholdConcepts.frInsuranceAssessed 48060 1150 1 6000000 == 4806000
+-- provenance: statute (CSS D. 633-3: 17,15 % up to PASS plus 0,72 % on all; 30 000 €: 3 000 000 × 1 787 = 5 361 000 000; 60 000 €: 4 806 000 × 1 715 + 6 000 000 × 72 = 8 674 290 000)
+#guard FrGlobal.HouseholdConcepts.frPensionNumerator 48060 3000000 false == 5361000000
+#guard FrGlobal.HouseholdConcepts.frPensionNumerator 48060 6000000 false == 8674290000
+-- provenance: statute (CSS D. 635-7: 8,1 % to 1 PASS, 9,1 % to 4 PASS; 30 000 €: 3 000 000 × 810 = 2 430 000 000; 250 000 €: 4 806 000 × 810 + 14 418 000 × 910 = 17 013 240 000)
+#guard FrGlobal.HouseholdConcepts.frPensionNumerator 48060 3000000 true == 2430000000
+#guard FrGlobal.HouseholdConcepts.frPensionNumerator 48060 25000000 true == 17013240000
+-- provenance: statute (CT R. 1234-2: 1/4 month per year to 10 years, 1/3 beyond; 3 000 € × 120/48 = 7 500 € + 3 000 × 30/36 = 2 500 €; 10 000 € -> 1 000 000 cents)
+#guard FrGlobal.HouseholdConcepts.frTermLegalCents 300000 150 == 1000000
+-- provenance: statute (CT R. 1234-2: 5 years: 2 500 € × 60/48 = 3 125 € -> 312 500 cents)
+#guard FrGlobal.HouseholdConcepts.frTermLegalCents 250000 60 == 312500
+-- provenance: statute (CGI 80 duodecies 1 3°: payment 100 000 €, prior 30 000 €: max(2 × 30 000, 50 000) = 60 000 < 6 PASS = 288 360 € -> exempt 60 000 €)
+#guard FrGlobal.HouseholdConcepts.frTermExPit 10000000 2000000 48060 3000000 == 6000000
+-- provenance: statute (CGI 80 duodecies 1 3°: payment 500 000 €: half 250 000 € < 6 PASS 288 360 € -> 250 000 €)
+#guard FrGlobal.HouseholdConcepts.frTermExPit 50000000 2000000 48060 3000000 == 25000000
+-- provenance: statute (CGI 80 duodecies: payment 1 000 000 €: half 500 000 € capped at 6 PASS = 288 360 € -> 28 836 000 cents)
+#guard FrGlobal.HouseholdConcepts.frTermExPit 100000000 2000000 48060 3000000 == 28836000
+-- provenance: statute (CGI 80 duodecies: the exempt part never exceeds the payment; payment 15 000 €, legal minimum 20 000 € -> 15 000 €)
+#guard FrGlobal.HouseholdConcepts.frTermExPit 1500000 2000000 48060 0 == 1500000
+-- provenance: statute (CGI 154 quinquies I: « 3,8 points » for CSG 3,8 %, « 4,2 points » for 6,6 %, « 5,9 points » for 8,3 %; the model keys the total pension rate CSG + CRDS 0,5 % (+ CASA 0,3 %): 430, 740, 910 bp)
+#guard FrGlobal.HouseholdConcepts.frPensionCsgDedBp 430 == 380
+#guard FrGlobal.HouseholdConcepts.frPensionCsgDedBp 740 == 420
+#guard FrGlobal.HouseholdConcepts.frPensionCsgDedBp 910 == 590
+-- provenance: statute (CSS R. 613-17 prorata: 48 060 × 100/365 = 13 167,12 -> 13 167)
+#guard (match Lean.Json.parse "{\"frAffiliationDays\":100}" with
+  | .ok j => FrGlobal.HouseholdConcepts.frAffPass j 48060 == 13167
+  | .error _ => false)
+-- provenance: statute (CSS R. 613-17: a full year leaves the PASS unchanged)
+#guard (match Lean.Json.parse "{}" with
+  | .ok j => FrGlobal.HouseholdConcepts.frAffPass j 48060 == 48060
+  | .error _ => false)

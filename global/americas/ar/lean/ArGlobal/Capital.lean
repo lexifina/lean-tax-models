@@ -30,13 +30,18 @@ def isCedular (d : Disposal) : Bool :=
   || d.kind == .unlistedShares
 def cedTax (d : Disposal) : Int := divR .down (1500 * pos d.gain) BP
 
+/-- L057 (reviewer D9): the impuesto cedular on unlisted shares (LIG art. 98 c)), which the 2026 CABA model keeps; typed,
+never printed (`Charge.toJson_withIdOpt`). -/
+def cedSharesId : ChargeId := ⟨"ar.cedular.art98c"⟩
+
 def cedF : Family :=
   { name := "1100 impuesto cedular: inmuebles y acciones que no cotizan (LIG arts. 98 c), 99)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => isCedular d).map fun (d, i) =>
-        charge .pit "Impuesto cedular sobre la ganancia (15 %)" d.gain (fun _ => pos d.gain) (fun b => divR .down (1500 * b) BP)
-          (event := s!"disposal {i + 1}")
-          (statute := if d.kind == .unlistedShares then "LIG (t.o. 2019) art. 98 c): QUINCE POR CIENTO (15 %)" else "LIG (t.o. 2019) art. 99: QUINCE POR CIENTO (15 %)") }
+        (charge .pit "Impuesto cedular sobre la ganancia (15 %)" d.gain (fun _ => pos d.gain) (fun b => divR .down (1500 * b) BP)
+          (event := s!"disposal {i + 1}") (onDisposal := true)
+          (statute := if d.kind == .unlistedShares then "LIG (t.o. 2019) art. 98 c): QUINCE POR CIENTO (15 %)" else "LIG (t.o. 2019) art. 99: QUINCE POR CIENTO (15 %)")).withIdOpt
+          (if d.kind == .unlistedShares then some cedSharesId else none) }
 
 def families : List Family := [capF, cedF]
 
@@ -50,7 +55,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupp
   ++ when (g.entity != .company && g.disposals.any isCedular) "impuesto cedular on the historical cost (IPIM indexation, art. 99 a), not applied: upper bound); losses not offset"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard cedTax { kind := .realEstate, proceeds := 100000000, cost := 60000000, heldMonths := 36, acquiredYear := 2019 } == 6000000

@@ -104,7 +104,7 @@ def cashGroupResolved (g : CanonGlobal) (i : Nat) : Bool :=
     explicitCashAt g j && t.kind == .gift && t.prior.isEmpty &&
     TaxKernel.K.«siGiftPeriodComplete».bool r false && TaxKernel.K.«siGiftTaxPreviouslyPaid».int r (-1) == 0 &&
     t.relation == first.relation && t.recipientAge == first.recipientAge &&
-    decide (t.statutoryValue >= 0) && decide (x.realPropertyValue <= 0) &&
+    decide (t.statutoryValue >= 0) && x.realPropertyValue.all (fun v => decide (v <= 0)) &&
     t.homeValue == 0 && t.businessValue == 0
 
 def cashGroupEarlier (g : CanonGlobal) (i : Nat) : Bool :=
@@ -119,7 +119,7 @@ def cashDetailsUnresolved (g : CanonGlobal) (t : Transfer) (x : TransferX) (i : 
   let declared := TaxKernel.K.«siGift12MonthPeriod».str r != "" ||
     TaxKernel.K.«siGiftTaxPreviouslyPaid».int r (-1) >= 0
   explicitCashAt g i && (((g.transfers.length != 1 || declared) && !cashGroupResolved g i) ||
-    !t.prior.isEmpty || decide (x.realPropertyValue > 0) ||
+    !t.prior.isEmpty || x.realPropertyValue.any (fun v => decide (v > 0)) ||
     decide (t.homeValue > 0) || decide (t.businessValue > 0))
 
 def base (c : Cls) (t : Transfer) (x : TransferX) (cash : Bool := false) : Option Int :=

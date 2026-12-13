@@ -1,3 +1,4 @@
+import BdGlobal.Sub
 import BdGlobal.Pit
 import BdGlobal.Corporate
 import BdGlobal.Capital
@@ -15,6 +16,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := BdGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside BdSub, reported
     families := Corporate.families ++ Capital.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Customs.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
@@ -22,7 +24,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (BdTax.country.computeWith args c).toJson :=
   conservative_pit model BdTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

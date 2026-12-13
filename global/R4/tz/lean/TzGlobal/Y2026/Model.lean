@@ -3,6 +3,7 @@ import TzGlobal.Y2026.Consumption
 import TzGlobal.Y2026.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TzGlobal.FamilyIds
 
 /-!
 # Tanzania: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -62,7 +63,7 @@ def nrEmploymentRate : Int := 1500
 def adultNonResident (j : Lean.Json) : Bool :=
   match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false
 
-def pit26 (c : Canon) : Out :=
+def pit26 (c : HouseholdLine) : Out :=
   let o := TzTax.out c
   let js := TaxKernel.K.«adults».arr c.raw
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
@@ -77,7 +78,7 @@ def pit26 (c : Canon) : Out :=
   | _ => { o with unsupported := o.unsupported ++ ["non-resident adult in a couple: 15 % / 30 % non-resident rates not applied"] }
 
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
-def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 12000000 }], raw := rawNR }
+def hNR : HouseholdLine := { id := "n", adults := [{ age := 40, wages := 12000000 }], raw := rawNR }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (pit26 hNR).incomeTax = 1800000
 
@@ -122,8 +123,26 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard TzGlobal.model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some TzGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
+#guard model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some TzGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard TzGlobal.model.families.all fun f => (f.name == "3000 Skills and Development Levy (3,5 % of gross monthly emoluments)") == (f.id == some TzGlobal.FamilyIds.fam3000SkillsAndDevelopmentLevy35OfGross)
+#guard model.families.all fun f => (f.name == "3000 Skills and Development Levy (3,5 % of gross monthly emoluments)") == (f.id == some TzGlobal.FamilyIds.fam3000SkillsAndDevelopmentLevy35OfGross)
+#guard TzGlobal.model.families.all fun f => (f.name == "4400 Stamp duty on conveyances on sale (immovable property)") == (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnConveyancesOnSaleImmov)
+#guard model.families.all fun f => (f.name == "4400 Stamp duty on conveyances on sale (immovable property)") == (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnConveyancesOnSaleImmov)
+#guard TzGlobal.model.families.all fun f => (f.name == "4400 Stamp duty on transfers of shares (unlisted)") == (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnTransfersOfSharesUnlis)
+#guard model.families.all fun f => (f.name == "4400 Stamp duty on transfers of shares (unlisted)") == (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnTransfersOfSharesUnlis)
+#guard TzGlobal.model.families.all fun f => (f.name == "5111 Value Added Tax") == (f.id == some TzGlobal.FamilyIds.fam5111ValueAddedTax)
+#guard model.families.all fun f => (f.name == "5111 Value Added Tax") == (f.id == some TzGlobal.FamilyIds.fam5111ValueAddedTax)
+-- provenance: property (L057 reviewer D17: on the base and year models, the typed ids read in Consumption/ResidentInterest select exactly the families their printed names did)
+#guard TzGlobal.model.families.all fun f => (f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)") == (f.id == some TzGlobal.FamilyIds.fam5121ExciseDuty)
+#guard model.families.all fun f => (f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)") == (f.id == some TzGlobal.FamilyIds.fam5121ExciseDuty)
+#guard TzGlobal.model.families.all fun f => (f.name == "1100 Final withholding tax on interest to resident individuals (10 %)") == (f.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents)
+#guard model.families.all fun f => (f.name == "1100 Final withholding tax on interest to resident individuals (10 %)") == (f.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents)
+#guard TzGlobal.model.families.any (·.id == some TzGlobal.FamilyIds.fam5121ExciseDuty) && TzGlobal.model.families.any (·.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents)
 end TzGlobal.Y2026
 
 namespace TzGlobal

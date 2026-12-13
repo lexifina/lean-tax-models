@@ -2,6 +2,7 @@ import HnGlobal.Y2026.Model
 import HnGlobal.MF
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import HnGlobal.FamilyIds
 
 /-!
 HN employer IHSS, national rule, 2026 evidence boundary.
@@ -38,7 +39,7 @@ SHA256 ee3073396c5341b0338d98bb45584756879a0a7afaa47d24d9af37bd6c09cf6b.
 The explicit false membership flag declares an excluded worker. Company payroll has no
 per-worker membership facts, so its general-coverage computation is retained. -/
 def scopeEmployerCoverage (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
     { m with
       families := m.families.map fun f =>
         if f.name == employerFamilyName then
@@ -53,7 +54,7 @@ def scopeEmployerCoverage (m : GlobalModel) : GlobalModel :=
         else f }
 
 def removeUnreadEmployer (m : GlobalModel) : GlobalModel :=
-  if m.year == "2026" then
+  if m.year == 2026 then
     { m with
       unsupported := fun args g =>
         m.unsupported args g ++
@@ -136,7 +137,7 @@ def unresolvedVatCompanyNet (g : CanonGlobal) : Bool :=
 def removeUnclassifiedVat (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != "Impuesto Sobre Ventas" then f else
+      if (f.id != some HnGlobal.FamilyIds.ImpuestoSobreVentas) then f else
         { f with run := fun args g prior =>
             let g' := { g with
               consumption := g.consumption.filter (fun s => !(unclassifiedVatGood s.good)),
@@ -174,7 +175,7 @@ subject to separate taxation are excluded. No sub-national rule applies.
 def olderGross (a : Adult) (rent dividends : Int) : Int :=
   pos a.wages + pos a.selfEmployment + pos rent + pos dividends
 
-def olderTaxSaving (year : String) (c : Canon) : Int :=
+def olderTaxSaving (year : String) (c : HouseholdLine) : Int :=
   let n := c.adults.length
   sumInts (c.adults.zipIdx.map fun (a, i) =>
     let r := if n == 2 then (if i == 0 then half1 c.rentalIncome else half2 c.rentalIncome) else c.rentalIncome
@@ -194,13 +195,13 @@ def olderTaxSaving (year : String) (c : Canon) : Int :=
     pos (oldTax - newTax))
 
 def withOlderExemption (m : GlobalModel) : GlobalModel :=
-  let newPit : List String → Canon → Lean.Json := fun args c =>
+  let newPit : List String → HouseholdLine → Lean.Json := fun args c =>
     let j := m.pit args c
-    j.setObjVal! TaxKernel.K.«incomeTax».name (Lean.toJson (pos (TaxKernel.K.«incomeTax».int j - olderTaxSaving m.year c)))
+    j.setObjVal! TaxKernel.K.«incomeTax».name (Lean.toJson (pos (TaxKernel.K.«incomeTax».int j - olderTaxSaving (toString m.year) c)))
   { m with
     pit := newPit,
     families := m.families.map fun f =>
-      if f.name == "1100 capital income and gains stacked on the 1.x model" then
+      if (f.id == some AmerCommon.capitalStackId) then
         AmerCommon.stackFamily (fun args c => jsonIncomeTax (newPit args c))
           "Decreto 59-2020 art. 2, older-person gross-income exemption; 2026 SAR withholding workbook v_12_02_2026; additional rent retested against the per-person threshold"
       else f }
@@ -225,7 +226,7 @@ def removeUnverifiedAbsent (m : GlobalModel) : GlobalModel :=
     notes := m.notes ++
       ["4200 recurrent net-wealth classification: current charging/repeal chain unread; not modelled",
        "4300 estate, inheritance and gift transfer tax: current charging/repeal chain unread; not modelled. LISR art. 10(d) only excludes the principal from income tax"] ++
-      (if m.year == "2025" then
+      (if m.year == 2025 then
         ["5112 separate general sales or turnover tax: current charging/repeal chain unread; not modelled. The held ISV act establishes the 5111 value-added tax"]
        else []) }
 

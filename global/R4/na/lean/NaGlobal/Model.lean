@@ -1,3 +1,4 @@
+import NaGlobal.Place
 import NaTax.Legacy
 import NaGlobal.Consumption
 import NaGlobal.Corporate
@@ -19,12 +20,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry NaTax.country) with
+    inputNotes := NaGlobal.placeNotes,  -- L057 (reviewer D10): regions outside NaGlobal Place, reported
     families := [vat, excise, corporate, stampTransferNat, stampTransferCo, msd, vetLevy, vetLevyHh, transferDutyNat, transferDutyCo, Vehicle25.family] ++ [NaGlobal.K4Attr1.family25], unsupported := fun a g => unsupported a g ++ NaGlobal.K4Attr1.notes25 g,
     notes := ["Namibia 2025 (R4): Income Tax Act 1981 as in force from 2024-09-16 (Act 4 of 2024), NamibLII archived 2026-02-12"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (NaTax.country.computeWith args c).toJson :=
   conservative_pit model NaTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

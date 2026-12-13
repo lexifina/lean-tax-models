@@ -76,11 +76,11 @@ private def ibicaPerson (a : Lean.Json) : Int :=
     ((a.getObjValAs? Bool key).toOption).getD false
   if withinCmeTurnover && !rsi && !excludedFromCme then 0 else ibicaYear profit
 
-private def ibicaHousehold (c : Canon) : Int :=
+private def ibicaHousehold (c : HouseholdLine) : Int :=
   let people := ((c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]).toList
   sumInts ((people.take c.adults.length).map ibicaPerson)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let abat := if (c.str? "bfCategory").getD "" == "superior" then abatSuperior else abatOrdinary
   let married := c.married && c.adults.length == 2
@@ -115,3 +115,30 @@ def country : Country :=
   { code := "BF", name := "Burkina Faso (IUTS, IRF, IRCM, CNSS)", currency := "XOF", year := "2025", compute := out }
 
 end BfTax
+
+-- B6 statute tests: begin (F CFA, 2026 lines; expected values by arithmetic from the anchored rates (BfTax/Anchors.lean) and the quoted CGI articles; not the model's output)
+/- CGI art. 111: net taxable monthly pay = base pay less pension contributions "dans la limite de 8 % du salaire de base"
+   less the 25 % (20 % for categories P, A, B) professional abatement. CNSS employee pension 5,5 % up to 800 000 a month
+   stays below the 8 % limit, so the whole contribution is deducted:
+   1 000 000: 1 000 000 - 5,5 % x 800 000 (44 000; limit 80 000) - 250 000 = 706 000
+   500 000: 500 000 - 27 500 (limit 40 000) - 125 000 = 347 500
+   1 000 000 at 20 %: 1 000 000 - 44 000 - 200 000 = 756 000 -/
+-- provenance: statute (CGI art. 111 "dans la limite de 8 % du salaire de base", via anchor anchor_BfTax_pensionDedCap; 25 % abatement, via anchor anchor_BfTax_abatOrdinary; décret 2023-0129 art. 3 5,5 %, arrêté 2022-067 art. 2 800 000)
+#guard BfTax.netMonth 2500 1000000 == 706000
+#guard BfTax.netMonth 2500 500000 == 347500
+#guard BfTax.netMonth 2000 1000000 == 756000
+/- CGI art. 122 4): rent of at most 20 000 a month exempt; art. 125: 50 % abatement; art. 126: 18 % to 100 000, 25 % above
+   (monthly). Rent 240 000 a year (20 000 a month): 0. 240 012 (20 001 a month): 18 % x (20 001 - 10 000) = 1 800,18 ->
+   1 800 a month, 21 600 a year. 2 400 000 (200 000 a month): 18 % x 100 000 = 18 000, 216 000 a year. 3 600 000
+   (300 000 a month): 18 % x 100 000 + 25 % x 50 000 = 30 500, 366 000 a year. -/
+-- provenance: statute (CGI art. 125 1) "un abattement forfaitaire de 50 %", via anchor anchor_BfTax_rentAbat; art. 126, via anchor anchor_BfTax_irfMonthly; art. 122 4))
+#guard BfTax.irfYear 240000 == 0
+#guard BfTax.irfYear 240012 == 21600
+#guard BfTax.irfYear 2400000 == 216000
+#guard BfTax.irfYear 3600000 == 366000
+/- CGI art. 140: IRCM 12,5 % on bank deposit interest and 12,5 % on dividends. Household without pay: interest 1 000 000
+   -> 125 000; interest 1 000 000 + dividends 1 000 000 -> 250 000. -/
+-- provenance: statute (CGI art. 140, via anchors anchor_BfTax_bankInterestRate / anchor_BfTax_dividendRate)
+#guard (BfTax.out { id := "b6", year := 2026, interest := 1000000 }).incomeTax == 125000
+#guard (BfTax.out { id := "b6", year := 2026, interest := 1000000, dividends := 1000000 }).incomeTax == 250000
+-- B6 statute tests: end

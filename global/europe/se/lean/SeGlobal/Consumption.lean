@@ -62,17 +62,17 @@ theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- Energiskatt och koldioxidskatt på bensin, diesel och eldningsolja (ny tabell från 1.7.2025) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
-  { good := .petrol,   name := "Energi- och koldioxidskatt (bensin, miljöklass 1)",   perUnitNum := 5110,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "LSE 1994:1776 2 kap. 1 § (TEDB SE 4109 at 1.1.2025: 5 110 SEK / m³)" }
+  { good := .petrol,   name := "Energi- och koldioxidskatt (bensin, miljöklass 1)",   perUnitNum := 5110,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 1994:1776 2 kap. 1 § (TEDB SE 4109 at 1.1.2025: 5 110 SEK / m³)" }
 def gxDated1 : ExciseRule :=
-  { good := .petrol,   name := "Energi- och koldioxidskatt (bensin, miljöklass 1)",   perUnitNum := 4790,   perUnitDen := 1000,   validFrom := "2025-07-01",   statute := "LSE 2 kap. 1 § in the wording of SFS 2024:1144 (ikraft 2025-07-01; TEDB at 1.7.2025: 4 790 SEK / m³)" }
+  { good := .petrol,   name := "Energi- och koldioxidskatt (bensin, miljöklass 1)",   perUnitNum := 4790,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 2 kap. 1 § in the wording of SFS 2024:1144 (ikraft 2025-07-01; TEDB at 1.7.2025: 4 790 SEK / m³)" }
 def gxDated2 : ExciseRule :=
-  { good := .diesel,   name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)",   perUnitNum := 4281,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "LSE 2 kap. 1 § (TEDB at 1.1.2025: 4 281 SEK / m³)" }
+  { good := .diesel,   name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)",   perUnitNum := 4281,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 2 kap. 1 § (TEDB at 1.1.2025: 4 281 SEK / m³)" }
 def gxDated3 : ExciseRule :=
-  { good := .diesel,   name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)",   perUnitNum := 3961,   perUnitDen := 1000,   validFrom := "2025-07-01",   statute := "LSE 2 kap. 1 § as SFS 2024:1144 (TEDB at 1.7.2025: 3 961 SEK / m³)" }
+  { good := .diesel,   name := "Energi- och koldioxidskatt (dieselbränsle, miljöklass 1)",   perUnitNum := 3961,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 2 kap. 1 § as SFS 2024:1144 (TEDB at 1.7.2025: 3 961 SEK / m³)" }
 def gxDated4 : ExciseRule :=
-  { good := .heatingOil,   name := "Energi- och koldioxidskatt (eldningsolja)",   perUnitNum := 4280,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "LSE 2 kap. 1 § (TEDB at 1.1.2025: 4 280 SEK / m³)" }
+  { good := .heatingOil,   name := "Energi- och koldioxidskatt (eldningsolja)",   perUnitNum := 4280,   perUnitDen := 1000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 2 kap. 1 § (TEDB at 1.1.2025: 4 280 SEK / m³)" }
 def gxDated5 : ExciseRule :=
-  { good := .heatingOil,   name := "Energi- och koldioxidskatt (eldningsolja)",   perUnitNum := 3960,   perUnitDen := 1000,   validFrom := "2025-07-01",   statute := "LSE 2 kap. 1 § as SFS 2024:1144 (TEDB at 1.7.2025: 3 960 SEK / m³)" }
+  { good := .heatingOil,   name := "Energi- och koldioxidskatt (eldningsolja)",   perUnitNum := 3960,   perUnitDen := 1000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "LSE 2 kap. 1 § as SFS 2024:1144 (TEDB at 1.7.2025: 3 960 SEK / m³)" }
 
 def gxDatedRules : List ExciseRule := [gxDated0, gxDated1, gxDated2, gxDated3, gxDated4, gxDated5]
 

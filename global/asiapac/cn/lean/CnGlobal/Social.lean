@@ -1,6 +1,7 @@
 import CnGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnGlobal.ChargeIds
 
 /-!
 # China 2025 (Beijing): employer social insurance (2200)
@@ -31,7 +32,7 @@ Beijing pension decree 183 arts. 12-13 uses assessed wages; this existing
 annual current-remuneration proxy represents steady continuing employment.
 The annualBonus field is additional employment remuneration, as in Cover.bonusCharges.
 Official text and conditions: owners/CN/EMPLOYER_BONUS_REVIEW.md, both 2025/2026. -/
-def employmentRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
+def employmentRemuneration (c : HouseholdLine) (w : Int) (k : Nat) : Int :=
   pos w + pos (intField ((TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null) "annualBonus")
 
 /-- Beijing decree183 arts.12–13: "上一年度月平均工资" and
@@ -39,7 +40,7 @@ def employmentRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
 Use the existing positive per-adult monthly assessment before municipal bounds;
 otherwise preserve the current-pay proxy. Continuing full-year covered employment.
 Both2025/2026 sources and conditions: owners/CN/EMPLOYER_ASSESSMENT_REVIEW.md. -/
-def pensionRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
+def pensionRemuneration (c : HouseholdLine) (w : Int) (k : Nat) : Int :=
   let assessed := intField ((TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null) "cnSocialAssessmentMonthly"
   if assessed > 0 then 12 * assessed else employmentRemuneration c w k
 
@@ -49,7 +50,7 @@ def legacyFam0 : Family :=
       ((g.household.adults.zipIdx.filter fun (a, k) => pensionRemuneration g.household a.wages k > 0).map fun (a, k) =>
         charge .sscEmployer "基本养老保险 (employer 16 %)" (pensionRemuneration g.household a.wages k) base25 (fun b => divR .down (1600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Beijing decree183 arts.12–13 (prior-year assessment); Social Insurance Law art.12; Beijing HRSS historical rates and bounds table 2026-11-06"))
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => employmentRemuneration g.household a.wages k > 0).map fun (a, k) =>
-        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" (employmentRemuneration g.household a.wages k) base25 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06")) }
+        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" (chargeId := some CnGlobal.ChargeIds.employer05Beijing) (employmentRemuneration g.household a.wages k) base25 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06")) }
 
 /-- Guangdong2025 declared social-insurance profiles. Unemployment uses a final
 aggregate assessment base under clause1 of 粤人社规〔2024〕16号 (0.8% employer).
@@ -93,8 +94,8 @@ def fam0 : Family :=
   { legacyFam0 with covers := [.sscEmployer, .sscSelf], run := fun args g ts =>
       let oldCharges := legacyFam0.run args g ts
       let employer := if gdUnemployment g then
-        oldCharges.filter (fun c => !c.tax.startsWith "失业保险") ++
-          [charge .sscEmployer "失业保险 (Guangdong employer 0.8%)"
+        oldCharges.filter (fun c => !([CnGlobal.ChargeIds.GuangdongEmployer08, CnGlobal.ChargeIds.employer05Beijing].any c.isId)) ++
+          [charge .sscEmployer "失业保险 (Guangdong employer 0.8%)" (chargeId := some CnGlobal.ChargeIds.GuangdongEmployer08)
             (pos ((g.raw.getObjValAs? Int "cnGdUnemploymentAnnualAssessmentBase").toOption.getD 0)) id
             (fun b => divR .down (80 * b) BP)
             (event := "declared insured workforce") (level := .social)

@@ -1,3 +1,4 @@
+import BjGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import TaxKernel.WellFormed
@@ -43,7 +44,7 @@ def accises : List R4.Exc :=
 /-- OfficialDGI CGI2026arts276-277, art277 explicitlymodifiedbyLF2025:40%tobacco,15%alcohol; suppliedlegalfactorysalepriceexcludingVAT, includingapplicablerelatedparty/consignmentadjustments. Fuelregulatoryoverride unverified andunchanged. https://www.impots.bj/ Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if (g.year != 2025 && g.year != 2026) || s.amount < 0 || s.quantity < 0 then none else
-  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if x.imported || BjGlobal.BjSub.ofText x.sub != BjGlobal.BjSub.«statutoryExciseValue» then none else
   if s.good == .cigarettes then some (divR .down (s.amount * 40) 100)
   else if s.good == .beer || s.good == .wine || s.good == .spirits then
     some (divR .down (s.amount * 15) 100)
@@ -55,7 +56,7 @@ def declaredCharges2025 (g : CanonGlobal) : List Charge :=
     | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
         (event := "taxable release") (bearer := .consumer)
         (statute := "OfficialDGI CGI2026arts276-277, art277 explicitlymodifiedbyLF2025:40%tobacco,15%alcohol; suppliedlegalfactorysalepriceexcludingVAT, includingapplicablerelatedparty/consignmentadjustments. Fuelregulatoryoverride unverified andunchanged. https://www.impots.bj/")]
-    | none => if s.good == .nonAlcoholic && x.sub == "energyDrinks" then []
+    | none => if s.good == .nonAlcoholic && BjGlobal.BjSub.ofText x.sub == BjGlobal.BjSub.«energyDrinks» then []
         else R4.exciseCharges accises [s] (strList g.raw "importedGoods")
 
 def excise : Family :=

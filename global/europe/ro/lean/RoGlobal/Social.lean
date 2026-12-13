@@ -86,3 +86,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0.amount 200000 == 4500
 
 end RoGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/cf_20261211.txt: "L OFICIAL nr. 885 din 10 noiembrie 2017 ) + Articolul 220^3 Cota contribuției asiguratorii pentru muncă (1) Cota contribuției asiguratorii pentru muncă este de 2,25%. Notă ... Reproducem mai jos preve", quoted; CAM 2,25 %): earnings 10,000 and 50,000, below any ceiling, bear 225 and 1,125
+#guard RoGlobal.Social.c0.amount 10000 == 225
+#guard RoGlobal.Social.c0.amount 50000 == 1125
+-- B3 social statute tests: end

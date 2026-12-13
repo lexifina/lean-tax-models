@@ -21,7 +21,7 @@ namespace NpGlobal.Customs
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "NP", vatOf := some NpGlobal.Consumption.vat,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NP), vatOf := some NpGlobal.Consumption.vat,
     lines := [
       { hs := "090121", adValoremBp := 4000, statute := "0901.21 (national lines 09012100): 40.0%" },
       { hs := "100630", adValoremBp := 1000, statute := "1006.30 (national lines 10063010, 10063090): 10.0%" },
@@ -63,7 +63,7 @@ def tariff : TariffRule :=
       { hs := "870323", adValoremBp := 8000, statute := "8703.23 (national lines 87032311, 87032319, 87032321, 87032329, 87032331, 87032339): 80.0%" }],
     otherBp := -1,
     preferences := [
-      { name := "South Asian Free Trade Agreement (SAFTA)", partners := ["AF", "BD", "BT", "IN", "LK", "MV", "PK"], rateBp := 0, byHs := [("100630", 900), ("271121", 1400), ("30049010", 900), ("30049041", 900), ("30049049", 900), ("30049050", 900), ("30049090", 1400), ("490199", 500)], hsOnly := ["100630", "271121", "30049010", "30049041", "30049049", "30049050", "30049090", "490199"], statute := "WTO IDB preference row(s): South Asian Free Trade Agreement (SAFTA)" }],
+      { name := "South Asian Free Trade Agreement (SAFTA)", partners := [TaxKernel.Global.Iso3166.AF, TaxKernel.Global.Iso3166.BD, TaxKernel.Global.Iso3166.BT, TaxKernel.Global.Iso3166.IN, TaxKernel.Global.Iso3166.LK, TaxKernel.Global.Iso3166.MV, TaxKernel.Global.Iso3166.PK], rateBp := 0, byHs := [("100630", 900), ("271121", 1400), ("30049010", 900), ("30049041", 900), ("30049049", 900), ("30049050", 900), ("30049090", 1400), ("490199", 500)], hsOnly := ["100630", "271121", "30049010", "30049041", "30049049", "30049050", "30049090", "490199"], statute := "WTO IDB preference row(s): South Asian Free Trade Agreement (SAFTA)" }],
     mfnIfOriginUnknown := true,
     statute := "customs tariff of Nepal as notified to the WTO IDB for 2025; WTO Integrated Database (IDB), applied tariff notified by Nepal for 2025 (HS 2022), read on the WTO Tariff & Trade Data browse pages (ttd.wto.org/en/data/idb/applied-duties?member=C524&product=<line>&year=2025, retrieved 2026-11-21; customs/packs/np.json)" }
 

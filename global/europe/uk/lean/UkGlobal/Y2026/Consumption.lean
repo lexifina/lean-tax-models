@@ -100,10 +100,11 @@ def fam (tob : Excise) (alc : List Spend → List Charge) : Family :=
       ++ alc g.consumption }
 
 def families : List Family :=
-  [Family.dated "5111 VAT, 5121 tobacco and alcohol duty" [.vat, .excise]
-    (versions [("2026-01-01", fam tobaccoNov25 alcoholCharges),
-               ("2026-02-01", fam tobaccoNov25 alcoholCharges26),
-               ("2026-10-01", fam tobaccoOct26 alcoholCharges26)])]
+  [{ Family.dated "5111 VAT, 5121 tobacco and alcohol duty" [.vat, .excise]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), fam tobaccoNov25 alcoholCharges),
+               ((TaxKernel.Global.CalDay.ymd 2026 2 1), fam tobaccoNov25 alcoholCharges26),
+               ((TaxKernel.Global.CalDay.ymd 2026 10 1), fam tobaccoOct26 alcoholCharges26)])
+     with id := some UkGlobal.FamilyIds.fam5111Vat5121TobaccoAndAlcoholDuty }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -140,3 +141,24 @@ def cig (amt : Int) : Spend := { good := .cigarettes, amount := amt, quantity :=
 #guard ({ vat with classOf := fun _ => RateClass.zero }).embedded { good := .clothing, amount := 120 } == 0
 
 end UkGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (alcohol and tobacco 2026 at large quantities, wrong-number detection)
+/- B9: the existing 2026 guards use 1 to 10 litres and 1 000 cigarettes, so the pence of each rate round away. F(No.2)A 2023
+Sch. 7 as substituted by FA 2026 s. 89 (law/fa2026_s89_20261211.txt, Tables 1-2: less than 3.5 % £9.96; beer at least 3.5 %
+but less than 8.5 % £22.58; spirits, wine and other fermented products in that band £26.61; at least 8.5 % but not
+exceeding 22 % £30.62; exceeding 22 % £33.99 per litre of alcohol), on 1 000 000 litres: beer 5 % -> 50 000 l x 22.58 =
+1 129 000; wine 5 % -> 50 000 x 26.61 = 1 330 500; wine 8.5 % -> 85 000 x 30.62 = 2 602 700; spirits 22 % -> 220 000 x 30.62 =
+6 736 400; 22.01 % -> 220 100 x 33.99 = 7 481 199; 40 % -> 400 000 x 33.99 = 13 596 000; beer 3.49 % -> 34 900 x 9.96 =
+347 604; beer 3.5 % -> 35 000 x 22.58 = 790 300 (pounds, rounded down).
+TPDA 1979 Sch. 1 as substituted by FA 2026 s. 91 from 1.10.2026 (law/fa2026_s91_20261211.txt: "16.5% of the retail price
+plus £394.09 per thousand cigarettes", minimum £518.75) on 1 000 000 cigarettes at £987,654: 394 090 + 162 962.91 =
+557 052.91 -> 557 052; s. 90 (from 26.11.2025: £353.50, minimum £471.93): at £987,654 -> 353 500 + 162 962.91 -> 516 462;
+at £700,000 -> 353 500 + 115 500 = 469 000 < 471 930 -> 471 930. -/
+-- provenance: statute (F(No.2)A 2023 Sch. 7 Tables 1-2 as substituted by FA 2026 s. 89, law/fa2026_s89_20261211.txt, via anchor anchor_UkGlobal_Y2026_Consumption_alcoholPence26)
+#guard [(TaxKernel.Global.Good.beer, 500, 1129000), (.wine, 500, 1330500), (.wine, 850, 2602700), (.spirits, 2200, 6736400),
+    (.spirits, 2201, 7481199), (.spirits, 4000, 13596000), (.beer, 349, 347604), (.beer, 350, 790300)].all fun (g, a, due) =>
+  UkGlobal.Y2026.Consumption.alcoholDuty26 { good := g, amount := 1, quantity := 1000000000, abvBp := a } == due
+-- provenance: statute (TPDA 1979 Sch. 1 as substituted by FA 2026 ss. 90-91, law/fa2026_s91_20261211.txt, via anchors anchor_UkGlobal_Y2026_Consumption_tobaccoOct26 / anchor_UkGlobal_Y2026_Consumption_tobaccoNov25)
+#guard (UkGlobal.Y2026.Consumption.tobaccoOct26.charges [{ good := .cigarettes, amount := 987654, quantity := 1000000000 }]).map (·.due) == [557052]
+#guard (UkGlobal.Y2026.Consumption.tobaccoNov25.charges [{ good := .cigarettes, amount := 987654, quantity := 1000000000 }, { good := .cigarettes, amount := 700000, quantity := 1000000000 }]).map (·.due) == [516462, 471930]
+-- B9 statute tests: end

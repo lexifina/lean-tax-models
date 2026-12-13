@@ -77,6 +77,19 @@ def ssIndependent (receipts : Int) (y : YP) : Int :=
 def ssAccounting (priorProfit : Int) (y : YP) : Int :=
   bpOf tsuIndependent (min (max priorProfit (18 * y.ias)) (144 * y.ias))
 
+/- CRC art. 163(3) “limite mínimo de 1,5 vezes o valor do IAS” (monthly; 12 x 1,5 = 18 IAS a year), art. 163(5)
+“limite máximo 12 vezes o valor do IAS” (12 x 12 = 144 IAS a year), art. 168(1) “21,4 %”; IAS 2026 € 537,13
+(Portaria 480-A/2025/1 art. 2.º). Texts: law/crc163_mirror_20261213.md, law/crc168_mirror_20261213.md.
+Inside: 3 456 789 x 2 140 / 10 000 = 739 752,846 -> 739 753 (half up).
+Floor: 18 x 53 713 = 966 834; 966 834 x 0,214 = 206 902,476 -> 206 902.
+Cap: 144 x 53 713 = 7 734 672; 7 734 672 x 0,214 = 1 655 219,808 -> 1 655 220. -/
+-- provenance: statute (CRC arts. 163(3), 163(5), 168(1); Portaria 480-A/2025/1 art. 2.º)
+#guard ssAccounting 3456789 y2026 == 739753
+-- provenance: statute (CRC art. 163(3) floor 1,5 x IAS a month)
+#guard ssAccounting 500000 y2026 == 206902
+-- provenance: statute (CRC art. 163(5) cap 12 x IAS a month)
+#guard ssAccounting 12345678 y2026 == 1655220
+
 /-- One person's figures before the household is assembled. -/
 structure PersonCalc where
   ss : Int
@@ -366,3 +379,17 @@ def abono (income : Int) (ages : List Nat) (mono : Bool) (annualRound : Bool := 
   (annual.foldl (· + ·) 0, esc)
 
 end PTTax26
+
+-- B6 statute tests: begin (euro cents, 2026, first IRS bracket limit 8 342 EUR; expected values by arithmetic from the anchored amounts (PtGlobal/Anchors.lean) and CIRS art. 78.º-E; not the model's output)
+/- CIRS art. 78.º-E n.º 1 (b): 15 % of the home-loan interest, at most 296 EUR; n.º 5: at most 450 EUR for taxable income up
+   to the first bracket limit, falling linearly to 296 EUR at 30 000 EUR (both x the art. 69 divisor).
+   interest 1 000, taxable 8 000: 15 % = 150 EUR; interest 5 000, taxable 8 000: 450 EUR; taxable 30 000: 296 EUR;
+   taxable 19 171 (half-way): 296 + 154 x 1/2 = 373 EUR; joint (divisor 2), taxable 38 000: 296 + 154 x 22 000 / 43 316 =
+   296 + 78,2159 -> 374,22 EUR. -/
+-- provenance: statute (CIRS art. 78.º-E n.º 1 (b), n.º 5, via anchor anchor_PTTax26_homeLoanInterestCredit)
+#guard PTTax26.homeLoanInterestCredit 100000 800000 1 834200 == 15000
+#guard PTTax26.homeLoanInterestCredit 500000 800000 1 834200 == 45000
+#guard PTTax26.homeLoanInterestCredit 500000 3000000 1 834200 == 29600
+#guard PTTax26.homeLoanInterestCredit 500000 1917100 1 834200 == 37300
+#guard PTTax26.homeLoanInterestCredit 500000 3800000 2 834200 == 37422
+-- B6 statute tests: end

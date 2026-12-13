@@ -82,7 +82,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   -- A current-year crossing still needs transaction timing; smallWarnings states that limit.
   if !smallActive g || !smallReady g then [(vatForYear g.year).businessCharge g.company (vatStatuteFor g)] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
-    (event := "supplies") (bearer := .consumer) (statute := s!"Wet OB 1968 art. 25a(1),(4),(5),(7),(9): effective domestic exemption, turnover at most EUR 20000, no input deduction; https://wetten.overheid.nl/BWBR0002629/{g.year}-01-01")]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := s!"Wet OB 1968 art. 25a(1),(4),(5),(7),(9): effective domestic exemption, turnover at most EUR 20000, no input deduction; https://wetten.overheid.nl/BWBR0002629/{g.year}-01-01")]
 
 def excise : Excise :=
   { rates := [

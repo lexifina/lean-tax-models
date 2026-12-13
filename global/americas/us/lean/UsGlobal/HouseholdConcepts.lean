@@ -73,31 +73,45 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- Alias targets the 1.x US model reads (written by `.alias`), not in the input registry: declared here
+(`registered := false`). -/
+def investmentInterestPaidKey : TaxKernel.InputKey := ⟨"investmentInterestPaid", .amount, "USD / year", .zero, false⟩
+def ownQualifiedTuitionKey : TaxKernel.InputKey := ⟨"ownQualifiedTuition", .amount, "USD / year", .zero, false⟩
+
+/-- The child's investment income as one amount, split by `childLine` into dividends (the child's own dividends, up to
+the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`). -/
+def interestDividendsSplitKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "split target: dividends then interest", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +129,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -408,7 +422,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -458,7 +472,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -485,7 +499,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end UsGlobal.HouseholdConcepts
 
@@ -521,101 +535,101 @@ whole (§ 1 (g) (3), (h)). Below: the first $1,350 is covered by the dependant's
 first), the next $1,350 is taxed at the child's rate (10 % on ordinary income, 0 % on qualified dividends). -/
 def usNui (c : Json) : Int := max 0 (kidAll c - 2700)
 def usNuiDiv (c : Json) : Int := if kidAll c ≤ 0 then 0 else usNui c * kidDiv c / kidAll c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Unearned income of a child up to twice the threshold",
     statute := "26 U.S.C. § 63 (c) (5) (dependant's standard deduction $1,350 against unearned income), § 1 (g) (4) (the next $1,350 at the child's rate), § 1 (h) (qualified dividends at 0 % in that zone); Rev. Proc. 2025-32 § 2.02",
-    taxable := fun c _ => if kidLead c k && TaxKernel.K.«age».int c < 19 then min (kidOrd c) 2700 else 0,
+    taxable := fun c _ => if kidLead c k.name && TaxKernel.K.«age».int c < 19 then min (kidOrd c) 2700 else 0,
     acts := [.scale "Income tax of the child on unearned income" [(0, 0), (1350, 1000), (2700, 0)] 10000] },
   { key := k, who := .child, name := "Unearned income of a child taxed at the parent's rate",
     statute := "26 U.S.C. § 1 (g) (1), (3), (4) (net unearned income of a child under 19 above $2,700 taxed at the parent's rate)",
-    taxable := fun c _ => if kidLead c k && TaxKernel.K.«age».int c < 19 then usNui c - usNuiDiv c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && TaxKernel.K.«age».int c < 19 then usNui c - usNuiDiv c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Qualified dividends of a child taxed at the parent's rate",
     statute := "26 U.S.C. § 1 (g) (1), (3), (h) (the dividend share of the net unearned income, at the parent's capital-gain rate)",
-    taxable := fun c _ => if kidLead c k && TaxKernel.K.«age».int c < 19 then usNuiDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && TaxKernel.K.«age».int c < 19 then usNuiDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "Income tax of an adult child on investment income",
     statute := "26 U.S.C. §§ 1, 61 (a) (4), (7) (an adult child is taxed on their own return)",
-    taxable := fun c _ => if kidLead c k && (TaxKernel.K.«age».int c ≥ 19) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (TaxKernel.K.«age».int c ≥ 19) then kidAll c else 0, acts := [.own interestDividendsSplitKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "businessRevenue", who := .adult, name := "Net profit from business (Schedule C)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Net profit from business (Schedule C)",
     statute := "26 U.S.C. §§ 61 (a) (2), 162 (a) (gross income from business less ordinary and necessary expenses), § 1402 (a) (self-employment income); 26 U.S.C. §§ 32 (a), (c) (2) (A) (ii), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .income] },
-  { key := "terminationPayment", who := .adult, name := "Income tax and FICA on severance pay",
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Income tax and FICA on severance pay",
     statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a), 3401 (a) (severance pay is wages for income tax and FICA); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .income] },
-  { key := "retirementLumpSum", who := .adult, name := "Distribution from a retirement account",
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Distribution from a retirement account",
     statute := "26 U.S.C. §§ 402 (a), 408 (d) (1) (distributions are income when received), § 72 (t) (additional tax before age 59 1/2)",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias "iraDistributions"] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a defined contribution plan",
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias TaxKernel.K.«iraDistributions»] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contributions to a defined contribution plan",
     statute := "26 U.S.C. §§ 402(a), (b)(1), 83(a), 3121(a), (a)(5)(A), 415(c)(1)(A)-(B): employer funding is copied as a plan-allocation fact; when employerPlanVestedNonexempt is true and not corrected in trust, excess above the § 415(c) limit is included in income and FICA wages under §§ 402(b)(1), 83(a), 3121(a); otherwise no wage inclusion is inferred without separate distribution/vesting facts",
     -- IRS Rev.Proc.2021-30 section6.06(2): "placed in a separate account ... not allocated ... any participant".
     -- The flag declares an eligible completed pure-employer correction, with no employee-source distribution.
     taxable := fun a _ => if TaxKernel.K.«employerPlanExcessCorrectedInTrust».bool a
       && TaxKernel.K.«deferrals401k».int a ≤ 0 && TaxKernel.K.«deferrals457b».int a ≤ 0 && TaxKernel.K.«afterTaxPlanContributions».int a ≤ 0
-      then 0 else TaxKernel.K.«employerPensionContribution».int a, acts := [.alias "employerPlanContributions"] },
-  { key := "companyCarListPrice", who := .adult, name := "Personal use of an employer-provided automobile",
+      then 0 else TaxKernel.K.«employerPensionContribution».int a, acts := [.alias TaxKernel.K.«employerPlanContributions»] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Personal use of an employer-provided automobile",
     statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a); Treas. Reg. § 1.61-21 (a) (1), (d) (annual lease value by fair market value; fuel not included); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => usAlv (TaxKernel.K.«companyCarListPrice».int a), acts := [.add "wages" .income] },
-  { key := "employeeShareBenefit", who := .adult, name := "Property transferred in connection with services",
+    taxable := fun a _ => usAlv (TaxKernel.K.«companyCarListPrice».int a), acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Property transferred in connection with services",
     statute := "26 U.S.C. § 83 (a) (value less amount paid is wages when the property vests or the option is exercised), § 3121 (a); §§ 421 (a), 422 (incentive stock options: no income at exercise); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .income] },
-  { key := "farmIncome", who := .adult, name := "Income tax and self-employment tax on farm profit",
+    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Income tax and self-employment tax on farm profit",
     statute := "26 U.S.C. §§ 61, 162, 1402 (a) (net farm profit is self-employment income, Schedule F); 26 U.S.C. §§ 32 (a), (c) (2) (A) (ii), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Qualified residence interest",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Qualified residence interest",
     statute := "26 U.S.C. § 163 (h) (2) (D), (3) (F) (i) (II); P.L. 119-21 § 70108 (interest on acquisition indebtedness of the principal residence up to $750,000, itemized)",
-    taxable := fun h _ => usQri (TaxKernel.K.«homeLoanInterest».int h) (TaxKernel.K.«homeLoanBalance».int h), acts := [.alias "mortgageInterest"] },
-  { key := "investmentLoanInterest", who := .household, name := "Investment interest",
+    taxable := fun h _ => usQri (TaxKernel.K.«homeLoanInterest».int h) (TaxKernel.K.«homeLoanBalance».int h), acts := [.alias TaxKernel.K.«mortgageInterest»] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Investment interest",
     statute := "26 U.S.C. § 163 (d) (deductible up to net investment income, the rest carried forward)",
-    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias "investmentInterestPaid"] },
-  { key := "tuitionPaid", who := .household, name := "Education credits",
+    taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [.alias investmentInterestPaidKey] },
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Education credits",
     statute := "26 U.S.C. § 25A (American opportunity and lifetime learning credits on qualified tuition)",
-    taxable := fun h _ => TaxKernel.K.«tuitionPaid».int h, acts := [.alias "ownQualifiedTuition"] },
-  { key := "childInvestmentIncome", who := .child, name := "Unearned income of a child up to twice the threshold",
+    taxable := fun h _ => TaxKernel.K.«tuitionPaid».int h, acts := [.alias ownQualifiedTuitionKey] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Unearned income of a child up to twice the threshold",
     statute := "26 U.S.C. § 63 (c) (5) (dependant's standard deduction $1,350 against unearned income), § 1 (g) (4) (the next $1,350 at the child's rate); Rev. Proc. 2024-40 § 3.02, Rev. Proc. 2025-32 § 2.02",
     taxable := fun c _ => if TaxKernel.K.«age».int c < 19 then min (TaxKernel.K.«childInvestmentIncome».int c) 2700 else 0,
     acts := [.scale "Income tax of the child on unearned income" [(0, 0), (1350, 1000), (2700, 0)] 10000] },
-  { key := "childInvestmentIncome", who := .child, name := "Unearned income of a child taxed at the parent's rate",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Unearned income of a child taxed at the parent's rate",
     statute := "26 U.S.C. § 1 (g) (net unearned income of a child under 19 above $2,700 taxed at the parent's rate)",
     taxable := fun c _ => if TaxKernel.K.«age».int c < 19 then pos (TaxKernel.K.«childInvestmentIncome».int c - 2700) else 0,
-    acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Income tax of an adult child on investment income",
+    acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income tax of an adult child on investment income",
     statute := "26 U.S.C. §§ 1, 61 (a) (4) (an adult child is taxed on their own return)",
     taxable := fun c _ => if TaxKernel.K.«age».int c < 19 then 0 else TaxKernel.K.«childInvestmentIncome».int c,
-    acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own income tax and FICA on earnings",
+    acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income tax and FICA on earnings",
     statute := "26 U.S.C. §§ 1, 63 (c) (5) (dependant's standard deduction: earned income plus $450), § 3101",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "The child's own income tax on wages from a parent",
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income tax on wages from a parent",
     statute := "26 U.S.C. § 63 (c) (5); § 3121 (b) (3) (A) (services of a child under 18 for a parent are not employment for FICA)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.ownPit "wages"] },
-  { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c && TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.ownPit TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Wages paid to the child deducted from the parent's business",
     statute := "26 U.S.C. § 162 (a) (1) (reasonable compensation for services actually rendered), § 1402 (a)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub "selfEmployment" .income] },
-  { key := "employerHousingValue", who := .adult, name := "Lodging provided by the employer",
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Lodging provided by the employer",
     statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (interest)",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (interest)",
     statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«interest».int h)), acts := [.add "interest" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (dividends)",
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«interest».int h)), acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (dividends)",
     statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h - pos (TaxKernel.K.«interest».int h))) (pos (TaxKernel.K.«dividends».int h)), acts := [.add "dividends" .income] },
-  { key := "taxFavouredAccountContribution", who := .adult, name := "Individual contribution to a health savings account",
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h - pos (TaxKernel.K.«interest».int h))) (pos (TaxKernel.K.«dividends».int h)), acts := [.add TaxKernel.K.«dividends» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountContribution», who := .adult, name := "Individual contribution to a health savings account",
     statute := "26 U.S.C. § 223(a), (b) (own cash contribution of an eligible individual deductible within monthly limits); IRS Publication 969 (2025)",
-    taxable := fun a _ => pos (TaxKernel.K.«taxFavouredAccountContribution».int a), acts := [.copy "hsaContributions"] } ]
+    taxable := fun a _ => pos (TaxKernel.K.«taxFavouredAccountContribution».int a), acts := [.copy TaxKernel.K.«hsaContributions»] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Sale to a related person",
+  { key := TaxKernel.K.«buyerConnected», name := "Sale to a related person",
     statute := "26 U.S.C. § 267 (a) (1), (b) (no loss allowed on a sale to a related person; the price is kept)",
     rw := connectedRw (-1) true },
-  { key := "acquiredBy", name := "Basis of property acquired by gift, from a decedent or from a spouse",
+  { key := TaxKernel.K.«acquiredBy», name := "Basis of property acquired by gift, from a decedent or from a spouse",
     statute := "26 U.S.C. § 1014 (a) (fair market value at death), § 1015 (a) (gift: the donor's basis), § 1041 (b) (spouse: the transferor's basis)",
     rw := basisRw false true false },
-  { key := "donatedToCharity", name := "Contribution of appreciated property to a charity",
+  { key := TaxKernel.K.«donatedToCharity», name := "Contribution of appreciated property to a charity",
     statute := "26 U.S.C. § 170 (a), (e) (1) (A), § 1222 (3) (fair market value deducted for property held more than 1 year, limited to basis otherwise; the gift realises no gain), § 170 (b) (1) (C); P.L. 119-21 § 70425 (0.5 % AGI floor from 2026)",
     rw := fun d => charityRw true (!TaxKernel.K.«heldMonths».has d || TaxKernel.K.«heldMonths».int d > 12) d } ]
 

@@ -1,5 +1,6 @@
 import BrGlobal.Pit
 import TaxKernel.Global2
+import BrGlobal.Sub
 
 /-!
 # Brazil 2025 (São Paulo state and city): ICMS, PIS/COFINS (5111), ISS (5112) at model level; IPI, fuel ICMS (5121) unsupported
@@ -70,12 +71,12 @@ def fams : Family :=
     run := fun _ g _ =>
       if g.consumption.isEmpty then [] else
       let tot := isum (g.consumption.map (·.amount))
-      [charge .vat "ICMS (São Paulo)" tot id (fun _ => basketTotal icms g.consumption) (event := "basket") (level := .state)
+      [charge .vat "ICMS (São Paulo)" tot id (fun _ => basketTotal icms g.consumption) (eventTag := some .basket) (level := .state)
          (bearer := .consumer) (statute := "Lei SP 6.374/1989 art. 34 I (18 %), § 1° 1-2, § 5° (25 %, 12 %)" ++
            (if g.consumption.any (fun s => s.good == .books || s.good == .newspapers) then "; LC87/1996 art3(I): printed books/newspapers outside incidence" else "")),
-       charge .vat "PIS/COFINS (não cumulativo)" tot id (fun _ => basketTotal pisCofins g.consumption) (event := "basket")
+       charge .vat "PIS/COFINS (não cumulativo)" tot id (fun _ => basketTotal pisCofins g.consumption) (eventTag := some .basket)
          (bearer := .consumer) (statute := "Lei 10.637/2002 art. 2° (1,65 %), Lei 10.833/2003 art. 2° (7,6 %); base net of ICMS"),
-       charge .salesTax "ISS (São Paulo)" tot id (fun _ => basketTotal iss g.consumption) (event := "basket") (level := .local)
+       charge .salesTax "ISS (São Paulo)" tot id (fun _ => basketTotal iss g.consumption) (eventTag := some .basket) (level := .local)
          (bearer := .consumer) (statute := "Lei municipal SP 13.701/2003 art. 16 (2 %, 5 %)")] }
 
 /-! Pass 10: IPI on cigarettes (special regime) and CIDE-combustíveis. -/
@@ -136,17 +137,17 @@ Article 22 § 1º I(g) likewise gives zero for seguro garantia in both versions.
 Article 23 III exempts rural insurance in both versions; sub rural asserts that operation.
 Each named basket sub asserts the complete legal operation and any named payer/place condition. -/
 def iofRules : List ExciseRule :=
-  [{ good := .insurance, sub := "reinsurance", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º I(a): alíquota zero nas operações de resseguro" },
-   { good := .insurance, sub := "sfhMandatoryHousing", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(b): zero, seguro obrigatório de financiamento habitacional por agente do SFH" },
-   { good := .insurance, sub := "exportCredit", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de crédito à exportação" },
-   { good := .insurance, sub := "internationalGoodsTransport", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de transporte internacional de mercadorias" },
-   { good := .insurance, sub := "brasilsatDomesticLaunch", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(d): zero, seguro contratado no Brasil para lançamento/operação dos satélites Brasilsat I e II" },
-   { good := .insurance, sub := "airCarrierAviation", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro aeronáutico pago por transportador aéreo" },
-   { good := .insurance, sub := "airCarrierLiability", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro de responsabilidade civil pago por transportador aéreo" },
-   { good := .insurance, sub := "insuranceGuarantee", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(g): zero, seguro garantia (Decreto 12.132/2024)" },
-   { good := .insurance, sub := "rural", name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 23 III: isenta do IOF a operação de seguro rural" },
-   { good := .insurance, sub := "health", name := "IOF-Seguros", adValoremBp := 238, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º III: 2,38 % (seguros privados de assistência à saúde)" },
-   { good := .insurance, sub := "life", name := "IOF-Seguros", adValoremBp := 38, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º II (Decreto 12.132/2024): 0,38 % (vida, acidentes pessoais e do trabalho)" },
+  [{ good := .insurance, sub := BrGlobal.BrSub.«reinsurance».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º I(a): alíquota zero nas operações de resseguro" },
+   { good := .insurance, sub := BrGlobal.BrSub.«sfhMandatoryHousing».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(b): zero, seguro obrigatório de financiamento habitacional por agente do SFH" },
+   { good := .insurance, sub := BrGlobal.BrSub.«exportCredit».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de crédito à exportação" },
+   { good := .insurance, sub := BrGlobal.BrSub.«internationalGoodsTransport».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(c): zero, seguro de transporte internacional de mercadorias" },
+   { good := .insurance, sub := BrGlobal.BrSub.«brasilsatDomesticLaunch».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(d): zero, seguro contratado no Brasil para lançamento/operação dos satélites Brasilsat I e II" },
+   { good := .insurance, sub := BrGlobal.BrSub.«airCarrierAviation».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro aeronáutico pago por transportador aéreo" },
+   { good := .insurance, sub := BrGlobal.BrSub.«airCarrierLiability».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(f): zero, seguro de responsabilidade civil pago por transportador aéreo" },
+   { good := .insurance, sub := BrGlobal.BrSub.«insuranceGuarantee».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º I(g): zero, seguro garantia (Decreto 12.132/2024)" },
+   { good := .insurance, sub := BrGlobal.BrSub.«rural».text, name := "IOF-Seguros", adValoremBp := 0, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 23 III: isenta do IOF a operação de seguro rural" },
+   { good := .insurance, sub := BrGlobal.BrSub.«health».text, name := "IOF-Seguros", adValoremBp := 238, valueBase := .beforeTax, statute := "RIOF (Decreto 6.306/2007) art. 22 § 1º III: 2,38 % (seguros privados de assistência à saúde)" },
+   { good := .insurance, sub := BrGlobal.BrSub.«life».text, name := "IOF-Seguros", adValoremBp := 38, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º II (Decreto 12.132/2024): 0,38 % (vida, acidentes pessoais e do trabalho)" },
    { good := .insurance, name := "IOF-Seguros", adValoremBp := 738, valueBase := .beforeTax, statute := "RIOF art. 22 § 1º IV (Decreto 6.339/2008): 7,38 % (demais operações de seguro)" }]
 
 def iofF : Family :=

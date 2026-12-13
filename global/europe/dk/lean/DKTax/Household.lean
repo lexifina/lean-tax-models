@@ -34,7 +34,7 @@ open TaxKernel Lean
 def jInt (j : Json) (k : String) (d : Int := 0) : Int := intField j k d
 
 /-- The input object of adult `i` (for extension fields). -/
-def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
+def adultRaw (c : HouseholdLine) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
 
 def kroner (t : Int) : Int := divR .halfUp t BP
 
@@ -112,7 +112,7 @@ def oecdPension7 (y : Nat) : Int :=
 def oecdEmployerPension (oecdFlag : Bool) (y : Nat) (w : Int) : Int :=
   if oecdFlag then (if (0 : Int) < w then divR .halfUp (oecdPension7 y * w) 10000000 else 0) else 0
 
-def ofCanonWith (oecdFlag : Bool) (c : Canon) : HH :=
+def ofCanonWith (oecdFlag : Bool) (c : HouseholdLine) : HH :=
   let P := paramsFor c.year
   let n := c.adults.length
   let split (x : Int) (i : Nat) : Int := if n == 2 then (if i == 0 then half1 x else half2 x) else x
@@ -142,9 +142,9 @@ def ofCanonWith (oecdFlag : Bool) (c : Canon) : HH :=
   { year := c.year, married := c.married && n == 2, persons := ins,
     kids := (c.children.filter (·.age ≤ 17)).map (·.age), o }
 
-def ofCanon (c : Canon) : HH := ofCanonWith false c
+def ofCanon (c : HouseholdLine) : HH := ofCanonWith false c
 
-def out (oecdFlag : Bool) (c : Canon) : Out :=
+def out (oecdFlag : Bool) (c : HouseholdLine) : Out :=
   let h := ofCanonWith oecdFlag c
   let n := h.persons.length
   let bs := h.bases

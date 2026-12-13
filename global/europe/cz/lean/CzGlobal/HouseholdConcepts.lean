@@ -75,20 +75,20 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
@@ -98,8 +98,13 @@ structure MonthlyPayroll where
   employeeReduction : Int := 0
   employerHealthOnly : Option Int := none
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -118,7 +123,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -380,7 +385,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -503,42 +508,42 @@ private def ordinaryCarPayroll? (household : Json) : Option MonthlyPayroll := do
   return { employeeGross := social + Int.ofNat months * health, employeeReduction := reduction }
 
 def rules25 : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
     statute := "ZDP § 6 odst. 3 (rozdíl mezi cenou obvyklou a cenou zaplacenou je příjmem ze závislé činnosti), § 6 odst. 1",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Příspěvek zaměstnavatele na penzijní spoření nad 50 000 Kč",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Příspěvek zaměstnavatele na penzijní spoření nad 50 000 Kč",
     statute := "ZDP § 6 odst. 9 písm. m) (osvobozeno do 50 000 Kč ročně úhrnem s pojištěním)",
-    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - 50000), acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Bezplatné užívání služebního vozidla",
+    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - 50000), acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Bezplatné užívání služebního vozidla",
     statute := "ZDP § 6 odst. 6 (1 % vstupní ceny měsíčně; 0,5 % u nízkoemisních do 50 g/km; 0,25 % u bezemisních; nejméně 1 000 Kč za měsíc; § 21b odst. 6-7)",
-    taxable := fun a _ => czCar a, acts := [.add "wages" .income], monthlyPayroll? := ordinaryCarPayroll? },
-  { key := "businessRevenue", who := .adult, name := "Příjmy ze samostatné činnosti (výdaje paušálem nebo skutečné)",
+    taxable := fun a _ => czCar a, acts := [.add TaxKernel.K.«wages» .income], monthlyPayroll? := ordinaryCarPayroll? },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Příjmy ze samostatné činnosti (výdaje paušálem nebo skutečné)",
     statute := "ZDP § 7 odst. 7 (výdaje 60 % z příjmů do 1 200 000 Kč, 40 % u svobodných povolání do 800 000 Kč), § 7 odst. 1",
     taxable := fun a _ =>
       let r := TaxKernel.K.«businessRevenue».int a
       if TaxKernel.K.«simplifiedRegime».bool a then r - min (bp r (czPct a)) (bp 2000000 (czPct a))
       else pos (r - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Odpočet úroků z úvěru na bydlení",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Odpočet úroků z úvěru na bydlení",
     statute := "ZDP § 15 odst. 3 a 4 (úroky z úvěru na financování bytových potřeb, nejvýše 150 000 Kč za domácnost); od základu daně ze součtu dílčích základů (§ 15 odst. 1; nájem § 9 s výdaji 30 %, § 9 odst. 4; ne příjmy se samostatným základem daně, § 36)",
-    taxable := fun h _ => min (TaxKernel.K.«homeLoanInterest».int h) 150000, acts := [.alias "czMortgageInterest"] },
-  { key := "childInvestmentIncome", who := .child, name := "Daň z úroků dítěte",
+    taxable := fun h _ => min (TaxKernel.K.«homeLoanInterest».int h) 150000, acts := [.alias TaxKernel.K.«czMortgageInterest»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Daň z úroků dítěte",
     statute := "ZDP § 2 (poplatníci), § 36 odst. 2 (srážková daň 15 % z úroků)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Daň a pojistné dítěte",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Daň a pojistné dítěte",
     statute := "ZDP § 2, § 6",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Bezplatné ubytování od zaměstnavatele",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Bezplatné ubytování od zaměstnavatele",
     statute := "ZDP § 6 odst. 3 (nepeněžní příjem v obvyklé ceně); § 6 odst. 9 písm. i) (osvobození do 3 500 Kč měsíčně jen v místě pracoviště mimo bydliště, nepoužito). Tax on reported remuneration does not certify monthly cash pay under Labour Code §119(1); neither housing nor a private dividend is a cash wage.",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] },
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] },
   -- Zákon 589/1992 Sb. § 5 odst. 2 písm. b), § 15a: zákonné odstupné nečerpá roční maximum pojistného.
-  { key := "terminationPayment", who := .adult, name := "Daň z odstupného",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Daň z odstupného",
     statute := "ZDP § 6 odst. 1; zákonné odstupné není vyměřovacím základem pojistného (589/1992 Sb. § 5 odst. 2 písm. b), § 15a; 592/1992 Sb. § 3 odst. 2 písm. b))",
-    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add "wages" .pit] } ]
+    taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [.add TaxKernel.K.«wages» .pit] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Úprava základu daně u spojených osob",
+  { key := TaxKernel.K.«buyerConnected», name := "Úprava základu daně u spojených osob",
     statute := "ZDP § 23 odst. 7 (ceny mezi spojenými osobami se upraví na cenu obvyklou)",
     rw := connectedRw 0 false } ]
 def disp26 : List DispRule := disp25

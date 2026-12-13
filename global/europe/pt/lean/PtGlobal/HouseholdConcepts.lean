@@ -74,38 +74,56 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L057 (reviewer D5 2026-12-12): detail entries of the Portuguese PIT model (`detail` of its output) a rule can defer
+to. -/
+inductive PitDetail where
+  | homeLoanInterestDeduction
+  deriving Repr, Inhabited, DecidableEq
+def PitDetail.key : PitDetail → String
+  | .homeLoanInterestDeduction => "homeLoanInterestDeduction_cents"
+
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the PT 1.x model's household-unit field (written by the act); declared here (`registered := false`) -/
+def pt_unitKey : TaxKernel.InputKey := ⟨"pt_unit", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
-  nativePitDetail : String := ""
+  /-- L057 (reviewer D5 2026-12-12): the PIT's own detail entry that already gives this relief (the rule then adds
+  nothing); a closed list of the PIT model's detail keys (was the key as a String) -/
+  nativePitDetail : Option PitDetail := none
   /-- above 0: a `credit` of this rule is also limited to this share (bp) of the art. 68 coleta of the model's own
   return (`coletaArt68_cents`), as EBF art. 63.º n.º 1 c) limits donations -/
   coletaCapBp : Int := 0
@@ -120,7 +138,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -348,7 +366,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let x := r.taxable p h0
-    if x == 0 || (!r.nativePitDetail.isEmpty && has ((m.pit args st.g.household).getObjValD TaxKernel.K.«detail».name) r.nativePitDetail) then st
+    if x == 0 || (match r.nativePitDetail with | some d => has ((m.pit args st.g.household).getObjValD TaxKernel.K.«detail».name) d.key | none => false) then st
     else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := (TaxKernel.K.«disposals».arr g.raw).toList
@@ -430,7 +448,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -503,29 +521,29 @@ def ptDep (rmmg14 : Int) (c : Json) (inc : Int) : Bool :=
   age < 18 || (age ≤ 25 && inc ≤ rmmg14)
 
 def ptRules (rmmg14 : Int) : List Rule := [
-  { key := "assessmentUnit", who := .household, name := "IRS: tributação separada ou conjunta do casal",
+  { key := TaxKernel.K.«assessmentUnit», who := .household, name := "IRS: tributação separada ou conjunta do casal",
     statute := "CIRS art. 13.º n.º 2 e art. 59.º n.º 1 (casados ou unidos de facto são tributados separadamente, salvo opção pela tributação conjunta), art. 69.º (quociente conjugal: o rendimento coletável conjunto dividido por 2)",
     taxable := fun h _ => if TaxKernel.K.«assessmentUnit».str h == "joint" || TaxKernel.K.«assessmentUnit».str h == "separate" then 1 else 0,
-    acts := [.copy "pt_unit"] },
-  { key := "employeeShareBenefit", who := .adult, name := "Ganhos de planos de opções e de ações",
+    acts := [.copy pt_unitKey] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Ganhos de planos de opções e de ações",
     statute := "CIRS art. 2.º n.º 3 b) 7) e art. 24.º n.º 4 (ganhos derivados de planos de opções, de subscrição ou de atribuição sobre valores mobiliários são rendimentos da categoria A)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "pt_taxableShareDiscount" .pit] }, -- CRC art. 48.º j); CIRS art. 25.º n.º 2.
-  { key := "terminationPayment", who := .adult, name := "IRS: compensação por cessação do contrato acima do limite",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«pt_taxableShareDiscount» .pit] }, -- CRC art. 48.º j); CIRS art. 25.º n.º 2.
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "IRS: compensação por cessação do contrato acima do limite",
     statute := "CIRS art. 2.º n.os 4–7: remuneração regular média tributável dos últimos 12 meses × antiguidade; direitos vencidos e remuneração de cargos abrangidos não beneficiam da exclusão; novo vínculo e benefício anterior nos prazos legais determinam tributação integral.",
     taxable := fun adult _ => (terminationAssessment adult).1, -- CIRS art. 2.º n.º 4 b): «auferidas nos últimos 12 meses».
-    acts := [.add "wages" .pit] },
-  { key := "companyCarListPrice", who := .adult, name := "IRS: viatura atribuída ao trabalhador",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "IRS: viatura atribuída ao trabalhador",
     statute := "CIRS art. 2.º n.º 3 b) 9) e art. 24.º n.º 5; aproximação sem elementos separados da viatura",
-    taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) 900, acts := [.add "wages" .income] },
-  { key := "businessRevenue", who := .adult, name := "Rendimentos empresariais e profissionais (regime simplificado ou contabilidade organizada)",
+    taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) 900, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Rendimentos empresariais e profissionais (regime simplificado ou contabilidade organizada)",
     statute := "CIRS art. 28.º (regime simplificado até 200 000 EUR), art. 31.º n.º 1 (coeficientes: 0,15 vendas, 0,75 atividades profissionais do art. 151.º, 0,35 outras prestações de serviços); art. 32.º (contabilidade organizada)",
     taxable := fun a _ => if ptSimpl a then bp (TaxKernel.K.«businessRevenue».int a) (ptCoeff a) else if TaxKernel.K.«businessCosts».has a then pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a) else 0,
-    acts := [.add "selfEmployment" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Dedução de juros de crédito à habitação própria e permanente",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Dedução de juros de crédito à habitação própria e permanente",
     statute := "CIRS art. 78.º-E n.º 1 b) (15 % dos juros, até 296 EUR, contratos celebrados até 31 de dezembro de 2011)",
     taxable := fun h _ => PtGlobal.HomeLoan.eligibleInterest h, acts := [.credit "Dedução juros habitação" 1500 296 false],
-    nativePitDetail := "homeLoanInterestDeduction_cents" },
-  { key := "pensionContributions", who := .household, name := "Dedução de aplicações em planos de poupança-reforma",
+    nativePitDetail := some .homeLoanInterestDeduction },
+  { key := TaxKernel.K.«pensionContributions», who := .household, name := "Dedução de aplicações em planos de poupança-reforma",
     statute := "EBF art. 21.º n.º 2 (20 % dos valores aplicados em PPR por sujeito passivo, até 400 EUR com menos de 35 anos, 350 EUR dos 35 aos 50 anos, 300 EUR com mais de 50 anos); CIRS art. 78.º n.º 1 k)",
     -- the household amount is read as the first adult's applications; the limit of CIRS art. 78.º n.º 7 on the sum
     -- of the deductions is not applied
@@ -539,37 +557,37 @@ def ptRules (rmmg14 : Int) : List Rule := [
   -- tributação é autónoma, sendo efectuada à taxa de 20 %": 8 % of the income part of the payout. The input is that
   -- income part (payout less the amounts applied), for a reimbursement within the conditions of the law; n.º 5
   -- (21,5 % outside them) and n.º 3 a) (regular payments, category H) are not read.
-  { key := "pprPayoutIncome", who := .household, name := "Reembolso de plano de poupança-reforma",
+  { key := TaxKernel.K.«pprPayoutIncome», who := .household, name := "Reembolso de plano de poupança-reforma",
     statute := "EBF art. 21.º n.º 3 b) 1) e 2) (reembolso de PPR: matéria coletável de dois quintos do rendimento, tributação autónoma à taxa de 20 %)",
     taxable := fun h _ => pos (TaxKernel.K.«pprPayoutIncome».int h),
     acts := [.flat "Tributação autónoma do reembolso de PPR (8 % do rendimento)" 800] },
-  { key := "charitable", who := .household, name := "Dedução de donativos em dinheiro",
+  { key := TaxKernel.K.«charitable», who := .household, name := "Dedução de donativos em dinheiro",
     statute := "EBF art. 63.º n.º 1 c) (25 % dos donativos em dinheiro a entidades do art. 62.º, até 15 % da coleta); CIRS art. 78.º n.º 1 k)",
     -- `charitable` is read as cash donations to entities other than the State (EBF art. 63.º n.º 1 a)-b): no limit there)
     taxable := fun h _ => pos (TaxKernel.K.«charitable».int h),
     acts := [.credit "Dedução donativos" 2500 (-1) false], coletaCapBp := 1500 },
-  { key := "tuitionPaid", who := .household, name := "Dedução de despesas de educação e formação",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Dedução de despesas de educação e formação",
     statute := "CIRS art. 78.º-D n.º 1 (30 % das despesas de formação e educação, até 800 EUR por agregado)",
     taxable := fun h _ => TaxKernel.K.«tuitionPaid».int h, acts := [.credit "Dedução despesas de educação" 3000 800 false] },
-  { key := "childInvestmentIncome", who := .child, name := "Rendimentos do dependente menor no agregado familiar",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Rendimentos do dependente menor no agregado familiar",
     statute := "CIRS art. 13.º n.º 4-6 (a tributação respeita ao agregado familiar, incluindo os dependentes menores)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "IRS autónomo do filho maior sobre juros",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "IRS autónomo do filho maior sobre juros",
     statute := "CIRS art. 13.º n.º 1 e 6, art. 71.º n.º 1 a) (tributação autónoma do filho maior)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Rendimentos de trabalho do dependente no agregado familiar",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Rendimentos de trabalho do dependente no agregado familiar",
     statute := "CIRS art. 13.º n.º 4-5 (dependentes menores, ou até 25 anos com rendimentos anuais até ao valor da retribuição mínima mensal garantida anual, englobados no agregado)",
-    taxable := fun c _ => let x := TaxKernel.K.«childEarnings».int c; if ptDep rmmg14 c x then x else 0, acts := [.add "wages" .pit] },
-  { key := "childEarnings", who := .child, name := "IRS e contribuições autónomos do filho não dependente",
+    taxable := fun c _ => let x := TaxKernel.K.«childEarnings».int c; if ptDep rmmg14 c x then x else 0, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "IRS e contribuições autónomos do filho não dependente",
     statute := "CIRS art. 13.º n.º 1 e 5 b) (filho maior que exceda o limite de rendimentos ou idade de dependente é tributado autonomamente)",
-    taxable := fun c _ => let x := TaxKernel.K.«childEarnings».int c; if ptDep rmmg14 c x then 0 else x, acts := [.own "wages"] } ]
+    taxable := fun c _ => let x := TaxKernel.K.«childEarnings».int c; if ptDep rmmg14 c x then 0 else x, acts := [.own TaxKernel.K.«wages»] } ]
 
 /-- Retribuição mínima mensal garantida anual (14 meses): 870 × 14 = 12 180 EUR em 2025; 920 × 14 = 12 880 EUR em 2026 (DL 1/2025; DL 2026). -/
 def rules25 : List Rule := ptRules 12180
 def rules26 : List Rule := ptRules 12880
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Valor de aquisição a título gratuito",
+  { key := TaxKernel.K.«acquiredBy», name := "Valor de aquisição a título gratuito",
     statute := "CIRS art. 45.º n.º 1 e 3 (valor considerado para efeitos do imposto do selo ou o valor patrimonial tributário; até 2 anos antes da doação nas doações isentas)",
     rw := basisRw true true true } ]
 

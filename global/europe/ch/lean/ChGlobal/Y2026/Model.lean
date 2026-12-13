@@ -9,6 +9,8 @@ import ChGlobal.Y2026.Req90NwPit
 import ChGlobal.Y2026.Req95GlPit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ChGlobal.Social
+import ChGlobal.FamilyIds
 
 /-!
 # Switzerland: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -68,7 +70,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "AHV/IV official leaflet 2.01 (1 January 2026), paragraph 3: employer AHV/IV/EO 5.3 %; BSV historical rates unchanged since 2021 (AHVG Art. 13, IVG Art. 3, EOG Art. 27); AVIG 2026-01-01 version does not touch Art. 3 or 4; UVV Art. 22 ceiling 148 200 unchanged (A)"
   | "1200 direkte Bundessteuer, Verrechnungssteuer, Gewinnsteuer Kanton/Stadt Zürich" => .replace ChGlobal.Y2026.Corporate.families
   | "4200 Vermögenssteuer, Kapitalsteuer (Kanton, Stadt Zürich)" => .replace ChGlobal.Y2026.Wealth.families
-  | "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)" => .replace ((ChGlobal.Wealth.families.filter (fun f => f.name == "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)")).map fun f => { f with run := fun args g0 prev => let g := taxCantonFromRegion g0; (f.run args g prev).map fun ch => if ch.statute == "ESchG ZH §§ 11, 21, 22, 23" then ch.citeYear 2026 "ZH-Lex version list of LS 632.1 read on 2026-11-23 (zh.ch Gesetzessammlung): Nachtrag 071 is still \"aktuell\" (in force since 1.1.2011), as in the 2024-2025 captures the model cites; no later Nachtrag, so ESchG §§ 11, 21-23 are the text the 2025 model read. (Reviewer R1; builder B1, A)" else ch })
+  | "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)" => .replace ((ChGlobal.Wealth.families.filter (fun f => f.id == some ChGlobal.FamilyIds.fam4300ErbschaftsUndSchenkungssteuerKant)).map fun f => { f with run := fun args g0 prev => let g := taxCantonFromRegion g0; (f.run args g prev).map fun ch => if ch.statute == "ESchG ZH §§ 11, 21, 22, 23" then ch.citeYear 2026 "ZH-Lex version list of LS 632.1 read on 2026-11-23 (zh.ch Gesetzessammlung): Nachtrag 071 is still \"aktuell\" (in force since 1.1.2011), as in the 2024-2025 captures the model cites; no later Nachtrag, so ESchG §§ 11, 21-23 are the text the 2025 model read. (Reviewer R1; builder B1, A)" else ch })
   | "5200 Verkehrsabgabe (Kanton Zürich) (pass 13)" =>
     .same "ZH-Lex 2026-11-23: Verkehrsabgabengesetz LS 741.1 is still Nachtrag 103 (the 2025 tariff page linked the same); the Verkehrsabgabenverordnung LS 741.11 has Nachtrag 131 in force 1.1.2026 (099 until then): its new footnotes 17-19 (RRB 5.3.2025, OS 80, 126) touch only §§ 3, 3a, 3b (assignment, auc ... (Reviewer R1; builder B1, B)"
   | "4400 Eidgenössische Umsatzabgabe (reviewer K3)" => .same "switzerland-law: no StG (SR 641.10) version dated after the one in force on 2025-07-01 (repo current to 2026-10-01; commit subjects read 2024-06..2026-10). Umsatzabgabe Art. 13-16 unchanged. | NEEDS25 (reviewer R22): Eidgenoessische Umsatzabgabe read (StG Art. 13, 16, 17, switzerland-law HEAD; same text in force all of 2025 and 2026): a transfer for consideration of taxable securities where a party or intermediary is a securities dealer bears 1.5 per mille of the consideration for securities issued by a Swiss resident and 3 per mille for foreign ones; the dealer owes half a duty for itself (when a party) and for each party that is neither a registered dealer nor an exempt investor, so an individual buyer or seller bears 0.75 / 1.5 per mille. Input: disposals[].proceeds of shares and bonds (sales); purchases are not an input, and whether a Swiss dealer is involved is assumed (no input). (reviewer K3)"
@@ -80,7 +82,7 @@ def plan : YearPlan :=
     pit := .line (fun args c => pitLine26 args c.raw) "DBG Art. 36 (1) 2026 limits (AS 2025 579, A; bases derived by the table rule, B); StG ZH § 35 tariffs 2026, § 34 Kinderabzug 9 400, § 31 (2) 6 200, Steuerfuss Kanton 95 % (VO kalte Progression ab 1.1.2026, A); 1.x copy ChGlobal/Y2026/Pit (fed2026); DBG Art. 36 (2) married tariff 2026 (switzerland-law 642.11/art-036.md HEAD, A; build/b2/ch_patch26_married.py), Elternabzug 263 unchanged; City of Zürich Steuerfuss 119% for2026 (GR2025/391, council decision 11December2025, Ziffer3); BVG2026 monetary limits confirmed (BVG Arts.7-9; AHV/IV-BSV-SECO January2026); contribution allocation and eligibility not verified, so B",
     families := familyYear,
     extra := [ChGlobal.Y2026.Cantons.family, ChGlobal.Y2026.Req44PrivateInterestCap.family, ChGlobal.Y2026.Cantons.lumpSumFamily, ChGlobal.Y2026.Req89VsWealth.family, ChGlobal.Y2026.Req90NwPit.family, ChGlobal.Y2026.Req95GlPit.family],
-    absent := [{ oecd := .transactions, why := "StG ZH Nachtrag 132 (current; Stand 1.4.2026) read: § 1 state taxes are income and wealth, profit and capital, and withholding taxes; (builder B15)" }] ++ [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax in the canton and city of Zürich in 2026: StG ZH Nachtrag 132 (Stand 1.4.2026) § 1, § 205 unchanged (reviewer R19, A) (reviewer G1)" }],
+    absent := [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax in the canton and city of Zürich in 2026: StG ZH Nachtrag 132 (Stand 1.4.2026) § 1, § 205 unchanged (reviewer R19, A) (reviewer G1)" }],  -- L033 (reviewer D3 2026-12-12): 4400 is levied in Switzerland: the federal stamp duties (StG 1973: Emissionsabgabe, Umsatzabgabe, Versicherungspraemienabgabe), and ChGlobal.Cover computes the stamp duty on insurance premiums under 4400; the canton of Zurich levies no real-estate transfer tax, which is what the removed absence said
     notes := ["Switzerland 2026: kernel 2.10.0 dated model; family statuses in ChGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => ChGlobal.Y2026.Cantons.lumpSumNotes g ++ ChGlobal.K3Records17.notes26 g ++ ChGlobal.Consumption.unsupported args g ++ ChGlobal.Capital.unsupported args g ++ ChGlobal.Corporate.unsupported args g ++ ChGlobal.Social.unsupported args g ++ ChGlobal.Y2026.Wealth.unsupported g ++ (if g.household.adults.any (·.selfEmployment > 0) then ["Self-employment2026AHV/IV/EO:leaflet2.02rates/minimumread; ordinaryfull-yearage18..63/zeroequityprofile retained. Originalincome/addback/CHF100rounding carried forward,2026unverified; age64+/partialperiods/FAK/administrationfees notpriced."] else []) ++ ChGlobal.Y2026.Cantons.unsupported g ++ ChGlobal.Y2026.Req44PrivateInterestCap.unsupported g ++ ChGlobal.Y2026.Req89VsWealth.unsupported g ++ ChGlobal.Y2026.Req90NwPit.unsupported g ++ ChGlobal.Y2026.Req95GlPit.unsupported g }
@@ -89,8 +91,18 @@ def model : GlobalModel := ChGlobal.Cover.wrapModel 2026 (ChGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ChGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [ChGlobal.Social.c0, ChGlobal.Social.c1].all fun c => (c.name == ChGlobal.Social.c0.name) == c.isContrib ChGlobal.Social.c0
+#guard (ChGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ChGlobal.Social.c0.name) == c.isContrib ChGlobal.Social.c0
+#guard ChGlobal.Social.c0.id.isSome
+#guard [ChGlobal.Social.c0, ChGlobal.Social.c1].all fun c => (c.name == ChGlobal.Social.c1.name) == c.isContrib ChGlobal.Social.c1
+#guard (ChGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ChGlobal.Social.c1.name) == c.isContrib ChGlobal.Social.c1
+#guard ChGlobal.Social.c1.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard ChGlobal.model0.families.all fun f => (f.name == "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)") == (f.id == some ChGlobal.FamilyIds.fam4300ErbschaftsUndSchenkungssteuerKant)
+#guard model.families.all fun f => (f.name == "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)") == (f.id == some ChGlobal.FamilyIds.fam4300ErbschaftsUndSchenkungssteuerKant)
 end ChGlobal.Y2026
 
 namespace ChGlobal

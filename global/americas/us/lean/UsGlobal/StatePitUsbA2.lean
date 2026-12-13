@@ -2,6 +2,7 @@ import UsGlobal.StatePitUsb2c
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UsGlobal.ChargeIds
 
 /-!
 # United States: Maryland state income tax (resident, tax years 2025 and 2026)
@@ -240,7 +241,7 @@ def mdCharges (g : CanonGlobal) : List Charge :=
   let h := hr g
   if isMdExemptEntity g then
     let inc := pos (max (TaxKernel.K.«income».int h) (TaxKernel.K.«income».int g.raw))
-    [flatCharge .pit "Maryland income tax" 0 (level := .state) (base := inc)
+    [flatCharge .pit "Maryland income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .MD)) 0 (level := .state) (base := inc)
       (statute := "Md. Code, Tax-Gen. § 10-104: exempt from Maryland income tax (IRC § 501 organization, exempt trust, common trust fund, or mutual fund); 2026")]
   else if isMdFiduciary g then
     let ti :=
@@ -255,7 +256,7 @@ def mdCharges (g : CanonGlobal) : List Charge :=
   let regular := match compute g with
     | none => []
     | some r =>
-      [charge .pit "Maryland income tax" r.mdagi (fun _ => r.taxable) (fun _ => r.tax)
+      [charge .pit "Maryland income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .MD)) r.mdagi (fun _ => r.taxable) (fun _ => r.tax)
         (credit := r.nonref + r.refund) (refundable := decide (r.refund > 0)) (level := .state)
         (statute := s!"Md. Tax-General 10-105 (a) (1)-(2) (2025 Ch. 604), 10-207 (c), (j) (Maryland AGI {r.mdagi} from federal AGI {r.agi}), 10-211 (b) (1), (3), (4), (c) ($3,200 phased), 10-217 (b), (c) ({if g.year == 2026 then "$3,400 / $6,850 indexed" else "$3,350 / $6,700"}), 10-218 (b)-(c), taxable {r.taxable}; credits 10-704 (c), 10-754, 10-751 (nonrefundable {r.nonref}, refundable {r.refund}); {r.how}; tax year {g.year}; State part only")]
   -- 10-106.1 (a): a nonresident "subject to the State income tax under 10-105(a) ..., but not subject to the county

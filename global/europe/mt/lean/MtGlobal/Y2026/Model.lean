@@ -57,7 +57,7 @@ def model : GlobalModel := (MtGlobal.Cover.wrapModel 2026 (MtGlobal.model0.forYe
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MtGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end MtGlobal.Y2026
 

@@ -1,4 +1,11 @@
+import CmGlobal.Capital
+import CmGlobal.Consumption
 import CmGlobal.Corporate
+import CmGlobal.MF
+import CmGlobal.Other
+import CmGlobal.Property
+import CmGlobal.Social
+import CmGlobal.Transfers
 import CmGlobal.Y2026.Lf2026
 import CmGlobal.Y2026.Property
 import CmGlobal.Y2026.Req41StampReusePenalty
@@ -131,3 +138,51 @@ theorem anchor_CmGlobal_Y2026_tf26 : CmGlobal.Y2026.tf26 500000000 = 500000000 /
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 351053), in force: CGI du Cameroun édition 2026 (DGI, with the loi de finances 2026 and its circular, law/cgi2026_dgi_full_20261211): art. 225 ter (1): TSR taux général 15 %, taux moyen 10 %, taux réduit 3 %: "- taux général : 15% ; rendues au titre des opérations pétrolières - taux moyen : 10% ; - taux réduit : 3% ;". Reviewed. -/
 theorem anchor_CmGlobal_Y2026_Lf2026_tierBp : CmGlobal.Y2026.Lf2026.tierBp (Lean.Json.mkObj [("tsrTier", Lean.Json.str "average")]) = 10 * 100 ∧ CmGlobal.Y2026.Lf2026.tierBp (Lean.Json.mkObj [("tsrTier", Lean.Json.str "reduced")]) = 3 * 100 ∧ CmGlobal.Y2026.Lf2026.tierBp (Lean.Json.mkObj []) = 15 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 174836), in force: CGI édition 2026 art. 70 (1) taux libératoire 15 % and art. 71 'majorés de 10 % au titre des centimes additionnels communaux' (offset 175956): 16,5 %. Not modelled: art. 70 30 % rate on passive income paid to persons in a low-tax territory; art. 70 (2) 10 % regular dividends (ircmFor).: "taux libératoire de 15 % sur de capitaux mobiliers et de revenus le revenu imposable. fonciers, intervient au moment de la Ce taux est porté à 30% pour les revenus mise à disposition. des capitaux mobiliers, et de manière générale, tout revenu passif y compris (2) L’exigibilité de l’Impôt sur le les revenus fonciers, versés à une Revenu des Personnes Physiques en matière des bénéfices industriels ". Reviewed. -/
+theorem anchor_CmGlobal_ircmDiv : (CmGlobal.ircmDiv.run [] CmGlobal.ircmDivT []).map (·.due) = [1000000 * 15 / 100 * 110 / 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 295752), in force: CGI édition 2026 art. 142 (1) b) 'Taux élevé : 30 %' (offset 288529), e) the high rate applies to cigars, cigarettes and other tobacco (offset 295012), (8) minimum not less than 5 000 F CFA per 1 000 sticks of imported finished tobacco. Quantity unit: thousandths of a stick (100 sticks = 100000) -> minimum 5 F per stick. VAT 17,5 % + 10 % CAC = 19,25 %.: "inférieur à 5 000 F CFA pour 1000 tiges". Reviewed. -/
+theorem anchor_CmGlobal_accises : CmGlobal.accises.map (·.advBp) = [3000, 3000, 3000] ∧ CmGlobal.accises.map (·.minNum) = [0, 5, 0] ∧ CmGlobal.accises.map (·.vatBp) = [1925, 1925, 1925] ∧ (R4.exciseCharges CmGlobal.accises [{ good := .cigarettes, amount := 1000, quantity := 100000 }] ["cigarettes"]).map (·.due) = [100 * 5000 / 1000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 288529), in force: CGI édition 2026 art. 142 (1) b) high rate 30 % (record for advBp 3000 in anchor_CmGlobal_accises): "Taux élevé :…………………. 30 %". Reviewed. -/
+theorem anchor_CmGlobal_accises_highRate : CmGlobal.accises.map (·.advBp) = [30 * 100, 30 * 100, 30 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 1061221), in force: CGI édition 2026 (DGI), Livre II art. C 13 (offsets 1060930-1061221): 0,159 % floor 5 000 000 cap 2,5 bn; 0,283 % floor 141 500 cap 4 500 000; 0,494 % floor 50 000 cap 140 000. The size limits by turnover (50 m / 3 bn) are not printed in C 13 (taken from the enterprise-size classes): not compared here.: "sous : - 0,159 % sur le chiffre d’affaires des grandes entreprises, pour une contribution plancher de FCFA 5 000 000 et un plafond de FCFA 2,5 milliards ; - 0,283 % sur le chiffre d’affaires des moyennes entreprises, pour une contribution plancher de FCFA 141 500 et un plafond de FCFA 4 500 000 ; - 0,494 % sur le chiffre d’affaires des petites entreprises, pour une contribution plancher de FCFA 50". Reviewed. -/
+theorem anchor_CmGlobal_MF_patenteTariff : CmGlobal.MF.patenteTariff.top.ppm = 1590 ∧ CmGlobal.MF.patenteTariff.top.floor = 5000000 ∧ CmGlobal.MF.patenteTariff.top.cap = 2500000000 ∧ (CmGlobal.MF.patenteTariff.tiers.map (fun t => (t.ppm, t.floor, t.cap))) = [(4940, 50000, 140000), (2830, 141500, 4500000)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 584326), in force: CGI édition 2026 art. 586: 25 000 up to 1 000 000; 50 000 to 20 m; 75 000 to 50 m; 150 000 to 100 m; 250 000 to 500 m; F CFA 400 000 au-dessus de 500 000 000. Test at 800 000 / 30 m / 600 m.: "F CFA 25 000 pour la valeur comprise TIMBRE GRADUE entre 0 et 1 000 000 F CFA ; SECTION I : F CFA 50 000 pour la valeur comprise REGLES GENERALES entre 1 000 001 et 20 000 000 F CFA ; Article 585.- (1) Sont soumis au droit de F CFA 75 000 pour la valeur comprise timbre gradué, les actes obligatoirement entre 20 000 001 et 50 000 000 F CFA ; soumis à la formalité d’enregistrement F CFA 150 000 pour". Reviewed. -/
+theorem anchor_CmGlobal_timbreGradue : (CmGlobal.timbreGradue.run [] CmGlobal.timbreGradueT []).map (·.due) = [25000, 75000, 400000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 1060930), in force: CGI édition 2026 art. C 13: top class 0,159 % of turnover, floor FCFA 5 000 000 (3 bn turnover: max(4 770 000, 5 000 000) = 5 000 000); same tariff as MF.patenteTariff: "0,159 % sur le chiffre d’affaires des grandes entreprises, pour une contribution plancher de FCFA 5 000 000". Reviewed. -/
+theorem anchor_CmGlobal_patente : (CmGlobal.patente.run [] { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 3000000000, profit := 0, payroll := 0 } } []).map (·.due) = [max (3000000000 * 1590 / 1000000) 5000000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 1087159), in force: CGI édition 2026, Livre II art. C 61 (1) b (same as art. 597 (1) B): autres véhicules 02-7 CV 30 000; 08-13 CV 50 000; 14-20 CV 75 000; plus de 20 CV 200 000. Not modelled: public-transport tariff C 61 (1) a (needs a transport licence) and exemptions art. 595.: "b. pour les autres véhicules : - véhicules de 02 à 7 CV ……... 30 000 FCFA ; - véhicules de 08 à 13 CV ........ 50 000 FCFA ; - véhicules de 14 à 20 CV ……. 75 000 FCFA ; - véhicules de plus de 20 CV….200 000 FCFA. ". Reviewed. -/
+theorem anchor_CmGlobal_timbreAuto : CmGlobal.timbreAutoTariff.bands = [(7, 30000), (13, 50000), (20, 75000)] ∧ CmGlobal.timbreAutoTariff.top = 200000 ∧ CmGlobal.timbreAutoTariff.amount 9 = 50000 ∧ CmGlobal.timbreAutoTariff.amount 25 = 200000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 882274), in force: Loi 77/10 as amended, annexed to the CGI édition 2026, art. 6 (1)-(2): CFC employer 1,5 %, FNE 1 % (employer share 2,5 %). Not modelled: base rounding art. 6 (3), exemptions art. 3 (3), employee CFC 1 %.: "fixé à 1 % pour les salariés et à 1,5 % pour les employeurs". Reviewed. -/
+theorem anchor_CmGlobal_cfcFne : (CmGlobal.cfcFne.run [] CmGlobal.cfcFneT []).map (·.due) = [1000000 * (15 + 10) / 1000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 770597), in force: CGI édition 2026 (DGI Cameroun, impots.cm) Book III art. C 38 (2): 50 % abatement for CGA members (the Y2026 copy has the same literals as CmGlobal.Y2026.Req63Book3LocalIgs.cgaAbatementBps): "(2) Les tarifs prévus à l'alinéa 1 du présent CFA pour les activités commerciales, article font l'objet d'un abattement de 50%". Reviewed. -/
+theorem anchor_CmGlobal_Y2026_Req66Book3C37C38_cgaAbatementBps : CmGlobal.Y2026.Req66Book3C37C38.cgaAbatementBps = 5000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 552533), in force: Code général des impôts, édition 2026 (DGI official PDF, text already in cm/law, two-column layer: the snippet interleaves the neighbouring column), art. 544 B b) 1): 1 % to 5 000 000, 2 % to 10 000 000, 3 % to 50 000 000, 4 % to 500 000 000, 5 % above; on the guard fixture (100 000 000) and at 600 000 000: "1) Les droits de mutation par décès c) Droit fixe de 4 000 F CFA prévus à l’article 348 du présent Code Sont enregistrées au droit fixe de 4 000 F sont progressifs et fixés comme suit : CFA donnant ouverture au droit de timbre - tranche de 0 à 5 000 000....................1 % ; gradué et, par dérogation aux dispositions - tranche de 5 000 001 à 10 000 000 .. 2 % ; de l’article 353-1 ci-dessus, les". Reviewed. -/
+theorem anchor_CmGlobal_succession_a26 : ((CmGlobal.succession.run [] { CmGlobal.successionT with year := 2026 } []).map (·.due)) = [5000000 * 1 / 100 + 5000000 * 2 / 100 + 40000000 * 3 / 100 + 50000000 * 4 / 100] ∧ ((CmGlobal.succession.run [] { CmGlobal.successionT with year := 2026, transfers := [{ kind := .inheritance, value := 600000000, relation := .unrelated }] } []).map (·.due)) = [5000000 * 1 / 100 + 5000000 * 2 / 100 + 40000000 * 3 / 100 + 450000000 * 4 / 100 + 100000000 * 5 / 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 553229), in force: Code général des impôts, édition 2026 (DGI official PDF, text already in cm/law, two-column layer: the snippet interleaves the neighbouring column), art. 544 B c): direct line and spouses 5 %, siblings 10 %, beyond the second degree and non-relatives 20 %; guard fixture (10 000 000 each to a child, a sibling, a non-relative): "c) Mutation entre vifs à titre gratuit : simplifiée de recouvrement des créances Les droits prévus sur cette catégorie de civiles et commerciales. mutations visées à l’Article 349 du présent B - Droits fixes comme minimum de Code sont fixés ainsi qu’il suit : perception Sont soumis aux droits fixes ci-après - en ligne directe descendante ou appréciés comme minimum de perception ascendante et entre". Reviewed. -/
+theorem anchor_CmGlobal_donation_a26 : ((CmGlobal.donation.run [] { CmGlobal.donationT with year := 2026 } []).map (·.due)) = [10000000 * 5 / 100, 10000000 * 10 / 100, 10000000 * 20 / 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi2026_dgi_full_20261211.txt (sha256 cd7ff7d02244d531, offset 547220), in force: Code général des impôts, édition 2026 (DGI official PDF, text already in cm/law, two-column layer: the snippet interleaves the neighbouring column), art. 543 c): 5 %; guard fixture (land 1 000 000): "c) Au taux moyen de 5 % : - les actes et mutations d’immeubles urbains non bâtis et ruraux bâtis ;". Reviewed. -/
+theorem anchor_CmGlobal_mutNonBati_a26 : ((CmGlobal.mutNonBati.run [] { CmGlobal.mutNonBatiT with year := 2026 } []).map (·.due)) = [1000000 * 5 / 100] := by decide

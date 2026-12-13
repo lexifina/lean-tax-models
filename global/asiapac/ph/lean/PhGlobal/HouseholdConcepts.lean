@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -405,7 +410,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -468,39 +473,39 @@ def phOrdinaryFringe (adult : Json) (employerPurpose : String) : Bool :=
     !TaxKernel.K.«phSection25FringeRate».bool adult
 
 def rules25 : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Income tax on business income at the graduated rates",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Income tax on business income at the graduated rates",
     statute := "NIRC s. 24 (A) (2) (a) (graduated rates on taxable income: gross less allowable deductions, s. 34)",
     taxable := fun a _ => if phEight a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "8 % income tax on gross sales or receipts",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "8 % income tax on gross sales or receipts",
     statute := "NIRC s. 24 (A) (2) (b) (optional 8 % on gross sales or receipts above PHP 250,000, in lieu of the graduated rates and the percentage tax, up to the VAT threshold of PHP 3,000,000)",
     -- 2 Dec 2026: NIRC s. 24 (A) (2) (b) and RR 8-2018: the PHP 250,000 is taken off only by a
     -- person earning purely from self-employment; a mixed-income earner has it in the graduated table on the
     -- compensation and pays 8 % on the whole gross receipts.
     taxable := fun a _ => if phEight a then pos (TaxKernel.K.«businessRevenue».int a - (if TaxKernel.K.«wages».int a > 0 then 0 else 250000)) else 0,
     acts := [.flat "Income tax (8 % option)" 800] },
-  { key := "companyCarListPrice", who := .adult, name := "Fringe benefit tax: motor vehicle",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Fringe benefit tax: motor vehicle",
     statute := "NIRC s. 33 (35 % on the grossed-up monetary value); RR 3-98 s. 2.33 (C) (vehicle owned by the employer: one fifth of the acquisition cost, half for private use)",
     taxable := fun a _ => if phOrdinaryFringe a "phVehicleForEmployer" then (pos (bp (TaxKernel.K.«companyCarListPrice».int a) 1000) * 100) / 65 else 0,
     acts := [.levy .pit .employer .central "Fringe benefit tax (vehicle)" 3500] },
-  { key := "employerHousingValue", who := .adult, name := "Fringe benefit tax: housing",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Fringe benefit tax: housing",
     statute := "NIRC s. 33 (35 % on the grossed-up monetary value); RR 3-98 s. 2.33 (C) (leased residence: 50 % of the rental value)",
     taxable := fun a _ => if phOrdinaryFringe a "phHousingForEmployer" then (pos (bp (TaxKernel.K.«employerHousingValue».int a) 5000) * 100) / 65 else 0,
     acts := [.levy .pit .employer .central "Fringe benefit tax (housing)" 3500] },
   -- 2 Dec 2026: NIRC s. 33 (A) leaves rank-and-file employees out of the fringe benefit tax;
   -- their housing or vehicle benefit is then "compensation for services in whatever form paid" (s. 32 (A) (1)) and
   -- is taxed with the wages at the graduated rates, unless it is for the convenience of the employer.
-  { key := "employerHousingValue", who := .adult, name := "Housing benefit of a rank-and-file employee: compensation income",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Housing benefit of a rank-and-file employee: compensation income",
     statute := "NIRC s. 32 (A) (1), s. 33 (A)",
     taxable := fun a _ => if TaxKernel.K.«phEmployeeClass».str a == "rankAndFile" && !TaxKernel.K.«phHousingForEmployer».bool a then pos (TaxKernel.K.«employerHousingValue».int a) else 0,
-    acts := [.add "wages" .pit] },
+    acts := [.add TaxKernel.K.«wages» .pit] },
   -- 2 Dec 2026: NIRC s. 34 (H) (1) (BIR text of the Code, Title II): contributions to the Government or to accredited
   -- institutions are deducted «in an amount not in excess of ten percent (10%) in the case of an individual ... of the
   -- taxpayer's taxable income derived from trade, business or profession as computed without the benefit of this and
   -- the following subparagraphs»; s. 34 opening words: no deduction against compensation income. The household's
   -- `charitable` is set against the first adult's `selfEmployment` (net business income), up to 10 % of it; nothing
   -- under the 8 % option (s. 24 (A) (2) (b): in lieu of the graduated rates on net income).
-  { key := "charitable", who := .household, name := "Charitable contributions deducted from business or professional income",
+  { key := TaxKernel.K.«charitable», who := .household, name := "Charitable contributions deducted from business or professional income",
     statute := "NIRC s. 34 (H) (1)",
     taxable := fun h _ =>
       let se := match (h.getObjValD TaxKernel.K.«adults».name) with
@@ -508,13 +513,13 @@ def rules25 : List Rule := [
         | _ => 0
       min (pos (TaxKernel.K.«charitable».int h)) (se * 10 / 100),
     acts := [.deduct], against := ["selfEmployment"] },
-  { key := "childInvestmentIncome", who := .child, name := "Final tax on the child's interest",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Final tax on the child's interest",
     statute := "NIRC s. 24 (B) (1) (20 % final tax on interest from bank deposits)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on compensation",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on compensation",
     statute := "NIRC s. 24 (A), s. 32 (A)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Final tax on net capital gains from shares not traded in the stock exchange",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«ownCompanyShareGain», who := .adult, name := "Final tax on net capital gains from shares not traded in the stock exchange",
     statute := "NIRC Sec. 24 (C) as amended by Republic Act No. 10963 (a final tax of 15 % on the net capital gains realized during the taxable year from the sale, barter, exchange or other disposition of shares of stock in a domestic corporation, except shares sold or disposed of through the stock exchange)",
     taxable := fun a _ => pos (TaxKernel.K.«ownCompanyShareGain».int a),
     acts := [.flat "Capital gains tax 15 % (shares not traded in the stock exchange)" 1500] } ]

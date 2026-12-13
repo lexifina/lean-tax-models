@@ -75,25 +75,25 @@ def fam1 : Family :=
       ((g.disposals.zipIdx.filter fun (d, k) => d.kind == .listedShares && !longListed g d k).map fun (d, k) =>
         charge .pit "Advance tax on listed-share gains (7.5 %)" d.gain pos
           (fun b => divR .down (750 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
       ++ ((g.disposals.zipIdx.filter fun (d, k) => d.kind == .listedShares && longListed g d k).map fun (d, k) =>
         charge .pit "Advance tax on listed-share gains (5 %)" d.gain pos
           (fun b => divR .down (500 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(2)(ka)"))
       -- s. 95A(2)(kha): unlisted entity interest, resident natural person → 10 %
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind == .unlistedShares).map fun (d, k) =>
         charge .pit "Advance tax on unlisted-share gains (10 %)" d.gain pos
           (fun b => divR .down (1000 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(kha)"))
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(2)(kha)"))
       -- s. 95A(5): natural person non-business land/building; heldMonths ≥ 60 → 5 %, else 7.5 %
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate && decide ((d.heldMonths : Int) ≥ 60)).map fun (d, k) =>
         charge .pit "Advance tax on property gains held ≥ 5 yr (5 %)" d.gain pos
           (fun b => divR .down (500 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(5)(ka)"))
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(5)(ka)"))
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate && decide ((d.heldMonths : Int) < 60)).map fun (d, k) =>
         charge .pit "Advance tax on property gains held < 5 yr (7.5 %)" d.gain pos
           (fun b => divR .down (750 * b) BP)
-          (event := s!"disposal {k + 1}") (level := .central) (statute := "ITA 2058 s. 95A(5)(kha)"))
+          (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(5)(kha)"))
       ++ aggregateGains g }
 
 def families : List Family := [fam0, fam1]

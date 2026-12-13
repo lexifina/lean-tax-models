@@ -115,7 +115,7 @@ def invalidWageAge (facts : Json) : Bool :=
   | .ok (.num number) => number.mantissa < 0 || number.mantissa % (10 : Int) ^ number.exponent != 0
   | .ok _ => true
 
-def wageScopeFor (input : CanonGlobal) (household : Canon) (adult : Adult) (index : Nat) : AovScope :=
+def wageScopeFor (input : CanonGlobal) (household : HouseholdLine) (adult : Adult) (index : Nat) : AovScope :=
   let person := (TaxKernel.K.«adults».arr household.raw)[index]?.getD .null
   let invalidAge := invalidWageAge person
   if adult.wages <= 0 || (!invalidAge && adult.age >= 60) then .ordinary else
@@ -125,7 +125,7 @@ def wageScopeFor (input : CanonGlobal) (household : Canon) (adult : Adult) (inde
     if individual != .excluded && recordScope .null household.raw line != .ordinary then .undetermined else individual
   if invalidAge && scope != .excluded then .undetermined else scope
 
-def wageChange (input : CanonGlobal) (household : Canon) : Option Int :=
+def wageChange (input : CanonGlobal) (household : HouseholdLine) : Option Int :=
   if !(household.bool? "w5Contrib").getD true then some 0 else
   household.adults.zipIdx.foldlM (fun removed (adult, index) =>
     match wageScopeFor input household adult index with
@@ -146,7 +146,7 @@ def wageLedger (model : GlobalModel) : Family :=
       if removed == 0 then prior else prior.map fun tax =>
         flatCharge .sscEmployee tax.tax (tax.due - removed) (level := tax.level) (statute := wageCitation) }
 
-def wageNotice (input : CanonGlobal) (household : Canon) : List String :=
+def wageNotice (input : CanonGlobal) (household : HouseholdLine) : List String :=
   match wageChange input household with
   | none => if household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 &&
       invalidWageAge ((TaxKernel.K.«adults».arr household.raw)[index]?.getD .null)) then

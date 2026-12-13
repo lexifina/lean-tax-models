@@ -1,9 +1,15 @@
 import TdGlobal.NewEnterprise
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TdGlobal.ChargeIds
 
 namespace TdGlobal.TrainingCredit
 open Lean TaxKernel TaxKernel.Global
+
+-- provenance: statute (Loi n°008/AN/SENAT/2025 (LF 2026) art. 47 II-III, CIFP rates 30 % / 35 %; art. 47 I real or simplified regime, CGI art. 229 IV: simplified from 50 millions)
+def cifpRate : Nat := 30
+def cifpRateWomen : Nat := 35
+def cifpTurnoverMin : Nat := 50000000
 
 private def cite := "Loi n°008/AN/SENAT/2025, art. 47 I–V (1 janvier 2026), crédit d’impôt formation professionnelle, imputé sur l’IS du même exercice."
 
@@ -36,14 +42,14 @@ private def claimAmount (row : Json) : Except String Nat := do
   if !timely finish filed then throw "timely DGI filing not established; deadline-day computation or extension not assessed"
   let group := TaxKernel.K.«participantGroup».str row
   let promoted := (row.getObjVal? TaxKernel.K.«allPromotedWithinCompanyOn».name).isOk
-  let rate ← if group == "menOnly" then pure 30 else do
+  let rate ← if group == "menOnly" then pure cifpRate else do
     if !["womenOnly", "mixed"].contains group then throw "participant and promotion facts required for the rate"
-    if !promoted && TaxKernel.K.«anyPromotedAfterTraining».optBool row == some false then pure 30 else do
+    if !promoted && TaxKernel.K.«anyPromotedAfterTraining».optBool row == some false then pure cifpRate else do
       if group != "womenOnly" || !promoted then throw "mixed or unresolved promotion costs not allocated"
       if (row.getObjVal? TaxKernel.K.«anyPromotedAfterTraining».name).isOk && TaxKernel.K.«anyPromotedAfterTraining».optBool row != some true then throw "conflicting promotion facts"
       let promotion ← dayKey row "allPromotedWithinCompanyOn"
       if promotion ≤ finish || promotion > filed || promotion / 10000 != 2026 then throw "subsequent promotion within the company not established by filing in the exercise"
-      pure 35
+      pure cifpRateWomen
   if cost * rate % 100 != 0 then throw "fractional-XAF credit rounding not verified"
   return cost * rate / 100
 
@@ -55,7 +61,7 @@ private def available (g : CanonGlobal) (company : Json) (claims : Array Json) :
   let regime := TaxKernel.K.«profitRegime».str company
   if (company.getObjVal? TaxKernel.K.«profitRegime».name).isOk then
     if !["real", "simplified"].contains regime then throw "assessment on actual or simplified profit not established"
-  else if !((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ 50000000) then
+  else if !((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ cifpTurnoverMin) then
     throw "turnover does not establish real or simplified assessment; actual assessment regime required"
   let mut ids : List String := []
   let mut total : Nat := 0
@@ -79,11 +85,13 @@ private def assessment (g : CanonGlobal) : Option (Except String Int) := do
   guard (!entries.isEmpty)
   return available g company entries
 
-private def annual (entry : Charge) := entry.oecd == .cit && entry.bearer == .entity && entry.event == "year"
+-- L057 (reviewer D13): the corporate family's annual CIT charge by its typed id (citR's chargeId, kept by the NewEnterprise
+-- rewrites); the family's other charges are withheld
+private def annual (entry : Charge) := entry.isId TdGlobal.ChargeIds.ImpotSurLesSocietes
 
 def attach (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun family => if family.name != TdGlobal.corporate.name then family else
+    families := model.families.map fun family => if !family.isFamily TdGlobal.corporate then family else
       { family with run := fun args g previous =>
           let entries := family.run args g previous
           match assessment g with

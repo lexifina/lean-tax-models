@@ -43,4 +43,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard nic.amount 40000 == 2000
 #guard nic.amount 100000 == 3000
 
+-- provenance: statute (NIC Act Cap. 16.01 Sched. 2 "each be 5% of the total salary or wages", Sched. 3 para. 1 "in excess of $60,000 per annum ... exempted": 5 % x min(61,234, 60,000) = 3,000; 5 % x 47,890 = 2,394.5 -> 2,394 or 2,395 by rounding, so the ceiling input is used)
+#guard nic.amount 61234 == 3000
+
 end LcGlobal.Social

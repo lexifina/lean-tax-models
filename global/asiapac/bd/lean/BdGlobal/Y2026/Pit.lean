@@ -24,7 +24,7 @@ global/xbtest/raw/xr1/sources/bd_schedule2026_410.body.gz, raw SHA256
 Original URL and current/previous-year provision: ownbd/SOURCE_DIVIDEND_20261128.md.
 FA2026s160(1)-(2) applies the annual rate from AY2026-27, so both income-year keys use15%.
 Section78 excludes income subject to reduced rates from its income-based rebate. -/
-def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
+def person26 (c : HouseholdLine) (i : Nat) (a : Adult) (other investment dividend : Int) : PersonOut :=
   let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
   let flagB (k : String) := (c.bool? k).getD false
   let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
@@ -51,7 +51,7 @@ def person26 (c : Canon) (i : Nat) (a : Adult) (other investment dividend : Int)
   let sur := divR .halfUp (surchargeRate nw cars (surchargeBigHouse c i) * t) BP
   { ti, taxRates := t, reb, tax, surcharge := sur, limit := lim }
 
-def compute26 (c : Canon) : Out :=
+def compute26 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
@@ -88,11 +88,19 @@ years (3 % binds). Investment 500 000: 2025-26 15 % = 75 000, 2026-27 10 % = 50 
 #guard rebate 3000000 2000000 = 90000 ∧ rebate26 3000000 2000000 = 90000
 #guard rebate 3000000 500000 = 75000 ∧ rebate26 3000000 500000 = 50000
 #guard rebate 40000000 10000000 = 1000000 ∧ rebate26 40000000 10000000 = 750000
-def h1 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }], pensionContributions := 500000 }
+def h1 : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }], pensionContributions := 500000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = (BdTax.country.computeWith [] h1).incomeTax + 25000
-def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }] }
+def h0 : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = (BdTax.country.computeWith [] h0).incomeTax
 
 end BdGlobal.Y2026.Pit
+
+-- B6 statute tests: begin (taka, income year 2026-27; expected values by arithmetic from the anchored rate (BdGlobal/Anchors.lean); not the model's output)
+/- ITA 2023 Seventh Schedule para 2 (ক) as substituted by Finance Act 2026 s. 158 (খ): dividends of a natural person 15 %.
+   One adult with only dividends: 1 000 000 -> 150 000; 2 000 000 -> 300 000 before the s. 78 rebate. -/
+-- provenance: statute (ITA 2023 Seventh Schedule para 2 (ক) (FA 2026 s. 158), via anchor anchor_BdGlobal_Y2026_Pit_person26)
+#guard (BdGlobal.Y2026.Pit.compute26 { id := "a", year := 2026, adults := [{ age := 40 }], dividends := 1000000 }).detail.lookup "taxBeforeRebate" == some (Lean.toJson (150000 : Int))
+#guard (BdGlobal.Y2026.Pit.compute26 { id := "a", year := 2026, adults := [{ age := 40 }], dividends := 2000000 }).detail.lookup "taxBeforeRebate" == some (Lean.toJson (300000 : Int))
+-- B6 statute tests: end

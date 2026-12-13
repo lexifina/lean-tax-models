@@ -1,3 +1,4 @@
+import ItGlobal.Place
 import ItGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -141,7 +142,7 @@ sets the standard rate to 1.06% from 2024. Official texts:
 https://www.gazzettaufficiale.it/eli/gu/2011/12/27/300/so/276/sg/pdf
 https://www.gazzettaufficiale.it/eli/gu/2012/12/29/302/so/212/sg/pdf
 https://www.gazzettaufficiale.it/eli/gu/2023/12/30/303/so/40/sg/pdf -/
-def ivieForeign (a : Asset) : Bool := a.region.startsWith "FOREIGN:"
+def ivieForeign (a : Asset) : Bool := (ItGlobal.ItPlace.ofText a.region).isForeign
 -- ENG9 (2026-11-26): c. 15-bis (normattiva, testo in vigore dal 1-1-2024 al 31-12-2026, read 26.11.2026): "L'imposta
 -- di cui al comma 13 non si applica al possesso dell'abitazione principale e delle pertinenze della stessa ..., ad
 -- eccezione delle unità immobiliari che in Italia risultano classificate nelle categorie catastali A/1, A/8 e A/9,

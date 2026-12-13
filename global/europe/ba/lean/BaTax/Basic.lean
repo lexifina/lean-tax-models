@@ -40,6 +40,14 @@ def contribBase (year : Nat) (adult : Lean.Json) (w : Int) : Int :=
   else if year == 2025 && m == 12 then (w - w / 2) + max (w / 2) (divR .halfUp (f 156200 * 6) 100)
   else w
 
+/- 2026 floor: net 1.027,00 KM (Odluka Vlade FBiH, « neto iznosu od 1.027,00 KM »), gross (1 027 - 30) / 0,621 = 1 605,48.
+   Full time, 12 months, pay 10 000: max(10 000, 1 605,48 x 12 = 19 265,76 -> 19 266) = 19 266. 20 hours a week (čl. 7 (2),
+   50 %): 802,74 x 12 = 9 632,88 -> 9 633 above pay 5 000. Full time 7 months: 1 605,48 x 7 = 11 238,36 -> 11 238. -/
+-- provenance: statute (Zakon o doprinosima FBiH čl. 7 (1), (2) « 50% iznosa najniže plaće »; najniža neto plaća 2026 « 1.027,00 KM »)
+#guard contribBase 2026 (Lean.Json.mkObj [("fullTime", true)]) 10000 == 19266
+#guard contribBase 2026 (Lean.Json.mkObj [("weeklyHours", (20 : Int))]) 5000 == 9633
+#guard contribBase 2026 (Lean.Json.mkObj [("fullTime", true), ("monthsWorked", (7 : Int))]) 5000 == 11238
+
 def contrib (w : Int) : Int :=
   if w ≤ 0 then 0 else
   divR .halfUp (w * pio) BP + divR .halfUp (w * health) BP + divR .halfUp (w * unemployment) BP
@@ -62,7 +70,7 @@ def person (w se ded : Int) (base : Int := -1) : Person :=
   let taxable := pos (w - k + se - ded)
   { wage := w, contrib := k, ded, taxable, tax := taxOf taxable }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- Article 24 (5) defines children by support, with no age cutoff; the household contract lists dependent children.
   let kids := c.nChildren
   let cd := childDed kids
@@ -131,3 +139,15 @@ def country : Country :=
     year := "2025", compute := out }
 
 end BaTax
+
+-- B6 statute tests: begin (KM, FBiH, 2026 lines; each relief isolated as a difference of income tax between households that differ only in its condition; expected values by arithmetic from the anchored values (BaTax/Anchors.lean) and the quoted Zakon o porezu na dohodak FBiH articles; not the model's output)
+/- Član 24 (2)-(3): a supported spouse whose own income does not exceed the basic deduction (3 600) adds 0,5 x 3 600 =
+   1 800 to the supporter's deduction; tax 10 % (član 23): 180 less. Wages 30 000, married, spouse without income. -/
+-- provenance: statute (Zakon o porezu na dohodak FBiH član 24 (2), factor 0,5, via anchor anchor_BaTax_spouseFactor; član 23 10 %)
+#guard (BaTax.out { id := "b", year := 2026, adults := [{ wages := 30000 }] }).incomeTax - (BaTax.out { id := "b", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }] }).incomeTax == 180
+/- Član 32, 24 (1): rent less 30 % of costs is taxed at 10 % once the deductions are used up by pay. Wages 30 000 plus
+   rent 10 000: 10 % x 7 000 = 700 more tax; rent 20 000: 1 400. -/
+-- provenance: statute (Zakon o porezu na dohodak FBiH član 32 30 % costs, via anchor anchor_BaTax_rentCostRate; član 23 10 %)
+#guard (BaTax.out { id := "b", year := 2026, adults := [{ wages := 30000 }], rentalIncome := 10000 }).incomeTax - (BaTax.out { id := "b", year := 2026, adults := [{ wages := 30000 }] }).incomeTax == 700
+#guard (BaTax.out { id := "b", year := 2026, adults := [{ wages := 30000 }], rentalIncome := 20000 }).incomeTax - (BaTax.out { id := "b", year := 2026, adults := [{ wages := 30000 }] }).incomeTax == 1400
+-- B6 statute tests: end

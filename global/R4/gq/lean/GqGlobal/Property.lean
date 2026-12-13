@@ -9,15 +9,15 @@ Impuesto sobre Bienes Inmuebles, urban property (0,05 % of 30 % of land and buil
 namespace GqGlobal
 open TaxKernel TaxKernel.Global
 
-def itp : Family :=
-  R4.transferDutyFamily "Impuesto sobre Transmisiones Patrimoniales (inmuebles)" 500 [.home, .realEstate, .land] "Ley 1/2024 art. 233 2) a) (5 % between residents; 10 % with non-residents)"
+def itp : Family := Family.withFamilyId (
+  R4.transferDutyFamily "Impuesto sobre Transmisiones Patrimoniales (inmuebles)" 500 [.home, .realEstate, .land] "Ley 1/2024 art. 233 2) a) (5 % between residents; 10 % with non-residents)") ⟨"GqGlobal.itp"⟩
 
 def itpT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((itp.run [] itpT []).map (·.due)) == [50000]
 
-def ibi : Family :=
-  R4.propertyValueFamily "Impuesto sobre Bienes Inmuebles, urban property (0,05 % of 30 % of land and building value)" 15 [.home, .realEstate, .land] "Ley n° 1/2024 (tax code) art. 208-214" (den := 100000)
+def ibi : Family := Family.withFamilyId (
+  R4.propertyValueFamily "Impuesto sobre Bienes Inmuebles, urban property (0,05 % of 30 % of land and building value)" 15 [.home, .realEstate, .land] "Ley n° 1/2024 (tax code) art. 208-214" (den := 100000)) ⟨"GqGlobal.ibi"⟩
 
 def ibiT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 1000000 }, { kind := .vehicle, value := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

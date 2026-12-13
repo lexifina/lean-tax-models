@@ -2,6 +2,8 @@ import IdGlobal.MF
 import IdGlobal.NonresidentShareIncome
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IdGlobal.FamilyIds
+import IdGlobal.ChargeIds
 
 /-!
 Indonesia, national income tax,2025/2026. PMK81/2024 art244:
@@ -60,10 +62,10 @@ def family : Family :=
     covers := []
     run := fun _ g previous =>
       let price := proceeds g
-      if price == 0 || previous.any (fun c => c.oecd == .cit && c.event == "disposal 1") then [] else
+      if price == 0 || previous.any (fun c => c.oecd == .cit && c.disposal == some 0) then [] else
       [charge .cit "PPh final transaksi penjualan saham di bursa" price id
         (fun x => divR .down (10 * x) BP)
-        (event := "disposal 1") (level := .central)
+        (event := "disposal 1") (disposal := some 0) (level := .central)
         (statute := "PMK81/2024 art244,245(1),484; PP41/1994 art1(1),PP14/1997 artI(1); verified resident company, actual domestic-exchange non-founder sale,0.1%gross proceeds, ordinary fiscal income already separated;2025/2026")] }
 
 def diagnostics (g : CanonGlobal) : List String :=
@@ -79,9 +81,9 @@ def wrapExistingFamily (f : Family) : Family :=
   { f with run := fun args g previous =>
       let charges := f.run args g previous
       let price := proceeds g
-      if price == 0 || f.name != "1100 PPh final penjualan saham di bursa (0.1 %)" then charges else
-        charges.filter (fun c => !(c.oecd == .pit && c.event == "disposal 1" &&
-          c.tax == "PPh final penjualan saham di bursa (0.1 %)" && c.base == price)) }
+      if price == 0 || f.id != some IdGlobal.FamilyIds.fam1100PphFinalPenjualanSahamDiBursa01 then charges else
+        charges.filter (fun c => !(c.oecd == .pit && c.disposal == some 0 &&
+          c.isId IdGlobal.ChargeIds.PPhFinalPenjualanSahamDiBursa01 && c.base == price)) }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with

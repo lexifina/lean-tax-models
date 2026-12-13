@@ -39,9 +39,14 @@ def has (j : Json) (k : String) : Bool :=
 
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 
-/-- True while the payroll parameter record for Colorado carries no leave contribution of its own. -/
+/-- True while the payroll parameter record for Colorado carries no leave contribution of its own. L057 (reviewer D16
+2026-12-12): checked at build time (the `#guard` below), no longer read by `charges` at run time: a leave contribution
+added to the engine record fails the build instead of switching this family off by its name text. -/
 def engineHasNone : Bool :=
   !(PayrollParams26.pCO.contribs.any (fun c => (c.name.splitOn "leave").length > 1 || (c.name.splitOn "FAMLI").length > 1))
+
+-- provenance: property (L057 reviewer D16: the Colorado payroll engine record carries no leave / FAMLI contribution, so this family is the only one booking the FAMLI premium)
+#guard engineHasNone
 
 /-- One share (0.44 %) of the 2026 premium on wages up to the 2026 Social Security wage base, in cents. -/
 def shareCents (wages : Int) : Int := divR .halfUp (min (pos wages) 184500 * 44) 100
@@ -52,7 +57,7 @@ def shareCents (wages : Int) : Int := divR .halfUp (min (pos wages) 184500 * 44)
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CO" || !engineHasNone then [] else
+  if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "CO" then [] else
   let raws := arr (h.getObjValD TaxKernel.K.«adults».name)
   (g.household.adults.zipIdx).flatMap fun (a, i) =>
     if a.wages ≤ 0 then [] else

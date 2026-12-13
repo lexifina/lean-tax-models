@@ -15,6 +15,10 @@ from `y2026/build/b1/mo_cfg.json`.
 | 5121 imposto de consumo | same (A): DSAJ annotated Lei 4/99/M, no change after Lei 9/2015 and 8/2008 (research K) |
 | 1200 ICR | unknown (C): income of 2026 set by the 2027 budget law, not published |
 | all other families | unknown (grade C) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D14 2026-12-12): in 1 arm(s) every tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's family does not reach (agentD14/vac6.py: agentD12/vac3.py / vac4.py R1-R7, with an inline family taken as its own struct literal, structure fields and local binders not counted as references, and no use of the earlier charges by the family), so the filter kept every charge.
 -/
 
 namespace CnmoGlobal.Y2026
@@ -30,8 +34,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5121 imposto de consumo" => .replace ((CnmoGlobal.model.families.filter (·.name == "5121 imposto de consumo")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto complementar de rendimentos", "Social Security Fund contribution (employer, MOP 60 a month)", "Urban property tax, let (8 % of the rent in 2025, less MOP 3,500)", "Urban property tax, own use (6 % of 90 % of the ratable value, less MOP 3,500)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: DSAJ annotated Lei n.º 4/99/M (fetched 22.11.2026, notes to Lei n.º 24/2024) lists Group III amendments only to Lei n.º 9/2015 and Group II to Lei n.º 8/2008; Orçamento de 2026 (Lei n.º 13/2025) has no consumption-tax clause (research K)" } })
+  | "5121 imposto de consumo" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: DSAJ annotated Lei n.º 4/99/M (fetched 22.11.2026, notes to Lei n.º 24/2024) lists Group III amendments only to Lei n.º 9/2015 and Group II to Lei n.º 8/2008; Orçamento de 2026 (Lei n.º 13/2025) has no consumption-tax clause (research K)" } })
   | "5123 customs import duty (WTO IDB 2025)" =>
     .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C446) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C446_2026, 74 requests) for the 22 HS6 of customs/packs/cn-mo.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C446): ... (Reviewer R6; builder B7, B)"
   | "2200 Social Security Fund contribution (employer MOP 60 a month)" =>
@@ -103,6 +107,10 @@ def moSeloBands (v : Int) : Int :=
 def moSeloEscritura (v : Int) (exemptTransfer : Bool) : Int :=
   divR .down ((if exemptTransfer then 25 else 50) * v) 10000
 
+/-- Lei n.º 13/2025 (Orçamento de 2026) artigo 12: the 2026 exemption of a resident's first dwelling purchase,
+«isentos do imposto do selo sobre o valor até $6 000 000,00». -/
+def moSeloHomeExemption26 : Int := 6000000
+
 def seloTransmissao26 : Family :=
   { name := "4400 Imposto do selo sobre transmissões de bens imóveis", covers := [.transactions],
     run := fun _ g _ =>
@@ -110,7 +118,7 @@ def seloTransmissao26 : Family :=
         if !p.kind.isRealEstate then none else
         let v := max p.price p.assessed
         let exempt := g.entity != .company && p.kind == .home && p.firstHome && !p.nonResident
-        let duty := if exempt then moSeloBands v - moSeloBands (min v 6000000) else moSeloBands v
+        let duty := if exempt then moSeloBands v - moSeloBands (min v moSeloHomeExemption26) else moSeloBands v
         let due := duty + divR .down (5 * duty) 100 + moSeloEscritura v (exempt && duty == 0)
         if due ≤ 0 then none else
         some (flatCharge .transactions (if exempt then "Imposto do selo, transmissão de imóvel (first 6 000 000 exempt, 2026)" else "Imposto do selo, transmissão de imóvel (1 / 2 / 3 %, plus 5 %)") due
@@ -121,6 +129,20 @@ def seloTransmissao26 : Family :=
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000 }] } []).map (·.due)) == [229000]
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 8000000, firstHome := true }] } []).map (·.due)) == [103000]
 #guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 5000000, firstHome := true }] } []).map (·.due)) == [12500]
+
+/- Lei n.º 13/2025 art. 12 and Tabela Geral arts. 42, 15, 13 (O9, 13 Dec 2026). Price 7,345,633, first home:
+artigo 42 on the whole: (1 x 2,000,000 + 2 x 2,000,000 + 3 x 3,345,633) / 100 = 16,036,899 / 100 = 160,368 (down);
+on the exempt 6,000,000: (2,000,000 + 4,000,000 + 6,000,000) / 100 = 120,000; duty 40,368; artigo 15: 5 % = 2,018.4 ->
+2,018; artigo 13: 5 per mille x 7,345,633 = 36,728.165 -> 36,728; due 40,368 + 2,018 + 36,728 = 79,114.
+Not first home: 160,368 + 8,018 (8,018.4) + 36,728 = 205,114. -/
+-- provenance: statute (Lei n.º 5/2024 art. 2.º Tabela Geral art. 42 "Até 2 000 000 patacas 1%"; art. 15 "5%"; art. 13 "5‰"; Lei n.º 13/2025 art. 12 "$6 000 000,00")
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 7345633, firstHome := true }] } []).map (·.due)) == [79114]
+#guard ((seloTransmissao26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 7345633 }] } []).map (·.due)) == [205114]
+/- Lei n.º 13/2025 art. 22: «fixado ... em $600 000,00 ..., aplicando-se ao rendimento que exceda esse valor a taxa
+de 12%» (the article names the income of 2025, taxed in the 2026 budget year). Self-employment 1,234,567:
+12 % x (1,234,567 - 600,000) = 12 % x 634,567 = 76,148.04 -> 76,148 (down). -/
+-- provenance: statute (Lei n.º 13/2025 art. 22: "$600 000,00", "a taxa de 12%")
+#guard ((individualIcrFamily26.run [] { id := "h", household := { id := "h", adults := [{ age := 40, selfEmployment := 1234567 }] } } []).map (·.due)) == [76148]
 
 /-- Explicit non-resident flag on the input JSON line (`"nonResident": true`, `"resident": false`,
 `"moResidentStatus": "nonResident"`, or `"residentStatus": "nonResident"`). Absent means a Macao SAR resident,
@@ -196,7 +218,29 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CnmoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5121 imposto de consumo"].all fun n => (CnmoGlobal.model.families.filter (·.name == n)).length == 1
+section L057D15
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the tax-prefix drop that reviewer D14 removed from the arm "5121 imposto de consumo" on a static analysis (agentD14/vac6.py) is vacuous for all inputs: every family the arm rewrites keeps all its charges under that drop, so the plan with and without it is the same. -/
+theorem dropVacuous1 : ∀ f ∈ CnmoGlobal.model.families, f.name = "5121 imposto de consumo" →
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["Imposto complementar de rendimentos", "Social Security Fund contribution (employer, MOP 60 a month)", "Urban property tax, let (8 % of the rent in 2025, less MOP 3,500)", "Urban property tax, own use (6 % of 90 % of the ratable value, less MOP 3,500)", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [CnmoGlobal.Consumption.families, CnmoGlobal.Corporate.families, CnmoGlobal.Customs.families, CnmoGlobal.Other.families, CnmoGlobal.Property.families, CnmoGlobal.Social.families, CnmoGlobal.base, CnmoGlobal.model, List.forall_mem_append, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  repeat' apply And.intro
+  all_goals intro hn
+  all_goals (try (exfalso; revert hn; decide))
+  all_goals (intro a g p; apply List.filter_taxPrefix_vacuous)
+  all_goals (try simp only [List.forall_mem_cons, List.forall_mem_map, List.forall_mem_filter, List.forall_mem_flatMap, List.not_mem_nil, false_implies, implies_true, and_true, List.forall_mem_ite, CnmoGlobal.Consumption.qualifiedExcise2025])
+  all_goals (try simp [ExciseRule.toCharge_tax, charge_tax, ExciseRule.toCharge_tax, CnmoGlobal.Consumption.rules, CnmoGlobal.Consumption.rules])
+  all_goals (try (intros; simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, ExciseRule.toCharge_tax, CnmoGlobal.Consumption.rules, CnmoGlobal.Consumption.qualifiedExcise2025, CnmoGlobal.Consumption.rules]))
+  all_goals (try (intros; split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, ExciseRule.toCharge_tax, CnmoGlobal.Consumption.rules, CnmoGlobal.Consumption.qualifiedExcise2025, CnmoGlobal.Consumption.rules]))
+  all_goals (try (intros; split <;> split <;> simp_all [Wht.chargeOf_tax, ExciseRule.toCharge_tax, VehicleTax.toChargeIn_tax, charge_tax, flatCharge_tax, Charge.withIdOpt_tax, CorpRegime.citCharge_tax, Vat.basketCharge_oecd_tax, Vat.businessCharge_oecd_tax, ExciseRule.toCharge_tax, CnmoGlobal.Consumption.rules, CnmoGlobal.Consumption.qualifiedExcise2025, CnmoGlobal.Consumption.rules]))
+
+end L057D15
 
 end CnmoGlobal.Y2026
 

@@ -1,3 +1,4 @@
+import TzGlobal.Sub
 import TzTax.Legacy
 import TzGlobal.Consumption
 import TzGlobal.Corporate
@@ -17,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry TzTax.country) with
+    inputNotes := TzGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside TzSub, reported
     families := [vat, excise, corporate, stampConv, stampShares, mvFirstReg, nssf, sdl, wcf, divWht, intWht], unsupported,
     notes := ["Tanzania 2025 (R4)"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (TzTax.country.computeWith args c).toJson :=
   conservative_pit model TzTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

@@ -206,3 +206,54 @@ def compute (p : Params) (d : Decl) : Result :=
       + (if d.year = 2026 then min red (giftsReduction p d rni) else 0)) ce }
 
 end FrTax26
+
+-- B5 statute tests: begin (euros, income 2026; expected values by arithmetic from the anchored formulas (Anchors.lean) and the quoted articles; not the model's output)
+-- provenance: statute (CGI art. 158, 6: rentes viagères à titre onéreux taxable for 70 % (entry before 50), 50 % (50 to 59), 40 % (60 to 69), 30 % (70 or over), via anchor anchor_FrTax26_annuities): 10 000 € in each of 1AW, 1BW, 1CW, 1DW, then all four
+#guard FrTax26.annuities { year := 2026, boxes := Std.HashMap.ofList [("1AW", 10000)] } == 7000
+#guard FrTax26.annuities { year := 2026, boxes := Std.HashMap.ofList [("1BW", 10000)] } == 5000
+#guard FrTax26.annuities { year := 2026, boxes := Std.HashMap.ofList [("1CW", 10000)] } == 4000
+#guard FrTax26.annuities { year := 2026, boxes := Std.HashMap.ofList [("1DW", 10000)] } == 3000
+#guard FrTax26.annuities { year := 2026, boxes := Std.HashMap.ofList [("1AW", 10000), ("1BW", 10000), ("1CW", 10000), ("1DW", 10000)] } == 19000
+-- provenance: statute (CGI art. 32, 1: micro-foncier "abattement de 30 %"; art. 28 / 31 régime réel: revenus 4BA less déficits 4BB / 4BD, via anchor anchor_FrTax26_propertyIncome): 4BE 10 000 €; 4BA 20 000 € with 4BB 5 000 € and 4BD 1 000 €
+#guard FrTax26.propertyIncome { year := 2026, boxes := Std.HashMap.ofList [("4BE", 10000)] } == 7000
+#guard FrTax26.propertyIncome { year := 2026, boxes := Std.HashMap.ofList [("4BA", 20000), ("4BB", 5000), ("4BD", 1000)] } == 14000
+-- provenance: statute (CGI art. 125-0 A, I, 1° quater (2CH): abattement de 4 600 € (single) / 9 200 € (couple soumis à imposition commune), via anchor anchor_FrTax26_lifeInsuranceAtScale): 2CH 10 000 € single / couple (0AM)
+#guard FrTax26.lifeInsuranceAtScale { year := 2026, boxes := Std.HashMap.ofList [("2CH", 10000)] } == 5400
+#guard FrTax26.lifeInsuranceAtScale { year := 2026, boxes := Std.HashMap.ofList [("2CH", 10000), ("0AM", 1)] } == 800
+-- provenance: statute (CGI art. 151-0, II: versement libératoire at "1 %" (ventes, 5TA), "1,7 %" (services, 5TB), "2,2 %" (BNC, 5TE) of the receipts, via anchor anchor_FrTax26_flatLevyPaid): 10 000 € in each box
+#guard FrTax26.flatLevyPaid { year := 2026, boxes := Std.HashMap.ofList [("5TA", 10000)] } == 100
+#guard FrTax26.flatLevyPaid { year := 2026, boxes := Std.HashMap.ofList [("5TB", 10000)] } == 170
+#guard FrTax26.flatLevyPaid { year := 2026, boxes := Std.HashMap.ofList [("5TE", 10000)] } == 220
+-- provenance: statute (CGI art. 199 quindecies: réduction de 25 % des dépenses de dépendance et d'hébergement, "dans la limite annuelle de 10 000 €" par personne hébergée, via anchor anchor_FrTax26_careHomeReduction): 7CD 8 000 € / 20 000 €; 7CD and 7CE 20 000 € each
+#guard FrTax26.careHomeReduction { year := 2026, boxes := Std.HashMap.ofList [("7CD", 8000)] } == 2000
+#guard FrTax26.careHomeReduction { year := 2026, boxes := Std.HashMap.ofList [("7CD", 20000)] } == 2500
+#guard FrTax26.careHomeReduction { year := 2026, boxes := Std.HashMap.ofList [("7CD", 20000), ("7CE", 20000)] } == 5000
+-- provenance: statute (CGI art. 199 quater F: réduction de 61 € (collège), 153 € (lycée), 183 € (enseignement supérieur) par enfant, via anchor anchor_FrTax26_schoolReduction): one child at each level; two at the collège
+#guard FrTax26.schoolReduction { year := 2026, boxes := Std.HashMap.ofList [("7EA", 1), ("7EC", 1), ("7EF", 1)] } == 397
+#guard FrTax26.schoolReduction { year := 2026, boxes := Std.HashMap.ofList [("7EA", 2)] } == 122
+-- provenance: statute (CGI art. 50-0, 1 / 102 ter, 1: abattement 71 % (ventes, 5KO), 50 % (services, 5KP), 34 % (BNC, 5HQ), "ne peut être inférieur à 305 €", via anchors anchor_FrTax26_microCategories, anchor_FrTax26_microNet): receipts 100 000 € in each box; 300 € and 1 000 € of sales
+#guard FrTax26.microNet { year := 2026, boxes := Std.HashMap.ofList [("5KO", 100000)] } == 29000
+#guard FrTax26.microNet { year := 2026, boxes := Std.HashMap.ofList [("5KP", 100000)] } == 50000
+#guard FrTax26.microNet { year := 2026, boxes := Std.HashMap.ofList [("5HQ", 100000)] } == 66000
+#guard FrTax26.microNet { year := 2026, boxes := Std.HashMap.ofList [("5KO", 300)] } == 0
+#guard FrTax26.microNet { year := 2026, boxes := Std.HashMap.ofList [("5KO", 1000)] } == 290
+-- provenance: statute (CGI art. 223 sexies, 1: contribution exceptionnelle 3 % du revenu fiscal de référence entre 250 000 € et 500 000 € (célibataire) / 500 000 € et 1 000 000 € (couple), 4 % au-delà, via anchor anchor_FrTax26_cehr): RFR 250 000 / 300 000 / 600 000 € single; 600 000 / 1 100 000 € couple
+#guard FrTax26.cehr { year := 2026, boxes := Std.HashMap.ofList [] } 250000 == 0
+#guard FrTax26.cehr { year := 2026, boxes := Std.HashMap.ofList [] } 300000 == 1500
+#guard FrTax26.cehr { year := 2026, boxes := Std.HashMap.ofList [] } 600000 == 11500
+#guard FrTax26.cehr { year := 2026, boxes := Std.HashMap.ofList [("0AM", 1)] } 600000 == 3000
+#guard FrTax26.cehr { year := 2026, boxes := Std.HashMap.ofList [("0AM", 1)] } 1100000 == 19000
+-- provenance: statute (CGI art. 154 quinquies, I: CSG on revenus du patrimoine deductible "à hauteur de 6,8 points" where taxed at the scale (option 2OP), via anchor anchor_FrTax26_csgOnInvestments): 2BH 10 000 € with / without the option
+#guard FrTax26.csgOnInvestments { year := 2026, boxes := Std.HashMap.ofList [("2BH", 10000), ("2OP", 1)] } == 680
+#guard FrTax26.csgOnInvestments { year := 2026, boxes := Std.HashMap.ofList [("2BH", 10000)] } == 0
+-- provenance: statute (CGI art. 81 quater, I: overtime pay exempt "dans une limite annuelle égale à 7 500 €", via anchor anchor_FrTax26_taxableOvertime): 1GH 7 500 / 7 501 / 10 000 € (déclarant 1), 1HH 9 000 € (déclarant 2)
+#guard FrTax26.taxableOvertime { year := 2026, boxes := Std.HashMap.ofList [("1GH", 7500)] } .v == 0
+#guard FrTax26.taxableOvertime { year := 2026, boxes := Std.HashMap.ofList [("1GH", 7501)] } .v == 1
+#guard FrTax26.taxableOvertime { year := 2026, boxes := Std.HashMap.ofList [("1GH", 10000)] } .v == 2500
+#guard FrTax26.taxableOvertime { year := 2026, boxes := Std.HashMap.ofList [("1HH", 9000)] } .c == 1500
+-- provenance: statute (CGI art. 157 bis: contribuables "âgés de plus de 65 ans au 31 décembre de l'année d'imposition" (born before 1962 for income 2026), via anchor anchor_FrTax26_over65; art. 195, 1 f: "âgés de plus de 74 ans" (born 1952 or earlier), via anchor anchor_FrTax26_over74): birth year in 0DA
+#guard FrTax26.over65 { year := 2026, boxes := Std.HashMap.ofList [("0DA", 1961)] } "0DA" == true
+#guard FrTax26.over65 { year := 2026, boxes := Std.HashMap.ofList [("0DA", 1962)] } "0DA" == false
+#guard FrTax26.over74 { year := 2026, boxes := Std.HashMap.ofList [("0DA", 1952)] } "0DA" == true
+#guard FrTax26.over74 { year := 2026, boxes := Std.HashMap.ofList [("0DA", 1953)] } "0DA" == false
+-- B5 statute tests: end

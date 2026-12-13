@@ -1,4 +1,5 @@
 import KhGlobal.Pit
+import KhGlobal.FamilyIds
 
 /-!
 # Cambodia 2025: employer contributions to the National Social Security Fund (2200)
@@ -21,13 +22,16 @@ registration (eight employees, PwC), public-sector employees (separate guidance)
 namespace KhGlobal.Social
 open TaxKernel TaxKernel.Global
 
+/-- SD144/2021 art4: monthly ceiling «១ ២០០ ០០០(មួយលានពីរសែន)រៀល», twelve months. -/
+def nssfCapAnnual : Int := 12 * 1200000
+
 def fam0 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer],
+  { name := "2200 employer social contributions", id := some KhGlobal.FamilyIds.fam2200EmployerSocialContributions, covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "NSSF occupational risks (employer 0.8 %)" a.wages (fun w => min (pos w) 14400000) (fun b => divR .down (80 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "NSSF occupational risk scheme (not read); PwC Worldwide Tax Summaries, Cambodia, Individual - Other taxes, last reviewed 8 September 2025 (an archived copy 2025-12-15, asiapac/kh/law/pwc_kh_indother_wb20251215.txt); Deloitte Cambodia Highlights 2025 (updated August 2025), 'Social security contributions' (asiapac/kh/law/deloitte_kh_2025.txt)"))
+        charge .sscEmployer "NSSF occupational risks (employer 0.8 %)" a.wages (fun w => min (pos w) nssfCapAnnual) (fun b => divR .down (80 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "NSSF occupational risk scheme (not read); PwC Worldwide Tax Summaries, Cambodia, Individual - Other taxes, last reviewed 8 September 2025 (an archived copy 2025-12-15, asiapac/kh/law/pwc_kh_indother_wb20251215.txt); Deloitte Cambodia Highlights 2025 (updated August 2025), 'Social security contributions' (asiapac/kh/law/deloitte_kh_2025.txt)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "NSSF health care (employer 2.6 %)" a.wages (fun w => min (pos w) 14400000) (fun b => divR .down (260 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "NSSF health care scheme (not read); PwC Worldwide Tax Summaries, Cambodia, Individual - Other taxes, last reviewed 8 September 2025 (an archived copy 2025-12-15, asiapac/kh/law/pwc_kh_indother_wb20251215.txt); Deloitte Cambodia Highlights 2025 (updated August 2025), 'Social security contributions' (asiapac/kh/law/deloitte_kh_2025.txt)"))
+        charge .sscEmployer "NSSF health care (employer 2.6 %)" a.wages (fun w => min (pos w) nssfCapAnnual) (fun b => divR .down (260 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "NSSF health care scheme (not read); PwC Worldwide Tax Summaries, Cambodia, Individual - Other taxes, last reviewed 8 September 2025 (an archived copy 2025-12-15, asiapac/kh/law/pwc_kh_indother_wb20251215.txt); Deloitte Cambodia Highlights 2025 (updated August 2025), 'Social security contributions' (asiapac/kh/law/deloitte_kh_2025.txt)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && KhTax.nssfPensionCovered g.household k).map fun (a, k) =>
         charge .sscEmployer "NSSF old-age pension (employer 2 %, first stage)" a.wages KhTax.nssfPensionBase (fun b => perPeriod 12 (fun m => divR .down (200 * m) BP) b) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Official MLVT Sub-Decree 32 (4 March 2021) arts.2-3,5,8-9,33-34; Sub-Decree 144 (19 August 2021) art.4; Prakas 170 (5 July 2022) cl.2. Covered Labour Law employees, monthly 2% on KHR400000-1200000 base; both 2025/2026 in first five-year stage; owners/KH/LAW_NOTES.md has official URLs, hashes and Khmer quotations")) }
 

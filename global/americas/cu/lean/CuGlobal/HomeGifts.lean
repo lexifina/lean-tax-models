@@ -40,7 +40,7 @@ def issue (g : CanonGlobal) (t : Transfer) (x : TransferX) (j : Json) : Option S
   else if deedGift x j then none
   else if t.assessed < 0 then
     some "statutory dwelling value (assessed) absent; reference minimum or authority-updated value required by Ley113 art203"
-  else if x.realPropertyValue >= 0 && x.realPropertyValue != t.assessed then
+  else if x.realPropertyValue.any (· != t.assessed) then
     some "partial/mixed property value conflicts with the whole dwelling classification; not modelled"
   else none
 

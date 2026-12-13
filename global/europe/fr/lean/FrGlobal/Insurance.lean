@@ -37,8 +37,8 @@ def taxName : String := "taxe sur les conventions d'assurances (incendie)"
 
 def contract : RecordLevy :=
   { list := .documents, tax := taxName, kinds := ["insurancePolicy"],
-    conds := [.textOr "role" ["issuer"] "issuer", .flag "insurerTaxable" true],
-    validFrom := "2025-01-01", validTo := "2027-01-01",
+    conds := [.textOr TaxKernel.K.«role» ["issuer"] "issuer", .flag TaxKernel.K.«insurerTaxable» true],
+    validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1),
     statute := "CGI991,1001,1724; annual fire-insurance contract assessment" }
 
 def optionalText (r : Lean.Json) (key fallback : String) : Except String String :=

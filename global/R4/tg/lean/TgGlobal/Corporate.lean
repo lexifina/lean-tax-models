@@ -62,7 +62,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
 
 def withCorporateNotes2026 (dated : DatedModel) : DatedModel :=
   { dated with years := dated.years.map fun model =>
-      if model.year == "2026" then
+      if (toString model.year) == "2026" then
         { model with unsupported := fun args canon => model.unsupported args canon ++ corporateNotes canon }
       else model }
 

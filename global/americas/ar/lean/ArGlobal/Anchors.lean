@@ -1,3 +1,4 @@
+import ArGlobal.Consumption
 import ArGlobal.Social
 import ArGlobal.Y2026.Corporate
 import ArGlobal.Y2026.Pit.Basic
@@ -30,3 +31,11 @@ theorem anchor_ArGlobal_Y2026_Corporate_wht_dividend : (ArGlobal.Y2026.Corporate
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/ley23660_texact.txt (sha256 a439243e40d2e05c, offset 16090), in force: Ley 23.660 art. 16 a) (5 % as substituted by Ley 25.239) with Ley 25.565 art. 80 restoring 6 % (InfoLEG texto actualizado); the model docstring quotes the wording that Ley 27.802 art. 165 puts in force from 1 Jan 2027, same 6 %: "por art. 80 de la Ley N° 25.565 B.O. 21/3/2002, se restituye al (6 %) la alícuota en concepto de contribución patronal al Sistema de Obras Sociales". Reviewed. -/
 theorem anchor_ArGlobal_Social_obraSocial : ArGlobal.Social.obraSocial.sched = TaxKernel.Schedule.flat 600 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/iva_23349_texact.txt (sha256 07592d04b64649f9, offset 114713), in force: Ley de IVA (t.o. 1997, Ley 23.349) art. 28 first para., InfoLEG texto actualizado (id in law/iva_23349_texact.htm); the Decreto 2312/2002 19 % note covered 18.11.2002-17.1.2003 only; in force 2026; 21 % = 2100 bp; reduced = "cincuenta por ciento (50%) de la establecida en el primer párrafo" = 10,5 % = 1050 bp: "La alícuota del impuesto será del veintiuno por ciento (21%).". Reviewed. -/
+theorem anchor_ArGlobal_Consumption_vat_o8 : ArGlobal.Consumption.vat.standard = 2100 ∧ ArGlobal.Consumption.vat.reduced = 1050 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ley24674_texact.txt (sha256 ccabf60e94f444b7, offset 24414), in force: Ley 24.674 (impuestos internos), InfoLEG texto actualizado id 38621: art.15 cigarrillos 73 % (Ley 27.742 art. 230); art.16 "tasa del veinte por ciento (20%)"; art.18 "veinticinco por ciento (25%)"; art.25 cervezas "catorce por ciento (14%)", exempt "hasta uno coma dos grados de alcohol en volumen (1,2° GL)"; art.23 c) "(i) 1a clase ... veinte por ciento (20%) (ii) 2a clase ... veintiséis por ciento (26%)"; art.26 "OCHO POR CIENTO (8%)"; in force 2026: "un gravamen del setenta y tres por ciento (73%)". Reviewed. -/
+theorem anchor_ArGlobal_Consumption_internos_o8 : (ArGlobal.Consumption.internos.map (·.adValoremBp)) = [7300, 2000, 2500, 0, 1400, 2000, 2600, 800] := by decide

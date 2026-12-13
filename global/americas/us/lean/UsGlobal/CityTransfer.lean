@@ -1,3 +1,4 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import UsGlobal.Transfers
 import TaxKernel.Keys
@@ -138,29 +139,29 @@ def cityF : Family :=
       if g.year != 2026 then [] else
       (g.purchases.zipIdx.flatMap fun (p, i) =>
         if !p.kind.isRealEstate || p.price ≤ 0 then [] else
-        if p.region == "CA-SM" then
+        if UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-SM» then
           [charge .transactions "Documentary transfer tax (LA County, Santa Monica sale)" p.price id UsGlobal.Transfers.countyDtt
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "Cal. R&TC § 11911 (a); City of Santa Monica page (fetched 2026-12-01): County \"$.55 per $500 of transfer value\""),
            charge .transactions "Documentary transfer tax (City of Santa Monica)" p.price id smCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "City of Santa Monica, Measure GS (from 2023-03-01): $3 / $6 / $56 per $1,000 of the whole value under $5 m / $5 m to $7,999,999.99 / from $8 m")]
-        else if p.region == "CA-SF" then
+        else if UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-SF» then
           [charge .transactions "Real property transfer tax (City and County of San Francisco)" p.price id sfCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "SF Business and Tax Regulations Code art. 12-C s. 1102 (Prop I 2020): $2.50 / $3.40 / $3.75 / $11.25 / $27.50 / $30.00 per $500 or part of the whole value; tiers above $100 / $250,000 / from $1 m / $5 m / $10 m / $25 m (sf.gov Transfer tax)")]
-        else if p.region == "CA-BK" then
+        else if UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-BK» then
           [charge .transactions "Property transfer tax (City of Berkeley)" p.price id bkCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "City of Berkeley property transfer tax 2026: \"1.5% for properties up to $1.7M and 2.5% for properties over $1.7M\" (whole price)")]
-        else if p.region == "CA-CC" then
+        else if UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-CC» then
           [charge .transactions "Documentary transfer tax (LA County, Culver City sale)" p.price id UsGlobal.Transfers.countyDtt
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500; no credit for non-conforming charter city tax"),
            charge .transactions "Real property transfer tax (City of Culver City)" p.price id culverCity
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "Culver City Municipal Code § 3.08.400(A) (Measure RE): marginal 0.45% / 1.5% / 3.0% / 4.00%")]
-        else if p.region == "CA-LA-CONF" then
+        else if UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-LA-CONF» then
           [charge .transactions "Documentary transfer tax (LA County, after § 11911(c) city credit)" p.price id laCountyDttAfterCredit
              (event := s!"purchase {i + 1}") (level := .local)
              (statute := "Cal. R&TC § 11911(a), (c): $0.55 per $500 county rate less $0.275 per $500 conforming city credit"),
@@ -175,7 +176,7 @@ def njGradF : Family :=
       if g.year != 2026 then [] else
       g.purchases.zipIdx.flatMap fun (p, i) =>
         let j := facts g i
-        if !(p.kind.isRealEstate && p.region == "NJ" && TaxKernel.K.«residential».bool j && isSeller j) || njGrad p.price == 0 then [] else
+        if !(p.kind.isRealEstate && UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«NJ» && TaxKernel.K.«residential».bool j && isSeller j) || njGrad p.price == 0 then [] else
         [charge .transactions "New Jersey graduated percent fee (seller)" p.price id njGrad
            (event := s!"purchase {i + 1}") (level := .state)
            (statute := s!"N.J.S.A. 46:15-7.2 (from 2025-07-10; NJ Treasury realty page): {njGradBp p.price} bp of the total consideration, Class 2 residential, paid by the seller")] }
@@ -183,11 +184,11 @@ def njGradF : Family :=
 def families : List Family := [cityF, njGradF]
 
 def notes (g : CanonGlobal) : List String :=
-  when (g.purchases.any fun p => p.kind.isRealEstate && (p.region == "CA-SM" || p.region == "CA-BK" || p.region == "CA-SF" || p.region == "NJ") && g.year != 2026)
+  when (g.purchases.any fun p => p.kind.isRealEstate && (UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-SM» || UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-BK» || UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-SF» || UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«NJ») && g.year != 2026)
     "4400 grade C: Santa Monica, Berkeley, San Francisco and New Jersey graduated transfer taxes are modelled for 2026 only"
-  ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-BK")
+  ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-BK»)
     "4400: Berkeley transfer tax without the Alameda County documentary transfer tax and the seismic / home-hardening rebates"
-  ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && p.region == "CA-SM")
+  ++ when (g.year == 2026 && g.purchases.any fun p => p.kind.isRealEstate && UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-SM»)
     "4400: Santa Monica transfer tax without the affordable-housing exemption"
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -319,7 +319,7 @@ def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 12
 #guard (listedTaxParts2026 { age := 40, salary := 0, business := 0, other := 600000, c80 := 0 }
   12000000).2.2 = 1484375 * (BP * BP)
 
-def compute (literal : Bool) (c : Canon) : Out :=
+def compute (literal : Bool) (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   /- 2026: Income-tax Act2025 ss20(1),21,22(1)(a), effective1April2026.
@@ -620,7 +620,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
        "s. 80TTA/80TTB interest deductions not applied",
        "enacted Finance Act 2025 not reached: Finance Bill clauses + Department tables used (tier B)"])
 
-def out (c : Canon) : Out := compute false c
+def out (c : HouseholdLine) : Out := compute false c
 
 def country : Country :=
   { code := "IN", name := "India (FY 2025-26, new and old regime)", currency := "INR", year := "2025-26", compute := out,
@@ -640,3 +640,134 @@ payable 31,647 -> 31,650. -/
   let t := sched.tax Rule.unitDown ti; t - rebateNew ti t ≤ ti - 1200000
 
 end InTax
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): tax year 2026 (regimeTax2026, personTI, compute), by hand from the Finance Act 2026
+(Act 4 of 2026, Gazette 30.3.2026, law/in_egazette_271439_finance_act_2026_2026-03-30.txt).
+First Schedule Part I-B Paragraph A (I) (old rates): nil to 250000, 5 % to 500000, "₹ 12500 plus 20%" to 1000000, "₹ 112500
+plus 30%" above; (II) resident 60 to under 80: nil to 300000, "₹ 10000 plus 20%", "₹ 110000 plus 30%"; (III) 80 or more:
+nil to 500000, "₹ 100000 plus 30%". Total income 1500000: 112500 + 150000 = 262500 (ages 40, 59), 110000 + 150000 =
+260000 (60, 79), 100000 + 150000 = 250000 (80); s. 3 (15) cess 4 %: 10500 / 10400 / 10000. Income-tax Act 2025 s. 156
+rebate up to 12500 at a total income of at most 500000: 500000 -> nil; 500001 -> 12500.2 + 500.008 cess, payable
+13000.208 -> s. 516 rounding 13000 -> (12500, 0, 500). s. 3 Table surcharge 10 / 15 / 25 / 37 % (s. 202 default rates
+capped at 25 %): 25000000 old: 7312500, 25 % = 1828125 (marginal-relief cap 6684375 + 5000000 - 7312500 = 4371875 not
+binding), cess 4 % of 9140625 = 365625; new: 300000 + 30 % x 22600000 = 7080000, 1770000, 354000; 60000000 old:
+17812500, 37 % = 6590625, 976125; new: 17580000, 25 % = 4395000, 879000. s. 3 (2) agricultural income above ₹5000
+(rates on total + agricultural less the tax on agricultural + exemption limit): old, 1000000 with 100000:
+142500 - 5000 = 137500 (cess 5500); age 60: 140000 - 5000 = 135000; age 80: 130000 - 20000 = 110000; new (s. 202:
+4 / 8 / 12 / 16 / 20 / 24 lakh at 5 % steps to 30 %), 2000000 with 100000: 225000 - 5000 = 220000; with exactly 5000
+no integration: 200000. Standard deduction 50000 old / 75000 default, Chapter VIII (s. 123) 150000 ceiling: salary
+1500000 with 200000 of qualifying payments -> old 1300000, default 1425000. -/
+-- provenance: statute (Finance Act 2026 First Schedule Part I-B Paragraph A (I)-(III), s. 3 (2), (4) Table, (15); Income-tax Act 2025 ss. 19, 123, 156, 202, 516, law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard InTax.regimeTax2026 false 40 1500000 == (262500, 0, 10500)
+#guard InTax.regimeTax2026 false 59 1500000 == (262500, 0, 10500)
+#guard InTax.regimeTax2026 false 60 1500000 == (260000, 0, 10400)
+#guard InTax.regimeTax2026 false 79 1500000 == (260000, 0, 10400)
+#guard InTax.regimeTax2026 false 80 1500000 == (250000, 0, 10000)
+#guard InTax.regimeTax2026 false 40 500000 == (0, 0, 0)
+#guard InTax.regimeTax2026 false 40 500001 == (12500, 0, 500)
+#guard InTax.regimeTax2026 false 40 25000000 == (7312500, 1828125, 365625)
+#guard InTax.regimeTax2026 true 40 25000000 == (7080000, 1770000, 354000)
+#guard InTax.regimeTax2026 false 40 60000000 == (17812500, 6590625, 976125)
+#guard InTax.regimeTax2026 true 40 60000000 == (17580000, 4395000, 879000)
+#guard InTax.regimeTax2026 false 40 1000000 100000 == (137500, 0, 5500)
+#guard InTax.regimeTax2026 false 60 1000000 100000 == (135000, 0, 5400)
+#guard InTax.regimeTax2026 false 80 1000000 100000 == (110000, 0, 4400)
+#guard InTax.regimeTax2026 true 40 2000000 100000 == (220000, 0, 8800)
+#guard InTax.regimeTax2026 true 40 2000000 5000 == (200000, 0, 8000)
+#guard InTax.personTI false false { age := 40, salary := 1500000, business := 0, other := 0, c80 := 200000 } == 1300000
+#guard InTax.personTI true false { age := 40, salary := 1500000, business := 0, other := 0, c80 := 200000 } == 1425000
+/- Income-tax Act 2025 s. 22 (1) (a) 30 % of the annual value and (b) let-property borrowing interest, 2026: rent 3000000
+with interest 500000 -> 2100000 - 500000 = 1600000; s. 202: 120000, no rebate (above 1200000), cess 4800, payable
+124800; the old rates give more (292500). Finance Act 2026 s. 3 (2) for 2026 through compute: wages 2075000 less
+75000 = 2000000 with agricultural income 100000 -> 220000 (old: 2025000, 450000 - 5000 = 445000, higher). -/
+-- provenance: statute (Income-tax Act 2025 s. 22 (1) (a)-(b), s. 202; Finance Act 2026 s. 3 (2), law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard (InTax.compute false { id := "r", year := 2026, adults := [{ age := 40 }], rentalIncome := 3000000, raw := Lean.Json.mkObj [("inLetPropertyBorrowingInterest", Lean.toJson (500000 : Int))] }).incomeTax == 120000
+#guard (InTax.compute false { id := "a", year := 2026, adults := [{ age := 40, wages := 2075000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("agriculturalIncome", Lean.toJson (100000 : Int))]])] }).incomeTax == 220000
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection): Income-tax Act 2025 s. 198 (2) (a) "long-term capital gains exceeding ₹ 125000 at the
+rate of 12.5%", s. 198 (3) (gains reduced by the unused basic exemption of s. 202, ₹ 400000), Finance Act 2026 s. 3 (4)
+Table 10 (15 % above ₹ 10000000 for capital gains) and s. 3 (5) marginal relief ("Tn = Rn + Sn"), s. 3 (15) cess 4 %,
+s. 516 rounding to ten rupees. Other income 300000 with a gain of 1000000: 1000000 - 100000 - 125000 = 775000 at 12.5 % =
+96875; total income 1300000 (rebate: 96875 < 100000 above 1200000, none); cess 3875; payable 100750. A gain of 10010000
+alone: 12.5 % x (10010000 - 525000) = 1185625; surcharge 15 % = 177843.75 capped at the threshold amount 1184375 + 10 %
+plus the 10000 excess, 1312812.5 - 1185625 = 127187.5; cess 4 % of 1312812.5 = 52512.5; payable 1365325 -> 1365330;
+income-tax shown 1365330 - 127187 - 52512 = 1185631. -/
+-- provenance: statute (Income-tax Act 2025 ss. 156, 198 (2)-(3), 202, 516; Finance Act 2026 s. 3 (4) Table 10, (5), (15), law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard InTax.listedTaxParts2026 { age := 40, salary := 0, business := 0, other := 300000, c80 := 0 } 1000000 == (1300000, 0, 1250 * 775000 * TaxKernel.BP)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 300000, c80 := 0 } 1000000 == some (true, 1300000, 96875, 0, 3875)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 0, c80 := 0 } 10010000 == some (true, 10010000, 1185631, 127187, 52512)
+-- B8 statute tests (2): end
+
+-- B8 statute tests (3): begin
+/- B8 (wrong-number detection): tax year 2026, Income-tax Act 2025 s. 92 (2) (m) (i) (law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt):
+a confirmed receipt of 1500000 taxed as income from other sources of the adult who received it (per-adult input
+inReceiptIncomeByAdult), at the s. 202 rates: 20000 + 40000 + 15 % of 300000 = 105000; no s. 156 rebate (total income
+above 1200000 and the tax exceeds the excess, so no marginal relief either). -/
+-- provenance: statute (Income-tax Act 2025 ss. 92 (2) (m), 156, 202; Finance Act 2026 s. 3 (15), law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+#guard (InTax.compute false { id := "r", year := 2026, adults := [{ age := 40 }, { age := 38 }], raw := Lean.Json.mkObj [("inReceiptIncomeByAdult", Lean.Json.arr #[Lean.Json.mkObj [("amount", Lean.toJson (1500000 : Int))], Lean.Json.mkObj [("amount", Lean.toJson (0 : Int))]])] }).incomeTax == 105000
+-- B8 statute tests (3): end
+
+-- B8 statute tests (4): begin
+/- B8 (wrong-number detection): tax year 2026, Income-tax Act 2025 s. 24 (1) ("income computed separately under this Part as
+per their respective share shall be included in their total income"): other income of 3000000 owned in equal shares by two
+adults (inSharedOtherIncome) is 1500000 each, at the s. 202 rates 105000 each (no s. 156 rebate) -> 210000. -/
+-- provenance: statute (Income-tax Act 2025 ss. 24 (1), 156, 202, law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+#guard (InTax.compute false { id := "s", year := 2026, adults := [{ age := 40 }, { age := 38 }], raw := Lean.Json.mkObj [("inSharedOtherIncome", Lean.toJson (3000000 : Int))] }).incomeTax == 210000
+-- B8 statute tests (4): end
+
+-- O3C statute tests: begin
+/- O3C (wrong-number detection), tax year 2026, Income-tax Act 2025 s. 156 (rebate: new regime up to 60000 when total
+income does not exceed 1200000, above it marginal relief; old regime up to 12500 at 500000), s. 202 rates
+(4 / 8 / 12 / 16 / 20 / 24 lakh, 5 % steps), Finance Act 2026 s. 3 (15) cess 4 %, s. 516 rounding.
+New regime 1200000: tax 20000 + 40000 = 60000, rebate 60000 -> (0, 0, 0). 1210000: 60000 + 15 % of 10000 = 61500,
+rebate 61500 - 10000 = 51500, tax 10000, cess 400. rebateOld 500000 with tax 13000 -> 12500; at 500001 -> 0. -/
+-- provenance: statute (Income-tax Act 2025 ss. 156, 202, 516; Finance Act 2026 s. 3 (15), law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+#guard InTax.regimeTax2026 true 40 1200000 == (0, 0, 0)
+#guard InTax.regimeTax2026 true 40 1210000 == (10000, 0, 400)
+#guard InTax.regimeTax true 40 1210000 == (10000, 0, 400)
+#guard InTax.rebateNew 1200000 61000 == 60000
+#guard InTax.rebateNew 1210000 70000 == 60000
+#guard InTax.rebateOld 500000 13000 == 12500
+#guard InTax.rebateOld 500001 13000 == 0
+/- Finance Act 2026 s. 3 (4) surcharge 10 % above 50 lakh, 15 % above 1 crore, 25 % above 2 crore, 37 % (old) / 25 %
+(new) above 5 crore, with marginal relief (s. 3 (5): tax + surcharge at most the amount at the threshold plus the
+excess). With tax f(x) = 30 % of x (integer division): 6000000 -> 1800000, 10 % = 180000 (cap 1500000 + 1000000 -
+1800000 = 700000); 5000001 -> tax 1500000, 150000 capped at 1500000 + 1 - 1500000 = 1. 12000000 -> 3600000, 15 % =
+540000 (cap 3300000 + 2000000 - 3600000); 10000001 -> 450000 capped at 3300000 + 1 - 3000000 = 300001. 24000000 ->
+7200000, 25 % = 1800000; 20000001 -> 1500000 capped at 6900000 + 1 - 6000000 = 900001. 60000000 -> 18000000, new 25 % =
+4500000, old 37 % = 6660000 (cap 18750000 + 10000000 - 18000000 = 10750000); old 50000001 -> 5550000 capped at
+18750000 + 1 - 15000000 = 3750001. -/
+-- provenance: statute (Finance Act 2026 s. 3 (4) Table, (5), law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard InTax.surcharge true (fun x => x * 3 / 10) 6000000 == 180000
+#guard InTax.surcharge true (fun x => x * 3 / 10) 5000001 == 1
+#guard InTax.surcharge true (fun x => x * 3 / 10) 12000000 == 540000
+#guard InTax.surcharge true (fun x => x * 3 / 10) 10000001 == 300001
+#guard InTax.surcharge true (fun x => x * 3 / 10) 24000000 == 1800000
+#guard InTax.surcharge true (fun x => x * 3 / 10) 20000001 == 900001
+#guard InTax.surcharge true (fun x => x * 3 / 10) 60000000 == 4500000
+#guard InTax.surcharge false (fun x => x * 3 / 10) 60000000 == 6660000
+#guard InTax.surcharge false (fun x => x * 3 / 10) 50000001 == 3750001
+/- Income-tax Act 2025 s. 133 (1) (b) (ii), (2): 50 % of donations counted up to 10 % of gross total income less other
+deductions, old regime: other income 1000000, donations 200000 -> min(200000, 100000) / 2 = 50000; total 950000. -/
+-- provenance: statute (Income-tax Act 2025 s. 133 (1) (b) (ii), (2), law/in_egazette_265620_income_tax_act_2025_2025-08-21.txt)
+#guard InTax.personTI false false { age := 40, salary := 0, business := 0, other := 1000000, c80 := 0, don := 200000 } == 950000
+/- Income-tax Act 2025 s. 198 (2) (a) 12.5 % above 125000, s. 198 (3) with the s. 202 400000 exemption; Finance Act 2026
+s. 3 (4) Table 10 and (5) marginal relief. Gain 6000000 alone: 12.5 % x 5475000 = 684375; 10 % = 68437.5; cess 4 % of
+752812.5 = 30112.5; payable 782925 -> 782930; shown 782930 - 68437 - 30112 = 684381. Gain 5000010: 12.5 % x 4475010 =
+559376.25; threshold tax 12.5 % x 4475000 = 559375, relief cap 559375 + 10 - 559376.25 = 8.75; cess 4 % of 559385 =
+22375.4; payable 581760.4 -> 581760; shown 581760 - 8 - 22375 = 559377. Gain 20000010: 12.5 % x 19475010 =
+2434376.25; 15 % = 365156.4375 (cap 2434375 x 1.15 + 10 - 2434376.25 = 365165); cess 4 % = 111981.3075; payable
+2911513.99 -> 2911513 -> 2911510; shown 2911510 - 365156 - 111981 = 2434373. Other income 30000000: s. 202 300000 +
+30 % x 27600000 = 8580000, surcharge 25 % (non-dividend ordinary income above 2 crore) 2145000, cess 429000.
+Other income 20000010 with dividends 9: non-dividend ordinary income 20000001 above 2 crore with dividends -> outside
+the supported case (none). -/
+-- provenance: statute (Income-tax Act 2025 ss. 198 (2)-(3), 202, 516; Finance Act 2026 s. 3 (4) Table 10, (5), (15), law/in_egazette_271439_finance_act_2026_2026-03-30.txt)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 0, c80 := 0 } 6000000 == some (true, 6000000, 684381, 68437, 30112)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 0, c80 := 0 } 5000010 == some (true, 5000010, 559377, 8, 22375)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 0, c80 := 0 } 20000010 == some (true, 20000010, 2434373, 365156, 111981)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 30000000, c80 := 0 } 0 == some (true, 30000000, 8580000, 2145000, 429000)
+#guard InTax.personListedNew2026 { age := 40, salary := 0, business := 0, other := 20000010, c80 := 0 } 0 125000 9 == none
+-- O3C statute tests: end

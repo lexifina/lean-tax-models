@@ -182,4 +182,10 @@ private def mkTest (wages1 : Int) (wages2? : Option Int := none) (kids : List Na
 #guard citizenAccountMonthly26 (mkTest 60000 none [5, 8, 12] (resident := false)) == 0
 #guard citizenAccountMonthly26 { mkTest 60000 none [5, 8, 12] with entity := .company } == 0
 
+-- provenance: regression (Citizen Account Support Amounts V1.4 as cited in citizenAccountRule26: SAR 720 head, 360 dependant 18+, 216 dependant under 18; text not held in law/)
+-- arithmetic: one dependant aged 18: weight 10 + 5 = 15, 72 * 15 = 1080; aged 17: 10 + 3 = 13, 72 * 13 = 936; single head 720 * 12 = 8640 a year.
+#guard citizenAccountMonthly26 (mkTest 0 none [18]) == 1080
+#guard citizenAccountMonthly26 (mkTest 0 none [17]) == 936
+#guard citizenAccountRule26.amount (mkTest 0) == some 8640
+
 end SaGlobal.Y2026

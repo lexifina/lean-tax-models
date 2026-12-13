@@ -100,12 +100,16 @@ structure PartRule where
   statute : String
   deriving Repr, Inhabited
 
-structure Rules where
+/-- The dividend reliefs of one country that this module models: withholding exemptions for dividends paid to a
+qualifying parent abroad (`parent`) and one participation exemption for dividends received from a qualifying
+subsidiary (`part`). Not a country's cross-border rules in general (no treaty rates, CFC, interest or royalty
+relief): renamed from `Rules` (L067, reviewer D3 2026-12-12), which claimed more. -/
+structure ParentDividendRules where
   parent : List ParentRule := []
   part : Option PartRule := none
   deriving Repr, Inhabited
 
-def Rules.isEmpty (r : Rules) : Bool := r.parent.isEmpty && r.part.isNone
+def ParentDividendRules.isEmpty (r : ParentDividendRules) : Bool := r.parent.isEmpty && r.part.isNone
 
 def cemac : List String := ["CM", "CF", "CG", "GA", "GQ", "TD"]
 
@@ -173,7 +177,7 @@ def seForeign : ParentRule :=
       "dividend would be exempt under IL 24 kap. 35-42 §§ were the parent Swedish; held at least one year)" }
 
 /-- The countries whose answers are corrected, and by which rules. Every other country: none. -/
-def rulesFor (code : String) : Rules :=
+def rulesFor (code : String) : ParentDividendRules :=
   if code == "SE" then { parent := [psd, seForeign] }
   else if euMembers.contains code then { parent := [psd] }
   else { part := partOf code }
@@ -202,7 +206,7 @@ def ParentRule.applies (code : String) (r : ParentRule) (p : Json) : Bool :=
   st != code && (!r.euParent || euMembers.contains st)
 
 /-- The events `payment <i+1> (dividend)` of the exempt payments, each with its rule's statute. -/
-def exemptEvents (code : String) (r : Rules) (input : Json) : List (String × String) :=
+def exemptEvents (code : String) (r : ParentDividendRules) (input : Json) : List (String × String) :=
   let co := match input.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
   let ps := match co.getObjVal? TaxKernel.K.«paymentsAbroad».name with | .ok (.arr a) => a.toList | _ => []
   ps.zipIdx.filterMap fun (p, i) =>
@@ -236,7 +240,7 @@ def subIn (j : Json) (obj k : String) (d : Int) : Json :=
 def sumInts (xs : List Int) : Int := xs.foldl (· + ·) 0
 
 /-- The answer `out` with the exempt payments' withholding removed, or `none` when nothing changes. -/
-def applyParent (code : String) (r : Rules) (input out : Json) : Option Json :=
+def applyParent (code : String) (r : ParentDividendRules) (input out : Json) : Option Json :=
   let evs := exemptEvents code r input
   if evs.isEmpty then none else
   match out.getObjVal? TaxKernel.K.«taxes».name with
@@ -270,6 +274,7 @@ def post (on : Bool) (t out : String) : String :=
 
 theorem post_off (t out : String) : post false t out = out := by simp [post]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem post_noPayments (on : Bool) (t out : String) (h : namesPayments t = false) : post on t out = out := by
   simp [post, h]
 

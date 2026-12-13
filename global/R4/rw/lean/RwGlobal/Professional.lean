@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RwGlobal.FamilyIds
 
 namespace RwGlobal.Professional
 open TaxKernel TaxKernel.Global Lean
@@ -69,6 +70,19 @@ private def ordinaryFacts (g : CanonGlobal) (adult : Json) (reportedNet : Bool :
 private def due (base : Nat) : Nat :=
   ((min base 1200000 - 720000) * 10 + (min base 2400000 - 1200000) * 20 + (base - 2400000) * 30) / 100
 
+-- provenance: statute (expected values = numbers printed in the in-force text: Law n° 027/2022 art. 14 Table 2, law/rw_027-2022_art-014_gl_20261212.md)
+/-- Law n° 027/2022 establishing taxes on income, art. 14 Table 2 (from the second year after commencement): annual taxable profit
+0-720,000 0 %, 720,001-1,200,000 10 %, 1,200,001-2,400,000 20 %, 2,400,001 and more 30 %. Private definition: anchored here, not in
+Anchors.lean. -/
+theorem anchor_RwGlobal_Professional_due :
+    due 500000 = 0 ∧ due 720000 = 0 ∧ due 1200000 = (1200000 - 720000) * 10 / 100 ∧
+    due 2400000 = (1200000 - 720000) * 10 / 100 + (2400000 - 1200000) * 20 / 100 ∧
+    due 3000000 = (1200000 - 720000) * 10 / 100 + (2400000 - 1200000) * 20 / 100 + (3000000 - 2400000) * 30 / 100 := by
+  decide
+
+-- provenance: statute (Law n° 027/2022 art. 14 Table 2; by hand: 480,000 x 10 % + 1,200,000 x 20 % + 1,056,000 x 30 % = 48,000 + 240,000 + 316,800 = 604,800)
+#guard due 3456000 = 604800
+
 private def annual (index reported profit : Nat) (basis : String := authority) : Assessment := Id.run do
   if profit % 1000 == 500 then
     let lower := profit / 1000 * 1000
@@ -76,6 +90,22 @@ private def annual (index reported profit : Nat) (basis : String := authority) :
   let rounded := (profit + 500) / 1000 * 1000
   return .assessed (charge .pit title reported (fun _ => (rounded : Int)) (fun _ => (due rounded : Int))
     (event := s!"adult {index + 1}") (statute := basis))
+
+/-- Law n° 027/2022 art. 14 (micro-enterprise flat amounts; 3 % of turnover for annual turnover above FRW 12,000,000 up to
+FRW 20,000,000): "From 2,000,000 to 4,000,000: 60,000; 4,000,001-7,000,000: 120,000; 7,000,001-10,000,000: 210,000;
+10,000,001-12,000,000: 300,000" (law/rw_law027_2022.txt, English column near line 1350). Lifted from goodsAssessment, outputs unchanged. -/
+def goodsTurnoverDue (sales : Nat) : Nat :=
+  if sales ≤ 12000000 then
+    if sales < 2000000 then 0 else if sales ≤ 4000000 then 60000 else if sales ≤ 7000000 then 120000
+    else if sales ≤ 10000000 then 210000 else 300000
+  else sales * 3 / 100
+
+-- provenance: statute (Law n° 027/2022 art. 14 micro-enterprise table and 3 % rate; band edges and 3 % of 17,654,300 = 529,629 by hand)
+theorem anchor_RwGlobal_Professional_goodsTurnoverDue :
+    goodsTurnoverDue 1999999 = 0 ∧ goodsTurnoverDue 2000000 = 60000 ∧ goodsTurnoverDue 4000000 = 60000 ∧
+    goodsTurnoverDue 4000001 = 120000 ∧ goodsTurnoverDue 7000000 = 120000 ∧ goodsTurnoverDue 7000001 = 210000 ∧
+    goodsTurnoverDue 10000000 = 210000 ∧ goodsTurnoverDue 10000001 = 300000 ∧ goodsTurnoverDue 12000000 = 300000 ∧
+    goodsTurnoverDue 12000100 = 360003 ∧ goodsTurnoverDue 17654300 = 529629 := by decide
 
 private def goodsTitle := "Personal income tax on ordinary goods turnover"
 
@@ -94,10 +124,7 @@ private def goodsAssessment (g : CanonGlobal) (adult : Json) (index : Nat) : Ass
     let some profit := (costs.map (fun expenses => sales - expenses)).orElse (fun _ => net.map Int.toNat)
       | return .incomplete "annual sales exceed the turnover regime; net profit or deductible expenses are required for the ordinary actual-profit assessment"
     return annual index sales profit "Law 027/2022 arts. 3(5), 14 Table 2, 19 and 24–25 (Official Gazette 28/10/2022): ordinary annual sales above the turnover range, actual-profit assessment"
-  let amount := if sales ≤ 12000000 then
-      if sales < 2000000 then 0 else if sales ≤ 4000000 then 60000 else if sales ≤ 7000000 then 120000
-      else if sales ≤ 10000000 then 210000 else 300000
-    else sales * 3 / 100
+  let amount := goodsTurnoverDue sales
   if sales > 12000000 && sales * 3 % 100 != 0 then
     return .incomplete s!"3% of annual turnover is exactly {sales * 3}/100 RWF; whole-franc settlement not established"
   return .assessed (charge .pit goodsTitle sales id (fun _ => (amount : Int)) (event := s!"adult {index + 1}")
@@ -195,7 +222,7 @@ private def assess (year : String) (g : CanonGlobal) (index : Nat) : Assessment 
 private def results (year : String) (g : CanonGlobal) := g.household.adults.zipIdx.map fun (_, index) => (s!"adult {index + 1}", assess year g index)
 
 private def route (year : String) (family : Family) : Family :=
-  if family.name != "statutory corrections (household heads)" then family else
+  if family.id != some RwGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads then family else
   { family with run := fun args g prior =>
       let outcomes := results year g
       let keep := fun (line : Charge) => !(line.oecd == .pit && line.tax == title && outcomes.any fun (event, outcome) =>
@@ -205,7 +232,7 @@ private def route (year : String) (family : Family) : Family :=
 
 private def wrap (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map (route model.year)
+    families := model.families.map (route (toString model.year))
     pit := fun args household =>
       let output := model.pit args household
       let notes := TaxKernel.K.«unsupported».arr output
@@ -213,7 +240,7 @@ private def wrap (model : GlobalModel) : GlobalModel :=
       let clarified := notes.map fun item => if item == Json.str "business profits (Law 027/2022 art. 14 annual tables) not modelled" then
         Json.str "Business profit is outside this payroll subtotal; see the separate annual business income tax assessment and qualifications in the global journal." else item
       if clarified == notes then output else output.setObjVal! TaxKernel.K.«unsupported».name (Json.arr clarified)
-    unsupported := fun args g => model.unsupported args g ++ (results model.year g).zipIdx.filterMap fun ((event, outcome), index) => match outcome with
+    unsupported := fun args g => model.unsupported args g ++ (results (toString model.year) g).zipIdx.filterMap fun ((event, outcome), index) => match outcome with
         | .incomplete reason => if farmInput (adultJson g index) then
             some s!"Own agricultural or livestock income tax ({event}): {reason}; annual assessment not computed. Resource totals may be partial if the net is not separately established."
           else if TaxKernel.K.«businessActivity».str (adultJson g index) == "profession" then
@@ -258,5 +285,59 @@ def mainWithResources (legacy : List String → IO UInt32) (model : DatedModel) 
   let input ← IO.getStdin
   let date := (dateArg (args.filter (· != "--global"))).1
   IO.withStdin { input with getLine := do return resourceLine date (← input.getLine) } (datedMain legacy model args)
+
+
+/-! O5D pins (13 Dec 2026) for probe survivors. Expected values worked out by hand from Law n° 027/2022 art. 14 Table 2
+(law/rw_027-2022_art-014_gl_20261212.md: "Taxable income is rounded to the nearest thousand Rwandan francs (FRW 1,000)"),
+art. 3(5°)/(6°) (turnover ranges, law/rw_law027_2022.txt) and art. 21 (own agricultural or livestock sales: "exempt if the
+turnover ... do not exceed twelve million Rwanda francs (FRW 12,000,000)"; above it "the latter amount is excluded from the
+taxable income"). -/
+private def o5dGoods (rev costs : Nat) : CanonGlobal :=
+  (parseGlobal (Json.mkObj [("id", Json.str "p"), ("year", toJson (2026 : Nat)), ("household", Json.mkObj [("id", Json.str "p"),
+    ("year", toJson (2026 : Nat)), ("adults", Json.arr #[Json.mkObj [("age", toJson (40 : Nat)), ("businessActivity", Json.str "goods"),
+    ("simplifiedRegime", Json.bool true), ("businessRevenue", toJson rev), ("businessCosts", toJson costs)]])])])).toOption.get!
+private def o5dFarm (fields : List (String × Json)) : CanonGlobal :=
+  (parseGlobal (Json.mkObj [("id", Json.str "p"), ("year", toJson (2026 : Nat)), ("household", Json.mkObj [("id", Json.str "p"),
+    ("year", toJson (2026 : Nat)), ("adults", Json.arr #[Json.mkObj ([("age", toJson (40 : Nat)),
+    ("businessActivity", Json.str "goods")] ++ fields)])])])).toOption.get!
+private def o5dDue (a : Assessment) : Option (Int × Int) :=
+  match a with
+  | .assessed c => some (c.relieved, c.due)
+  | _ => none
+private def o5dIncomplete (a : Assessment) : Bool :=
+  match a with
+  | .incomplete _ => true
+  | _ => false
+
+-- provenance: statute (art. 14 rounding to the nearest FRW 1,000: 3,456,700 -> 3,457,000; tax 480,000 x 10 % + 1,200,000 x 20 % + 1,057,000 x 30 % = 48,000 + 240,000 + 317,100 = 605,100)
+#guard o5dDue (annual 0 0 3456700) == some (3457000, 605100)
+-- provenance: statute (art. 14 rounding: 3,456,400 -> 3,456,000; 48,000 + 240,000 + 1,056,000 x 30 % = 604,800)
+#guard o5dDue (annual 0 0 3456400) == some (3456000, 604800)
+-- provenance: statute (art. 14: 3,456,500 is equidistant from two thousands; the text gives no tie rule, so the model leaves it open)
+#guard o5dIncomplete (annual 0 0 3456500)
+-- provenance: statute (art. 3(5°): sales 23,456,700 > FRW 20,000,000 -> actual profit 3,456,700 -> 3,457,000 -> 605,100)
+#guard o5dDue (assess "2026" (o5dGoods 23456700 20000000) 0) == some (3457000, 605100)
+-- provenance: statute (art. 3(6°)/14: sales 20,000,000 stays in the 3 % range: 20,000,000 x 3 % = 600,000)
+#guard o5dDue (assess "2026" (o5dGoods 20000000 1000) 0) == some (20000000, 600000)
+-- provenance: statute (art. 14: sales 17,654,300 x 3 % = 529,629)
+#guard o5dDue (assess "2026" (o5dGoods 17654300 1000) 0) == some (17654300, 529629)
+-- provenance: statute (art. 14 micro-enterprise table: 10,000,001-12,000,000 -> 300,000; 12,000,000 is still in the flat table)
+#guard o5dDue (assess "2026" (o5dGoods 12000000 1000) 0) == some (12000000, 300000)
+-- provenance: statute (art. 21: own farm sales 12,000,000 do not exceed FRW 12,000,000 -> exempt, tax 0)
+#guard o5dDue (assess "2026" (o5dFarm [("ownFarmSales", toJson (12000000 : Nat)), ("businessRevenue", toJson (12000000 : Nat))]) 0) == some (0, 0)
+-- provenance: statute (art. 21: farm sales 12,000,001 exceed the exemption; with no profit facts the model leaves it open)
+#guard o5dIncomplete (assess "2026" (o5dFarm [("ownFarmSales", toJson (12000001 : Nat)), ("businessRevenue", toJson (12000001 : Nat))]) 0)
+-- provenance: statute (art. 21: farm sales 23,456,789 > 20,000,000, profit 15,456,700 less FRW 12,000,000 = 3,456,700 -> 3,457,000 -> 605,100)
+#guard o5dDue (assess "2026" (o5dFarm [("ownFarmSales", toJson (23456789 : Nat)), ("farmIncome", toJson (15456700 : Nat))]) 0) == some (3457000, 605100)
+-- provenance: statute (art. 21 with art. 3(6°): farm sales 20,000,000, in the 12M-20M range, need a notified actual-profit return; none given -> open)
+#guard o5dIncomplete (assess "2026" (o5dFarm [("ownFarmSales", toJson (20000000 : Nat)), ("farmIncome", toJson (15456700 : Nat))]) 0)
+-- provenance: statute (art. 21: farm sales 20,000,001 > 20,000,000 -> actual profit 15,456,700 - 12,000,000 = 3,456,700 -> 605,100)
+#guard o5dDue (assess "2026" (o5dFarm [("ownFarmSales", toJson (20000001 : Nat)), ("farmIncome", toJson (15456700 : Nat))]) 0) == some (3457000, 605100)
+-- provenance: statute (art. 21: farm sales 12,000,000 with stated profit 11,456,700 -> exempt, tax 0)
+#guard o5dDue (assess "2026" (o5dFarm [("ownFarmSales", toJson (12000000 : Nat)), ("farmIncome", toJson (11456700 : Nat))]) 0) == some (0, 0)
+-- provenance: statute (art. 21: farm sales 12,000,001 under the stated simplified regime -> allocation not established, open)
+#guard o5dIncomplete (assess "2026" (o5dFarm [("ownFarmSales", toJson (12000001 : Nat)), ("farmIncome", toJson (11456700 : Nat)), ("simplifiedRegime", Json.bool true)]) 0)
+-- provenance: statute (art. 21: farm sales 12,000,000 under the stated simplified regime are within the exemption, tax 0)
+#guard o5dDue (assess "2026" (o5dFarm [("ownFarmSales", toJson (12000000 : Nat)), ("farmIncome", toJson (11456700 : Nat)), ("simplifiedRegime", Json.bool true)]) 0) == some (0, 0)
 
 end RwGlobal.Professional

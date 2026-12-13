@@ -1,6 +1,8 @@
 import CoGlobal.Y2026.Social
 import CoGlobal.EmployerPayroll
 import TaxKernel.Keys
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-! # Initial employer risk assessment, supplied facts
 
@@ -57,13 +59,13 @@ def riskFamily (f : Family) : Family :=
       if applies g then
         let base := pos (((normalised g).raw.getObjValAs? Int "coArlAnnualAssessmentBase").toOption.getD 0)
         let other := if g.entity == .company then
-          [charge .sscEmployer "Pension and health (employer)" g.company.payroll id
+          [charge .sscEmployer "Pension and health (employer)" (chargeId := some CoGlobal.ChargeIds.PensionAndHealthEmployer) g.company.payroll id
             (fun _ => payrollAmount
               (fun w => Y2026.Social.pensionEmp26 w + Y2026.Social.healthEmp26 w) g.company)
             (event := "payroll") (level := .social) (bearer := .entity)
             (statute := "Ley100 arts18,20,204; ET114-1; Decreto4982/2007 art1; current-year SMMLV")]
-          else (f.run args g ts).filter fun c => !c.tax.startsWith "ARL"
-        other ++ [charge .sscEmployer "ARL initial risk-class assessment" base id
+          else (f.run args g ts).filter fun c => !([CoGlobal.ChargeIds.ARLPremiumEmployerClassI, CoGlobal.ChargeIds.ARLInitialRiskClassAssessment].any c.isId)
+        other ++ [charge .sscEmployer "ARL initial risk-class assessment" (chargeId := some CoGlobal.ChargeIds.ARLInitialRiskClassAssessment) base id
           (fun b => divR .down (Social.declaredArlRate (normalised g) * b) 100000)
           (event := if g.entity == .company then "company workforce" else "adult 1")
           (level := .social) (bearer := if g.entity == .company then .entity else .employer)
@@ -76,7 +78,7 @@ def family (f : Family) : Family :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun f =>
-    if f.name == Social.sscF.name then family f else f
+    if (f.id == some CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut) then family f else f
   let unsupported := fun args g =>
     let old := m.unsupported args (normalised g)
     let riskNotes := if applies g then

@@ -20,7 +20,7 @@ def withSalesTurnover (entity : CanonGlobal) : CanonGlobal :=
   else entity
 
 def family (old : Family) : Family :=
-  if old.name != SzGlobal.vat.name then old else
+  if !old.isFamily SzGlobal.vat then old else
     { old with run := fun args entity previous => old.run args (withSalesTurnover entity) previous }
 
 def scope (year : GlobalModel) : GlobalModel := { year with families := year.families.map family }

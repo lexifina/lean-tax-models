@@ -1,6 +1,7 @@
 import RoTax.Basic
 import TaxKernel.Global2
 import TaxKernel.Keys
+import RoGlobal.Y2026.TableAnchorsLand
 
 /-!
 # Romania 2026: local land tax and historical monument built-footprint exemption (Codul fiscal art. 463, art. 464 alin. (2) lit. m), art. 464 alin. (3), art. 465)
@@ -139,62 +140,78 @@ private def normUpper (s : String) : String := (trimWs s).toUpper
 private def normLower (s : String) : String := (trimWs s).toLower
 
 /-- Statutory art. 465 alin. (2) table (lei/ha, min and max) for intravilan `terenuri cu construcții`. -/
+def art465_2Rows : List ((String × String) × (Int × Int)) := [
+  (("A", "0"), (8282, 20706)),
+  (("A", "I"), (6878, 17194)),
+  (("A", "II"), (6042, 15106)),
+  (("A", "III"), (5236, 13090)),
+  (("A", "IV"), (711, 1788)),
+  (("A", "V"), (569, 1422)),
+  (("B", "0"), (6878, 17194)),
+  (("B", "I"), (5199, 12998)),
+  (("B", "II"), (4215, 10538)),
+  (("B", "III"), (3558, 8894)),
+  (("B", "IV"), (569, 1422)),
+  (("B", "V"), (427, 1068)),
+  (("C", "0"), (5199, 12998)),
+  (("C", "I"), (3558, 8894)),
+  (("C", "II"), (2668, 6670)),
+  (("C", "III"), (1690, 4226)),
+  (("C", "IV"), (427, 1068)),
+  (("C", "V"), (284, 710)),
+  (("D", "0"), (3558, 8894)),
+  (("D", "I"), (1690, 4226)),
+  (("D", "II"), (1410, 3526)),
+  (("D", "III"), (984, 2439)),
+  (("D", "IV"), (278, 696)),
+  (("D", "V"), (142, 356))]
+
+-- provenance: statute (expected table parsed from the official source law/cf_20261211.txt (Codul fiscal consolidated 11.12.2026, legislatie.just.ro;
+-- sha256 in RoGlobal/Y2026/TableAnchorsLand.lean); parser the build tools)
+/-- All 24 cells (zones A-D x ranks 0-V, lei/ha min and max) are Codul fiscal art. 465 alin. (2) as printed in the 2026 consolidated text. -/
+theorem art465_2Rows_matches_source : art465_2Rows = RoTableAnchors.expectedArt465_2 := by
+  decide +kernel
+
+/-- Lookup of the normalised zone and rank in `art465_2Rows`; any other pair reads as zone A, rank 0 (as before). -/
 def art465_2Range (zone rank : String) : Int × Int :=
-  match normUpper zone, normUpper rank with
-  | "A", "0"   => (8282, 20706)
-  | "A", "I"   => (6878, 17194)
-  | "A", "II"  => (6042, 15106)
-  | "A", "III" => (5236, 13090)
-  | "A", "IV"  => (711,  1788)
-  | "A", "V"   => (569,  1422)
-  | "B", "0"   => (6878, 17194)
-  | "B", "I"   => (5199, 12998)
-  | "B", "II"  => (4215, 10538)
-  | "B", "III" => (3558, 8894)
-  | "B", "IV"  => (569,  1422)
-  | "B", "V"   => (427,  1068)
-  | "C", "0"   => (5199, 12998)
-  | "C", "I"   => (3558, 8894)
-  | "C", "II"  => (2668, 6670)
-  | "C", "III" => (1690, 4226)
-  | "C", "IV"  => (427,  1068)
-  | "C", "V"   => (284,  710)
-  | "D", "0"   => (3558, 8894)
-  | "D", "I"   => (1690, 4226)
-  | "D", "II"  => (1410, 3526)
-  | "D", "III" => (984,  2439)
-  | "D", "IV"  => (278,  696)
-  | "D", "V"   => (142,  356)
-  | _,   _     => (8282, 20706)
+  (art465_2Rows.lookup (normUpper zone, normUpper rank)).getD (8282, 20706)
 
 /-- Statutory art. 457 alin. (6) correction coefficients (in hundredths) used by art. 465 alin. (7) for extravilan. -/
+def art457_6Rows : List ((String × String) × Int) := [
+  (("A", "0"), 260),
+  (("A", "I"), 250),
+  (("A", "II"), 240),
+  (("A", "III"), 230),
+  (("A", "IV"), 110),
+  (("A", "V"), 105),
+  (("B", "0"), 250),
+  (("B", "I"), 240),
+  (("B", "II"), 230),
+  (("B", "III"), 220),
+  (("B", "IV"), 105),
+  (("B", "V"), 100),
+  (("C", "0"), 240),
+  (("C", "I"), 230),
+  (("C", "II"), 220),
+  (("C", "III"), 210),
+  (("C", "IV"), 100),
+  (("C", "V"), 95),
+  (("D", "0"), 230),
+  (("D", "I"), 220),
+  (("D", "II"), 210),
+  (("D", "III"), 200),
+  (("D", "IV"), 95),
+  (("D", "V"), 90)]
+
+-- provenance: statute (expected table parsed from the official source law/cf_20261211.txt (Codul fiscal consolidated 11.12.2026, legislatie.just.ro;
+-- sha256 in RoGlobal/Y2026/TableAnchorsLand.lean); parser the build tools)
+/-- All 24 correction coefficients (zones A-D x ranks 0-V, in hundredths) are Codul fiscal art. 457 alin. (6) as printed in the 2026 consolidated text. -/
+theorem art457_6Rows_matches_source : art457_6Rows = RoTableAnchors.expectedArt457_6 := by
+  decide +kernel
+
+/-- Lookup of the normalised zone and rank in `art457_6Rows`; any other pair reads as zone A, rank 0 (as before). -/
 def art457_6CoeffHundredths (zone rank : String) : Int :=
-  match normUpper zone, normUpper rank with
-  | "A", "0"   => 260
-  | "A", "I"   => 250
-  | "A", "II"  => 240
-  | "A", "III" => 230
-  | "A", "IV"  => 110
-  | "A", "V"   => 105
-  | "B", "0"   => 250
-  | "B", "I"   => 240
-  | "B", "II"  => 230
-  | "B", "III" => 220
-  | "B", "IV"  => 105
-  | "B", "V"   => 100
-  | "C", "0"   => 240
-  | "C", "I"   => 230
-  | "C", "II"  => 220
-  | "C", "III" => 210
-  | "C", "IV"  => 100
-  | "C", "V"   => 95
-  | "D", "0"   => 230
-  | "D", "I"   => 220
-  | "D", "II"  => 210
-  | "D", "III" => 200
-  | "D", "IV"  => 95
-  | "D", "V"   => 90
-  | _,   _     => 260
+  (art457_6Rows.lookup (normUpper zone, normUpper rank)).getD 260
 
 /-- Statutory art. 465 alin. (7) row 1 (`Teren cu construcții`, Legea 239/2025 art. XII pct. 39, 2026) range in lei/ha. -/
 def art465_7BuiltRange : Int × Int := (60, 83)
@@ -218,6 +235,24 @@ private def parcelsOf (g : CanonGlobal) : List Json :=
   let co := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => getArr c | _ => []
   hh ++ co
 
+/-- How the repealed cross-reference to art. 456 alin. (2) lit. t) is read (module doc, item 8): `strict_repealed` (the
+reference points nowhere, no relief), `teleological_grant`, `analogous_456_2_r_s`. L057 (reviewer D4 2026-12-12): was a
+String matched on literals; a value outside the list is `other`, which allows no relief (as before) and is named in
+the statute line. -/
+inductive Art456RefMode where
+  | strictRepealed | teleologicalGrant | analogous456rs | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def Art456RefMode.ofString : String → Art456RefMode
+  | "strict_repealed" => .strictRepealed | "teleological_grant" => .teleologicalGrant
+  | "analogous_456_2_r_s" => .analogous456rs | s => .other s
+
+def Art456RefMode.name : Art456RefMode → String
+  | .strictRepealed => "strict_repealed" | .teleologicalGrant => "teleological_grant"
+  | .analogous456rs => "analogous_456_2_r_s" | .other s => s
+
+instance : ToString Art456RefMode := ⟨Art456RefMode.name⟩
+
 structure ParcelResult where
   taxable : Bool
   isExtravilan : Bool
@@ -232,7 +267,7 @@ structure ParcelResult where
   bonusRelief : Int
   due : Int
   refFaultTriggered : Bool
-  art456RefMode : String
+  art456RefMode : Art456RefMode
   municipality : String
   rank : String
   zone : String
@@ -269,7 +304,7 @@ def evalParcel (fallbackRate : Option Int) (p : Json) : ParcelResult :=
         | "mid" => ((rMin + rMax) / 2, true)
         | _     => (rMin, true)
   let coeff := if isExtra then art457_6CoeffHundredths zone rank else 100
-  let refMode := normLower (strFld p "art456RefMode" "strict_repealed")
+  let refMode := Art456RefMode.ofString (normLower (strFld p "art456RefMode" "strict_repealed"))
   if !inRo || (!owned && !isPubTax) || totalArea == 0 || rate == 0 then
     { taxable := false, isExtravilan := isExtra, isPublicDomainTax := isPubTax,
       totalAreaSqm := totalArea, builtAreaSqm := builtArea, rateLeiPerHa := rate,
@@ -300,8 +335,8 @@ def evalParcel (fallbackRate : Option Int) (p : Json) : ParcelResult :=
       && docsOk && priorPaidOk && resPriorOk
     let refAllows :=
       match refMode with
-      | "teleological_grant" => true
-      | "analogous_456_2_r_s" => within456rs
+      | .teleologicalGrant => true
+      | .analogous456rs => within456rs
       | _ => false -- "strict_repealed": art. 456 alin. (2) lit. t) does not exist in 2026
     let faultTriggered := substantiveOk && !refAllows
     let afterExempt :=
@@ -366,7 +401,7 @@ def unsupported (g : CanonGlobal) : List String :=
   let fbRate := localRatesLandTax g.raw
   let evals := ps.map (evalParcel fbRate)
   let hasFault := evals.any (fun r => r.refFaultTriggered)
-  let hasTeleo := evals.any (fun r => r.exemptionRelief > 0 && r.art456RefMode == "teleological_grant")
+  let hasTeleo := evals.any (fun r => r.exemptionRelief > 0 && r.art456RefMode == .teleologicalGrant)
   let hasTableFallback := evals.any (fun r => r.taxable && r.rateFromTable)
   (if hasFault then
     ["4100 2026 art. 464 alin. (2) lit. m): local council exemption/reduction for built-upon land under listed historical, architectural or archaeological monuments cross-references art. 456 alin. (2) lit. t), which does not exist in force in 2026 after art. 456 alin. (2) was rewritten to letters a)-ș) by Legea 239/2025 art. XII pct. 24 and OUG 89/2025 art. VI pct. 2. Under the literal 2026 text (default art456RefMode=\"strict_repealed\"), 0 exemption is applied; use art456RefMode=\"teleological_grant\" (or \"analogous_456_2_r_s\" with within456rsWindow=true) for comparative readings."]

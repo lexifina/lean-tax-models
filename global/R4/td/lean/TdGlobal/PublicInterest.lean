@@ -68,7 +68,7 @@ private def family (year : Nat) (original : Family) : Family :=
 
 def attach (year : Nat) (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun existing => if existing.name == TdGlobal.intWht.name then family year existing else existing
+    families := model.families.map fun existing => if existing.isFamily TdGlobal.intWht then family year existing else existing
     unsupported := fun args g => model.unsupported args g ++ ((receipts year g).flatMap fun item =>
       (match item.decision with | .ok _ => [] | .error reason => [s!"CGI arts. 81/83: {item.event} not assessed: {reason}."]) ++
       (if item.reported then [s!"{item.event}: source withholding reported separately; actual collection, credit and refund not assessed."] else [])) }

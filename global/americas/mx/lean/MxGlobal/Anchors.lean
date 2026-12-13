@@ -1,7 +1,11 @@
+import MxGlobal.Cdmx
 import MxGlobal.Consumption
 import MxGlobal.Corporate
+import MxGlobal.CxxConcepts
 import MxGlobal.HouseholdConcepts
 import MxGlobal.SharedWiring
+import MxGlobal.Social
+import MxGlobal.Transfers
 import MxGlobal.Y2026.Consumption
 import MxGlobal.Y2026.IsolatedShares
 import MxGlobal.Y2026.Pit.Params
@@ -146,3 +150,84 @@ theorem anchor_A11_MxGlobal_Y2026_lines26_fuel : (MxGlobal.Y2026.Consumption.lin
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/lieps-art002_gl_20260101.txt (sha256 5912428e05397ae3, offset 252), in force: LIEPS art. 2o fr. I A) 1, 3, state in force 2026-01-01 (mexico-law@7acf88ed); beer, wine to 14° and spirits above 20°: "1. Con una graduación alcohólica de hasta 14° G.L. ... 26.5% 2. Con una graduación alcohólica de más de 14° y hasta 20°G.L. ... 30% 3. Con una graduación alcohólica de más de 20°G.L ... 53%". Reviewed. -/
 theorem anchor_A11_MxGlobal_Consumption_lines_alcohol : (MxGlobal.Consumption.lines.filter (fun l => l.name == "IEPS (cerveza)" || l.name == "IEPS (vino)" || l.name == "IEPS (bebidas alcohólicas)")).map (·.advBp) = [2650, 2650, 53 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 297902), in force: Código Fiscal de la Ciudad de México art. 158 (sub-national: Ciudad de México), texto vigente, última reforma G.O. CDMX 08-10-2026 (art. 158 reformed G.O. 27-12-2024): "ARTÍCULO 158.- El Impuesto sobre Nóminas se determinará, aplicando la tasa del 4%" -- text 4 x 100 = 400. Reviewed. -/
+theorem anchor_MxGlobal_Social_isn_rateBp : (MxGlobal.Social.isn.rateBp) = 400 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 234351), in force: Código Fiscal de la Ciudad de México, Consejería Jurídica texto vigente (última reforma G.O. CDMX 8.10.2026); cuotas reformadas G.O. CDMX 19/12/25, in force 1 Jan 2026: "ARTÍCULO 113.- El impuesto se calculará aplicando, sobre el valor total del inmueble la siguiente tarifa:
+                                                                             Artículo reformado G.O. CDMX 19/12/25
+
+
+                                                                            FACTOR DE APLICACIÓN SOBRE
+RANGO     LÍMITE INFERIOR       LÍMITE SUPERIOR          CUOTA FIJA       ". Reviewed. -/
+theorem anchor_MxGlobal_Cdmx_isaiBands26_o8 : MxGlobal.Cdmx.isaiBands26.map (fun b => (b.lower, b.quota, b.factor)) = [(12, 32729, 1446), (12398882, 212018, 3083), (19838204, 441373, 4028), (29757277, 840914, 4699), (59514568, 2239210, 5219), (148786416, 6898309, 5702), (297572835, 15382112, 6185), (573247612, 32432598, 6425), (1492832393, 91515921, 6495), (2752993864, 173363409, 6546), (5505987722, 353574388, 9018)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 264947), in force: Código Fiscal de la Ciudad de México, Consejería Jurídica texto vigente (última reforma G.O. CDMX 8.10.2026); cuotas reformadas G.O. CDMX 19/12/25, in force 1 Jan 2026: "ARTÍCULO 130.- El Impuesto Predial se calculará por períodos bimestrales, aplicando al valor catastral
+la tarifa a que se refiere este artículo:
+                                                                             Artículo reformado G.O. CDMX 19/12/25
+
+
+I. TARIFA.
+
+
+              LÍMITE INFERIOR                                                        PORCENTAJE PARA
+                        ". Reviewed. -/
+theorem anchor_MxGlobal_Cdmx_predialBands26_o8 : MxGlobal.Cdmx.predialBands26.map (fun b => (b.lower, b.quota, b.factor)) = [(12, 23100, 2080), (23509503, 27991, 3889), (47018937, 37135, 12149), (94038048, 94260, 14625), (141056981, 163026, 14723), (188076096, 232253, 16801), (235095028, 311251, 17052), (282113961, 391429, 18305), (329133077, 477498, 18814), (376152010, 565960, 19034), (423171126, 655457, 19292), (470190057, 746167, 19490), (517208991, 837808, 20261), (564272884, 933165, 26334), (1692818462, 3905078, 26142), (3562933212, 8793933, 30909)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 329123), in force: Código Fiscal de la Ciudad de México, Consejería Jurídica texto vigente (última reforma G.O. CDMX 8.10.2026); cuotas reformadas G.O. CDMX 19/12/25, in force 1 Jan 2026; art. 161 BIS 4 (January = whole year, factor 1): "Cuando la enajenación o importación de vehículos nuevos se efectúe después del primer mes del año de
+calendario, el impuesto causado por dicho año se pagará en la proporción que resulte de aplicar el factor
+correspondiente, de acuerdo a la siguiente:
+
+                                                  TABLA:
+
+                                                       FACTOR APLICABLE AL IMPUESTO
+      ". Reviewed. -/
+theorem anchor_MxGlobal_Transfers_tenFactorBp_o8 : MxGlobal.Transfers.tenFactorBp = [10000, 9200, 8300, 7500, 6700, 5800, 5000, 4200, 3300, 2500, 1700, 800] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 330874), in force: Código Fiscal de la Ciudad de México, Consejería Jurídica texto vigente (última reforma G.O. CDMX 8.10.2026); cuotas reformadas G.O. CDMX 19/12/25, in force 1 Jan 2026: "I. En el caso de automóviles nuevos, destinados al transporte hasta de quince pasajeros, el impuesto será
+la cantidad que resulte de aplicar al valor total del vehículo una tasa del 3%". Reviewed. -/
+theorem anchor_MxGlobal_Transfers_tenCarRate_o8 : MxGlobal.Transfers.tenCarRate = 300 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt (sha256 923ad08e73cba204, offset 332078), in force: Código Fiscal de la Ciudad de México, Consejería Jurídica texto vigente (última reforma G.O. CDMX 8.10.2026); cuotas reformadas G.O. CDMX 19/12/25, in force 1 Jan 2026: "de aplicar el 0.245% al valor total del automóvil". Reviewed. -/
+theorem anchor_MxGlobal_Transfers_tenPickupRate_o8 : MxGlobal.Transfers.tenPickupRate = 245 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lisr-art154_gl_20240402.txt (sha256 60a306fa1592b779, offset 318), in force: LISR (DOF 01-04-2024 text, Global law mexico-law@7acf88ed); article unchanged in 2026 (check): "I. Se estará exento por los primeros $125,900.00 obtenidos en el año de calendario de que se trate.
+II. Se aplicará la tasa del 15% a los ingresos percibidos en el año de calendario de que se trate que excedan del monto señalado en la fracción que antecede y que no sean superiores a $1,000,000.00.
+III. Se aplicará la tasa del 30% a los ingresos percibidos en el año de calendario de que se trate qu". Reviewed. -/
+theorem anchor_MxGlobal_CxxConcepts_nrBands_o8 : MxGlobal.CxxConcepts.nrBands = [(0, 0), (125900, 1500), (1000000, 3000)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lisr-art164_gl_20240402.txt (sha256 28829d24f9a80d94, offset 1517), in force: LISR (DOF 01-04-2024 text, Global law mexico-law@7acf88ed); article unchanged in 2026 (check): "deberán retener el impuesto que se obtenga de aplicar la tasa del 10%". Reviewed. -/
+theorem anchor_MxGlobal_Corporate_whtDividendBp_o8 : MxGlobal.Corporate.whtDividendBp = 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lisr-art167_gl_20240402.txt (sha256 0b91d859b9890373, offset 1052), in force: LISR (DOF 01-04-2024 text, Global law mexico-law@7acf88ed); article unchanged in 2026 (check): "II. Regalías distintas de las comprendidas en la fracción I, así como por asistencia técnica ... 25%". Reviewed. -/
+theorem anchor_MxGlobal_Corporate_whtRoyaltyBp_o8 : MxGlobal.Corporate.whtRoyaltyBp = 2500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lss-art107_gl_20260116.txt (sha256 ff74a46ecc5506eb, offset 0), in force: LSS (Global law mexico-law@7acf88ed, state in force 2026-01-16): "Artículo 107. Las prestaciones en dinero del seguro de enfermedades y maternidad se financiarán con una cuota del uno por ciento sobre el salario base de cotización, que se pagará de la forma siguiente:
+I. A los patrones les corresponderá pagar el setenta por ciento de dicha cuota". Reviewed. -/
+theorem anchor_MxGlobal_Social_rateDinero_o8 : MxGlobal.Social.rateDinero = 70000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lss-art025_gl_20260116.txt (sha256 690ac6c2c76109ae, offset 756), in force: LSS (Global law mexico-law@7acf88ed, state in force 2026-01-16): "uno punto cero cinco por ciento". Reviewed. -/
+theorem anchor_MxGlobal_Social_ratePensionados_o8 : MxGlobal.Social.ratePensionados = 105000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lss-art147_gl_20260116.txt (sha256 87b11e2c79b7a068, offset 0), in force: LSS (Global law mexico-law@7acf88ed, state in force 2026-01-16): "Artículo 147. A los patrones y a los trabajadores les corresponde cubrir, para el seguro de invalidez y vida el uno punto setenta y cinco por ciento y el cero punto seiscientos veinticinco por ciento sobre el salario base de cotización, respectivamente". Reviewed. -/
+theorem anchor_MxGlobal_Social_rateInvalidez_o8 : MxGlobal.Social.rateInvalidez = 175000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lss-art073_gl_20260116.txt (sha256 fc19612261552d0b, offset 213), in force: LSS (Global law mexico-law@7acf88ed, state in force 2026-01-16): "Prima media En por cientos Clase I 0.54355 Clase II 1.13065 Clase III 2.59840 Clase IV 4.65325 Clase V 7.58875". Reviewed. -/
+theorem anchor_MxGlobal_Social_riskClassRates_o8 : MxGlobal.Social.riskClassRates = [54355, 113065, 259840, 465325, 758875] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/LSS.txt (sha256 faaae279e0fb98b3, offset 241746), in force: LSS Cámara de Diputados text (últimas reformas DOF 07-06-2024); art. 211 unchanged in 2026: "Artículo 211. El monto de la prima para este seguro será del uno por ciento". Reviewed. -/
+theorem anchor_MxGlobal_Social_rateGuarderias_o8 : MxGlobal.Social.rateGuarderias = 100000 := by decide

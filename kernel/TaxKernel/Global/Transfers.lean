@@ -122,9 +122,10 @@ end InheritanceTax
 
 /-- Estate-based tax: one charge on the estate (sum of transfers to non-exempt recipients) above a nil-rate band. -/
 def estateCharge (name : String) (sched : Schedule) (round : Rule) (nilBand : Int) (exempt : List Relation)
-    (ts : List Transfer) (statute : String) : Charge :=
+    (ts : List Transfer) (statute : String) (chargeId : Option ChargeId := none) : Charge :=
   let estate := isum ((ts.filter fun t => !(exempt.contains t.relation)).map (·.statutoryValue))
   charge .estate name estate (fun e => pos (e - nilBand)) (sched.tax round) (event := "estate") (statute := statute)
+    (chargeId := chargeId)
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Two transfers within the look-back bear exactly the tax on their sum: splitting gains nothing. -/

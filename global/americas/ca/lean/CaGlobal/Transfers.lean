@@ -3,6 +3,7 @@ import TaxKernel.Global2.Dated
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import CaGlobal.FamilyIds
 
 /-!
 # Canada 2025 (Toronto): Ontario Land Transfer Tax and Toronto Municipal Land Transfer Tax (4400); Toronto property
@@ -138,7 +139,7 @@ def ltt (p : Purchase) : Int :=
   let t := lttHome.amount p + lttOther.amount p
   t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4000 t else 0)
 def lttF : Family :=
-  { name := "4400 Ontario land transfer tax", covers := [.transactions],
+  { name := "4400 Ontario land transfer tax", id := some CaGlobal.FamilyIds.fam4400OntarioLandTransferTax, covers := [.transactions],
     run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && ontarioLocation p.region).map fun (p, i) =>
       charge .transactions "Land Transfer Tax (Ontario)" p.price id (fun _ => ltt (firstHomeFacts g i "caOntarioFullFirstHomeRefund" p)) (event := s!"purchase {i + 1}")
         (level := .state) (statute := "Land Transfer Tax Act (Ont.) s. 2 (1) (a), (b) (one or two single family residences); s. 9.2 (2), (2.1) (b) first-time purchaser refund max $4,000") }
@@ -172,7 +173,7 @@ def mltt (p : Purchase) : Int :=
   mlttMinimum (t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0))
 
 def mlttF : Family :=
-  { name := "4400 Toronto Municipal Land Transfer Tax", covers := [.transactions],
+  { name := "4400 Toronto Municipal Land Transfer Tax", id := some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax, covers := [.transactions],
     run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && torontoLocation p.region).flatMap fun (p, i) =>
       if (mlttConveyanceDate? g i).isNone then [] else
       [charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt (firstHomeFacts g i "caTorontoFullFirstHomeRebate" p)) (event := s!"purchase {i + 1}")

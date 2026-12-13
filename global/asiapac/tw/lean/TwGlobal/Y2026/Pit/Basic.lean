@@ -247,7 +247,7 @@ def best (r : Ret) : String × Int × Int :=
   (options r).foldl (fun acc o => if o.2.1 - o.2.2 < acc.2.1 - acc.2.2 then o else acc)
     (options r).head!
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let couple := c.isCouple && c.married
   let volP := c.pensionContributions
   let wagesTot := sumInts (c.adults.map (·.wages))
@@ -356,6 +356,7 @@ def quick (x : Int) : Int :=
 #guard [0, 610000, 1380000, 2770000, 5190000, 10000000].all fun x => taxOn x = quick x
 #guard taxOn 1000000 = 77300
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
 
 end TwTax26

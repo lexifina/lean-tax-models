@@ -43,6 +43,9 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 
+/-- ITA s. 35 (1) (b) as replaced by the Finance Act 2021 s. 12: "30 percent of the person's income from the business". -/
+def financialCostPct : Int := 30
+
 def financialCostAddBack? (g : CanonGlobal) : Option Int := Id.run do
   let company := g.company
   let fields := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Lean.Json.null
@@ -60,8 +63,12 @@ def financialCostAddBack? (g : CanonGlobal) : Option Int := Id.run do
     ((fields.getObjVal? TaxKernel.K.«ebitda».name).isOk == false || company.ebitda == ordinary)
   if adjusted?.isNone && !simple then return none
   -- ITA s.35(1)-(3), Finance Act 2021 s.12: financial gains plus “30 percent of the person's income from the business”.
-  let limit := pos (gains + divR .down (30 * adjusted?.getD ordinary) 100)
+  let limit := pos (gains + divR .down (financialCostPct * adjusted?.getD ordinary) 100)
   return some (pos (costs - limit))
+
+-- provenance: statute (ITA s. 35 (1)-(2) as replaced by FA 2021 s. 12: profit 1,000,003 after interest 777,777 ->
+-- business income before financial costs 1,777,780; limit 30 % = 533,334; disallowed 777,777 - 533,334 = 244,443)
+#guard financialCostAddBack? { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000003, interestExpense := 777777 } } == some 244443
 
 def companyForCIT (g : CanonGlobal) : Company :=
   { g.company with addBacks := g.company.addBacks + (financialCostAddBack? g).getD 0 }

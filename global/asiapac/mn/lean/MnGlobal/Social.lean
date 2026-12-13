@@ -97,9 +97,24 @@ def secWageErSi (amt : Int) : Int := divR .down (850 * pos amt) BP
 /-- Employer compulsory HI on SIGL art. 7.3 / 7.4 / 7.5 / HI Law art. 6.1.1 remuneration (2 %, uncapped). -/
 def workSvcErHi (amt : Int) : Int := divR .down (200 * pos amt) BP
 
-/-- Parsed raw income entry keeping the raw `kind` string (so `"director"` is distinguished from `"other"`). -/
+def isDirectorKind (s : String) : Bool := s == "director" || s == "directorFee" || s == "boardFee"
+
+/-- L057 (reviewer D5 2026-12-12): the income kinds the work/service contribution rules select (SIGL art. 7.3–7.5);
+was the raw `kind` String compared in the rules. `director` is any of `director`, `directorFee`, `boardFee`; every
+other kind is `other` (not selected, as before). -/
+inductive WorkKind where
+  | wages | services | director | other (text : String)
+  deriving Repr, BEq, Inhabited
+def WorkKind.ofString (s : String) : WorkKind :=
+  if s == "wages" then .wages else if s == "services" then .services else if isDirectorKind s then .director else .other s
+-- provenance: regression (the typed reading selects the same input kinds as the text tests it replaces)
+#guard ["wages", "services", "director", "directorFee", "boardFee", "other", "rent", ""].all fun s =>
+  (WorkKind.ofString s == .wages) == (s == "wages") && (WorkKind.ofString s == .services) == (s == "services") &&
+  (WorkKind.ofString s == .director) == isDirectorKind s
+
+/-- Parsed raw income entry keeping the raw `kind` (so `"director"` is distinguished from `"other"`), as a `WorkKind`. -/
 structure RawInc where
-  kindStr : String
+  kind : WorkKind
   amount : Int
   person : Nat
   foreign : Bool
@@ -110,35 +125,33 @@ def rawIncomesOf (g : CanonGlobal) : List RawInc :=
   let rawList := (TaxKernel.K.«incomes».arr g.raw).toList
   if !rawList.isEmpty then
     rawList.map fun j =>
-      { kindStr := TaxKernel.K.«kind».str j,
+      { kind := WorkKind.ofString (TaxKernel.K.«kind».str j),
         amount := TaxKernel.K.«amount».int j,
         person := (pos (TaxKernel.K.«person».int j)).toNat,
         foreign := TaxKernel.K.«foreign».bool j,
         withheld := pos (TaxKernel.K.«withheld».int j) }
   else
     g.incomes.map fun i =>
-      { kindStr := i.kind.name, amount := i.amount, person := i.person, foreign := i.foreign, withheld := pos i.withheld }
-
-def isDirectorKind (s : String) : Bool := s == "director" || s == "directorFee" || s == "boardFee"
+      { kind := WorkKind.ofString i.kind.name, amount := i.amount, person := i.person, foreign := i.foreign, withheld := pos i.withheld }
 
 def workSvcCharges (year : Nat) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let rel := (rawIncomesOf g).filter fun i =>
-    (i.kindStr == "services" || isDirectorKind i.kindStr || i.kindStr == "wages") && i.amount > 0
+    (i.kind == WorkKind.services || i.kind == WorkKind.director || i.kind == WorkKind.wages) && i.amount > 0
   if rel.isEmpty then [] else
   let hiRes := if year ≤ 2025 then "Gov. Res. No. 02 (2025-01-02)" else "Gov. Res. No. 01 (2026-01-07)"
   let persons := (rel.map (·.person)).eraseDups
   persons.flatMap fun p =>
     let pIncs := rel.filter fun i => i.person == p
-    let domW := isum ((pIncs.filter fun i => i.kindStr == "wages" && !i.foreign).map (·.amount))
-    let forW := isum ((pIncs.filter fun i => i.kindStr == "wages" && i.foreign).map (·.amount))
-    let forWWht := isum ((pIncs.filter fun i => i.kindStr == "wages" && i.foreign).map (·.withheld))
-    let domDir := isum ((pIncs.filter fun i => isDirectorKind i.kindStr && !i.foreign).map (·.amount))
-    let forDir := isum ((pIncs.filter fun i => isDirectorKind i.kindStr && i.foreign).map (·.amount))
-    let forDirWht := isum ((pIncs.filter fun i => isDirectorKind i.kindStr && i.foreign).map (·.withheld))
-    let domSvc := isum ((pIncs.filter fun i => i.kindStr == "services" && !i.foreign).map (·.amount))
-    let forSvc := isum ((pIncs.filter fun i => i.kindStr == "services" && i.foreign).map (·.amount))
-    let forSvcWht := isum ((pIncs.filter fun i => i.kindStr == "services" && i.foreign).map (·.withheld))
+    let domW := isum ((pIncs.filter fun i => i.kind == WorkKind.wages && !i.foreign).map (·.amount))
+    let forW := isum ((pIncs.filter fun i => i.kind == WorkKind.wages && i.foreign).map (·.amount))
+    let forWWht := isum ((pIncs.filter fun i => i.kind == WorkKind.wages && i.foreign).map (·.withheld))
+    let domDir := isum ((pIncs.filter fun i => i.kind == WorkKind.director && !i.foreign).map (·.amount))
+    let forDir := isum ((pIncs.filter fun i => i.kind == WorkKind.director && i.foreign).map (·.amount))
+    let forDirWht := isum ((pIncs.filter fun i => i.kind == WorkKind.director && i.foreign).map (·.withheld))
+    let domSvc := isum ((pIncs.filter fun i => i.kind == WorkKind.services && !i.foreign).map (·.amount))
+    let forSvc := isum ((pIncs.filter fun i => i.kind == WorkKind.services && i.foreign).map (·.amount))
+    let forSvcWht := isum ((pIncs.filter fun i => i.kind == WorkKind.services && i.foreign).map (·.withheld))
     let a := g.household.adults.getD p default
     let w := a.wages
     let priorOwnHi :=
@@ -274,15 +287,15 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       ["employer social insurance on company.payroll (SIGL art. 18.1-18.2, HI Law art. 8.1.1): modelled at lowest occupational accident risk class 0.5 % (10.5 % SI + 2 % HI = 12.5 %, uncapped pre-2027); higher-risk workplaces pay 1.5 % or 2.5 % accident insurance (13.5 % or 14.5 % total)"] else [])
   else
   let ri := rawIncomesOf g
-  (if ri.any (fun i => i.kindStr == "services" && !i.foreign && i.amount > 0) then
+  (if ri.any (fun i => i.kind == WorkKind.services && !i.foreign && i.amount > 0) then
     ["work/service contract (incomes kind=services): modelled as Civil Code arts. 343/359 work or hired-service contract (SIGL art. 7.4.10/19.1.2: 9.3 % insured SI capped at 10x monthly min wage, 9.5 % employer SI uncapped; HI Law art. 6.1.1: 2 % + 2 %; PIT art. 7.1.6/14.1/21.1); working pensioners (7.3.4/7.6) and independent art. 8.1 business activity (use selfEmployment) require explicit status facts"] else [])
-  ++ (if ri.any (fun i => i.kindStr == "services" && i.foreign && i.amount > 0) then
+  ++ (if ri.any (fun i => i.kind == WorkKind.services && i.foreign && i.amount > 0) then
     ["foreign-source service income (incomes kind=services, foreign=true): taxed worldwide under PIT arts. 6.1, 7.1.6, 21.1 (stacked 10/15/20 %, ordinary FTC arts. 24.1-24.3); domestic SIGL/HI withholding not applied; independent art. 8.1 business activity (10 % flat) or foreign social security deductions require contract facts"] else [])
-  ++ (if ri.any (fun i => isDirectorKind i.kindStr && !i.foreign && i.amount > 0) then
+  ++ (if ri.any (fun i => i.kind == WorkKind.director && !i.foreign && i.amount > 0) then
     ["domestic director/board fees (incomes kind=director): modelled under SIGL art. 7.3.1 (9.3 % insured SI capped at 10x monthly min wage; 10.0 % employer SI at lowest 0.5 % injury class uncapped), HI Law art. 6.1.1 (2 % + 2 %), and PIT arts. 7.1.4, 14.1, 21.1, 23.1; higher occupational injury risk classes (1.5 %/2.5 %) not separated"] else [])
-  ++ (if ri.any (fun i => isDirectorKind i.kindStr && i.foreign && i.amount > 0) then
+  ++ (if ri.any (fun i => i.kind == WorkKind.director && i.foreign && i.amount > 0) then
     ["foreign director/board fees (incomes kind=director, foreign=true): taxed worldwide under PIT arts. 6.1, 7.1.4, 21.1, 23.1 with ordinary FTC (arts. 24.1-24.3); domestic SIGL/HI withholding not applied"] else [])
-  ++ (if ri.any (fun i => i.kindStr == "wages" && i.foreign && i.amount > 0) then
+  ++ (if ri.any (fun i => i.kind == WorkKind.wages && i.foreign && i.amount > 0) then
     ["foreign employment wages (incomes kind=wages, foreign=true): taxed worldwide under PIT arts. 6.1, 7.1.1, 21.1, 23.1 with ordinary FTC (arts. 24.1-24.3); SIGL art. 7.3.3 foreign-employment SI rates (set by National Council) not modelled"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

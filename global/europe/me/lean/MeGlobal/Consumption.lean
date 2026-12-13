@@ -217,7 +217,7 @@ def productBasket (context : CanonGlobal) : List Charge :=
     return (item.amount, schedule.embedded item)
   if known.isEmpty then [] else
   [charge .vat vat.name (isum (known.map Prod.fst)) id (fun _ => isum (known.map Prod.snd))
-    (event := "basket") (bearer := .consumer) (statute := productStatute water press food restaurant transport medicine books lodging)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := productStatute water press food restaurant transport medicine books lodging)]
 
 def materialSupply (good : Good) (item : Supply) (record : Lean.Json) (sale : Bool) : Bool :=
   vatGroup item.good record == good && item.net != 0 && !(sale && item.exported && item.good != .hotels)
@@ -277,7 +277,7 @@ def productBusiness (context : CanonGlobal) : List Charge :=
   let adjusted := (raw.getObjVal? TaxKernel.K.«meVatAnnualAdjustments».name).isOk
   let cite := if input != 0 && (mixed || adjusted) then basis ++ "; ZPDV čl. 38(3)–(5), (7): annual deductible turnover share rounded upward to a whole percent" else basis
   [charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => output - deductible)
-    (event := "supplies") (bearer := .consumer) (statute := cite)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := cite)]
 
 def uncertainBasket (context : CanonGlobal) (good : Good) : Bool :=
   context.consumption.zipIdx.any fun (item, index) =>

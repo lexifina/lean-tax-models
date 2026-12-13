@@ -31,7 +31,7 @@ def fiscalCredit26 (a b : Int) : Int :=
   min 200000 (BETax26.hu (33140 * a) 100000 + BETax26.hu (63000 * b) 100000)
 
 /-- Country-local post-processing; the generated 2026 PIT copy is retained. -/
-def fixFiscalWorkBonus26 (args : List String) (c : Canon) (o : Out) : Out :=
+def fixFiscalWorkBonus26 (args : List String) (c : HouseholdLine) (o : Out) : Out :=
   if c.year != 2026 then o else
   let op := BETax26.parseOpts args
   let P0 := BETax26.yearP c.year
@@ -62,7 +62,7 @@ def fixFiscalWorkBonus26 (args : List String) (c : Canon) (o : Out) : Out :=
 
 /-- Income2026 uses its separate generated parameter record. The same
 CIR92art133 household-person restriction applies; the generated source is retained. -/
-def fixParentAdditional26 (args : List String) (c : Canon) (o : Out) : Out :=
+def fixParentAdditional26 (args : List String) (c : HouseholdLine) (o : Out) : Out :=
   if c.year != 2026 || !BeGlobal.parentAdditionalExcluded c ||
       (c.bool? "nonResident").getD false then o else
   let op := BETax26.parseOpts args
@@ -94,7 +94,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (fixOrdinaryFinancialGain26 c (fixParentAdditional26 args c (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c)))).toJson
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -141,5 +141,110 @@ def t25 (s : String) : Int := jsonIncomeTax (origLine [] (P s))
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [3000000, 5000000, 12000000].all fun i => BETax26.famiris i [16, 13, 17, 10, 14, 5] false false BETax26.p2025 == BETax.famiris i [16, 13, 17, 10, 14, 5] false false BETax.p2025
 #guard BETax26.famiris 3000000 [9, 3] true false BETax26.p2026 == (686689, false)
+
+/-! ## B12 exact checks (income year 2026, AI 2027)
+Expected values are hand arithmetic on the indexed figures of the SPF Finances AI2027 indexation notice
+(Fisconet guid 042cb526-403e-4f40-9a45-dbccd0a12583, version 2026-08-03, SHA256 68e22103701c0379...; held as
+global/owners/BE/fisconet_indexation_ai2027.txt) and on loi 30.03.1994 art. 108 (held law/l_19940330.u.html.txt,
+SHA256 310fafc4c32af8b0...). All amounts in cents.
+Art. 130: «8.120 16.720 | 14.330 29.510 | 24.800 51.070» at 25/40/45/50 %. Art. 134 § 2 al. 2: «5.705 11.750 |
+8.120 16.720 | 13.530 27.860 | 24.800 51.070» at 25/30/40/45/50 %. Art. 131: «4.945 11.550». Art. 132: 1 child
+2.130, 2: 5.130, 3: 11.440, 4: 18.510, + 7.070 per further child, 740 per child under 3. Art. 133 al. 1 1°
+«870 1.980»; al. 2-3 «565 1.290», «8.445 19.720», «10.700 24.990», «1.800 4.200». Art. 51 al. 3 «2.950,00 6.070»
+(30 %). Art. 289ter: 6.710 / 8.960 / 910 / 22.400 / 29.120. Art. 87-88 «5.860 11.780». Dividends «510 833».
+-/
+-- art. 130, x = 23 456,71: 0.25*16720 + 0.40*(23456.71-16720) = 4180 + 2694.684 = 6874.684 -> 6874.68
+-- provenance: statute (CIR 92 art. 130, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art130 2345671 == 687468
+-- x = 45 678,93: 4180 + 0.40*12790 + 0.45*(45678.93-29510) = 4180 + 5116 + 7276.0185 = 16572.0185 -> 16572.02
+-- provenance: statute (CIR 92 art. 130, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art130 4567893 == 1657202
+-- x = 76 543,21: 4180 + 5116 + 0.45*21560 + 0.50*(76543.21-51070) = 9296 + 9702 + 12736.605 = 31734.605 -> 31734.61
+-- provenance: statute (CIR 92 art. 130, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art130 7654321 == 3173461
+-- x = 12 345,67 (first band only): 0.25*12345.67 = 3086.4175 -> 3086.42
+-- provenance: statute (CIR 92 art. 130, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art130 1234567 == 308642
+-- art. 134, x = 12 345,67: 0.25*11750 + 0.30*595.67 = 2937.5 + 178.701 = 3116.201 -> 3116.20
+-- provenance: statute (CIR 92 art. 134 § 2, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art134 1234567 == 311620
+-- x = 23 456,71: 2937.5 + 0.30*4970 + 0.40*6736.71 = 2937.5 + 1491 + 2694.684 = 7123.184 -> 7123.18
+-- provenance: statute (CIR 92 art. 134 § 2, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art134 2345671 == 712318
+-- x = 45 678,93: 4428.5 + 0.40*11140 + 0.45*17818.93 = 4428.5 + 4456 + 8018.5185 = 16903.0185 -> 16903.02
+-- provenance: statute (CIR 92 art. 134 § 2, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art134 4567893 == 1690302
+-- x = 76 543,21: 8884.5 + 0.45*23210 + 0.50*25473.21 = 8884.5 + 10444.5 + 12736.605 = 32065.605 -> 32065.61
+-- provenance: statute (CIR 92 art. 134 § 2, via anchor fisconet AI2027 idx)
+#guard BETax26.schedTax BETax26.p2026.art134 7654321 == 3206561
+-- art. 131 base 11 550; its tax at 25 % = 2 887,50
+-- provenance: statute (CIR 92 art. 131 al. 1, via anchor fisconet AI2027 idx)
+#guard BETax26.p2026.exemptBase == 1155000 && BETax26.schedTax BETax26.p2026.art134 BETax26.p2026.exemptBase == 288750
+-- art. 132: 1 child 2 130; 2 children + 1 under 3: 5 130 + 740 = 5 870; 4 + 2 under 3: 18 510 + 1 480 = 19 990;
+-- 6 children + 1 under 3: 18 510 + 2*7 070 + 740 = 33 390
+-- provenance: statute (CIR 92 art. 132, via anchor fisconet AI2027 idx)
+#guard BETax26.childSupp 1 0 BETax26.p2026 == 213000
+-- provenance: statute (CIR 92 art. 132, via anchor fisconet AI2027 idx)
+#guard BETax26.childSupp 2 1 BETax26.p2026 == 587000
+-- provenance: statute (CIR 92 art. 132, via anchor fisconet AI2027 idx)
+#guard BETax26.childSupp 3 0 BETax26.p2026 == 1144000
+-- provenance: statute (CIR 92 art. 132, via anchor fisconet AI2027 idx)
+#guard BETax26.childSupp 4 2 BETax26.p2026 == 1999000
+-- provenance: statute (CIR 92 art. 132, via anchor fisconet AI2027 idx)
+#guard BETax26.childSupp 6 1 BETax26.p2026 == 3339000
+-- art. 133 al. 1 1°: 1 980
+-- provenance: statute (CIR 92 art. 133 al. 1 1°, via anchor fisconet AI2027 idx)
+#guard BETax26.p2026.singleParentSupp == 198000
+-- art. 133 al. 2-3: t = 22 345,67, p = 5 000: 1290 * (24990 - 22345.67)/(24990 - 19720) = 1290*2644.33/5270
+-- = 647.2799 -> 647.28; p = 4 199,99 < 4 200 -> 0; t = 19 720 -> full 1 290; t = 24 990 -> 0
+-- provenance: statute (CIR 92 art. 133 al. 2-3, via anchor fisconet AI2027 idx)
+#guard BETax26.spExtra 2234567 500000 BETax26.p2026 == 64728
+-- provenance: statute (CIR 92 art. 133 al. 2-3, via anchor fisconet AI2027 idx)
+#guard BETax26.spExtra 2234567 419999 BETax26.p2026 == 0
+-- provenance: statute (CIR 92 art. 133 al. 2-3, via anchor fisconet AI2027 idx)
+#guard BETax26.spExtra 1972000 420000 BETax26.p2026 == 129000
+-- provenance: statute (CIR 92 art. 133 al. 2-3, via anchor fisconet AI2027 idx)
+#guard BETax26.spExtra 2499000 800000 BETax26.p2026 == 0
+-- art. 51: net 12 345,67 -> 30 % = 3703.701 -> 3703.70, after = 8641.97; net 34 567,89 -> cap 6 070 -> 28 497,89
+-- provenance: statute (CIR 92 art. 51 al. 3, via anchor fisconet AI2027 idx)
+#guard BETax26.afterForfait 1234567 BETax26.p2026 == 864197
+-- provenance: statute (CIR 92 art. 51 al. 3, via anchor fisconet AI2027 idx)
+#guard BETax26.afterForfait 3456789 BETax26.p2026 == 2849789
+-- art. 87-88 quotient cap 11 780
+-- provenance: statute (CIR 92 art. 87-88, via anchor fisconet AI2027 idx)
+#guard BETax26.p2026.quotientCap == 1178000
+-- dividend exemption 833
+-- provenance: statute (CIR 92 art. 21 14°, via anchor fisconet AI2027 idx)
+#guard BETax26.p2026.dividendExempt == 83300
+-- art. 289ter: n = 7 777,77: 910*(7777.77-6710)/(8960-6710) = 910*1067.77/2250 = 431.8536 -> 431.85;
+-- n = 25 000: 910*(29120-25000)/(29120-22400) = 910*4120/6720 = 557.917 -> 557.92; 15 000 -> 910; 6 710 -> 0
+-- provenance: statute (CIR 92 art. 289ter, via anchor fisconet AI2027 idx)
+#guard BETax26.principalActivityCreditCents26 777777 == 43185
+-- provenance: statute (CIR 92 art. 289ter, via anchor fisconet AI2027 idx)
+#guard BETax26.principalActivityCreditCents26 2500000 == 55792
+-- provenance: statute (CIR 92 art. 289ter, via anchor fisconet AI2027 idx)
+#guard BETax26.principalActivityCreditCents26 1500000 == 91000 && BETax26.principalActivityCreditCents26 671000 == 0
+-- CSSS individual (loi 30.03.1994 art. 108 § 1 al. 2): 19 876,54: 5 % of 1284.52 = 64.226 -> 64.23;
+-- 28 765,43: 123.95 + 1.3 % of 7694.47 = 123.95 + 100.028 = 223.98; 39 123,45: 335.50 + 4.009 % of 1779.45
+-- = 335.50 + 71.338 = 406.84; 54 321,09: 481.96 + 1.2996 % of 13323.83 = 481.96 + 173.155 = 655.12;
+-- 60 181,96: 731.28
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 2, via anchor be law/l_19940330)
+#guard BETax26.csssIndividual 1987654 == 6423 && BETax26.csssIndividual 1859202 == 0
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 2, via anchor be law/l_19940330)
+#guard BETax26.csssIndividual 2876543 == 22398
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 2, via anchor be law/l_19940330)
+#guard BETax26.csssIndividual 3912345 == 40684
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 2, via anchor be law/l_19940330)
+#guard BETax26.csssIndividual 5432109 == 65512 && BETax26.csssIndividual 6018196 == 73128
+-- CSSS joint (art. 108 § 1 al. 3): 43 219,87: 123.95 + 1.3 % of 22148.90 = 123.95 + 287.9357 = 411.89;
+-- 70 123,45: 632.39; 78 912,34: 632.39 + 1.3629 % of 4224.33 = 632.39 + 57.5734 = 689.96; 81 944,01: 731.28
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 3, via anchor be law/l_19940330)
+#guard BETax26.csssJoint 4321987 == 41189 && BETax26.csssJoint 7012345 == 63239
+-- provenance: statute (loi 30.03.1994 art. 108 § 1 al. 3, via anchor be law/l_19940330)
+#guard BETax26.csssJoint 7891234 == 68996 && BETax26.csssJoint 8194401 == 73128
+-- LSF art. 5/2: impôt Etat 12 345,67 less 24,957 % (3081.0989 -> 3081.10) = 9264.57; Brussels 32,591 % of it
+-- = 3019.4140 -> 3019.41
+-- provenance: statute (LSF art. 5/2 § 1 and art. 5/1 § 1 1°, via anchor be Params autonomyPcm/brusselsCentimesPcm)
+#guard BETax26.reduit 1234567 == 926456 && BETax26.regionalTax 926456 == 301941
 
 end BeGlobal.Y2026

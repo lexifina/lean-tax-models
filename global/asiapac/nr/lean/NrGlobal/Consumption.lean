@@ -185,13 +185,13 @@ def exciseOn (s : Spend) : Option (Int × String) :=
   | _ => none
 
 def hasFuelCode (line : Spend) (facts : CustomsX) : Bool :=
-  facts.hsRaw != "" && (line.good == .petrol || line.good == .diesel || (hsDigits facts.hsRaw).startsWith "2710")
+  facts.hsRaw != TaxKernel.Global.HsIn.absent && (line.good == .petrol || line.good == .diesel || (facts.hsRaw.digits).startsWith "2710")
 
 def fuelExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   let perLitre := ["27101210", "27101220", "27101230", "27101250", "27101260"].contains code
   if ["27101270", "27101280", "27101290"].contains code then .ok none
   else if !perLitre && code != "27101240" then .error "exact supported fuel tariff item required"
@@ -207,35 +207,35 @@ def fuelExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool
     else .ok (some (facts.customsValue, divR .down (facts.customsValue * 10) 100, basis ++ " (10 % of customs value)"))
 
 def hasWineCode (line : Spend) (facts : CustomsX) : Bool :=
-  let digits := hsDigits facts.hsRaw
+  let digits := facts.hsRaw.digits
   ["2204", "2205"].any (fun heading => digits.startsWith heading) ||
-    (facts.hsRaw != "" && line.good == .wine && !hasFuelCode line facts)
+    (facts.hsRaw != TaxKernel.Global.HsIn.absent && line.good == .wine && !hasFuelCode line facts)
 
 def classifiedVolumeHeading (line : Spend) (facts : CustomsX) : Option String :=
-  let digits := hsDigits facts.hsRaw
-  if line.good == .spirits && (facts.hsRaw == "" || digits == "22") then some "2208"
+  let digits := facts.hsRaw.digits
+  if line.good == .spirits && (facts.hsRaw == TaxKernel.Global.HsIn.absent || digits == "22") then some "2208"
   else ["2203", "2206", "2207", "2208"].find? (fun heading => digits.startsWith heading)
 
 def volumeItem (code : String) : String :=
   String.ofList (code.toList.take 4) ++ "." ++ String.ofList (code.toList.drop 4 |>.take 2) ++ "." ++ String.ofList (code.toList.drop 6)
 
-def isNonAlcoholicHeading (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "2202"
+def isNonAlcoholicHeading (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "2202"
 
 def isPlainLiquidHeading (facts : CustomsX) : Bool :=
-  ["2201", "2209"].any (fun heading => (hsDigits facts.hsRaw).startsWith heading)
+  ["2201", "2209"].any (fun heading => (facts.hsRaw.digits).startsWith heading)
 
 def plainLiquidItems : List String := ["22011000", "22019000", "22090000"]
 
-def exactPlainLiquid (facts : CustomsX) : Bool := plainLiquidItems.contains ((hsNormalize facts.hsRaw).getD "")
+def exactPlainLiquid (facts : CustomsX) : Bool := plainLiquidItems.contains ((facts.hsRaw.code?).getD "")
 
 def plainLiquidExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) || exactPlainLiquid facts then .ok none
   else .error "exact supported 2201 or 2209 tariff item required"
 
-def isSugarChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "17"
+def isSugarChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "17"
 
-def isCocoaChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "18"
+def isCocoaChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "18"
 
 def cocoaItems : List (String × Int) :=
   [("1801", 10), ("1802", 10), ("18031000", 10), ("18032000", 10), ("18040000", 10), ("18050000", 10),
@@ -249,9 +249,9 @@ def cocoaCode (raw : String) : String :=
 def cocoaItem (code : String) : String := if code.length == 4 then code else volumeItem code
 
 def cocoaExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := cocoaCode facts.hsRaw
+  let code := cocoaCode facts.hsRaw.text
   match cocoaItems.find? (fun item => item.1 == code) with
   | none => .error "exact supported Chapter 18 tariff item required"
   | some (_, rate) =>
@@ -268,9 +268,9 @@ def sugarItems : List String :=
    "17023000", "17024000", "17025000", "17026000", "17029000", "17031000", "17039000", "17041000", "17049000"]
 
 def sugarExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   if !sugarItems.contains code then .error "exact supported Chapter 17 tariff item required"
   else if domestic then .error "import declaration and domestic origin require clarification"
   else if !extra.imported then .error "declare whether this is a chargeable import"
@@ -279,13 +279,13 @@ def sugarExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except Str
     let citation := "Customs Tariff Act 2014 ss. 5-6, Schedule 1 tariff item " ++ volumeItem code ++ " (50 % of customs value)"
     .ok (some (facts.customsValue, divR .down (facts.customsValue * 50) 100, citation))
 
-def isCerealChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "19"
+def isCerealChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "19"
 
-def isProduceChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "20"
+def isProduceChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "20"
 
-def isPreparedFoodChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "21"
+def isPreparedFoodChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "21"
 
-def isFodderChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "23"
+def isFodderChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "23"
 
 def fodderItems : List String :=
   ["23011000", "23012000", "23021000", "23023000", "23024000", "23025000", "23031000", "23032000",
@@ -297,11 +297,11 @@ def fodderCode (raw : String) : String :=
   if ["230800", "23080000"].contains code then "2308" else code
 
 def fodderExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
-  if exempt || (domestic && !extra.imported) || fodderItems.contains (fodderCode facts.hsRaw) then .ok none
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
+  if exempt || (domestic && !extra.imported) || fodderItems.contains (fodderCode facts.hsRaw.text) then .ok none
   else .error "exact supported Chapter 23 tariff item required"
 
-def tariffChapter (facts : CustomsX) : String := String.ofList ((hsDigits facts.hsRaw).toList.take 2)
+def tariffChapter (facts : CustomsX) : String := String.ofList ((facts.hsRaw.digits).toList.take 2)
 
 def isValueTariffChapter (facts : CustomsX) : Bool :=
   ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "25", "26", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "78", "79", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97"].contains (tariffChapter facts)
@@ -1102,7 +1102,7 @@ def valueTariffCode (raw : String) : String :=
   (valueTariffHeadings.find? (fun heading => code == heading ++ "00" || code == heading ++ "0000")).getD code
 
 def valueTariffRate (facts : CustomsX) : Option Int :=
-  let code := valueTariffCode facts.hsRaw
+  let code := valueTariffCode facts.hsRaw.text
   (valueTariffItems.find? (fun item => item.1 == code)).map (·.2)
 
 def machineryUnprintedExcise : List String := ["84423000", "84424000", "84425000", "84701000", "84871000", "84879000"]
@@ -1116,12 +1116,12 @@ def cabinetFreeTariffItems : List String :=
 def aquaticMassExciseItems : List String := ["03089010", "03089020"]
 
 def valueTariffExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
-  let code := valueTariffCode facts.hsRaw
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
+  let code := valueTariffCode facts.hsRaw.text
   if exempt || (domestic && !extra.imported) then .ok none
   else if aquaticMassExciseItems.contains code then
     if domestic then .error "import declaration and domestic origin require clarification"
-    else if !extra.imported && facts.origin == "" then .error "declare whether this is a chargeable import"
+    else if !extra.imported && facts.origin == TaxKernel.Global.OriginIn.absent then .error "declare whether this is a chargeable import"
     else if facts.customsValue < 0 then .error "Chapter 03 customs value required"
     else if extra.massG ≤ 0 then .error "Chapter 03 mass in grams required"
     else
@@ -1134,7 +1134,7 @@ def valueTariffExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Exce
   else if code == miscChemicalUnresolvedItem then .error "3824.89.00 excise rate placement unresolved"
   else .error s!"exact supported Chapter {tariffChapter facts} tariff item required"
 
-def isEnergyChapter (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "27"
+def isEnergyChapter (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "27"
 
 def energyItems : List String :=
   ["27011100", "27011200", "27011900", "27012000", "27021000", "27022000", "27030000", "27040000",
@@ -1146,9 +1146,9 @@ def energyItems : List String :=
    "27149000", "27150000", "27160000"]
 
 def energyExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
-  if exempt || (domestic && !extra.imported) || energyItems.contains ((hsNormalize facts.hsRaw).getD "") then .ok none
-  else if (hsDigits facts.hsRaw).startsWith "2710" then fuelExcise line extra facts exempt
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
+  if exempt || (domestic && !extra.imported) || energyItems.contains ((facts.hsRaw.code?).getD "") then .ok none
+  else if (facts.hsRaw.digits).startsWith "2710" then fuelExcise line extra facts exempt
   else .error "exact supported Chapter 27 tariff item required"
 
 def preparedFoodValueItems : List (String × Int) :=
@@ -1160,8 +1160,8 @@ def preparedFoodVolumeItems : List (String × Int × String) :=
   [("21069011", 828, "$8.28"), ("21069012", 924, "$9.24"), ("21069013", 1212, "$12.12")]
 
 def preparedFoodExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
+  let code := (facts.hsRaw.code?).getD ""
   if exempt || (domestic && !extra.imported) || preparedFoodValueItems.any (fun item => item.1 == code) ||
     preparedFoodVolumeItems.any (fun item => item.1 == code) then .ok none
   else .error "exact supported Chapter 21 tariff item required"
@@ -1180,9 +1180,9 @@ def juiceVolumeItems : List String := ["20091900", "20092900", "20093900", "2009
 def mixedJuiceItem : String := "20099000"
 
 def produceExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   if juiceVolumeItems.contains code || produceValueItems.any (fun item => item.1 == code) then .ok none
   else if code != mixedJuiceItem then .error "exact supported Chapter 20 tariff item required"
   else if domestic then .error "import declaration and domestic origin require clarification"
@@ -1200,11 +1200,11 @@ def cerealItems : List (String × Int) :=
    ("19053100", 50), ("19053210", 0), ("19053290", 0), ("19054000", 10), ("19059000", 10), ("19059020", 50)]
 
 def cerealDutyRate (facts : CustomsX) : Option Int :=
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   (cerealItems.find? (fun item => item.1 == code)).map (·.2)
 
 def cerealExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
   match cerealDutyRate facts with
   | none => .error "exact supported Chapter 19 tariff item required"
@@ -1214,22 +1214,22 @@ def cerealExcise (extra : SpendX) (facts : CustomsX) (exempt : Bool) : Except St
     else if !extra.imported then .error "declare whether this is a chargeable import"
     else if facts.customsValue < 0 then .error "Chapter 19 customs value required"
     else
-      let code := (hsNormalize facts.hsRaw).getD ""
+      let code := (facts.hsRaw.code?).getD ""
       let citation := "Customs Tariff Act 2014 ss. 5-6, Schedule 1 tariff item " ++ volumeItem code ++ " (50 % of customs value)"
       .ok (some (facts.customsValue, divR .down (facts.customsValue * 50) 100, citation))
 
-def isOtherTobaccoHeading (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "2403"
+def isOtherTobaccoHeading (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "2403"
 
 def isRawTobaccoOrCigaretteHeading (facts : CustomsX) : Bool :=
-  ["2401", "2402"].any fun heading => (hsDigits facts.hsRaw).startsWith heading
+  ["2401", "2402"].any fun heading => (facts.hsRaw.digits).startsWith heading
 
 def rawTobaccoItems : List String := ["24011000", "24012000", "24013000"]
 
 def rawTobaccoOrCigaretteExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   let byMass := rawTobaccoItems.contains code || code == "24021000"
   if !byMass && !["24022000", "24029000"].contains code then .error "exact supported 2401 or 2402 tariff item required"
   else if domestic then .error "import declaration and domestic origin require clarification"
@@ -1242,7 +1242,7 @@ def rawTobaccoOrCigaretteExcise (line : Spend) (extra : SpendX) (facts : Customs
     else if line.quantity ≤ 0 ∨ line.quantity % 1000 ≠ 0 then .error "2402 positive whole stick count required"
     else .ok (some (line.amount, divR .down (line.quantity * 45) 100000, citation ++ " ($0.45 per stick)"))
 
-def isNicotineHeading (facts : CustomsX) : Bool := (hsDigits facts.hsRaw).startsWith "2404"
+def isNicotineHeading (facts : CustomsX) : Bool := (facts.hsRaw.digits).startsWith "2404"
 
 def nicotineItems : List (String × Int) :=
   ["11", "12", "19", "91", "92", "99"].flatMap fun subheading =>
@@ -1251,9 +1251,9 @@ def nicotineItems : List (String × Int) :=
 
 def nicotineExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   match nicotineItems.find? (fun item => item.1 == code) with
   | none => .error "exact supported 2404 tariff item required"
   | some (_, rate) =>
@@ -1270,9 +1270,9 @@ def otherTobaccoItems : List String :=
 
 def otherTobaccoExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   if !otherTobaccoItems.contains code then .error "exact supported 2403 tariff item required"
   else if domestic then .error "import declaration and domestic origin require clarification"
   else if !extra.imported then .error "declare whether this is a chargeable import"
@@ -1283,9 +1283,9 @@ def otherTobaccoExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exemp
 
 def nonAlcoholicExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   if ["22029100", "22029900"].contains code then .ok none
   else if !["22021010", "22021090"].contains code then .error "exact supported 2202 tariff item required"
   else if domestic then .error "import declaration and domestic origin require clarification"
@@ -1331,9 +1331,9 @@ def volumeRate (code : String) : Option (Int × String) :=
 
 def volumeExcise (line : Spend) (extra : SpendX) (facts : CustomsX) (exempt : Bool) (kind : String) :
     Except String (Option (Int × Int × String)) :=
-  let domestic := ["NR", "domestic"].contains facts.origin
+  let domestic := (facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin.isOneOf [TaxKernel.Global.Iso3166.NR])
   if exempt || (domestic && !extra.imported) then .ok none else
-  let code := (hsNormalize facts.hsRaw).getD ""
+  let code := (facts.hsRaw.code?).getD ""
   match volumeRate code with
   | none => .error ("exact supported " ++ kind ++ " tariff item required")
   | some (rate, amount) =>
@@ -1387,7 +1387,7 @@ def plantMassDutyTerms (code : String) : Option (Int × String) :=
 
 /-- Customs Tariff Act 2014 Schedule 1 (reprint 14 June 2024), import duty column, headings read. -/
 def nrTariff : TariffRule :=
-  { name := "Import duty (Customs Tariff Act 2014)", country := "NR",
+  { name := "Import duty (Customs Tariff Act 2014)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NR),
     lines := (rawTobaccoItems ++ otherTobaccoItems).map (fun code => { hs := code, statute := volumeItem code ++ " (0 %, RONLAW Service 6)" }) ++
       (sugarItems.filter (fun code => !code.startsWith "1701")).map
         (fun code => { hs := code, statute := volumeItem code ++ " (0 %, RONLAW Service 6)" }) ++
@@ -1440,11 +1440,11 @@ def nrDutyOutcome (g : CanonGlobal) (line : Spend) (extra : SpendX) (facts : Cus
   else if isFodderChapter facts then
     match outcome with
     | .due _ _ _ =>
-      if !fodderItems.contains (fodderCode facts.hsRaw) then .unknown "exact supported Chapter 23 tariff item required"
+      if !fodderItems.contains (fodderCode facts.hsRaw.text) then .unknown "exact supported Chapter 23 tariff item required"
       else if facts.customsValue < 0 then .unknown "Chapter 23 customs value required" else outcome
     | _ => outcome
   else if isValueTariffChapter facts then
-    let code := valueTariffCode facts.hsRaw
+    let code := valueTariffCode facts.hsRaw.text
     match outcome with
     | .due _ due citation =>
       if code == perfumeryVolumeItem then
@@ -1472,7 +1472,7 @@ def nrDutyOutcome (g : CanonGlobal) (line : Spend) (extra : SpendX) (facts : Cus
   else if isEnergyChapter facts then
     match outcome with
     | .due _ _ _ =>
-      let code := (hsNormalize facts.hsRaw).getD ""
+      let code := (facts.hsRaw.code?).getD ""
       if code.length != 8 then .unknown "exact supported Chapter 27 tariff item required"
       else if (energyItems.contains code || ["27101270", "27101280", "27101290"].contains code) && facts.customsValue < 0 then
         .unknown "Chapter 27 customs value required" else outcome
@@ -1480,7 +1480,7 @@ def nrDutyOutcome (g : CanonGlobal) (line : Spend) (extra : SpendX) (facts : Cus
   else if isPreparedFoodChapter facts then
     match outcome with
     | .due _ due citation =>
-      let code := (hsNormalize facts.hsRaw).getD ""
+      let code := (facts.hsRaw.code?).getD ""
       if preparedFoodVolumeItems.any (fun item => item.1 == code) then .due line.quantity due citation
       else if preparedFoodValueItems.any (fun item => item.1 == code) then
         if facts.customsValue < 0 then .unknown "Chapter 21 customs value required" else outcome
@@ -1489,7 +1489,7 @@ def nrDutyOutcome (g : CanonGlobal) (line : Spend) (extra : SpendX) (facts : Cus
   else if isProduceChapter facts then
     match outcome with
     | .due _ due citation =>
-      let code := (hsNormalize facts.hsRaw).getD ""
+      let code := (facts.hsRaw.code?).getD ""
       if juiceVolumeItems.contains code then .due line.quantity due citation
       else if code == mixedJuiceItem then .due (max 0 facts.customsValue) 0 citation
       else if produceValueItems.any (fun item => item.1 == code) then
@@ -1541,7 +1541,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if legacy.any (fun (line, _, _) => line.good == .spirits) then ["5121 import excise on spirits (Schedule 1 heading 22.08): the rate depends on the kind of spirit, not in the input: not booked (grade C)"] else [])
   ++ (if legacy.any (fun (line, _, facts) => !hasFuelCode line facts && !hasWineCode line facts && [Good.cigarettes, .beer, .wine, .petrol, .diesel].contains line.good && (exciseOn line).isNone) then ["5121 import excise: a line without its quantity (or strength): not booked (grade C)"] else [])
   ++ (if legacy.any (fun (line, _, _) => line.good == .tobaccoOther) then ["5121 import excise on other tobacco ($390.40 a kg): the basket line has no mass: not booked (grade C)"] else [])
-  ++ (if (consumptionC g).any (fun (line, _, facts) => line.good == .wine && facts.hsRaw == "") then ["5121 import excise: wine taken as still wine in containers of 2 litres or less (2204.21)"] else [])
+  ++ (if (consumptionC g).any (fun (line, _, facts) => line.good == .wine && facts.hsRaw == TaxKernel.Global.HsIn.absent) then ["5121 import excise: wine taken as still wine in containers of 2 litres or less (2204.21)"] else [])
   ++ (if legacy.any (fun (line, _, _) => line.good == .food || line.good == .nonAlcoholic) then ["5121 import excise on sugar and confectionery (50 %) and sweetened drinks ($0.60 a litre or 60 %): inside mixed basket classes: not booked"] else [])
 
 -- 20 sticks: $9

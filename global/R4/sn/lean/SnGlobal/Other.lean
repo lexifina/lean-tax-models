@@ -79,7 +79,7 @@ def tsvpmT1 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Le
 #guard ((tsvpm.run [] tsvpmT1 []).map (·.due)) == [0]
 
 
-def timbreCarteGriseTaxes : List VehicleTax := [{ name := "Droit de timbre sur le récépissé de mise en circulation (carte grise)", occasion := .registration, kinds := ["car"], parts := [(.fiscalHp, QtyTable.perUnit 2000 1)], statute := "CGI art. 524 (Loi 2015-06): 2 000 F per cheval vapeur on the récépissé de déclaration de mise en circulation" }]
+def timbreCarteGriseTaxes : List VehicleTax := [{ name := "Droit de timbre sur le récépissé de mise en circulation (carte grise)", occasion := .registration, kinds := [.car], parts := [(.fiscalHp, QtyTable.perUnit 2000 1)], statute := "CGI art. 524 (Loi 2015-06): 2 000 F per cheval vapeur on the récépissé de déclaration de mise en circulation" }]
 
 def timbreCarteGrise : Family :=
   vehicleTaxFamily "Droit de timbre on the registration certificate (carte grise) of a motor vehicle (2 000 F per fiscal horsepower)" timbreCarteGriseTaxes

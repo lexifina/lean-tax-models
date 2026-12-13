@@ -27,7 +27,7 @@ def copyLine (args : List String) (j : Json) : Json :=
         | _ => none
     ESTax26.compute f c
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -124,3 +124,35 @@ def hhNrEpc (w epc : Nat) (key : String) (rc : String) : Json :=
 #guard jsonIncomeTax (pitLine26 [] (hhNrEpc 32678 0 "taxResident" "")) == 7843
 
 end EsGlobal.Y2026
+
+-- B7 statute tests: begin (euro cents, 2026; expected values by arithmetic from the anchored TRLIRNR scale (EsGlobal/Anchors.lean); not the model's output)
+section B7Irnr
+open Lean
+private def b7nr (a : List (String × Json)) : Json :=
+  (Json.mkObj [("id", "n"), ("year", (2026 : Nat)), ("adults", Json.arr #[Json.mkObj ([("age", toJson (70 : Nat)), ("resident", toJson false)] ++ a)])])
+/- TRLIRNR art. 25.1 b) (2026): pensions of a non-resident: 8 % to 12.000 euros, 30 % on the next 6.700, 40 % above
+   18.700: 20.000 -> 960 + 2.010 + 520 = 3.490 euros; 12.000 -> 960; 18.700 -> 2.970. Art. 25.1 a): wages 24 %, 19 % for
+   a resident of another EU / EEA state: 10.000 -> 2.400 / 1.900. -/
+-- provenance: statute (TRLIRNR art. 25.1 b), via anchor anchor_EsGlobal_Y2026_irnrPension)
+#guard [12000, 18700, 20000].map (fun (p : Nat) => EsGlobal.Y2026.irnrCents? (b7nr [("pension", toJson p)])) == [some 96000, some 297000, some 349000]
+-- provenance: statute (TRLIRNR art. 25.1 a), via anchor anchor_EsGlobal_Y2026_irnrPension)
+#guard EsGlobal.Y2026.irnrCents? (b7nr [("wages", toJson (10000 : Nat))]) == some 240000
+#guard EsGlobal.Y2026.irnrCents? (b7nr [("wages", toJson (10000 : Nat)), ("residenceCountry", toJson "FR")]) == some 190000
+end B7Irnr
+-- B7 statute tests: end
+
+-- O2C tests (13 Dec 2026): TRLIRNR art. 25.1 a), f) rates on savings and rent of a non-resident (2026; text
+-- `law/trlirnr_boe_20261211.txt` sha256 ea75bb8a3cbbe87f, l. 714 «Con carácter general el 24 por 100 ... el 19 por
+-- ciento cuando se trate de contribuyentes residentes en otro Estado miembro», l. 744 «f) El 19 por ciento»).
+section O2cIrnr
+open Lean
+private def o2cNr (rc extra : String) : Json :=
+  match Json.parse ("{\"id\":\"n\",\"year\":2026,\"adults\":[{\"age\":52,\"resident\":false,\"residenceCountry\":\"" ++ rc ++ "\"}]," ++ extra ++ "}") with
+  | .ok j => j | .error _ => Json.null
+/- interest 1.234,57 € = 123.457 cents x 19 % = 23.456,83 -> 23.456 (truncated); rent 2.345,67 € = 234.567 cents:
+   US resident 24 % = 56.296,08 -> 56.296; FR resident 19 % = 44.567,73 -> 44.567. -/
+-- provenance: statute (TRLIRNR art. 25.1 a), f))
+#guard EsGlobal.Y2026.irnrCents? (o2cNr "US" "\"interest\":1234.57") == some 23456
+#guard EsGlobal.Y2026.irnrCents? (o2cNr "US" "\"rentalIncome\":2345.67") == some 56296
+#guard EsGlobal.Y2026.irnrCents? (o2cNr "FR" "\"rentalIncome\":2345.67") == some 44567
+end O2cIrnr

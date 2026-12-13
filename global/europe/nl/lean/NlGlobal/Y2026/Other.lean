@@ -54,10 +54,10 @@ diesel € 114,83 per g/km above 69 g/km. -/
 def bpm26 : QtyTable := { steps := [(0, 200), (77, 8200), (100, 18100), (139, 29700), (155, 59400)], den := 100 }
 def bpmDiesel26 : QtyTable := { steps := [(69, 11483)], den := 100 }
 def bpmVeh26 : List VehicleTax :=
-  [{ name := NlGlobal.Other.bpmName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],
+  [{ name := NlGlobal.Other.bpmName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],
      fixed := 687, parts := [(.co2GKm, bpm26)],
      statute := "Wet BPM 1992 art. 9 lid 1 (versie 2026-01-01): € 687 / 841 / 2 727 / 9 786 / 14 538 + € 2 / 82 / 181 / 297 / 594 per g/km CO2 above 0 / 77 / 100 / 139 / 155 g/km" },
-   { name := NlGlobal.Other.bpmName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.diesel],
+   { name := NlGlobal.Other.bpmName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.diesel],
      fixed := 687, parts := [(.co2GKm, bpm26), (.co2GKm, bpmDiesel26)],
      statute := "Wet BPM 1992 art. 9 lid 1 (versie 2026-01-01): the personenauto table + € 114,83 per g/km CO2 above 69 g/km (diesel)" }]
 

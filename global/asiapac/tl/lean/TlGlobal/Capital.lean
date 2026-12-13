@@ -41,8 +41,14 @@ def interestCharges (g : CanonGlobal) : List Charge :=
 def prizeRule : RecordLevy :=
   { list := .gambling, oecd := .pit, tax := "Retenção na fonte sobre prémios e ganhos do jogo",
     kinds := ["lottery", "betting", "casino", "gamingMachine", "bingo", "raffle"],
-    conds := [.textOr "role" ["player"] "player", .text "sourceCountry" ["TL"]],
+    conds := [.textOr TaxKernel.K.«role» ["player"] "player", .text TaxKernel.K.«sourceCountry» ["TL"]],
     base := .field "winnings", statute := "Lei 8/2008 arts. 56.º, 61.º(1)(b)" }
+
+/-- Lei 8/2008 art. 56.º: withholding on prizes and gambling winnings, 10 % (basis points). -/
+def prizeRateBp : Int := 1000
+
+-- provenance: statute (exchange/law/TL/consolidated.pdf, Jornal da República I-33-B 27 Aug 2019, Lei 8/2008 republished, sha256 ab1cc7e9... art. 56.º "Qualquer pessoa que efetue o pagamento de um prémio, incluindo um ganho de jogo ou prémio de lotaria ... deve reter imposto do montante ilíquido recebido, à taxa de 10%")
+theorem prizeRateBp_anchor : prizeRateBp = 10 * 100 := by decide
 
 def prizeResults (g : CanonGlobal) : List (Except String Charge) :=
   match readRecs g.raw .gambling with
@@ -59,7 +65,7 @@ def prizeResults (g : CanonGlobal) : List (Except String Charge) :=
         else
           match CondRes.all [prizeRule.condsRes item (index + 1), prizeRule.dateRes g item (index + 1)] with
           | .holds =>
-            let tax := charge .pit prizeRule.tax winnings pos (fun amount => divR .down (1000 * amount) BP)
+            let tax := charge .pit prizeRule.tax winnings pos (fun amount => divR .down (prizeRateBp * amount) BP)
               (event := event) (statute := prizeRule.statute)
             if tax.due > 0 then some (.ok tax) else none
           | .unknown why => some (.error s!"{event}: {why}")

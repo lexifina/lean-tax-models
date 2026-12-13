@@ -28,7 +28,7 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (HuTax.country.computeWith args c).toJson :=
   conservative_pit model0 HuTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

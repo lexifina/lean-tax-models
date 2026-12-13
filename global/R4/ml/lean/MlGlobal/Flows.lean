@@ -27,18 +27,19 @@ open TaxKernel TaxKernel.Global
 
 def name : String := "5120 Prélèvements spécifiques (Ord. 2025-008: téléphonie, internet, retraits mobile money)"
 
-def ord008 : String := "2025-02-07"
+def ord008Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2025 2 7
+def ord008 : String := ord008Day.iso
 
 def st (s : String) : String :=
   "Ordonnance n° 2025-008/PT-RM du 7.2.2025 (JO 2025-03 pp. 91-92) arts. 4-6, from 7.2.2025: " ++ s
 
 def levies : List FlowLevy :=
   [{ flow := .airtime, oecd := .goodsOther, tax := "Prélèvement spécifique téléphonie et internet (rechargements de crédit, 10 %)",
-     rateNum := 10, rateDen := 100, validFrom := ord008, statute := st "10 % of the face value of each top-up" },
+     rateNum := 10, rateDen := 100, validFrom := some ord008Day, statute := st "10 % of the face value of each top-up" },
    { flow := .telecomBills, oecd := .goodsOther, tax := "Prélèvement spécifique téléphonie et internet (factures, 10 %)",
-     rateNum := 10, rateDen := 100, validFrom := ord008, statute := st "10 % of subscription and usage bills (telephone, internet)" },
+     rateNum := 10, rateDen := 100, validFrom := some ord008Day, statute := st "10 % of subscription and usage bills (telephone, internet)" },
    { flow := .mobileMoneyWithdrawals, oecd := .transactions, tax := "Prélèvement spécifique retraits mobile money (1 %)",
-     rateNum := 1, rateDen := 100, validFrom := ord008, statute := st "1 % of each mobile-money withdrawal" }]
+     rateNum := 1, rateDen := 100, validFrom := some ord008Day, statute := st "1 % of each mobile-money withdrawal" }]
 
 def invalidFlowDate (input : CanonGlobal) : Bool := Id.run do
   let some fields := flowsObj? input.raw | return false

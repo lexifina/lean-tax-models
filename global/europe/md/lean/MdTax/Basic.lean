@@ -67,7 +67,7 @@ def tax1 (gross : Int) (kids : Int) (premiumTicks : Int := 0) : Int × Int :=
 /- Net income does not recover its 359,999-lei level until gross income passes 364,050 lei (360,000 + 3,564 / 0.88). -/
 #guard 364050 - (tax1 364050 0).1 ≤ 359999 - (tax1 359999 0).1 ∧ 364051 - (tax1 364051 0).1 > 359999 - (tax1 359999 0).1
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.nChildren
   let gross (adult : Adult) : Int := adult.wages + adult.selfEmployment
   let assess (adult : Adult) (dependants : Int) :=

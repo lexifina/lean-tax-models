@@ -156,7 +156,12 @@ def childAllowanceY (y age : Nat) : Int :=
   if y ≥ 2025 then childAllowance age else
   if age < 2 then 12 * allowanceUnder2Y y else if age < minorAge then 12 * allowance2to18Y y else 0
 
-def optsOf (c : Canon) : Opts :=
+/- Legea 61/1993 art. 3 amounts 719 / 292 lei a month (2025; EUROMOD Country Report Romania, Table 2.4; not an official
+   text; the 2026 amount is not read): age 1: 12 x 719 = 8 628; age 5: 12 x 292 = 3 504; age 18: 0. -/
+-- provenance: independent (EUROMOD Country Report Romania 2022-2025, Table 2.4, p. 37)
+#guard [childAllowanceY 2026 1, childAllowanceY 2026 5, childAllowanceY 2026 18] == [8628, 3504, 0]
+
+def optsOf (c : HouseholdLine) : Opts :=
   { divRate := (match c.int? "roDividendYear" with
       | some 2024 => dividendRate2024
       | some 2026 => dividendRate2026
@@ -213,7 +218,7 @@ private def declaredIncrease2022 (adult : Lean.Json) (annual : Int) : Increase20
       | none => {}
   else {}
 
-private def householdPersons (c : Canon) : List Person :=
+private def householdPersons (c : HouseholdLine) : List Person :=
   let owner := c.str? "roInvestOwner"
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int :=
@@ -235,7 +240,7 @@ private def householdPersons (c : Canon) : List Person :=
 
 /-- Arts. 156, 170(2)–(4)(d): the contribution bands apply separately to each individual.
 Compare zero and full ownership holding each person's other receipts fixed; the bands are monotone. -/
-def gainOwnershipWarning (c : Canon) : List String :=
+def gainOwnershipWarning (c : HouseholdLine) : List String :=
   if (c.year != 2025 && c.year != 2026) || c.adults.length != 2 || c.capitalGains ≤ 0 ||
       ["adult1", "adult2", "equal"].contains ((c.str? "roInvestOwner").getD "") then [] else
   let opts := optsOf c
@@ -244,7 +249,7 @@ def gainOwnershipWarning (c : Canon) : List String :=
     invCassBase opts.mw receipts != invCassBase opts.mw (receipts + c.capitalGains)
   if sensitive then ["2100 investment CASS grade C: gain ownership unassessed; the equal-share figure is illustrative. Supply roInvestOwner (adult1, adult2 or equal) for the unassigned investments (Cod fiscal art. 170)."] else []
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let o := { optsOf c with es := args.contains "--eurostat", em := args.contains "--euromod" }
   let n := c.adults.length
   let rawAdults := TaxKernel.K.«adults».arr c.raw
@@ -345,9 +350,38 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if o.es then ["--eurostat: Eurostat earn_net ESMS 3.4 convention, not statute (January's wage law all year; no pension CASS before the year's start rule)"] else []) ++
       (if o.em then ["--euromod: EUROMOD 30 June convention, not statute (June's wage law all year; no pension CASS from August 2025)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "RO", name := "Romania", currency := "RON", year := "2025", compute := out, computeWith := outWith }
 
 end RoTax
+
+-- B5 statute tests: begin (lei; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted Codul fiscal provisions; not the model's output)
+-- provenance: statute (Codul fiscal art. 148 alin. (1)-(2): CAS for independent activities due when net income reaches 12 minimum wages; base 12 minimum wages for income in [12, 24) and 24 minimum wages from 24, via anchors anchor_RoTax_casPfaBands_2025, anchor_RoTax_casPfaHigh_2025): minimum wage 4 050 lei, net income 48 599 / 48 600 / 97 199 / 97 200 / 1 000 000 lei
+#guard RoTax.pfaCasBase 4050 48599 == 0
+#guard RoTax.pfaCasBase 4050 48600 == 48600
+#guard RoTax.pfaCasBase 4050 97199 == 48600
+#guard RoTax.pfaCasBase 4050 97200 == 97200
+#guard RoTax.pfaCasBase 4050 1000000 == 97200
+-- provenance: statute (Codul fiscal art. 100 alin. (1): "suma neimpozabile lunare de 3.000 lei", via anchor anchor_RoTax_pensionAllow; art. 156 CASS 10 % on the part above 3 000 lei from the first month of the new rule (Legea 141/2025), via anchor anchor_RoTax_pensionCassFirstMonth_2025; art. 101 tax 10 % after the CASS, via anchor anchor_RoTax_taxRate): monthly pension 3 000 / 5 000 lei before and from the first CASS month
+#guard RoTax.pensionMonth 9 3000 8 2026 == (0, 0)
+#guard RoTax.pensionMonth 7 5000 8 2026 == (0, 200)
+#guard RoTax.pensionMonth 8 5000 8 2026 == (200, 180)
+#guard RoTax.pensionMonth 12 13000 8 2026 == (1000, 900)
+-- provenance: statute (Legea 61/1993 art. 3 alin. (1): alocația de stat 719 lei under 2 and 292 lei from 2 to 18 (indexation suspended for 2025), "până la vârsta de 18 ani", via anchor anchor_RoTax_minorAge): a year at ages 1 / 2 / 17 / 18
+#guard RoTax.childAllowance 1 == 8628
+#guard RoTax.childAllowance 2 == 3504
+#guard RoTax.childAllowance 17 == 3504
+#guard RoTax.childAllowance 18 == 0
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (lei, 2026; expected values by arithmetic from the Codul fiscal amounts (RoTax/Anchors.lean, the 2026 cap of art. 170 (1) as amended by Legea 239/2025); not the model's output)
+/- Codul fiscal art. 170 (1) (Legea 239/2025, from the income of 2026): the CASS base of independent activities is the net
+   income, at least 6 and at most 72 gross minimum wages; art. 156: 10 %. With a minimum wage of 4 050 lei:
+   floor 6 x 4 050 = 24 300 (CASS 2 430), cap 72 x 4 050 = 291 600 (CASS 29 160).
+   Net income 10 000: 2 430; 100 000: 10 000; 400 000: 29 160. The 2025 cap (60 minimum wages) is not used for 2026. -/
+-- provenance: statute (Codul fiscal art. 170 (1), art. 156, via anchors anchor_RoTax_cassPfaCap_2025 / anchor_RoTax_cassPfaFloor_2025)
+#guard RoTax.cassPfaCapForYear 2026 == 72
+#guard [10000, 100000, 400000].map (fun se => (RoTax.pfa 4050 se false (RoTax.cassPfaCapForYear 2026) 2026).2.1) == [2430, 10000, 29160]
+-- B7 statute tests: end

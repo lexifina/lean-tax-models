@@ -17,11 +17,17 @@ as in the employee line. Art. 332(1), 2025 and 2026: «барои муассис
 namespace TjGlobal.Social
 open TaxKernel TaxKernel.Global
 
+/-- art. 332(1), insurer share: "барои муассисаҳои буҷетӣ - 25 фоиз; барои ташкилотҳои дигар - 20 фоиз". -/
+def employerPublic : Int := 2500
+def employerOther : Int := 2000
+-- provenance: statute (Tax Code ed. 17.06.2026 art. 332(1), exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): "барои муассисаҳои буҷетӣ - 25 фоиз", "барои ташкилотҳои дигар - 20 фоиз"
+theorem anchor_employer_rates : employerPublic = 25 * 100 ∧ employerOther = 20 * 100 := by decide
+
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       let budgetary := g.household.str? "sector" == some "public"
-      let rate : Int := if budgetary then 2500 else 2000
+      let rate : Int := if budgetary then employerPublic else employerOther
       let label := if budgetary then "Social tax, insurer share (25 %)" else "Social tax, insurer share (20 %)"
       (g.household.adults.zipIdx.filter fun (adult, _) => adult.wages > 0).map fun (adult, index) =>
         charge .sscEmployer label adult.wages pos (fun base => divR .down (rate * base) BP)
@@ -40,5 +46,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [20000]
+
+/- art. 332(1) budgetary institution 25 %, down: 98 765 x 0.25 = 24 691.25 -> 24 691. -/
+-- provenance: statute (Tax Code ed. 17.06.2026 art. 332(1) "барои муассисаҳои буҷетӣ - 25 фоиз")
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 98765 }], raw := Lean.Json.mkObj [("sector", "public")] } } []).map (·.due) == [24691]
 
 end TjGlobal.Social

@@ -97,8 +97,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -138,7 +138,20 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (UyGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- O6C pins (13 Dec 2026): band edges of the DGI 2026 table quoted above, due = floor(rate * value).
+-- provenance: statute (DGI 2026 «282.612 a 494.568: 0.15%»: 282612 * 0.0015 = 423.9 -> 423; 494568 -> 741.85 -> 741)
+#guard uyPrimaria 282612 == 423
+#guard uyPrimaria 494568 == 741
+-- provenance: statute (DGI 2026 «494.569 a 2.119.563: 0.2%»: 494569 -> 989.1 -> 989; 2119563 -> 4239.1 -> 4239)
+#guard uyPrimaria 494569 == 989
+#guard uyPrimaria 2119563 == 4239
+-- provenance: statute (DGI 2026 «2.119.564 a 4.945.638: 0.25%»: 2119564 -> 5298.9 -> 5298; 4945638 -> 12364.1 -> 12364)
+#guard uyPrimaria 2119564 == 5298
+#guard uyPrimaria 4945638 == 12364
+-- provenance: statute (DGI 2026 «4.945.639 en adelante: 0.3%»: 4945639 -> 14836.9 -> 14836)
+#guard uyPrimaria 4945639 == 14836
 
 end UyGlobal.Y2026
 

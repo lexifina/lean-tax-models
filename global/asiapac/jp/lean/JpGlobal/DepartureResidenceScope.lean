@@ -2,6 +2,8 @@ import JpGlobal.DepartureTaxPrecision
 import TaxKernel.Global.LineGuard
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
+import JpGlobal.ChargeIds
 
 /-!
 Japan, national income tax: verified prescribed residence disqualification.
@@ -67,14 +69,14 @@ def event (g : CanonGlobal) : Option String :=
         (verified t)
   then none else some date
 def wrapFamily (f : Family) : Family :=
-  if f.name != "cross-border and time concepts (CXX)" then f else
+  if f.id != some JpGlobal.FamilyIds.crossBorderAndTimeConceptsCxx then f else
   { f with run := fun args g p =>
       match event g with
       | none => f.run args g p
       | some date => (f.run args g p).filter (fun c =>
-          !(c.tax.startsWith "国外転出時課税" && c.event == s!"departure {date}")) }
+          !(c.isId JpGlobal.ChargeIds.DepartureTax && c.event == s!"departure {date}")) }
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map wrapFamily
     unsupported := fun args g => m.unsupported args g ++

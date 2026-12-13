@@ -7,7 +7,7 @@ def ordinary (entity : CanonGlobal) (income : Income) : Bool :=
   income.amount > 0 && !income.foreign && income.person < entity.household.adults.length &&
     (adultNationality entity income.person).resident != some false
 
-def addRecords (entity : CanonGlobal) (household : Canon) : Canon :=
+def addRecords (entity : CanonGlobal) (household : HouseholdLine) : HouseholdLine :=
   if entity.entity != .household then household else
     entity.incomes.foldl (fun current income =>
       if income.kind == .pension && ordinary entity income then

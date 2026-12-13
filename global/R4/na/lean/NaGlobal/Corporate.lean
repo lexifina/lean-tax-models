@@ -1,6 +1,7 @@
 import R4Common
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import NaGlobal.FamilyIds
 
 /-!
 # Namibia 2025: corporate income tax (1200) and withholding (generated from `R4/specs/na.json`)
@@ -14,6 +15,36 @@ s. 35A (3): "The rate of tax is - (a) 10 per cent of any management fee or consu
 
 namespace NaGlobal
 open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D9): the general CIT rule (ITA Schedule 4 para. 3 (1) (a) (ii)), which the company-period rule rates; typed, never printed (`Charge.toJson_withIdOpt`). -/
+def citGeneralId : ChargeId := ⟨"na.cit.general"⟩
+
+/-- L057 (reviewer D9): the mining CIT rule (Schedule 4 para. 3 (1) (b)); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def citMiningId : ChargeId := ⟨"na.cit.mining"⟩
+
+/-- L057 (reviewer D9): the diamond-mining CIT rule (Schedule 4 para. 3 (1) (c)); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def citDiamondId : ChargeId := ⟨"na.cit.diamond"⟩
+
+/-- L057 (reviewer D9): the dividend withholding of ITA s. 45 (a) (company holding at least 25 %); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def divWht45aId : ChargeId := ⟨"na.wht.dividend.45a"⟩
+
+/-- L057 (reviewer D9): the dividend withholding of ITA s. 45 (b); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def divWht45bId : ChargeId := ⟨"na.wht.dividend.45b"⟩
+
+/-- L057 (reviewer D18): the withholding on services of ITA s. 35A (3) (a); typed, never printed. -/
+def whtServicesId : ChargeId := ⟨"na.wht.services.35A"⟩
+
+/-- L057 (reviewer D18): the withholding on interest of ITA s. 35B; typed, never printed. -/
+def whtInterestId : ChargeId := ⟨"na.wht.interest.35B"⟩
+
+/-- L057 (reviewer D18): the withholding on royalties of ITA s. 35; typed, never printed. -/
+def whtRoyaltyId : ChargeId := ⟨"na.wht.royalty.35"⟩
+
+/-- L057 (reviewer D18): every charge `whtR` makes ("Withholding on payments to non-residents"), the `Periods.headings`
+family selector; `noWhtRuleId` is the unread placeholder `Wht.chargeOf` books when no rule matches. -/
+def whtFamilyIds : List ChargeId :=
+  [whtServicesId, divWht45aId, divWht45bId, whtInterestId, whtRoyaltyId, noWhtRuleId]
+
 
 def citR : CorpRegime :=
   { name := "Normal tax on companies", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
@@ -54,19 +85,20 @@ def minS1 : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets 
 /-- CIT by `company.sector` (kernel 2.5.0 `SectorCorp`): a company whose sector is given and in none of the rules is under the
 general rule; an absent sector: `general` (declared here). -/
 def citSec : SectorCorp :=
-  { general := { regime := citR }, statute := "ITA Schedule 4 para. 3 (1) (a) (ii) (30 cents per N$ for years of assessment from 1 Jan 2025; Act 4 of 2024 s. 6 (b))", ifAbsent := .general,
-    bySector := [{ sectors := ["mining"], rule := { regime := citS0 }, statute := "ITA Schedule 4 para. 3 (1) (b) (mining of minerals other than diamonds, and services to licensed miners: 37,5 cents per N$)" },
-      { sectors := ["diamondMining"], rule := { regime := citS1 }, statute := "ITA Schedule 4 para. 3 (1) (c) (diamond mining: 50 cents per N$ plus a surcharge of 10 % of that tax, 55 %)" }],
+  { general := { regime := citR }, statute := "ITA Schedule 4 para. 3 (1) (a) (ii) (30 cents per N$ for years of assessment from 1 Jan 2025; Act 4 of 2024 s. 6 (b))", chargeId := some citGeneralId, ifAbsent := .general,
+    bySector := [{ sectors := ["mining"], rule := { regime := citS0 }, statute := "ITA Schedule 4 para. 3 (1) (b) (mining of minerals other than diamonds, and services to licensed miners: 37,5 cents per N$)", chargeId := some citMiningId },
+      { sectors := ["diamondMining"], rule := { regime := citS1 }, statute := "ITA Schedule 4 para. 3 (1) (c) (diamond mining: 50 cents per N$ plus a surcharge of 10 % of that tax, 55 %)", chargeId := some citDiamondId }],
     outside := [{ sectors := ["petroleum"], statute := "the Petroleum (Taxation) Act, 1991 (Act 3 of 1991; in force 30 September 1992, per the ITA's amendment notes)" }] }
 
-/-- The minimum tax that goes with the rule `citSec.pick` chose (the rules are told apart by their provision). -/
-def citMinFor (st : String) : R4.MinTax :=
-  if st == "ITA Schedule 4 para. 3 (1) (b) (mining of minerals other than diamonds, and services to licensed miners: 37,5 cents per N$)" then minS0 else if st == "ITA Schedule 4 para. 3 (1) (c) (diamond mining: 50 cents per N$ plus a surcharge of 10 % of that tax, 55 %)" then minS1 else minT
+/-- The minimum tax that goes with the rule `citSec.pick` chose (the rules are told apart by their typed id, `pickId`;
+L057, reviewer D9: was by their provision text). -/
+def citMinFor (i : Option ChargeId) : R4.MinTax :=
+  if i == some citMiningId then minS0 else if i == some citDiamondId then minS1 else minT
 
 def citSecCharges (g : CanonGlobal) : List Charge :=
   if (citSec.outsideOf g).isSome then [] else
   match citSec.pick g with
-  | some (r, st) => [R4.citCharge r.regime (citMinFor st) g.company st (step := 1)]
+  | some (r, st) => [(R4.citCharge r.regime (citMinFor (citSec.pickId g)) g.company st (step := 1)).withIdOpt (citSec.pickId g)]
   | none => []
 def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-na-min\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"mining\"}}" with
@@ -94,14 +126,21 @@ def citSecT3 : CanonGlobal :=
 #guard ((citSecCharges citSecT3).map (·.due)) == []
 def whtR : Wht :=
   { name := "Withholding on payments to non-residents",
-    rules := [{ kind := .services, rateBp := 1000, statute := "ITA s. 35A (3) (a) (10 %)" },
-              { kind := .dividend, rateBp := 1000, toCompany := some true, minStakeBp := 2500, statute := "ITA s. 45 (a) (10 %, company holding at least 25 %)" },
-              { kind := .dividend, rateBp := 2000, statute := "ITA s. 45 (b) (20 %)" },
-              { kind := .interest, rateBp := 1000, statute := "ITA s. 35B (2)-(4) (withholding tax on foreign interest 10 %, final; consolidation as in force 2024-09-16)" },
-              { kind := .royalty, rateBp := 1000, statute := "ITA s. 35 (1)-(2) (withholding tax on royalties 10 %, final; substituted by Act 13 of 2015)" }] }
+    rules := [{ kind := .services, rateBp := 1000, statute := "ITA s. 35A (3) (a) (10 %)", chargeId := some whtServicesId },
+              { kind := .dividend, rateBp := 1000, toCompany := some true, minStakeBp := 2500, statute := "ITA s. 45 (a) (10 %, company holding at least 25 %)", chargeId := some divWht45aId },
+              { kind := .dividend, rateBp := 2000, statute := "ITA s. 45 (b) (20 %)", chargeId := some divWht45bId },
+              { kind := .interest, rateBp := 1000, statute := "ITA s. 35B (2)-(4) (withholding tax on foreign interest 10 %, final; consolidation as in force 2024-09-16)", chargeId := some whtInterestId },
+              { kind := .royalty, rateBp := 1000, statute := "ITA s. 35 (1)-(2) (withholding tax on royalties 10 %, final; substituted by Act 13 of 2015)", chargeId := some whtRoyaltyId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+-- L057 (reviewer D9): CIT and dividend-withholding charges carry the typed id of the rule that made them
+#guard ((citSecCharges citSecT0).map (·.isId citMiningId), (citSecCharges citSecT1).map (·.isId citDiamondId),
+  (citSecCharges citSecT2).map (·.isId citGeneralId)) == ([true], [true], [true])
+#guard ((whtR.chargeOf (Payment.mk .dividend 100000 true 2500) 0).isId divWht45aId,
+  (whtR.chargeOf (Payment.mk .dividend 100000 false 0) 0).isId divWht45bId) == (true, true)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard whtR.amount { kind := .services, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .dividend, amount := 1000000, toCompany := true, stakeBp := 2500 } == 100000
@@ -109,7 +148,7 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 100000
 def corporate : Family :=
-  { name := "1200 Normal tax on companies", covers := [.cit],
+  { name := "1200 Normal tax on companies", id := some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=

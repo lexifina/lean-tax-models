@@ -1,6 +1,14 @@
+import CoGlobal.Consumption
 import CoGlobal.Corporate
+import CoGlobal.CxeConcepts
+import CoGlobal.EmployeeContributions
 import CoGlobal.F1Gifts18
+import CoGlobal.Flows
+import CoGlobal.PaidPensionHealth
+import CoGlobal.ResidentWealth
 import CoGlobal.SharedWiring
+import CoGlobal.SpousalCashInheritance
+import CoGlobal.Y2026.Capital
 import CoGlobal.Y2026.Consumption
 import CoGlobal.Y2026.Pit.Params
 import CoGlobal.Y2026.Property
@@ -54,3 +62,71 @@ theorem anchor_CoGlobal_F1Gifts18_uvtOf : CoGlobal.F1Gifts18.uvtOf 2026 = 52374 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: DIAN Resolución 000238 de 2025 art. 1: UVT 2026 = $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
 theorem anchor_CoGlobal_Corporate_simpleUvt : CoGlobal.Corporate.simpleUvt 2026 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_Flows_uvt26_a22 : CoGlobal.Flows.uvt26 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0193_2024.txt (sha256 199f303bef20c270, offset 3514), in force: Res. DIAN 000193 de 2024 art. 1 (law/dian_res_0193_2024.txt): UVT 2025 $49.799: "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025.". Reviewed. -/
+theorem anchor_CoGlobal_Flows_uvt25_a22 : CoGlobal.Flows.uvt25 = 49799 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_Y2026_Capital_uvt26_a22 : CoGlobal.Y2026.Capital.uvt26 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_Y2026_Property_uvt_a22 : CoGlobal.Y2026.Property.uvt = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_PaidPensionHealth_uvt_2026_a22 : CoGlobal.PaidPensionHealth.uvt 2026 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0193_2024.txt (sha256 199f303bef20c270, offset 3514), in force: Res. DIAN 000193 de 2024 art. 1 (law/dian_res_0193_2024.txt): UVT 2025 $49.799 (the model's value for years other than 2026, i.e. 2025): "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025.". Reviewed. -/
+theorem anchor_CoGlobal_PaidPensionHealth_uvt_2025_a22 : CoGlobal.PaidPensionHealth.uvt 2025 = 49799 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_ResidentWealth_uvt_2026_a22 : CoGlobal.ResidentWealth.uvt 2026 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0193_2024.txt (sha256 199f303bef20c270, offset 3514), in force: Res. DIAN 000193 de 2024 art. 1 (law/dian_res_0193_2024.txt): UVT 2025 $49.799 (the model's value for years other than 2026, i.e. 2025): "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025.". Reviewed. -/
+theorem anchor_CoGlobal_ResidentWealth_uvt_2025_a22 : CoGlobal.ResidentWealth.uvt 2025 = 49799 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0238_2025.txt (sha256 cc5411790fbdeca6, offset 5012), in force: Res. DIAN 000238 de 2025 art. 1 (law/dian_res_0238_2025.txt, the text A1 accepted for CoTax26.uvtFor): UVT 2026 $52.374: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026". Reviewed. -/
+theorem anchor_CoGlobal_SpousalCashInheritance_uvt_2026_a22 : CoGlobal.SpousalCashInheritance.uvt 2026 = 52374 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0193_2024.txt (sha256 199f303bef20c270, offset 3514), in force: Res. DIAN 000193 de 2024 art. 1 (law/dian_res_0193_2024.txt): UVT 2025 $49.799 (the model's value for years other than 2026, i.e. 2025): "Fijar en cuarenta y nueve mil setecientos noventa y nueve pesos ($49.799) el valor de la Unidad de Valor Tributario (UVT) que regirá durante el año 2025.". Reviewed. -/
+theorem anchor_CoGlobal_SpousalCashInheritance_uvt_2025_a22 : CoGlobal.SpousalCashInheritance.uvt 2025 = 49799 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/co_decreto_1469_2025.txt (sha256 f2a3bb04a6a8a19c, offset 37516), in force: Decreto 1469 de 2025 art. 1 (D.O. 53.350), rige 1.1.2026; Decreto 0159 de 2026 (transitory) keeps the same amount; in force 2026: "Fijar a partir del primero (1o) de enero de 2026 como Salario Mínimo Legal Mensual, la suma de UN MILLÓN SETECIENTOS CINCUENTA MIL NOVECIENTOS CINCO PESOS ($1.750.905)". Reviewed. -/
+theorem anchor_O2_CoGlobal_Y2026_Social_smmlv26 : CoGlobal.Y2026.Social.smmlv26 = 1750905 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/co_decreto_1469_2025.txt (sha256 f2a3bb04a6a8a19c, offset 37516), in force: Decreto 1469 de 2025 art. 1, rige 1.1.2026 (2026 key only; 2025 value 1 423 500 not re-read here): "Fijar a partir del primero (1o) de enero de 2026 como Salario Mínimo Legal Mensual, la suma de UN MILLÓN SETECIENTOS CINCUENTA MIL NOVECIENTOS CINCO PESOS ($1.750.905)". Reviewed. -/
+theorem anchor_O2_CoGlobal_EmployeeContributions_minimumWage : CoGlobal.EmployeeContributions.minimumWage 2026 = 1750905 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dian_res_0247_2025_20261212.txt (sha256 fe7caa70c95ee4a8, offset 4624), in force: Res. DIAN 000247 de 2025 art. 1 (Res. 227/2025 art. 1.2.1.1.3, D.O. 53.354 of 31.12.2025, rige from publication) under ET art. 513-4 par.: 2026 tariff per 100 ml $0 under 5 g, $40 5-9 g, $68 9 g+; model money per litre x10 => 400, 680; in force 2026: "Mayor o igual a cinco gramos (5 gr) y menor a nueve gramos (9 gr) de azúcares añadidos $40 Mayor o igual a nueve gramos (9 gr) de azúcares añadidos $68". Reviewed. -/
+theorem anchor_O2_CoGlobal_Y2026_Consumption_bebidas26 : CoGlobal.Y2026.Consumption.bebidas26.sugarBands = [(0, 0, 1), (5000, 400, 1), (9000, 680, 1)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et/estatuto_tributario_pr021.txt (sha256 fce48fc4fcf1c3bd, offset 34017), in force: ET art. 513-4 (Ley 2277 de 2022 art. 54), Secretaría del Senado consolidation updated 15.11.2026: 2025 tariff $0 / $38 / $65 per 100 ml (x10 per litre => 380, 650); this is the 2025 rule; 2026 uses bebidas26 (Res. 247/2025): "Para el año 2025: Contenido en 100 ml Tarifa (porcada 100 ml) 2025 Menor a cinco gramos (5 gr) de azúcares añadidos $0 Mayor o igual a cinco gramos (5 gr) y menor a nueve gramos (9 gr) de azúcares añadidos $38 Mayor o igual a nueve gramos (9 gr) de azúcares añadidos $65". Reviewed. -/
+theorem anchor_O2_CoGlobal_Consumption_bebidas : CoGlobal.Consumption.bebidas.sugarBands = [(0, 0, 1), (5000, 380, 1), (9000, 650, 1)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et/estatuto_tributario_pr035.txt (sha256 52110166ffeeafe3, offset 64354), in force: ET art. 872 «La tarifa del gravamen a los movimientos financieros será del cuatro por mil (4 x 1.000)» (Ley 1819 art. 214) and art. 879 num. 1 (Ley 1739 art. 47) 350 UVT a month, same file; UVT 2025 49 799 / 2026 52 374 already anchored (Res. 193/2024, 238/2025); in force 2026. Expected caps 12*350*49799=209155800, 12*350*52374=219970800. Single-account designation condition: not modelled (input: savingsDebits flow): "que no excedan mensualmente de trescientos cincuenta (350) UVT". Reviewed. -/
+theorem anchor_O2_CoGlobal_Flows_levies : CoGlobal.Flows.levies.map (fun l => (l.rateNum, l.rateDen, l.exemptCap)) = [(4, 1000, some 209155800), (4, 1000, some 219970800)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et/estatuto_tributario_pr010.txt (sha256 a4023889a8739052, offset 72259), in force: ET art. 257 (Ley 1819 art. 105) 25 % discount, not deductible; art. 258 (Ley 1819 art. 106) «tomados en su conjunto no podrán exceder del 25% del impuesto sobre la renta a cargo» (same file); in force 2026. Donee qualification (régimen especial) not modelled; carry-forward of excess not modelled: "no serán deducibles del impuesto sobre la renta y complementarios, pero darán lugar a un descuento del impuesto sobre la renta y complementarios, equivalente al 25%". Reviewed. -/
+theorem anchor_O2_CoGlobal_CxeConcepts_params26 : CoGlobal.CxeConcepts.params26.don.map (fun d => (d.deductible, d.creditBp, d.creditCapTaxBp)) = some (false, 2500, 2500) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/et/estatuto_tributario_pr013.txt (sha256 31498ce3f6a0d7e7, offset 13264), in force: ET art. 314 (Ley 2277 de 2022 art. 33): ganancia ocasional rate 15 % (model 3/20); in force 2026. Art. 307 exempt amounts not modelled (stated in the model statute string): "en virtud de donaciones o asignaciones modales, es quince por ciento (15%)". Reviewed. -/
+theorem anchor_O2_CoGlobal_F1Gifts18_classes26 : (CoGlobal.F1Gifts18.classes26.head?.bind (·.rate)).map (fun r => (r.bands.map (·.rateNum), r.rateDen)) = some ([3], 20) := by decide

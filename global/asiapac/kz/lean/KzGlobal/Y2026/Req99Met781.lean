@@ -1,6 +1,7 @@
 import KzGlobal.Y2026.Subsoil
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.Global2.InputVocab
 
 /-!
 # Kazakhstan 2026: Solid-mineral MET and low-profitability subsoil deposit reduced rate (Tax Code 2025 art. 781)
@@ -163,8 +164,57 @@ private def has2 (j : Lean.Json) (k1 k2 : String) : Bool :=
 
 /-! ## Rate tables: Tax Code 2025 art. 781(1) (2026) vs. Tax Code 2017 art. 746 (as of 31.12.2022) -/
 
+/-- L057 (reviewer D6 2026-12-12): the art. 781 (1) row of a solid mineral, one constructor per row key of `minerals`
+(was a String compared with literals such as "uranium"). The input's mineral text is read against the row names and
+aliases (`lookupMineral`); text that matches no row is reported (`unknownMineralNotes`), never matched by text. -/
+inductive KzMineral where
+  | chromeOre | manganeseOre | ironOre | uranium | copper | zinc | lead | gold | silver | platinum | palladium | aluminium | tin | nickel | vanadium | metalRawOther | niobiumGroup | gallium | molybdenumGroup | dispersedOther | radiumThorium | lithiumGroup | rareEarth | cokingCoal | otherCoal | phosphorite | borates | potash | barite | talc | gypsum | sulfur | fluorite | wollastonite | shungite | graphite | preciousStones | ornamentalStones | technicalStones | otherSolidMineral
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def KzMineral.name : KzMineral → String
+  | .chromeOre => "chromeOre"
+  | .manganeseOre => "manganeseOre"
+  | .ironOre => "ironOre"
+  | .uranium => "uranium"
+  | .copper => "copper"
+  | .zinc => "zinc"
+  | .lead => "lead"
+  | .gold => "gold"
+  | .silver => "silver"
+  | .platinum => "platinum"
+  | .palladium => "palladium"
+  | .aluminium => "aluminium"
+  | .tin => "tin"
+  | .nickel => "nickel"
+  | .vanadium => "vanadium"
+  | .metalRawOther => "metalRawOther"
+  | .niobiumGroup => "niobiumGroup"
+  | .gallium => "gallium"
+  | .molybdenumGroup => "molybdenumGroup"
+  | .dispersedOther => "dispersedOther"
+  | .radiumThorium => "radiumThorium"
+  | .lithiumGroup => "lithiumGroup"
+  | .rareEarth => "rareEarth"
+  | .cokingCoal => "cokingCoal"
+  | .otherCoal => "otherCoal"
+  | .phosphorite => "phosphorite"
+  | .borates => "borates"
+  | .potash => "potash"
+  | .barite => "barite"
+  | .talc => "talc"
+  | .gypsum => "gypsum"
+  | .sulfur => "sulfur"
+  | .fluorite => "fluorite"
+  | .wollastonite => "wollastonite"
+  | .shungite => "shungite"
+  | .graphite => "graphite"
+  | .preciousStones => "preciousStones"
+  | .ornamentalStones => "ornamentalStones"
+  | .technicalStones => "technicalStones"
+  | .otherSolidMineral => "otherSolidMineral"
+
 structure MineralSpec where
-  key : String
+  key : KzMineral
   aliases : List String
   rowRef : String
   ruName : String
@@ -179,117 +229,182 @@ deriving Repr, BEq
 Uranium, gold, and silver use dynamic 2026 schedules (`uraniumRate2026Bp`, `goldRate2026Bp`, `silverRate2026Bp`). -/
 def mineralTable : List MineralSpec := [
   -- Row 1: Руды черных, цветных (2022: и радиоактивных) металлов
-  { key := "chromeOre", aliases := ["chrome", "хромовая руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
+  { key := .chromeOre, aliases := ["chrome", "хромовая руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
     ruName := "Хромовая руда (концентрат)", rate2026Bp := 2106, rate2022Bp := 1620 },
-  { key := "manganeseOre", aliases := ["manganese", "марганцевая руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
+  { key := .manganeseOre, aliases := ["manganese", "марганцевая руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
     ruName := "Марганцевая, железо-марганцевая руда (концентрат)", rate2026Bp := 325, rate2022Bp := 250 },
-  { key := "ironOre", aliases := ["iron", "железная руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
+  { key := .ironOre, aliases := ["iron", "железная руда"], rowRef := "ст. 781 п. 1 подп. 1) стр. 1",
     ruName := "Железная руда (концентрат)", rate2026Bp := 364, rate2022Bp := 280 },
   -- Subpara 2 (2026) / Row 1 (2022): Уран
-  { key := "uranium", aliases := ["U3O8", "уран"], rowRef := "ст. 781 п. 1 подп. 2)",
+  { key := .uranium, aliases := ["U3O8", "уран"], rowRef := "ст. 781 п. 1 подп. 2)",
     ruName := "Уран (продуктивный раствор, шахтный метод)", rate2026Bp := 400, rate2022Bp := 1850 },
   -- Row 2 & Subparas 3-4: Металлы
-  { key := "copper", aliases := ["Cu", "медь"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .copper, aliases := ["Cu", "медь"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Медь", rate2026Bp := 855, rate2022Bp := 570 },
-  { key := "zinc", aliases := ["Zn", "цинк"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .zinc, aliases := ["Zn", "цинк"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Цинк", rate2026Bp := 1050, rate2022Bp := 700 },
-  { key := "lead", aliases := ["Pb", "свинец"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .lead, aliases := ["Pb", "свинец"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Свинец", rate2026Bp := 1040, rate2022Bp := 800 },
-  { key := "gold", aliases := ["Au", "золото"], rowRef := "ст. 781 п. 1 подп. 3)",
+  { key := .gold, aliases := ["Au", "золото"], rowRef := "ст. 781 п. 1 подп. 3)",
     ruName := "Золото", rate2026Bp := 750, rate2022Bp := 500 },
-  { key := "silver", aliases := ["Ag", "серебро"], rowRef := "ст. 781 п. 1 подп. 4)",
+  { key := .silver, aliases := ["Ag", "серебро"], rowRef := "ст. 781 п. 1 подп. 4)",
     ruName := "Серебро", rate2026Bp := 750, rate2022Bp := 500 },
-  { key := "platinum", aliases := ["Pt", "платина"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .platinum, aliases := ["Pt", "платина"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Платина, палладий", rate2026Bp := 650, rate2022Bp := 500 },
-  { key := "palladium", aliases := ["Pd", "палладий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .palladium, aliases := ["Pd", "палладий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Платина, палладий", rate2026Bp := 650, rate2022Bp := 500 },
-  { key := "aluminium", aliases := ["aluminum", "Al", "алюминий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .aluminium, aliases := ["aluminum", "Al", "алюминий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Алюминий", rate2026Bp := 38, rate2022Bp := 25 },
-  { key := "tin", aliases := ["Sn", "олово"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .tin, aliases := ["Sn", "олово"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Олово", rate2026Bp := 390, rate2022Bp := 300 },
-  { key := "nickel", aliases := ["Ni", "никель"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
+  { key := .nickel, aliases := ["Ni", "никель"], rowRef := "ст. 781 п. 1 подп. 1) стр. 2",
     ruName := "Никель", rate2026Bp := 780, rate2022Bp := 600 },
   -- Row 3: Минеральное сырье, содержащее металлы
-  { key := "vanadium", aliases := ["V", "ванадий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 3",
+  { key := .vanadium, aliases := ["V", "ванадий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 3",
     ruName := "Ванадий", rate2026Bp := 520, rate2022Bp := 400 },
-  { key := "metalRawOther", aliases := ["titanium", "magnesium", "cobalt", "tungsten", "bismuth", "antimony", "mercury", "arsenic"],
+  { key := .metalRawOther, aliases := ["titanium", "magnesium", "cobalt", "tungsten", "bismuth", "antimony", "mercury", "arsenic"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 3",
     ruName := "Хром, титан, магний, кобальт, вольфрам, висмут, сурьма, ртуть, мышьяк и другие",
     rate2026Bp := 780, rate2022Bp := 600 },
   -- Row 4: Редкие металлы
-  { key := "niobiumGroup", aliases := ["niobium", "lanthanum", "cerium", "zirconium"],
+  { key := .niobiumGroup, aliases := ["niobium", "lanthanum", "cerium", "zirconium"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 4", ruName := "Ниобий, лантан, церий, цирконий",
     rate2026Bp := 770, rate2022Bp := 770 },
-  { key := "gallium", aliases := ["Ga", "галлий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 4",
+  { key := .gallium, aliases := ["Ga", "галлий"], rowRef := "ст. 781 п. 1 подп. 1) стр. 4",
     ruName := "Галлий", rate2026Bp := 100, rate2022Bp := 100 },
   -- Row 5: Рассеянные металлы
-  { key := "molybdenumGroup", aliases := ["molybdenum", "selenium", "tellurium", "молибден"],
+  { key := .molybdenumGroup, aliases := ["molybdenum", "selenium", "tellurium", "молибден"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 5", ruName := "Селен, теллур, молибден",
     rate2026Bp := 700, rate2022Bp := 700 },
-  { key := "dispersedOther", aliases := ["scandium", "germanium", "cadmium", "indium", "rhenium", "osmium"],
+  { key := .dispersedOther, aliases := ["scandium", "germanium", "cadmium", "indium", "rhenium", "osmium"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 5",
     ruName := "Скандий, германий, рубидий, цезий, кадмий, индий, талий, гафний, рений, осмий",
     rate2026Bp := 600, rate2022Bp := 600 },
   -- Row 6: Радиоактивные металлы
-  { key := "radiumThorium", aliases := ["radium", "thorium"], rowRef := "ст. 781 п. 1 подп. 1) стр. 6",
+  { key := .radiumThorium, aliases := ["radium", "thorium"], rowRef := "ст. 781 п. 1 подп. 1) стр. 6",
     ruName := "Радий, торий", rate2026Bp := 500, rate2022Bp := 500 },
   -- Row 7: Редкие металлы (Li/Be/Ta/Sr)
-  { key := "lithiumGroup", aliases := ["lithium", "beryllium", "tantalum", "strontium", "литий"],
+  { key := .lithiumGroup, aliases := ["lithium", "beryllium", "tantalum", "strontium", "литий"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 7", ruName := "Литий, бериллий, тантал, стронций",
     rate2026Bp := 770, rate2022Bp := 770 },
   -- Row 8: Редкоземельные металлы
-  { key := "rareEarth", aliases := ["REE", "yttrium", "neodymium"], rowRef := "ст. 781 п. 1 подп. 1) стр. 8",
+  { key := .rareEarth, aliases := ["REE", "yttrium", "neodymium"], rowRef := "ст. 781 п. 1 подп. 1) стр. 8",
     ruName := "Редкоземельные металлы (празеодим ... иттрий)", rate2026Bp := 600, rate2022Bp := 600 },
   -- Row 9: Горючее, химическое и агрономическое минеральное сырье
-  { key := "cokingCoal", aliases := ["anthracite", "коксующийся уголь", "антрацит"],
+  { key := .cokingCoal, aliases := ["anthracite", "коксующийся уголь", "антрацит"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 9", ruName := "Уголь каменный коксующийся, антрацит",
     rate2026Bp := 405, rate2022Bp := 270 },
-  { key := "otherCoal", aliases := ["coal", "brownCoal", "oilShale", "уголь"],
+  { key := .otherCoal, aliases := ["coal", "brownCoal", "oilShale", "уголь"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Уголь каменный (кроме коксующегося и антрацита), бурый уголь, горючие сланцы",
     rate2026Bp := 270, rate2022Bp := 270, coal001Eligible2026 := true },
-  { key := "phosphorite", aliases := ["фосфориты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .phosphorite, aliases := ["фосфориты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Фосфориты", rate2026Bp := 400, rate2022Bp := 400 },
-  { key := "borates", aliases := ["бораты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .borates, aliases := ["бораты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Бораты, в том числе борный ангидрит", rate2026Bp := 350, rate2022Bp := 350 },
-  { key := "potash", aliases := ["калийные соли"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .potash, aliases := ["калийные соли"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Калийные и калийно-магниевые соли", rate2026Bp := 600, rate2022Bp := 600 },
-  { key := "barite", aliases := ["барит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .barite, aliases := ["барит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Барит", rate2026Bp := 450, rate2022Bp := 450 },
-  { key := "talc", aliases := ["тальк"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .talc, aliases := ["тальк"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Тальк", rate2026Bp := 200, rate2022Bp := 200 },
-  { key := "gypsum", aliases := ["гипс"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .gypsum, aliases := ["гипс"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Гипс", rate2026Bp := 560, rate2022Bp := 560 },
-  { key := "sulfur", aliases := ["sulphur", "сера"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .sulfur, aliases := ["sulphur", "сера"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Сера", rate2026Bp := 600, rate2022Bp := 600 },
-  { key := "fluorite", aliases := ["флюориты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .fluorite, aliases := ["флюориты"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Флюориты", rate2026Bp := 300, rate2022Bp := 300 },
-  { key := "wollastonite", aliases := ["воластанит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .wollastonite, aliases := ["воластанит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Воластанит", rate2026Bp := 350, rate2022Bp := 350 },
-  { key := "shungite", aliases := ["шунгит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .shungite, aliases := ["шунгит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Шунгит", rate2026Bp := 200, rate2022Bp := 200 },
-  { key := "graphite", aliases := ["графит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
+  { key := .graphite, aliases := ["графит"], rowRef := "ст. 781 п. 1 подп. 1) стр. 9",
     ruName := "Графит и др.", rate2026Bp := 350, rate2022Bp := 350 },
   -- Rows 10-13: Камнесамоцветное сырье и прочее
-  { key := "preciousStones", aliases := ["diamond", "emerald", "ruby", "sapphire"],
+  { key := .preciousStones, aliases := ["diamond", "emerald", "ruby", "sapphire"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 10", ruName := "Минеральное сырье, содержащее драгоценные камни",
     rate2026Bp := 1200, rate2022Bp := 1200 },
-  { key := "ornamentalStones", aliases := ["jade", "jasper", "malachite"],
+  { key := .ornamentalStones, aliases := ["jade", "jasper", "malachite"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 11", ruName := "Минеральное сырье, содержащее поделочные камни",
     rate2026Bp := 350, rate2022Bp := 350 },
-  { key := "technicalStones", aliases := ["asbestos", "mica", "corundum"],
+  { key := .technicalStones, aliases := ["asbestos", "mica", "corundum"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 12", ruName := "Минеральное сырье, содержащее технические камни",
     rate2026Bp := 200, rate2022Bp := 200 },
-  { key := "otherSolidMineral", aliases := ["other", "прочее"],
+  { key := .otherSolidMineral, aliases := ["other", "прочее"],
     rowRef := "ст. 781 п. 1 подп. 1) стр. 13",
     ruName := "Прочее нерудное минеральное сырье, не являющееся общераспространенным полезным ископаемым",
     rate2026Bp := 470, rate2022Bp := 470, hasMinFloor := true }
 ]
 
+/-- L057 (reviewer D15 2026-12-12): a row key from its name, lower-cased (the inverse of `KzMineral.name`, written out). -/
+def KzMineral.ofLowerName? : String → Option KzMineral
+  | "chromeore" => some .chromeOre
+  | "manganeseore" => some .manganeseOre
+  | "ironore" => some .ironOre
+  | "uranium" => some .uranium
+  | "copper" => some .copper
+  | "zinc" => some .zinc
+  | "lead" => some .lead
+  | "gold" => some .gold
+  | "silver" => some .silver
+  | "platinum" => some .platinum
+  | "palladium" => some .palladium
+  | "aluminium" => some .aluminium
+  | "tin" => some .tin
+  | "nickel" => some .nickel
+  | "vanadium" => some .vanadium
+  | "metalrawother" => some .metalRawOther
+  | "niobiumgroup" => some .niobiumGroup
+  | "gallium" => some .gallium
+  | "molybdenumgroup" => some .molybdenumGroup
+  | "dispersedother" => some .dispersedOther
+  | "radiumthorium" => some .radiumThorium
+  | "lithiumgroup" => some .lithiumGroup
+  | "rareearth" => some .rareEarth
+  | "cokingcoal" => some .cokingCoal
+  | "othercoal" => some .otherCoal
+  | "phosphorite" => some .phosphorite
+  | "borates" => some .borates
+  | "potash" => some .potash
+  | "barite" => some .barite
+  | "talc" => some .talc
+  | "gypsum" => some .gypsum
+  | "sulfur" => some .sulfur
+  | "fluorite" => some .fluorite
+  | "wollastonite" => some .wollastonite
+  | "shungite" => some .shungite
+  | "graphite" => some .graphite
+  | "preciousstones" => some .preciousStones
+  | "ornamentalstones" => some .ornamentalStones
+  | "technicalstones" => some .technicalStones
+  | "othersolidmineral" => some .otherSolidMineral
+  | _ => none
+
+/-- L057 (reviewer D15): the input's mineral text (case and outer spaces ignored) read into a row key: its name, else
+an alias of a row. A text that is neither is not read (`none`) and is reported under `"assumedInputs"` (`mineralNotes`). -/
+def KzMineral.ofText (s : String) : Option KzMineral :=
+  let low := s.trimAscii.toString.toLower
+  match KzMineral.ofLowerName? low with
+  | some k => some k
+  | none => (mineralTable.find? fun m => m.aliases.any fun a => a.toLower == low).map (·.key)
+
+/-- The art. 781 (1) row of the input's mineral text, by its typed key. -/
 def lookupMineral (s : String) : Option MineralSpec :=
+  (KzMineral.ofText s).bind fun k => mineralTable.find? (·.key == k)
+
+/-- The reader before L057 (D15): the first row whose printed name or an alias is the text; kept for the `#guard`s
+that check the typed reader against it. -/
+def lookupMineralByText (s : String) : Option MineralSpec :=
   let low := s.trimAscii.toString.toLower
   mineralTable.find? fun m =>
-    m.key.toLower == low || m.aliases.any fun a => a.toLower == low
+    m.key.name.toLower == low || m.aliases.any fun a => a.toLower == low
+
+-- provenance: property (L057 reviewer D15: the typed reader inverts the names, the row keys are unique, and it gives the row the text reader gave on every row name and alias, in any case, and on unknown texts)
+#guard [.chromeOre, .manganeseOre, .ironOre, .uranium, .copper, .zinc, .lead, .gold, .silver, .platinum, .palladium, .aluminium, .tin, .nickel, .vanadium, .metalRawOther, .niobiumGroup, .gallium, .molybdenumGroup, .dispersedOther, .radiumThorium, .lithiumGroup, .rareEarth, .cokingCoal, .otherCoal, .phosphorite, .borates, .potash, .barite, .talc, .gypsum, .sulfur, .fluorite, .wollastonite, .shungite, .graphite, .preciousStones, .ornamentalStones, .technicalStones, .otherSolidMineral].all fun k => KzMineral.ofLowerName? k.name.toLower == some k
+#guard (mineralTable.map (·.key)).eraseDups.length == mineralTable.length
+#guard (mineralTable.flatMap fun m => m.key.name :: m.aliases).all fun t =>
+  lookupMineral t == lookupMineralByText t && lookupMineral t.toUpper == lookupMineralByText t.toUpper && lookupMineral (" " ++ t ++ " ") == lookupMineralByText (" " ++ t ++ " ")
+#guard ["", "unobtainium", "Copper ore", "gold "].all fun t => lookupMineral t == lookupMineralByText t
 
 /-- Tax Code 2025 art. 781(1)(2): uranium 2026 rate (bp) by annual volume (tonnes U3O8) plus price surcharge (USD/lb). -/
 def uraniumRate2026Bp (annualTonnes priceUsdLb : Int) : Int :=
@@ -331,13 +446,13 @@ def silverRate2026Bp (priceUsdOz : Int) : Int :=
 
 /-- Dynamic 2026 base rate (bp) under art. 781(1) for a given mineral and deposit JSON. -/
 def rate2026For (m : MineralSpec) (j : Lean.Json) : Int :=
-  if m.key == "uranium" then
+  if m.key == .uranium then
     uraniumRate2026Bp
       (pos (intDef2 j "metUraniumAnnualTonnes" "uraniumAnnualTonnes" 0))
       (pos (intDef2 j "metUraniumPriceUsdLb" "uraniumPriceUsdLb" 0))
-  else if m.key == "gold" then
+  else if m.key == .gold then
     goldRate2026Bp (pos (intDef2 j "metGoldPriceUsdOz" "goldPriceUsdOz" 0))
-  else if m.key == "silver" then
+  else if m.key == .silver then
     silverRate2026Bp (pos (intDef2 j "metSilverPriceUsdOz" "silverPriceUsdOz" 0))
   else
     m.rate2026Bp
@@ -530,13 +645,20 @@ def charges (g : CanonGlobal) : List Charge :=
       if res.base == 0 && res.due == 0 then []
       else
         [charge .goodsOther metSolidName res.base id (fun _ => res.due)
-          (event := s!"deposit {i + 1} ({m.key})")
+          (event := s!"deposit {i + 1} ({m.key.name})")
           (statute := res.statuteNote)]
 
 def family : Family :=
   { name := "5120 налог на добычу полезных ископаемых (твердые полезные ископаемые, ст. 781, 2026)",
     covers := [],
     run := fun _ g _ => charges g }
+
+/-- L057 (reviewer D15): each deposit's mineral text that reads as no art. 781 (1) row, for `"assumedInputs"`. -/
+def mineralNotes (g : CanonGlobal) : List String :=
+  (solidDeposits g).zipIdx.filterMap fun ((j, isShortcut), i) =>
+    let mk := strDef2 j "metSolidMineral" "mineral" ""
+    vocabNote (if isShortcut then "company.metSolidMineral" else s!"company.metSolidDeposits[{i}].metSolidMineral")
+      "the art. 781 (1) mineral rows" mk (KzMineral.ofText mk).isSome
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -554,7 +676,7 @@ def unsupported (g : CanonGlobal) : List String :=
     | some m =>
       let res := computeDeposit g isShortcut m j
       if res.literalDefectTriggered then
-        some s!"5120 НДПИ (ТПИ, ст. 781 п. 2): deposit {i + 1} ({m.key}) literal_2025_code mode applied art. 781(1) 2026 rate ({res.rate2026Bp} bp) because Tax Code 2025 No. 214-VIII did not exist on 31.12.2022; Tax Code 2017 art. 746 rate on 31.12.2022 was {res.rate2022Bp} bp"
+        some s!"5120 НДПИ (ТПИ, ст. 781 п. 2): deposit {i + 1} ({m.key.name}) literal_2025_code mode applied art. 781(1) 2026 rate ({res.rate2026Bp} bp) because Tax Code 2025 No. 214-VIII did not exist on 31.12.2022; Tax Code 2017 art. 746 rate on 31.12.2022 was {res.rate2022Bp} bp"
       else none
   unknownNotes ++ defectNotes
 

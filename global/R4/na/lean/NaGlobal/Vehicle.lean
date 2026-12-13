@@ -1,5 +1,6 @@
 import R4Common
 import TaxKernel.Global2
+import NaGlobal.FamilyIds
 
 /-! # Namibia 2025: annual motor vehicle licence fees (5200). 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md na)
 
@@ -18,17 +19,17 @@ open TaxKernel TaxKernel.Global
 def st : String := "Road Fund Administration Act 18 of 1999 s. 18 (1) (c); GN 70 of 2007 Annexure B as amended by GN 191 of 2023 (from 1.5.2023): "
 
 def moto (fee : Int) : VehicleTax :=
-  { name := "Annual motor vehicle licence fee (motorcycle)", kinds := ["motorcycle"], fixed := fee, proRata := false,
+  { name := "Annual motor vehicle licence fee (motorcycle)", kinds := [.motorcycle], fixed := fee, proRata := false,
     statute := st ++ s!"motorcycles N${fee}" }
 def car (lo hi fee : Int) : VehicleTax :=
-  { name := s!"Annual motor vehicle licence fee (car, tare {lo + 1}-{hi} kg)", kinds := ["car"], when := [(.massKg, lo, hi)],
+  { name := s!"Annual motor vehicle licence fee (car, tare {lo + 1}-{hi} kg)", kinds := [.car], when := [(.massKg, lo, hi)],
     fixed := fee, proRata := false, statute := st ++ s!"cars {lo + 1}-{hi} kg tare N${fee}" }
 
 def fees : List VehicleTax :=
   [moto 348, car (-1) 750 528, car 750 1000 744, car 1000 1250 804, car 1250 1500 852, car 1500 2000 996, car 2000 3000 1656]
 
 def family : Family :=
-  { name := "5200 annual motor vehicle licence fees", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges fees g (firstOnly := true) }
+  { name := "5200 annual motor vehicle licence fees", id := some NaGlobal.FamilyIds.fam5200VehicleLicenceFees, covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges fees g (firstOnly := true) }
 
 def notes (g : CanonGlobal) : List String :=
   if g.vehicles.isEmpty then [] else

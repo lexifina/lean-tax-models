@@ -1,3 +1,4 @@
+import SaGlobal.Sub
 import SaGlobal.Consumption
 
 /-! # Saudi Arabia 2026: excise (5121) from the amended Implementing Regulations; VAT kept (sixth session, B)
@@ -41,7 +42,7 @@ def consumption26 : Family :=
 def consumptionFamilies26 : List Family := [consumption26]
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (x.sub == "sweetenedDrinks" || x.sub == "softDrinks") && x.sugarMg100ml == 0) then
+  (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«sweetenedDrinks» || SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«softDrinks») && x.sugarMg100ml == 0) then
     ["sweetened drinks without sugarMg100ml: tier not known, no excise applied (tiers 1-2 are 0 SAR)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the standard retail price list floor (higher of declared and listed price) not applied"] else [])
@@ -63,5 +64,13 @@ duty 66); the 2026 rule charges by litre only (10 SAR on 10 litres at 8 g). -/
 /- VAT kept in 2026 (sixth session): 11,500 of food incl. 15 % VAT carries 1,500. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (consumption26.run [] { id := "t", household := { id := "t" }, consumption := [{ good := .food, amount := 11500 }] } []).map (·.due) == [1500]
+
+-- provenance: statute (Excise Tax Implementing Regulations art. 3(1) tobacco 100 %, 2026 text; minimum 400/1000 per unit as in the 2025 key; art. 3(3) sugar band from 5 g per 100 ml at 0.79 SAR per litre)
+-- arithmetic: 23000 incl. VAT 15 % -> 20000; value 20000/2 = 10000; 100 % -> 10000. Minimum floor(100000*400/(1000*1000)) = 40.
+-- arithmetic: sugar exactly 5000 mg per 100 ml, 10 litres * 0.79 = 7.9 -> 7 (band applies at or above its lower bound).
+#guard (excise26.getD 3 default).dutyOn { good := .cigarettes, amount := 23000 } {} == 10000
+#guard (excise26.getD 4 default).dutyOn { good := .tobaccoOther, amount := 23000 } {} == 10000
+#guard (excise26.getD 3 default).dutyOn { good := .cigarettes, amount := 23, quantity := 100000 } {} == 40
+#guard (excise26.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 50, quantity := 10000 } { sub := "sweetenedDrinks", sugarMg100ml := 5000 } == 7
 
 end SaGlobal.Y2026

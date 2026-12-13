@@ -6,7 +6,7 @@ import TaxKernel.KeyRead
 -- Copied from the vendored 1.x `AtTax/Household.lean` by y2026/tools/pit_copy.py (namespace AtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
-# Austria 2025: the household (contract `Canon` → `Out`)
+# Austria 2025: the household (contract `HouseholdLine` → `Out`)
 
 * Taxpayers: each adult is assessed alone. Investment income (household totals) is split equally (contract);
   interest is taken as bank interest (§ 27a Abs. 1 Z 1, 25 %), dividends and capital gains as listed shares (27,5 %).
@@ -30,11 +30,20 @@ Options: `--oecd` (OECD convention for the age band of the 6-year-old child, FIN
 namespace AtTax26
 open TaxKernel
 
+/-- L057 (reviewer D5 2026-12-12): the Familienbonus Plus allocation fixed by `--fbp=a1|a2|half` (EStG § 33 Abs. 3a Z 3);
+was a String compared in the rules. `auto` (the default) tries every allocation; any other text is `other`, which fixes
+no allocation (as `auto`, except where `auto` itself is tested, as before). -/
+inductive FbpAlloc where
+  | auto | a1 | a2 | half | other (text : String)
+  deriving Repr, BEq, Inhabited
+def FbpAlloc.ofString : String → FbpAlloc
+  | "auto" => .auto | "a1" => .a1 | "a2" => .a2 | "half" => .half | s => .other s
+
 structure Opts where
   oecd : Bool := false
   kmbLiteral : Bool := false
   payments : Option Int := none
-  fbp : String := "auto"
+  fbp : FbpAlloc := .auto
   withholding : Bool := false
   aprilAt6 : Bool := false
   noGfb : Bool := false
@@ -58,11 +67,11 @@ def parseOpts (args : List String) : Opts :=
     else if a == "--withholding" then { o with withholding := true }
     else if a == "--kmb-literal" then { o with kmbLiteral := true }
     else if a.startsWith "--payments=" then { o with payments := (a.drop 11).toString.toInt? }
-    else if a.startsWith "--fbp=" then { o with fbp := (a.drop 6).toString }
+    else if a.startsWith "--fbp=" then { o with fbp := FbpAlloc.ofString (a.drop 6).toString }
     else o) {}
 
 /-- Children for whom Familienbeihilfe (and so the Kinderabsetzbetrag, § 106 Abs. 1) is paid. -/
-def fbChildren (c : Canon) : List Nat :=
+def fbChildren (c : HouseholdLine) : List Nat :=
   let edu := (c.bool? "atChildrenInEducation").getD false
   (c.children.map (·.age)).filter fun a => a < 18 ∨ (edu ∧ a < 24)
 
@@ -122,7 +131,7 @@ steuerpflichtig on application (all income this model reads is Austrian, so an E
 true, keeps the resident's tax). Input: `resident` or `taxResident` false. Not read: the Absetzbeträge that § 70 Abs. 2
 Z 1 leaves out (AVAB, AEAB, Familienbonus), an assessment of other income of at most 730 EUR, and KESt on a
 non-resident's interest. -/
-def nrAddOf (c : Canon) (i : Nat) (hasWage : Bool) (otherCents : Int) : Int :=
+def nrAddOf (c : HouseholdLine) (i : Nat) (hasWage : Bool) (otherCents : Int) : Int :=
   let raw := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
   let nr := (raw.getObjValAs? Bool "resident").toOption == some false ||
     (raw.getObjValAs? Bool "taxResident").toOption == some false
@@ -133,7 +142,7 @@ def nrAddOf (c : Canon) (i : Nat) (hasWage : Bool) (otherCents : Int) : Int :=
   if !nr || eea || otherCents ≤ 0 || (hasWage && otherCents ≤ 73000) then 0
   else if c.year == 2026 then 1107700 else if c.year == 2025 then 1088800 else 0
 
-def personsOf (c : Canon) (o : Opts) : List PersonIn :=
+def personsOf (c : HouseholdLine) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
   let n := c.adults.length
@@ -213,7 +222,7 @@ verheiratet ist oder mit mindestens einem Kind (Abs. 1) in einer Lebensgemeinsch
 Two adults in one household record with at least one qualifying child (§ 106 Abs. 1) are partners unless
 `"cohabiting": false` is supplied or an explicit unpartnered sole-parent / maintenance attestation states
 they do not live in a partnership. -/
-def isPartnerCouple (c : Canon) : Bool :=
+def isPartnerCouple (c : HouseholdLine) : Bool :=
   c.adults.length == 2 &&
     (c.married ||
       match c.bool? "cohabiting" with
@@ -225,21 +234,21 @@ def isPartnerCouple (c : Canon) : Bool :=
 
 /-- EStG § 33 Abs. 3a and Abs. 4 Z 2: this explicit fact attests that
 adult 2 is the eligible sole parent and claimant for all represented children. -/
-def secondAdultSoleClaimant (c : Canon) (o : Opts) (couple : Bool) : Bool :=
+def secondAdultSoleClaimant (c : HouseholdLine) (o : Opts) (couple : Bool) : Bool :=
   !couple && c.adults.length == 2 &&
     (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
-    (o.fbp == "auto" || o.fbp == "a2")
+    (o.fbp == FbpAlloc.auto || o.fbp == FbpAlloc.a2)
 
 /-- EStG § 33 Abs. 3a Z 3 lit. b: adult 2's eligibility for the maintenance
 credit and the selected Familienbonus allocation must be explicitly attested. -/
-def secondAdultMaintenanceEligible (c : Canon) (couple : Bool) : Bool :=
+def secondAdultMaintenanceEligible (c : HouseholdLine) (couple : Bool) : Bool :=
   !couple && c.adults.length == 2 &&
     (c.bool? "atSecondAdultMaintenanceEligible").getD false &&
     !((c.bool? "atSecondAdultSoleParentClaimant").getD false)
 
 /-- EStG § 33 Abs. 4 Z 3: 12 months for one explicitly confirmed first and
 only maintained child. Other years, children and periods remain uncomputed. -/
-def requestedMaintenanceCredit (c : Canon) (couple : Bool) : Int :=
+def requestedMaintenanceCredit (c : HouseholdLine) (couple : Bool) : Int :=
   if (c.year == 2025 || c.year == 2026) && secondAdultMaintenanceEligible c couple &&
       (c.bool? "atMaintenanceFirstChildOnly").getD false &&
       c.children.length == 1 && (fbChildren c).length == 1 then
@@ -247,7 +256,7 @@ def requestedMaintenanceCredit (c : Canon) (couple : Bool) : Int :=
   else 0
 
 /-- Taxes of all adults for one Familienbonus allocation. -/
-def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
+def evalAlloc (c : HouseholdLine) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
     List (PTax × Base × Bool) :=
   let y := ypOf c.year
   -- § 27a Abs. 5: use each person's applied method when computing related income limits.
@@ -284,7 +293,7 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
 /-- Klimabonusgesetz §§ 2, 3 and 8: the caller attests each represented
 person's 2022 residence and lawful-stay conditions, child payment recipient,
 and no taxable adult inflation surcharge. Children have not turned 18 in 2022. -/
-def climate2022Eligible (c : Canon) : Bool :=
+def climate2022Eligible (c : HouseholdLine) : Bool :=
   c.year == 2022 && (c.bool? "atClimate2022AllMembersEligible").getD false &&
     !c.adults.isEmpty && c.adults.all (fun a => a.age ≥ 18) &&
     c.children.all (fun ch => ch.age < 18) &&
@@ -294,20 +303,20 @@ def climate2022Eligible (c : Canon) : Bool :=
 
 /-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
 eligible under-18 child, including the untaxed inflation supplement. -/
-def climate2022Benefits (c : Canon) : Int :=
+def climate2022Benefits (c : HouseholdLine) : Int :=
   if climate2022Eligible c then 50000 * (c.adults.length : Int) + 25000 * (c.children.length : Int) else 0
 
 /-- FLAG § 9a Abs. 1: the supplied amount is the legally relevant preceding-year
 taxable income of the eligible parent and any partner counted by that provision. -/
-def mkzPriorConfirmed (c : Canon) : Bool :=
+def mkzPriorConfirmed (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
     (c.bool? "atMehrkindzuschlagPriorIncomeConfirmed").getD false &&
     (c.int? "atMehrkindzuschlagPriorIncome").isSome
 
-def mkzIncome (c : Canon) (current : Int) : Int :=
+def mkzIncome (c : HouseholdLine) (current : Int) : Int :=
   if mkzPriorConfirmed c then 100 * ((c.int? "atMehrkindzuschlagPriorIncome").getD 0) else current
 
-def household (c : Canon) (o : Opts) : HhResult :=
+def household (c : HouseholdLine) (o : Opts) : HhResult :=
   let y := ypOf c.year
   let ps := personsOf c o
   let couple := isPartnerCouple c
@@ -318,12 +327,12 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let allocs : List (Int × Int) :=
     if ¬ couple then
       if secondAdultSoleClaimant c o couple then [(0, total)]
-      else if secondAdultMaintenanceEligible c couple && o.fbp == "a2" then [(0, total)]
-      else if secondAdultMaintenanceEligible c couple && o.fbp == "half" then [(total - total / 2, total / 2)]
+      else if secondAdultMaintenanceEligible c couple && o.fbp == FbpAlloc.a2 then [(0, total)]
+      else if secondAdultMaintenanceEligible c couple && o.fbp == FbpAlloc.half then [(total - total / 2, total / 2)]
       else [(total, 0)]
-    else if o.fbp == "a1" then [(total, 0)]
-    else if o.fbp == "a2" then [(0, total)]
-    else if o.fbp == "half" then [(total - total / 2, total / 2)]
+    else if o.fbp == FbpAlloc.a1 then [(total, 0)]
+    else if o.fbp == FbpAlloc.a2 then [(0, total)]
+    else if o.fbp == FbpAlloc.half then [(total - total / 2, total / 2)]
     else if nKids ≤ 6 then fbpAllocations fbps else [(total - total / 2, total / 2)]
   let scored := allocs.map fun al =>
     let r := evalAlloc c o ps couple nKids al
@@ -341,7 +350,7 @@ def household (c : Canon) (o : Opts) : HhResult :=
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
 
-def out (o : Opts) (c : Canon) : Out :=
+def out (o : Opts) (c : HouseholdLine) : Out :=
   let h := household c o
   let it := sumInts (h.taxes.map (·.total))
   let ss := sumInts (h.bases.map fun b => b.sv.total + b.svSZ.total + b.kvPenL + b.kvPenSZ + b.gsvgC)
@@ -351,6 +360,10 @@ def out (o : Opts) (c : Canon) : Out :=
   let un : List String :=
     ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag outside the confirmed single-child full-year scope, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
      "pensionContributions: no deduction in Austrian law since 2021 for private pension saving (ignored)"] ++
+    -- L057 (reviewer D6 2026-12-12): an option value outside the declared list is reported, not silently matched
+    (match o.fbp with
+      | .other s => [s!"--fbp={s} is not one of auto / a1 / a2 / half: no allocation fixed (every allocation tried)"]
+      | _ => []) ++
     (if h.unconfirmedAvCents > 0 then [AtTax.avTimingNotice] else []) ++
     (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
         !(secondAdultSoleClaimant c o (isPartnerCouple c)) then
@@ -362,7 +375,7 @@ def out (o : Opts) (c : Canon) : Out :=
       else ["EStG § 33 Abs. 3a Z 3: supplied adult-2 maintenance eligibility outside the two-adult, unpartnered, non-conflicting scope is not computed"]
       else []) ++
     (if c.adults.length == 2 && !(isPartnerCouple c) &&
-        (o.fbp == "a2" || o.fbp == "half") &&
+        (o.fbp == FbpAlloc.a2 || o.fbp == FbpAlloc.half) &&
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
     (if c.year == 2022 && !(climate2022Eligible c) then
@@ -408,3 +421,15 @@ def country : Country :=
     compute := out {}, computeWith := fun args => out (parseOpts args) }
 
 end AtTax26
+
+-- B6 statute tests: begin (euro cents, 2026; expected values from the anchored amount (AtGlobal/Anchors.lean) and the quoted EStG provisions; not the model's output)
+/- EStG 1988 § 102 Abs. 3 (2026): for a person with limited tax liability "dem Einkommen ein Betrag von 11 077 Euro
+   hinzuzurechnen"; § 1 Abs. 4: EU / EEA nationals may be treated as residents (no addition). Business income 10 000 EUR:
+   non-resident 1 107 700; resident 0; non-resident German national 0; non-resident with wages and other income of at
+   most 730 EUR (assessed only above it): 0. -/
+-- provenance: statute (EStG 1988 § 102 Abs. 3 11 077 EUR (2026), via anchor anchor_AtTax26_nrAddOf_2026; § 1 Abs. 4)
+#guard (AtTax26.personsOf { id := "a", year := 2026, adults := [{ selfEmployment := 10000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])] } {}).map (·.nrAdd) == [1107700]
+#guard (AtTax26.personsOf { id := "a", year := 2026, adults := [{ selfEmployment := 10000 }] } {}).map (·.nrAdd) == [0]
+#guard (AtTax26.personsOf { id := "a", year := 2026, adults := [{ selfEmployment := 10000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false), ("nationality", Lean.Json.str "DE")]])] } {}).map (·.nrAdd) == [0]
+#guard (AtTax26.personsOf { id := "a", year := 2026, adults := [{ wages := 30000, selfEmployment := 730 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])] } {}).map (·.nrAdd) == [0]
+-- B6 statute tests: end

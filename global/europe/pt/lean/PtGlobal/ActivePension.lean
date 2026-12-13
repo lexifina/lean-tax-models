@@ -43,10 +43,10 @@ def assess (adult : Json) (cashCents : Int) : Option Assessment := do
   let base := max 0 (cashCents + carCents adult)
   return { base, worker := (base * worker + 5000) / 10000, employer := (base * employer + 5000) / 10000 }
 
-def cash (household : Canon) (index : Nat) (wages : Int) : Int :=
+def cash (household : HouseholdLine) (index : Nat) (wages : Int) : Int :=
   (household.int? (if index == 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (100 * wages)
 
-def details (household : Canon) : List (String × Json) :=
+def details (household : HouseholdLine) : List (String × Json) :=
   let assessed := household.adults.zipIdx.filterMap fun (person, index) => do
     let adult := (TaxKernel.K.«adults».arr household.raw)[index]?.getD Json.null
     let value ← assess adult (cash household index person.wages)

@@ -7,7 +7,7 @@ open TaxKernel
 `luOrdinaryDomesticDividends` states that the full gross amount is duly subject to the ordinary
 withholding, borne by resident recipients, without an exception or art. 149(4a) relief.
 This calculation covers collective assessment of dividends and rent, with no earned income or credits. -/
-def amountC (household : Canon) (collective : Bool) (creditsC : Int) : Int :=
+def amountC (household : HouseholdLine) (collective : Bool) (creditsC : Int) : Int :=
   if (household.year == 2025 || household.year == 2026) && collective &&
       household.bool? "luOrdinaryDomesticDividends" == some true &&
       creditsC == 0 && household.interest == 0 && household.capitalGains == 0 &&

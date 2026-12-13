@@ -79,7 +79,7 @@ def itsMonth (thr : Bool) (m : Int) : Int :=
     let mTrunc := (m / 5000) * 5000
     if mTrunc ≤ 0 then 0 else sched.tax Rule.unitHalfUp mTrunc
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let thr := (c.bool? "itsThreshold50000").getD false
   let socIn := (c.int? "cnssEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
@@ -115,5 +115,19 @@ theorem sched_progressive : sched.progressive = true := by decide
    = 348 000; paid in one month it costs 776 000. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard 12 * itsMonth false 200000 = 348000 ∧ itsMonth false 2400000 = 776000
+
+/- Wrong-number pin (O9B, 13 Dec 2026). CGI art. 9 (held law/dj_cgi_2008.txt offset 5778): «L'impôt sur les traitements et
+   salaires est établi mensuellement»; wages 2,400,000 a year, CNSS employee 4 % + 2 % = 144,000; net 2,256,000 / 12 =
+   188,000 a month -> art. 14 truncation to 185,000; LF 2022 art. 7 scale: 30,000 × 2 % + 20,000 × 12 % + 100,000 × 15 % +
+   35,000 × 22 % = 600 + 2,400 + 15,000 + 7,700 = 25,700; × 12 = 308,400. -/
+-- provenance: statute (CGI art. 9, 14, 15; Arrêté 2015-605; Décret 2020-208; hand arithmetic above)
+#guard (out { id := "t", adults := [{ wages := 2400000 }] }).incomeTax == 308400
+
+/- Wrong-number pin (O9B, 13 Dec 2026). CGI art. 15 (LF 2022 art. 7) monthly scale at 2,345,010 FDJ (non-round so that
+   every band edge moves the result): 30,000 × 2 % + 20,000 × 12 % + 100,000 × 15 % + 150,000 × 22 % + 300,000 × 25 % +
+   400,000 × 30 % + 1,000,000 × 35 % + 345,010 × 45 % = 600 + 2,400 + 15,000 + 33,000 + 75,000 + 120,000 + 350,000 +
+   155,254.5 = 751,254.5 -> rounded half up 751,255. -/
+-- provenance: statute (CGI art. 15 as rewritten by LF 2022 art. 7; hand arithmetic above)
+#guard DjTax.sched.tax Rule.unitHalfUp 2345010 == 751255
 
 end DjTax

@@ -26,7 +26,7 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
 /- The generated2026 year plan drops base unsupported notes. Preserve the authored
 property receipt and gift assumptions in the final2026 output without changing that plan. -/
 def propertyTransferCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   { m with unsupported := fun args g => m.unsupported args g ++
       ThGlobal.Property.transferStampUnsupported g ++ ThGlobal.Transfers.unsupported args g }
 

@@ -16,28 +16,37 @@ open TaxKernel TaxKernel.Global AmerCommon BrGlobal BrGlobal.Property
 
 def ufesp2026Cents : Int := 3842
 
+/-- Lei SP 10.705/2000 art. 16 rate (bp) and art. 6 limits (UFESP counts): II a gift, I a home, I b sole property,
+I c household goods, I d deposits. -/
+def itcmdRate26Bp : Int := 400
+def giftUfesp26 : Int := 2500
+def homeUfesp26 : Int := 5000
+def soleUfesp26 : Int := 2500
+def goodsUfesp26 : Int := 1500
+def depositsUfesp26 : Int := 1000
+
 def itcmdEligible26 (t : Transfer) (raw : Lean.Json) : Bool :=
   (t.relation != .charity || TaxKernel.K.«itcmdQualifiedExempt».bool raw || TaxKernel.K.«itcmdOrganizationTaxable».bool raw) &&
   (t.kind != .inheritance || TaxKernel.K.«assetKind».str raw != "deposits" ||
     -- Lei10705Art6I(d): estatefinancialaggregate >= actualtransmittedbankshare.
     -- A share above1000UFESP already rules out that exemption; no fullaggregate needed.
-    decide (pos t.statutoryValue * 100 > 1000 * ufesp2026Cents) ||
+    decide (pos t.statutoryValue * 100 > depositsUfesp26 * ufesp2026Cents) ||
     decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateDepositsValue».int raw (-1))) &&
   (t.kind != .gift || t.prior.isEmpty ||
     (decide (0 ≤ TaxKernel.K.«itcmdSameYearPriorValue».int raw (-1)) && decide (0 ≤ TaxKernel.K.«itcmdPriorTaxPaid».int raw (-1))))
 
 def itcmdExempt26 (t : Transfer) (raw : Lean.Json) (base : Int) : Bool :=
   TaxKernel.K.«itcmdQualifiedExempt».bool raw || TaxKernel.K.«itcmdOwnCommunityShare».bool raw ||
-  (if t.kind == .gift then decide (base * 100 ≤ 2500 * ufesp2026Cents) else
+  (if t.kind == .gift then decide (base * 100 ≤ giftUfesp26 * ufesp2026Cents) else
     let k := TaxKernel.K.«assetKind».str raw
     (k == "deposits" && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateDepositsValue».int raw (-1)) &&
-       decide (TaxKernel.K.«itcmdEstateDepositsValue».int raw * 100 ≤ 1000 * ufesp2026Cents)) ||
+       decide (TaxKernel.K.«itcmdEstateDepositsValue».int raw * 100 ≤ depositsUfesp26 * ufesp2026Cents)) ||
     ((k == "home" || k == "realEstate") &&
-      ((TaxKernel.K.«itcmdFamilyResidentNoOtherProperty».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ 5000 * ufesp2026Cents)) ||
-       (TaxKernel.K.«itcmdSolePropertyTransmitted».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ 2500 * ufesp2026Cents)))) ||
+      ((TaxKernel.K.«itcmdFamilyResidentNoOtherProperty».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ homeUfesp26 * ufesp2026Cents)) ||
+       (TaxKernel.K.«itcmdSolePropertyTransmitted».bool raw && decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdPropertyValue».int raw (-1)) && decide (TaxKernel.K.«itcmdPropertyValue».int raw * 100 ≤ soleUfesp26 * ufesp2026Cents)))) ||
     (k == "householdGoods" && TaxKernel.K.«itcmdQualifyingHouseholdGoods».bool raw &&
        decide (pos t.statutoryValue ≤ TaxKernel.K.«itcmdEstateGoodsValue».int raw (-1)) &&
-       decide (TaxKernel.K.«itcmdEstateGoodsValue».int raw * 100 ≤ 1500 * ufesp2026Cents)) ||
+       decide (TaxKernel.K.«itcmdEstateGoodsValue».int raw * 100 ≤ goodsUfesp26 * ufesp2026Cents)) ||
     (k == "employmentEntitlement"))
 
 
@@ -63,7 +72,7 @@ def due26 (t : Transfer) (raw : Lean.Json) (singleRecipientRecord : Bool := true
     decide (0 ≤ TaxKernel.K.«itcmdPaymentDaysAfterOpening».int raw (-1)) &&
     decide (TaxKernel.K.«itcmdPaymentDaysAfterOpening».int raw ≤ 90) &&
     !TaxKernel.K.«itcmdRetificationAfter90Days».bool raw
-  let ticks := base * 400 * (if timely then 9500 else 10000)
+  let ticks := base * itcmdRate26Bp * (if timely then 9500 else 10000)
   let gross := if itcmdExempt26 t raw base || (singleRecipientRecord && decide (ticks * 100 < ufesp2026Cents * BP * BP)) then 0
                else divR .down ticks (BP * BP)
   pos (gross - if t.kind == .gift then pos (TaxKernel.K.«itcmdPriorTaxPaid».int raw) else 0)

@@ -102,8 +102,12 @@ def coveredWages (year : Nat) (original : Json) (wages : Int) : Except String In
 
 def contribution (earnings : Int) := divR .down (35 * earnings) 1000
 
+/-- L057 (reviewer D16 2026-12-12): the typed identity of the Health Fund family (2025 and 2026: `family26 := family25`);
+WageIncome.wrap picks it by this, not by its name -/
+def familyId : FamilyId := ⟨"MhGlobal.HealthFund.family"⟩
+
 def family25 : Family :=
-  { name, covers := [.sscEmployee, .sscEmployer], run := fun _ g _ =>
+  { name, id := some familyId, covers := [.sscEmployee, .sscEmployer], run := fun _ g _ =>
       if g.entity != .household then [] else
       g.household.adults.zipIdx.flatMap fun (adult, index) =>
         if adult.wages ≤ 0 then [] else

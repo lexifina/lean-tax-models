@@ -1,5 +1,6 @@
 import FiGlobal.Pit
 import TaxKernel.Global2
+import FiGlobal.TableAnchorsAutovero
 
 /-!
 # FI 2025: Other family not reached (grade C)
@@ -52,7 +53,7 @@ def kvNotes (noVeh : List String) (vans : Bool) (rules : List VehicleTax) (g : C
   if g.vehicles.isEmpty then noVeh else
   ["5200 ajoneuvovero: perusvero (ajoneuvoverolaki 6-10 §, CO2 tables of the liite) not computed (grade C); käyttövoimavero (11 §) computed for cars"]
   ++ vehicleTaxUnknown kvNm rules g
-  ++ (if vans && g.vehicles.any (fun v => v.kind == "van") then ["5200 käyttövoimavero on vans in 2025 (11 § 1 mom. 3 kohta as in 943/2018, applied until 31.12.2025 by 815/2024): not read, not computed (grade C)"] else [])
+  ++ (if vans && g.vehicles.any (fun v => v.kind == .van) then ["5200 käyttövoimavero on vans in 2025 (11 § 1 mom. 3 kohta as in 943/2018, applied until 31.12.2025 by 815/2024): not read, not computed (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .hybrid || v.fuel == .other) then ["5200 käyttövoimavero: a full hybrid or fuel 'other' is not matched to an 11 § item (grade C)"] else [])
 /-- guards: the sum over the rules that compute vehicle `v` in year `y` -/
 def kvSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
@@ -92,7 +93,7 @@ def autoveroPermille (v : Vehicle) : Option Int :=
 
 def autoveroCharges (g : CanonGlobal) : List Charge :=
   g.vehicles.zipIdx.filterMap fun (v, i) =>
-    if v.kind != "car" || !v.newReg || v.value ≤ 0 then none else
+    if v.kind != .car || !v.newReg || v.value ≤ 0 then none else
     match autoveroPermille v with
     | none => none
     | some p =>
@@ -107,6 +108,13 @@ def autoveroF : Family :=
 #guard autoveroTable1A.length == 361
 #guard autoveroPermille { kind := "car", fuel := .petrol, co2GKm := 400 } == some 489
 #guard autoveroPermille { kind := "car", fuel := .electric } == some 27
+
+-- provenance: statute (expected table parsed from law/autoverolaki_cons_2020_777_fin@_20261212.xml: Autoverolaki, Finlex open-data consolidation statute-consolidated/2020/777 (consolidated 26.6.2026), liite VEROTAULUKKO 1 A, the table 10 § 1 mom. refers to; parser the build tools)
+/-- The table is verotaulukko 1 A as in force: the 361 rates for 0 to "360 tai enemmän" g/km. The electric rule (10 § 3 mom.,
+"verotaulukon pienin veron osuus") reads index 0, which is the table's minimum. -/
+theorem autoveroTable1A_matches_source :
+    autoveroTable1A = FiTableAnchorsAutovero.expectedAutoveroTable1A ∧
+    autoveroTable1A.all (fun r => decide (autoveroTable1A.getD 0 0 ≤ r)) = true := by decide +kernel
 
 def families : List Family := [kvF kv25, autoveroF]
 

@@ -1,5 +1,6 @@
 import CzGlobal.EmployerMonthly
 import TaxKernel.Keys
+import CzGlobal.FamilyIds
 
 namespace CzGlobal.EmployerDuty
 open Lean TaxKernel TaxKernel.Global
@@ -85,7 +86,7 @@ private def employerSocial (item : Charge) : Bool :=
 
 private def derivedKey := "czDerivedProductPeriods"
 
-private def productRoute (model : GlobalModel) (input : CanonGlobal) : Canon := Id.run do
+private def productRoute (model : GlobalModel) (input : CanonGlobal) : HouseholdLine := Id.run do
   let routed := model.route input
   if let some profile := profile? input then
     if let .ok amounts := premium 2026 input profile then
@@ -98,8 +99,8 @@ private def productRoute (model : GlobalModel) (input : CanonGlobal) : Canon := 
   return routed
 
 private def wrap (model : GlobalModel) : GlobalModel :=
-  if model.year != "2025" && model.year != "2026" then model else
-  let year := if model.year == "2025" then 2025 else 2026
+  if model.year != 2025 && model.year != 2026 then model else
+  let year := if model.year == 2025 then 2025 else 2026
   { model with
     route := if year == 2026 then productRoute model else model.route
     pit := fun args household => Id.run do
@@ -111,7 +112,7 @@ private def wrap (model : GlobalModel) : GlobalModel :=
               return output.setObjVal! TaxKernel.K.«detail».name (detail.setObjVal! TaxKernel.K.«czPrivateRetirementProduct».name ledger)
       return output
     families := model.families.map fun family =>
-      if family.name != "2200/3000 employer contributions" then family else
+      if family.id != some CzGlobal.FamilyIds.fam22003000EmployerContributions then family else
       { family with run := fun args input prior =>
           let charges := family.run args input prior
           match profile? input with

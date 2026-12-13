@@ -27,3 +27,13 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["2200 Assurance maladie universelle (CNAMU), employer contribution: not modelled (the decree fixing the contribution rate was not located (press reports of Nov 2025 give 5 %, half each, with benefits from 1 February 2026; not a rate text); collection for the 2025 year not established)"] else [])
 
 end BfGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Décret n° 2023-0129/PRES-TRANS/PM/MFPTPS/MEFP du 24 février 2023 art. 2-6 (effective 30 Aug 2022; repeals décret 2003-252); Arrêté n° 2022-067 du 30 août 2022 a; rate 16 %, ceiling 9 600 000 a year = 9,600,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((BfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 95999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [15359998400]
+#guard ((BfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 96000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [15360000000]
+#guard ((BfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 96000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [15360000000]
+-- provenance: statute (CGI 2023 art. 228-229 (edition at 2023; LF 2024/LFR 2024 checked; LF 2025 not held); rate 3 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((BfGlobal.tpa.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [30000]
+#guard ((BfGlobal.tpa.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3703703]
+-- B2 payroll tests: end

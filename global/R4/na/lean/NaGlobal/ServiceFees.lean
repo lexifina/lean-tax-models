@@ -1,6 +1,7 @@
 import NaGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.ServiceFees
 open Lean TaxKernel TaxKernel.Global
@@ -26,7 +27,7 @@ def decisions (input : CanonGlobal) : List (String × Option Int) :=
       return some (event, specific)
 
 def family (original : Family) : Family :=
-  if original.name != NaGlobal.corporate.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies) then original else
   { original with run := fun args input previous => Id.run do
       let lines := original.run args input previous
       let checks := decisions input

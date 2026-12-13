@@ -1,4 +1,5 @@
 import NzGlobal.Pit
+import NzGlobal.ChargeIds
 import TaxKernel.Global2
 
 /-!
@@ -28,6 +29,7 @@ def brightLine : StackRule :=
     statute := "Income Tax Act 2007 s. CB 6A (1), (2); s. CB 16A (1) (main home); rates: Sch. 1 Part A (1.x model)",
     gainKinds := [.home, .realEstate, .land],
     gainRule := { exemptAfterMonths := 24, mainHomeExempt := true },
+    chargeId := some NzGlobal.ChargeIds.BrightLine,
     into := .rentalIncome }
 
 /-- Gain on the sale or maturity of a debt instrument (3 Dec 2026). Income Tax Act 2007 s. CC 3 (1): «If a person

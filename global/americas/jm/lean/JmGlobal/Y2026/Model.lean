@@ -15,6 +15,8 @@ from `y2026/build/b1/jm_cfg.json`.
 | PIT | changed (threshold, A) | Y2026/PitLine.lean, Y2026/Pit/ |
 | GCT | unchanged (B) | |
 | SCT, customs, others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
 -/
 
 namespace JmGlobal.Y2026
@@ -51,7 +53,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Withholding on dividends to non-residents (reviewer G2)" => .replace [JmGlobal.G2Company6.family26]
   | "2300 Self-employed NIS, NHT and education tax (reviewer G2)" => .replace [JmGlobal.G2Wages7.family26]
   | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
-  | "5123 customs import duties (JCA integrated tariff)" => .replace ((JmGlobal.model.families.filter (·.name == "5123 customs import duties (JCA integrated tariff)")).map fun f =>
+  | "5123 customs import duties (JCA integrated tariff)" => .rework (fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
   | _ => .unknown
@@ -107,8 +109,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -126,11 +128,14 @@ asset's `landValue` (the valuation roll figure, land without buildings); without
 is listed, since a home's market value is not its unimproved value. -/
 def jmAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
+/-- First band of the Property Tax Act First Schedule (Act No. 6 of 2017): "for the first $400,000.00 $1,000.00". -/
+def jmPropertyFirstBand : Int := 400000
+
 /-- Tax in dollars on an unimproved value. -/
 def jmPropertyTax (v : Int) : Int :=
-  if v ≤ 400000 then 1000 else
+  if v ≤ jmPropertyFirstBand then 1000 else
   let sl (lo hi : Int) : Int := max 0 (min v hi - lo)
-  1000 + divR .down (50 * sl 400000 800000 + 55 * sl 800000 1500000 + 60 * sl 1500000 3000000 + 65 * sl 3000000 4500000
+  1000 + divR .down (50 * sl jmPropertyFirstBand 800000 + 55 * sl 800000 1500000 + 60 * sl 1500000 3000000 + 65 * sl 3000000 4500000
     + 70 * sl 4500000 7000000 + 75 * sl 7000000 12000000 + 80 * sl 12000000 30000000 + 90 * max 0 (v - 30000000)) 10000
 
 def propertyTax26 : Family :=
@@ -151,6 +156,28 @@ def propertyTaxNotes26 (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jmPropertyTax 400000 == 1000
 #guard jmPropertyTax 2000000 == 9850
+/- Property Tax Act First Schedule as substituted by the Property Tax (Amendment) Act 2017 (No. 6), items 1-9
+(law/propertytax_sched1_gl_2017.txt; law/propertytax_act6_2017_items6-9.txt, item 9: "(a) - for the first $400,000.00
+$1,000.00 ... (b) for the next $400,000.00 0.50% (c) for the next $700,000.00 0.55% (d) for the next $1,500,000.00 0.60%
+(e) for the next $1,500,000.00 0.65% (f) for the next $2,500,000.00 0.70% (g) for the next $5,000,000.00 0.75%
+(h) for the next $18,000,000.00 0.80% for every dollar thereafter ... 0.90%"), in force 2026 (no later amendment found).
+Hand arithmetic, fractions of a dollar dropped:
+  bands below 30,000,000: 1,000 + 0.5% x 400,000 = 2,000 + 0.55% x 700,000 = 3,850 + 0.6% x 1,500,000 = 9,000
+    + 0.65% x 1,500,000 = 9,750 + 0.7% x 2,500,000 = 17,500 + 0.75% x 5,000,000 = 37,500 + 0.8% x 18,000,000 = 144,000
+    = 224,600;
+  31,234,000: 224,600 + 0.9% x 1,234,000 = 11,106 -> 235,706 (exact);
+  30,000,111: 224,600 + 0.9% x 111 = 0.999 -> 224,600;
+  9,876,000: 1,000 + 2,000 + 3,850 + 9,000 + 9,750 + 17,500 + 0.75% x 2,876,000 = 21,570 -> 64,670;
+  5,556,000: 1,000 + 2,000 + 3,850 + 9,000 + 9,750 + 0.7% x 1,056,000 = 7,392 -> 32,992;
+  23,458,000: 1,000 + ... + 37,500 (= 80,600) + 0.8% x 11,458,000 = 91,664 -> 172,264;
+  3,878,000: 1,000 + 2,000 + 3,850 + 9,000 + 0.65% x 878,000 = 5,707 -> 21,557;
+  2,346,000: 1,000 + 2,000 + 3,850 + 0.6% x 846,000 = 5,076 -> 11,926;
+  1,234,000: 1,000 + 2,000 + 0.55% x 434,000 = 2,387 -> 5,387;  654,000: 1,000 + 0.5% x 254,000 = 1,270 -> 2,270. -/
+-- provenance: statute (Property Tax Act First Schedule, items 1-9 as substituted by Act No. 6 of 2017; values by hand above)
+#guard jmPropertyTax 31234000 == 235706 && jmPropertyTax 30000111 == 224600 && jmPropertyTax 9876000 == 64670
+#guard jmPropertyTax 5556000 == 32992 && jmPropertyTax 23458000 == 172264 && jmPropertyTax 3878000 == 21557
+#guard jmPropertyTax 2346000 == 11926 && jmPropertyTax 1234000 == 5387 && jmPropertyTax 654000 == 2270
+
 
 def model : GlobalModel :=
   { modelBase26 with
@@ -160,8 +187,10 @@ def model : GlobalModel :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (JmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard ((JmGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5123 customs import duties (JCA integrated tariff)"].all fun n => (JmGlobal.model.families.filter (·.name == n)).length == 1
 end JmGlobal.Y2026
 
 namespace JmGlobal

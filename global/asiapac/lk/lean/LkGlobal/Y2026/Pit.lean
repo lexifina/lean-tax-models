@@ -1,3 +1,4 @@
+import LkGlobal.ChargeIds
 import LkTax.Legacy
 import LkGlobal.Capital
 import TaxKernel.Global2.Dated
@@ -23,7 +24,7 @@ def person26 (rate : Int) (wages se pension rent interest div gains donation : I
   let p := person wages se pension rent interest div gains donation
   { p with gainsTax := divR .halfUp (rate * pos gains) BP }
 
-def compute26 (c : Canon) : Out :=
+def compute26 (c : HouseholdLine) : Out :=
   let rate := gainsRateOn ((c.str? "date").getD "2026-07-01")
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -66,7 +67,7 @@ def gains26 : Family :=
         let date := TaxKernel.K.«date».str item
         let r := gainsRateOn (if date == "" then eventDate g else date)
         charge .pit (if r == 1500 then "Capital gains tax (15 %)" else "Capital gains tax (10 %)") d.gain pos
-          (fun b => divR .down (r * b) BP) (event := s!"disposal {k + 1}") (level := .central)
+          (fun b => divR .down (r * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)
           (statute := if r == 1500 then "IRA 2017 s. 37, Third Schedule; First Schedule para 1 (2) (a) as amended by IRA (Amendment) Act No. 11 of 2026 s. 36 (15 % from 2026-06-03)"
             else "IRA 2017 s. 37, Third Schedule; First Schedule para 1 (2) (a) (10 % before 2026-06-03)")) }
 
@@ -75,7 +76,7 @@ def capitalFamilies26 : List Family := [gains26]
 /- Guards: the rate by date, and a gain of 1 000 000 at both rates (2025 model: 100 000). -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard gainsRateOn "2026-06-02" = 1000 ∧ gainsRateOn "2026-06-03" = 1500 ∧ gainsRateOn "2026-07-01" = 1500
-def hG : Canon := { id := "a", adults := [{ age := 40 }], capitalGains := 1000000 }
+def hG : HouseholdLine := { id := "a", adults := [{ age := 40 }], capitalGains := 1000000 }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((k26.computeWith [] hG).surtaxes.lookup "gainsInvestmentAssets10") = some 150000
 #guard ((LkTax.country.computeWith [] hG).surtaxes.lookup "gainsInvestmentAssets10") = some 100000
@@ -85,7 +86,7 @@ def hG : Canon := { id := "a", adults := [{ age := 40 }], capitalGains := 100000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (gains26.run [] { id := "t", year := 2026, household := { id := "t" }, disposals := [{ kind := .bonds, proceeds := 29800001, cost := 1 }] } []).map (·.due) == [4470000]
 /- Income tax unchanged: wages 4 000 000 give the same tax in both years. -/
-def hW : Canon := { id := "a", adults := [{ age := 40, wages := 4000000 }] }
+def hW : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 4000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hW).incomeTax = (LkTax.country.computeWith [] hW).incomeTax
 

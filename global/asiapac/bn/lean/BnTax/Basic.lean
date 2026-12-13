@@ -25,14 +25,14 @@ Not modelled: the minimum retirement age test (Retirement Age Act, Chapter 270, 
 namespace BnTax
 open TaxKernel
 
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 def spk : Contribution := { name := "nationalRetirementScheme", sched := Schedule.flat 850 }   -- s. 10(2)
 
 -- provenance: property (well-formedness of the parameter record)
 theorem spk_valid : TaxKernel.Contribution.wf spk = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   let s := if nat = "national" then sumInts (c.adults.map fun a => spk.amount a.wages) else 0
   Out.make c "BN" "BND" 0 (employeeSocial := s)

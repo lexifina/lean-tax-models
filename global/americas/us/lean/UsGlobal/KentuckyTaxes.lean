@@ -21,8 +21,8 @@ Official text read:
 - KRS 141.310, KRS 141.020(2)(d), KRS 141.081 (apps.legislature.ky.gov & KY DOR 2026 Withholding Tax Formula):
   employer payroll withholding on Kentucky wages at 3.5% above the 2026 standard deduction ($3,360 annualized).
 - KRS 141.206(4), KRS 141.020(2)(d), KRS 141.040(2) (apps.legislature.ky.gov): pass-through entity
-  nonresident withholding on distributive shares at 3.5% for nonresident individual owners and 5.0% for
-  corporate partners/members doing business in Kentucky only through the pass-through entity.
+  nonresident withholding on distributive shares at 3.5% for nonresident individual owners (141.206(4)(a)
+  names individual owners only; no corporate-partner withholding).
 - KRS 141.209 & KRS 141.020(2)(d) (apps.legislature.ky.gov & KY DOR Pass-Through Entity Tax guidance):
   elective pass-through entity tax (Form 740-PTET) at 3.5% (2026 individual rate) on Kentucky taxable net
   income; no business tax credits allowed against PTET; 100% refundable owner credit on Form 740 (KRS 141.209(3),
@@ -216,17 +216,13 @@ def pteWithholdingCharges (g : CanonGlobal) : List Charge :=
   | some o =>
     if !yearOk g then [] else
     let indiv := pos (TaxKernel.K.«nonresidentIndivShare».int o)
-    let corp := pos (TaxKernel.K.«nonresidentCorpShare».int o)
     (if indiv > 0 then
       [charge .pit "Kentucky pass-through entity nonresident withholding (individual)" indiv id
         (fun x => divR .halfUp (x * 350) BP) (level := .state)
         (statute := "KRS 141.206(4), KRS 141.020(2)(d) (2026): 3.5% on nonresident individual owner distributive share")]
-     else []) ++
-    (if corp > 0 then
-      [charge .cit "Kentucky pass-through entity nonresident withholding (corporate)" corp id
-        (fun x => divR .halfUp (x * 500) BP) (level := .state)
-        (statute := "KRS 141.206(4), KRS 141.040(2) (2026): 5.0% on corporate partner/member distributive share")]
      else [])
+    -- KRS 141.206(4)(a) (eff. July 15, 2026) requires withholding only on "each nonresident individual
+    -- partner, member, or shareholder"; a corporate partner's share carries no withholding charge.
 
 /-! ## Elective pass-through entity tax (`kyPtet`, KRS 141.209, KRS 141.020(2)(d)) -/
 

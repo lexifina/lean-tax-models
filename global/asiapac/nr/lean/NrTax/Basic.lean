@@ -57,7 +57,7 @@ def nonResidentTax (cat : String) (w : Int) : Int :=
   else if cat == "government" then divR .down (rate * pos (w - expatBand)) BP
   else divR .down (rate * pos w) BP
 
-def nonResidentEmploymentCategory (c : Canon) : Option String :=
+def nonResidentEmploymentCategory (c : HouseholdLine) : Option String :=
   match c.raw.getObjVal? TaxKernel.K.«nrCategory».name with
   | .error _ | .ok .null => some "other"
   | .ok (.str category) =>
@@ -82,13 +82,13 @@ def person (resident : Bool) (p : String) (category : Option String) (a : Adult)
   { wages := w, tax := tax,
     super := if isStandardPeriod p && eligibleForSuper resident a then superYear p w else 0 }
 
-def residentServicesPeriod (c : Canon) : Option String := do
+def residentServicesPeriod (c : HouseholdLine) : Option String := do
   if c.bool? "resident" != some true || c.bool? "nrResidentServicesGross" != some true then none else
   if !c.adults.any (·.selfEmployment > 0) || c.adults.any (·.selfEmployment < 0) then none else
   let paymentPeriod ← c.str? "nrServicesPaymentPeriod"
   if isStandardPeriod paymentPeriod then some paymentPeriod else none
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let resident := (c.bool? "resident").getD true
   let p := (c.str? "payPeriod").getD "monthly"
   let category := nonResidentEmploymentCategory c

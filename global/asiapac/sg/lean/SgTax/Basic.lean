@@ -117,7 +117,7 @@ The birth year distinguishes a birthday this year from one passed last year;
 whole-year age alone does not determine the birthday boundary. The existing annual
 calculation annualises twelve equal ordinary-wage months at this snapshot rate;
 it does not simulate a calendar-year birthday transition. -/
-def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
+def cpfTimingKnown (c : HouseholdLine) (i : Nat) : Bool :=
   let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
@@ -125,7 +125,7 @@ def cpfTimingKnown (c : Canon) (i : Nat) : Bool :=
   boolField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "sgAgeAttainedBeforeYear" ||
   decide (1 ≤ birth ∧ birth ≤ 12 ∧ 1 ≤ paid ∧ paid ≤ 12 ∧ 0 < birthYear ∧ birthYear ≤ 2025)
 
-def cpfAgeForMonth (c : Canon) (i : Nat) (a : Adult) : Nat :=
+def cpfAgeForMonth (c : HouseholdLine) (i : Nat) (a : Adult) : Nat :=
   let birth := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthMonth"
   let birthYear := intField ((arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null) "cpfBirthYear"
   let paid := intField c.raw TaxKernel.K.«cpfContributionMonth».name
@@ -150,7 +150,7 @@ contributions are taxable." Both year keys; current ordinary domestic contributi
 net of refunds, excluding special medical/overseas contribution arrangements.
 The entered amount is total employer CPF paid; the existing ordinary-wage model
 computes its compulsory share. It is separate from cash CPF wages. -/
-def employerCpfTaxable (c : Canon) (i : Nat) (a : Adult) : Int :=
+def employerCpfTaxable (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let j := (arrField c.raw TaxKernel.K.«adults».name).getD i Lean.Json.null
   let paid := pos (intField j TaxKernel.K.«employerPensionContribution».name)
   let compulsory := if boolField j TaxKernel.K.«foreigner».name then 0
@@ -173,7 +173,7 @@ def bestQcrSplit (x0 b0 x1 b1 q dflt : Int) : Int :=
     schedEdges.map (fun e => x0 - b0 - e) ++ schedEdges.map (fun e => q - (x1 - b1 - e))
   (cands.map (fun r => max 0 (min q r))).foldl (fun best r => if tot r < tot best then r else best) dflt
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
@@ -348,7 +348,7 @@ children, QCR $8,000 to share). Before: all QCR to the higher earner, tax 68 -> 
 Now, hand check at 24 428: adult 1 reliefs EIR 1 000, chargeable 23 428 - r; spouse EIR 1 000 + CPF 5 328 = 6 328,
 chargeable 20 312 - (8 000 - r). Taking r = 3 428 puts adult 1 at 20 000 and the spouse at 15 740: both in the 0 %
 band, tax 0 (any split leaves 35 740 of chargeable income in all, and two $20,000 zero bands cover it). -/
-private def sgFam (se : Int) : Canon :=
+private def sgFam (se : Int) : HouseholdLine :=
   { id := "s", married := true, children := [{ age := 5 }, { age := 12 }],
     adults := [{ age := 40, selfEmployment := se }, { age := 38, wages := 26640 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

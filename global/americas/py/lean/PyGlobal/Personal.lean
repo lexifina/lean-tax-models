@@ -43,7 +43,7 @@ def wageFor (g : CanonGlobal) (person : Nat) : Int :=
 def wageTotal (g : CanonGlobal) : Int :=
   isum (g.household.adults.zipIdx.map fun (_, n) => wageFor g n)
 
-def attributed (g : CanonGlobal) : Canon :=
+def attributed (g : CanonGlobal) : HouseholdLine :=
   { g.household with adults := g.household.adults.zipIdx.map fun (a, n) =>
       { a with wages := pos a.wages + wageFor g n, selfEmployment := pos a.selfEmployment + extraFor g n } }
 

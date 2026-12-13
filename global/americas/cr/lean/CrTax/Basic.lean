@@ -96,7 +96,7 @@ def person (aguinaldo : Bool) (wage pension se interest dividends gains rent : I
     Person :=
   personFor params2025 aguinaldo wage pension se interest dividends gains rent kids spouse penContrib charContrib
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let p := paramsFor c.year
   let aguinaldo := !(args.contains "--no-aguinaldo" || (c.bool? "noAguinaldo").getD false)
   let n := c.adults.length

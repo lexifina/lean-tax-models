@@ -83,4 +83,8 @@ def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 
+-- provenance: statute (ITL art. 68(a)(1) and Regulations art. 63(1): rent, dividends, loan returns paid to a non-resident 5 %)
+-- arithmetic: 100000 * 5 % = 5000; 30 * 5 % = 1.5 -> 2 (half up).
+#guard wht 100000 == 5000 && wht 30 == 2
+
 end SaGlobal.Residence

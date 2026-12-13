@@ -1,3 +1,4 @@
+import CvGlobal.Sub
 import CvTax.Legacy
 import CvGlobal.Consumption
 import CvGlobal.Corporate
@@ -16,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry CvTax.country) with
+    inputNotes := CvGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside CvSub, reported
     families := [vat, corporate, inps, iupTransmissao], unsupported,
     notes := ["Cabo Verde 2025 (R4): Código do IRPC (Lei n.º 82/VIII/2015) and Código do IRPS (Lei n.º 78/VIII/2014) as republished by Lei n.º 86/IX/2020 (B.O. I Série n.º 53, 28 Apr 2020); Lei n.º 16/X/2022 and Lei n.º 35/X/2023 (which also amend the CIRPC) not held; Orçamento do Estado 2025 checked (art. 25 amends CIRPC art. 68 only): grade B"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (CvTax.country.computeWith args c).toJson :=
   conservative_pit model CvTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

@@ -2,6 +2,7 @@ import TaxKernel.Global
 import R5Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IlGlobal.FamilyIds
 
 /-!
 # Israel 2025: employer national insurance contributions (2200)
@@ -36,7 +37,7 @@ def bandOn (name statute : String) (rateBp lo hi : Int) (g : CanonGlobal) : List
       (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := cite)
 
 def social : Family :=
-  { name := "2200 national insurance (employer)", covers := [.sscEmployer],
+  { name := "2200 national insurance (employer)", id := some IlGlobal.FamilyIds.fam2200NationalInsuranceEmployer, covers := [.sscEmployer],
     run := fun _ g _ =>
       bandOn "דמי ביטוח לאומי – מעסיק (עד מדרגת הגבייה המופחתת)"
         "NI Law s. 337, 340, לוח י׳ (temporary 2025-2026): 5.55 − 1.04 = 4.51 % up to 7,522 a month (s. 334(a))" 451 0 ilBand g

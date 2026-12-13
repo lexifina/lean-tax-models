@@ -83,7 +83,7 @@ def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 def fsc (net leviable : Int) : Int :=
   if net > fscThreshold then divR .down (fscRate * pos (leviable - fscThreshold)) BP else 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   -- 2026-11-30: ITA 1995 s. 20 (1): a loss "in the production of gross income specified in section 10(1)(b), (c)

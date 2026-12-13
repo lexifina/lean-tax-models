@@ -74,4 +74,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (fam0.run [] { id := "t", year := 2025, household := { id := "t", year := 2025, adults := [{ wages := 10000000 }] } } []).map (·.due) == [225000]  -- 2025: no art. 13(4) cap
 #guard (fam0.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 10000000 }] } } []).map (·.due) == [194653]  -- 2026: art. 13(4) cap 240 * 36047 = 8651280
 
+private def sg (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+-- provenance: statute (Tariffs Law No. 8 of 2004 art. 2(1)(а) 17.25 %, art. 2-2(1)(а) 2.25 %, art. 11(3) under 16, art. 13(3)(б) 100 % of the monthly average wage, art. 13(4) 20x monthly average)
+-- age 16, 1234560 at 2.25 %: floor(27777.6) = 27777 (age 15 without the Labour Code flag: no line);
+-- art. 2 employer: floor(1234560*0.1725) = floor(212961.6) = 212961;
+-- avgMonthlyWage 12345: base max(100000, 12*12345 = 148140) -> floor(148140*0.0225) = floor(3333.15) = 3333;
+-- kgRepublicAvgMonthlyWage 30001: cap 240*30001 = 7200240 -> floor(7200240*0.0225) = floor(162005.4) = 162005
+#guard (fam0.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"adults\": [{\"age\": 16, \"wages\": 1234560}]}}") []).map (·.due) == [27777]
+#guard (fam0.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"adults\": [{\"age\": 15, \"wages\": 1234560}]}}") []).map (·.due) == []
+#guard (fam0.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"adults\": [{\"age\": 40, \"wages\": 1234560, \"kgEmployerArticle2\": true}]}}") []).map (·.due) == [212961]
+#guard (fam0.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"avgMonthlyWage\": 12345, \"adults\": [{\"age\": 40, \"wages\": 100000}]}}") []).map (·.due) == [3333]
+#guard (fam0.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"kgRepublicAvgMonthlyWage\": 30001, \"adults\": [{\"age\": 40, \"wages\": 10000000}]}}") []).map (·.due) == [162005]
 end KgGlobal.Social

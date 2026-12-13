@@ -66,7 +66,7 @@ def allAdultsNonResident (j : Json) : Bool :=
   !adults.isEmpty && adults.all fun a =>
     (a.getObjValAs? Bool "resident").toOption == some false || (a.getObjValAs? Bool "taxResident").toOption == some false
 
-def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := false)
+def compute (c : HouseholdLine) (mode : RentMode) (oecd : Bool := false) (em : Bool := false)
     (employmentExemptions : List (Nat × Int) := []) : Result :=
   let n := c.adults.length
   let y := c.year
@@ -137,7 +137,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     rent := mode }
 
 /-- The rent choice: forced by `--rent=...`, else the one that leaves the household more. -/
-def computeBest (args : List String) (c : Canon) (employmentExemptions : List (Nat × Int) := []) : Result :=
+def computeBest (args : List String) (c : HouseholdLine) (employmentExemptions : List (Nat × Int) := []) : Result :=
   let o := args.contains "--oecd"
   let e := args.contains "--euromod"
   if args.contains "--rent=cedolare" then compute c .cedolare o e employmentExemptions
@@ -150,7 +150,7 @@ def computeBest (args : List String) (c : Canon) (employmentExemptions : List (N
     if b.net g > a.net g then b else a
 
 /-- Output in cents (`toJsonCents` prints euros with two decimals). -/
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let r := computeBest args c
   let sumOf (f : Irpef → Int) : Int := r.people.foldl (fun a (_, t, _, _, _) => a + f t) 0
   let per := r.people.zipIdx.map fun ((_, t, g, cm, s), i) =>
@@ -208,3 +208,13 @@ def country : Country :=
     compute := fun c => toEuro (out [] c), computeWith := fun args c => toEuro (out args c) }
 
 end ITTax26
+
+-- B7 statute tests: begin (euro cents, 2026; expected values by arithmetic from the anchored TUIR art. 37 share (ItGlobal/Anchors.lean); not the model's output)
+/- TUIR art. 37 c. 4-bis (testo vigente 2026): the rent of a let building is "ridotto forfetariamente del 5 per cento"
+   when taxed in IRPEF; under the cedolare secca (D.Lgs. 23/2011 art. 3) the whole rent is the base.
+   Rent 10.000 euro, one owner: IRPEF part 9.500 (950.000 cents); two owners: 4.750 each; cedolare: 10.000, no IRPEF part. -/
+-- provenance: statute (TUIR art. 37 c. 4-bis, via anchor anchor_ITTax26_rentIrpefShare)
+#guard (ITTax26.compute { id := "i", year := 2026, adults := [{ age := 40 }], rentalIncome := 10000 } .irpef).people.map (·.1.rentIrpef) == [950000]
+#guard (ITTax26.compute { id := "i", year := 2026, adults := [{ age := 40 }, { age := 40 }], married := true, rentalIncome := 10000 } .irpef).people.map (·.1.rentIrpef) == [475000, 475000]
+#guard (ITTax26.compute { id := "i", year := 2026, adults := [{ age := 40 }], rentalIncome := 10000 } .cedolare).people.map (fun p => (p.1.rentIrpef, p.1.rentCed)) == [(0, 1000000)]
+-- B7 statute tests: end

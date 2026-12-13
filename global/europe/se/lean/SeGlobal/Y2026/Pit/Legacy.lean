@@ -47,7 +47,7 @@ def personJson (r : PersonResult) : Json :=
 
 def sumBy (l : List PersonResult) (f : PersonResult → Int) : Int := l.foldl (fun a r => a + f r) 0
 
-def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
+def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : HouseholdLine) : Out :=
   let p := paramsFor base c
   let h := household p stateFirst c
   let ps := h.persons
@@ -117,7 +117,7 @@ def setIfAbsent (j : Lean.Json) (k : String) (v : Int) : Lean.Json :=
   | .obj _ => (match j.getObjVal? k with | .ok _ => j | .error _ => j.setObjVal! k (Lean.toJson v))
   | _ => j
 
-def euromodCanon (c : TaxKernel.Canon) : TaxKernel.Canon :=
+def euromodCanon (c : TaxKernel.HouseholdLine) : TaxKernel.HouseholdLine :=
   let (k, b) := euromodRates c.year
   let raw := setIfAbsent c.raw "seKommunBp" k
   -- Begravningslagen 9 kap. 3–4 §§: an explicit burial rate takes precedence over the convention.
@@ -134,7 +134,7 @@ def legacyMain (args : List String) : IO UInt32 := do
     let base := if args.contains "--oecd" then p2025oecd else p2025
     let k := country base (args.contains "--state-first") (args.contains "--oecd")
     -- (`computeWith` defaults to the original `compute`, so both are replaced)
-    let euro : TaxKernel.Canon → TaxKernel.Out := fun c =>
+    let euro : TaxKernel.HouseholdLine → TaxKernel.Out := fun c =>
       let o := k.compute (euromodCanon c)
       { o with detail := o.detail ++ [TaxKernel.Out.dStr "convention2" "EUROMOD (--euromod): CR SE 2.6.6 Table 2.28"] }
     let k := if args.contains "--euromod" then { k with compute := euro, computeWith := fun _ c => euro c } else k

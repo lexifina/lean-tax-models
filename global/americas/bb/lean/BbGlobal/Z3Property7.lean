@@ -27,20 +27,21 @@ def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.du
 
 /-- A recurrent levy that applies to lines whose event date is in `[fromDate, toDate)` (`""`: open). -/
 structure DatedLevy where
-  fromDate : String := ""
-  toDate : String := ""
+  /-- L057 D5: typed days (were ISO text compared as text) -/
+  fromDate : Option TaxKernel.Global.CalDay := none
+  toDate : Option TaxKernel.Global.CalDay := none
   levy : PropertyLevy
 
 def DatedLevy.on (x : DatedLevy) (d : String) : Bool :=
-  (x.fromDate == "" || !decide (d < x.fromDate)) && (x.toDate == "" || decide (d < x.toDate))
+  (match x.fromDate with | none => true | some b => !TaxKernel.Global.CalDay.textBefore d b) && (match x.toDate with | none => true | some b => TaxKernel.Global.CalDay.textBefore d b)
 
 def levies25D : List DatedLevy :=
-  [{ fromDate := "", toDate := "", levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], unpriced := some "the 2025 residential bands above the BBD 300,000 zero band are not read", statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026)" } },
-   { fromDate := "", toDate := "", levy := { tax := "Land tax (improved value) (non-residential)", base := .marketValue, conds := [.use [.commercial, .industrial]], rate := { bands := [{ rateNum := 19 }], rateDen := 2000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (buildings other than a residence: 0.95 % of the improved value)" } }]
+  [{ fromDate := none, toDate := none, levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], unpriced := some "the 2025 residential bands above the BBD 300,000 zero band are not read", statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026)" } },
+   { fromDate := none, toDate := none, levy := { tax := "Land tax (improved value) (non-residential)", base := .marketValue, conds := [.use [.commercial, .industrial]], rate := { bands := [{ rateNum := 19 }], rateDen := 2000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (buildings other than a residence: 0.95 % of the improved value)" } }]
 def levies26D : List DatedLevy :=
-  [{ fromDate := "", toDate := "2026-04-01", levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], unpriced := some "the residential bands above the BBD 300,000 zero band for land-tax year 2025-26 are not read", statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026)" } },
-   { fromDate := "2026-04-01", toDate := "", levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], rate := { bands := [{ upTo := 400000 }, { upTo := 550000, rateNum := 1 }, { upTo := 950000, rateNum := 7 }, { rateNum := 10 }], rateDen := 1000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (from 1.4.2026: nil to BBD 400,000, 0.10 % to 550,000, 0.70 % to 950,000, 1 % above)" } },
-   { fromDate := "", toDate := "", levy := { tax := "Land tax (improved value) (non-residential)", base := .marketValue, conds := [.use [.commercial, .industrial]], rate := { bands := [{ rateNum := 19 }], rateDen := 2000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (buildings other than a residence: 0.95 % of the improved value)" } }]
+  [{ fromDate := none, toDate := (some (TaxKernel.Global.CalDay.ymd 2026 4 1)), levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], unpriced := some "the residential bands above the BBD 300,000 zero band for land-tax year 2025-26 are not read", statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026)" } },
+   { fromDate := (some (TaxKernel.Global.CalDay.ymd 2026 4 1)), toDate := none, levy := { tax := "Land tax (improved value) (residential)", base := .marketValue, conds := [.use [.residential]], rate := { bands := [{ upTo := 400000 }, { upTo := 550000, rateNum := 1 }, { upTo := 950000, rateNum := 7 }, { rateNum := 10 }], rateDen := 1000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (from 1.4.2026: nil to BBD 400,000, 0.10 % to 550,000, 0.70 % to 950,000, 1 % above)" } },
+   { fromDate := none, toDate := none, levy := { tax := "Land tax (improved value) (non-residential)", base := .marketValue, conds := [.use [.commercial, .industrial]], rate := { bands := [{ rateNum := 19 }], rateDen := 2000 }, statute := "Land Tax Act Cap. 78A, residential and other rates on the improved value (PwC WWTS Barbados other taxes; BRA / Ministry of Finance release 24.8.2026) (buildings other than a residence: 0.95 % of the improved value)" } }]
 def levies25 : List PropertyLevy := levies25D.map (·.levy)
 def levies26 : List PropertyLevy := levies26D.map (·.levy)
 def transfers25 : List TransferLevy :=

@@ -1,6 +1,8 @@
 import CmGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CmGlobal.FamilyIds
+import CmGlobal.ChargeIds
 
 /-!
 # Cameroon 2026: taxe environnementale (CGI art. 228 septies-decies) and the TSR rate tiers (art. 225 ter)
@@ -117,9 +119,9 @@ def tierAdjust (g : CanonGlobal) (c : Charge) : Charge :=
   | none => c
   | some (_, p, bp) =>
     let principal := CmGlobal.tsr.round.ofTicks (bp * pos p.amount)
-    if c.tax == CmGlobal.tsr.name then
+    if c.isId CmGlobal.ChargeIds.Tsr then
       { c with gross := principal, due := principal - c.credit, statute := c.statute ++ tierStatute bp }
-    else if c.tax == "Centimes additionnels communaux (TSR)" then
+    else if c.isId CmGlobal.ChargeIds.CacTsr then
       let cac := divR .down (500 * principal) BP
       { c with base := principal, relieved := principal, gross := cac, due := cac - c.credit, statute := c.statute ++ tierStatute bp }
     else c
@@ -148,9 +150,13 @@ def amdAdjust (g : CanonGlobal) (cs : List Charge) : List Charge :=
   let binds := m > regular + regularCac
   let isDue := if binds then m else regular
   cs.map fun c =>
-    if c.tax == regime.name && c.event == "year" then
+    -- L057 (reviewer D13): `regime` is `isFor g`, i.e. `is` or a variant of it (same name, same chargeId); every maker of the
+    -- regime's IS charge (Corporate.lean family, R4 citCharge) sets the id and leaves the event at its default "year", and no CM
+    -- rule relabels a CIT charge's event: the id alone picks the annual IS charge, as name + event did
+    if c.isId CmGlobal.ChargeIds.ImpotSurLesSocietes then
       { c with gross := isDue, due := isDue - c.credit, statute := c.statute ++ amdStatute }
-    else if c.tax == "Centimes additionnels communaux (IS)" && c.event == "year" then
+    -- its one maker (Corporate.lean) leaves the event at "year"
+    else if c.isId CmGlobal.ChargeIds.CentimesAdditionnelsCommunauxIs then
       let cac := if binds then 0 else regularCac
       { c with base := isDue, relieved := isDue, gross := cac, due := cac - c.credit }
     else c
@@ -160,7 +166,7 @@ def corpEvidence : String :=
   "LF 2026 (DGI circular, B): IS 30 % + CAC and the 3 % minimum restated; IRCM and taxe speciale sur les revenus rates not among the changes"
 
 def corporate26 : List Family :=
-  (CmGlobal.model.families.filter (·.name == "1200 impôt sur les sociétés")).map fun f =>
+  (CmGlobal.model.families.filter ((·.id == some CmGlobal.FamilyIds.fam1200ImpotSurLesSocietes))).map fun f =>
     let r := f.reuse 2026 corpEvidence
     { r with run := fun args g prev => amdAdjust g ((r.run args g prev).map (tierAdjust g)) }
 

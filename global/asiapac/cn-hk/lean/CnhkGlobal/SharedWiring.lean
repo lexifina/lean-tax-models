@@ -4,6 +4,7 @@ import CnhkGlobal.Shared.LegalFacts
 import CnhkGlobal.Shared.StatutoryOps
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnhkGlobal.FamilyIds
 
 /-!
 # Hong Kong: Patent Box concessionary IP regime (`CnhkGlobal.SharedWiring`)
@@ -43,7 +44,7 @@ def sch17FdTax (t ipInc nexusBp : Int) : Option (Int × Int) :=
 #guard sch17FdTax 48000000 24000000 6000 == some (14400000, 6264000)
 
 def wrapFam (f : Family) : Family :=
-  if f.name != "1200 corporate income tax and withholding" then f else
+  if f.id != some CnhkGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then f else
   { f with run := fun args g prev =>
       if g.entity != .company then f.run args g prev else
       let co := coJson g

@@ -45,7 +45,7 @@ def cut31E (co : Company) : Int :=
 def citCharge31E (co : Company) : Charge :=
   let c := cut31E co
   if c ≤ 0 then cit.citCharge co citStatute else
-  charge .cit cit.name (cit.beforeLosses co) (fun _ => cit.taxableProfit co) (fun _ => cit.citTax co - c)
+  charge .cit cit.name (chargeId := cit.chargeId) (cit.beforeLosses co) (fun _ => cit.taxableProfit co) (fun _ => cit.citTax co - c)
     (statute := "UU PPh Pasal 17 (1) b (22 %), Pasal 31E (1) (rate cut of 50 % on the taxable income from the first Rp 4.8 bn of turnover, turnover up to Rp 50 bn; UU 36/2008)")
 
 def wht : Wht :=

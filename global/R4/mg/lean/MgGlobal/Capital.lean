@@ -9,15 +9,15 @@ Impôt sur les plus-values immobilières (CGI art. 01.05.04 (gain = price − 75
 namespace MgGlobal
 open TaxKernel TaxKernel.Global
 
-def ircmDiv : Family :=
-  R4.finalWhtFamily .dividend "Impôt sur les revenus des capitaux mobiliers (dividendes)" 0 "DGI CDI-LFI2025 art. 01.01.03(11°) exempts personal dividends from IR; ordinary dividends are not listed in arts. 01.04.02–03 for IRCM. Resident natural-person household; nonresident payer retention under art. 01.01.14 II B is separate."
+def ircmDiv : Family := Family.withFamilyId (
+  R4.finalWhtFamily .dividend "Impôt sur les revenus des capitaux mobiliers (dividendes)" 0 "DGI CDI-LFI2025 art. 01.01.03(11°) exempts personal dividends from IR; ordinary dividends are not listed in arts. 01.04.02–03 for IRCM. Resident natural-person household; nonresident payer retention under art. 01.01.14 II B is separate.") ⟨"MgGlobal.ircmDiv"⟩
 
 def ircmDivT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ircmDiv.run [] ircmDivT []).map (·.due)) == [0]
 
-def ircmInt : Family :=
-  R4.finalWhtFamily .interest "Impôt sur les revenus des capitaux mobiliers (intérêts)" 2000 "CGI art. 01.04.04 (20 %) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]"
+def ircmInt : Family := Family.withFamilyId (
+  R4.finalWhtFamily .interest "Impôt sur les revenus des capitaux mobiliers (intérêts)" 2000 "CGI art. 01.04.04 (20 %) [text version: CGI, édition 2025 incorporating the LFI 2025 (Loi de finances initiale 2025)]") ⟨"MgGlobal.ircmInt"⟩
 
 def ircmIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

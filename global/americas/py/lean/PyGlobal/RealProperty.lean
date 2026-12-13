@@ -89,6 +89,17 @@ def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 -- agricultural under 5 ha without a zone: not computed; vacant land: 1 % and the surcharge listed
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues (hh 2025 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":40000}") == []
+-- provenance: statute (Ley 125/1991 art. 61: 1 %; rural "menores de 5 hectáreas" 0,50 % if sole agricultural property:
+-- 49 999 m2 -> 50 000 000 x 0,5 % = 250 000; 50 000 m2 (= 5 ha, not less) -> x 1 % = 500 000; urban 49 999 m2 -> 1 % = 500 000)
+#guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":49999,\"zone\":\"rural\",\"soleAgriculturalProperty\":true}") == [250000]
+#guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":50000,\"zone\":\"rural\",\"soleAgriculturalProperty\":true}") == [500000]
+#guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":49999,\"zone\":\"urban\"}") == [500000]
+-- provenance: statute (Ley 125/1991 art. 61: ordinary 1 %; the reduced rate concerns only rural land "menores de 5 hectáreas";
+-- urban agricultural land of exactly 5 ha (50 000 m2) is taxed once at 1 %: 50 000 000 x 1 % = 500 000, a single charge)
+#guard dues (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":50000,\"zone\":\"urban\"}") == [500000]
+-- provenance: statute (Ley 125/1991 art. 61: the sole-property note concerns only rural land under 5 ha: 49 999 m2 -> 2 notes, 50 000 m2 -> 1)
+#guard (notes (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":49999,\"zone\":\"rural\"}")).length == 2
+#guard (notes (hh 2026 "{\"cadastralValue\":50000000,\"use\":\"agricultural\",\"landArea\":50000,\"zone\":\"rural\"}")).length == 1
 #guard dues (hh 2025 "{\"cadastralValue\":10000000,\"use\":\"vacant\",\"landArea\":400,\"zone\":\"urban\"}") == [100000]
 #guard (notes (hh 2025 "{\"cadastralValue\":10000000,\"use\":\"vacant\",\"landArea\":400,\"zone\":\"urban\"}")).length == 1
 #guard dues (hh 2025 "") == []

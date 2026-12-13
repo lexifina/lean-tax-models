@@ -36,3 +36,15 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["NITA levy: a company line with a payroll but no employee count gets no charge (the count is not guessed)"] else [])
 
 end KeGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (National Social Security Fund Act 2013 (Cap. 258) s. 20, Third Schedule (Table: year 2 UEL = 1 × National Average Earnings, year 3 LEL 8 000 / UEL = 2 × NAE); y; rate 6 %, ceiling 828 000 a year = 828,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((KeGlobal.nssf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8279990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [496799400]
+#guard ((KeGlobal.nssf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8280000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [496800000]
+#guard ((KeGlobal.nssf.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8280010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [496800000]
+-- provenance: statute (Affordable Housing Act 2024 s. 4 (2), 5 (1) (b) (1.5 %); rate 1.5 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((KeGlobal.ahl.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [15000]
+#guard ((KeGlobal.ahl.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [1851851]
+-- provenance: statute (Industrial Training Act (Cap. 237) s. 5A; Industrial Training (Training Levy) Order, L.N. 113 of 2007, para. 4 (1) as amended by L.N. 10 of 2020 and L.N. 62 of ; 600 per employee per year, quoted): 1,000 employees -> 1,000 x 600
+#guard ((KeGlobal.nita.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [600000]
+-- B2 payroll tests: end

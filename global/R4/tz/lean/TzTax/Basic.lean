@@ -119,16 +119,16 @@ https://www.tra.go.tz/resource-center/8, SHA256
 FA2024 s.33 and FA2025 s.47 change other definitions; the FA2026 Income Tax
 part leaves s.3(d) unchanged (its DSE reference is in the s.33A cash rule).
 -/
-def taxableCapitalGains (c : Canon) : Int :=
+def taxableCapitalGains (c : HouseholdLine) : Int :=
   if pensionStr c.raw "tzCapitalGainsKind" == "taxableInvestment"
       || TaxKernel.K.«tzShareSecurityNetGains».int c.raw > 0 then pos c.capitalGains else 0
 
-def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
+def gainSplit (c : HouseholdLine) (i : Nat) (x : Int) : Int :=
   if c.adults.length >= 2 then
     if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
   else if i == 0 then pos x else 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let ps := c.adults.zipIdx.map fun (a, i) =>
     let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) } (TaxKernel.K.«tzApprovedFundMember».bool (raws.getD i Lean.Json.null) true)
@@ -164,5 +164,16 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- NSSF: 10 % of complete shillings. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonth 1000000 = 100000
+
+/- O5C survivor pins (13 Dec 2026). Source: ITA Cap.332 R.E.2023 (TRA The_Income_Tax_Act.pdf, SHA256 a128d329...0516), in force 2025 and 2026
+   (FA2024-FA2026 leave First Schedule para 1(1)-(2) unchanged). -/
+-- provenance: statute (ITA Cap.332 First Schedule para 1(1): "Tshs.1,536,000/= plus 30% of the amount in excess of 12,000,000/="): 20,000,000 -> 1,536,000 + 30% x 8,000,000 = 3,936,000
+#guard sched.tax Rule.unitDown 20000000 = 3936000
+-- provenance: statute (ITA Cap.332 First Schedule para 1(1) top band "30%" and para 1(2) gains on shares "ten percent"): ordinary 20,000,000 + special gains 5,000,000 -> regular 20,000,000 taxed 3,936,000 + 10% x 5,000,000 = 4,436,000
+#guard taxWithGains 20000000 5000000 5000000 = 4436000
+-- provenance: statute (ITA Cap.332 First Schedule para 1(1) "(ii) Tshs. 3,240,000/=" nil band; para 1(2) "ten percent"): total 4,000,000 -> regular = max(1,000,000, 3,240,000) = 3,240,000 taxed 0; 760,000 x 10% = 76,000
+#guard taxWithGains 1000000 3000000 3000000 = 76000
+-- provenance: statute (NSSF Act Cap.50 R.E.2023 First Schedule: "Ten cents for every complete shilling of wages"): annual 1,234,567 = 12 months (7 x 102,881 + 5 x 102,880); 10 cents x 1,234,567 = 12,345,670 cents = 123,456.70 -> 123,456
+#guard nssfYear 1234567 = 123456
 
 end TzTax

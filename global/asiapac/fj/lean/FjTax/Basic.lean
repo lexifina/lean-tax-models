@@ -93,7 +93,7 @@ def person (resident : Bool) (a : Adult) (interest gains rent : Int) : Person :=
   { chargeable := ci, tax := t, interestTax := it, interestExempt := exempt,
     cgt := divR .down (cgtRate * pos gains) BP, fnpf := fnpfYear a.wages }
 
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   let resident := (c.bool? "resident").getD true
   match c.adults with
   | [a] => [person resident a c.interest c.capitalGains c.rentalIncome]
@@ -102,7 +102,7 @@ def persons (c : Canon) : List Person :=
      person resident b (half2 c.interest) (half2 c.capitalGains) (half2 c.rentalIncome)]
   | [] => []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := persons c
   let resident := (c.bool? "resident").getD true
   let unsup :=

@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LiGlobal.FamilyIds
 
 namespace LiGlobal.Motorcycle
 open TaxKernel TaxKernel.Global Lean
@@ -64,14 +65,14 @@ def records (entity : CanonGlobal) : List ((Vehicle × Json) × Nat) :=
 
 private def results (entity : CanonGlobal) : List (String × String × Except String Charge) :=
   (records entity).filterMap fun ((vehicle, raw), index) =>
-    if !["motorcycle", "smallMotorcycle"].contains vehicle.kind then none else
+    if !([.motorcycle, .smallMotorcycle] : List TaxKernel.Global.VehicleKind).contains vehicle.kind then none else
       let event := s!"vehicle {index + 1} ({vehicle.source})"
       some (event, s!"5200 Motorfahrzeugsteuer: vehicle {index + 1} (", assessment entity.year raw event)
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != "5200 Motorfahrzeugsteuer (reviewer X1)" then family else
+      if (family.id != some LiGlobal.FamilyIds.fam5200MotorfahrzeugsteuerAgentX1) then family else
         { family with run := fun args entity previous =>
             let selected := results entity
             (family.run args entity previous).filter (fun item => !selected.any (fun entry => entry.1 == item.event)) ++

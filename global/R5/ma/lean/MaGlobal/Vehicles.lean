@@ -20,17 +20,17 @@ namespace MaGlobal
 open TaxKernel TaxKernel.Global
 
 def tsavaPetrol : VehicleTax :=
-  { name := "taxe spéciale annuelle sur les véhicules", kinds := ["car"], fuels := [.petrol],
+  { name := "taxe spéciale annuelle sur les véhicules", kinds := [.car], fuels := [.petrol],
     parts := [(.fiscalHp, QtyTable.ofCeilings [(7, 350), (10, 650), (14, 3000)] 8000)],
     statute := "CGI art. 259, 262-I-A (essence: 350 / 650 / 3 000 / 8 000 DH), 262-II" }
 
 def tsavaDiesel : VehicleTax :=
-  { name := "taxe spéciale annuelle sur les véhicules", kinds := ["car"], fuels := [.diesel],
+  { name := "taxe spéciale annuelle sur les véhicules", kinds := [.car], fuels := [.diesel],
     parts := [(.fiscalHp, QtyTable.ofCeilings [(7, 700), (10, 1500), (14, 6000)] 20000)],
     statute := "CGI art. 259, 262-I-A (gasoil: 700 / 1 500 / 6 000 / 20 000 DH), 262-II" }
 
 def tsavaExempt : VehicleTax :=
-  { name := "taxe spéciale annuelle sur les véhicules", kinds := ["car"], fuels := [.electric, .hybrid, .pluginHybrid],
+  { name := "taxe spéciale annuelle sur les véhicules", kinds := [.car], fuels := [.electric, .hybrid, .pluginHybrid],
     statute := "CGI art. 260-15° (électriques et hybrides exonérés)" }
 
 def tsava : List VehicleTax := [tsavaPetrol, tsavaDiesel, tsavaExempt]

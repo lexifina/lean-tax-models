@@ -81,7 +81,7 @@ def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 40 41000 = 0 ∧ personTax 40 41010 > 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let w5 := (c.bool? "w5Contrib").getD true

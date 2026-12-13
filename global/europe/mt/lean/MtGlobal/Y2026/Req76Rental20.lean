@@ -206,8 +206,8 @@ private def parseAdultItem (aj : Json) (hhFallback : Option Json) : RentalItem :
     licenceFee := pickInt licenceKeys,
     emphyteutical := pickBool emphKeys }
 
-/-- Align the baseline `Canon` with `MtGlobal.MF.foldRecords [.interest, .rent]` and tax year 2026. -/
-private def baseCanon2026 (g : CanonGlobal) : Canon :=
+/-- Align the baseline `HouseholdLine` with `MtGlobal.MF.foldRecords [.interest, .rent]` and tax year 2026. -/
+private def baseCanon2026 (g : CanonGlobal) : HouseholdLine :=
   let c0 := g.household
   let s (k : IncomeKind) : Int := isum ((g.incomes.filter (·.kind == k)).map (·.amount))
   let i := s .interest
@@ -348,7 +348,7 @@ def family : Family :=
 --    Base PIT on €30,000 = 25% * 30,000 - 3,400 = €4,100
 --    Purposive net rent €12,000 -> TI €42,000 -> PIT = 25% * 42,000 - 3,400 = €7,100 (+€3,000)
 --    Literal net rent €15,000 -> TI €45,000 -> PIT = 25% * 45,000 - 3,400 = €7,850 (+€3,750; delta = €750)
-private def mtRent3Base : Canon :=
+private def mtRent3Base : HouseholdLine :=
   { id := "MT_rent3", year := 2026, adults := [{ age := 45, wages := 30000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MtTax.outWith [] mtRent3Base).incomeTax == 4100

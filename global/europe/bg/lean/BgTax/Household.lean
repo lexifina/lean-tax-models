@@ -22,14 +22,14 @@ open TaxKernel Lean
 
 /-- Children counted for the child relief and the allowance: under 18 at the start of 2025 (the relief also applies
 "включително за годината, в която детето ... навършило е пълнолетие", чл. 22в, ал. 7). -/
-def reliefChildren (c : Canon) : Nat := (c.children.filter (·.age < 18)).length
+def reliefChildren (c : HouseholdLine) : Nat := (c.children.filter (·.age < 18)).length
 
 def toPerson (a : Adult) (rent div vol don : Int) : PersonIn :=
   { age := a.age, wages := a.wages * LEV, selfEmployment := a.selfEmployment * LEV, pension := a.pension * LEV,
     rent := rent * LEV, dividends := div * LEV, volPension := vol * LEV, donations := don * LEV }
 
 /-- The persons of the household with their shares of the household totals. -/
-def persons (c : Canon) : List PersonIn :=
+def persons (c : HouseholdLine) : List PersonIn :=
   match c.adults with
   | [a] => [toPerson a c.rentalIncome c.dividends c.pensionContributions c.charitable]
   | a :: b :: _ =>
@@ -38,7 +38,7 @@ def persons (c : Canon) : List PersonIn :=
   | [] => []
 
 /-- The free-profession expense rate chosen by the input (default 25 %). -/
-def seExpenseOf (c : Canon) : Int :=
+def seExpenseOf (c : HouseholdLine) : Int :=
   if c.str? "bgSelfEmployment" == some "author" then authorExpenseRate else freelanceExpenseRate
 
 /-- Everything the household owes and receives (stotinki). -/
@@ -55,7 +55,7 @@ structure HhResult where
   members : Nat
   deriving Repr, Inhabited
 
-def household (c : Canon) (es : Bool := false) (em : Bool := false)
+def household (c : HouseholdLine) (es : Bool := false) (em : Bool := false)
     (compareAllowance : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
@@ -102,7 +102,7 @@ def dLev (k : String) (st : Int) : String × Json := (k, Json.num ⟨st, 2⟩)
 
 /-- `--eurostat`: Eurostat earn_net ESMS 3.4 convention (contribution ceiling and self-insured minimum of 1 January
 all year; the most generous school grant for children aged 6-11). Not statute. -/
-def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
+def outWithJune (args : List String) (c : HouseholdLine) (implicitJune : Bool) : Out :=
   let es := args.contains "--eurostat"
   let explicitEuromod := args.contains "--euromod"
   let em := explicitEuromod || implicitJune
@@ -132,9 +132,9 @@ def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
       (if em then ["--euromod: EUROMOD 30 June convention, not statute (ceiling, self-insured minimum and child-allowance limits and amounts of June all year; 2022 child relief 4 500 / 9 000 / 13 500 lv. as in force on 30 June 2022)"] else []) ++
       (if compareAllowance then ["--euromod: equal-age grouping and the family assignment for wage-only unlinked pairs are comparison conventions, not statutory eligibility tests"] else []))
 
-def outWith (args : List String) (c : Canon) : Out := outWithJune args c false
+def outWith (args : List String) (c : HouseholdLine) : Out := outWithJune args c false
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "BG", name := "Bulgaria", currency := "BGN", year := "2025", compute := out, computeWith := outWith }

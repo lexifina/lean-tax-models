@@ -124,7 +124,7 @@ def person (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int :=
 
 def toTL (k : Int) : Int := divR .halfUp k KR
 
-def homeRentalShares (c : Canon) (owner : Option Nat) : List Int :=
+def homeRentalShares (c : HouseholdLine) (owner : Option Nat) : List Int :=
   match owner with
   | some index => c.adults.zipIdx.map fun (_, adultIndex) => if adultIndex == index then c.rentalIncome else 0
   | none => if c.adults.length == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
@@ -136,18 +136,18 @@ gelir vergilerine mahsuben»; rates of the decree 2009/14592 art. 1 (2) (Resmî 
 `adults[].trProfessionalFeesWithheld` is the year's gross fees (before VAT) paid by payers bound to withhold, and
 `adults[].trProfessionalFeesArt18` the part of them for art. 18 works. The withholding is a payment on account of the
 year's tax, so it is given in the detail (professionalFeeWithholding, TL) and no tax head changes. -/
-def professionalWithholding (c : Canon) : Int :=
+def professionalWithholding (c : HouseholdLine) : Int :=
   let records := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   sumInts (records.toList.map fun r =>
     let fees := pos ((r.getObjValAs? Int "trProfessionalFeesWithheld").toOption.getD 0)
     let art18 := min fees (pos ((r.getObjValAs? Int "trProfessionalFeesArt18").toOption.getD 0))
     ((fees - art18) * 2000 + art18 * 1700) / 10000)
 
-def professionalWithholdingDetail (c : Canon) :=
+def professionalWithholdingDetail (c : HouseholdLine) :=
   let w := professionalWithholding c
   if w == 0 then [] else [Out.d "professionalFeeWithholding" w]
 
-def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
+def outWithHousing (c : HouseholdLine) (housingValues : List Int) (employeeRates : List Int := [])
     (rentOwner : Option Nat := none) : Out :=
   let rentShares := homeRentalShares c rentOwner
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
@@ -173,7 +173,7 @@ def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List 
                 Out.dStr "note" "individual assessment; no child relief: GVK art. 31 has disability amounts only; art. 32 (asgari geçim indirimi) is among the repealed provisions (193-mulga)"])
     (unsupported := unsup)
 
-def out (c : Canon) : Out := outWithHousing c []
+def out (c : HouseholdLine) : Out := outWithHousing c []
 
 def country : Country :=
   { code := "TR", name := "Türkiye (gelir vergisi, damga vergisi, SGK)", currency := "TRY", year := "2025",

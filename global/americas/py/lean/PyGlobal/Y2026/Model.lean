@@ -18,6 +18,12 @@ input `owners/PY/inputs/year_citations.json`; all other generated content preser
 | CIT | unchanged (B, CIAT) | same |
 | PIT | same fixed IRP core; primary entry/band provisions reviewed; stated coverage gaps retained | same |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): in 1 reworked arm(s) the tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's 2025 family does not reach (agentD12/vac3.py R1-R7), so the filter kept every charge.
 -/
 
 namespace PyGlobal.Y2026
@@ -41,10 +47,9 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Impuesto al Valor Agregado" => .replace ((PyGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IRP: rentas y ganancias del capital (8 %)", "IPS aporte patronal"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (research py.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)" } })
-  | "1200 Impuesto a la Renta Empresarial (IRE)" => .replace ((PyGlobal.model.families.filter (·.name == "1200 Impuesto a la Renta Empresarial (IRE)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IRP: rentas y ganancias del capital (8 %)", "IPS aporte patronal"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Ley6380/2019 arts43,75,76; fixed provisions reviewed in the official DNIT text, Decreto3181/2019 and Decreto6515/2021, and current INR library on2026-11-26. IDU and INR follow the category-specific rule cited above; no annual indexed amount." else "; 2026: 1200 Impuesto a la Renta Empresarial (IRE): rate unchanged for 2026 (research py.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
+  | "Impuesto al Valor Agregado" => .same "Impuesto al Valor Agregado: rate unchanged for 2026 (research py.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)"
+  | "1200 Impuesto a la Renta Empresarial (IRE)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Ley6380/2019 arts43,75,76; fixed provisions reviewed in the official DNIT text, Decreto3181/2019 and Decreto6515/2021, and current INR library on2026-11-26. IDU and INR follow the category-specific rule cited above; no annual indexed amount." else "; 2026: 1200 Impuesto a la Renta Empresarial (IRE): rate unchanged for 2026 (research py.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
   | "5121 Impuesto Selectivo al Consumo" =>
     .replace [{ PyGlobal.Consumption.iscF with run := fun a g p =>
       ((PyGlobal.Consumption.iscF.run a g p).map (fun ch =>
@@ -55,7 +60,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 impuesto inmobiliario (Ley 125/91, Ley 6380/19)" => .same "PwC WWTS Paraguay (reviewed 19.10.2026, developments: e-invoicing only): impuesto inmobiliario 1 % / 0,5 % unchanged (reviewer R12, B) (kernel maintainer K2b)"
   | "1100 capital income and gains stacked on the 1.x model" =>
     .replace ([PyGlobal.Capital.capF].map fun f => { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: Deloitte Paraguay Highlights 2026 (updated January 2026): IRP 8 % to PYG 50 m, 9 % to 150 m, 10 % above; dividends to residents 8 % (IDU), occasional capital gains of individuals 8 %; the PIT is unchanged for 2026 (R-earlier). Capital-income rules of Ley 6380/2019 as modelled. Built by withStack: replace with the 2026 PIT, never .same. (research B; builder B15: withStack family rebuilt on the 2026 PIT, which is .same)" } })
-  | "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)" => .replace ((PyGlobal.model.families.filter (·.name == "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)")).map fun f =>
+  | "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)" => .rework (fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ (if ch.statute.startsWith "Decreto7047/2022" then "; 2026: Decreto7047/2022 art1/Annex31 and Ley6380 arts51,56(3),60,64; fixed prior-deduction rule read in official sources on2026-11-26" else "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input") } })
   | "2200 Employer contributions on additional domestic wages" => .same "Ley98/1992 art2/replacedDL1860art17(b),14%; Ley7446/2024 arts7,9,12/newart17(bis), additional2.5%; total16.5% in2025/2026. OfficialGazette269,30December2024, effective31December2024. Budget transition does not reduce total employer levy."
@@ -221,12 +226,27 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (PyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((PyGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [PyGlobal.Capital.capF.name]
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Impuesto a la Renta Empresarial (IRE)", "1100 IRP rentas y ganancias del capital (Ley 6380 arts. 56, 59, 60)"].all fun n => (PyGlobal.model.families.filter (·.name == n)).length == 1
+section O5BPins
+private def o5bT (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: statute (DL 1860/50 art. 17 i) as in Ley 98/1992 art. 2: "6% ... del monto de los respectivos beneficios":
+-- 12 345 678 x 6 % = 740 740,68 -> 740 741 (half-up))
+#guard (ipsPensionerFamily26.run [] (o5bT "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":70,\"pension\":12345678}]}}") []).map (·.due) == [740741]
+-- provenance: statute (Código del Trabajo arts. 261-262 a): "menor de diez y siete años cumplidos": child aged 16 qualifies,
+-- 5 % of the minimum wage x 6 + x 6 = 144 952 x 6 + 152 200 x 6 = 1 782 912; child aged 17 does not)
+#guard bonificacionFamiliarAmount26 (o5bT "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40,\"wages\":30000000}],\"children\":[{\"age\":16}]}}") == some 1782912
+#guard bonificacionFamiliarAmount26 (o5bT "{\"id\":\"h\",\"year\":2026,\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40,\"wages\":30000000}],\"children\":[{\"age\":17}]}}") == none
+end O5BPins
 end PyGlobal.Y2026
 
 namespace PyGlobal

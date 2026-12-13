@@ -32,23 +32,29 @@ Mapping: each adult's wages are the contribution salary (basic + social allowanc
 namespace QaTax
 open TaxKernel
 
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 /-- Law1/2022 art2 applies per Qatari insured person. The existing registered
 adult nationality is ISO 3166 alpha-2; missing/empty retains the household convention.
 Both rule years: original source, conditions and hashes in owners/QA/NATIONALITY_REVIEW.md. -/
-def adultNationality (c : Canon) (k : Nat) (fallback : String) : String :=
+def adultNationality (c : HouseholdLine) (k : Nat) (fallback : String) : String :=
   let a := ((TaxKernel.K.«adults».arr c.raw)[k]?).getD Lean.Json.null
   let iso := (a.getObjValAs? String "nationality").toOption.getD ""
   if iso == "" then fallback else if iso == "QA" then "national" else "nonQatari"
 
-def ceiling : Int := 100000 * 12
-def pension : Contribution := Contribution.flatCapped "socialInsurance" 700 ceiling   -- art. 11
+/-- Law1/2022 art. 11 (1): employee share «(7%) سبعة في المائة» (basis points). -/
+def employeeRateBp : Int := 700
+/-- Law1/2022 art. 3 (1): «ألا يقل عمر المؤمّن عليه عن (18) ثماني عشرة سنة». -/
+def minAge : Nat := 18
+/-- Law1/2022 art. 11: «بما لا يزيد على (100,000) مائة ألف ريال» a month. -/
+def monthlyCeiling : Int := 100000
+def ceiling : Int := monthlyCeiling * 12
+def pension : Contribution := Contribution.flatCapped "socialInsurance" employeeRateBp ceiling   -- art. 11
 
 -- provenance: property (well-formedness of the parameter record)
 theorem pension_valid : TaxKernel.Contribution.wf pension = true := by decide
 
-def personSI (a : Adult) : Int := if a.age < 18 then 0 else pension.amount a.wages
+def personSI (a : Adult) : Int := if a.age < minAge then 0 else pension.amount a.wages
 
 /-- Law1/2022 art13: «مبلغ (100,000) مائة ألف ريال ... الاستمرار بالاشتراك عنه على أن يُثبت الراتب»;
 ER3/2025 art16(2): the salary above100000 monthly fixed at19April2022,
@@ -57,30 +63,30 @@ supplies that historical qualification. Fixed salary, twelve covered months;
 2025 and2026. Original sources/conditions: owners/QA/PROTECTED_EMPLOYEE_REVIEW.md. -/
 def protectedMonthlyFrom (j : Lean.Json) : Option Int :=
   let salary := TaxKernel.K.«qaSocialProtectedMonthlySalary».int j
-  if ((j.getObjValAs? String "qaSocialProfile").toOption.getD "") == "protectedSalary" && salary > 100000 then
+  if ((j.getObjValAs? String "qaSocialProfile").toOption.getD "") == "protectedSalary" && salary > monthlyCeiling then
     some salary else none
 
-def protectedMonthly (c : Canon) : Option Int :=
+def protectedMonthly (c : HouseholdLine) : Option Int :=
   if c.year == 2025 || c.year == 2026 then protectedMonthlyFrom c.raw else none
 
 /-- Law1/2022 art2(II)(2): «عدا أفراد أسرة صاحب العمل» in the specified
 private employer class; art3(2): «علاقة العمل منتظمة بوظيفة دائمة، لا تقل مدتها عن سنة».
 The existing exclusion profiles supply those complete facts, not merely kinship
 or fewer paid months. Both2025/2026; owners/QA/CIVIL_EXCLUSION_REVIEW.md. -/
-def excludedCivilProfile (c : Canon) : Bool :=
+def excludedCivilProfile (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
     ["notRegularYear", "excludedEmployerFamily"].contains ((c.str? "qaSocialProfile").getD "")
 
-def personSIWith (c : Canon) (a : Adult) : Int :=
+def personSIWith (c : HouseholdLine) (a : Adult) : Int :=
   if excludedCivilProfile c then 0 else
   match protectedMonthly c with
   | none => personSI a
   | some monthly =>
-    if a.age < 18 then 0 else
+    if a.age < minAge then 0 else
       -- Art11(1): «(7%) سبعة في المائة»; art13 preserves the fixed salary ceiling.
-      (Contribution.flatCapped "socialInsurance" 700 (monthly * 12)).amount a.wages
+      (Contribution.flatCapped "socialInsurance" employeeRateBp (monthly * 12)).amount a.wages
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   let persons := c.adults.zipIdx
   let si := sumInts (persons.map (fun (a,k) => if adultNationality c k nat == "national" then personSIWith c a else 0))

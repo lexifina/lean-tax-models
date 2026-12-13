@@ -5,6 +5,7 @@ import PtGlobal.Y2026.Property
 import PtGlobal.Y2026.Consumption
 import PtGlobal.Y2026.Req46AzoresReinvest
 import PtGlobal.Y2026.Req65MadeiraSolidarity
+import PtGlobal.FamilyIds
 
 /-!
 # Portugal: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -68,8 +69,18 @@ def model : GlobalModel := ((PtGlobal.Cover.wrapModel 2026 (PtGlobal.model0.forY
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (PtGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard PtGlobal.model0.families.all fun f => (f.name == "5200 Imposto único de circulação (categoria A)") == (f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria)
+#guard model.families.all fun f => (f.name == "5200 Imposto único de circulação (categoria A)") == (f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria)
+#guard PtGlobal.model0.families.all fun f => (f.name == "5200 Imposto único de circulação (categoria B) (pass 11)") == (f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria2)
+#guard model.families.all fun f => (f.name == "5200 Imposto único de circulação (categoria B) (pass 11)") == (f.id == some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria2)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard PtGlobal.model0.families.all fun f => (f.name == "4300 Imposto do Selo sobre transmissões gratuitas (verba 1.2) (reviewer F1)") == (f.id == some PtGlobal.FamilyIds.fam4300ImpostoDoSeloSobreTransmissoesGra)
+#guard model.families.all fun f => (f.name == "4300 Imposto do Selo sobre transmissões gratuitas (verba 1.2) (reviewer F1)") == (f.id == some PtGlobal.FamilyIds.fam4300ImpostoDoSeloSobreTransmissoesGra)
+#guard PtGlobal.model0.families.all fun f => (f.name == "5111 Imposto sobre o valor acrescentado") == (f.id == some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado)
+#guard model.families.all fun f => (f.name == "5111 Imposto sobre o valor acrescentado") == (f.id == some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado)
 end PtGlobal.Y2026
 
 namespace PtGlobal

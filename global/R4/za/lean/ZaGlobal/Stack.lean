@@ -1,3 +1,4 @@
+import ZaGlobal.ChargeIds
 import ZaTax.Legacy
 import TaxKernel.Global2
 
@@ -19,7 +20,8 @@ def zaCgt : StackRule :=
     statute := "Income Tax Act 58 of 1962 s. 26A; Eighth Schedule para 5 (1) (annual exclusion R40 000), para 10 (a) (inclusion rate 40 % for a natural person), para 45 (1) (primary residence: R2 000 000 of the gain disregarded); rates: s. 5 (1) and the Rates and Monetary Amounts Act (1.x model)",
     gainKinds := [.home, .realEstate, .land, .listedShares, .unlistedShares, .bonds, .business, .other],
     gainRule := { mainHomeExempt := true, mainHomeCap := 2000000 },
-    exclusion := { amount := 40000 }, pool := .person, inclusionBp := 4000, into := .selfEmployment }
+    exclusion := { amount := 40000 }, pool := .person, inclusionBp := 4000, into := .selfEmployment,
+    chargeId := some ZaGlobal.ChargeIds.CapitalGainsTax }
 
 def stackBase : GlobalModel := GlobalModel.ofCountry ZaTax.country
 def stackProbe : GlobalModel := stackBase.withStack [zaCgt]

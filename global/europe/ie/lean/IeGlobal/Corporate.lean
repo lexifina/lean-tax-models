@@ -1,5 +1,7 @@
 import IeGlobal.Pit
 import TaxKernel.WellFormed
+import IeGlobal.FamilyIds
+import IeGlobal.ChargeIds
 
 /-!
 # IE 2025: Corporation tax (1200) and withholding on payments abroad
@@ -19,7 +21,7 @@ namespace IeGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Corporation tax",   sched := Schedule.flat 1250 }
+  { name := "Corporation tax", chargeId := some IeGlobal.ChargeIds.CorporationTax,   sched := Schedule.flat 1250 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
@@ -36,7 +38,7 @@ theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Corporation tax", covers := [.cit],
+  [{ name := "1200 Corporation tax", id := some IeGlobal.FamilyIds.fam1200CorporationTax, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
    { name := "1200 Withholding on payments abroad (DWT, interest, patent royalties) (pass 8)", covers := [.cit],

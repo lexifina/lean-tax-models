@@ -35,7 +35,7 @@ def cfVehicleList (g : CanonGlobal) : List Vehicle :=
   xs.map fun j => Vehicle.ofJson j g.year (kindKey := if g.entity == .company then "kind" else "vehicleKind")
 
 def cfVehicleClassKnown (v : Vehicle) : Bool :=
-  ["car", "van", "truck", "bus"].contains v.kind && v.fiscalHp >= 0
+  ([.car, .van, .truck, .bus] : List TaxKernel.Global.VehicleKind).contains v.kind && v.fiscalHp >= 0
 
 /-- Do not price a motorcycle or unknown class under the car horsepower tariff. -/
 def scopeVehicle (f : Family) : Family :=
@@ -54,5 +54,17 @@ def tcvmT0 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lea
 def otherNotes (g : CanonGlobal) : List String :=
   if (cfVehicleList g).any (fun v => !cfVehicleClassKnown v) then
     ["5200 vehicle circulation: motorcycle, unsupported vehicle class or missing fiscal horsepower not computed (CGI art. 245 bis)"] else []
+
+def tcvmA0 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 2}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 5}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 11}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 13}]}").toOption.getD Lean.Json.null }
+-- provenance: statute (CGI 2017 éd. 2023 art. 245 bis 1: cat. B 0-3 CV 15 000; C 4-7 CV 20 000; E 11-12 CV 50 000; F 13-15 CV 60 000 F CFA)
+#guard ((tcvm.run [] tcvmA0 []).map (·.due)) == [15000, 20000, 50000, 60000]
+
+def patenteA0 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 437650000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
+-- provenance: statute (CGI 2017 éd. 2023 art. 189: 3ème classe, CA 100 000 001 à 1 milliard, 0,60 %: 437 650 000 x 0,006 = 2 625 900)
+#guard ((patente.run [] patenteA0 []).map (·.due)) == [2625900]
+
+def patenteA1 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 4321000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
+-- provenance: statute (CGI 2017 éd. 2023 art. 189: 2ème classe, CA 1 000 000 001 à 10 milliards, 0,45 %: 4 321 000 000 x 0,0045 = 19 444 500)
+#guard ((patente.run [] patenteA1 []).map (·.due)) == [19444500]
 
 end CfGlobal

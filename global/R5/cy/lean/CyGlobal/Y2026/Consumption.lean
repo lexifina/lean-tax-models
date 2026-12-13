@@ -60,12 +60,12 @@ def fuel46 : String := "Ν. 46(Ι)/2026 art. 2: €359 / €330 from 4.4 to 30.6
 def fuelExt : String := "the Ν. 46(Ι)/2026 rates extended to 17.9.2026 (Ν. 120(Ι)/2026) and 30.11.2026 (Ν. 125(Ι)/2026): secondary note only (B)"
 
 def versions26 : Dated Family := versions [
-  ("2026-01-01", fam .standard el19 429 400 fuel25),
-  ("2026-04-01", fam .reduced el9 429 400 fuel25),
-  ("2026-04-04", fam .reduced el9 359 330 fuel46),
-  ("2026-05-01", fam .reduced2 el5 359 330 fuel46),
-  ("2026-07-01", fam .reduced2 el5 359 330 fuelExt),
-  ("2026-12-01", fam .reduced2 el5 429 400 "the provisos ended on 30.11.2026")]
+  ((TaxKernel.Global.CalDay.ymd 2026 1 1), fam .standard el19 429 400 fuel25),
+  ((TaxKernel.Global.CalDay.ymd 2026 4 1), fam .reduced el9 429 400 fuel25),
+  ((TaxKernel.Global.CalDay.ymd 2026 4 4), fam .reduced el9 359 330 fuel46),
+  ((TaxKernel.Global.CalDay.ymd 2026 5 1), fam .reduced2 el5 359 330 fuel46),
+  ((TaxKernel.Global.CalDay.ymd 2026 7 1), fam .reduced2 el5 359 330 fuelExt),
+  ((TaxKernel.Global.CalDay.ymd 2026 12 1), fam .reduced2 el5 429 400 "the provisos ended on 30.11.2026")]
 
 def consumption26 : Family :=
   Family.dated "5111 ΦΠΑ, 5121 ειδικοί φόροι κατανάλωσης" [.vat, .excise] versions26
@@ -93,8 +93,17 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard (efk26 359 330 "").duty { good := .spirits, amount := 20, quantity := 1000, abvBp := 4000 } == 3
 -- the version boundaries
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+/- Excise Duties Law 91(I)/2004 Third Schedule item 1 (law/cy_exc.html.txt, sha256 2100de0b99244d90…, Cyprus Customs
+consolidation, in force 2026): "€1,10 τα 20 τσιγάρα και 34% επί της ανώτερης τιμής λιανικής πώλησης"; minimum "€2,43 τα 20
+τσιγάρα". Quantity 13 473 000 thousandths = 13 473 cigarettes = 673,65 packs of 20.
+- Specific duty: 673,65 × 1,10 = 741,015.
+- Retail price 5 129: 34 % = 1 743,86; total 2 484,875 → 2 484. The minimum 673,65 × 2,43 = 1 636,9695 is lower.
+- Retail price 1 000: 741,015 + 340 = 1 081,015, below the minimum 1 636,9695 → 1 636. -/
+-- provenance: statute (Law 91(I)/2004 art. 82, Third Schedule item 1; arithmetic above)
+#guard (cigaretteCharges26 { id := "t", household := { id := "t" }, consumption := [{ good := .cigarettes, amount := 5129, quantity := 13473000 }] }).map (·.due) == [2484]
+#guard (cigaretteCharges26 { id := "t", household := { id := "t" }, consumption := [{ good := .cigarettes, amount := 1000, quantity := 13473000 }] }).map (·.due) == [1636]
 #guard (versions26.at "2026-04-03").isSome && (versions26.at "2025-12-31").isNone
-#guard ((versions [("2026-04-01", 1), ("2026-04-04", 2), ("2026-12-01", 3)] : Dated Nat).at "2026-04-03") == some 1
-#guard ((versions [("2026-04-01", 1), ("2026-04-04", 2), ("2026-12-01", 3)] : Dated Nat).at "2026-11-30") == some 2
+#guard ((versions [((TaxKernel.Global.CalDay.ymd 2026 4 1), 1), ((TaxKernel.Global.CalDay.ymd 2026 4 4), 2), ((TaxKernel.Global.CalDay.ymd 2026 12 1), 3)] : Dated Nat).at "2026-04-03") == some 1
+#guard ((versions [((TaxKernel.Global.CalDay.ymd 2026 4 1), 1), ((TaxKernel.Global.CalDay.ymd 2026 4 4), 2), ((TaxKernel.Global.CalDay.ymd 2026 12 1), 3)] : Dated Nat).at "2026-11-30") == some 2
 
 end CyGlobal.Y2026.Consumption

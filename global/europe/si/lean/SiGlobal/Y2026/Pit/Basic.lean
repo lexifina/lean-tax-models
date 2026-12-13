@@ -161,13 +161,24 @@ def sideContribP (p : Person) : Int :=
     else 3 * 4915 + 9 * 5205 + 12 * (1363 + 4090 + 643)
   else sideContribYear
 
+/-- MQ3 (12 Dec 2026, law fix): the s.p. insurance base before the 60 % / 3,5 PP bounds: the year's profit (actual-expense
+`se`, or flat-rate revenue less the normirani odhodki, `normProfit`) before contributions, reduced by
+`seProfitReduction` (25 %: ZPIZ-2 145. člen (2); Pravilnik o določanju zavarovalne osnove 2. člen (2), 3. člen (2)).
+Before this fix the flat-rate path (and the pre-2025 actual-expense path) used the unreduced profit (A17 / A20 flag). -/
+def seProfitBase (p : Person) : Int := divR .halfUp ((pos p.se + normProfit p) * (BP - seProfitReduction)) BP
+
 def legacySeContrib (p : Person) : Int :=
-  let full := pct (clamp (seMinBaseP p) (seMaxBaseP p) (pos p.se + normProfit p)) (yp p.year).seRate
+  let full := pct (clamp (seMinBaseP p) (seMaxBaseP p) (seProfitBase p)) (yp p.year).seRate
   if p.se > 0 then
     let s := employmentShare p
     if s ≥ BP then sideContribP p else divR .halfUp (full * (BP - s)) BP
   else if p.normRev > 0 ∧ p.normFull then full
   else if p.normRev > 0 then sideContribP p else 0
+
+-- provenance: statute (ZPIZ-2 145. člen (2), Pravilnik o določanju zavarovalne osnove 2. člen (2), via anchor
+-- anchor_SiTax26_seProfitReduction_2026; ZPSV 8., 11.-14. člen + ZDOsk-1 2 %: 40,20 % in 2026): 90.000 EUR revenue,
+-- profit 42.000, reduced 31.500 (inside the 2026 bounds 18.174,77 / 106.476,53), x 40,20 % = 12.663,00 EUR
+#guard SiTax26.legacySeContrib { year := 2026, normRev := 9000000, normFull := true } == 1266300
 
 /- Slovenia national, actual-expense activity, 2025/2026.
 ZPIZ-2 13(3), 15(1),(3), 145(2),(4)-(6): "zniža za 25 %", "60 % ...
@@ -419,7 +430,7 @@ def eeaResidentSi (r : Json) : Bool :=
     "PL", "PT", "RO", "SK", "ES", "SE", "IS", "LI", "NO"].contains
     (((r.getObjValAs? String "residenceCountry").toOption.getD "").toUpper)
 
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 2 then (if i == 0 then half1 x else half2 x) else x
@@ -447,7 +458,7 @@ def persons (c : Canon) : List Person :=
       nonResident := nonResidentSi r,
       noAllowances := nonResidentSi r && !eeaResidentSi r }
 
-def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
+def partners (c : HouseholdLine) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
 
 /-- Slovenia national, 2023/2025/2026; ZDoh-2 114. člen (10)-(11):
 "drugemu pa le morebitna razlika do celotne višine olajšave";
@@ -455,12 +466,12 @@ def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiti
 Valid explicit siChildClaim states the claimants of the same qualified supported children.
 Parent claims do not require marriage; spouse allowances still require partners.
 Official copies/URLs/version applicability/hashes: jobs/ownsi/child_claim_sources.json. -/
-def explicitChildClaim (c : Canon) : Bool :=
+def explicitChildClaim (c : HouseholdLine) : Bool :=
   c.int? "siChildClaim" == some 0 || c.int? "siChildClaim" == some 1 ||
   c.str? "siChildClaim" == some "half"
 
 /-- Dependent children for the tax allowance: under 18 (čl. 115(2)), or under 26 in school (čl. 115(3)). -/
-def taxChildren (c : Canon) : Nat :=
+def taxChildren (c : HouseholdLine) : Nat :=
   if c.bool? "siChildrenInSchool" == some true then c.childrenUnder 26 else c.childrenUnder 18
 
 /-- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
@@ -471,7 +482,7 @@ When supplied, these calendars take precedence over the common siChildSupportMon
 Other qualified children keep their declared full-year profile. No birth month is inferred.
 Čl. 114(1), (9): apply the year's allowance to the supported children in each month;
 the annual proportion is assessed in cents, rather than monthly withholding amounts. -/
-def childSupportTotal (c : Canon) : Int :=
+def childSupportTotal (c : HouseholdLine) : Int :=
   let ageLimit := if c.bool? "siChildrenInSchool" == some true then 26 else 18
   let kids := (TaxKernel.K.«children».arr c.raw).toList.filter fun j => decide (TaxKernel.K.«age».nat j < ageLimit)
   let hasPeriod := kids.any fun j =>
@@ -518,7 +529,7 @@ def sumL (l : List Int) : Int := l.foldl (· + ·) 0
 (`Years.cbJanFeb`). 
 `janTable` (convention, not statute; `--jan-table`): the child-benefit table in force on 1 January (the previous
 Sklep) for all 12 months, as OECD TaxBEN 2024 does; ZUTPG čl. 3 applies each Sklep only "od 1. marca". -/
-def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (startOfYear : Bool := false)
+def compute (c : HouseholdLine) (oecd : Bool := false) (janTable : Bool := false) (startOfYear : Bool := false)
     (june30 : Bool := false) : Result :=
   let ps := (persons c).map fun p => { p with startOfYear, june30 }
   -- `siForgoDependants` (euros): child allowances the parents choose not to claim (čl. 114).
@@ -591,7 +602,7 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
     cbJanFeb := cbJF, largeFam := (if janTable then tJ.largeFamily (c.childrenUnder 18) else lf),
     benefits := if janTable then 12 * cbJF + tJ.largeFamily (c.childrenUnder 18) else 10 * cbMonthly + 2 * cbJF + lf }
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let jan := args.contains "--jan-table" && !oecd
   let euromod := args.contains "--euromod"
@@ -632,7 +643,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and 2025 tables January-February under the stationary annual illustration; grade C for application/renewal dates and the July 2026 lone-parent definition. FURS Lestvica 2026 (schedule and allowances, A); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026, A); 2026 minimum wage (1.481,88 EUR, GOV.SI / ZMinP, A), s.p. rate (40,20 %) & monthly PP bases / side-occupation lump sums (FURS SZ_01..07_2026 & Pavsalni_prispevki_2026, A), and flat-rate s.p. expenses & 20 % / 35 % progressive schedule (ZPZR Ur. l. RS 91/25, 32/26 čl. 6-7 & ZDoh-2 NPB 36 čl. 59, A) read; ZPZR čl. 6 prior-two-year turnover entry caps / 5-year re-entry cooldown and ZPIZ-2 čl. 145(2),(6) prior-year profit base reference not modelled"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "SI", name := "Slovenia", currency := "EUR", year := "2025", compute := out, computeWith := outWith }
@@ -661,3 +672,45 @@ def country : Country :=
 #guard normTax { year := 2026, normRev := 6000000, normFull := false } = 1010000
 
 end SiTax26
+
+-- B5 statute tests: begin (cents, 2026; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted ZDoh-2 provisions; not the model's output)
+-- provenance: statute (ZDoh-2 (NPB 36, in force 2026) čl. 132 (1): capital income taxed at 25 %, on gains 20 % after 5, 15 % after 10 years of holding, via anchors anchor_SiTax26_gainsRate_132, anchor_SiTax26_capitalRate; čl. 96 (1): no tax on gains after 15 years, via anchor anchor_SiTax26_gainsRate_96; čl. 133: interest "se zmanjša za 1.000 eurov", via anchor anchor_SiTax26_interestExempt): a gain of 10.000 € held 4 / 5 / 10 / 15 years; 2.000 € of interest; 1.000 € of dividends
+#guard SiTax26.capitalTax { gains := 1000000, year := 2026 } 4 == 250000
+#guard SiTax26.capitalTax { gains := 1000000, year := 2026 } 5 == 200000
+#guard SiTax26.capitalTax { gains := 1000000, year := 2026 } 10 == 150000
+#guard SiTax26.capitalTax { gains := 1000000, year := 2026 } 15 == 0
+#guard SiTax26.capitalTax { interest := 200000, year := 2026 } 0 == 25000
+#guard SiTax26.capitalTax { dividends := 100000, year := 2026 } 0 == 25000
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (cents, 2026; each allowance isolated as the difference of ownAllowances between two persons who differ only in the allowance's condition; expected values by arithmetic from the anchored 2026 amounts (SiGlobal/Anchors.lean) and the quoted ZDoh-2 / ZPIZ-2 provisions; not the model's output)
+/- ZDoh-2 čl. 113: 2026 allowance from age 70: 1 665,58 EUR; age 69: none. Pensioner with 20 000 EUR. -/
+-- provenance: statute (ZDoh-2 čl. 113 (age 70) 2026 amount, via anchor anchor_SiTax26_ageAllowance_2026)
+#guard SiTax26.ownAllowances { year := 2026, age := 70, pension := 2000000 } - SiTax26.ownAllowances { year := 2026, age := 69, pension := 2000000 } == 166558
+/- ZDoh-2 čl. 113 (6): employee up to and including the year of turning 29: 1 443,50 EUR in 2026, pro rata by full
+   months of employment: 12 months 144 350; 6 months 72 175; age 30 none. Wages 30 000 EUR. -/
+-- provenance: statute (ZDoh-2 čl. 113 (6) "vključno z letom, v katerem dopolni 29 let", "sorazmerno ... vsak polni mesec zaposlitve", via anchors anchor_SiTax26_youngAllowance_2026 / anchor_SiTax26_youngAllowance_months)
+#guard SiTax26.ownAllowances { year := 2026, age := 29, wages := 3000000 } - SiTax26.ownAllowances { year := 2026, age := 30, wages := 3000000 } == 144350
+#guard SiTax26.ownAllowances { year := 2026, age := 25, wages := 3000000, youngMonths := some 6 } - SiTax26.ownAllowances { year := 2026, age := 30, wages := 3000000 } == 72175
+/- ZDoh-2 čl. 117 (1), 118, 119 (1) with Pravilnik UL RS 104/25: PDPZ premium allowed up to 24 % of the mandatory
+   pension contribution (5,844 % of the wage) and at most 3 224,18 EUR in 2026.
+   wage 20 000 EUR, premium 10 000 EUR: 5,844 % x 2 000 000 = 116 880
+   wage 20 000 EUR, premium 500 EUR: 50 000 (below the limit)
+   wage 100 000 EUR, premium 10 000 EUR: 5,844 % = 584 400 > 322 418 -> 322 418 -/
+-- provenance: statute (ZDoh-2 čl. 117 (1), 119 (1), 2026 cap 3 224,18 EUR, via anchors anchor_SiTax26_pdpzAllowance_117 / anchor_SiTax26_pdpzAllowance_cap2026)
+#guard SiTax26.ownAllowances { year := 2026, age := 40, wages := 2000000, pdpz := 1000000 } - SiTax26.ownAllowances { year := 2026, age := 40, wages := 2000000 } == 116880
+#guard SiTax26.ownAllowances { year := 2026, age := 40, wages := 2000000, pdpz := 50000 } - SiTax26.ownAllowances { year := 2026, age := 40, wages := 2000000 } == 50000
+#guard SiTax26.ownAllowances { year := 2026, age := 40, wages := 10000000, pdpz := 1000000 } - SiTax26.ownAllowances { year := 2026, age := 40, wages := 10000000 } == 322418
+/- ZPIZ-2 čl. 145: the monthly insurance base of an actual-expense self-employed person is the profit reduced by 25 %,
+   per month; profit 40 000 EUR: 40 000 x 75 % / 12 = 2 500 EUR (between the 2026 minimum and maximum bases); pension
+   contributions 15,50 % + 8,85 % = 387,50 + 221,25 = 608,75 EUR a month, 7 305 EUR a year. -/
+-- provenance: statute (ZPIZ-2 čl. 145 "zniža za 25 %", via anchor anchor_SiTax26_actualMonthlyProfit_145; ZPIZ-2 čl. 153 15,50 % + 8,85 %)
+#guard SiTax26.actualZpiz { year := 2026, se := 4000000 } 10000 == 730500
+/- ZDoh-2 čl. 115 (2): a child counts until 18; (3): until 26 while in school. A child aged 18 adds nothing to one aged
+   17; in school, one aged 25 counts as one child and one aged 26 not at all. -/
+-- provenance: statute (ZDoh-2 čl. 115 (2)-(3), via anchor anchor_SiTax26_taxChildren_115)
+#guard SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 17 }, { age := 18 }] } == SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 17 }] }
+#guard SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 17 }] } > 0
+#guard SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 25 }], raw := Lean.Json.mkObj [("siChildrenInSchool", Lean.Json.bool true)] } == SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 17 }] }
+#guard SiTax26.childSupportTotal { id := "a", year := 2026, children := [{ age := 26 }], raw := Lean.Json.mkObj [("siChildrenInSchool", Lean.Json.bool true)] } == 0
+-- B6 statute tests: end

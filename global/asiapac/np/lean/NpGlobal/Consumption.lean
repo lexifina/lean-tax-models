@@ -1,5 +1,6 @@
 import NpGlobal.Pit
 import TaxKernel.WellFormed
+import NpGlobal.FamilyIds
 
 /-!
 # Nepal 2025: value added tax (5111); excise duty not modelled
@@ -35,7 +36,7 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 def vatStatute : String := "Value-Added Tax Act, 1996 (2052) (Act No. 14 of 2052) s. 7(1) (13 %, amended by the Financial Act, 2018 (2075)), Schedule 1 Groups 1-3, 5-7, 9, 11, 12"
 
 def families : List Family :=
-  [{ name := "5111 Value added tax", covers := [.vat],
+  [{ name := "5111 Value added tax", id := some NpGlobal.FamilyIds.fam5111ValueAddedTax, covers := [.vat],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else []) }]

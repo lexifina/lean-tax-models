@@ -1,6 +1,8 @@
+import UsGlobal.UsState
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.Sub
 
 /-!
 # United States: 2026 state sales and use, vehicle and real-estate transfer taxes, parameter engine (nix plan, 30 Nov 2026)
@@ -36,7 +38,10 @@ namespace UsGlobal.SalesEngine26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 structure GoodRate where
-  good : String
+  /-- L057 D5: the kernel good (was its name as a String, matched with `Good.name`) -/
+  good : Good
+  /-- the line sub-category the rate is for (`none`: the good's own rate); display and selection only by `subRates` -/
+  subCategory : Option String := none
   rateE8 : Int := 0
   deriving Inhabited
 
@@ -45,8 +50,22 @@ structure Bracket where
   rateE8 : Int := 0
   deriving Inhabited
 
+/-- Who pays the deed/realty transfer tax: none given (`""`), the `buyer`, the `seller`. L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive DeedPayer where
+  | none_ | buyer | seller
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def DeedPayer.name : DeedPayer → String
+  | .none_ => ""
+  | .buyer => "buyer"
+  | .seller => "seller"
+
+instance : ToString DeedPayer := ⟨DeedPayer.name⟩
+
 structure SalesParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
   goods : List GoodRate := []
   localUniformE8 : Int := 0
@@ -59,7 +78,7 @@ structure SalesParams where
   vehAnnualAge : List Int := []
   vehAnnualFlat : Int := 0
   vehAnnualCite : String := ""
-  deedPayer : String := ""
+  deedPayer : DeedPayer := .none_
   deedUnit : Int := 0
   deedUnitRate : Int := 0
   deedBrackets : List Bracket := []
@@ -105,7 +124,7 @@ def realtyState (h j : Json) : String :=
 
 /-- A record left to an existing keyed rule. -/
 def deferred (p : SalesParams) (h j : Json) : Bool :=
-  let pre := "us" ++ (p.state.take 1).toString ++ ((p.state.drop 1).toString.toLower)
+  let pre := "us" ++ (p.state.code.take 1).toString ++ ((p.state.code.drop 1).toString.toLower)
   (["salesTaxState", "salesTaxCity", "hotelCity"] : List String).any (hasKey j ·)
     || (keysOf j).any (fun k => k.startsWith pre)
     || p.deferKeys.any (fun k => hasKey j k || hasKey h k)
@@ -125,12 +144,12 @@ sub-category apart from its good. Illinois: food for human consumption off the p
 (35 ILCS 120/2-10), but candy, soft drinks and alcoholic beverages are not such food and pay the general 6.25 %; candy
 is a sweet "not containing flour" (86 Ill. Adm. Code 130.310). A line `food` with sub-category `"candy"` pays 6.25 % in
 Illinois; elsewhere, and without a sub-category, the state's rate for the good applies as before. -/
-def subRates : List (String × String × String × Int) := [("IL", "food", "candy", 6250000)]
+def subRates : List (UsState × Good × UsGlobal.UsSub × Int) := [(.IL, .food, .«candy», 6250000)]
 
 def goodRate (p : SalesParams) (s : Spend) (j : Json) : Option GoodRate :=
-  match subRates.find? (fun (st, gd, sb, _) => st == p.state && gd == s.good.name && sb == TaxKernel.K.«sub».str j) with
-  | some (_, _, sb, r) => some { good := s.good.name ++ "/" ++ sb, rateE8 := r }
-  | none => p.goods.find? (·.good == s.good.name)
+  match subRates.find? (fun (st, gd, sb, _) => st == p.state && gd == s.good && sb == UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j)) with
+  | some (_, _, sb, r) => some { good := s.good, subCategory := some sb.text, rateE8 := r }
+  | none => p.goods.find? (·.good == s.good)
 
 def salesLine (p : SalesParams) (s : Spend) (j : Json) (i : Nat) : List Charge :=
   match goodRate p s j with
@@ -144,7 +163,7 @@ def salesLine (p : SalesParams) (s : Spend) (j : Json) (i : Nat) : List Charge :
     let part := fun (r : Int) => if excl then e8 base r else divR .halfUp (base * r) (100000000 + total)
     [charge .salesTax s!"{p.stateName} sales and use tax" base id (fun _ => part gr.rateE8)
       (event := s!"line {i+1}") (level := .state) (bearer := .consumer)
-      (statute := stmt p p.salesCite s!"{gr.good} at {gr.rateE8} x 1e-8 on {if excl then "the tax-exclusive price" else "the amount with the tax inside"} {base}{if gr.good != s.good.name then " (line sub-category; 35 ILCS 120/2-10, 86 Ill. Adm. Code 130.310)" else ""}")] ++
+      (statute := stmt p p.salesCite s!"{gr.good.name}{match gr.subCategory with | some sb => "/" ++ sb | none => ""} at {gr.rateE8} x 1e-8 on {if excl then "the tax-exclusive price" else "the amount with the tax inside"} {base}{if gr.subCategory.isSome then " (line sub-category; 35 ILCS 120/2-10, 86 Ill. Adm. Code 130.310)" else ""}")] ++
     (if loc <= 0 then [] else
       [charge .salesTax s!"{p.stateName} statewide uniform local sales tax" base id (fun _ => part loc)
         (event := s!"line {i+1}") (level := .local) (bearer := .consumer)
@@ -191,7 +210,7 @@ def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF :
     ((g.consumption.zip cs).zipIdx).flatMap fun ((s, j), i) =>
       let r := TaxKernel.K.«region».str j
       if !isStateCode r || r == hst || useExempt s.good || TaxKernel.K.«usedOutOfState».bool j || deferred ph h j then [] else
-      match ph.goods.find? (·.good == s.good.name) with
+      match ph.goods.find? (·.good == s.good) with
       | none => []
       | some gr =>
         if gr.rateE8 <= 0 then [] else
@@ -212,8 +231,8 @@ def useLines (table : List (String × SalesParams)) (g : CanonGlobal) (lookupF :
 
 -- tab vatclass: Illinois candy at 6.25 %, food without a sub-category unchanged
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "candy")).map (·.2.2.2) == some 6250000
-#guard (subRates.find? (fun (st, gd, sb, _) => st == "IL" && gd == "food" && sb == "")).isNone
+#guard (subRates.find? (fun (st, gd, sb, _) => st == UsState.IL && gd == Good.food && sb.text == "candy")).map (·.2.2.2) == some 6250000
+#guard (subRates.find? (fun (st, gd, sb, _) => st == UsState.IL && gd == Good.food && sb.text == "")).isNone
 
 def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
@@ -254,7 +273,7 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
           (event := s!"purchase {i+1}") (level := .state)
           (statute := stmt p p.vehCite s!"vehicle price {price} at {p.vehE8} x 1e-8{if p.vehMax > 0 then s!", at most {p.vehMax}" else ""}{if p.vehFlat > 0 then s!", plus {p.vehFlat}" else ""}")]
       else []) ++
-      (if isRealty k && p.deedPayer == "buyer" && (p.deedUnit > 0 || !p.deedBrackets.isEmpty) then
+      (if isRealty k && p.deedPayer == .buyer && (p.deedUnit > 0 || !p.deedBrackets.isEmpty) then
         [charge .transactions s!"{p.stateName} real estate transfer tax" price id (fun x => deedTax p x)
           (event := s!"purchase {i+1}") (level := .state)
           (statute := stmt p p.deedCite s!"consideration {price}, paid by the buyer")]
@@ -269,11 +288,11 @@ def engineCharges (table : List (String × SalesParams)) (g : CanonGlobal) : Lis
     match lookup table (realtyState h j) with
     | none => []
     | some p =>
-      if deferred p h j || !isRealty (TaxKernel.K.«kind».str j) || p.deedPayer != "seller"
+      if deferred p h j || !isRealty (TaxKernel.K.«kind».str j) || p.deedPayer != .seller
         || (p.deedUnit <= 0 && p.deedBrackets.isEmpty) then [] else
       let x := pos (TaxKernel.K.«proceeds».int j)
       [charge .transactions s!"{p.stateName} real estate transfer tax" x id (fun y => deedTax p y)
-        (event := s!"disposal {i+1}") (level := .state)
+        (event := s!"disposal {i+1}") (onDisposal := true) (level := .state)
         (statute := stmt p p.deedCite s!"consideration {x}, paid by the seller")]
   let annual := (arr (g.raw.getObjValD TaxKernel.K.«assets».name)).zipIdx.flatMap fun (j, i) =>
     if TaxKernel.K.«kind».str j != "vehicle" then [] else

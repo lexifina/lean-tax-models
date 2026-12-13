@@ -121,6 +121,13 @@ def seRate : Int := 3920
 def seMinBase : Int := 143695 * 12
 /-- 3,5 × PP = 8.382,22 €/month (FURS LZP_7_2025 "3,5 PP"), × 12. -/
 def seMaxBase : Int := 838222 * 12
+/-- MQ3 (12 Dec 2026, law fix): ZPIZ-2 145. člen (2) (NPB 27, law/zpiz2_npb27_20261211.txt): "Za zavarovance iz 15. člena
+tega zakona se tako ugotovljeni dobiček za določitev zavarovalne osnove iz prejšnjega odstavka zniža za 25 %";
+Pravilnik o določanju zavarovalne osnove (Ur. l. RS 89/13, 11/15, 83/16, 72/17; PISRS PRAV11769 NPB 3,
+law/prav11769_npb3_20261212.txt) 2. člen (2) "Za zavarovance iz 15. člena ZPIZ-2 se dobiček iz prejšnjega odstavka zniža
+za 25 %" and 3. člen (2): a flat-rate s.p.'s profit is revenue less the normirani odhodki, before contributions. The
+reduction of the s.p. (15. člen) profit, in basis points; 25 % since 2016 (2014: 30 %, 2015: 28 %, 410. člen (3)). -/
+def seProfitReduction : Int := 2500
 
 /-- s.p. as a side occupation (not insured under ZPIZ-2 čl. 15): lump sums (FURS "Plačevanje pavšalnih prispevkov v
 letu 2025", refs/fu_Pavsalni_prispevki_2025.txt): pension/disability "46,28 EUR mesečno" to 31.3.2025 and "49,15" from

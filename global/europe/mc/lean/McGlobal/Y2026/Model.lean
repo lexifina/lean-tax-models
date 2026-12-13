@@ -58,6 +58,10 @@ def cartiClass (annual selected : Int) : Int :=
   if selected ≥ 1 && selected ≤ 4 then selected else if pos annual < 12 * 3000 then 1 else 2
 def cartiYear (cls : Int) : Int := divR .halfUp ((3 * 55008 + 56484) * cls) 100
 
+-- provenance: statute (A.M. 2025-580 «3,7449 % du plafond» 367 €/month x 9 + A.M. 2026-633 «3,76 % du plafond» 376 €/month x 3 = 3303 + 1128 = 4431; CARTI Loi 644 art. 10, A.M. 2025-584/2026-638: 550,08 € x 3 + 564,84 € = 2215,08 € per class point; class 3 = 6645,24 -> 6645 €, class 2 = 4430,16 -> 4430 €)
+#guard camtiYear == 4431 && cartiYear 3 == 6645 && cartiYear 2 == 4430
+-- provenance: statute (Loi 644 art. 10 / A.M. 2026-366: classe 1 below a monthly average of 3 000 €; 35 999 € / 12 < 3 000 -> 1, 36 000 € / 12 = 3 000 -> 2; an elected class 4 is kept)
+#guard cartiClass 35999 0 == 1 && cartiClass 36000 0 == 2 && cartiClass 36000 4 == 4
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard camtiYear == 4431 ∧ cartiYear 1 == 2215 ∧ cartiYear 2 == 4430 ∧ cartiYear 4 == 8860 ∧ cartiClass 100000 0 == 2 ∧ cartiClass 20000 0 == 1 ∧ cartiClass 20000 3 == 3
 
@@ -129,6 +133,12 @@ def cmrcEmp26 (w : Int) : Int :=
     p.months * (60120 * McTax26.capA p.ta w
       + 145740 * (McTax26.capA (8 * p.ta) w - McTax26.capA p.ta w))))
 
+-- provenance: independent (hand arithmetic at a wage of 512 345 €, all ceilings binding, rates and ceilings as quoted in the docstring above:
+--   CCSS 13,45 %: 9/12 x 0,1345 x 117 600 + 3/12 x 0,1345 x 120 000 = 11 863,8 + 4 035 = 15 897,9 -> 15 898;
+--   CAR 8,33 % / 8,39 %: 9/12 x 0,0833 x 73 344 + 3/12 x 0,0839 x 75 312 = 4 582,1664 + 1 579,6692 = 6 161,8356 -> 6 162;
+--   chômage 4,00 % x 12 x 16 020 = 7 689,6 -> 7 690;
+--   CMRC 60 %: 9/12 x (0,06012 x 47 652 + 0,14574 x 333 564) + 3/12 x (0,06012 x 48 804 + 0,14574 x 341 628) = 51 789,582 -> 51 790)
+#guard ccssEmp26 512345 == 15898 && carEmp26 512345 == 6162 && unempEmp26 512345 == 7690 && cmrcEmp26 512345 == 51790
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ccssEmp26 36168 == 4865 && carEmp26 36168 == 3018 && unempEmp26 36168 == 1447 && cmrcEmp26 36168 == 2174
 #guard ccssEmp26 180840 == 15898 && carEmp26 180840 == 6162 && unempEmp26 180840 == 7234 && cmrcEmp26 180840 == 22251
@@ -162,7 +172,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (McGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end McGlobal.Y2026
 

@@ -34,8 +34,11 @@ def patenteT3 : CanonGlobal := { id := "c", entity := .company, household := { i
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((patente.run [] patenteT3 []).map (·.due)) == [98800]
 
+/-- CGI art. 597 1) B (2026 edition): 02-7 CV 30 000, 8-13 CV 50 000, 14-20 CV 75 000, above 20 CV 200 000 FCFA. -/
+def timbreAutoTariff : R4.VehTariff := { bands := [(7, 30000), (13, 50000), (20, 75000)], top := 200000 }
+
 def timbreAuto : Family :=
-  R4.vehicleFamily "Droit de timbre automobile (annual, by fiscal horsepower; vehicles other than public transport)" { bands := [(7, 30000), (13, 50000), (20, 75000)], top := 200000 } none "CGI art. 597 1) B, 598 (same text in the 2024 and 2026 editions)"
+  R4.vehicleFamily "Droit de timbre automobile (annual, by fiscal horsepower; vehicles other than public transport)" timbreAutoTariff none "CGI art. 597 1) B, 598 (same text in the 2024 and 2026 editions)"
 
 def timbreAutoT0 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 9}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 25}]}").toOption.getD Lean.Json.null }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

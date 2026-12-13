@@ -1,3 +1,4 @@
+import UsGlobal.UsState
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -25,13 +26,33 @@ Self-employment income is not a wage here (elective coverage is not modelled).
 namespace UsGlobal.PayrollEngine26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
+/-- The payroll program a contribution funds. L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive PayrollProgram where
+  | ui | uiSurcharge | training | familyLeave | medicalLeave | disability | longTermCare | other
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def PayrollProgram.name : PayrollProgram → String
+  | .ui => "ui"
+  | .uiSurcharge => "ui_surcharge"
+  | .training => "training"
+  | .familyLeave => "family_leave"
+  | .medicalLeave => "medical_leave"
+  | .disability => "disability"
+  | .longTermCare => "long_term_care"
+  | .other => "other"
+
+instance : ToString PayrollProgram := ⟨PayrollProgram.name⟩
+
 /-- One contribution on an employee's wages. -/
+
 structure Contrib26 where
   name : String
-  program : String := "ui"
+  program : PayrollProgram := .ui
   employer : Bool := true
-  /-- "2100" | "2200" | "3000"; "" = 2100 for the employee, 2200 for the employer -/
-  oecd : String := ""
+  /-- the OECD heading (`none`: 2100 for the employee, 2200 for the employer); L057 D5: an `Oecd`, was its code as a
+  String ("2100" / "2200" / "3000") -/
+  oecd : Option Oecd := none
   /-- rate as a fraction of wages x 10^8 (1 % = 1000000) -/
   rateE8 : Int := 0
   /-- annual wages per employee subject to it (0 = all wages) -/
@@ -40,13 +61,14 @@ structure Contrib26 where
   maxCents : Int := 0
   /-- charged only when the employer has at least this many employees (0 = always) -/
   minEmployees : Int := 0
-  /-- adult key (percent) that replaces the rate, e.g. stateUiRatePct -/
-  rateKey : String := ""
+  /-- adult key (percent) that replaces the rate, e.g. stateUiRatePct; L057 D5: a declared key, was its name -/
+  rateKey : Option InputKey := none
   cite : String := ""
   deriving Inhabited
 
 structure PayrollParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
   contribs : List Contrib26 := []
   deferKeys : List String := []
@@ -76,15 +98,15 @@ def wageStateOf (h a : Json) : String :=
   if f != "" then f else TaxKernel.K.«usState».str h
 
 def oecdOf (c : Contrib26) : Oecd :=
-  if c.oecd == "3000" then .payroll
-  else if c.oecd == "2100" then .sscEmployee
-  else if c.oecd == "2200" then .sscEmployer
+  if c.oecd == some Oecd.payroll then .payroll
+  else if c.oecd == some Oecd.sscEmployee then .sscEmployee
+  else if c.oecd == some Oecd.sscEmployer then .sscEmployer
   else if c.employer then .sscEmployer else .sscEmployee
 
 /-- (wages subject, rate used x 10^8, contribution in whole dollars half up). -/
 def amountOf (c : Contrib26) (a : Json) (wages : Int) : Int × Int × Int :=
   let subject := if c.wageBase > 0 then min (pos wages) c.wageBase else pos wages
-  let rate := pos (if c.rateKey != "" then (pctE8? a c.rateKey).getD c.rateE8 else c.rateE8)
+  let rate := pos (match c.rateKey with | some k => (pctE8? a k.name).getD c.rateE8 | none => c.rateE8)
   let e8 := subject * rate
   let e8 := if c.maxCents > 0 then min e8 (c.maxCents * 1000000) else e8
   (subject, rate, divR .halfUp e8 100000000)
@@ -108,15 +130,18 @@ def strListField (j : Json) (k : String) : List String :=
 def uiContribOf (table : List (String × PayrollParams)) (st : String) : Option (PayrollParams × Contrib26) :=
   match lookup table st.toUpper with
   | none => none
-  | some p => (p.contribs.find? (fun c => c.program == "ui" && c.employer)).map (fun c => (p, c))
+  | some p => (p.contribs.find? (fun c => c.program == .ui && c.employer)).map (fun c => (p, c))
 
 def ctWhTax (w : Int) : Int :=
   let w := pos w
   let b1 := min w 10000
   let b2 := min (pos (w - 10000)) 40000
   let b3 := min (pos (w - 50000)) 50000
-  let b4 := pos (w - 100000)
-  divR .halfUp (b1 * 200 + b2 * 450 + b3 * 550 + b4 * 600) 10000
+  let b4 := min (pos (w - 100000)) 100000
+  let b5 := min (pos (w - 200000)) 50000
+  let b6 := min (pos (w - 250000)) 250000
+  let b7 := pos (w - 500000)
+  divR .halfUp (b1 * 200 + b2 * 450 + b3 * 550 + b4 * 600 + b5 * 650 + b6 * 690 + b7 * 699) 10000
 
 def vaWhTax (w : Int) : Int :=
   let w := pos w
@@ -126,14 +151,43 @@ def vaWhTax (w : Int) : Int :=
   let b4 := pos (w - 17000)
   divR .halfUp (b1 * 200 + b2 * 300 + b3 * 500 + b4 * 575) 10000
 
-def nyWhTax (w : Int) : Int :=
+/-- A rate schedule as the statute states it: rows `(over, base amount, rate in basis points)` in ascending order, the
+first row `(0, 0, bp)`; tax = base of the last row whose `over` is below the income, plus the rate on the excess
+(whole dollars, half up). -/
+def stepTax (rows : List (Int × Int × Int)) (w : Int) : Int :=
   let w := pos w
-  let b1 := min w 8500
-  let b2 := min (pos (w - 8500)) 3200
-  let b3 := min (pos (w - 11700)) 2200
-  let b4 := min (pos (w - 13900)) 66750
-  let b5 := pos (w - 80650)
-  divR .halfUp (b1 * 390 + b2 * 440 + b3 * 515 + b4 * 540 + b5 * 590) 10000
+  let r := rows.foldl (fun acc r => if r.1 < w then r else acc) (0, 0, 0)
+  r.2.1 + divR .halfUp ((w - r.1) * r.2.2) 10000
+
+/-- N.Y. Tax Law § 601(c)(1)(B): (vi) "beginning in two thousand twenty-three and before two thousand twenty-six"
+("Not over $8,500 4% ... Over $25,000,000 $2,509,929 plus 10.90%") for 2025; (vii) "beginning after two thousand
+twenty-five and before two thousand twenty-seven" ("Not over $8,500 3.90% ... Over $80,650 but not over $215,400
+$4,191 plus 5.90% ... Over $25,000,000 $2,509,714 plus 10.90%") for 2026. -/
+def nyRows (y : Nat) : List (Int × Int × Int) :=
+  if y ≥ 2026 then [(0, 0, 390), (8500, 332, 440), (11700, 473, 515), (13900, 586, 540), (80650, 4191, 590),
+    (215400, 12141, 685), (1077550, 71198, 965), (5000000, 449714, 1030), (25000000, 2509714, 1090)]
+  else [(0, 0, 400), (8500, 340, 450), (11700, 484, 525), (13900, 600, 550), (80650, 4271, 600),
+    (215400, 12356, 685), (1077550, 71413, 965), (5000000, 449929, 1030), (25000000, 2509929, 1090)]
+
+def nyWhTax (w : Int) : Int := stepTax (nyRows 2026) w
+
+/-- 35 ILCS 5/201(b)(5.4): 4.95 % of net income (taxable years beginning on or after July 1, 2017). -/
+def ilWhTax (w : Int) : Int := divR .halfUp (pos w * 495) 10000
+
+/-- A.R.S. § 43-1011(A)(9) (held text law/az_ars_43-1011-v2_azlaw_f1f157911c5f.md): "for taxable years beginning from
+and after December 31 of the year in which notice is provided ... the tax is 2.5% of taxable income". -/
+def azWhTax (w : Int) : Int := divR .halfUp (pos w * 250) 10000
+
+/-- W. Va. Code § 11-21-4j(a) (taxable years beginning on and after January 1, 2026): 2.11 % to $10,000, 2.81 % to
+$25,000, 3.16 % to $40,000, 4.22 % to $60,000, 4.58 % above. -/
+def wvWhTax (w : Int) : Int :=
+  let w := pos w
+  let b1 := min w 10000
+  let b2 := min (pos (w - 10000)) 15000
+  let b3 := min (pos (w - 25000)) 15000
+  let b4 := min (pos (w - 40000)) 20000
+  let b5 := pos (w - 60000)
+  divR .halfUp (b1 * 211 + b2 * 281 + b3 * 316 + b4 * 422 + b5 * 458) 10000
 
 /-- 2026 interstate unemployment insurance (CWC, 4-tier localization, prior-state SUTA credit) and
 nonresident employer wage-withholding safe-harbor / reciprocity / MSRRA rules.
@@ -190,7 +244,7 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
       let newW := pos (intField raw s!"{newSt.toLower}Wages" (TaxKernel.K.«newStateWages».int raw (TaxKernel.K.«wages».int raw)))
       let remBase := if c.wageBase > 0 then pos (c.wageBase - prior) else newW
       let subject := min newW remBase
-      let rate := pos (if c.rateKey != "" then (pctE8? raw c.rateKey).getD c.rateE8 else c.rateE8)
+      let rate := pos (match c.rateKey with | some k => (pctE8? raw k.name).getD c.rateE8 | none => c.rateE8)
       let amt := divR .halfUp (subject * rate) 100000000
       [charge .sscEmployer s!"{p.stateName} transfer SUTA UI (prior-state credit)" newW (fun _ => subject) (fun _ => amt)
         (level := .state) (bearer := .employer)
@@ -216,7 +270,7 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
     let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "IL" && days ≤ 30
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
-    let amt := if exempt then 0 else divR .halfUp (sub * 495) 10000
+    let amt := if exempt then 0 else ilWhTax sub
     [charge .payroll "Illinois nonresident employer withholding (30-day mobile workforce)" w (fun _ => sub) (fun _ => amt)
       (level := .state) (bearer := .employer)
       (statute := s!"35 ILCS 5/701(a-5); 35 ILCS 5/304(a)(2)(B)(iii); 35 ILCS 5/201(b)(5.4) (2026): IL workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
@@ -242,7 +296,7 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
     let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "AZ" && days < 60
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
-    let amt := if exempt then 0 else divR .halfUp (sub * 250) 10000
+    let amt := if exempt then 0 else azWhTax sub
     [charge .payroll "Arizona nonresident employer withholding (60-day safe harbor)" w (fun _ => sub) (fun _ => amt)
       (level := .state) (bearer := .employer)
       (statute := s!"Ariz. Rev. Stat. § 43-403(A)(5), § 43-1011(A)(7) (2026): AZ workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
@@ -254,10 +308,10 @@ def interstateCharges (table : List (String × PayrollParams)) (g : CanonGlobal)
     let totDays := max 1 (TaxKernel.K.«totalWorkDays».int raw 260)
     let exempt := res != "WV" && days ≤ 30
     let sub := if exempt then 0 else divR .halfUp (w * min days totDays) totDays
-    let amt := if exempt then 0 else divR .halfUp (sub * 222) 10000
+    let amt := if exempt then 0 else wvWhTax sub
     [charge .payroll "West Virginia nonresident employer withholding (30-day safe harbor)" w (fun _ => sub) (fun _ => amt)
       (level := .state) (bearer := .employer)
-      (statute := s!"W. Va. Code §§ 11-21-31, 11-21-71, 11-21-4h (2026): WV workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
+      (statute := s!"W. Va. Code §§ 11-21-31, 11-21-71, 11-21-4j (2026): WV workdays {days}/{totDays}, residence {res}, exempt={exempt}")]
   -- 8. Va. Code § 58.1-461; Form VA-4: VA nonresident commuter reciprocity (DC, KY, MD, PA, WV)
   let vaWh : List Charge :=
     if (TaxKernel.K.«workState».str raw).toUpper != "VA" then [] else

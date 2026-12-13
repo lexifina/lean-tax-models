@@ -15,7 +15,7 @@ import SeGlobal.OwnerLoans
 private def withLocalityNotes (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   let wrap (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
     { m with unsupported := fun a g => m.unsupported a g ++
-        (if g.companyOnly then [] else if m.year == "2026" then SETax26.localityNotes g.household ++ SETax26.rentalNotes g.household ++ SETax26.selfEmploymentNotes g.household ++
+        (if g.companyOnly then [] else if m.year == 2026 then SETax26.localityNotes g.household ++ SETax26.rentalNotes g.household ++ SETax26.selfEmploymentNotes g.household ++
           (if a.contains "--euromod" then SeGlobal.Y2026.euromod2026RateNotes g.household
            else if a.contains "--oecd" then [] else SETax26.stockholmBurialSourceNotes g.household)
          else SETax.localityNotes g.household ++ SETax.rentalNotes g.household ++ SETax.selfEmploymentNotes g.household) }

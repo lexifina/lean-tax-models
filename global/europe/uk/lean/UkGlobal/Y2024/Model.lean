@@ -24,7 +24,7 @@ def plan : YearPlan :=
 def model : GlobalModel := UkGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2024"
+#guard model.year == 2024
 -- builder 5 (reviewer 2026-11-22): CGT 2024-25 (Y2024/Capital.lean) is the one family read; every other is unknown
 #guard (UkGlobal.model.families.filter (fun f => !plan.isUnknown f)).map (·.name) == ["1100 CGT on disposals"]
 

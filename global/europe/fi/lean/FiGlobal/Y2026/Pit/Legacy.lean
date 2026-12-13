@@ -32,7 +32,7 @@ def setIfAbsent (j : Lean.Json) (k : String) (v : Int) : Lean.Json :=
   | _ => j
 
 /-- The household with the `--euromod` rates filled in. -/
-def euromodCanon (c : TaxKernel.Canon) : TaxKernel.Canon :=
+def euromodCanon (c : TaxKernel.HouseholdLine) : TaxKernel.HouseholdLine :=
   let (m, ch) := euromodRatesBp c.year
   { c with raw := setIfAbsent (setIfAbsent c.raw "municipalRateBp" m) "churchRateBp" ch }
 
@@ -42,7 +42,7 @@ def euromodCanon (c : TaxKernel.Canon) : TaxKernel.Canon :=
 force on 30 June 2022, so 2022 has 12 monthly amounts, not 13; the under-3 increase of 26 € (lapsilisälaki 7 § 5 mom
 as in 1299/2023, applied from 1 April 2024) was in force on 30 June 2024, so 2024 has it for 12 months, not 9.
 Other years are unchanged. -/
-def childBenefitEuromod (c : TaxKernel.Canon) : Int :=
+def childBenefitEuromod (c : TaxKernel.HouseholdLine) : Int :=
   let cb := childBenefit c
   if c.year = 2022 then cb * 12 / 13
   else if c.year = 2024 then
@@ -51,7 +51,7 @@ def childBenefitEuromod (c : TaxKernel.Canon) : Int :=
 
 /-- `--euromod`: the line at the EUROMOD average rates, without the church tax (Table A3.3); lapsilisä at the
 30-June parameters. -/
-def outEuromod (c : TaxKernel.Canon) : TaxKernel.Out :=
+def outEuromod (c : TaxKernel.HouseholdLine) : TaxKernel.Out :=
   let c' := euromodCanon c
   let o := out c'
   let ch := toEur (sumBy (results (ratesOf c') c') (fun x => x.final.church))

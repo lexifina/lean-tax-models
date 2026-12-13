@@ -34,7 +34,7 @@ def transfers : Family :=
           charge .transactions "رسم تسجيل البيع (المشتري)" (joBase p) pos regFee (event := s!"purchase {i + 1}")
             (statute := "Land Registration Fees Law 26/1958 art. 3(1), 3(6), 4(و); Table 2023 item 1(ج) (3 % of the assessed value, min 20 dinars)"))
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
-          charge .transactions "ضريبة بيع العقار (البائع)" d.proceeds pos (fun x => divR .up (300 * x) BP) (event := s!"disposal {i + 1}")
+          charge .transactions "ضريبة بيع العقار (البائع)" d.proceeds pos (fun x => divR .up (300 * x) BP) (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Real Estate Sale Tax Law 21/1974 art. 3 (3 % from the seller)")) }
 
 def transfersUnsupported (g : CanonGlobal) : List String :=
@@ -44,5 +44,9 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regFee 100000 == 3000
 #guard regFee 100 == 20
+
+/- Registration fee 3 % of 123,457 = 3,703.71, rounded up -> 3,704. -/
+-- provenance: statute (registration fee 3 %, as cited in this file's header)
+#guard regFee 123457 == 3704
 
 end JoGlobal

@@ -1,3 +1,4 @@
+import UsGlobal.UsState
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -40,10 +41,25 @@ structure InhClass where
   whole : Bool := false
   deriving Inhabited
 
+/-- The estate tax method: none (`""`, no estate tax), bands on the `excess` over the exclusion, a `credit` against the tax on the whole, or the `whole` estate once above the exclusion. L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive EstateMode where
+  | none_ | excess | credit | whole
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def EstateMode.name : EstateMode → String
+  | .none_ => ""
+  | .excess => "excess"
+  | .credit => "credit"
+  | .whole => "whole"
+
+instance : ToString EstateMode := ⟨EstateMode.name⟩
+
 structure EstateParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
-  estateMode : String := ""          -- "" = no estate tax | excess | credit | whole
+  estateMode : EstateMode := .none_
   exclusion : Int := 0
   estateBands : List Band := []
   estateCite : String := ""
@@ -81,10 +97,10 @@ def bandsE8 (bs : List Band) (x : Int) : Int :=
 def bandsTax (bs : List Band) (x : Int) : Int := divR .halfUp (bandsE8 bs x) 100000000
 
 def estateTax (p : EstateParams) (e : Int) : Int :=
-  if p.estateMode == "excess" then bandsTax p.estateBands (pos (e - p.exclusion))
-  else if p.estateMode == "credit" then
+  if p.estateMode == .excess then bandsTax p.estateBands (pos (e - p.exclusion))
+  else if p.estateMode == .credit then
     pos (divR .halfUp (bandsE8 p.estateBands e - bandsE8 p.estateBands (min e p.exclusion)) 100000000)
-  else if p.estateMode == "whole" then (if e <= p.exclusion then 0 else bandsTax p.estateBands e)
+  else if p.estateMode == .whole then (if e <= p.exclusion then 0 else bandsTax p.estateBands e)
   else 0
 
 def inhTax (c : InhClass) (v : Int) : Int :=
@@ -94,7 +110,7 @@ def inhTax (c : InhClass) (v : Int) : Int :=
   else bandsTax c.bands x
 
 def deferred (p : EstateParams) (h j : Json) : Bool :=
-  let pre := "us" ++ (p.state.take 1).toString ++ ((p.state.drop 1).toString.toLower)
+  let pre := "us" ++ (p.state.code.take 1).toString ++ ((p.state.code.drop 1).toString.toLower)
   (["maTaxableEstate", "nyTaxableEstate"] : List String).any (hasKey j ·)
     || (keysOf j).any (fun k => k.startsWith pre)
     || p.deferKeys.any (fun k => hasKey j k || hasKey h k)
@@ -134,7 +150,7 @@ def engineCharges (table : List (String × EstateParams)) (g : CanonGlobal) : Li
           let rel := TaxKernel.K.«relation».str j "unrelated"
           if rel == "spouse" || rel == "charity" then 0 else pos (TaxKernel.K.«value».int j))
       let label := if eid == "" then "" else s!" {eid}"
-      (if p.estateMode == "" then [] else
+      (if p.estateMode == .none_ then [] else
         [charge .estate s!"{p.stateName} estate tax" est id (fun x => estateTax p x)
           (event := s!"estate{label} ({p.state})") (level := .state)
           (statute := stmt p p.estateCite s!"estate {est} ({if given.isEmpty then s!"sum of {js.length} transfer value(s), spouse and charity shares deducted" else "taxableEstate given"}), exclusion {p.exclusion}, mode {p.estateMode}; computed once for the estate")]) ++

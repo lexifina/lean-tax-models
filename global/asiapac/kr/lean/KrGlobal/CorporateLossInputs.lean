@@ -2,6 +2,8 @@ import KrGlobal.Y2026.Corporate
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KrGlobal.FamilyIds
+import KrGlobal.ChargeIds
 
 /-! # Corporate losses brought forward, 2025 and 2026
 
@@ -54,7 +56,7 @@ def grossLocal (year : Nat) (b : Int) : Int :=
 
 def revise (g : CanonGlobal) (n : Charge) (b : Int) (c : Charge) : Charge :=
   let isNational := c.tax == Corporate.cit.name && c.level == .central
-  let isLocal := c.tax == "법인지방소득세 (local income tax)" && c.level == .local
+  let isLocal := c.isId KrGlobal.ChargeIds.localIncomeTax && c.level == .local
   if !(isNational || isLocal) || c.bearer != .entity then c else
   let localBase := pos (b - pos (n.relieved - c.base))
   let rb := if isNational then b else localBase
@@ -77,7 +79,7 @@ def adjust (g : CanonGlobal) (cs : List Charge) : List Charge :=
     if b == n.relieved then cs else cs.map (revise g n b)
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "1200 corporate income tax and withholding" then f else
+  if f.id != some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then f else
     { f with run := fun args g previous => adjust g (f.run args g previous) }
 
 def wrap (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrapFamily }

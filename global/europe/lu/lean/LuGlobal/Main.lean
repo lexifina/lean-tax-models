@@ -73,7 +73,7 @@ def cigaretteReportingCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Gl
   { m with families := m.families.map fun f =>
       { f with run := fun args g prev =>
           let charges := f.run args g prev
-          if g.year != 2026 || !(charges.any fun ch => ch.tax == "Excise duty on cigarettes") then charges else
+          if g.year != 2026 || !(charges.any fun ch => ch.isId LuGlobal.ChargeIds.ExciseDutyOnCigarettes) then charges else
           let dues := (TaxKernel.Global.consumptionX g).flatMap fun (s, x) =>
             ((LuGlobal.Y2026.Excise.rules26.filter fun r => r.good == .cigarettes && r.appliesTo g.year s x)).map fun r =>
               let ordinary := TaxKernel.divR .down
@@ -81,7 +81,7 @@ def cigaretteReportingCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Gl
                 (r.perUnitDen * 1000 * 10000)
               max ordinary (r.minimum s)
           let (_, out) := charges.foldl (fun (state : List Int × List TaxKernel.Global.Charge) ch =>
-            if ch.tax == "Excise duty on cigarettes" then
+            if ch.isId LuGlobal.ChargeIds.ExciseDutyOnCigarettes then
               match state.1 with
               | d :: rest => (rest, { ch with gross := d + ch.credit, due := d, statute := "Loi17decembre2010 art8(2)-(4),(9); Customs tables1January/1July2026:23.3914EUR/1000 +48.14percent designated retail, minimum152.80EUR/1000; cumulative components before approximate whole-EUR reporting" } :: state.2)
               | [] => (state.1, ch :: state.2)
@@ -100,3 +100,29 @@ def main (args : List String) : IO UInt32 := do
   wealthScopedLoop dm rest lawDate (← IO.getStdin) o
   o.flush
   return 0
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D16 2026-12-12): household lines of 2025 and 2026 buying cigarettes (with petrol, spirits and wine),
+dated in each half of 2026, for the typed cigarette-excise id read by `cigaretteReportingCoverage`. -/
+private def d16Probe : List CanonGlobal :=
+  ["\"year\":2025,\"date\":\"2025-03-15\"", "\"year\":2026,\"date\":\"2026-03-15\"", "\"year\":2026,\"date\":\"2026-09-15\"", "\"year\":2026"].filterMap fun y =>
+    match (Lean.Json.parse s!"\{\"schema\":\"global/2.0\",\"entity\":\"household\",{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"consumption\":[\{\"good\":\"cigarettes\",\"amount\":9000,\"quantity\":20000},\{\"good\":\"petrol\",\"amount\":800,\"quantity\":100000},\{\"good\":\"spirits\",\"amount\":800,\"quantity\":1000,\"abvBp\":4000},\{\"good\":\"wine\",\"amount\":800,\"quantity\":1000,\"abvBp\":1200}]}").bind parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+private def d16Models : List GlobalModel :=
+  let inner := LuGlobal.OwnerLoans.wrapDated LuGlobal.OwnerLoans.params LuGlobal.OwnerLoans.params26 (LuGlobal.HouseholdConcepts.dated (LuGlobal.CxxConcepts.wrap (LuGlobal.CxeConcepts.wrapD LuGlobal.MF.dated)))
+  let pre := datedBusinessDisposalCoverage inner
+  let full := LuGlobal.BondDiscount.dated (datedCigaretteReporting pre)
+  [LuGlobal.model, LuGlobal.Y2026.model, pre.base] ++ pre.years ++ [full.base] ++ full.years
+
+-- provenance: property (L057 reviewer D16: on d16Probe the typed cigarette-excise id selects the same charges as the former text test on every charge of every family of the base, 2026, pre-reporting (the families cigaretteReportingCoverage reads) and full models, and occurs in 2025 and 2026)
+#guard d16Probe.length == 4 && d16Models.all fun m => d16Probe.all fun g =>
+  (m.families.flatMap fun f => f.run [] g []).all fun ch =>
+    ch.isId LuGlobal.ChargeIds.ExciseDutyOnCigarettes == (ch.tax == "Excise duty on cigarettes")
+#guard d16Probe.all fun g => (LuGlobal.Y2026.model.families ++ LuGlobal.model.families).any fun f =>
+  (f.run [] g []).any (·.isId LuGlobal.ChargeIds.ExciseDutyOnCigarettes)
+
+end L057D16

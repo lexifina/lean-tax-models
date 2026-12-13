@@ -2,6 +2,7 @@ import MrGlobal.Model
 import MrGlobal.Y2026.Consumption
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MrGlobal.FamilyIds
 
 /-!
 # MR: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -23,6 +24,12 @@ from `y2026/build/b1/mr_cfg.json`.
 | 2200 CNAM health insurance, employer contribution (5 %, whole wage) | same (B): complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Lo |
 | 4400 Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %) | same (B): Art. 313 as rewritten by LF 2025: transfers of immovables 2 % (1 % abroad), unchanged in 2026; (Reviewer R8; builder B9, B) |
 | local taxes at the municipality's rate | same (B): Contribution fonciere (arts. 159-165) not amended. (Reviewer R8; builder B9, B) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 11 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace MrGlobal.Y2026
@@ -38,30 +45,18 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1200 Impôt sur les sociétés" => .replace ((MrGlobal.model.families.filter (·.name == "1200 Impôt sur les sociétés")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IS (CGI art. 51) not amended.; Non-resident withholding (arts. 132-133) and IRCM (art. 126) not amended. (Reviewer R8; builder B9, B)" } })
-  | "4300 Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immovables; free in the direct line and between spouses)" => .replace ((MrGlobal.model.families.filter (·.name == "4300 Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immovables; free in the direct line and between spouses)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Gift registration (arts. 313, 325) not amended in 2026. (Reviewer R8; builder B9, B)" } })
-  | "5200 Patente (general tariff by the previous year's turnover)" => .replace ((MrGlobal.model.families.filter (·.name == "5200 Patente (general tariff by the previous year's turnover)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Patente (arts. 187-188) not amended. (Reviewer R8; builder B9, B)" } })
-  | "5200 Taxe sur les véhicules à moteur (personal-use vehicles by fiscal horsepower)" => .replace ((MrGlobal.model.families.filter (·.name == "5200 Taxe sur les véhicules à moteur (personal-use vehicles by fiscal horsepower)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: TVM (arts. 138, 140) not amended in LF 2026. (Reviewer R8; builder B9, B)" } })
-  | "1100 Impôt sur le revenu des capitaux mobiliers, dividends (10 %)" => .replace ((MrGlobal.model.families.filter (·.name == "1100 Impôt sur le revenu des capitaux mobiliers, dividends (10 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRCM 10 % (art. 126) not amended. (Reviewer R8; builder B9, B)" } })
-  | "1100 Impôt sur le revenu des capitaux mobiliers, interest on claims and deposits (10 %)" => .replace ((MrGlobal.model.families.filter (·.name == "1100 Impôt sur le revenu des capitaux mobiliers, interest on claims and deposits (10 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRCM 10 % on interest not amended. (Reviewer R8; builder B9, B)" } })
-  | "1100 Impôt sur les revenus fonciers (10 % of rents due)" => .replace ((MrGlobal.model.families.filter (·.name == "1100 Impôt sur les revenus fonciers (10 % of rents due)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IRF 10 % (arts. 102, 105) not amended. (Reviewer R8; builder B9, B)" } })
-  | "3000 Taxe d'apprentissage (0,60 % of wages)" => .replace ((MrGlobal.model.families.filter (·.name == "3000 Taxe d'apprentissage (0,60 % of wages)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Taxe d apprentissage 0,60 % (arts. 152-153) not amended. (Reviewer R8; builder B9, B)" } })
-  | "2200 Cotisations patronales CNSS et ONMT" => .replace ((MrGlobal.model.families.filter (·.name == "2200 Cotisations patronales CNSS et ONMT")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Décret 2021-186 arts. 1-3 et Décret 2020-039 arts. 1-2" } })
-  | "2200 CNAM health insurance, employer contribution (5 %, whole wage)" => .replace ((MrGlobal.model.families.filter (·.name == "2200 CNAM health insurance, employer contribution (5 %, whole wage)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Loi 2025-001: registration, stamp, land-registry articles 297-405 and LPF) and LF 2026 (Loi 2026-001, read: art. 3.1 amends only CGI art. 278 and adds the TTE; (Reviewer R8; builder B9, B)" } })
-  | "4400 Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %)" => .replace ((MrGlobal.model.families.filter (·.name == "4400 Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Art. 313 as rewritten by LF 2025: transfers of immovables 2 % (1 % abroad), unchanged in 2026; (Reviewer R8; builder B9, B)" } })
-  | "local taxes at the municipality's rate" => .replace ((MrGlobal.model.families.filter (·.name == "local taxes at the municipality's rate")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Taxe sur la valeur ajoutée"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Contribution fonciere (arts. 159-165) not amended. (Reviewer R8; builder B9, B)" } })
+  | "1200 Impôt sur les sociétés" => .same "IS (CGI art. 51) not amended.; Non-resident withholding (arts. 132-133) and IRCM (art. 126) not amended. (Reviewer R8; builder B9, B)"
+  | "4300 Droits d'enregistrement sur les donations entre vifs (2 % as for sales of immovables; free in the direct line and between spouses)" => .same "Gift registration (arts. 313, 325) not amended in 2026. (Reviewer R8; builder B9, B)"
+  | "5200 Patente (general tariff by the previous year's turnover)" => .same "Patente (arts. 187-188) not amended. (Reviewer R8; builder B9, B)"
+  | "5200 Taxe sur les véhicules à moteur (personal-use vehicles by fiscal horsepower)" => .same "TVM (arts. 138, 140) not amended in LF 2026. (Reviewer R8; builder B9, B)"
+  | "1100 Impôt sur le revenu des capitaux mobiliers, dividends (10 %)" => .same "IRCM 10 % (art. 126) not amended. (Reviewer R8; builder B9, B)"
+  | "1100 Impôt sur le revenu des capitaux mobiliers, interest on claims and deposits (10 %)" => .same "IRCM 10 % on interest not amended. (Reviewer R8; builder B9, B)"
+  | "1100 Impôt sur les revenus fonciers (10 % of rents due)" => .same "IRF 10 % (arts. 102, 105) not amended. (Reviewer R8; builder B9, B)"
+  | "3000 Taxe d'apprentissage (0,60 % of wages)" => .same "Taxe d apprentissage 0,60 % (arts. 152-153) not amended. (Reviewer R8; builder B9, B)"
+  | "2200 Cotisations patronales CNSS et ONMT" => .same "Décret 2021-186 arts. 1-3 et Décret 2020-039 arts. 1-2"
+  | "2200 CNAM health insurance, employer contribution (5 %, whole wage)" => .same "complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Loi 2025-001: registration, stamp, land-registry articles 297-405 and LPF) and LF 2026 (Loi 2026-001, read: art. 3.1 amends only CGI art. 278 and adds the TTE; (Reviewer R8; builder B9, B)"
+  | "4400 Droit d'enregistrement, mutations d'immeubles à titre onéreux (2 %)" => .same "Art. 313 as rewritten by LF 2025: transfers of immovables 2 % (1 % abroad), unchanged in 2026; (Reviewer R8; builder B9, B)"
+  | "local taxes at the municipality's rate" => .same "Contribution fonciere (arts. 159-165) not amended. (Reviewer R8; builder B9, B)"
   | "5111 Taxe sur la valeur ajoutée" =>
     .same "Reviewer R8: complete screen of the 47 Journal officiel issues of 2025-2026 on msgg.gov.mr (n 1573 to 1616): tax acts are LF 2025 (Loi 2025-001: registration, stamp, land-registry articles 297-405 and LPF) and LF 2026 (Loi 2026-001, read: art. 3.1 amends only CGI art. 278 and adds the TTE; art. 3.2 customs and petroleum excise); the other laws are ratifications, codes (investment 2025-006, customs 2026-015) and statutes. The LFR 2025 (Loi 2025-040 of 21.8.2025, cited by LF 2026) is not among the listed issues and was not read. Grade B. TVA 16 % (art. 230) unchanged. LF 2026 art. 3.2.5: import of utility (non-smart) phones 85.17.14 at 0 % VAT, smartphones 16 %. NOT BUILDABLE: no phone purchase kind. New TTE 0,1 % on e-payments/transfers and TOF 16 % / 20 % (art. 278) are outside this entry. | earlier: pass 3 brief: not read. Unlock: Loi de finances 2026 (Mauritania) VAT .same (16 %); utility phones at 0 % not buildable: listed (reviewer R8; builder B9, B)"
   | "5121 Taxe de consommation" =>
@@ -113,8 +108,29 @@ def model : GlobalModel := MrGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.donation.name) == f.isFamily MrGlobal.donation
+#guard model.families.all fun f => (f.name == MrGlobal.donation.name) == f.isFamily MrGlobal.donation
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.ircmDiv.name) == f.isFamily MrGlobal.ircmDiv
+#guard model.families.all fun f => (f.name == MrGlobal.ircmDiv.name) == f.isFamily MrGlobal.ircmDiv
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.irf.name) == f.isFamily MrGlobal.irf
+#guard model.families.all fun f => (f.name == MrGlobal.irf.name) == f.isFamily MrGlobal.irf
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.mutImm.name) == f.isFamily MrGlobal.mutImm
+#guard model.families.all fun f => (f.name == MrGlobal.mutImm.name) == f.isFamily MrGlobal.mutImm
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.ta.name) == f.isFamily MrGlobal.ta
+#guard model.families.all fun f => (f.name == MrGlobal.ta.name) == f.isFamily MrGlobal.ta
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard MrGlobal.model.families.all fun f => (f.name == MrGlobal.corporate.name) == f.isFamily MrGlobal.corporate
+#guard model.families.all fun f => (f.name == MrGlobal.corporate.name) == f.isFamily MrGlobal.corporate
+#guard MrGlobal.corporate.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MrGlobal.model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some MrGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
+#guard model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some MrGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking the kernel local-tax family by its typed id selects exactly the families its printed name did)
+#guard MrGlobal.model.families.all fun f => (f.name == "local taxes at the municipality's rate") == (f.id == some TaxKernel.Global.localTaxFamilyId)
+#guard model.families.all fun f => (f.name == "local taxes at the municipality's rate") == (f.id == some TaxKernel.Global.localTaxFamilyId)
 end MrGlobal.Y2026
 
 namespace MrGlobal

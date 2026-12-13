@@ -57,7 +57,7 @@ def invalidResidenceFlag (j : Json) : Bool :=
     | .ok _ => true
   invalid "resident" || invalid "taxResident"
 
-def adultResident (c : Canon) (i : Nat) : Bool :=
+def adultResident (c : HouseholdLine) (i : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   if hasResidenceFlag a then
     TaxKernel.K.«resident».bool a true && TaxKernel.K.«taxResident».bool a true
@@ -65,24 +65,24 @@ def adultResident (c : Canon) (i : Nat) : Bool :=
     TaxKernel.K.«resident».bool c.raw true && TaxKernel.K.«taxResident».bool c.raw true
 
 /-- Malformed status at the applicable level does not determine residence. -/
-def residenceInvalid (c : Canon) (i : Nat) : Bool :=
+def residenceInvalid (c : HouseholdLine) (i : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   invalidResidenceFlag (if hasResidenceFlag a then a else c.raw)
 
 /-- Conflicting booleans at the applicable level do not determine residence. -/
-def residenceConflict (c : Canon) (i : Nat) : Bool :=
+def residenceConflict (c : HouseholdLine) (i : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
   let j := if hasResidenceFlag a then a else c.raw
   match j.getObjVal? TaxKernel.K.«resident».name, j.getObjVal? TaxKernel.K.«taxResident».name with
   | .ok (.bool r), .ok (.bool t) => r != t
   | _, _ => false
 
-def wageTax (c : Canon) (i : Nat) (a : Adult) : Int :=
+def wageTax (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   if residenceConflict c i || residenceInvalid c i then 0
   else if adultResident c i then residentScale.tax Rule.unitDown (pos a.wages)
   else divR .down (30 * pos a.wages) 100
 
-def unread (c : Canon) : List String :=
+def unread (c : HouseholdLine) : List String :=
   (if c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && residenceInvalid c i) then
     ["1100 employment income: non-boolean residence flag at the applicable level; wage tax for affected adults is not computed (grade C)"] else []) ++
   (if c.adults.zipIdx.any (fun (a, i) => 0 < a.wages && residenceConflict c i) then
@@ -103,7 +103,7 @@ def unread (c : Canon) : List String :=
       (TaxKernel.K.«adults».arr c.raw).any (fun a => TaxKernel.K.«kiSpecialEmploymentTreatment».bool a) then
     ["1100 special employment exemptions or foreign-income relief: not modelled (grade C); ordinary gross-wage tax is shown"] else [])
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- 2 Dec 2026: Kiribati Provident Fund (kpf.com.ki, FAQ «How is my Provident Fund contribution calculated?»): «employee
   -- share from Basic Salary/Wage of $120 * 7.5% is equal to $9.00 • employer share for the deduction made is $9.00 •
   -- both shares as a compulsory rate of 15%». The Provident Fund Act itself was not read; the employee share is not
@@ -119,3 +119,14 @@ def country : Country :=
   { code := "KI", name := "Kiribati (ordinary employment income)", currency := "AUD", year := "2025", compute := out }
 
 end KiTax
+
+-- O3b literal pins: begin (expected values worked by hand from law/ki_taxdiv_jan2026_tax_obligation_pamphlet.txt; not the model's output)
+-- provenance: official-example (Tax Division Jan 2026 pamphlet: "$15,001 - $30,000 25% on the excess over $15,000, @ 3,750"; "$30,001 above 30% on the excess over $30,000"): 40,000 -> 2,000 + 3,750 + 30 % x 10,000 = 8,750
+#guard KiTax.residentScale.tax TaxKernel.Rule.unitDown 40000 == 8750
+-- provenance: official-example (same pamphlet, 25 % band): 23,450 -> 2,000 + 25 % x 8,450 = 2,000 + 2,112.5 = 4,112.5, floor 4,112
+#guard KiTax.residentScale.tax TaxKernel.Rule.unitDown 23450 == 4112
+-- provenance: official-example (same pamphlet: "Non resident Individual & Company tax rates 30%"): non-resident wages 123,450 -> 37,035
+#guard (KiTax.out { id := "o3b", year := 2026, adults := [{ wages := 123450 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])] }).incomeTax == 37035
+-- provenance: official-example (kpf.com.ki FAQ "How is my Provident Fund contribution calculated?": "employee share ... $120 * 7.5% is equal to $9.00"; Provident Fund Act not read): wages 123,450 -> 7.5 % = 9,258.75, floor 9,258
+#guard (KiTax.out { id := "o3b", year := 2026, adults := [{ wages := 123450 }] }).employeeSocial == 9258
+-- O3b literal pins: end

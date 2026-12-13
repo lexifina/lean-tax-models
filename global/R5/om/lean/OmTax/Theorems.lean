@@ -6,8 +6,9 @@ namespace OmTax
 open TaxKernel
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
+theorem incomeTax_zero (c : HouseholdLine) : (out c).incomeTax = 0 := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem oldAge_above_ceiling {x : Int} (h : 36000 ≤ x) : oldAgeAnnual.ticks x = 750 * 36000 := by
   have := Contribution.ticks_above_ceiling oldAgeAnnual (by decide) h
     (by simp [oldAgeAnnual, Contribution.flatCapped, ceiling]; omega)

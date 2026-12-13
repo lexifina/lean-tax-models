@@ -98,4 +98,11 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{}}") == []
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":100000}]}}") == []
 
+-- O8b pins
+-- provenance: statute (Tourism Marketing Tax: 0.5 percent of turnover for listed businesses "with annual turnover of SCR 1 million and above": at 1,000,000 exactly 1,000,000 x 1/200 = 5,000; at 999,999 nothing)
+#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"turnover\":1000000,\"sector\":\"tourism\"}}") == [5000]
+#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"turnover\":999999,\"sector\":\"tourism\"}}") == []
+#guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0,\"turnover\":1000000,\"sector\":\"tourism\"}}") == [5000]
+#guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0,\"turnover\":999999,\"sector\":\"tourism\"}}") == []
+
 end ScGlobal.F3Company1

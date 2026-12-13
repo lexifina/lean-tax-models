@@ -1,3 +1,4 @@
+import AdGlobal.Place
 import AdGlobal.Itp
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -15,7 +16,7 @@ def rentalClass (j : Json) : String := TaxKernel.K.«adCommunalRentClass».str j
 def excluded (j : Json) : Bool :=
   ["touristDwelling", "touristManager", "touristManagementContract", "publicInstitution", "internationalNonprofitBody"].contains (rentalClass j)
 def classKnown (j : Json) : Bool := ["ordinary", "sublease", "management"].contains (rentalClass j)
-def alv (a : Asset) : Bool := ["Andorra la Vella", "andorra-la-vella"].contains a.region
+def alv (a : Asset) : Bool := [AdGlobal.AdPlace.alv].contains (AdGlobal.AdPlace.ofText a.region)
 
 def whole (j : Json) (key : String) : Option Int :=
   match j.getObjVal? key with
@@ -95,4 +96,19 @@ def model (m : GlobalModel) : GlobalModel :=
   let extended := { m with families := m.families ++ [family] }
   { extended with unsupported := fun args g => m.unsupported args g ++ unsupported g }
 def dated (d : DatedModel) : DatedModel := { base := model d.base, years := d.years.map model }
+/-! O6C probe pins (13 Dec 2026), 2026 key. Text: Andorra la Vella ordinacio tributaria 2026 art. 50(5),
+owners/AD/sources/alv_tax2026.pdf (sha256 81dcae11..., COMMUNAL_RENT_REVIEW.md). Expected values: rent x rate, half-up to euros. -/
+def o6cDue (rentEur : Nat) : List Int :=
+  match (Json.parse ("{\"schema\":\"global/2.0\",\"year\":2026,\"id\":\"p\",\"household\":{\"adults\":[{\"wages\":40000}]},\"assets\":[{\"kind\":\"home\",\"value\":200000,\"region\":\"Andorra la Vella\",\"rent\":" ++ toString rentEur ++ "}]}")).bind parseGlobal with
+  | .ok g => (charges g).map (·.due) | .error _ => [-1]
+-- provenance: statute (art. 50(5) «fins a 40.000 euros és del 3 %»: 40000 x 3 % = 1200; 25000 x 3 % = 750; 37501 x 3 % = 1125.03 -> 1125)
+#guard o6cDue 40000 == [1200]
+#guard o6cDue 25000 == [750]
+#guard o6cDue 37501 == [1125]
+-- provenance: statute (art. 50(5) «a partir de 40.001 euros ... 4%»: 40001 x 4 % = 1600.04 -> 1600; 57813 x 4 % = 2312.52 -> 2313)
+#guard o6cDue 40001 == [1600]
+#guard o6cDue 57813 == [2313]
+-- provenance: property (a rent written 40000.0 is the whole amount 40000 -> 3 % = 1200)
+#guard (match (Json.parse "{\"schema\":\"global/2.0\",\"year\":2026,\"id\":\"p\",\"household\":{\"adults\":[{\"wages\":40000}]},\"assets\":[{\"kind\":\"home\",\"value\":200000,\"region\":\"Andorra la Vella\",\"rent\":40000.0}]}").bind parseGlobal with
+  | .ok g => (charges g).map (·.due) | .error _ => [-1]) == [1200]
 end AdGlobal.CommunalRent

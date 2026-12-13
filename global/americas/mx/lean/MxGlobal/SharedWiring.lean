@@ -3,6 +3,7 @@ import MxGlobal.Shared.LegalFacts
 import MxGlobal.Shared.StatutoryOps
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MxGlobal.FamilyIds
 
 /-!
 # Mexico: RESICO turnover-history & ownership readers (`MxGlobal.SharedWiring`)
@@ -259,7 +260,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
       | .ok acts => m.route (applyAdultSelfEmpOverride g acts)
       | .error _ => m.route g,
     families := m.families.map (fun f =>
-      if f.name != "1200 Impuesto sobre la renta (personas morales)" then f else
+      if (f.id != some MxGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasMoral) then f else
       { f with run := fun args g prev =>
           match evalCorpResico g with
           | .eligible cashProfit =>
@@ -298,3 +299,26 @@ def dated (d : DatedModel) : DatedModel :=
   { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end MxGlobal.SharedWiring
+
+-- B7 statute tests: begin (pesos, 2026; expected values by arithmetic from the anchored LISR art. 113-E table (MxGlobal/Anchors.lean); not the model's output)
+section B7Resico
+open Lean
+private def b7per (m : Nat) (cash : Nat) : Json :=
+  let mm := if m < 10 then s!"0{m}" else toString m
+  Json.mkObj [("periodStart", Json.str s!"2026-{mm}-01"), ("periodEnd", Json.str s!"2026-{mm}-28"), ("cashReceipts", toJson cash),
+    ("deductibleExpenses", toJson (0 : Nat)), ("withheldByLegalEntities", toJson (0 : Nat))]
+private def b7adult (cash : List Nat) : Json :=
+  Json.mkObj [("age", toJson (40 : Nat)), ("businessPeriods", Json.arr ((cash.zipIdx.map fun (c, i) => b7per (i + 1) c).toArray)),
+    ("businessStartedOn", Json.str "2020-01-01"), ("businessInterests", Json.arr #[]), ("priorYearQualifyingReceipts", toJson (1000000 : Nat))]
+private def b7out (o : MxGlobal.SharedWiring.IndivResicoOutcome) : List Int :=
+  match o with
+  | .activeYear _ t b p => [t, b, p]
+  | _ => []
+/- LISR art. 113-E (monthly RESICO table): up to 25 000 pesos a month 1,00 %, to 50 000 1,10 %, to 83 333,33 1,50 %, to
+   208 333,33 2,00 %, to 3 500 000 2,50 %; párr. 4: once the year's receipts exceed 3 500 000 the person leaves RESICO from
+   the following month, the months so far taxed monthly. Receipts Jan-May 25 000 / 50 000 / 80 000 / 200 000 / 3 200 000
+   (cumulative 3 555 000 in May): 250 + 550 + 1 200 + 4 000 + 80 000 = 86 000 on a base of 3 555 000, nothing after. -/
+-- provenance: statute (LISR art. 113-E, via anchor anchor_A11_MxGlobal_SharedWiring_resicoMonthlyBp)
+#guard b7out (MxGlobal.SharedWiring.evalAdultResico 2026 0 (b7adult [25000, 50000, 80000, 200000, 3200000])) == [86000, 3555000, 0]
+end B7Resico
+-- B7 statute tests: end

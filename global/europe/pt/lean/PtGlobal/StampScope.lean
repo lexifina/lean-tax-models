@@ -1,5 +1,6 @@
 import PtGlobal.F1Gifts14
 import TaxKernel.Global2.MultiYear
+import PtGlobal.FamilyIds
 
 /-!
 # Portugal: gratuitous-transfer incidence, 2025 and 2026
@@ -27,18 +28,18 @@ def excludedEvents (g : CanonGlobal) : List String :=
     else none
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != F1Gifts14.name then f else
+  if (f.id != some PtGlobal.FamilyIds.fam4300ImpostoDoSeloSobreTransmissoesGra) then f else
   { f with run := fun args g previous =>
       let events := excludedEvents g
       (f.run args g previous).filter fun c =>
-        !(c.oecd == .estate && c.tax == "Imposto do Selo (verba 1.2)" && events.contains c.event) }
+        !(c.oecd == .estate && c.isId PtGlobal.ChargeIds.ImpostoDoSeloVerba12 && events.contains c.event) }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map wrapFamily
     unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && (transfersX g).any (fun (_, x) =>
-          x.assetKind == some .pensionFund && x.realPropertyValue > 0) then
+          x.assetKind == some .pensionFund && x.realPropertyValue.any (· > 0)) then
         ["4300 TGIS 1.2: conflicting pensionFund asset and positive immovable-property component; transfer not computed"]
        else []) }
 

@@ -109,7 +109,7 @@ def c0 : Contribution := { name := "Krankenversicherung (Dienstgeber)", sched :=
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
-def c1 : Contribution := { name := "Pensionsversicherung (Dienstgeber)", sched := Schedule.flat 1255, ceiling := 90300 }
+def c1 : Contribution := Contribution.withContribId ( { name := "Pensionsversicherung (Dienstgeber)", sched := Schedule.flat 1255, ceiling := 90300 }) ⟨"AtGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
@@ -120,16 +120,16 @@ RIS 2026-11-26: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnorm
 SHA256 dfd3539b8b64238ad2fc4f31cc5029cd83a3ad11014e67ab5ad7f34dc1488f11.
 The model uses whole euros: nearest is an approximation of the rate, not a statutory rounding rule.
 The existing age and employer-wide allowance qualifications remain unchanged. -/
-def c2 : Contribution := { name := "Dienstgeberbeitrag zum FLAF", sched := Schedule.flat 370, ceiling := -1, round := Rule.unitHalfUp }
+def c2 : Contribution := Contribution.withContribId ( { name := "Dienstgeberbeitrag zum FLAF", sched := Schedule.flat 370, ceiling := -1, round := Rule.unitHalfUp }) ⟨"AtGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
 
-def c3 : Contribution := { name := "Arbeitslosenversicherung (Dienstgeber)", sched := Schedule.flat 295, ceiling := 90300 }
+def c3 : Contribution := Contribution.withContribId ( { name := "Arbeitslosenversicherung (Dienstgeber)", sched := Schedule.flat 295, ceiling := 90300 }) ⟨"AtGlobal.Social.c3"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
-def c4 : Contribution := { name := "IESG-Zuschlag", sched := Schedule.flat 10, ceiling := 90300 }
+def c4 : Contribution := Contribution.withContribId ( { name := "IESG-Zuschlag", sched := Schedule.flat 10, ceiling := 90300 }) ⟨"AtGlobal.Social.c4"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
@@ -140,7 +140,7 @@ RIS 2026-11-26: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnorm
 SHA256 1fc4faa58f35a2f106d2ac5f4f84ec9b97fcb2f8735135bfe24382c114bdb9b3.
 Municipal tax applies nationwide, including Vienna. Nearest whole euro is a model approximation,
 not a statutory rounding rule. Section 9's allowance is supported only with confirmed employer-wide facts. -/
-def c5 : Contribution := { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1, round := Rule.unitHalfUp }
+def c5 : Contribution := Contribution.withContribId ( { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1, round := Rule.unitHalfUp }) ⟨"AtGlobal.Social.c5"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
@@ -171,9 +171,14 @@ def equalPayments (args : List String) (g : CanonGlobal) : Int :=
     clamp 12 14 ((AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14))
   else 14
 
+/-- ASVG § 5 (2): an employment "gilt als geringfügig, wenn daraus im Kalendermonat kein höheres Entgelt als" the
+limit "gebührt" (Anm. 1: "für 2025: 551,1 €"); § 810 (3) (BGBl. I Nr. 25/2025): "Der Betrag nach § 5 Abs. 2 erster
+Satz ist ... für das Kalenderjahr 2026 nicht zu vervielfachen", so 551,10 € also in 2026 (cents). -/
+def geringfuegigMonth : Int := 55110
+
 /-- Monthly wages in cents, rounded like the household income tax model. -/
 def marginalEmployment (args : List String) (g : CanonGlobal) (wages : Int) : Bool :=
-  divR .halfUp (100 * wages) (equalPayments args g) ≤ 55110
+  divR .halfUp (100 * wages) (equalPayments args g) ≤ geringfuegigMonth
 
 /-- WBFBG § 3: the regular component is 12 of the equal annual instalments. -/
 def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
@@ -472,16 +477,16 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     let birthday := flafBirthdayMonth args g a i
     let avBirthday := avAge63BirthdayMonth args g a i
     if marginalEmployment args g a.wages then
-      ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0))).map fun (c, o, st) =>
-        charge o c.name a.wages (fun x => if smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || !c.isContrib c2 || birthday > 0))).map fun (c, o, st) =>
+        charge o c.name a.wages (fun x => if smallPayrollEligible args g a i then smallPayrollBase args g a i (c.isContrib c2) x else if c.isContrib c2 && birthday > 0 then flafPayableBase args g raw x birthday else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st))
       ++ [charge .sscEmployer cUVg.name a.wages id (fun x => cUVg.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1), § 54 (5): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
       ++ marginalLevy args g raw a.wages s!"adult {i + 1}"
     else
-    ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
-      let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
-      charge o c.name a.wages (fun x => if (c.name == c2.name || c.name == c5.name) && smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then x else if reduced then pensionDeferralBase x (equalPayments args g) 6450 else if (c.name == c3.name || c.name == c4.name) && avBirthday > 0 then avAge63BirthdayBase args g raw x 6450 avBirthday else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer a.wages (equalPayments args g) 6450 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+    ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || !c.isContrib c2 || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || !c.isContrib c4) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || !c.isContrib c3))).map fun (c, o, st) =>
+      let reduced := c.isContrib c1 && pensionDeferralEligible args g a i 6450
+      charge o c.name a.wages (fun x => if (c.isContrib c2 || c.isContrib c5) && smallPayrollEligible args g a i then smallPayrollBase args g a i (c.isContrib c2) x else if c.isContrib c2 && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then x else if reduced then pensionDeferralBase x (equalPayments args g) 6450 else if (c.isContrib c3 || c.isContrib c4) && avBirthday > 0 then avAge63BirthdayBase args g raw x 6450 avBirthday else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer a.wages (equalPayments args g) 6450 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => cappedEqualBase args g raw x 6450) (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])

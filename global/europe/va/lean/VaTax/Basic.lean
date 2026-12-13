@@ -27,7 +27,7 @@ Model: income tax 0 for every household; employee contributions unsupported.
 namespace VaTax
 open TaxKernel
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   Out.make c "VA" "EUR" 0 (employeeSocial := 0)
     (detail := [Out.dStr "note" "No tax on income: no Vatican text levies one (Legge fondamentale, Legge sulle fonti, vaticanstate.va index); Holy See remuneration exempt from Italian taxes (Lateran Treaty art. 17)"])
     (unsupported := ["Fondo Pensioni employee contribution: rate set 'tempo per tempo' by the Secretary of State (Regolamento Generale 2004 art. 15(2)); the 2025 rate is not published (last published: 5 %, Regolamento 1992 art. 8(2)); employeeSocial = 0"])

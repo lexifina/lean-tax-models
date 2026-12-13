@@ -34,7 +34,7 @@ Sources: Loi du 22 mai 2024 (Mémorial A 219) art. 14; Loi du 4 avril 2025 (Mém
 * art. 99bis: real estate realised 1.1-30.6.2025 is speculative within two years; 1.7-30.9.2025 within two years if the compromis was registered by 30.6.2025 (not an input: taken as registered, flagged); from 1.10.2025 within five years
 * art. 99ter: the matching derogations (more than two years, to 30.9.2025); from 1.10.2025 more than five years
 * Loi du 22 mai 2024 art. 14 as amended: art. 99ter income realised 1.1-30.9.2025 is extraordinary income of art. 131 (1) d (a quarter of the global rate); from 1.10.2025 art. 131 (1) c (half)
-* Kernel 2.7.0: four dated rules (`dateTo := "2025-09-30"` / `dateFrom := "2025-10-01"`); the art. 99ter rules and the art. 100 rule take their global rate from the 1.x line with every stacked amount (`rateFromStack`), the one rate of art. 131 (1); a real-estate disposal without a `"date"` is not priced (grade C), and neither are the rules after it
+* Kernel 2.7.0: four dated rules (`dateTo := some (TaxKernel.Global.CalDay.ymd 2025 9 30)` / `dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 1)`); the art. 99ter rules and the art. 100 rule take their global rate from the 1.x line with every stacked amount (`rateFromStack`), the one rate of art. 131 (1); a real-estate disposal without a `"date"` is not priced (grade C), and neither are the rules after it
 * This supersedes the FT reviewer 7 block above (a quarter for every 2025 sale, grade B, while kernel 2.6.0 had no date window); the reviewer's note is kept in the spec
 -/
 
@@ -48,21 +48,21 @@ def p10luMov : StackRule :=
 1.7-30.9.2025 with a compromis registered by 30.6.2025 (L. 27.06.25 art. 1) is speculative within two years; 102bis: not
 the main home (pass 17: dated, kernel 2.7.0) -/
 def p10luRe : StackRule :=
-  { name := "Impôt sur le revenu: bénéfices de spéculation, immeubles (art. 99bis), réalisés du 1.1 au 30.9.2025 (deux ans)",   statute := "L.I.R. art. 99bis (1) 1. a), 102bis; dérogations pour les immeubles réalisés du 1er janvier au 30 juin 2025 (L. 04.04.25 art. 1) et du 1er juillet au 30 septembre 2025, compromis enregistré au plus tard le 30 juin 2025 (L. 27.06.25 art. 1): two years; barème art. 118 (1.x model)",   gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 25, mainHomeExempt := true }, into := .rentalIncome,   dateTo := "2025-09-30" }
+  { name := "Impôt sur le revenu: bénéfices de spéculation, immeubles (art. 99bis), réalisés du 1.1 au 30.9.2025 (deux ans)",   statute := "L.I.R. art. 99bis (1) 1. a), 102bis; dérogations pour les immeubles réalisés du 1er janvier au 30 juin 2025 (L. 04.04.25 art. 1) et du 1er juillet au 30 septembre 2025, compromis enregistré au plus tard le 30 juin 2025 (L. 27.06.25 art. 1): two years; barème art. 118 (1.x model)",   gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 25, mainHomeExempt := true }, into := .rentalIncome,   dateTo := some (TaxKernel.Global.CalDay.ymd 2025 9 30) }
 /-- art. 99bis (1) 1. a) without a derogation: real estate realised from 1.10.2025 is speculative within five years -/
 def p17luRe5 : StackRule :=
-  { p10luRe with name := "Impôt sur le revenu: bénéfices de spéculation, immeubles (art. 99bis), réalisés à partir du 1.10.2025 (cinq ans)",   statute := "L.I.R. art. 99bis (1) 1. a) (five years), 102bis; barème art. 118 (1.x model)",   gainRule := { exemptAfterMonths := 61, mainHomeExempt := true }, dateTo := "", dateFrom := "2025-10-01" }
+  { p10luRe with name := "Impôt sur le revenu: bénéfices de spéculation, immeubles (art. 99bis), réalisés à partir du 1.10.2025 (cinq ans)",   statute := "L.I.R. art. 99bis (1) 1. a) (five years), 102bis; barème art. 118 (1.x model)",   gainRule := { exemptAfterMonths := 61, mainHomeExempt := true }, dateTo := none, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 1) }
 /-- L.I.R. art. 99ter (1)-(2) with the derogations of L. 04.04.25 art. 2 and L. 27.06.25 art. 2 (more than two years after
 acquisition, realised 1.1-30.9.2025), 102 (6), 102bis, 130 (4); Loi du 22 mai 2024 art. 14 (end date 30.9.2025 by
 L. 04.04.25 art. 7 and L. 27.06.25 art. 7): extraordinary income of art. 131 (1) d, a quarter of the global rate (pass 17:
 dated, kernel 2.7.0; one global rate for the whole stack) -/
 def p14luRe (married : Bool) : StackRule :=
-  { name := "Impôt sur le revenu: plus-values immobilières (art. 99ter), quart du taux global (réalisées du 1.1 au 30.9.2025)",   statute := "L.I.R. art. 99ter (1)-(2), 102 (6), 102bis, 130 (4), 131 (1) d, 132 (2); Loi du 22 mai 2024 art. 14 (L. 04.04.25 art. 7, L. 27.06.25 art. 7: revenus réalisés jusqu'au 30 septembre 2025); L. 04.04.25 art. 2, L. 27.06.25 art. 2 (two years)",   gainKinds := [.home, .realEstate, .land],   gainRule := { longAfterMonths := 25, inclusionShortBp := 0, inclusionLongBp := 10000, indexCost := true, mainHomeExempt := true },   exclusion := { amount := if married then 100000 else 50000 }, pool := .household, into := .rentalIncome,   mode := .averageRate "taxableIncome", shareBp := 2500, dateTo := "2025-09-30", rateFromStack := true }
+  { name := "Impôt sur le revenu: plus-values immobilières (art. 99ter), quart du taux global (réalisées du 1.1 au 30.9.2025)",   statute := "L.I.R. art. 99ter (1)-(2), 102 (6), 102bis, 130 (4), 131 (1) d, 132 (2); Loi du 22 mai 2024 art. 14 (L. 04.04.25 art. 7, L. 27.06.25 art. 7: revenus réalisés jusqu'au 30 septembre 2025); L. 04.04.25 art. 2, L. 27.06.25 art. 2 (two years)",   gainKinds := [.home, .realEstate, .land],   gainRule := { longAfterMonths := 25, inclusionShortBp := 0, inclusionLongBp := 10000, indexCost := true, mainHomeExempt := true },   exclusion := { amount := if married then 100000 else 50000 }, pool := .household, into := .rentalIncome,   mode := .averageRate "taxableIncome", shareBp := 2500, dateTo := some (TaxKernel.Global.CalDay.ymd 2025 9 30), rateFromStack := true }
 /-- art. 99ter (1)-(2) (more than five years), 102 (6), 102bis, 130 (4), 131 (1) c, 132 (2): realised from 1.10.2025,
 half the global rate -/
 def p17luReH (married : Bool) : StackRule :=
   { p14luRe married with
-    name := "Impôt sur le revenu: plus-values immobilières (art. 99ter), demi-taux global (réalisées à partir du 1.10.2025)",   statute := "L.I.R. art. 99ter (1)-(2) (more than five years), 102 (6), 102bis, 130 (4), 131 (1) c, 132 (2)",   gainRule := { longAfterMonths := 61, inclusionShortBp := 0, inclusionLongBp := 10000, indexCost := true, mainHomeExempt := true },   shareBp := 5000, dateTo := "", dateFrom := "2025-10-01" }
+    name := "Impôt sur le revenu: plus-values immobilières (art. 99ter), demi-taux global (réalisées à partir du 1.10.2025)",   statute := "L.I.R. art. 99ter (1)-(2) (more than five years), 102 (6), 102bis, 130 (4), 131 (1) c, 132 (2)",   gainRule := { longAfterMonths := 61, inclusionShortBp := 0, inclusionLongBp := 10000, indexCost := true, mainHomeExempt := true },   shareBp := 5000, dateTo := none, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 1) }
 /-- art. 100 (1)-(2) (a participation of more than 10 % within the five years, realised more than six months after
 acquisition), 102 (6), 130 (4), 131 (1) c, 132 (2): half the global rate of the whole stack -/
 def p14luSub (married : Bool) : StackRule :=
@@ -158,9 +158,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p14luSub false).gainRule.taxable 10000 10000 { kind := .unlistedShares, proceeds := 500000, cost := 100000, heldMonths := 24, stakeBp := 2500 } == 400000
 #guard (p14luRe false).shareBp == 2500
 #guard (p14luSub false).shareBp == 5000
-#guard (p14luRe false).dateTo == "2025-09-30" && (p14luRe false).rateFromStack
-#guard (p17luReH true).dateFrom == "2025-10-01" && (p17luReH true).shareBp == 5000 && (p17luReH true).exclusion.amount == 100000
-#guard (p14luSub false).rateFromStack && p10luRe.dateTo == "2025-09-30" && p17luRe5.dateFrom == "2025-10-01"
+#guard (p14luRe false).dateTo == some (TaxKernel.Global.CalDay.ymd 2025 9 30) && (p14luRe false).rateFromStack
+#guard (p17luReH true).dateFrom == some (TaxKernel.Global.CalDay.ymd 2025 10 1) && (p17luReH true).shareBp == 5000 && (p17luReH true).exclusion.amount == 100000
+#guard (p14luSub false).rateFromStack && p10luRe.dateTo == some (TaxKernel.Global.CalDay.ymd 2025 9 30) && p17luRe5.dateFrom == some (TaxKernel.Global.CalDay.ymd 2025 10 1)
 #guard p17luRe5.gainRule.taxable 10000 10000 { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 60 } == 200000
 #guard p17luRe5.gainRule.taxable 10000 10000 { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 61 } == 0
 #guard (p17luReH false).gainRule.taxable 10000 10000 { kind := .realEstate, proceeds := 500000, cost := 300000, heldMonths := 60 } == 0

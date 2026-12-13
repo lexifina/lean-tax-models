@@ -1,3 +1,4 @@
+import MlGlobal.Sub
 import R4Common
 import TaxKernel.Global2
 
@@ -18,7 +19,9 @@ namespace MlGlobal
 open TaxKernel TaxKernel.Global
 
 /-- The decree's date (signature; JO of 21.11.2025). -/
-def dec2025_0732 : String := "2025-10-29"
+-- L057 D5: the day as a typed value (table bound); its text below
+def dec2025_0732Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2025 10 29
+def dec2025_0732 : String := dec2025_0732Day.iso
 
 def iscpName : String := "Impôt spécial sur certains produits (ISCP)"
 
@@ -27,7 +30,7 @@ def iscpStatute (s : String) : String :=
 
 def iscpRule (gd : Good) (bp : Int) (s : String) : ExciseRule :=
   { good := gd, name := iscpName, adValoremBp := bp, valueBase := .beforeTax, vatBp := 1800,
-    validFrom := dec2025_0732, statute := iscpStatute s }
+    validFrom := some dec2025_0732Day, statute := iscpStatute s }
 
 def iscpRules : List ExciseRule :=
   [iscpRule .beer 5000 "beers (22.03) 50 %", iscpRule .wine 5000 "wines and other fermented drinks (22.04-22.06) 50 %",
@@ -36,24 +39,24 @@ def iscpRules : List ExciseRule :=
 
 def declaredIscpGood (spend : Spend) (extra : SpendX) : Bool :=
   ((spend.good == .beer || spend.good == .wine || spend.good == .spirits || spend.good == .nonAlcoholic) &&
-    extra.sub == "statutoryExciseValue") ||
-  (spend.good == .cigarettes && (extra.sub == "range12StatutoryValue" || extra.sub == "range3StatutoryValue"))
+    MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«statutoryExciseValue») ||
+  (spend.good == .cigarettes && (MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«range12StatutoryValue» || MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«range3StatutoryValue»))
 
 def declaredIscpAssessment (input : CanonGlobal) (spend : Spend) (extra : SpendX) (customs : CustomsX) : Option (Int × String) := do
   guard (declaredIscpGood spend extra && !extra.imported && spend.amount ≥ 0 && spend.quantity ≥ 0)
-  guard (customs.origin == "" || customs.origin == "domestic" || customs.origin == "ML")
+  guard (customs.origin == TaxKernel.Global.OriginIn.absent || customs.origin == TaxKernel.Global.OriginIn.domestic || customs.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.ML))
   guard (input.year == 2025 || input.year == 2026)
-  let day ← if extra.date.isEmpty then pure 0 else do
-    let (year, month, day) ← isoYmd? extra.date
-    guard (year == input.year && (extra.date.splitOn "-").map String.length == [4, 2, 2])
+  let day ← if extra.date.text.isEmpty then pure 0 else do
+    let (year, month, day) ← isoYmd? extra.date.text
+    guard (year == input.year && (extra.date.text.splitOn "-").map String.length == [4, 2, 2])
     pure (100 * month + day)
   let baseLaw := "CGI arts. 241–243, première livraison intérieure ; base légale déclarée. "
   if spend.good == .nonAlcoholic then
-    guard (hsNormalize customs.hsRaw == some "2202901000")
+    guard (customs.hsRaw.code? == some "2202901000")
     return (divR .down (spend.amount * 15) 100, baseLaw ++ "Décrets 2022-0555 et 2025-0732/PT-RM, art. 1er et annexes, 22.02.90.10.00 : autres boissons contenant une forte dose de caféine de type « Boissons énergisantes », 15 %.")
   if spend.good != .cigarettes then
     return (divR .down (spend.amount * 50) 100, baseLaw ++ "Décrets 2022-0555 et 2025-0732/PT-RM, art. 1er et annexes : boissons alcoolisées des positions 22.03–22.08, 50 %.")
-  let rangeThree := extra.sub == "range3StatutoryValue"
+  let rangeThree := MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«range3StatutoryValue»
   if input.year == 2025 && day > 0 && day < 1029 then
     return (divR .down (spend.amount * (if rangeThree then 27 else 37)) 100, baseLaw ++ "Décret 2022-0555/PT-RM, art. 1er et annexe, position 24.02 : cigarettes de la gamme 1 & 2, 37 % ; gamme 3, 27 %.")
   guard (input.year == 2026 || day ≥ 1201)

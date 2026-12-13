@@ -18,8 +18,8 @@ rate. The 2025 family uses E51,600 (5 % = E2,580) and the 2026 family uses E51,6
 namespace SzGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
-def enpf26 : Family :=
-  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): wages of E4,300 or less during any calendar month for 2026, 5 % employer (Fund notice: maximum contribution E430 a month, 215:215, from 1.1.2026): 5 % of wages up to E51,600 a year, key 2026 read as calendar 2026 as the 2025 family reads 2025 (research sz 6, reviewer R13, B; builder B16)" (level := .social)
+def enpf26 : Family := Family.withFamilyId (
+  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): wages of E4,300 or less during any calendar month for 2026, 5 % employer (Fund notice: maximum contribution E430 a month, 215:215, from 1.1.2026): 5 % of wages up to E51,600 a year, key 2026 read as calendar 2026 as the 2025 family reads 2025 (research sz 6, reviewer R13, B; builder B16)" (level := .social)) ⟨"SzGlobal.Y2026.Social.enpf26"⟩
 
 def families : List Family := [enpf26]
 
@@ -59,3 +59,19 @@ def es (j : Lean.Json) : Lean.Json := j.getObjValD TaxKernel.K.«employeeSocial�
 #guard [it (pitLine26 [] (hh 45000)), it (origLine [] (hh 45000))] == [350, 350]
 
 end SzGlobal.Y2026.Social
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): ; rate 5 %, ceiling 51,600 a year = 51,600 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((SzGlobal.Y2026.Social.enpf26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 515990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25799500]
+#guard ((SzGlobal.Y2026.Social.enpf26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 516000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25800000]
+#guard ((SzGlobal.Y2026.Social.enpf26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 516010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25800000]
+-- B2 payroll tests: end
+
+-- provenance: statute (ITO 1975 Third Schedule Part I para 1 (e) as replaced by Act 20 of 2023 s. 39,
+-- law/sz_IncomeTaxAmendmentAct2023.ocr.txt: "for each Lilangeni of dividend income, ten per cent (10%)";
+-- dividends 123 457: 10 % = 12 345.7 -> 12 345)
+#guard ((SzGlobal.Y2026.pitLine26 [] (Lean.Json.mkObj [("id", "a"), ("dividends", (123457 : Nat)), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat)), ("wages", (0 : Nat))]])])).getObjValD "surtaxes").getObjValD "dividendAndInterestTax" == Lean.toJson (12345 : Int)
+-- provenance: statute (ITO 1975 Third Schedule Part I para 2 (a) as replaced by Act 20 of 2023 s. 39: tax of a non-resident not
+-- below "10 per cent (10%) for each Lilangeni of taxable income". Wages 61 234: ENPF 5 % x (51 600 + 55 200) / 2 = 2 670;
+-- taxable 58 564; ordinary tax 20 % x 58 564 = 11 712 - 8 200 = 3 512; floor 10 % x 58 564 = 5 856 (down) -> 5 856)
+#guard SzGlobal.Y2026.Social.it (SzGlobal.Y2026.pitLine26 [] (Lean.Json.mkObj [("id", "a"), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat)), ("resident", false), ("wages", (61234 : Nat))]])])) = 5856

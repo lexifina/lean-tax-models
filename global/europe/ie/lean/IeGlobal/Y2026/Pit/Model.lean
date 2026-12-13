@@ -32,6 +32,8 @@ structure Person where
   rent : Int := 0           -- Case V rental income, cents
   interest : Int := 0       -- deposit interest under DIRT (s. 261(c): final liability), cents
   gains : Int := 0          -- chargeable gains (CGT, a separate tax), cents
+  /-- Y2026 (MQ3): the date the gains were made (the line's `"date"`; `""`: undated), for the s. 28(3) rate -/
+  cgtDate : String := ""
   contrib : Int := 0        -- pension contributions claimed (s. 774 / s. 787), cents
   /-- a proprietary director (s. 472(1): more than 15 % of the shares): wages are not "emoluments" for the employee
   credit but are earned income for the earned income credit (s. 472AB), and are reckonable emoluments for Class S
@@ -235,7 +237,8 @@ def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
     rentCredit := rc, dirtNet := netDirt, option := opt }
 
 /-! ## CGT -/
-def cgt (p : Person) : Int := Rule.unitDown.ofTicks (cgtRate * pos (p.gains - cgtExemption))
+-- Y2026 (MQ3): the s. 28(3) rate of the gains' date (`cgtRateOn`: 31 % from 7 October 2026)
+def cgt (p : Person) : Int := Rule.unitDown.ofTicks (cgtRateOn p.cgtDate * pos (p.gains - cgtExemption))
 
 /-! ## Universal social charge -/
 
@@ -499,3 +502,68 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
     wfp := y.payWeeks * wfpW, familyIncomeWeekly := fiWeekly }
 
 end IeTax26
+
+-- B2 statute tests: begin (2025, cents; expected values hand-computed from the provisions quoted in Params.lean; not the model's output)
+-- provenance: statute (TCA 1997 s. 15 Table Part 1 "The first €44,000 - 20 per cent ... The remainder - 40 per cent"; s. 461(c) €2,000; s. 472(4) employee credit "the lesser of €2,000 and the standard rate" on the emoluments, quoted): wages €43,999 / €44,000 / €44,001 / €100,000 / €5,000
+#guard (IeTax26.singleIT { wages := 4399900 } false 0).tax == 479980
+#guard (IeTax26.singleIT { wages := 4400000 } false 0).tax == 480000
+#guard (IeTax26.singleIT { wages := 4400100 } false 0).tax == 480040
+#guard (IeTax26.singleIT { wages := 10000000 } false 0).tax == 2720000
+#guard (IeTax26.singleIT { wages := 500000 } false 0).credits == 300000
+-- provenance: statute (s. 15 Table Part 2 "The first €48,000"; s. 462B(3) €1,900, quoted): single person child carer, wages €48,000 / €48,001
+#guard (IeTax26.singleIT { wages := 4800000 } true 0).tax == 370000
+#guard (IeTax26.singleIT { wages := 4800100 } true 0).tax == 370040
+-- provenance: statute (s. 464 age credit €245 at 65 or over; s. 188(2) limit €18,000 single, (5) marginal relief "40 per cent of the excess" up to twice the limit, (2A) +€575 for each of the first 2 children and €830 for each later one, quoted): wages €44,000 at 64 / 65; dividends at 66 of €18,000 / €18,001 / €20,000 / €36,000; limit with 1 and 3 children
+#guard (IeTax26.singleIT { age := 64, wages := 4400000 } false 0).tax == 480000
+#guard (IeTax26.singleIT { age := 65, wages := 4400000 } false 0).tax == 455500
+#guard (IeTax26.singleIT { age := 66, dividends := 1800000 } false 0).tax == 0
+#guard (IeTax26.singleIT { age := 66, dividends := 1800100 } false 0).tax == 40
+#guard (IeTax26.singleIT { age := 66, dividends := 2000000 } false 0).tax == 80000
+#guard (IeTax26.singleIT { age := 66, dividends := 3600000 } false 0).tax == 495500
+#guard (IeTax26.singleIT { age := 66, dividends := 1857500 } false 1).tax == 0
+#guard (IeTax26.singleIT { age := 66, dividends := 1998000 } false 3).tax == 0
+#guard (IeTax26.singleIT { age := 66, dividends := 1998100 } false 3).tax == 40
+-- provenance: statute (s. 28(3) CGT 33 %; s. 601(1) annual exemption €1,270; s. 256(1) DIRT 33 %, quoted): gains €1,270 / €1,271 / €11,270; interest €1,000
+#guard IeTax26.cgt { gains := 127000 } == 0
+#guard IeTax26.cgt { gains := 127100 } == 33
+#guard IeTax26.cgt { gains := 1127000 } == 330000
+-- Y2026 (MQ3) provenance: statute (TCA 1997 s. 28(3) as amended by Financial Resolution No. 3 of 6.10.2026, quoted at
+-- cgtRateFrom7Oct2026; via anchors anchor_IeTax26_cgtRate_2026, anchor_IeTax26_cgtRateFrom7Oct2026): gains €11,270 less
+-- €1,270 = €10,000: 33 % = €3,300 for a disposal on 6.10.2026, 31 % = €3,100 on 7.10.2026 and later
+#guard IeTax26.cgt { gains := 1127000, cgtDate := "2026-10-06" } == 330000
+#guard IeTax26.cgt { gains := 1127000, cgtDate := "2026-10-07" } == 310000
+#guard IeTax26.cgt { gains := 1127000, cgtDate := "2026-12-31" } == 310000
+#guard IeTax26.dirt { interest := 100000 } == 33000
+-- provenance: statute (s. 531AM(2) no USC if income "does not exceed €13,000"; s. 531AN Table Part 1 (2025): first €12,012 at 0.5 %, next €15,370 at 2 %, next €42,662 at 3 %, remainder 8 %; s. 531AN(2) relevant income above €100,000 at 11 %; Table Part 2: 70 or over with income not over €60,000, 0.5 % then 2 %, quoted): income €13,000 / €13,001 / €27,382 / €70,044 / €100,000; self-employed €110,000; aged 70 at €60,000 / €60,001
+#guard IeTax26.usc { wages := 1300000 } == 0
+#guard IeTax26.usc { wages := 1300100 } == 7984
+#guard IeTax26.usc { wages := 2738200 } == 36746
+#guard IeTax26.usc { wages := 7004400 } == 164732
+#guard IeTax26.usc { wages := 10000000 } == 404380
+#guard IeTax26.usc { se := 11000000 } == 514380
+#guard IeTax26.usc { age := 70, pension := 6000000 } == 101982
+#guard IeTax26.usc { age := 70, pension := 6000100 } == 134603
+-- provenance: statute (SWCA 2005 s. 13(2)(a) nothing where weekly earnings are "not more than €352"; (b) "more than €352 and not exceeding €424": reduced by "the difference between €12 and one-sixth of the difference between the reckonable earnings ... and €352.01"; 4.1 per cent, quoted): one week at €352 / €352.01 / €424 / €424.01, in 1/60000 cent
+#guard IeTax26.prsiWeekX 410 35200 == 0
+#guard IeTax26.prsiWeekX 410 35201 == 14594460
+#guard IeTax26.prsiWeekX 410 42400 == 104294000
+#guard IeTax26.prsiWeekX 410 42401 == 104306460
+-- B2 statute tests: end
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provision; not the model's output)
+-- provenance: statute (TCA 1997 s. 188 (2A): the exemption limit is increased by "€575 for each of the first 2" qualifying children "and €830 for each such child in excess of 2", via anchors anchor_IeTax26_ageExemptChild12_2026, anchor_IeTax26_ageExemptChild3_2026): increase for 0 / 1 / 2 / 3 / 5 children
+#guard IeTax26.ageChildIncrease 0 == 0
+#guard IeTax26.ageChildIncrease 1 == 57500
+#guard IeTax26.ageChildIncrease 2 == 115000
+#guard IeTax26.ageChildIncrease 3 == 198000
+#guard IeTax26.ageChildIncrease 5 == 364000
+-- B5 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): TCA 1997 s. 531AN Table Part 1 as substituted by Finance Act 2025 s. 2 (law/fa2025_act18_print.txt):
+"The first €12,012 0.5 per cent / The next €16,688 2 per cent / The next €41,344 3 per cent / The remainder 8 per cent";
+2026 USC on PAYE wages (cents): 28,700 -> 60.06 + 333.76 = 393.82; 70,044 -> + 1,240.32 = 1,634.14; 100,000 -> + 8 % x
+29,956 = 2,396.48 -> 4,030.62. -/
+-- provenance: statute (TCA 1997 s. 531AN (Finance Act 2025 s. 2), law/fa2025_act18_print.txt)
+#guard [(2870000, 39382), (7004400, 163414), (10000000, 403062)].all fun (w, due) => IeTax26.usc { wages := w } IeTax26.yp2026 == due
+-- B8 statute tests: end

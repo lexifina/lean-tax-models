@@ -34,7 +34,7 @@ def sched : Schedule := Schedule.flat rate
 theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 def divRate : Int := 1500    -- art. 172(2) via art. 193(1)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let bv? := c.int? "baseValue"
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
     let deps : Int := if i = 0 then (c.childrenUnder 18 : Int) else 0

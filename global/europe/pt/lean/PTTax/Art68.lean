@@ -41,6 +41,7 @@ def bandsScaled (n x : Int) : Int := n * 10 * art68Bands.ticks (x / n)
 
 theorem art68Bands_progressive : art68Bands.progressive = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem art68Bands_mono : Monotone' art68Bands.ticks :=
   Schedule.ticks_mono_of_progressive art68Bands art68Bands_progressive
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)

@@ -162,6 +162,30 @@ def isParallelNoNote (variant : String) : Bool :=
   | "parallelnonote" | "parallel_no_note" | "nonote" | "no_note" | "ru_no_note" | "en_no_note" => true
   | _ => false
 
+/-- L057 (reviewer D5 2026-12-12): the art. 361 exemption claimed for a vehicle (`exemptReason` / `exemption`, trimmed and
+lower-cased, with the spellings the input documentation lists); was a String matched in `checkExemption`. `none` is no
+claim; `other` an unlisted text, which exempts nothing (as before). -/
+inductive TjExemption where
+  | agricultural | publicTransport | medical | military | industrialRail | football | disabled | veteran | none
+  | other (text : String)
+  deriving Repr, BEq, Inhabited
+def TjExemption.ofString : String → TjExemption
+  | "agricultural" | "agriculturalmachinery" | "agricultural_machinery" => .agricultural
+  | "publictransport" | "publictransportbus" | "public_transport_bus" => .publicTransport
+  | "medical" | "medicalvehicle" | "medical_vehicle" => .medical
+  | "military" | "militaryvehicle" | "military_vehicle" => .military
+  | "industrialrail" | "industrial_rail" => .industrialRail
+  | "football" | "footballentity" | "football_entity" => .football
+  | "disabled" | "disabledgroup1or2" | "disabled_group_1_or_2" => .disabled
+  | "veteran" | "hero" | "veteranorhero" | "veteran_or_hero" => .veteran
+  | "" => .none
+  | s => .other s
+-- provenance: regression (every spelling the old match accepted reads as its exemption)
+#guard [("agricultural_machinery", TjExemption.agricultural), ("publictransportbus", .publicTransport),
+  ("medical_vehicle", .medical), ("militaryvehicle", .military), ("industrial_rail", .industrialRail),
+  ("footballentity", .football), ("disabledgroup1or2", .disabled), ("hero", .veteran), ("", .none),
+  ("pensioner", .other "pensioner")].all fun (s, e) => TjExemption.ofString s == e
+
 structure VehInput where
   category : VehCategory := .car
   fuel : VehicleFuel := .unknown
@@ -173,7 +197,7 @@ structure VehInput where
   period : RatePeriod := .jun2026
   deregistered : Bool := false
   priorOwnerPaid : Bool := false
-  exemptReason : String := ""
+  exemptReason : TjExemption := .none
   textVariant : String := "tj"
   source : String := "vehicle 1"
   deriving Repr, Inhabited, BEq
@@ -188,7 +212,7 @@ def readVehInput (v : Vehicle) (j : Json) (evDate : String) : VehInput :=
     let vk := TaxKernel.K.«vehicleKind».str j
     if vk != "" then vk else
     let k := TaxKernel.K.«kind».str j
-    if k != "" && k.toLower != "vehicle" then k else v.kind
+    if k != "" && k.toLower != "vehicle" then k else v.kind.text
   let kw := firstPosInt [v.engineKw, TaxKernel.K.«engineKw».int j (-1), TaxKernel.K.«kw».int j (-1)]
   let hp := firstPosInt [TaxKernel.K.«engineHp».int j (-1), TaxKernel.K.«horsepower».int j (-1), TaxKernel.K.«hp».int j (-1), v.fiscalHp]
   let thrust := firstPosInt [TaxKernel.K.«jetThrustKg».int j (-1), TaxKernel.K.«thrustKg».int j (-1)]
@@ -210,7 +234,7 @@ def readVehInput (v : Vehicle) (j : Json) (evDate : String) : VehInput :=
     period := parseRatePeriod rawPeriod evDate,
     deregistered := TaxKernel.K.«deregistered».bool j false,
     priorOwnerPaid := TaxKernel.K.«priorOwnerPaid».bool j false,
-    exemptReason := exReason.trimAscii.toString.toLower,
+    exemptReason := TjExemption.ofString exReason.trimAscii.toString.toLower,
     textVariant := TaxKernel.K.«textVariant».str j "tj",
     source := if v.source != "" then v.source else "vehicle" }
 
@@ -288,28 +312,28 @@ def checkExemption (st : ExemptState) (v : VehInput) : Option String × ExemptSt
     (some "Tax Code TJ art. 362(2): no transport tax upon re-registration where prior owner already paid for the calendar year", st)
   else
     match v.exemptReason with
-    | "agricultural" | "agriculturalmachinery" | "agricultural_machinery" =>
+    | .agricultural =>
       (some "Tax Code TJ art. 361 indent 1: agricultural tractors and combines exempt", st)
-    | "publictransport" | "publictransportbus" | "public_transport_bus" =>
+    | .publicTransport =>
       if v.category == .bus then
         (some "Tax Code TJ art. 361 indent 2: public passenger transport bus/trolleybus exempt", st)
       else (none, st)
-    | "medical" | "medicalvehicle" | "medical_vehicle" =>
+    | .medical =>
       (some "Tax Code TJ art. 361 indent 3: special medical vehicle exempt", st)
-    | "military" | "militaryvehicle" | "military_vehicle" =>
+    | .military =>
       (some "Tax Code TJ art. 361 indent 4: special military vehicle exempt", st)
-    | "industrialrail" | "industrial_rail" =>
+    | .industrialRail =>
       if v.category != .locomotive then
         (some "Tax Code TJ art. 361 indent 6: industrial rail transport (excluding locomotives) exempt", st)
       else (none, st)
-    | "football" | "footballentity" | "football_entity" =>
+    | .football =>
       (some "Tax Code TJ art. 361 indent 8 (Law No. 2143 of 11.02.2025): Tajikistan football-sector vehicle exempt", st)
-    | "disabled" | "disabledgroup1or2" | "disabled_group_1_or_2" =>
+    | .disabled =>
       if v.category == .car && !(st.disabledUsed.contains v.person) then
         (some "Tax Code TJ art. 361 indent 5: one passenger car of a Group I or II disabled person exempt",
          { st with disabledUsed := v.person :: st.disabledUsed })
       else (none, st)
-    | "veteran" | "hero" | "veteranorhero" | "veteran_or_hero" =>
+    | .veteran =>
       if v.category == .car && !(st.veteranUsed.contains v.person) then
         (some "Tax Code TJ art. 361 indent 7: one passenger car of a listed Hero/Order holder/veteran exempt",
          { st with veteranUsed := v.person :: st.veteranUsed })
@@ -510,8 +534,8 @@ def unsupported (g : CanonGlobal) : List String :=
 -- Art. 361 disabledGroup1or2: 1st passenger car exempt (0), 2nd passenger car taxed (1,170 TJS)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((evalAll [
-  { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := "disabledgroup1or2", period := .jun2026 },
-  { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := "disabledgroup1or2", period := .jun2026 }
+  { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := .disabled, period := .jun2026 },
+  { category := .car, fuel := .electric, engineKw := 150, person := 0, exemptReason := .disabled, period := .jun2026 }
 ]).filterMap fun | .charged c _ => some c.due | .missing _ => none) == [0, 1170]
 
 -- Art. 358(4) deregistered and Art. 362(2) priorOwnerPaid -> 0 TJS
@@ -542,5 +566,45 @@ private def ev150JanRaw : Json :=
 -- 2026 top-level vehicles EV with ratePeriod=jan2026 -> 702 TJS
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((family.run [] { id := "TJ_veh360", year := 2026, entity := .household, household := { id := "TJ_veh360" }, raw := ev150JanRaw } []).map (·.due)) == [702]
+
+/- Table rates x 78 TJS / 10 000 bp, rounded down: car 249 hp x 12 % = 2 330.6; 251 x 15 % = 2 936.7; 351 x 20 % = 5 475.6 (Jan 2026 text);
+from 17.06.2026: 349 x 20 % = 5 444.4; 351 x 30 % = 8 213.4; tractor 123 x 4 % = 383.76; locomotive 987 x 2 % = 1 539.7;
+watercraft 157 x 15 % = 1 836.9; bus 213 x 15 % = 2 492.1 (Jan), x 20 % = 3 322.8 (Jun); motorcycle 137 x 2.5 % = 267.15;
+snowmobile 137 x 3.8 % = 406.06; aircraft 1 234 kg x 15 % = 14 437.8; truck 300 hp Jan: over 40 t 20 % = 4 680, up to 40 t 15 % = 3 510. -/
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026; ed. 17.12.2025 exchange/law/TJ/tj_tc_20251217_tj.pdf for the January rates): art. 360(1) table "то 250 қувваи асп 12; аз 250 то 350 15; зиёда аз 350 20" (to 16.06.2026), "то 350 қувваи асп 20; зиёда аз 350 30", "Автобусҳо 20", "боркаш то 40 тонна 20 / зиёда аз 40 тонна 25" (Law 2283 of 17.06.2026), "Мотосикл 2,5", "Тракторҳо 4", "Барфгард 3,8", "Заврақҳо 15", "Локомотивҳо 2", "Ҳавопаймоҳо 15"
+#guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 249, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [2330]
+#guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 251, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [2936]
+#guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 351, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [5475]
+#guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 349, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [5444]
+#guard ((evalAll [{ category := .car, fuel := .petrol, engineHp := 351, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [8213]
+#guard ((evalAll [{ category := .tractor, fuel := .diesel, engineHp := 123, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [383]
+#guard ((evalAll [{ category := .locomotive, fuel := .diesel, engineHp := 987, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [1539]
+#guard ((evalAll [{ category := .watercraft, fuel := .petrol, engineHp := 157, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [1836]
+#guard ((evalAll [{ category := .bus, fuel := .diesel, engineHp := 213, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [2492]
+#guard ((evalAll [{ category := .bus, fuel := .diesel, engineHp := 213, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [3322]
+#guard ((evalAll [{ category := .motorcycle, fuel := .petrol, engineHp := 137, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [267]
+#guard ((evalAll [{ category := .snowmobile, fuel := .petrol, engineHp := 137, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [406]
+#guard ((evalAll [{ category := .aircraft, fuel := .other, jetThrustKg := 1234, period := .jun2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [14437]
+#guard ((evalAll [{ category := .truck, fuel := .diesel, engineHp := 300, payloadOver40t := true, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [4680]
+#guard ((evalAll [{ category := .truck, fuel := .diesel, engineHp := 300, period := .jan2026 }]).filterMap fun
+  | .charged c _ => some c.due | .missing _ => none) == [3510]
+-- provenance: statute (art. 360(1) "иқтидори борбардориашон то 40 тонна" / "зиёда аз 40 тонна": 40 001 kg and 41 t are over 40 t, 40 000 kg is not)
+#guard ((family.run [] { id := "TJ_tr", year := 2026, entity := .household, household := { id := "TJ_tr" }, raw := Json.mkObj [("vehicles", Json.arr #[Json.mkObj [("kind", Json.str "truck"), ("fuel", Json.str "diesel"), ("engineHp", Json.num 300), ("payloadKg", Json.num 40001), ("ratePeriod", Json.str "jan2026")]])] } []).map (·.due)) == [4680]
+#guard ((family.run [] { id := "TJ_tr", year := 2026, entity := .household, household := { id := "TJ_tr" }, raw := Json.mkObj [("vehicles", Json.arr #[Json.mkObj [("kind", Json.str "truck"), ("fuel", Json.str "diesel"), ("engineHp", Json.num 300), ("payloadKg", Json.num 40000), ("ratePeriod", Json.str "jan2026")]])] } []).map (·.due)) == [3510]
+#guard ((family.run [] { id := "TJ_tr", year := 2026, entity := .household, household := { id := "TJ_tr" }, raw := Json.mkObj [("vehicles", Json.arr #[Json.mkObj [("kind", Json.str "truck"), ("fuel", Json.str "diesel"), ("engineHp", Json.num 300), ("payloadTonnes", Json.num 41), ("ratePeriod", Json.str "jan2026")]])] } []).map (·.due)) == [4680]
 
 end TjGlobal.Y2026.Req72VehicleTransportTax

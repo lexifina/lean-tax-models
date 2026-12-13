@@ -43,9 +43,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def dx (y : Nat) (s : Spend) (x : SpendX) : List Int := (exciseRules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 200 cigarettes x $0.25 = 50; 10 litres of beer x $3 = 30 ($30 per decalitre); wine nothing
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := "2025-09-01" } == [50]
-#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 1000 } { date := "2025-09-01" } == [0]
-#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2025-09-01" } == [30]
-#guard dx 2025 { good := .wine, amount := 0, quantity := 10000, abvBp := 1200 } { date := "2025-09-01" } == []
+#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 200000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [50]
+#guard dx 2025 { good := .cigarettes, amount := 0, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [0]
+#guard dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == [30]
+#guard dx 2025 { good := .wine, amount := 0, quantity := 10000, abvBp := 1200 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == []
 
 end BnGlobal.Consumption

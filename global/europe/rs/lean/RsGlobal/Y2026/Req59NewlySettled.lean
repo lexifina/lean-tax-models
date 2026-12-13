@@ -145,7 +145,7 @@ def pitEligibleJ (adultJ hhJ : Lean.Json) (w : Int) : Bool :=
   nonWageConditionsOk adultJ &&
   wageExceedsThreshold (monthlyThreshold (category adultJ) (literalArt12a2 adultJ hhJ)) w
 
-def pitEligible (c : Canon) (i : Nat) (w : Int) : Bool :=
+def pitEligible (c : HouseholdLine) (i : Nat) (w : Int) : Bool :=
   pitEligibleJ (adultRaw c.raw i) c.raw w
 
 /-- ZDOSO art. 15a(1)–(2) eligibility for the 70 % EE and ER SSC base reduction.
@@ -153,7 +153,7 @@ Requires ZPDG art. 15v PIT eligibility AND RS/treaty compulsory social security 
 def sscEligibleJ (adultJ hhJ : Lean.Json) (w : Int) : Bool :=
   pitEligibleJ adultJ hhJ w && boolDefault adultJ "rs_sscTreatyInsured" true
 
-def sscEligible (c : Canon) (i : Nat) (w : Int) : Bool :=
+def sscEligible (c : HouseholdLine) (i : Nat) (w : Int) : Bool :=
   sscEligibleJ (adultRaw c.raw i) c.raw w
 
 /-- True when a newly settled taxpayer's monthly wage falls in the `(293,128, 439,692]` band where
@@ -234,7 +234,7 @@ def sscOnlyExcludedNote : String :=
   "ZDOSO art. 15a(2): ZPDG art. 15v 70 % PIT base reduction applied, but 70 % SSC base reduction not applied because rs_sscTreatyInsured is false"
 
 /-- Statutory notes emitted from PIT when `rs_newlySettled` triggers a threshold-discrepancy band or SSC exclusion. -/
-def pitUnsupported (c : Canon) : List String :=
+def pitUnsupported (c : HouseholdLine) : List String :=
   let band := c.adults.zipIdx.any fun (a, i) => inArt12a2BandJ (adultRaw c.raw i) a.wages
   let sscExcl := c.adults.zipIdx.any fun (a, i) =>
     pitEligible c i a.wages && !sscEligible c i a.wages
@@ -302,3 +302,15 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard empContribYearNs 515 (some BP) 5300000 == 81888
 
 end RsGlobal.Y2026.Req59NewlySettled
+
+-- B6 statute tests: begin (dinars; expected values from the anchored values (RsGlobal/Anchors.lean); not the model's output)
+/- Newly settled persons (Закон о порезу на доходак грађана чл. 15в): the tax and contributions are reduced by 70 %, so
+   30 % remains: 100 000 -> 30 000; 12 345 -> 3 703,5 -> 3 704. Category 2 requires an age under 40 when the contract is
+   made: 39 eligible, 40 not; with no age given the condition is not taken as failed. -/
+-- provenance: statute (ЗПДГ чл. 15в, via anchors anchor_RsGlobal_Y2026_Req59NewlySettled_reductionShareBp / _maxAgeCategory2)
+#guard RsGlobal.Y2026.Req59NewlySettled.thirty 100000 == 30000
+#guard RsGlobal.Y2026.Req59NewlySettled.thirty 12345 == 3704
+#guard RsGlobal.Y2026.Req59NewlySettled.ageOkCat2 (Lean.Json.mkObj [("rs_ageAtContract", 39)]) == true
+#guard RsGlobal.Y2026.Req59NewlySettled.ageOkCat2 (Lean.Json.mkObj [("rs_ageAtContract", 40)]) == false
+#guard RsGlobal.Y2026.Req59NewlySettled.ageOkCat2 (Lean.Json.mkObj [("age", 39)]) == true
+-- B6 statute tests: end

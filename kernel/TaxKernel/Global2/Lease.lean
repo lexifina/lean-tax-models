@@ -1,6 +1,7 @@
 import TaxKernel.Global2.Zakat
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.Global2.Iso3166
 
 /-!
 # TaxKernel.Global2.Lease (2.9.0, 2026-11-21): the tenant's nationality and residence on a lease
@@ -42,8 +43,10 @@ open Lean TaxKernel
 /-! ## Facts -/
 
 structure LesseeFacts where
-  /-- ISO code, upper case (`""`: not given) -/
-  nationality : String := ""
+  /-- ISO 3166 code (`CountryIn`: `absent`, a declared `code`, or `bad` text that is not one, kept to name it).
+  L057 (reviewer D6 2026-12-12): was a String compared with the levy's country; a `bad` nationality now matches nothing and leaves the
+  nationality not given (the test reports it), where it read as a non-national before. -/
+  nationality : CountryIn := .absent
   /-- `"national"`: a national of the levy's country -/
   national : Option Bool := none
   resident : Option Bool := none
@@ -52,7 +55,7 @@ structure LesseeFacts where
   deriving Repr, Inhabited, BEq
 
 def LesseeFacts.ofJson (j : Json) (nat national resident : String) : LesseeFacts :=
-  { nationality := textField j nat (fun s => (squash s).toUpper), national := jsonBool? j national, resident := jsonBool? j resident,
+  { nationality := CountryIn.ofString (textField j nat (fun s => (squash s).toUpper)), national := jsonBool? j national, resident := jsonBool? j resident,
     company := match textField j "kind" id with | "company" => some true | "individual" => some false | _ => none }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
@@ -65,7 +68,7 @@ def lesseeOnRecord? (j : Json) : Option LesseeFacts :=
   | .ok l@(.obj _) => some (LesseeFacts.ofJson l "nationality" "national" "resident")
   | _ =>
     let f := { LesseeFacts.ofJson j "tenantNationality" "tenantNational" "tenantResident" with company := none }
-    if f.nationality == "" && f.national.isNone && f.resident.isNone then none else some f
+    if f.nationality == .absent && f.national.isNone && f.resident.isNone then none else some f
 
 /-- The tenant of asset `i` (`{}`: nothing given). -/
 def lesseeOfAsset (g : CanonGlobal) (i : Nat) : LesseeFacts := (lesseeOnRecord? (assetJson g i)).getD {}
@@ -80,13 +83,15 @@ def tenantOfLine (g : CanonGlobal) (j : Json) : LesseeFacts := (lesseeOnRecord? 
 namespace LesseeFacts
 
 /-- A national of `country`: `"national"` when given, else the nationality compared; `none`: not given. -/
-def national? (f : LesseeFacts) (country : String) : Option Bool :=
+def national? (f : LesseeFacts) (country : CountryIn) : Option Bool :=
   match f.national with
   | some b => some b
-  | none => if f.nationality == "" then none else some (f.nationality == country.toUpper)
+  | none => match f.nationality with
+    | .absent | .bad _ => none
+    | .code c => some (country == .code c)
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem national?_explicit (f : LesseeFacts) (c : String) (b : Bool) (h : f.national = some b) : f.national? c = some b := by
+theorem national?_explicit (f : LesseeFacts) (c : CountryIn) (b : Bool) (h : f.national = some b) : f.national? c = some b := by
   simp [national?, h]
 
 end LesseeFacts
@@ -96,8 +101,8 @@ inductive LesseeTest where
   | nonNational
   | resident
   | nonResident
-  /-- the nationality is one of these (ISO) -/
-  | nationalities (l : List String)
+  /-- the nationality is one of these (ISO 3166; L057 (reviewer D6 2026-12-12): was a List String) -/
+  | nationalities (l : List Iso3166)
   | company
   | individual
   deriving Repr, Inhabited, BEq
@@ -105,12 +110,14 @@ inductive LesseeTest where
 namespace LesseeTest
 
 /-- `some` the test's value when its fact is given. -/
-def eval : LesseeTest → LesseeFacts → String → Option Bool
+def eval : LesseeTest → LesseeFacts → CountryIn → Option Bool
   | .national, f, c => f.national? c
   | .nonNational, f, c => (f.national? c).map (!·)
   | .resident, f, _ => f.resident
   | .nonResident, f, _ => f.resident.map (!·)
-  | .nationalities l, f, _ => if f.nationality == "" then none else some (l.any (·.toUpper == f.nationality))
+  | .nationalities l, f, _ => match f.nationality with
+    | .absent | .bad _ => none
+    | .code c => some (l.contains c)
   | .company, f, _ => f.company
   | .individual, f, _ => f.company.map (!·)
 
@@ -120,7 +127,7 @@ def fact : LesseeTest → String
   | .company | .individual => "whether the tenant is a company"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem eval_none (t : LesseeTest) (c : String) : t.eval {} c = none := by
+theorem eval_none (t : LesseeTest) (c : CountryIn) : t.eval {} c = none := by
   cases t <;> simp [eval, LesseeFacts.national?]
 
 end LesseeTest
@@ -136,8 +143,8 @@ inductive RentSide where
 
 structure RentLevy where
   name : String
-  /-- the model's ISO code: a tenant of that nationality is a national -/
-  country : String
+  /-- the model's ISO 3166 code: a tenant of that nationality is a national (L057 (reviewer D6 2026-12-12): was a String) -/
+  country : CountryIn
   rateBp : Int
   side : RentSide := .landlord
   /-- the let assets the levy reads (landlord side) -/
@@ -253,7 +260,7 @@ def family (l : RentLevy) : Family :=
   { name := s!"{l.oecd.code} {l.name}", covers := [l.oecd], run := fun _ g _ => l.charges g }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem charges_ofCanon (l : RentLevy) (c : Canon) : l.charges (CanonGlobal.ofCanon c) = [] := by
+theorem charges_ofCanon (l : RentLevy) (c : HouseholdLine) : l.charges (CanonGlobal.ofCanon c) = [] := by
   cases h : l.side <;> simp [charges, items, h, CanonGlobal.ofCanon]
 
 end RentLevy

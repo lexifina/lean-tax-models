@@ -60,3 +60,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard alcabala 553500 == 15000
 
 end PeGlobal.Transfers
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/dleg776.ocr.txt: "D.Leg. 776 art. 13 (OCR): escala progresiva acumulativa ... Hasta 15 UIT 0.2% Mas de 15 UIT y hasta 60 UIT 0.6% Mas de 60 UIT 1.0%", quoted; unit value law/elperuano_ds260-2024-ef.txt: "D.S. 260-2024-EF art. 1: Durante el año 2025, el valor de la Unidad Impositiva Tributaria (UIT) ... será de Cinco Mil Trescientos Cincuenta Soles y 00/100 (S/ 5 350,00)", quoted): impuesto predial 2025; band starts x 5,350; expected ticks (rate bp x amount) = band arithmetic at each start - 1 / = / + 1 and 10 % above the top start
+#guard PeGlobal.Transfers.predialSched.ticks 80249 == 1604980
+#guard PeGlobal.Transfers.predialSched.ticks 80250 == 1605000
+#guard PeGlobal.Transfers.predialSched.ticks 80251 == 1605060
+#guard PeGlobal.Transfers.predialSched.ticks 320999 == 16049940
+#guard PeGlobal.Transfers.predialSched.ticks 321000 == 16050000
+#guard PeGlobal.Transfers.predialSched.ticks 321001 == 16050100
+#guard PeGlobal.Transfers.predialSched.ticks 353100 == 19260000
+-- B4 unit-scaled statute tests: end

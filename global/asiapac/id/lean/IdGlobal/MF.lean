@@ -29,13 +29,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -44,7 +44,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -79,8 +79,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -89,8 +89,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   (if true && (!(otherPayer g "interest")) then viaRecord m args g "1100 capital income (final/schedular)" .interest (h.interest) "household interest" else [])
   ++ (if true then (let a := (if otherPayer g "interest" then split g h.interest else []); if a.any (0 < ·.2) then [flatCharge .pit "PPh on interest from a company or person (Pasal 17 rates)" (stackedFrom m args g "wages" ([]) a) (event := "household interest (other payer)") (statute := "UU PPh Pasal 4 (1) f, Pasal 17 (1) a") (base := sumInts (a.map (·.2)))] else []) else [])
   ++ (if true && (true) then viaRecord m args g "1100 capital income (final/schedular)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if true then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "PPh final persewaan tanah dan/atau bangunan (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household rent") (statute := "UU PPh Pasal 4 (2) d; PP 34/2017 Pasal 2 (10 % of the gross rent)")] else []) else [])
-  ++ (if true then (let a := split g (isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain))); if a.any (0 < ·.2) then [flatCharge .pit "Income tax on gains from unlisted shares (scale)" (stackedFrom m args g "wages" (([]) ++ (if true then (if otherPayer g "interest" then split g h.interest else []) else [])) a) (event := "disposals of unlisted shares") (statute := "UU PPh Pasal 4 (1) d, Pasal 17 (1) a") (base := sumInts (a.map (·.2)))] else []) else [])
+  ++ (if true then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "PPh final persewaan tanah dan/atau bangunan (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (eventTag := some .householdRent) (statute := "UU PPh Pasal 4 (2) d; PP 34/2017 Pasal 2 (10 % of the gross rent)")] else []) else [])
+  ++ (if true then (let a := split g (isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain))); if a.any (0 < ·.2) then [flatCharge .pit "Income tax on gains from unlisted shares (scale)" (stackedFrom m args g "wages" (([]) ++ (if true then (if otherPayer g "interest" then split g h.interest else []) else [])) a) (event := "disposals of unlisted shares") (onDisposal := true) (statute := "UU PPh Pasal 4 (1) d, Pasal 17 (1) a") (base := sumInts (a.map (·.2)))] else []) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

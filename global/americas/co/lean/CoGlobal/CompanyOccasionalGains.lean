@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.Corporate
 
 /-! # Domestic ordinary company: qualified fixed-asset occasional gains
 
@@ -88,8 +89,8 @@ def inputQualified (g : CanonGlobal) : Bool :=
     | _ => false
 
 def ordinaryCharge (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
-    c.tax == "Impuesto sobre la renta (personas jurídicas)"
+  c.oecd == .cit && c.bearer == .entity && c.level == .central &&
+    c.isId CoGlobal.Corporate.citId  -- L057 (reviewer D11): by the id its making rule sets (was: event "year" and the tax text)
 
 def adjusted (g : CanonGlobal) : CanonGlobal :=
   let amount := gain g
@@ -133,7 +134,7 @@ def notes (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String
     ["Corporate fixed-asset gain: confirmed domestic ordinary nonconsolidated taxpayer, current-year realization and final taxable occasional gain already in profit; fiscal cost/recapture fully declared, residual ordinary recovery retained. Accounting/fiscal equality and zero other ET240par6 adjustment terms qualify this profile; general minimum, sector, credit, loss, inventory, listed-share and foreign cases require other facts. Whole-COP convention retained before declaration/payment precision."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := (m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f)) ++ [family m],
     unsupported := fun args g => m.unsupported args g ++ notes m args g }

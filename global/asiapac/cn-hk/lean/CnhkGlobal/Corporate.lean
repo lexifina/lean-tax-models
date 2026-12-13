@@ -2,6 +2,7 @@ import CnhkGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import CnhkGlobal.FamilyIds
 
 /-!
 # Hong Kong 2025/26: profits tax on corporations and the royalty charge on non-residents (1200)
@@ -272,7 +273,7 @@ def rorEmployerRefundStatute (g : CanonGlobal) : String :=
     else "; s. 15 (1) (h): actual fully allowed employer ROR contribution block fully refunded on MPF-transition wind-up; only the principal not already included in company profit added; partial history/refunds and investment excess in profit unpriced" else ""
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some CnhkGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [sch43 g (cit.citCharge (companyAfterRetirementRecords g) (citStatute ++ employerMpfStatute g ++ rorEmployerRefundStatute g))]
        ++ wht.charges g.company
@@ -320,5 +321,20 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard royaltyTax { kind := .royalty, amount := 1000000, toCompany := false } == 45000
 #guard royaltyTax { kind := .royalty, amount := 10000000 } == 495000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
+
+-- O3C literal pins: begin
+-- provenance: statute (IRO Cap. 112 s. 21A (1) (a), (b) (ii): royalty to an associate: 100 %; otherwise "30%" deemed profit)
+-- 1,000,003 * 3 / 10 = 300,000.9 -> 300,000; stake 50.00 % is not "more than 50 %" (model rule), 50.01 % is
+#guard royaltyProfit { kind := .royalty, amount := 1000003, stakeBp := 5000 } == 300000
+#guard royaltyProfit { kind := .royalty, amount := 1000003, stakeBp := 5001 } == 1000003
+-- provenance: statute (IRO s. 21A (1) (a) proviso, DIPN22 para. 29: Commissioner's finding -> 30 % even for an associate)
+#guard royaltyProfitAt { id := "c", entity := .company, household := { id := "c" }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("commissionerSatisfiedNoHKOwnership", Lean.Json.bool true)]])])] } 0 { kind := .royalty, amount := 1000003, stakeBp := 6000 } == 300000
+-- provenance: statute (IRO s. 17 (1) (h)-(k), IRD MPF FAQ Q17: deduction "restricted to 15% of the total emoluments")
+-- emoluments 1,000,020: cap 1,000,020 * 15 / 100 = 150,003; paid 200,000 -> excess 200,000 - 150,003 = 49,997
+-- emoluments 1,000,040: cap 150,006 -> excess 49,994; emoluments 1,000,010 (not a multiple of 20) -> none
+#guard employeeMpfExpenseAdjustment (Lean.Json.mkObj [("employeeId", Lean.Json.str "e1"), ("emolumentsInPeriod", Lean.toJson (1000020 : Nat)), ("regularContributionsPaid", Lean.toJson (200000 : Nat)), ("provisionsForRegularContributions", Lean.toJson (0 : Nat)), ("paidAmountsPreviouslyAllowedAsProvision", Lean.toJson (0 : Nat))]) == some (200000, 49997)
+#guard employeeMpfExpenseAdjustment (Lean.Json.mkObj [("employeeId", Lean.Json.str "e1"), ("emolumentsInPeriod", Lean.toJson (1000040 : Nat)), ("regularContributionsPaid", Lean.toJson (200000 : Nat)), ("provisionsForRegularContributions", Lean.toJson (0 : Nat)), ("paidAmountsPreviouslyAllowedAsProvision", Lean.toJson (0 : Nat))]) == some (200000, 49994)
+#guard employeeMpfExpenseAdjustment (Lean.Json.mkObj [("employeeId", Lean.Json.str "e1"), ("emolumentsInPeriod", Lean.toJson (1000010 : Nat)), ("regularContributionsPaid", Lean.toJson (200000 : Nat)), ("provisionsForRegularContributions", Lean.toJson (0 : Nat)), ("paidAmountsPreviouslyAllowedAsProvision", Lean.toJson (0 : Nat))]) == none
+-- O3C literal pins: end
 
 end CnhkGlobal.Corporate

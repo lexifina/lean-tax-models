@@ -28,7 +28,7 @@ def vnpf : Contribution := { name := "vnpf", sched := Schedule.flat 600, floor :
 -- provenance: property (well-formedness of the parameter record)
 theorem vnpf_valid : TaxKernel.Contribution.wf vnpf = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let s := sumInts (c.adults.map fun a => vnpf.amount a.wages)
   Out.make c "VU" "VUV" 0 (employeeSocial := s)
     (detail := [Out.d "vnpf" s,

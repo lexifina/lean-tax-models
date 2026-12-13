@@ -18,6 +18,13 @@ Statutes wired for NZ (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 namespace NzGlobal.CxeConcepts
 open TaxKernel TaxKernel.Global Lean
 
+/-- "Not applicable" for a cap, bound, threshold or limit field of the records below (L061/L062, reviewer D3
+2026-12-12): the field holds no value at all, e.g. no cap on the credit, no employee limit. It is a marker, never an
+amount: every read of such a field tests `< 0` (or `== -1`) before any arithmetic and then skips the cap. A list bound
+written `-1` (the last band's upper bound, a tier with no upper end) means "no upper bound" in the same sense. -/
+@[reducible] def notApplicable : Int := -1
+
+
 /-! ## Concept engine (shared statutory concepts on a company line; generated, the same text in every model)
 
 Every concept key is optional. A line that gives none of them runs the released families unchanged (`wrapF_off`,
@@ -50,18 +57,26 @@ structure Ip where
   tiers : List (Int × Int)
   nexus : Bool := true
   statute : String
-/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`) -/
+/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`).
+Units (L065, reviewer D3 2026-12-12): `bands` = (upper bound in net tons, or −1 for none; deemed profit a day for each
+`perTons` net tons, in 1/100 of the currency unit); `tonDeemed` multiplies by 365 days and divides by `perTons * 100`,
+so the deemed profit it returns is annual and in currency units, like `profit`. `exemptBp` is a share (bp) of the
+actual shipping profit (`shippingProfit`) taken out of the ordinary charge: a share, with no period. -/
 structure Ton where
   bands : List (Int × Int) := []
   perTons : Int := 100
   exemptBp : Int := 10000
   statute : String
-/-- group loss relief: a group member's loss of the year set against this company's profit -/
+/-- group loss relief: a group member's loss of the year set against this company's profit.
+Reduced model (L008, reviewer D3 2026-12-12): a minimum stake and the share of a member's loss; the group's other
+conditions (residence, consolidation election, holding period) are not modelled. -/
 structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
   statute : String
-/-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
+/-- statutory tax holiday: (first year, last year, share of the profit exempt).
+Reduced model (L008, reviewer D3 2026-12-12): (first year, last year, exempt share) rows only; the holiday's
+qualifying conditions (sector, investment, approval) are not modelled (the input claims it). -/
 structure Hol where
   sched : List (Int × Int × Int)
   statute : String
@@ -69,8 +84,8 @@ structure Hol where
 structure Rd where
   extra : List (Int × Int) := []
   creditBp : Int := 0
-  creditBaseCap : Int := -1
-  creditCap : Int := -1
+  creditBaseCap : Int := notApplicable
+  creditCap : Int := notApplicable
   refundable : Bool := false
   tax : String := "R&D credit"
   statute : String
@@ -81,19 +96,23 @@ structure Turn where
   maxTurnover : Int
   minTurnover : Int := 0
   bands : List (Int × Int)
-  maxEmployees : Int := -1
+  maxEmployees : Int := notApplicable
   tax : String
   statute : String
-/-- property investment company regime: exempt (or distributions deducted) when it distributes enough -/
+/-- property investment company regime: exempt (or distributions deducted) when it distributes enough.
+Reduced model (L008, reviewer D3 2026-12-12): only the minimum distribution share and the two switches below; the
+regime's other conditions (listing, shareholders, asset and income tests, election) are not modelled. -/
 structure Reit where
   minDistBp : Int
   exempt : Bool := true
   statute : String
-structure Coop where
+/-- A cooperative regime as this module records it: only the citation of the provision (no condition or rate is
+modelled). Renamed from `Coop` (L067, reviewer D3 2026-12-12), which suggested a modelled regime. -/
+structure CoopCitation where
   statute : String
 /-- loans to individual shareholders: deemed interest and/or a tax on the loan -/
 structure Loan where
-  deemedRateBp : Int := -1
+  deemedRateBp : Int := notApplicable
   chargeBp : Int := 0
   tax : String := ""
   statute : String
@@ -102,22 +121,28 @@ structure Loan where
 deduction; or not deductible and a credit with its own caps -/
 structure Don where
   deductible : Bool := true
-  capProfitBp : Int := -1
-  capTurnoverBp : Int := -1
+  capProfitBp : Int := notApplicable
+  capTurnoverBp : Int := notApplicable
   withPayroll : Bool := false
-  capAbs : Int := -1
+  capAbs : Int := notApplicable
   either : Bool := false
   extraBp : Int := 0
   creditBp : Int := 0
-  creditBaseCapProfitBp : Int := -1
-  creditCapTurnoverBp : Int := -1
-  creditCapAbs : Int := -1
-  creditCapTaxBp : Int := -1
+  creditBaseCapProfitBp : Int := notApplicable
+  creditCapTurnoverBp : Int := notApplicable
+  creditCapAbs : Int := notApplicable
+  creditCapTaxBp : Int := notApplicable
   creditEither : Bool := true
   tax : String := "credit for donations"
   statute : String
 
+/-- The company concept parameters of one tax year. **Year (L055, reviewer D4 2026-12-12):** every structure above (`Part`
+… `Shared`) holds one tax year's figures only as a field of a `P`, and `year` names that year (`params` 2025,
+`params26` 2026). `wrap` checks it against the year of the model it wraps and reports a mismatch in `unsupported`
+(`wrap_year_ok`), so a 2026 table applied to another year's lines no longer goes unnoticed. -/
 structure P where
+  /-- the tax year of these parameters (L055) -/
+  year : Nat
   byProfit : Bool := false
   alias : List (String × String) := []
   flagAlias : List (String × String) := []
@@ -131,7 +156,7 @@ structure P where
   ring : Option Ring := none
   turn : Option Turn := none
   reit : Option Reit := none
-  coop : Option Coop := none
+  coop : Option CoopCitation := none
   loan : Option Loan := none
   don : Option Don := none
 
@@ -323,8 +348,32 @@ def extra (p : P) : Family :=
   { name := "concept inputs (company)", covers := [],
     run := fun _ g prev => if active g then extraCharges p g prev else [] }
 
+/-- The tax year a wrapped model answers (reviewer D7 2026-12-12, audit RG2 CXE-YEAR-NOTE): its `year`, except for a model
+whose year is a label (`year` 0, `yearLabel` such as "2022-2025", "2025 (YA 2026)", "2025-26"): that is the base model,
+which answers the 2025 lines (`DatedModel.forYear_2025`), so its year here is 2025. -/
+def modelTaxYear (m : GlobalModel) : Nat := if m.year == 0 then 2025 else m.year
+
+/-- L055 (reviewer D4 2026-12-12): the note when the parameters' year is not the year the model answers (D7: `modelTaxYear`;
+before, a label-year base model got a false note that its own 2025 parameters were applied to another year). -/
+def yearNote (p : P) (m : GlobalModel) : List String :=
+  if p.year == modelTaxYear m then [] else
+    [s!"company concepts: the {p.year} parameters were applied to a {m.yearLabel.getD (toString m.year)} line (no {m.yearLabel.getD (toString m.year)} parameters)"]
+
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with families := m.families.map (wrapF p) ++ [extra p],
+           unsupported := fun args g => m.unsupported args g ++ yearNote p m }
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L055: parameters of the model's own year add no note; any other year's are reported. -/
+theorem wrap_year_ok (p : P) (m : GlobalModel) (h : p.year = modelTaxYear m) (args : List String) (g : CanonGlobal) :
+    (wrap p m).unsupported args g = m.unsupported args g := by
+  simp [wrap, yearNote, h]
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+
+/-- D7: 2025 parameters (`params`) wrapped around a label-year base model (the 2025 model) add no note. -/
+theorem wrap_label_base_ok (p : P) (m : GlobalModel) (hp : p.year = 2025) (h0 : m.year = 0) (args : List String)
+    (g : CanonGlobal) : (wrap p m).unsupported args g = m.unsupported args g :=
+  wrap_year_ok p m (by simp [modelTaxYear, h0, hp]) args g
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
@@ -341,16 +390,20 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : active g = false) : adj p g = g :
   simp [adj, h]
 
 
+/-- Income Tax Act 2007 s. LY 4 (3)(a): "the lesser of— (a) $120 million, or the person's approved research and
+development cap". In force since 1 April 2019 (Taxation (Research and Development Tax Credits) Act 2019), so for 2025 and 2026. -/
+def rdtiBaseCap : Int := 120000000
+
 /-- the 2025 model -/
 def params : P :=
-  { grp := some { minStakeBp := 6600, statute := "Income Tax Act 2007 s. IC 5 (loss offset: 66 % common ownership)" },
-    rd := some { creditBp := 1500, tax := "R&D tax incentive", statute := "Income Tax Act 2007 subpart LY (RDTI: 15 % of eligible expenditure)" },
+  { year := 2025, grp := some { minStakeBp := 6600, statute := "Income Tax Act 2007 s. IC 5 (loss offset: 66 % common ownership)" },
+    rd := some { creditBp := 1500, creditBaseCap := rdtiBaseCap, tax := "R&D tax incentive", statute := "Income Tax Act 2007 subpart LY; s. LY 4 (2) (0.15 x total eligible R & D expenditure), (3)(a) (at most $120 million; approved cap and the $50,000 threshold of (1) not modelled)" },
     don := some { capProfitBp := 10000, statute := "Income Tax Act 2007 s. DB 41 (2) (up to the net income)" } }
 
 /-- the 2026 key -/
 def params26 : P :=
-  { grp := some { minStakeBp := 6600, statute := "Income Tax Act 2007 s. IC 5 (loss offset: 66 % common ownership)" },
-    rd := some { creditBp := 1500, tax := "R&D tax incentive", statute := "Income Tax Act 2007 subpart LY (RDTI: 15 % of eligible expenditure)" },
+  { year := 2026, grp := some { minStakeBp := 6600, statute := "Income Tax Act 2007 s. IC 5 (loss offset: 66 % common ownership)" },
+    rd := some { creditBp := 1500, creditBaseCap := rdtiBaseCap, tax := "R&D tax incentive", statute := "Income Tax Act 2007 subpart LY; s. LY 4 (2) (0.15 x total eligible R & D expenditure), (3)(a) (at most $120 million; approved cap and the $50,000 threshold of (1) not modelled)" },
     don := some { capProfitBp := 10000, statute := "Income Tax Act 2007 s. DB 41 (2) (up to the net income)" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
@@ -363,6 +416,28 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- L005 witness: the hypothesis `active g = false` holds for a household line. -/
 example : active { id := "w", household := { id := "w" } } = false := by decide
+
+/-! O6C exact-value pins for the 2026 key (params26). Source: lexifina/new-zealand-law blob 386dbc93 (IC 5 1c00de49,
+LY 4 16700b0e, DB 41 8ee80deb); the 66 % is IC 3 "common voting interests that add up to at least 66%". -/
+def o6cG (s : String) : Option CanonGlobal :=
+  match Json.parse s with | .ok j => (match parseGlobal j with | .ok g => some g | .error _ => none) | .error _ => none
+def o6cCit : List Charge := [flatCharge .cit "income tax" 50000000]
+def o6cRd (p : P) (g : CanonGlobal) : Int :=
+  ((extraCharges p g o6cCit).filter (fun c => c.tax == "R&D tax incentive")).foldl (fun s c => s + c.due) 0
+-- provenance: statute (IC 3 / IC 5: 66 % common ownership is enough. Stake 6,600 bp, loss 1,234,567, profit 9,876,543: the
+-- whole loss 1,234,567 is exempt, as it is below the 9,876,543 left; at 6,599 bp nothing is grouped)
+#guard (o6cG "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000000,\"profit\":9876543,\"groupLossClaimed\":1234567,\"groupStakeBp\":6600}}").map (fun g => (deltas params26 g).1) == some 1234567
+-- provenance: statute (IC 5 (1)(a): below the minimum common ownership no loss offset; stake 6,599 bp gives 0)
+#guard (o6cG "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000000,\"profit\":9876543,\"groupLossClaimed\":1234567,\"groupStakeBp\":6599}}").map (fun g => (deltas params26 g).1) == some 0
+-- provenance: statute (LY 4 (2): 0.15 x 3,456,789 = 518,518.35, rounded down 518,518; credit against a CIT of 50,000,000)
+#guard (o6cG "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000000,\"profit\":9876543,\"rdSpend\":3456789}}").map (o6cRd params26) == some (-518518)
+-- provenance: statute (LY 4 (3)(a): spend 134,567,891 is capped at $120 million; 0.15 x 120,000,000 = 18,000,000)
+#guard (o6cG "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":200000000,\"profit\":98765432,\"rdSpend\":134567891}}").map (o6cRd params26) == some (-18000000)
+-- provenance: statute (DB 41 (3): gifts 2,345,678, profit after gifts -1,500,000, so net income without DB 41 is 845,678;
+-- deduction limited to 845,678, the other 2,345,678 - 845,678 = 1,500,000 is added back)
+#guard (o6cG "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":20000000,\"profit\":-1500000,\"charitableDonations\":2345678}}").map (fun g => (deltas params26 g).2.1) == some 1500000
+-- provenance: statute (LY 4 (3)(a) figure: $120 million)
+theorem o6c_rdtiBaseCap : rdtiBaseCap = 120000000 := rfl
 
 end NzGlobal.CxeConcepts
 

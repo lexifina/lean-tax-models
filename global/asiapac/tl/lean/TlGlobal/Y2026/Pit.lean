@@ -77,12 +77,12 @@ namespace TlGlobal.Y2026
 open TaxKernel
 
 /-- Total annual positive household income used for the official poverty threshold test. -/
-def householdIncome (c : Canon) : Int :=
+def householdIncome (c : HouseholdLine) : Int :=
   sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) +
     pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
 
 /-- Optional per-child disability flag (`children[i].disabled`, default `false`). -/
-def childDisabled (c : Canon) (idx : Nat) : Bool :=
+def childDisabled (c : HouseholdLine) (idx : Nat) : Bool :=
   boolField ((TaxKernel.K.«children».arr c.raw)[idx]?.getD Lean.Json.null) "disabled" false
 
 /-- DL 18/2012 art. 10.º n.º 1 (as amended by DL 23/2026) and n.º 2 (as amended by DL 1/2024),
@@ -109,7 +109,7 @@ private def sortDesc : List Int → List Int
     Poverty threshold: US$ 1.90/day = US$ 693.50/year per capita (`2 * income <= 1387 * members`,
     DM 27/2012 arts. 1.º n.º 1 and 2.º as republished by DM 24/2024).
     Cap: at most 3 children per household, preferring highest component amounts (DM 27/2012 art. 3.º n.º 4). -/
-def bolsaDaMae2026 (c : Canon) : Int :=
+def bolsaDaMae2026 (c : HouseholdLine) : Int :=
   let hasEligibleAdult :=
     c.adults.zipIdx.any fun (a, i) => a.age >= 17 && TlTax.isTaxResident c i
   let members : Int := c.adults.length + c.children.length
@@ -125,7 +125,7 @@ def bolsaDaMae2026 (c : Canon) : Int :=
     12 * sumInts topThreeMonthly
 
 /-- 2026 PIT + social security + Bolsa da Mãe output. -/
-def out2026 (c : Canon) : Out :=
+def out2026 (c : HouseholdLine) : Out :=
   let o := TlTax.out c
   let bdm := bolsaDaMae2026 c
   { o with
@@ -133,11 +133,11 @@ def out2026 (c : Canon) : Out :=
     detail := o.detail ++ [Out.d "bolsaDaMae" bdm] }
 
 /-- 2026 PIT line function for `TlGlobal.Y2026.plan`. -/
-def pit2026 (_args : List String) (c : Canon) : Lean.Json :=
+def pit2026 (_args : List String) (c : HouseholdLine) : Lean.Json :=
   (out2026 c).toJson
 
 private def mkTestCanon (wages : Int) (ages : List Nat)
-    (raw : Lean.Json := Lean.Json.null) : Canon :=
+    (raw : Lean.Json := Lean.Json.null) : HouseholdLine :=
   { id := "test",
     year := 2026,
     adults := [{ age := 35, wages := wages }],

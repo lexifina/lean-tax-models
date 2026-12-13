@@ -1,5 +1,6 @@
 import NlGlobal.Transfers
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-!
 # NL 2026: erfbelasting (4300) (builder 2, y2026 S3)
@@ -65,7 +66,7 @@ def borApply (t : Transfer) : Transfer :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4300 erfbelasting", covers := [.estate],
+  [{ name := "4300 erfbelasting", id := some NlGlobal.FamilyIds.fam4300Erfbelasting, covers := [.estate],
      run := fun args g prev =>
        let g := { g with transfers := g.transfers.map borApply }
        erfbelasting26.charges (g.transfers.filter fun t => t.kind == .inheritance && t.relation != .charity)

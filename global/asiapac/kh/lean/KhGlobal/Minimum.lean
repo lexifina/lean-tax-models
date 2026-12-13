@@ -1,6 +1,7 @@
 import KhGlobal.Resource
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KhGlobal.FamilyIds
 
 /-!
 # Cambodia: ordinary company minimum tax, 2025 and 2026
@@ -67,7 +68,7 @@ def statute : String :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != "1200 corporate income tax and withholding" then f else
+      if f.id != some KhGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding then f else
       { f with run := fun args g prev =>
         let prior := f.run args g prev
         if g.entity != .company || Resource.selected g then prior else

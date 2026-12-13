@@ -2,6 +2,7 @@ import JpGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import JpGlobal.FamilyIds
 
 /-!
 # Japan 2025: inheritance and gift tax (4300)
@@ -37,7 +38,7 @@ def gift : InheritanceTax :=
 -- provenance: property (well-formedness of the parameter record)
 theorem gift_valid : TaxKernel.Global.InheritanceTax.wf gift = true := by decide
 def inhF : Family :=
-  { name := "4300 相続税・贈与税", covers := [.estate],
+  { name := "4300 相続税・贈与税", id := some JpGlobal.FamilyIds.fam4300, covers := [.estate],
     run := fun _ g _ => inh.charges (g.transfers.filter (·.kind == .inheritance)) "相続税法 arts. 15-16 (sole statutory heir)"
       ++ gift.charges (g.transfers.filter (·.kind == .gift)) "相続税法 arts. 21-5, 21-7; 租特 70-2-4 (一般税率)" }
 /-- 租特 art. 70-2-5 (1): gifts from a lineal ascendant to a recipient aged 18+ on 1 January (特例税率). -/
@@ -368,7 +369,7 @@ def mergeByRecipient (ts : List Transfer) : List Transfer :=
       some { t with value := tot, assessed := tot }) ++ ts.filter (fun t => !plainP t)
 
 def inhF2 : Family :=
-  { name := "4300 相続税・贈与税", covers := [.estate],
+  { name := "4300 相続税・贈与税", id := some JpGlobal.FamilyIds.fam4300, covers := [.estate],
     run := fun _ g _ => if annualGiftRecordsFacts25 g then
       annualMixedGiftCharges25 (annualGiftRecordAggregate25 g)
       else if annualMixedGiftFacts25 g then annualMixedGiftCharges25 g

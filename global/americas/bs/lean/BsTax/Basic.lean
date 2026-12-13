@@ -39,7 +39,7 @@ def ni : Contribution := Contribution.flatCapped "nationalInsurance" rate ceilin
 -- provenance: property (well-formedness of the parameter record)
 theorem ni_valid : TaxKernel.Contribution.wf ni = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let s := sumInts (c.adults.map fun a => if a.age < 65 && !(a.age >= 60 && a.wages > 0 && a.wages <= 21060) then ni.amount a.wages else 0)
   let uns :=
     (if c.adults.any (fun a => a.wages > ceiling25) then
@@ -57,5 +57,14 @@ def out (c : Canon) : Out :=
 
 def country : Country :=
   { code := "BS", name := "The Bahamas (employed person)", currency := "BSD", year := "2025", compute := out }
+
+-- provenance: statute (NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) and reg. 23(1)(d), (1A): employee 4.65 %; ages 65+ and the 60-64 class at or below half the $810 weekly ceiling (810*52/2 = 21060) excluded)
+-- age 64, 21061: 21061*465/10000 = 979.3 -> 979; age 64, 21060: excluded -> 0; age 65, 30000: excluded -> 0 with the 65+ note
+#guard (out { id := "t", adults := [{ age := 64, wages := 21061 }] }).employeeSocial == 979
+#guard (out { id := "t", adults := [{ age := 64, wages := 21060 }] }).employeeSocial == 0
+#guard (out { id := "t", adults := [{ age := 65, wages := 30000 }] }).employeeSocial == 0
+#guard (out { id := "t", adults := [{ age := 65, wages := 30000 }] }).unsupported.length == 1
+#guard (out { id := "t", adults := [{ age := 64, wages := 21060 }] }).unsupported.length == 1
+#guard (out { id := "t", adults := [{ age := 59, wages := 21060 }] }).unsupported.length == 0
 
 end BsTax

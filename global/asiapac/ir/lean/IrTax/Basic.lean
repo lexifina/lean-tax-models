@@ -98,7 +98,7 @@ def ssoInsured (w : Int) : Int := pos w * ssoInsuredPct / 100
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ssoInsuredPct + 18 + 3 = 28 ∧ ssoInsuredPct + 20 + 3 = 30 ∧ ssoInsured 1000000000 = 70000000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let per := c.adults.map fun a => salaryTax a.wages
   let t := sumInts per
   let w5 := (c.bool? "w5Contrib").getD true

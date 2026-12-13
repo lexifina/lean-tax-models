@@ -36,3 +36,18 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["CNAMGS 4,1 % up to 2 500 000 F a month (CNAMGS page; decree not held); CNSS employer contributions not modelled"] else [])
 
 end GaGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Décret n°0022 art. 38 (4,1 %), monthly ceiling 2 500 000 F (CNAMGS); rate 4,1 %, ceiling monthly 2 500 000 a month x 12 = 30,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GaGlobal.cnamgs.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 299999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12299999590]
+#guard ((GaGlobal.cnamgs.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 300000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12300000000]
+#guard ((GaGlobal.cnamgs.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 300000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [12300000000]
+-- provenance: statute (CGI 2025 art. 401-404 (rate and base, read); CNSS ceiling 1 500 000 F a month: CLEISS 'Les cotisations au Gabon', table 'Taux de cotisation au 1er janvier 2023'; rate 2 %, ceiling monthly 1 500 000 a month x 12 = 18,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GaGlobal.fnh.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 179999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3599999800]
+#guard ((GaGlobal.fnh.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 180000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3600000000]
+#guard ((GaGlobal.fnh.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 180000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3600000000]
+-- provenance: statute (CLEISS 'Les cotisations au Gabon', table 'Taux de cotisation au 1er janvier 2023' as shown on 6 May 2025 (an archived copy 20250506125305, R4/fetch/p16/cleiss_gabon_wb20; rate 16 %, ceiling monthly 1 500 000 a month x 12 = 18,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GaGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 179999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [28799998400]
+#guard ((GaGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 180000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [28800000000]
+#guard ((GaGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 180000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [28800000000]
+-- B2 payroll tests: end

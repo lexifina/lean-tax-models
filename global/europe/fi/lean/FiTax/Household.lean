@@ -28,24 +28,24 @@ def centsField (j : Json) (k : String) (dflt : Int) : Int :=
   | .ok (.num n) => numCents n
   | _ => dflt
 
-def rawAdults (c : Canon) : List Json :=
+def rawAdults (c : HouseholdLine) : List Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
 /-- Adult `i`'s field `k` in cents: from the raw line when present (keeps the cents), else 100 × the parsed unit. -/
-def adultCents (c : Canon) (i : Nat) (k : String) (dflt : Int) : Int :=
+def adultCents (c : HouseholdLine) (i : Nat) (k : String) (dflt : Int) : Int :=
   match (rawAdults c)[i]? with
   | some j => centsField j k (100 * dflt)
   | none => 100 * dflt
 
-def topCents (c : Canon) (k : String) (dflt : Int) : Int := centsField c.raw k (100 * dflt)
+def topCents (c : HouseholdLine) (k : String) (dflt : Int) : Int := centsField c.raw k (100 * dflt)
 
 /-- Spouses in the sense of TVL 7 §: married, or cohabiting with a (common) child. -/
-def spouses (c : Canon) : Bool :=
+def spouses (c : HouseholdLine) : Bool :=
   c.adults.length == 2 && (c.married || ((c.bool? "cohabiting").getD false && !c.children.isEmpty))
 
-def minors (c : Canon) : Nat := (c.children.filter (fun k => k.age < 18)).length
+def minors (c : HouseholdLine) : Nat := (c.children.filter (fun k => k.age < 18)).length
 
 /-- TVL 33 b §: unlisted dividends `d` on shares with net asset value `na` → (capital-income part, earned part). -/
 def unlistedSplit (d na : Int) : Int × Int :=
@@ -67,13 +67,13 @@ fetched2026-11-27, SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f02418723
 The classified part is excluded from TVL capital income in2025/2026.
 Payment-based source tax is separately modelled by FiGlobal.FinalInterest.
 Original Yle provenance: jobs/ownfi/X4e_conditions.md. -/
-def finalSourceInterestOf (c : Canon) : Int :=
+def finalSourceInterestOf (c : HouseholdLine) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
   min (pos (topCents c "interest" c.interest)) (pos (topCents c "fiFinalSourceInterest" 0))
 
 /-- TVL139: classified source-taxed interest is outside taxable capital income;
 other interest remains in the ordinary TVL assessment,2025/2026. -/
-def householdCapital (c : Canon) : Int :=
+def householdCapital (c : HouseholdLine) : Int :=
   topCents c "interest" c.interest - finalSourceInterestOf c
     + pctOf listedDividendTaxable (topCents c "dividends" c.dividends)
     + topCents c "capitalGains" c.capitalGains + topCents c "rentalIncome" c.rentalIncome
@@ -95,7 +95,7 @@ Only2025/2026 keys: historical rate notices have not been read for this input.
 ETK annual rate notice already cited by Params/2026Years: employee2025
 "7,15"/"8,65" (53-62); employee2026 "7,3". Age17-67/YEL exclusions retained.
 Insured base enters both cash contribution and TVL96 deduction via tyel. -/
-def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
+def pensionBaseOf (c : HouseholdLine) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let j := ((rawAdults c)[i]?).getD Json.null
   let base := centsField j "socialContributionAssessmentBase" 0
@@ -122,7 +122,7 @@ Vero official social-insurance-contributions table, updated8December2025,
 SHA256903fade62184ccf744fcef422d6a515f8c9732952001875980d63a314f7f4b51:
 "Employee's unemployment insurance contribution"2025"0.59%",2026"0.89%";
 existing year-specific rates are unchanged. -/
-def unemploymentBaseOf (c : Canon) (i : Nat) : Option Int :=
+def unemploymentBaseOf (c : HouseholdLine) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let j := ((rawAdults c)[i]?).getD Json.null
   let base := centsField j "socialContributionAssessmentBase" 0
@@ -148,7 +148,7 @@ SHA256 903fade62184ccf744fcef422d6a515f8c9732952001875980d63a314f7f4b51):
 Conditions: Finnish health-insurance coverage is an input fact (confirmed positive
 socialContributionAssessmentBase or fiEmployeeHealthInsuranceAssessmentBase); age < 68
 and annual threshold modelled in Assess.dailyAllowance; TVL 96(1) deduction retained. -/
-def dailyBaseOf (c : Canon) (i : Nat) : Option Int :=
+def dailyBaseOf (c : HouseholdLine) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let j := ((rawAdults c)[i]?).getD Json.null
   let base := centsField j "socialContributionAssessmentBase" 0
@@ -160,7 +160,7 @@ not trading profit. This input profile covers a constant full insured year,
 first adult, no separate employment wages. Partial-year/change-of-base and
 mixed YEL/employment salary assessments remain outside this profile.
 Official Vero 2025/2026 annual figures: ownfi/X114_conditions.md. -/
-def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int :=
+def yelDailyBaseOf (c : HouseholdLine) (i : Nat) (age : Nat) (wages : Int) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let insured := (c.bool? "fiYel").getD false
   let months := (c.raw.getObjValAs? Int "fiYelInsuredMonths").toOption.getD 12
@@ -168,7 +168,7 @@ def yelDailyBaseOf (c : Canon) (i : Nat) (age : Nat) (wages : Int) : Option Int 
   if insured && i == 0 && age ≥ 18 && age < 68 && months == 12 && wages == 0 && base > 0 then some base else none
 
 /-- The persons of a household. -/
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   let n := c.adults.length
   let cap := householdCapital c
   let (uc, ue) := unlistedSplit (topCents c "fiUnlistedDividends" 0) (topCents c "fiNetAssets" 0)
@@ -214,7 +214,7 @@ def finishCouple (sa sb : Stage) (pa pb : Person) (n : Nat) : Result × Result :
    { st := sb, final := tb2, capitalTax := sb.capitalTax, deficitUsed := cb - lb2, deficitLost := lb2 })
 
 /-- All persons' results. -/
-def results (r : Rates) (c : Canon) : List Result :=
+def results (r : Rates) (c : HouseholdLine) : List Result :=
   let ps := persons c
   let sts := match ypFor c.year with
     | some q => ps.map (stageY q r)
@@ -247,7 +247,7 @@ def childBenefitMonth (ages : List Nat) (single : Bool) : Int :=
         + go rest (i + 1)
   go elig 0
 
-def childBenefit (c : Canon) : Int :=
+def childBenefit (c : HouseholdLine) : Int :=
   let single := !c.married && !(c.bool? "cohabiting").getD false -- Lapsilisälaki 796/1992 7 § 3 mom.
   match ypFor c.year with
   | some q =>
@@ -270,7 +270,7 @@ def sumBy (l : List Result) (f : Result → Int) : Int := l.foldl (fun a x => a 
 def toEur (x : Int) : Int := divR .halfUp x 100
 
 /-- The rates of a household: Helsinki by default; `municipalRateBp` / `churchRateBp` override. -/
-def ratesOf (c : Canon) : Rates :=
+def ratesOf (c : HouseholdLine) : Rates :=
   { municipal := (c.int? "municipalRateBp").getD (match ypFor c.year with | some q => q.average | none => averageMunicipalRate), -- no municipality stated: weighted national average rate of the year (Kuntaliitto), as used by OECD Taxing Wages and Eurostat earn_nt_net
     church := (c.int? "churchRateBp").getD 0 }
 
@@ -285,14 +285,14 @@ def personJson (x : Result) : Json :=
     ("deficitCreditLostCents", toJson x.deficitLost)]
 
 /-- The four OECD lines at the national average municipal rate (7,54 %, no church tax), in cents. -/
-def oecdLines (c : Canon) : List (String × Json) :=
+def oecdLines (c : HouseholdLine) : List (String × Json) :=
   let avg := match ypFor c.year with | some q => q.average | none => averageMunicipalRate
   let rs := results { municipal := avg, church := 0 } c
   [("oecd754_CGITFP_cents", toJson (sumBy rs Result.stateTotal + sumBy rs (·.st.yle))),
    ("oecd754_SLT_cents", toJson (sumBy rs Result.local)),
    ("oecd754_EECSSC_cents", toJson (sumBy rs Result.employee))]
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let r := ratesOf c
   let rs := results r c
   let cb := childBenefit c

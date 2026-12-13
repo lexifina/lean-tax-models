@@ -18,6 +18,7 @@ theorem married_mono : Monotone' marriedSched.ticks := Schedule.ticks_mono_of_pr
 theorem single_mono : Monotone' singleSched.ticks := Schedule.ticks_mono_of_progressive _ single_progressive
 theorem parent_mono : Monotone' parentSched.ticks := Schedule.ticks_mono_of_progressive _ parent_progressive
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem married_convex : Convex marriedSched.ticks := Schedule.ticks_convex _ married_progressive
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem single_convex : Convex singleSched.ticks := Schedule.ticks_convex _ single_progressive

@@ -46,6 +46,7 @@ def Transfer.valueBy (b : ValueBasis) (t : Transfer) : Int := (t.atBasis b).stat
 
 theorem Transfer.atBasis_assessed (t : Transfer) : t.atBasis .assessed = t := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem Transfer.valueBy_assessed (t : Transfer) : t.valueBy .assessed = t.statutoryValue := rfl
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 

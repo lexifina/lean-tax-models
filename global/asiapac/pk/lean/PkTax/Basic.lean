@@ -235,7 +235,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
 
 /-- ITO section 90(4): qualifying minor-child asset income belongs to the transferor.
 The explicit zero-based parent index controls. Absent that fact, higher earned income is a disclosed proxy. -/
-def childAttributedInterest (c : Canon) (i : Nat) : Int :=
+def childAttributedInterest (c : HouseholdLine) (i : Nat) : Int :=
   let ranked := (c.adults.zipIdx).foldl (fun best (a, n) =>
     if a.wages + a.selfEmployment + a.pension > best.2 then (n, a.wages + a.selfEmployment + a.pension) else best) (0, (0 : Int))
   let kids := (TaxKernel.K.«children».arr c.raw).toList
@@ -247,21 +247,21 @@ def childAttributedInterest (c : Canon) (i : Nat) : Int :=
 /-- ITO ss.9-11: capitalGains declares the allocated nonexempt amount for 4AB;
  an adult pkTaxableCapitalGains supplies the actual nonexempt amount (including zero).
  Automatic asset exemption eligibility and allocation are not computed. -/
-def taxableGainsFor (c : Canon) (i : Nat) (fallback : Int) : Int :=
+def taxableGainsFor (c : HouseholdLine) (i : Nat) (fallback : Int) : Int :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   pos ((a.getObjValAs? Int "pkTaxableCapitalGains").toOption.getD fallback)
 
 /-- ITO s.12(2A)(ii): declaration covers all supplied pension from continued employment. -/
-def continuesFormerEmployerFor (c : Canon) (i : Nat) : Bool :=
+def continuesFormerEmployerFor (c : HouseholdLine) (i : Nat) : Bool :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkContinuesFormerEmployer").toOption.getD false
 
 /-- ITO ss.2(19A)/63/149(1A): declaration of the pensioner and contribution conditions. -/
-def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
+def pensionFundEligibleFor (c : HouseholdLine) (i : Nat) : Bool :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
@@ -270,7 +270,7 @@ def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
 /-- ITO ss.39(1)(la),(3),85(5): actual nonexempt gift receipts, attributed to this adult.
  The amount declares completed receipt, valuation, relationship/payment conditions,
  and no other-head duplication or exemption; those conditions are not inferred. -/
-def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
+def taxableGiftReceiptsFor (c : HouseholdLine) (i : Nat) : Int :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
@@ -280,14 +280,14 @@ def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
  Negative amounts are losses; attribution, allowable expenses and absence of duplication are declarations.
  Current property losses are applied to positive Business and ordinary Other Sources in person/person26;
  capital-head adjustments and loss carry-forward are uncomputed. -/
-def netPropertyIncomeFor (c : Canon) (i : Nat) : Option Int :=
+def netPropertyIncomeFor (c : HouseholdLine) (i : Nat) : Option Int :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Int "pkNetPropertyIncome").toOption
 
 /-- ITO s.58: supplied negative business income is speculation loss when this declaration is true. -/
-def speculationBusinessLossFor (c : Canon) (i : Nat) : Bool :=
+def speculationBusinessLossFor (c : HouseholdLine) (i : Nat) : Bool :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
@@ -303,7 +303,7 @@ Complete adult.pkRentalIncome amounts declare each owner's actual gross rental i
 otherwise household.pkRentalOwner declares the sole owner's zero-based adult index.
 Ownership and ascertainable shares are input facts, not inferred from marital status.
 An explicit adult.pkNetPropertyIncome remains the complete net property head. -/
-def attributedRentalIncome? (c : Canon) (i : Nat) : Option Int :=
+def attributedRentalIncome? (c : HouseholdLine) (i : Nat) : Option Int :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let amounts := (List.range c.adults.length).map fun k =>
@@ -317,13 +317,13 @@ def attributedRentalIncome? (c : Canon) (i : Nat) : Option Int :=
       else none
     | none => none
 
-def rentalOwnershipNotes (c : Canon) : List String :=
+def rentalOwnershipNotes (c : HouseholdLine) : List String :=
   if c.adults.length > 1 && c.rentalIncome != 0 && (attributedRentalIncome? c 0).isNone then
     ["ITO s.66(1): actual ownership and definite ascertainable shares are not supplied. Existing aggregate rent allocation is a convention, not an ownership determination. Supply household.pkRentalOwner for a sole owner, or complete adult.pkRentalIncome amounts for all adults; adult.pkNetPropertyIncome declares the complete documented net head. Invalid owner indexes and incomplete gross allocations do not establish ownership."]
   else []
 
 /-- ITO151(1)(a)-(c)/DivisionIIIA: source category of this individual's debt return. -/
-def profitOnDebtCategoryFor (c : Canon) (i : Nat) : String :=
+def profitOnDebtCategoryFor (c : HouseholdLine) (i : Nat) : String :=
   let rawHH := (c.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
@@ -335,11 +335,11 @@ def profitOnDebtCategoryFor (c : Canon) (i : Nat) : String :=
   | none => householdCategory
   | some _ => (a.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD ""
 
-def profitOnDebtNotes (c : Canon) : List String :=
+def profitOnDebtNotes (c : HouseholdLine) : List String :=
   if c.interest == 0 then [] else
     ["ITO7B/151(1)(a)-(c)/DivisionIIIA, TY2026/TY2027: bankDeposit is the existing default20% gross source assumption. adult.pkProfitOnDebtCategory, or household.pkProfitOnDebtCategory, declares nationalSavings (NationalSavings/PostOffice) or individualGovernmentSecurity at15%. Individual receipt, eligible payer/account/security and absence of exemption are declared facts. Explicit unknown categories receive no debt charge and an unsupported result; no listed source rate is inferred. Other supplied income heads remain active. Mixed debt classes, other section151 payer categories and independent exemption/ownership verification are not computed. Gross debt return above5million remains ordinary taxable income before permitted current loss setoff."]
 
-def compute (c : Canon) : Out :=
+def compute (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let minWage := c.int? "pkMinWageMonthly"
@@ -423,3 +423,45 @@ def mixCase (bus : Int) : Int :=
 #guard superTax 150000001 - superTax 150000000 = 1500000
 
 end PkTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ito2001_fbr_upto20260630_20261211.txt: "00 Rs. 30,000 + 15% of the amount but does not exceed Rs. 2,200,000 exceeding Rs. 1,200,000 4. Where taxable income exceeds Rs. 2,200,000 Rs. 180,000 + 25% of the amount but does not exceed Rs. 3,200,000 exceeding Rs. 2,200,000 5. Where taxable income exceeds Rs. 3,200,000 Rs. 430,000 + 30% of the amount but does not exceed Rs. 4,100,000 exceeding Rs. 3,200,000 6. Where taxable income ex", quoted; bands as printed: from 0: 0 %; from 600,000: 1 %; from 1,200,000: 11 %; from 2,200,000: 23 %; from 3,200,000: 30 %; from 4,100,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PkTax.salaried.ticks 599999 == 0
+#guard PkTax.salaried.ticks 600000 == 0
+#guard PkTax.salaried.ticks 600001 == 100
+#guard PkTax.salaried.ticks 1199999 == 59999900
+#guard PkTax.salaried.ticks 1200000 == 60000000
+#guard PkTax.salaried.ticks 1200001 == 60001100
+#guard PkTax.salaried.ticks 2199999 == 1159998900
+#guard PkTax.salaried.ticks 2200000 == 1160000000
+#guard PkTax.salaried.ticks 2200001 == 1160002300
+#guard PkTax.salaried.ticks 3199999 == 3459997700
+#guard PkTax.salaried.ticks 3200000 == 3460000000
+#guard PkTax.salaried.ticks 3200001 == 3460003000
+#guard PkTax.salaried.ticks 4099999 == 6159997000
+#guard PkTax.salaried.ticks 4100000 == 6160000000
+#guard PkTax.salaried.ticks 4100001 == 6160003500
+#guard PkTax.salaried.ticks 4510000 == 7595000000
+-- provenance: statute (law/ito2001_fbr_upto20260630_20261211.txt: "1,200,000 but does not exceed Rs. amount exceeding Rs. 4. 1,600,000 Where taxable income exceeds .. Rs. 1,200,000 Rs. 170,000 + 30% of the 1,600,000 but does not exceed Rs. amount exceeding Rs. 3,200,000 1,600,000 5. Where taxable income exceeds Rs. Rs. 650,000 + 40% of the 3,200,000 but does not exceed Rs. amount exceeding Rs. 5,600,000 3,200,000 6. Where taxable income exceeds Rs. Rs.", quoted; bands as printed: from 0: 0 %; from 600,000: 15 %; from 1,200,000: 20 %; from 1,600,000: 30 %; from 3,200,000: 40 %; from 5,600,000: 45 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PkTax.general.ticks 599999 == 0
+#guard PkTax.general.ticks 600000 == 0
+#guard PkTax.general.ticks 600001 == 1500
+#guard PkTax.general.ticks 1199999 == 899998500
+#guard PkTax.general.ticks 1200000 == 900000000
+#guard PkTax.general.ticks 1200001 == 900002000
+#guard PkTax.general.ticks 1599999 == 1699998000
+#guard PkTax.general.ticks 1600000 == 1700000000
+#guard PkTax.general.ticks 1600001 == 1700003000
+#guard PkTax.general.ticks 3199999 == 6499997000
+#guard PkTax.general.ticks 3200000 == 6500000000
+#guard PkTax.general.ticks 3200001 == 6500004000
+#guard PkTax.general.ticks 5599999 == 16099996000
+#guard PkTax.general.ticks 5600000 == 16100000000
+#guard PkTax.general.ticks 5600001 == 16100004500
+#guard PkTax.general.ticks 6160000 == 18620000000
+-- provenance: statute (law/ito2001_fbr_upto20260630_20261211.txt: "ion (1A) of Section 235 shall be as set out in the TABLE under:- TABLE S. No Gross amount of monthly bill Tax (1) (2) (3) 1. Where the amount does not exceed Rs. 30,000 Rs.3,000 2. Where the amount exceeds Rs. 30,000 but does not exceed Rs. Rs.5,000 50,000 3. Where the amount exceeds Rs. 50,000 but does not exceed Rs. Rs.10,000 100,000 4. Retailers and service providers as notified by th", quoted; bands as printed: from 0: 0 %; from 100,000: 5 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PkTax.pensionSched.ticks 9999999 == 0
+#guard PkTax.pensionSched.ticks 10000000 == 0
+#guard PkTax.pensionSched.ticks 10000001 == 500
+#guard PkTax.pensionSched.ticks 11000000 == 500000000
+-- B3 band statute tests: end

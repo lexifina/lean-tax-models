@@ -46,7 +46,7 @@ def rate26 : PropRate := { bands := [{ rateNum := 3 }], rateDen := 20 }
 def charges (r : PropRate) (st : String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company || (g.disposals.filter inScope).isEmpty then [] else
   [charge .pit tax (isum ((g.disposals.filter inScope).map indexedGain)) (fun _ => gains g.disposals) (fun v => r.due v)
-     (event := "disposals") (statute := st)]
+     (event := "disposals") (onDisposal := true) (statute := st)]
 
 def notesOf (g : CanonGlobal) : List String :=
   []
@@ -73,5 +73,15 @@ def notes26 (g : CanonGlobal) : List String := notesOf g
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":5000000,\"cost\":2000000,\"heldMonths\":60,\"indexBp\":12500}]}") == [375000]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":5000000,\"cost\":2000000,\"heldMonths\":60,\"indexBp\":12500}]}") == [375000]
+
+-- O5B statute tests: begin
+/- ZPDG čl. 77 (law/rs_zpdg_mfin_consolidation_sg80-2026_20261127.txt, consolidated to SG 80/2026): "Стопа пореза на
+   капитални добитак износи 15%". Gain 3 456 780 - 1 234 560 = 2 222 220; x 15 % = 333 333.
+   čl. 72a st. 1 t. 5: no tax where held "непрекидно најмање десет година": 120 months -> no charge; 119 months -> taxed. -/
+-- provenance: statute (ZPDG čl. 77 15 %; čl. 72a st. 1 t. 5 ten-year holding)
+#guard dues family26 (gl "{\"id\":\"o5b\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o5b\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":3456780,\"cost\":1234560,\"heldMonths\":119,\"indexBp\":10000}]}") == [333333]
+#guard dues family26 (gl "{\"id\":\"o5b\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o5b\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":3456780,\"cost\":1234560,\"heldMonths\":120,\"indexBp\":10000}]}") == []
+#guard dues family25 (gl "{\"id\":\"o5b\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"o5b\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":3456780,\"cost\":1234560,\"heldMonths\":119,\"indexBp\":10000}]}") == [333333]
+-- O5B statute tests: end
 
 end RsGlobal.F1Gains0

@@ -56,7 +56,7 @@ tax under 61 € and pay nothing: the gift is always smaller than the tax it rem
 def giftNeeded (t : Int) : Int := (4 * (t - 60)) / 3
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-/-- Rests on figures written into the model's functions (`allIn`, `giftNeeded`, `pct`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+/-- Inputs anchored in the in-force text: no model parameter; the statement's 61 € is CGI art. 1657, 1 bis (LEGIARTI000051219510, in force from 2025-02-16: "est inférieur à 61 €") and its 75 % art. 200, 1 ter (LEGIARTI000051200406: "porté à 75 %"), both saved in law/legi/ (DILA LEGI); `giftNeeded` and `pct` hold no legal figure. Checked by hand, A17. -/
 theorem gift_cheaper_than_tax :
     allIn 61 179 (fun t => decide (giftNeeded t < t) && decide (t - pct 7500 (giftNeeded t) < 61)) = true := by
   decide +kernel
@@ -64,13 +64,13 @@ theorem gift_cheaper_than_tax :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2025 case: a single person with a 19 600 € salary (taxable income 17 640 €) owes 67 €; a 9 € gift gives a
 7 € reduction, the tax falls to 60 € and is not collected. Scale part.
-Rests on the parameter record `p2025` and figures written into the model's functions (`tableTax`, `pct`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text: `tableTax p2025` reads only `b1`-`b4`, `qfHalf`, `qfFirstChildSingle`, `qfCaseL`, `qfWidow`, `decSingle`, `decCouple` of `p2025` (`anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`) and the 11/30/41/45 % and 45,25 % written into `scaleTax`/`tableTax` (`anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`), CGI art. 197 as in force for income 2025; not `giftsAidMax` (the earlier line named it, but `tableTax` does not read it). The 75 % and 61 €: the statement's 61 € is CGI art. 1657, 1 bis (LEGIARTI000051219510, in force from 2025-02-16: "est inférieur à 61 €") and its 75 % art. 200, 1 ter (LEGIARTI000051200406: "porté à 75 %"), both saved in law/legi/ (DILA LEGI). Checked by hand, A17. -/
 theorem gift_pays_2025_scale : tableTax p2025 0 4 17640 = 67 ∧ pct 7500 9 = 7 ∧ 67 - 7 < 61 := by decide
 
 -- provenance: official-example (cited, unverified)
 /-- The same household, whole return. Production simulator: 67 € to pay; with the gift "Impôt sur le revenu net
 60 €", nothing to pay.
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_giftsAid75_2025` (the 9 € gift is below either reading of the aid limit, so `giftsAidMax` does not bind) (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem gift_pays_2025 :
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 19600)]) = 67 ∧
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 19600), ("7UD", 9)]) = 0 := by
@@ -82,7 +82,7 @@ A tax under 61 € is not collected, but a credit is first imputed on it and onl
 (BOI-IR-LIQ-20-20-40 § 90). A single person with a 19 500 € salary owes 54 €, not collected; 2 000 € of home help
 earns a 1 000 € credit but a refund of 946 €. With a 15 000 € salary (no tax) the refund is 1 000 €. -/
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-/-- Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+/-- Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_homeHelpCredit_2025` (art. 199 sexdecies, 4: the credit is imputed and the excess refunded) (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem credit_pays_uncollected_tax_2025 :
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 19500)]) = 0 ∧
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 19500), ("7DB", 2000)]) = -946 ∧
@@ -103,7 +103,7 @@ def cdhrA (d : Decl) (r : Int) : Int :=
   if r ≤ (if d.couple then 660000 else 330000) then min a (pct 8250 (r - thr)) else a
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-/-- Rests on figures written into the model's functions (`Decl`, `rfr`, `cdhr`, `cdhrBase`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+/-- Inputs anchored in the in-force text: the figures written into `cdhr` and restated in `cdhrA` (CGI art. 224, I, III and V as created by loi n° 2025-127 for income 2025: `anchor_FrTax_cdhr_2025`) and the 40 % of `cdhrBase` (art. 158, 3, 2°: `anchor_FrTax_cdhrBase_2025`); `dependants` only lists boxes. Checked by hand, A17. -/
 theorem cdhr_eq (d : Decl) (rfr x ce : Int) (hy : d.year = 2025) :
     cdhr d rfr x ce = if cdhrBase d rfr ≤ (if d.couple then 500000 else 250000) then 0
       else pos (cdhrA d (cdhrBase d rfr) - (x + ce + (if d.couple then 12500 else 0) + 1500 * dependants d)) := by
@@ -112,7 +112,7 @@ theorem cdhr_eq (d : Decl) (rfr x ce : Int) (hy : d.year = 2025) :
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Neutralisation.** For income 2025, if a household pays CDHR with income tax `t` and with income tax `t'`, it
 pays the same income tax + CDHR in both cases: a reduction or credit that turns `t` into `t'` is worth nothing.
-Rests on figures written into the model's functions (`Decl`, `rfr`, `cdhr`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text: the figures written into `cdhr` and restated in `cdhrA` (CGI art. 224, I, III and V as created by loi n° 2025-127 for income 2025: `anchor_FrTax_cdhr_2025`) and the 40 % of `cdhrBase` (art. 158, 3, 2°: `anchor_FrTax_cdhrBase_2025`); `dependants` only lists boxes. Checked by hand, A17. -/
 theorem cdhr_neutral (d : Decl) (rfr t t' ce : Int) (hy : d.year = 2025)
     (h : 0 < cdhr d rfr t ce) (h' : 0 < cdhr d rfr t' ce) :
     t + cdhr d rfr t ce = t' + cdhr d rfr t' ce := by
@@ -149,7 +149,7 @@ investment income taxed at the flat rate whose social levies are assessed on the
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A single person living on dividends: every 1 000 € step from 298 000 € to 330 000 € costs 1 011 €.
-Rests on figures written into the model's functions (`all`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_flatTax_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_socialLevies_crds_2025`, `anchor_FrTax_socialLevies_solidarite_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_cdhrBase_2025`, `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote` (CGI art. 200 A, 1, B, 1° 12,8 %; CSS L136-8, I, 2° 10,6 % for income 2025 (LFSS 2026 NOTA), ordonnance 96-50 art. 19 0,5 %, CGI 235 ter 7,5 %; CGI 223 sexies and 224 (DILA LEGI versions in fr/law/legi); `burden` = income tax + CEHR + CDHR + social levies; no scale income here, so only the flat tax and the RFR-based levies act). Checked by hand, A19. -/
 theorem emtr_over_100_single_2025 :
     (List.range 32).all (fun i =>
       let D : Int := 298000 + 1000 * (i : Int)
@@ -159,7 +159,7 @@ theorem emtr_over_100_single_2025 :
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A married couple: every 1 000 € step from 615 000 € to 660 000 € costs 1 011 €.
-Rests on figures written into the model's functions (`all`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_flatTax_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_socialLevies_crds_2025`, `anchor_FrTax_socialLevies_solidarite_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_cdhrBase_2025`, `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote` (CGI art. 200 A, 1, B, 1° 12,8 %; CSS L136-8, I, 2° 10,6 % for income 2025 (LFSS 2026 NOTA), ordonnance 96-50 art. 19 0,5 %, CGI 235 ter 7,5 %; CGI 223 sexies and 224 (DILA LEGI versions in fr/law/legi); `burden` = income tax + CEHR + CDHR + social levies; no scale income here, so only the flat tax and the RFR-based levies act). Checked by hand, A19. -/
 theorem emtr_over_100_couple_2025 :
     (List.range 45).all (fun i =>
       let D : Int := 615000 + 1000 * (i : Int)
@@ -169,7 +169,7 @@ theorem emtr_over_100_couple_2025 :
 
 -- provenance: official-example (cited, unverified)
 /-- Production simulator on the first step: 97 050 € and 98 061 € to pay.
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_flatTax_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_socialLevies_crds_2025`, `anchor_FrTax_socialLevies_solidarite_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_cdhrBase_2025`, `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote` (single person living on dividends taxed at the flat rate: `burden` = flat tax + CEHR + CDHR + social levies; `giftsAidMax` is not read without gifts). Checked by hand, A19. -/
 theorem emtr_example_2025 :
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("2DC", 300000)]) = 97050 ∧
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("2DC", 301000)]) = 98061 := by
@@ -183,7 +183,7 @@ student, taxed alone on it (after the 10 % allowance: 6 169 €), owes nothing. 
 176 002 € to 369 999 € (income 2025) attaching costs at least 1 003 € more. -/
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 
-/-- Rests on the parameter record `p2025` and figures written into the model's functions (`tableTax`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+/-- Inputs anchored in the in-force text: `tableTax p2025` reads only `b1`-`b4`, `qfHalf`, `qfFirstChildSingle`, `qfCaseL`, `qfWidow`, `decSingle`, `decCouple` of `p2025` (`anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`) and the 11/30/41/45 % and 45,25 % written into `scaleTax`/`tableTax` (`anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`), CGI art. 197 as in force for income 2025; not `giftsAidMax` (the earlier line named it, but `tableTax` does not read it). Checked by hand, A17. -/
 theorem student_alone_owes_nothing_2025 : tableTax p2025 0 4 6169 = 0 := by decide
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -191,7 +191,7 @@ theorem student_alone_owes_nothing_2025 : tableTax p2025 0 4 6169 = 0 := by deci
 where a slice of either return (2.5 or 3 parts, the 2 base parts of the cap) starts or ends, the slices and the
 caps resolved on each piece and the rest left to `omega`; the first seven euros, where the margin is under one
 euro of rounding, one by one.
-Rests on the parameter record `p2025` and figures written into the model's functions (`tableTax`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text: `tableTax p2025` reads only `b1`-`b4`, `qfHalf`, `qfFirstChildSingle`, `qfCaseL`, `qfWidow`, `decSingle`, `decCouple` of `p2025` (`anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`) and the 11/30/41/45 % and 45,25 % written into `scaleTax`/`tableTax` (`anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`), CGI art. 197 as in force for income 2025; not `giftsAidMax` (the earlier line named it, but `tableTax` does not read it). The 6 855 € is `p2025.attached` (art. 196 B, art. 156, II, 2°: `anchor_FrTax_p2025_art196B`). Checked by hand, A17. -/
 theorem attach_costs_more_band_2025 (R : Int) (h1 : 176002 ≤ R) (h2 : R < 370000) :
     tableTax p2025 4 10 (R - 6855) + 1003 ≤ tableTax p2025 4 12 R := by
   simp only [tableTax, scaleTax, rnd, pos, p2025, ↓reduceIte, Nat.reduceEqDiff, decide_false,
@@ -205,21 +205,21 @@ theorem attach_costs_more_band_2025 (R : Int) (h1 : 176002 ≤ R) (h2 : R < 3700
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every integer of [176 002, 200 002), as a kernel-evaluable statement (from the band theorem).
-Rests on the parameter record `p2025` and figures written into the model's functions (`allIn`, `tableTax`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text: `tableTax p2025` reads only `b1`-`b4`, `qfHalf`, `qfFirstChildSingle`, `qfCaseL`, `qfWidow`, `decSingle`, `decCouple` of `p2025` (`anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`) and the 11/30/41/45 % and 45,25 % written into `scaleTax`/`tableTax` (`anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`), CGI art. 197 as in force for income 2025; not `giftsAidMax` (the earlier line named it, but `tableTax` does not read it). The 6 855 € is `p2025.attached` (art. 196 B, art. 156, II, 2°: `anchor_FrTax_p2025_art196B`). Checked by hand, A17. -/
 theorem attach_costs_more_kernel_2025 :
     allIn 176002 24000 (fun R => decide (tableTax p2025 4 10 (R - 6855) + 1003 ≤ tableTax p2025 4 12 R)) = true :=
   allIn_of_forall _ _ _ fun R h1 h2 => decide_eq_true (attach_costs_more_band_2025 R h1 (by omega))
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The whole band [176 002, 370 000) (from the band theorem).
-Rests on the parameter record `p2025` and figures written into the model's functions (`allIn`, `tableTax`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text: `tableTax p2025` reads only `b1`-`b4`, `qfHalf`, `qfFirstChildSingle`, `qfCaseL`, `qfWidow`, `decSingle`, `decCouple` of `p2025` (`anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`) and the 11/30/41/45 % and 45,25 % written into `scaleTax`/`tableTax` (`anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`), CGI art. 197 as in force for income 2025; not `giftsAidMax` (the earlier line named it, but `tableTax` does not read it). The 6 855 € is `p2025.attached` (art. 196 B, art. 156, II, 2°: `anchor_FrTax_p2025_art196B`). Checked by hand, A17. -/
 theorem attach_costs_more_2025 :
     allIn 176002 (370000 - 176002) (fun R => decide (tableTax p2025 4 10 (R - 6855) + 1003 ≤ tableTax p2025 4 12 R)) = true :=
   allIn_of_forall _ _ _ fun R h1 h2 => decide_eq_true (attach_costs_more_band_2025 R h1 (by omega))
 
 -- provenance: official-example (cited, unverified)
 /-- Production simulator, salaries 120 000 € + 80 000 €: attached 37 787 €; alimony 36 783 € + 0 € for the student.
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025` (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem attach_example_2025 :
     burden p2025 (mk 2025 [("0AM", 1), ("0DA", 1975), ("0DB", 1975), ("0CF", 1), ("0DJ", 1), ("1AJ", 120000), ("1BJ", 80000)]) = 37787 ∧
     burden p2025 (mk 2025 [("0AM", 1), ("0DA", 1975), ("0DB", 1975), ("0CF", 1), ("6EL", 6855), ("1AJ", 120000), ("1BJ", 80000)]) = 36783 ∧
@@ -232,7 +232,7 @@ A couple with a child, salaries 12 500 € each, micro-entrepreneur services und
 tax of art. 197 C is rounded twice (the tax on all income, then the share); one more euro of turnover lowers it by
 1 €, from 62 € to 60 €, under the collection threshold. Production simulator: 62 € to pay, then 0 €. -/
 -- provenance: official-example (cited, unverified)
-/-- Rests on the parameter record `p2020` and figures written into the model's functions (`burden`, `mk`, `compute`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+/-- Inputs anchored in the in-force text (income 2020): `anchor_FrTax_p2020_bareme`, `anchor_FrTax_scaleTax_rates_2020`, `anchor_FrTax_p2020_qf`, `anchor_FrTax_p2020_decote`, `anchor_FrTax_decote_2020` (CGI art. 197 as written by loi n° 2020-1721), `anchor_FrTax_p2020_art83` (art. 83, 3°, amounts for income 2020), `anchor_FrTax_p2020_art158`, `anchor_FrTax_p2020_art157bis`, `anchor_FrTax_p2020_art196B`, `anchor_FrTax_flatLevyIncome_2020` (art. 50-0, 1: 50 %, at least 305 €), `anchor_FrTax_flatLevyPaid_2020` (art. 151-0, II, 2°: 1,7 %), `anchor_FrTax_collect61_2020` (art. 1657, 1 bis: 61 €) (DILA LEGI versions for income 2020 saved in law/legi/; reviewer A20, 2026-12-12). The taux effectif of art. 197 C adds no figure; the child's half part is capped by `qfHalf`; the record's gift, overtime and childcare caps and the CEHR thresholds are read but not exercised by this household; C2's `cut` was a name match. -/
 theorem one_euro_less_tax_2020 :
     burden p2020 (mk 2020 [("0AM", 1), ("0DA", 1980), ("0DB", 1980), ("0CF", 1), ("1AJ", 12500), ("1BJ", 12500), ("5TB", 35753)]) = 670 ∧
     burden p2020 (mk 2020 [("0AM", 1), ("0DA", 1980), ("0DB", 1980), ("0CF", 1), ("1AJ", 12500), ("1BJ", 12500), ("5TB", 35754)]) = 608 ∧
@@ -244,7 +244,7 @@ theorem one_euro_less_tax_2020 :
 /-- Flat-levy income that is not taxed still removes the art. 157 bis allowance (tested on the total income for
 the effective rate): a disabled single person, salary 25 000 €, one more euro of flat-levy turnover costs 108 €
 (income 2023; production simulator 328 € then 436 €).
-Rests on the parameter record `p2023` and figures written into the model's functions (`compute`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2023): `anchor_FrTax_p2023_bareme`, `anchor_FrTax_scaleTax_rates_2023`, `anchor_FrTax_p2023_qf`, `anchor_FrTax_p2023_decote`, `anchor_FrTax_decote_2023` (CGI art. 197 as written by loi n° 2023-1322), `anchor_FrTax_p2023_art83` (art. 83, 3°, amounts for income 2023), `anchor_FrTax_p2023_art158`, `anchor_FrTax_p2023_art157bis`, `anchor_FrTax_p2023_art196B`, `anchor_FrTax_flatLevyIncome_2023` (art. 50-0, 1: 50 %, at least 305 €), `anchor_FrTax_flatLevyPaid_2023` (art. 151-0, II, 2°: 1,7 %), `anchor_FrTax_collect61_2023` (art. 1657, 1 bis: 61 €) (DILA LEGI versions for income 2023 saved in law/legi/; reviewer A20, 2026-12-12). The taux effectif of art. 197 C adds no figure; the invalidity half part (art. 195, 1, c) and the art. 157 bis allowance are anchored above; the record's gift, overtime and childcare caps and the CEHR thresholds are read but not exercised by this household; C2's `cut` was a name match. -/
 theorem flat_levy_removes_157bis_2023 :
     (compute p2023 (mk 2023 [("0AC", 1), ("0DA", 1980), ("0AP", 1), ("1AJ", 25000), ("5TB", 10341)])).net = 328 ∧
     (compute p2023 (mk 2023 [("0AC", 1), ("0DA", 1980), ("0AP", 1), ("1AJ", 25000), ("5TB", 10342)])).net = 436 := by
@@ -255,7 +255,7 @@ theorem flat_levy_removes_157bis_2023 :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Two pensioners with 90 000 € each pay 1 819 € more married than single: the 10 % pension allowance is capped
 per household (art. 158, 5, a: 4 439 €), not per pensioner. Production: 39 581 € vs 2 × 18 881 €.
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025` (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem pensioners_marriage_penalty_2025 :
     burden p2025 (mk 2025 [("0AM", 1), ("0DA", 1950), ("0DB", 1950), ("1AS", 90000), ("1BS", 90000)])
       - 2 * burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1950), ("1AS", 90000)]) = 1819 := by
@@ -265,7 +265,7 @@ theorem pensioners_marriage_penalty_2025 :
 /-- Separated parents of two children in shared residence, each living alone (box T), pay 4 257 € less than as a
 married couple (salaries 100 000 € and 50 000 €): each return's quarter parts are capped at 4 262 € (art. 197, I,
 2, second paragraph) instead of 1 807 € per half part. Production: 23 094 € vs 16 439 € + 2 398 €.
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025` (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem separation_bonus_2025 :
     burden p2025 (mk 2025 [("0AM", 1), ("0DA", 1980), ("0DB", 1980), ("0CF", 2), ("1AJ", 100000), ("1BJ", 50000)])
       - burden p2025 (mk 2025 [("0AD", 1), ("0DA", 1980), ("0BT", 1), ("0CH", 2), ("1AJ", 100000)])
@@ -278,7 +278,7 @@ theorem separation_bonus_2025 :
 /-- Salary 40 000 €, union dues 400 €, actual expenses 4 200 € (200 € above the 10 % allowance) plus the dues:
 claiming them costs 84 € more, because the 66 % union-dues credit is lost to whoever claims actual expenses.
 Production: 3 640 € vs 3 724 € (Mlang refuses the second return, anomaly I00101).
-Rests on the parameter record `p2025` and figures written into the model's functions (`burden`, `mk`), not yet anchored in the in-force text (Légifrance cannot be fetched from the build server; C2's line named `cut`, a name match). -/
+Inputs anchored in the in-force text (income 2025): `anchor_FrTax_p2025_bareme`, `anchor_FrTax_p2025_qf`, `anchor_FrTax_p2025_decote`, `anchor_FrTax_p2025_art83`, `anchor_FrTax_p2025_art158`, `anchor_FrTax_p2025_art157bis`, `anchor_FrTax_p2025_art196B`, `anchor_FrTax_scaleTax_rates_2025`, `anchor_FrTax_tableTax_decote_2025`, `anchor_FrTax_collect61_2025`, `anchor_FrTax_cehr_2025`, `anchor_FrTax_cdhr_2025`, `anchor_FrTax_socialLevies_2025`, `anchor_FrTax_unionCredit_2025` (`burden` = income tax + CEHR + CDHR + social levies; CGI as applicable to income 2025, DILA LEGI versions in fr/law/legi; the other reductions and credits of `compute` act on zero amounts here). Checked by hand, A19. -/
 theorem union_dues_trap_2025 :
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 40000), ("7AC", 400)]) = 3640 ∧
     burden p2025 (mk 2025 [("0AC", 1), ("0DA", 1980), ("1AJ", 40000), ("7AC", 400), ("1AK", 4600)]) = 3724 := by

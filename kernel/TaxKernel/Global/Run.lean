@@ -58,7 +58,7 @@ def yearsRun (base : GlobalModel) (ms : YearModels) (args : List String) : IO UI
   let (lawDate, rest) := dateArg (args.filter (· != "--global"))
   if rest.contains "--version" then
     IO.println (Json.compress (Json.mkObj [("country", Json.str base.code), ("name", Json.str base.name),
-      ("currency", Json.str base.currency), ("year", Json.str base.year), ("kernel", Json.str kernelVersionGlobal),
+      ("currency", Json.str base.currency), ("year", Json.str (base.yearLabel.getD (toString base.year))), ("kernel", Json.str kernelVersionGlobal),
       ("schema", Json.str "global/2.0")]))
     return 0
   if rest.contains "--years" then

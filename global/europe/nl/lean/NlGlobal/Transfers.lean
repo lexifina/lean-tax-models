@@ -2,6 +2,7 @@ import NlGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-!
 # Netherlands 2025: erfbelasting (4300)
@@ -138,7 +139,7 @@ def giftCharges (it : InheritanceTax) (g : CanonGlobal) (st : String) : List Cha
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4300 erfbelasting", covers := [.estate],
+  [{ name := "4300 erfbelasting", id := some NlGlobal.FamilyIds.fam4300Erfbelasting, covers := [.estate],
      run := fun args g prev =>
        charges g ++ giftCharges schenkbelasting g "Successiewet 1956 art. 24 lid 1, art. 33 onderdelen 5° en 7° (schenkbelasting)" }]
 

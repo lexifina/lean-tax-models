@@ -1,7 +1,10 @@
+import KrGlobal.Place
 import KrGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import KrGlobal.FamilyIds
+import KrGlobal.ChargeIds
 
 /-!
 # Korea 2025: property tax and acquisition tax (4100, 4400)
@@ -42,7 +45,7 @@ open TaxKernel TaxKernel.Global
 
 /-- 지방세법 art. 111 (1) 3 (housing) on 시가표준액 × 60 % (시행령 art. 109 (1) 2). -/
 def prop0 : PropertyTax :=
-  { name := "재산세 (주택)", sched := (Schedule.ofList [(0, 10), (60000000, 15), (150000000, 25), (300000000, 40)]), ratioNum := 60, ratioDen := 100, exempt := 0, kinds := [.home] }
+  { name := "재산세 (주택)", chargeId := some KrGlobal.ChargeIds.HousingPropertyTax, sched := (Schedule.ofList [(0, 10), (60000000, 15), (150000000, 25), (300000000, 40)]), ratioNum := 60, ratioDen := 100, exempt := 0, kinds := [.home] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem prop0_valid : TaxKernel.Global.PropertyTax.wf prop0 = true := by decide
@@ -80,7 +83,7 @@ def oneHomeSched : Schedule := Schedule.ofList [(0, 5), (60000000, 10), (1500000
 theorem oneHomeSched_valid : TaxKernel.Schedule.wf oneHomeSched = true := by decide
 
 def oneHomeTax (v : Int) : PropertyTax :=
-  { name := "재산세 (주택, 1세대 1주택)", sched := (if v ≤ 900000000 then oneHomeSched else prop0.sched),
+  { name := "재산세 (주택, 1세대 1주택)", chargeId := some KrGlobal.ChargeIds.HousingPropertyTax, sched := (if v ≤ 900000000 then oneHomeSched else prop0.sched),
     ratioNum := oneHomeRatio v, ratioDen := 100, exempt := 0, kinds := [.home] }
 
 /-- A household entity holding exactly one home is taken as one household with one home. -/
@@ -94,14 +97,14 @@ def assetRecords (g : CanonGlobal) : List (Asset × Lean.Json) :=
   g.assets.zipIdx.map fun (a, i) => (a, rawAssets.getD i Lean.Json.null)
 
 def hasExplicitLand (a : Asset) (j : Lean.Json) : Bool :=
-  a.kind == .land && !a.region.isEmpty && TaxKernel.K.«krLandAggregate».bool j
+  a.kind == .land && KrGlobal.KrPlace.ofText a.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krLandAggregate».bool j
 
 def hasExplicitUrban (a : Asset) (j : Lean.Json) : Bool :=
-  a.kind.isRealEstate && !a.region.isEmpty && TaxKernel.K.«krUrbanTaxable».bool j
+  a.kind.isRealEstate && KrGlobal.KrPlace.ofText a.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krUrbanTaxable».bool j
     && 0 < TaxKernel.K.«krUrbanRateBp».int j && TaxKernel.K.«krUrbanRateBp».int j ≤ 23
 
 def hasExplicitFire (a : Asset) (j : Lean.Json) : Bool :=
-  !a.region.isEmpty && TaxKernel.K.«krFireTaxable».bool j
+  KrGlobal.KrPlace.ofText a.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krFireTaxable».bool j
     && [1, 2, 3].contains (TaxKernel.K.«krFireMultiplier».int j)
 
 def propF : Family :=
@@ -130,13 +133,37 @@ def acqTaxWith (p : Purchase) (usePurpose : String := "") : Int :=
   else if usePurpose == "agricultural" then divR .down (300 * v) BP
   else divR .down (400 * v) BP
 def acqTax (p : Purchase) : Int := acqTaxWith p ""
+/-- 지방세특례제한법 제36조의3 제1항 제1호 (300만원) and 제2호 (200만원): "산출세액이 300만원 이하인 경우에는 취득세를 면제하고,
+산출세액이 300만원을 초과하는 경우에는 산출세액에서 300만원을 공제한다" / "... 200만원 ...". Same words in the text in force
+from 2025-01-01 (법률 제20632호, `law/lawgo/지방세특례제한법_20250101_268023.txt`) and in that of 2026-06-02
+(`law/lawgo/지방세특례제한법_20260602.txt`). -/
+def firstHomeCreditOf (tier1 : Bool) : Int := if tier1 then 3000000 else 2000000
+
+/-- 제1호 가목-다목: "전용면적이 60제곱미터 이하이고 취득당시가액이 3억원(수도권은 6억원으로 한다) 이하인". -/
+def firstHomeSmallAreaM2 : Int := 60
+def firstHomeSmallCap (metropolitan : Bool) : Int := if metropolitan then 600000000 else 300000000
+
+/-- 제1호 가목-다목 (2025 and 2026): a first home is in the 300만원 tier when the purchase states `homeKind`
+`nonApartmentMultiUnit` (가: 공동주택, 아파트 제외: 연립·다세대), `urbanLivingHome` (나: 「주택법」 제2조제20호 도시형 생활주택) or
+`multiHouseholdUnit` (다: a 다가구주택 unit recorded by 호수), an exclusive area (`exclusiveAreaM2`, else `areaM2` / `area`, as
+the 농어촌특별세 line reads it) of at most 60 m2, and a value (취득당시가액) of at most 3억원, or 6억원 when `metropolitan`
+(수도권). 라목 (2026 only: "인구감소지역에 소재하는 주택") has no declared input key and is not applied (listed in
+`unsupported`). An unstated kind or area keeps 제2호 (200만원). -/
+def firstHomeTier1 (j : Lean.Json) (p : Purchase) : Bool :=
+  let area : Int := if TaxKernel.K.«exclusiveAreaM2».hasEntry j then TaxKernel.K.«exclusiveAreaM2».int j 0
+    else if TaxKernel.K.«areaM2».hasEntry j then TaxKernel.K.«areaM2».int j 0 else TaxKernel.K.«area».int j 0
+  ["nonApartmentMultiUnit", "urbanLivingHome", "multiHouseholdUnit"].contains (TaxKernel.K.«homeKind».str j)
+    && 0 < area && area ≤ firstHomeSmallAreaM2
+    && max p.price p.assessed ≤ firstHomeSmallCap (TaxKernel.K.«metropolitan».bool j)
+
 /-- 지방세특례제한법 art. 36-3 (1) 2 (2025 lsiSeq 268023): "산출세액이 200만원 이하인 경우에는 취득세를 면제하고 ... 200만원을 공제한다."
 2025 para. 1 requires no prior home ownership, paid acquisition and an adult acquirer; current tax residence is not an acquisition-time condition.
 2026 eligibility was amended (lsiSeq 286607); the 2025 residence correction is confined to that year. -/
-def firstHomeRelief (p : Purchase) (t : Int) (year : Nat) : Int :=
-  if p.kind == .home && p.firstHome && (year == 2025 || !p.nonResident) && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
+def firstHomeRelief (p : Purchase) (t : Int) (year : Nat) (j : Lean.Json := Lean.Json.null) : Int :=
+  if p.kind == .home && p.firstHome && (year == 2025 || !p.nonResident) && max p.price p.assessed ≤ 1200000000 then
+    max 0 (t - firstHomeCreditOf (firstHomeTier1 j p)) else t
 def acqF : Family :=
-  { name := "4400 취득세", covers := [.transactions],
+  { name := "4400 취득세", id := some KrGlobal.FamilyIds.fam4400, covers := [.transactions],
     run := fun _ g _ =>
       let rps := (TaxKernel.K.«purchases».arr g.raw).toList
       g.purchases.zipIdx.map fun (p, i) =>
@@ -145,7 +172,7 @@ def acqF : Family :=
         -- 지방세특례제한법 제183조 제1항 (2025/2026): 감면 신청 또는 직권 감면.
         -- Explicit false states neither application nor authority grant; an unstated fact retains the ordinary first-home calculation.
         let reliefApplied := (rj.getObjVal? TaxKernel.K.«krFirstHomeReliefApplied».name >>= Lean.Json.getBool?).toOption.getD true
-        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => if reliefApplied then firstHomeRelief p (acqTaxWith p up) g.year else acqTaxWith p up) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
+        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => if reliefApplied then firstHomeRelief p (acqTaxWith p up) g.year rj else acqTaxWith p up) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 1 가-다 (first small non-apartment home: less 300만원) / 2 (other first home: less 200만원)") }
 
 /-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
 one charge per propF 재산세 charge, same event. -/
@@ -203,7 +230,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home && a.statutoryValue > 900000000) then ["종합부동산세 (above 9억; 12억 for one home) not modelled"] else [])
   ++ (if g.purchases.any (fun p => p.additionalHome) then ["multi-home acquisition rates (art. 13-2) and surcharges not modelled"] else [])
-  ++ (if g.purchases.any (fun p => p.firstHome) then ["first home (지방세특례제한법 arts. 36-3, 183(1)): the 200만원 relief requires application or authority grant and qualifying eligibility (adult buyer, never owning a home; Korean citizenship and intended own residence for 2026); the 300만원 small-home tier (1호) needs floor area and location: not applied"] else [])
+  ++ (if g.purchases.any (fun p => p.firstHome) then ["first home (지방세특례제한법 arts. 36-3, 183(1)): the 200만원 relief requires application or authority grant and qualifying eligibility (adult buyer, never owning a home; Korean citizenship and intended own residence for 2026); the 300만원 tier (1호 가-다) applies only when the purchase states homeKind, exclusiveAreaM2 and metropolitan; 1호 라목 (2026: homes in an 인구감소지역) has no input key: not applied"] else [])
   ++ (if (oneHomeValue g).isSome then ["재산세: the household's only home is taken as a 1세대 1주택 (시행령 art. 110-2; homes of household members outside the entity unknown); the base cap (art. 110 (3)) and the art. 111-2 (3) local-rate comparison not applied"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate || a.kind == .land) then ["도시지역분 (지방세법 art. 112 (1) 2: standard 0.14 % applied assuming urban zone; local ordinance rate up to 0.23 % (2) and non-urban exclusion require municipal inputs); 지방교육세 on 재산세 (art. 151 (1) 6) at standard 20 %"] else [])
 
@@ -218,6 +245,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2025 == 3000000
 #guard firstHomeRelief { kind := .home, price := 150000000, firstHome := true } 1500000 2025 == 0
 #guard firstHomeRelief { kind := .home, price := 1300000000, firstHome := true } 39000000 2025 == 39000000
+-- provenance: regression (expected values computed by hand from art. 36-3 (1) 1 and 2; not read from the model)
+-- 5억 도시형 생활주택 of 59 m2: 300만원 off in 수도권 (cap 6억), 200만원 off elsewhere (cap 3억); an apartment: 200만원
+#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2026
+  (Lean.Json.mkObj [("homeKind", "urbanLivingHome"), ("exclusiveAreaM2", (59 : Int)), ("metropolitan", true)]) == 2000000
+#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2026
+  (Lean.Json.mkObj [("homeKind", "urbanLivingHome"), ("exclusiveAreaM2", (59 : Int))]) == 3000000
+#guard firstHomeRelief { kind := .home, price := 250000000, firstHome := true } 2500000 2025
+  (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", (60 : Int))]) == 0
+#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2026
+  (Lean.Json.mkObj [("homeKind", "apartment"), ("exclusiveAreaM2", (59 : Int)), ("metropolitan", true)]) == 3000000
+#guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 2026
+  (Lean.Json.mkObj [("homeKind", "urbanLivingHome"), ("exclusiveAreaM2", (61 : Int)), ("metropolitan", true)]) == 3000000
 -- one home, 시가표준액 5억: base 44 % = 2.2억; 120,000 + 7천만 x 0.2 % = 260,000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (oneHomeTax 500000000).amount { kind := .home, value := 500000000 } == 260000
@@ -238,3 +277,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (fireF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .realEstate, value := 100000000 }] } []).map (·.due) == [56300]
 
 end KrGlobal.Property
+
+-- B6 statute tests: begin (won; expected values from the anchored caps (KrGlobal/Anchors.lean) and 지방세특례제한법 제36조의3; not the model's output)
+/- 지방세특례제한법 제36조의3 제1항 제1호 가목-다목: the 300만원 tier for a first home of 60 m2 or less (exclusive area) worth at most
+   3억원, or 6억원 in the capital region: capital region 6억원 yes, 6억원 + 1 no; elsewhere 3억원 yes, 3억원 + 1 no; 61 m2 no. -/
+-- provenance: statute (지방세특례제한법 제36조의3 제1항 제1호, via anchor anchor_KrGlobal_Property_firstHomeSmallCap)
+#guard KrGlobal.Property.firstHomeTier1 (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", 59), ("metropolitan", true)]) { kind := .home, price := 600000000 } == true
+#guard KrGlobal.Property.firstHomeTier1 (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", 59), ("metropolitan", true)]) { kind := .home, price := 600000001 } == false
+#guard KrGlobal.Property.firstHomeTier1 (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", 59)]) { kind := .home, price := 300000000 } == true
+#guard KrGlobal.Property.firstHomeTier1 (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", 59)]) { kind := .home, price := 300000001 } == false
+#guard KrGlobal.Property.firstHomeTier1 (Lean.Json.mkObj [("homeKind", "nonApartmentMultiUnit"), ("exclusiveAreaM2", 61)]) { kind := .home, price := 300000000 } == false
+-- B6 statute tests: end

@@ -1,7 +1,9 @@
+import UkGlobal.ChargeIds
 import UkGlobal.Capital
 import UkGlobal.Y2026.PitLine
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2026-27: 1100 CGT on disposals, stacked on the 2026-27 PIT
@@ -37,12 +39,12 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
   let ds := chargeable g
   let x := gains ds
   [charge .pit "Capital gains tax (disposals, stacked on the 2026-27 PIT)" (isum (ds.map (·.gain))) (fun _ => x)
-     (fun _ => stackedTax (Y2026.pitOf26 args) g.household { capitalGains := x }) (event := "disposals")
+     (fun _ => stackedTax (Y2026.pitOf26 args) g.household { capitalGains := x }) (event := "disposals") (onDisposal := true) (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)
      (statute := "TCGA 1992 ss. 1H, 222-223 (not amended by FA 2026); rates, bands and annual exempt amount of the 2026-27 PIT")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 CGT on disposals", covers := [],
+  [{ name := "1100 CGT on disposals", id := some UkGlobal.FamilyIds.fam1100CgtOnDisposals, covers := [],
      run := fun args g prev => charges args g }]
 
 end UkGlobal.Y2026.Capital

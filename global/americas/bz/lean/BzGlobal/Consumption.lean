@@ -48,6 +48,9 @@ def lines : List ExLine :=
     { good := .spirits, name := "Excise duty (spirits, Cap. 48 Sched. II)", num := 9000000, den := 454609, vatBp := 1250, statute := "Cap. 48 s. 21; Schedule II items 16-25 (22.08: brandy, whisky, rum, gin, vodka, liqueurs): $90.00 per imperial gallon" },
     { good := .cigarettes, name := "Excise duty (cigarettes, Cap. 48 Sched. II)", num := 65, den := 1000, vatBp := 1250, statute := "Cap. 48 s. 21; Schedule II item 27 (2402.20.00): $65.00 per 1,000 cigarettes" }]
 
+-- provenance: statute (GST Act Cap. 63 s. 9(1)(b): standard rate 12.5 %, law/gst_act_cap63_rev2020.txt; GST charged on the duty-inclusive price)
+theorem lines_vatBp_o7b : lines.map (·.vatBp) = [1250, 1250, 1250, 1250] := by decide
+
 def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
     run := fun _ g _ => exciseCharges lines g.consumption }
@@ -81,3 +84,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (lines.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 300, quantity := 1000000 } == 65
 
 end BzGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/gst_act_cap63_rev2020.txt: "if the supply or import is zero-rated under the First 15 of 2010. Schedule, the Second Schedule or the Third Schedule, 0%; or (b) in any other case, 12.5%. (2) The rate of tax specified in", quoted): standard rate 12.5 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 125,000, and a tax-inclusive price of 1,125,000 holds 125,000
+#guard BzGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 125000
+#guard BzGlobal.Consumption.vat.embedded { good := .other, amount := 1125000 } == 125000
+-- B3 statute tests: end

@@ -326,6 +326,12 @@ def seMinBaseMainY (y : Int) : Int := if y = 2026 then 17139 else seMinBaseMain
 def seMinBaseSideY (y : Int) : Int := if y = 2026 then 5387 else seMinBaseSide
 -- Y2026: ZPVZP § 3a odst. 2, průměrná mzda 48967 (NV 365/2025 Sb.): Minimálním vyměřovacím základem se rozumí dvanáctinásobek 50 % průměrné mzdy; za průměrnou mzdu se pro účely tohoto zákona považuje část → monthly 50 % × 48 967 = 24 484
 def seHealthMinMonthlyY (y : Int) : Int := if y = 2026 then 24484 else seHealthMinMonthly
+/-- Y2026 annual minimum health assessment base, ZPVZP (48/1997 Sb.) § 3a odst. 2 (version in force 2026-01-01):
+"Minimálním vyměřovacím základem se rozumí dvanáctinásobek 50 % průměrné mzdy"; průměrná mzda = 46 278 Kč
+(NV 365/2025 Sb. § 1 odst. 1) × 1,0581 (§ 1 odst. 2) = 48 966,75 → "zaokrouhluje na celé koruny nahoru" = 48 967.
+12 × 50 % × 48 967 = 293 802 (the monthly half-wage 24 483,50 is not rounded; 12 × 24 484 = 293 808 overstated it).
+Other years keep 12 × seHealthMinMonthly. -/
+def seHealthMinAnnualY (y : Int) : Int := if y = 2026 then 293802 else 12 * seHealthMinMonthly
 -- Y2026: zákon 155/1995 § 10 odst. 2, průměrná mzda 48967 (NV 365/2025 Sb.): ceil(2.4*avg exact) with průměrná mzda 48 967 (365/2025 Sb.)
 def seSideThresholdY (y : Int) : Int := if y = 2026 then 117521 else seSideThreshold
 -- Y2026: ZPSZ § 15a odst. 1, 6, průměrná mzda 48967 (NV 365/2025 Sb.): 48*avg with průměrná mzda 48 967 (365/2025 Sb.)
@@ -344,3 +350,10 @@ theorem threshold_2022 : (yearP 2022).threshold23 = 1867728 ∧ (yearP 2023).thr
     (yearP 2024).threshold23 = 1582812 := by decide
 
 end CzTax26
+
+-- B6 statute tests: begin (Kč; expected value by arithmetic from the anchored minimum hourly wage (CzGlobal/Anchors.lean); not the model's output)
+/- 151/2025 § 14 odst. 1 písm. a): pracovně aktivní at least 30 hours a month; minimum hourly wage 2026 134,40 Kč:
+   30 x 134,40 = 4 032 Kč a month. -/
+-- provenance: statute (zákon 151/2025 § 14 odst. 1 písm. a) with the 2026 minimum hourly wage, via anchor anchor_MQ_CzTax26_minHourlyWage2026Hal)
+#guard CzTax26.sdpActiveMonthlyPay2026 == 4032
+-- B6 statute tests: end

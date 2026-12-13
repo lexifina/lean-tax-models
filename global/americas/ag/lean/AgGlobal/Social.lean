@@ -39,4 +39,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ss.amount 100000 == 7020
 #guard mb.amount 100000 == 3500
 
+-- provenance: statute (S.I. 60 of 2016 Schedule 1 row 2025 private employer 9 %, Schedule 2 "$6,500.00 per month"; Medical Benefits Regulations 2011 reg. 17(1) employer "3½%")
+/- 54,321 x 9 % = 4,888.89 -> 4,888; 123,457 capped at 78,000 x 9 % = 7,020; MB 123,457 x 3.5 % = 4,320.995 -> 4,320. -/
+#guard ss.amount 54321 == 4888 ∧ ss.amount 123457 == 7020 ∧ mb.amount 123457 == 4320
+
 end AgGlobal.Social

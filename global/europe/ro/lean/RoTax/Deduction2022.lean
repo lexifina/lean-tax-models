@@ -1,4 +1,5 @@
 import TaxKernel
+import RoTax.TableAnchors2022
 
 /-! # Codul fiscal art. 77 alin. (2) as in force in 2022 (wording of OUG nr. 79/2017, in force 2018-01-01 until
 OG nr. 16/2022 took effect on 2023-01-01), transcribed row by row by `improve-central` round 2 from
@@ -66,5 +67,10 @@ theorem rows2022_formula :
 
 /-- art. 77 alin. (3) (2022): a dependant's income at most "510 lei lunar". -/
 def dependantLimit2022 : Int := 510
+
+
+-- provenance: statute (expected table parsed from law/cf_art77_v20180101_romania-law.md: Codul fiscal art. 77 alin. (2) as in force 2018-01-01 to 2022-12-31, OUG nr. 79/2017 wording, Global law repository lexifina/romania-law at 18d2d5031764 = legislatie.just.ro text; parser the build tools)
+/-- The 2022 table is art. 77 alin. (2) as in force in 2022: all 34 rows (bands and the five dependant columns). -/
+theorem rows2022_matches_source : rows2022 = RoTableAnchors2022.expectedRows2022 := by decide
 
 end RoTax

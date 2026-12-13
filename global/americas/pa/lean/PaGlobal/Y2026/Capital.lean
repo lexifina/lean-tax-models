@@ -10,7 +10,7 @@ def capF26 : Family :=
   { stackFamily pitOf "1.x model income tax (ISR personas naturales, unchanged for 2026: Código Fiscal arts. 700, 701, 708, 733 untouched by the 2025-26 laws indexed in Legispan, errata reviewer L5 pa 0, B) on household interest, dividends, rentalIncome, capitalGains (stackedTax)" with name := capF.name }
 
 def gi : CanonGlobal :=
-  -- stackedTax updates Canon.raw: the fixture must supply a JSON object, not the default null.
+  -- stackedTax updates HouseholdLine.raw: the fixture must supply a JSON object, not the default null.
   { id := "g", household := { id := "g", raw := Lean.Json.mkObj [] }, incomes := [{ kind := .interest, amount := 300000 }, { kind := .rent, amount := 100000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard capF26.name == capF.name

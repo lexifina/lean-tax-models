@@ -1,6 +1,7 @@
 import KrGlobal.Y2026.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KrGlobal.FamilyIds
 
 /-!
 # Korea 2026: 법인세법 제50조, 교환으로 인한 자산양도차익 상당액의 손금산입 (1200 family)
@@ -109,7 +110,7 @@ def statute26 (g : CanonGlobal) : String :=
   Corporate.citStatute ++ s52 ++ s!"; 법인세법 제50조 ①-② 교환으로 인한 자산양도차익 상당액의 손금산입 {d} (시행령 제86조 ④: 교환취득자산의 가액 − 현금 지급액 및 장부가액, 시가 − 장부가액 한도; 제86조 ① excludes 조특법 시행령 제29조 ③ 소비성서비스업 only, 제60조 ① 1-3호 having been deleted 2025-02-28)"
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some KrGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let co := company26 g
        [Corporate.cit.citCharge co (statute26 g)]

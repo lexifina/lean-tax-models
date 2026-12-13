@@ -32,13 +32,13 @@ p. 12; not among the articles amended by Law 30/2023 or Law 151/2026): «است�
 ... وذلك بسعر (10٪) بغير أى تخفيض لمواجهة التكاليف ودون إجراء أى خصم آخر». An adult with `resident` (or
 `taxResident`) false is not resident (art. 2): the pay bears 10 % of the gross, without the art. 13 exemption or the
 social-insurance deduction; other income stays on the art. 8 scale. -/
-def residentAdult (c : Canon) (k : Nat) : Bool :=
+def residentAdult (c : HouseholdLine) (k : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
   TaxKernel.K.«resident».bool a true && TaxKernel.K.«taxResident».bool a true
 
 def nonResidentWageTax (w : Int) : Int := divR .halfUp (1000 * pos w) BP
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let netRent := privateRentNet c
   let rs := c.adults.zipIdx.map fun (a, k) =>
@@ -79,20 +79,20 @@ def evidence : String :=
 #guard nonResidentWageTax 1200000 = 120000 ∧ nonResidentWageTax 0 = 0
 #guard siMonth26 1000 = 297 ∧ siMonth 1000 = 253
 #guard siMonth26 10000 = 1100 ∧ siMonth 10000 = 1100
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 240000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 240000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 22044 ∧ (EgTax.country.computeWith [] hHi).employeeSocial = 19140
 /- The tax moves only through the larger deduction: net income 240,000 - 22,044 - 20,000 = 197,956 in 2026. -/
 #guard (k26.computeWith [] hHi).incomeTax = taxOn 197956
-def hSe : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 500000 }] }
+def hSe : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 500000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax = (EgTax.country.computeWith [] hSe).incomeTax
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard socialInsurance26 0 = 0 ∧ socialInsurance26 1 = 3564 ∧ socialInsurance26 2 = 3564 ∧ socialInsurance26 11 = 3564 ∧ socialInsurance26 12 = 3564 ∧ socialInsurance26 13 = 3564 ∧ socialInsurance26 32400 = 3564 ∧ socialInsurance26 100000 = 11004
-def hLead1 : Canon := { id := "qa", adults := [{ age := 45, wages := 1 }] }
-def hLead2 : Canon := { id := "qa", adults := [{ age := 45, wages := 2 }] }
-def hOrd : Canon := { id := "qa", adults := [{ age := 45, wages := 100000 }] }
+def hLead1 : HouseholdLine := { id := "qa", adults := [{ age := 45, wages := 1 }] }
+def hLead2 : HouseholdLine := { id := "qa", adults := [{ age := 45, wages := 2 }] }
+def hOrd : HouseholdLine := { id := "qa", adults := [{ age := 45, wages := 100000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hLead1).employeeSocial = 3564 ∧ (k26.computeWith [] hLead2).employeeSocial = 3564
 #guard (EgTax.country.computeWith [] hLead1).employeeSocial = 253 ∧ (EgTax.country.computeWith [] hLead2).employeeSocial = 506

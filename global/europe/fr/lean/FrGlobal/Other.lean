@@ -50,7 +50,7 @@ def p10frMalus : QtyTable := QtyTable.ofCeilings [(112, 0), (113, 50), (114, 75)
 /-- CIBS L. 421-62 as modified by loi n° 2023-1322 art. 97, barème WLTP "pour les années à compter de 2024": below 117 g/km 0, 118 g/km 50, …, 193 g/km 55 023, above 193 g/km 60 000 (euros); in force for first registrations up to 28 February 2025 -/
 def p14frMalus24 : QtyTable := QtyTable.ofCeilings [(117, 0), (118, 50), (119, 75), (120, 100), (121, 125), (122, 150), (123, 170), (124, 190), (125, 210), (126, 230), (127, 240), (128, 260), (129, 280), (130, 310), (131, 330), (132, 360), (133, 400), (134, 450), (135, 540), (136, 650), (137, 740), (138, 818), (139, 898), (140, 983), (141, 1074), (142, 1172), (143, 1276), (144, 1386), (145, 1504), (146, 1629), (147, 1761), (148, 1901), (149, 2049), (150, 2205), (151, 2370), (152, 2544), (153, 2726), (154, 2918), (155, 3119), (156, 3331), (157, 3552), (158, 3784), (159, 4026), (160, 4279), (161, 4543), (162, 4818), (163, 5105), (164, 5404), (165, 5715), (166, 6126), (167, 6537), (168, 7248), (169, 7959), (170, 8770), (171, 9681), (172, 10692), (173, 11803), (174, 13014), (175, 14325), (176, 15736), (177, 17247), (178, 18858), (179, 20569), (180, 22380), (181, 24291), (182, 26302), (183, 28413), (184, 30624), (185, 32935), (186, 35346), (187, 37857), (188, 40468), (189, 43179), (190, 45990), (191, 48901), (192, 51912), (193, 55023)] 60000
 def p10frVeh : List VehicleTax :=
-  [{ name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := ["car"], occasion := .registration,    fuels := [.electric, .hydrogen], statute := "CIBS L. 421-67: a vehicle whose energy source is exclusively electricity, hydrogen or both is exempt" },  { name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := ["car"], occasion := .registration,    regFrom := 2025, regTo := 2025, regFromDate := "2025-03-01", parts := [(.co2GKm, p10frMalus)],    statute := "CIBS L. 421-59 1°, L. 421-62: barème WLTP of the year of first registration (2025, from 1 March 2025)" }, { name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, regToDate := "2025-02-28", parts := [(.co2GKm, p14frMalus24)], statute := "CIBS L. 421-59 1°, L. 421-62 (loi n° 2023-1322 art. 97): barème WLTP for first registrations from 1 January to 28 February 2025" }]
+  [{ name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := [.car], occasion := .registration,    fuels := [.electric, .hydrogen], statute := "CIBS L. 421-67: a vehicle whose energy source is exclusively electricity, hydrogen or both is exempt" },  { name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := [.car], occasion := .registration,    regFrom := 2025, regTo := 2025, regFromDate := some (TaxKernel.Global.CalDay.ymd 2025 3 1), parts := [(.co2GKm, p10frMalus)],    statute := "CIBS L. 421-59 1°, L. 421-62: barème WLTP of the year of first registration (2025, from 1 March 2025)" }, { name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, regToDate := some (TaxKernel.Global.CalDay.ymd 2025 2 28), parts := [(.co2GKm, p14frMalus24)], statute := "CIBS L. 421-59 1°, L. 421-62 (loi n° 2023-1322 art. 97): barème WLTP for first registrations from 1 January to 28 February 2025" }]
 /-- CIBS L. 421-38: taxe fixe on the issue of a registration certificate, 11 € -/
 def p10frFixe : List VehicleTax :=
   [{ name := "Taxe fixe sur les certificats d'immatriculation", occasion := .registration, fixed := 11,    statute := "CIBS L. 421-30 1°, L. 421-38: 11 €" }]
@@ -70,13 +70,13 @@ def masseBareme25 : QtyTable := { steps := [(1599, 1000), (1799, 1500), (1899, 2
 /-- the same barème on the mass less the 100 kg abatement of L. 421-79-1 -/
 def masseBareme25h : QtyTable := { steps := [(1699, 1000), (1899, 1500), (1999, 2000), (2099, 2500), (2199, 3000)], den := 100 }
 def masse25 : List VehicleTax :=
-  [{ name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025,
+  [{ name := masseName, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025,
      fuels := [.petrol, .diesel, .lpg, .cng, .other], parts := [(.massKg, masseBareme25)],
      statute := "CIBS L. 421-72, L. 421-75: barème pour les années 2024 et 2025 (0 to 1 599 kg; 10 / 15 / 20 / 25 / 30 € per kg from 1 600 / 1 800 / 1 900 / 2 000 / 2 100 kg)" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025,
      fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 0, 12)],
      statute := "CIBS L421-78, version2022-01-01 to2026-03-01 (LEGIARTI000044603109): exclusively electric/hydrogen vehicles exempt throughout2025" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025,
      fuels := [.hybrid], «when» := [(.firstRegMonth, 0, 2)], parts := [(.massKg, masseBareme25h)],
      statute := "CIBS L. 421-75, L. 421-79-1 (loi 2023-1322 art. 99 wording, to 28.2.2025): mass less 100 kg" }]
 
@@ -114,7 +114,7 @@ def masseF : Family :=
 (`room v`: the CO2 tax's top tariff less the car's CO2 tax), the L. 421-77 abatement for 8 seats (`seats`), and the
 personal reliefs not applied -/
 def masseNotes (vs : List VehicleTax) (missed seats : String) (room : Vehicle → Int) (g : CanonGlobal) : List String :=
-  let cars := g.vehicles.filter (fun v => v.newReg && v.kind == "car")
+  let cars := g.vehicles.filter (fun v => v.newReg && v.kind == .car)
   let due := fun (v : Vehicle) => (vs.filter (·.selects g.year v)).head?.map (fun t => t.amount g.year v)
   (if !(vehicleTaxUnknown masseName vs g).isEmpty then ["5200 Taxe sur la masse en ordre de marche: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if cars.any (fun v => !(vs.any (·.selects g.year v))) then [missed] else [])
@@ -128,7 +128,7 @@ def masseUnsupported (g : CanonGlobal) : List String :=
     "5200 Taxe sur la masse en ordre de marche: the 500 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (grade C)"
     (fun v => if 1 ≤ v.firstRegMonth && v.firstRegMonth ≤ 2 then 60000 - p14frMalus24.amount v.co2GKm else 70000 - p10frMalus.amount v.co2GKm) g).filter (fun note =>
       !(note.startsWith "5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74") ||
-      g.vehicles.any (fun v => v.newReg && v.kind == "car" && !capReady25 g v))
+      g.vehicles.any (fun v => v.newReg && v.kind == .car && !capReady25 g v))
 
 set_option linter.unusedVariables false in
 /-- CGI art. 1586 quater I (france-law HEAD; NOTA: loi 2025-127 art. 62 VI A, "impositions dues au titre de 2026 et de
@@ -466,3 +466,47 @@ end FrGlobal.Other
 #guard ((List.range 78).map fun i => FrGlobal.Other.p14frMalus24.amount (((117 + i : Nat)) : Int)) == [0, 50, 75, 100, 125, 150, 170, 190, 210, 230, 240, 260, 280, 310, 330, 360, 400, 450, 540, 650, 740, 818, 898, 983, 1074, 1172, 1276, 1386, 1504, 1629, 1761, 1901, 2049, 2205, 2370, 2544, 2726, 2918, 3119, 3331, 3552, 3784, 4026, 4279, 4543, 4818, 5105, 5404, 5715, 6126, 6537, 7248, 7959, 8770, 9681, 10692, 11803, 13014, 14325, 15736, 17247, 18858, 20569, 22380, 24291, 26302, 28413, 30624, 32935, 35346, 37857, 40468, 43179, 45990, 48901, 51912, 55023, 60000]
 #guard FrGlobal.Other.p14frMalus24.amount 0 == 0 && FrGlobal.Other.p14frMalus24.amount 253 == 60000
 -- B1 statute tests: end
+
+-- O2DOtherPins: exact-value tests (hand arithmetic from the rates quoted in the docstrings above; PASS 2026 48 060 €).
+-- provenance: statute (CGI art. 1586 ter II b: 0,094 % × (CA - 500 000)/2 500 000, « arrondis au centième »; CA 1 750 000: 0,047 % -> 0,05 % = 5 bp)
+#guard FrGlobal.Other.cvaeRateBp26 1750000 == 5
+-- provenance: statute (CGI art. 1586 ter II c: 0,094 % + 0,169 % × 3 500 000/7 000 000 = 0,1785 % -> 0,18 %; CA 9 000 000: 0,094 + 0,169 × 6/7 = 0,2389 % -> 0,24 %)
+#guard FrGlobal.Other.cvaeRateBp26 6500000 == 18
+#guard FrGlobal.Other.cvaeRateBp26 9000000 == 24
+-- provenance: statute (CGI art. 1586 ter II d: 0,263 % + 0,019 % × 20 000 000/40 000 000 = 0,2725 % -> 0,27 %)
+#guard FrGlobal.Other.cvaeRateBp26 30000000 == 27
+-- provenance: statute (CGI 1586 sexies I 7: VA capped at 80 % of CA 6 500 000 = 5 200 000; × 0,18 % = 9 360 €; CA ≥ 2 000 000: no 188 € dégrèvement)
+#guard FrGlobal.Other.cvaeDue26 6500000 6000000 == 9360
+-- provenance: statute (CGI 1586 sexies I 7: CA 9 000 000 > 7,6 M: VA cap 85 % = 7 650 000; × 0,24 % = 18 360 €)
+#guard FrGlobal.Other.cvaeDue26 9000000 8000000 == 18360
+-- provenance: statute (CGI 1586 ter: CA 2 500 000: rate 0,0752 % -> 0,08 %; VA cap 80 % = 2 000 000 × 0,08 % = 1 600 €; 1586 quater II dégrèvement only below 2 000 000)
+#guard FrGlobal.Other.cvaeDue26 2500000 2200000 == 1600
+-- provenance: statute (CGI 1586 quater II and 1586 septies: CA 1 000 000: rate 0,0188 % -> 0,02 %; 400 000 × 0,02 % = 80 - 188 < 63 -> 0; CA 1 900 000: rate 0,05264 % -> 0,05 %; cap 1 520 000 × 0,05 % = 760 - 188 = 572)
+#guard FrGlobal.Other.cvaeDue26 1000000 400000 == 0
+#guard FrGlobal.Other.cvaeDue26 1900000 1600000 == 572
+-- provenance: statute (CSS D. 621-2 scale as quoted above, rate in millionths floored then applied: 15 000 €: 15 000 × 5 388/9 612 = 8 416 -> 126,24 -> 126; 40 000 €: 40 000 + 25 000 × 11 164/24 030 = 51 614 -> 2 064,56 -> 2 065; 120 000 €: 77 000 + 8 000 × 23 880/48 060 = 80 975 -> 9 717; 200 000 €: 144 180 × 8,5 % = 12 255 + 55 820 × 6,5 % = 3 628 -> 15 883)
+#guard FrGlobal.Other.tiMaladie 15000 == 126
+#guard FrGlobal.Other.tiMaladie 40000 == 2065
+#guard FrGlobal.Other.tiMaladie 120000 == 9717
+#guard FrGlobal.Other.tiMaladie 200000 == 15883
+-- provenance: statute (CSS D. 613-1: 60 000 €: 31 000 × 7 134/14 418 = 15 338 millionths -> 920; from 140 % PASS 3,10 %: 80 000 € -> 2 480)
+#guard FrGlobal.Other.tiFamille 60000 == 920
+#guard FrGlobal.Other.tiFamille 80000 == 2480
+-- provenance: statute (Urssaf 2026 artisans/commerçants rates as quoted: 40 000 €: maladie 2 065 + IJ 0,50 % 200 + retraite base 17,87 % 7 148 + compl. 8,10 % 3 240 + invalidité 1,30 % 520 + famille 0 + CFP 0,25 % PASS 120 = 13 293; CSG-CRDS 9,70 % = 3 880)
+#guard FrGlobal.Other.tiOn 40000 == (13293, 3880)
+-- provenance: statute (same, 200 000 €: maladie 15 883 + IJ 0,50 % of 5 PASS cap 200 000 = 1 000 + 17,87 % of PASS 8 588 + 0,72 % of 151 940 = 1 094 + 8,10 % of PASS 3 893 + 9,10 % of 144 180 = 13 120 + 1,30 % of PASS 625 + famille 3,10 % 6 200 + CFP 120 = 50 523; CSG-CRDS 19 400)
+#guard FrGlobal.Other.tiOn 200000 == (50523, 19400)
+-- provenance: statute (CnavPL 8,73 % within 1 PASS + 1,87 % within 5 PASS, minimum base 5 409 €: 100 000 €: 4 195,64 -> 4 196 + 1 870 = 6 066; 10 000 €: 873 + 187 = 1 060)
+#guard FrGlobal.Other.plBaseCnavpl 100000 == 6066
+#guard FrGlobal.Other.plBaseCnavpl 10000 == 1060
+-- provenance: statute (Cipav 2026, 100 000 €: CnavPL 6 066 + 11 % × 48 060 = 5 287 + 21 % × 51 940 = 10 907 + invalidité 0,50 % × 88 911 = 445 -> 22 705)
+#guard FrGlobal.Other.plFund "cipav" false 100000 == 22705
+-- provenance: statute (CARMF 2026, 100 000 €: CnavPL 6 066 + 11,80 % 11 800 + ID 434 + 0,40 % 400 + ASV secteur 1 1 917 + 1,3333 % 1 333 = 21 950; secteur 2 ASV 5 751 + 4 % 4 000 -> 28 451)
+#guard FrGlobal.Other.plFund "carmf" false 100000 == 21950
+#guard FrGlobal.Other.plFund "carmf" true 100000 == 28451
+-- provenance: statute (CARPIMKO 2026, 100 000 €: CnavPL 6 066 + 8,70 % 8 700 + ID 1 022 + ASV 224 = 16 012)
+#guard FrGlobal.Other.plFund "carpimko" false 100000 == 16012
+-- provenance: statute (CARCDSF 2026, 100 000 €: CnavPL 6 066 + 3 211 + 11,35 % × 68 761 = 7 804 + PCV 1 664 + 0,725 % 725 + 1 235 = 20 705)
+#guard FrGlobal.Other.plFund "carcdsf" false 100000 == 20705
+-- provenance: statute (CNBF 2026, 100 000 €: 1 988 + 3,20 % 3 200 + 13 × 100 000/574 = 2 264 + class 1: 7 % × 42 507 = 2 975 + 10,40 % × 42 507 = 4 421 + 12,20 % × 14 986 = 1 828 + ID 170 = 16 846)
+#guard FrGlobal.Other.plFund "cnbf" false 100000 == 16846

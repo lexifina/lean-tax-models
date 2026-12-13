@@ -1,3 +1,4 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
@@ -75,6 +76,8 @@ import UsGlobal.AlaskaVehicleRegistration
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UsGlobal.TableAnchorsPa
+import UsGlobal.ChargeIds
 
 /-!
 # United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
@@ -354,6 +357,85 @@ private def hiRateTax (sched : List (Int × Int)) (below725 ncg taxable : Int) :
     let altBp := hiBracketBp sched ordBase + pos (t - ordBase) * 725
     min reg (divR .halfUp altBp BP)
 
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 235-51, law/hi_hrs_235-51_wb20261207_a23.txt + ARCHIVE_INDEX)
+/-- HRS § 235-51 (a) married filing jointly and surviving spouses, table "In the case of any taxable year beginning after December 31, 2024" (the table for
+2025-2026; law/hi_hrs_235-51_wb20261207_a23.txt, an archived copy of the official capitol.hawaii.gov page): upper limit
+and rate (basis points) of each band as printed, open top band as (0, rate); the tax at each upper limit is the printed
+"$… plus" amount of the next band. Expected values are read from the text, not from the model. -/
+theorem anchor_UsGlobal_States_hiSchedMfj :
+    hiSchedMfj = [(19200, 140), (28800, 320), (38400, 550), (48000, 640), (72000, 680), (96000, 720), (250000, 760), (350000, 790), (450000, 825), (550000, 900), (650000, 1000), (0, 1100)] ∧
+    hiRateTax hiSchedMfj 0 0 19200 = 269 ∧
+    hiRateTax hiSchedMfj 0 0 28800 = 576 ∧
+    hiRateTax hiSchedMfj 0 0 38400 = 1104 ∧
+    hiRateTax hiSchedMfj 0 0 48000 = 1718 ∧
+    hiRateTax hiSchedMfj 0 0 72000 = 3350 ∧
+    hiRateTax hiSchedMfj 0 0 96000 = 5078 ∧
+    hiRateTax hiSchedMfj 0 0 250000 = 16782 ∧
+    hiRateTax hiSchedMfj 0 0 350000 = 24682 ∧
+    hiRateTax hiSchedMfj 0 0 450000 = 32932 ∧
+    hiRateTax hiSchedMfj 0 0 550000 = 41932 ∧
+    hiRateTax hiSchedMfj 0 0 650000 = 51932 := by decide
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 235-51, law/hi_hrs_235-51_wb20261207_a23.txt + ARCHIVE_INDEX)
+/-- HRS § 235-51 (b) heads of household, table "In the case of any taxable year beginning after December 31, 2024" (the table for
+2025-2026; law/hi_hrs_235-51_wb20261207_a23.txt, an archived copy of the official capitol.hawaii.gov page): upper limit
+and rate (basis points) of each band as printed, open top band as (0, rate); the tax at each upper limit is the printed
+"$… plus" amount of the next band. Expected values are read from the text, not from the model. -/
+theorem anchor_UsGlobal_States_hiSchedHoh :
+    hiSchedHoh = [(14400, 140), (21600, 320), (28800, 550), (36000, 640), (54000, 680), (72000, 720), (187500, 760), (262500, 790), (337500, 825), (412500, 900), (487500, 1000), (0, 1100)] ∧
+    hiRateTax hiSchedHoh 0 0 14400 = 202 ∧
+    hiRateTax hiSchedHoh 0 0 21600 = 432 ∧
+    hiRateTax hiSchedHoh 0 0 28800 = 828 ∧
+    hiRateTax hiSchedHoh 0 0 36000 = 1289 ∧
+    hiRateTax hiSchedHoh 0 0 54000 = 2513 ∧
+    hiRateTax hiSchedHoh 0 0 72000 = 3809 ∧
+    hiRateTax hiSchedHoh 0 0 187500 = 12587 ∧
+    hiRateTax hiSchedHoh 0 0 262500 = 18512 ∧
+    hiRateTax hiSchedHoh 0 0 337500 = 24699 ∧
+    hiRateTax hiSchedHoh 0 0 412500 = 31449 ∧
+    hiRateTax hiSchedHoh 0 0 487500 = 38949 := by decide
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 235-51, law/hi_hrs_235-51_wb20261207_a23.txt + ARCHIVE_INDEX)
+/-- HRS § 235-51 (c) unmarried individuals and married filing separately, table "In the case of any taxable year beginning after December 31, 2024" (the table for
+2025-2026; law/hi_hrs_235-51_wb20261207_a23.txt, an archived copy of the official capitol.hawaii.gov page): upper limit
+and rate (basis points) of each band as printed, open top band as (0, rate); the tax at each upper limit is the printed
+"$… plus" amount of the next band. Expected values are read from the text, not from the model. -/
+theorem anchor_UsGlobal_States_hiSchedSingle :
+    hiSchedSingle = [(9600, 140), (14400, 320), (19200, 550), (24000, 640), (36000, 680), (48000, 720), (125000, 760), (175000, 790), (225000, 825), (275000, 900), (325000, 1000), (0, 1100)] ∧
+    hiRateTax hiSchedSingle 0 0 9600 = 134 ∧
+    hiRateTax hiSchedSingle 0 0 14400 = 288 ∧
+    hiRateTax hiSchedSingle 0 0 19200 = 552 ∧
+    hiRateTax hiSchedSingle 0 0 24000 = 859 ∧
+    hiRateTax hiSchedSingle 0 0 36000 = 1675 ∧
+    hiRateTax hiSchedSingle 0 0 48000 = 2539 ∧
+    hiRateTax hiSchedSingle 0 0 125000 = 8391 ∧
+    hiRateTax hiSchedSingle 0 0 175000 = 12341 ∧
+    hiRateTax hiSchedSingle 0 0 225000 = 16466 ∧
+    hiRateTax hiSchedSingle 0 0 275000 = 20966 ∧
+    hiRateTax hiSchedSingle 0 0 325000 = 25966 := by decide
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 235-51, law/hi_hrs_235-51_wb20261207_a23.txt + ARCHIVE_INDEX)
+/-- HRS § 235-51 (d) estates and trusts, table "In the case of any taxable year beginning after December 31, 2001" (the table for
+2025-2026; law/hi_hrs_235-51_wb20261207_a23.txt, an archived copy of the official capitol.hawaii.gov page): upper limit
+and rate (basis points) of each band as printed, open top band as (0, rate); the tax at each upper limit is the printed
+"$… plus" amount of the next band. Expected values are read from the text, not from the model. -/
+theorem anchor_UsGlobal_States_hiSchedFiduciary :
+    hiSchedFiduciary = [(2000, 140), (4000, 320), (8000, 550), (12000, 640), (16000, 680), (20000, 720), (30000, 760), (40000, 790), (0, 825)] ∧
+    hiRateTax hiSchedFiduciary 0 0 2000 = 28 ∧
+    hiRateTax hiSchedFiduciary 0 0 4000 = 92 ∧
+    hiRateTax hiSchedFiduciary 0 0 8000 = 312 ∧
+    hiRateTax hiSchedFiduciary 0 0 12000 = 568 ∧
+    hiRateTax hiSchedFiduciary 0 0 16000 = 840 ∧
+    hiRateTax hiSchedFiduciary 0 0 20000 = 1128 ∧
+    hiRateTax hiSchedFiduciary 0 0 30000 = 1888 ∧
+    hiRateTax hiSchedFiduciary 0 0 40000 = 2678 := by decide
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 235-51, law/hi_hrs_235-51_wb20261207_a23.txt + ARCHIVE_INDEX)
+/-- HRS § 235-51 (f): with a net capital gain the tax is at most the tax at the table rates on the greater of taxable income less
+the gain and the income taxed below 7.25 per cent, plus 7.25 per cent of the rest (law/hi_hrs_235-51_wb20261207_a23.txt).
+Single (c) table for 2025-2026: $500,000 of taxable income with a $400,000 gain: ordinary base $100,000 = $2,539.00 +
+7.60 % of $52,000 = $6,491, plus 7.25 % of $400,000 = $29,000: $35,491, below the regular $25,966.00 + 11.00 % of
+$175,000 = $45,216; with no gain the regular tax applies. -/
+theorem anchor_UsGlobal_States_hiRateTax :
+    hiRateTax hiSchedSingle 48000 400000 500000 = 35491 ∧
+    hiRateTax hiSchedSingle 48000 0 500000 = 45216 := by decide
+
 /-- True when a Hawaii 2025/2026 input supplies facts handled by `hiPitCustom` rather than `StateEngine26`
 or `hiSimpleScope` (MFS, fiduciary, cap gains cap, dependent std ded/exemption, blind/deaf/disabled $7,000,
 Pease/2% misc, SALT threshold, casualty/NOL/§179/no 72(t), exclusions, nonresident/part-year, other-state
@@ -434,7 +516,7 @@ def hiPitCustom (g : CanonGlobal) : List Charge :=
   let isMfs := fs == "mfs" || fs == "marriedfilingseparately"
   let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "marriedfilingjointly" || TaxKernel.K.«survivingSpouse».bool h)
   let isHoh := !isMfs && !isMfj && (fs == "hoh" || fs == "headofhousehold" || TaxKernel.K.«headOfHousehold».bool h || !g.household.children.isEmpty)
-  let filing := if isMfj then "mfj" else if isHoh then "hoh" else if isMfs then "mfs" else "single"
+  let filing : UsGlobal.StateEngine26.StFiling := if isMfj then UsGlobal.StateEngine26.StFiling.mfj else if isHoh then UsGlobal.StateEngine26.StFiling.hoh else if isMfs then UsGlobal.StateEngine26.StFiling.mfs else UsGlobal.StateEngine26.StFiling.single
   let sched := if isMfj then hiSchedMfj else if isHoh then hiSchedHoh else hiSchedSingle
   let below725 : Int := if isMfj then 96000 else if isHoh then 72000 else 48000
 
@@ -697,6 +779,20 @@ private def hiEstateSched : List (Int × Int) :=
   [(1000000, 1000), (2000000, 1100), (3000000, 1200), (4000000, 1300),
    (5000000, 1400), (10000000, 1570), (0, 2000)]
 
+-- provenance: statute (expected values = numbers printed in the in-force text: HRS § 236E-8(b), law/hi_hrs_236E-08_wb20260520.txt + ARCHIVE_INDEX)
+/-- HRS § 236E-8(b) table (an archived copy 20.5.2026 of the capitol.hawaii.gov page; unchanged since L 2019 c 237, in force 2026):
+"$1,000,000 or less 10.0%"; "Over $1,000,000 but not over $2,000,000 $100,000 plus 11.0%"; ... "Over $5,000,000 but not over
+$10,000,000 $600,000 plus 15.7%"; "Over $10,000,000 $1,385,000 plus 20%". Upper limit and rate (basis points) of each band,
+open top band as (0, rate); the tax at each upper limit is the printed "$… plus" amount of the next band. -/
+theorem anchor_UsGlobal_States_hiEstateSched :
+    hiEstateSched = [(1000000, 1000), (2000000, 1100), (3000000, 1200), (4000000, 1300), (5000000, 1400), (10000000, 1570), (0, 2000)] ∧
+    divR .halfUp (hiBracketBp hiEstateSched 1000000) BP = 100000 ∧
+    divR .halfUp (hiBracketBp hiEstateSched 2000000) BP = 210000 ∧
+    divR .halfUp (hiBracketBp hiEstateSched 3000000) BP = 330000 ∧
+    divR .halfUp (hiBracketBp hiEstateSched 4000000) BP = 460000 ∧
+    divR .halfUp (hiBracketBp hiEstateSched 5000000) BP = 600000 ∧
+    divR .halfUp (hiBracketBp hiEstateSched 10000000) BP = 1385000 := by decide
+
 def hiEstateCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2026 || g.entity != .household then [] else
   let h := hr g
@@ -880,7 +976,7 @@ def iaCharges (g : CanonGlobal) : List Charge :=
     -- Iowa422.5(1)(a): "at a rate of three and eight-tenths percent";
     -- (2)(a): single "nine thousand dollars or less", net-retention floor.
     let grossTax := if agi <= 9000 then 0 else min (bp taxable 380) (agi - 9000)
-    [charge .pit "Iowa resident single regular income tax" agi (fun _ => taxable)
+    [charge .pit "Iowa resident single regular income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .IA)) agi (fun _ => taxable)
       (fun _ => grossTax)
       -- Iowa422.12(2)(a)(1): single "forty dollars", "not to exceed the tax".
       (credit := min grossTax 40) (level := .state)
@@ -1669,7 +1765,7 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
     | some f =>
       let hoh := autoHoh || explicitHoh
       let mfj := g.household.married && !mfs
-      let filing := if mfs then "mfs" else if mfj then "mfj" else if hoh then "hoh" else "single"
+      let filing : UsGlobal.StateEngine26.StFiling := if mfs then UsGlobal.StateEngine26.StFiling.mfs else if mfj then UsGlobal.StateEngine26.StFiling.mfj else if hoh then UsGlobal.StateEngine26.StFiling.hoh else UsGlobal.StateEngine26.StFiling.single
       -- IRC 63(c)(2), (f)(2), Rev. Proc. 2025-32 secs 3.01, 4.14(3) (2026):
       -- single/MFS $16,100, HoH $24,150, MFJ $32,200; blind addition $2,050 unmarried / $1,650 married per blind spouse
       let blindAddPer : Int := if g.household.married then 1650 else 2050
@@ -1738,7 +1834,7 @@ def mtCharges26 (g : CanonGlobal) : List Charge :=
         let otherCap := if otherInc > 0 && totInc > 0 then divR .halfUp (resGross * min otherInc totInc) totInc else resGross
         let otherCr := min otherPaid (min otherCap resGross)
         let totalCr := otherCr + mtEitc
-        [charge .pit "Montana income tax" (pos f.agi) (fun _ => mtTaxable) (fun _ => resGross)
+        [charge .pit "Montana income tax" (pos f.agi) (chargeId := some (UsGlobal.ChargeIds.statePit .MT)) (fun _ => mtTaxable) (fun _ => resGross)
           (credit := totalCr) (refundable := true) (level := .state)
           (statute := s!"MCA 15-30-2103(1)-(2), 15-30-2120, 15-30-2302, 15-30-2318; 2025 HB 337 secs 1, 3, 4 (2026): filing {filing}, base FTI {baseTi}, additions {additions}, subtractions {subtractions}, MT taxable {mtTaxable} (ordinary {ordinary}, net LTCG {netGain}), gross tax {resGross}, other-state credit {otherCr}, refundable EITC {mtEitc}")]
 
@@ -1789,7 +1885,7 @@ def deCharges (g : CanonGlobal) : List Charge :=
     if taxable <= 60000 then [] else
     let regular := divR .halfUp (deSingleNumerator taxable) BP
     -- 1110(b)(1): "$110 for each personal exemption";1110(c): "In no event ... exceed the tax".
-    [charge .pit "Delaware resident single regular income tax" agi (fun _ => taxable)
+    [charge .pit "Delaware resident single regular income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .DE)) agi (fun _ => taxable)
       (fun _ => regular) (credit := min regular 110) (level := .state)
       (statute := s!"30Del.C.1102(a)(14),(d),1105,1108(a)(3),1110(b)(1),(c);{g.year}: ordinary full-year resident independent nonblind single aged18-59,wages only,standard deduction3250,one personal credit110 capped at regular tax; taxable income above60000 Director-table range;state only,integerUSD display rounding")]
 
@@ -2080,7 +2176,7 @@ def alCharges26 (g : CanonGlobal) : List Charge :=
   let (filing, baseStAgi, exDed) :=
     match UsGlobal.StateEngine26.engineCompute p g with
     | some b => (b.filing, b.stAgi, b.exemptions)
-    | none => (if married then "mfj" else "single", 0, 0)
+    | none => (if married then UsGlobal.StateEngine26.StFiling.mfj else UsGlobal.StateEngine26.StFiling.single, 0, 0)
   let rawAgi := baseStAgi + addWages
   -- Ala. Code § 40-18-15(a)(28): PACT/529 contribution deduction up to $5,000/yr; nonqualified withdrawal + 10% addback
   let al529Ded := min 5000 al529
@@ -2093,9 +2189,9 @@ def alCharges26 (g : CanonGlobal) : List Charge :=
   let stdAmt :=
     match p.stdTable.find? (fun r => stAgi < r.1) with
     | some r =>
-      if filing == "mfj" then r.2.2.1
-      else if filing == "hoh" then r.2.2.2.1
-      else if filing == "mfs" then r.2.2.2.2
+      if filing == UsGlobal.StateEngine26.StFiling.mfj then r.2.2.1
+      else if filing == UsGlobal.StateEngine26.StFiling.hoh then r.2.2.2.1
+      else if filing == UsGlobal.StateEngine26.StFiling.mfs then r.2.2.2.2
       else r.2.1
     | none => 0
   -- Itemized deductions: medical excess over 4.0% of AGI (§ 40-18-15(a)(13)); unreimbursed employee business expenses excess over 2.0% of AGI (§ 40-18-15(a)(23))
@@ -3088,11 +3184,11 @@ def mnAmtCharges (g : CanonGlobal) : List Charge :=
   | some r =>
     let h := hr g
     let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
-    let filing :=
-      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
-      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
-      else if rawFs == "hoh" || rawFs == "headofhousehold" then "hoh"
-      else if rawFs == "single" then "single"
+    let filing : UsGlobal.StateEngine26.StFiling :=
+      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then UsGlobal.StateEngine26.StFiling.mfj
+      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then UsGlobal.StateEngine26.StFiling.mfs
+      else if rawFs == "hoh" || rawFs == "headofhousehold" then UsGlobal.StateEngine26.StFiling.hoh
+      else if rawFs == "single" then UsGlobal.StateEngine26.StFiling.single
       else r.filing
     let adults := g.household.adults
     let filers := if g.household.married then adults.take 2 else adults.take 1
@@ -3104,8 +3200,8 @@ def mnAmtCharges (g : CanonGlobal) : List Charge :=
       + pos (TaxKernel.K.«amtAllowableItemized».int h)
     let amti := pos (stAgi + pos (TaxKernel.K.«amtPreferences».int h) + pos (TaxKernel.K.«amtAdjustments».int h)
       + pos (TaxKernel.K.«privateActivityBondInterest».int h) - amtDed)
-    let baseEx := if filing == "mfj" then 97470 else if filing == "mfs" then 48740 else 73100
-    let poThresh := if filing == "mfj" then 150000 else if filing == "mfs" then 75000 else 112500
+    let baseEx := if filing == UsGlobal.StateEngine26.StFiling.mfj then 97470 else if filing == UsGlobal.StateEngine26.StFiling.mfs then 48740 else 73100
+    let poThresh := if filing == UsGlobal.StateEngine26.StFiling.mfj then 150000 else if filing == UsGlobal.StateEngine26.StFiling.mfs then 75000 else 112500
     let ex := pos (baseEx - divR .halfUp (pos (amti - poThresh) * 2500) BP)
     let tentative := divR .halfUp (pos (amti - ex) * 675) BP
     let regTax := pos r.taxLeft
@@ -3126,14 +3222,14 @@ def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
   | some r =>
     let h := hr g
     let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
-    let filing :=
-      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then "mfj"
-      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then "mfs"
-      else if rawFs == "hoh" || rawFs == "headofhousehold" then "hoh"
-      else if rawFs == "single" then "single"
+    let filing : UsGlobal.StateEngine26.StFiling :=
+      if rawFs == "mfj" || rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" then UsGlobal.StateEngine26.StFiling.mfj
+      else if rawFs == "mfs" || rawFs == "marriedfilingseparately" then UsGlobal.StateEngine26.StFiling.mfs
+      else if rawFs == "hoh" || rawFs == "headofhousehold" then UsGlobal.StateEngine26.StFiling.hoh
+      else if rawFs == "single" then UsGlobal.StateEngine26.StFiling.single
       else r.filing
     let invInc := pos g.household.interest + pos g.household.dividends + pos g.household.capitalGains + pos g.household.rentalIncome
-    if filing == "mfs" || TaxKernel.K.«nonresident».bool h || TaxKernel.K.«claimedAsDependent».bool h || invInc > 12200 then [] else
+    if filing == UsGlobal.StateEngine26.StFiling.mfs || TaxKernel.K.«nonresident».bool h || TaxKernel.K.«claimedAsDependent».bool h || invInc > 12200 then [] else
     let adults := g.household.adults
     let filers := if g.household.married then adults.take 2 else adults.take 1
     let adWages := isum (filers.map (fun a => pos a.wages))
@@ -3154,7 +3250,7 @@ def mnCtcWfcCharges (g : CanonGlobal) : List Charge :=
     let wfc := if wfcElig then baseWfc + olderAdd else 0
     let totalCredit := ctc + wfc
     if totalCredit <= 0 then [] else
-    let thresh := if filing == "mfj" then 38770 else 32680
+    let thresh := if filing == UsGlobal.StateEngine26.StFiling.mfj then 38770 else 32680
     let rateBp := if olderKids > 0 && youngKids == 0 then 900 else 1200
     let fagi := r.fedAgi + addWages
     let poBase := max fagi earned
@@ -3603,15 +3699,15 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
     let adults := g.household.adults
     let kids := g.household.children
     let fsRaw := (TaxKernel.K.«filingStatus».str h).toLower
-    let filing : String :=
-      if fsRaw == "mfs" || fsRaw == "separate" || fsRaw == "marriedfilingseparately" || fsRaw == "married_filing_separately" then "mfs"
-      else if fsRaw == "hoh" || fsRaw == "headofhousehold" || fsRaw == "head_of_household" then "hoh"
-      else if fsRaw == "mfj" || fsRaw == "joint" || fsRaw == "marriedfilingjointly" || fsRaw == "married_filing_jointly" then "mfj"
-      else if fsRaw == "single" then "single"
-      else if married then "mfj"
-      else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh"
-      else "single"
-    let filers := if filing == "mfj" then adults.take 2 else adults.take 1
+    let filing : UsGlobal.StateEngine26.StFiling :=
+      if fsRaw == "mfs" || fsRaw == "separate" || fsRaw == "marriedfilingseparately" || fsRaw == "married_filing_separately" then UsGlobal.StateEngine26.StFiling.mfs
+      else if fsRaw == "hoh" || fsRaw == "headofhousehold" || fsRaw == "head_of_household" then UsGlobal.StateEngine26.StFiling.hoh
+      else if fsRaw == "mfj" || fsRaw == "joint" || fsRaw == "marriedfilingjointly" || fsRaw == "married_filing_jointly" then UsGlobal.StateEngine26.StFiling.mfj
+      else if fsRaw == "single" then UsGlobal.StateEngine26.StFiling.single
+      else if married then UsGlobal.StateEngine26.StFiling.mfj
+      else if adults.length == 1 && kids.any (fun c => c.age < 19) then UsGlobal.StateEngine26.StFiling.hoh
+      else UsGlobal.StateEngine26.StFiling.single
+    let filers := if filing == UsGlobal.StateEngine26.StFiling.mfj then adults.take 2 else adults.take 1
     let ssEx :=
       if (arr (h.getObjValD TaxKernel.K.«adults».name)).any (fun a => TaxKernel.K.«socialSecurity».int a > 0) then
         match UsGlobal.StateEngine26.fed26? g (UsGlobal.StatePitB2.zeroKeys ["socialSecurity"] g.raw) with
@@ -3623,11 +3719,11 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
     let farmCgRaw := pos (TaxKernel.K.«farmCapitalGains».int h) + pos (TaxKernel.K.«farmAssetCapitalGains».int h)
     let farmPortion := min cg farmCgRaw
     let cgEx := divR .halfUp ((cg - farmPortion) * 3000 + farmPortion * 6000) BP
-    let both67 := filing == "mfj" && filers.length >= 2 && filers.all (fun a => a.age >= 67)
+    let both67 := filing == UsGlobal.StateEngine26.StFiling.mfj && filers.length >= 2 && filers.all (fun a => a.age >= 67)
     let pen16 :=
       if both67 then min 48000 (isum (filers.map (fun a => pos a.pension)))
       else isum (filers.map (fun a => if a.age >= 67 then min 24000 (pos a.pension) else 0))
-    let pen17Lim := if filing == "mfj" || filing == "mfs" then 30000 else 15000
+    let pen17Lim := if filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.mfs then 30000 else 15000
     let pen17 :=
       if f.agi < pen17Lim then
         isum (filers.map (fun a => if a.age >= 65 then min 5000 (pos a.pension) else 0))
@@ -3647,13 +3743,13 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
       let stdAmt :=
         match p.stdTable.find? (fun r => wiAgi < r.1) with
         | some r =>
-          if filing == "mfj" then r.2.2.1
-          else if filing == "hoh" then r.2.2.2.1
-          else if filing == "mfs" then r.2.2.2.2
+          if filing == UsGlobal.StateEngine26.StFiling.mfj then r.2.2.1
+          else if filing == UsGlobal.StateEngine26.StFiling.hoh then r.2.2.2.1
+          else if filing == UsGlobal.StateEngine26.StFiling.mfs then r.2.2.2.2
           else r.2.1
         | none => 0
       let exemp := p.exTaxpayer
-        + (if filing == "mfj" then p.exSpouse else 0)
+        + (if filing == UsGlobal.StateEngine26.StFiling.mfj then p.exSpouse else 0)
         + kids.length * p.exDependent
         + (filers.filter (fun a => a.age >= 65)).length * p.exAge65
       let taxable := pos (wiAgi - stdAmt - exemp)
@@ -3661,10 +3757,10 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
       let nonrefCr : Int :=
         if useLine16 then 0 else
         let itemCr : Int := if wiItemAmt > stdAmt then divR .halfUp ((wiItemAmt - stdAmt) * 5) 100 else 0
-        let sptCap : Int := if filing == "mfs" || (married && filing == "hoh") then 150 else 300
+        let sptCap : Int := if filing == UsGlobal.StateEngine26.StFiling.mfs || (married && filing == UsGlobal.StateEngine26.StFiling.hoh) then 150 else 300
         let sptCr : Int := min sptCap (divR .halfUp (min (2500 : Int) propRentTotal * 12) 100)
         let mccCr : Int :=
-          if filing == "mfj" && filers.length >= 2 then
+          if filing == UsGlobal.StateEngine26.StFiling.mfj && filers.length >= 2 then
             let e0 := pos (filers[0]!.wages + filers[0]!.selfEmployment)
             let e1 := pos (filers[1]!.wages + filers[1]!.selfEmployment)
             min (480 : Int) (divR .halfUp (min (16000 : Int) (min e0 e1) * 3) 100)
@@ -3673,7 +3769,7 @@ def wiCharges26 (g : CanonGlobal) : List Charge :=
       let refCr : Int :=
         if useLine16 then 0 else
         let wiEitc : Int :=
-          if filing != "mfs" && kids.length >= 1 && f.eitc > 0 then
+          if filing != UsGlobal.StateEngine26.StFiling.mfs && kids.length >= 1 && f.eitc > 0 then
             let pct := if kids.length == 1 then 4 else if kids.length == 2 then 11 else 34
             divR .halfUp (f.eitc * pct) 100
           else 0
@@ -3820,7 +3916,7 @@ def neCharges26 (g : CanonGlobal) : List Charge :=
   let isMfs := fs == "mfs" || fs == "married_separate" || fs == "marriedseparate"
   let isMfj := !isMfs && (g.household.married || fs == "mfj" || fs == "married_joint" || fs == "marriedjoint")
   let isHoh := !isMfj && !isMfs && (kids > 0 || fs == "hoh" || fs == "head_of_household" || fs == "headofhousehold")
-  let filing := if isMfj then "mfj" else if isMfs then "mfs" else if isHoh then "hoh" else "single"
+  let filing : UsGlobal.StateEngine26.StFiling := if isMfj then UsGlobal.StateEngine26.StFiling.mfj else if isMfs then UsGlobal.StateEngine26.StFiling.mfs else if isHoh then UsGlobal.StateEngine26.StFiling.hoh else UsGlobal.StateEngine26.StFiling.single
   let filers := if isMfj then adults.take 2 else adults.take 1
   -- Income base: support both standard adults[] and top-level wages/military fields
   let adultWages := adults.foldl (fun s a => s + pos a.wages) 0
@@ -3955,7 +4051,7 @@ def maCharges26 (g : CanonGlobal) : List Charge :=
       let isPartYear := TaxKernel.K.«residency».str h == "partYear" || TaxKernel.K.«residency».str h == "part_year" || TaxKernel.K.«partYear».bool h false
       let isFullRes := !isNonres && !isPartYear
       -- Statutory MA AGI (M.G.L. c. 62, § 2(d)) is before the § 3(B)(a)(3) FICA deduction (payrollDedMax = $2,000/filer).
-      let filers := if g.household.married && r.filing == "mfj" then g.household.adults.take 2 else g.household.adults.take 1
+      let filers := if g.household.married && r.filing == UsGlobal.StateEngine26.StFiling.mfj then g.household.adults.take 2 else g.household.adults.take 1
       let payDed := isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000)))
       let stAgi := pos (r.stAgi + payDed)
       -- 1a. College tuition deduction (M.G.L. c. 62, § 3(B)(a)(11)): residents only; excess over 25% of MA AGI.
@@ -3965,7 +4061,7 @@ def maCharges26 (g : CanonGlobal) : List Charge :=
       let tuitionDed := if isFullRes && netTuition > 0 then pos (netTuition - divR .halfUp (stAgi * 25) 100) else 0
       -- 1b. MA 529 college savings / prepaid tuition deduction (M.G.L. c. 62, § 3(B)(a)(19)): $1,000 ($2,000 MFJ).
       let contrib529 := pos (TaxKernel.K.«ma529Contribution».int h) + pos (TaxKernel.K.«collegeSavingsContribution».int h) + pos (TaxKernel.K.«maCollegeSavings».int h)
-      let cap529 := if r.filing == "mfj" then 2000 else 1000
+      let cap529 := if r.filing == UsGlobal.StateEngine26.StFiling.mfj then 2000 else 1000
       let ded529 := min cap529 contrib529
       -- 2. Net capital loss offset against Part A interest & dividends (M.G.L. c. 62, § 2(c)(2), (4)): max $2,000/yr.
       let stcgLoss := pos (- (TaxKernel.K.«shortTermCapitalGains».int h))
@@ -4056,7 +4152,7 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
     if caSrc ≤ 0 then [] else
     let caWorld : Int := max (max caBase worldX) caSrc
     let baseCharges := CaPit.charges g caWorld
-    match baseCharges.find? (fun c => c.tax == "California personal income tax") with
+    match baseCharges.find? (fun c => c.isId (UsGlobal.ChargeIds.statePit .CA)) with
     | none => []
     | some c =>
       let nrGross : Int := if caWorld ≤ 0 then 0 else divR .down (pos c.gross * min caSrc caWorld) caWorld
@@ -4065,7 +4161,7 @@ def interstatePit26 (g : CanonGlobal) (effSt : String) (caBase x : Int) : List C
       -- R&TC § 18002 & FTB Schedule S Instructions: reverse credit for AZ, GU, OR, VA residents (IN ended 2017).
       let revEligible : Bool := ["AZ", "GU", "OR", "VA"].contains effSt
       let revCr : Int := if revEligible then min nrNetBeforeRev (pos (TaxKernel.K.«homeStateTaxPaid».int h)) else 0
-      [charge .pit "California personal income tax (nonresident)" caSrc (fun _ => min caSrc (pos c.relieved))
+      [charge .pit "California personal income tax (nonresident)" (chargeId := some UsGlobal.ChargeIds.caPitNonresident) caSrc (fun _ => min caSrc (pos c.relieved))
         (fun _ => nrGross) (credit := nrBaseCr + revCr) (level := .state)
         (statute := s!"Cal. R&TC §§ 17041(b),(i), 17951, 17952, 18002; 4 U.S.C. § 114; 49 U.S.C. § 40116(f) (2026): CA-source {caSrc} / worldwide {caWorld}, prorated gross {nrGross}, base credit {nrBaseCr}, reverse credit {revCr}")]
   -- 2. Virginia statutory residency & nonresident (Va. Code §§ 58.1-302, 58.1-325)
@@ -4375,7 +4471,7 @@ def statePit (g : CanonGlobal) : List Charge :=
   else if g.year < 2026 && noWageTax.contains st && TaxKernel.K.«caSourceIncome».has h then
     let src := pos (TaxKernel.K.«caSourceIncome».int h)
     let t := caTax married x
-    [charge .pit "California personal income tax (nonresident, California-source income)" src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
+    [charge .pit "California personal income tax (nonresident, California-source income)" (chargeId := some UsGlobal.ChargeIds.caPitNonresident) src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
       (statute := "R&TC § 17041 (b), (i): a nonresident pays the tax on total income times California-source income over total income; § 17951 (sourcing)")]
   else []
   let nrPit := interstatePit26 g st caBase x
@@ -6559,7 +6655,7 @@ def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
   ++ (if !TaxKernel.K.«caHiringCredit».has c then [] else
     let w := pos (TaxKernel.K.«qualifiedWages».int hc)
     let old := TaxKernel.K.«enterpriseZoneRulesBefore2014».bool hc
-    let assessed := sumInts ((prev.filter (fun ch => ch.tax == "California corporation franchise tax")).map (·.due))
+    let assessed := sumInts ((prev.filter (fun ch => ch.isId AmerCommon.corpCitId && ch.level == .state)).map (·.due))
     let used := min (pos (assessed - 800)) (bp w (if old then 5000 else 3500))
     [flatCharge .cit "California hiring credit" (-used) (level := .state)
       (statute := if old then "R&TC § 23622.7 (enterprise zone hiring credit, 50 % of qualified wages in the first year; repealed by AB 93 from 2014)" else "R&TC § 23626 (New Employment Credit: 35 % of qualified wages in designated census tracts and former enterprise zones)")])
@@ -7648,7 +7744,7 @@ def flMiamiDade (j : Json) : Bool :=
 
 def flDeedPurchase (j : Json) : Bool :=
   let p := parsePurchase j
-  p.kind.isRealEstate && ["FL", "FL-Escambia", "FL-Miami-Dade"].contains p.region
+  p.kind.isRealEstate && [UsGlobal.UsPlace.«FL», UsGlobal.UsPlace.«FL-Escambia», UsGlobal.UsPlace.«FL-Miami-Dade»].contains (UsGlobal.UsPlace.ofText p.region)
 
 def flDeedCents (base rate : Int) : Int := rate * ((pos base + 99) / 100)
 
@@ -7791,76 +7887,85 @@ def paDeedKnown (g : CanonGlobal) (j : Json) : Bool :=
 /-- 56 Pa.B. 4325 (July 18, 2026): PA Department of Revenue 2025 Common Level Ratio Real Estate
 Valuation Factors, effective July 1, 2026 through June 30, 2027 (Philadelphia 1.06 applies
 July 1, 2026 through December 31, 2026 per footnote (a)). Stored in hundredths. -/
+def paDeedClr2026H2Rows : List (String × Int) := [
+  ("adams", 148),
+  ("allegheny", 203),
+  ("armstrong", 407),
+  ("beaver", 134),
+  ("bedford", 191),
+  ("berks", 312),
+  ("blair", 128),
+  ("bradford", 599),
+  ("bucks", 1786),
+  ("butler", 1667),
+  ("cambria", 893),
+  ("cameron", 503),
+  ("carbon", 581),
+  ("centre", 610),
+  ("chester", 327),
+  ("clarion", 100),
+  ("clearfield", 521),
+  ("clinton", 193),
+  ("columbia", 735),
+  ("crawford", 633),
+  ("cumberland", 156),
+  ("dauphin", 261),
+  ("delaware", 183),
+  ("elk", 556),
+  ("erie", 199),
+  ("fayette", 246),
+  ("forest", 877),
+  ("franklin", 1389),
+  ("fulton", 495),
+  ("greene", 275),
+  ("huntingdon", 800),
+  ("indiana", 142),
+  ("jefferson", 524),
+  ("juniata", 1351),
+  ("lackawanna", 100),
+  ("lancaster", 200),
+  ("lawrence", 220),
+  ("lebanon", 192),
+  ("lehigh", 213),
+  ("luzerne", 114),
+  ("lycoming", 229),
+  ("mckean", 208),
+  ("mercer", 952),
+  ("mifflin", 483),
+  ("monroe", 227),
+  ("montgomery", 336),
+  ("montour", 223),
+  ("northampton", 621),
+  ("northumberland", 1053),
+  ("perry", 100),
+  ("philadelphia", 106),
+  ("pike", 1124),
+  ("potter", 621),
+  ("schuylkill", 100),
+  ("snyder", 1087),
+  ("somerset", 552),
+  ("sullivan", 247),
+  ("susquehanna", 613),
+  ("tioga", 125),
+  ("union", 233),
+  ("venango", 205),
+  ("warren", 100),
+  ("washington", 147),
+  ("wayne", 149),
+  ("westmoreland", 1149),
+  ("wyoming", 901),
+  ("york", 205)
+]
+
+-- provenance: statute (expected table parsed from the official source law/pa_bulletin_56-4325_clr_20261128.html (56 Pa.B. 4325, 18 July 2026;
+-- sha256 in UsGlobal/TableAnchorsPa.lean); parser the build tools)
+/-- The factors of all 67 counties are the Department of Revenue's notice (Philadelphia 1.06, footnote (a)). -/
+theorem paDeedClr2026H2Rows_matches_source : paDeedClr2026H2Rows = UsTableAnchors.expectedPaDeedClr2026H2 := by
+  decide +kernel
+
+/-- The CLR factor of a county (name trimmed, lower case) in `paDeedClr2026H2Rows`; `none` for any other name. -/
 def paDeedClr2026H2 (county : String) : Option Int :=
-  match county.trimAscii.toString.toLower with
-  | "adams" => some 148
-  | "allegheny" => some 203
-  | "armstrong" => some 407
-  | "beaver" => some 134
-  | "bedford" => some 191
-  | "berks" => some 312
-  | "blair" => some 128
-  | "bradford" => some 599
-  | "bucks" => some 1786
-  | "butler" => some 1667
-  | "cambria" => some 893
-  | "cameron" => some 503
-  | "carbon" => some 581
-  | "centre" => some 610
-  | "chester" => some 327
-  | "clarion" => some 100
-  | "clearfield" => some 521
-  | "clinton" => some 193
-  | "columbia" => some 735
-  | "crawford" => some 633
-  | "cumberland" => some 156
-  | "dauphin" => some 261
-  | "delaware" => some 183
-  | "elk" => some 556
-  | "erie" => some 199
-  | "fayette" => some 246
-  | "forest" => some 877
-  | "franklin" => some 1389
-  | "fulton" => some 495
-  | "greene" => some 275
-  | "huntingdon" => some 800
-  | "indiana" => some 142
-  | "jefferson" => some 524
-  | "juniata" => some 1351
-  | "lackawanna" => some 100
-  | "lancaster" => some 200
-  | "lawrence" => some 220
-  | "lebanon" => some 192
-  | "lehigh" => some 213
-  | "luzerne" => some 114
-  | "lycoming" => some 229
-  | "mckean" => some 208
-  | "mercer" => some 952
-  | "mifflin" => some 483
-  | "monroe" => some 227
-  | "montgomery" => some 336
-  | "montour" => some 223
-  | "northampton" => some 621
-  | "northumberland" => some 1053
-  | "perry" => some 100
-  | "philadelphia" => some 106
-  | "pike" => some 1124
-  | "potter" => some 621
-  | "schuylkill" => some 100
-  | "snyder" => some 1087
-  | "somerset" => some 552
-  | "sullivan" => some 247
-  | "susquehanna" => some 613
-  | "tioga" => some 125
-  | "union" => some 233
-  | "venango" => some 205
-  | "warren" => some 100
-  | "washington" => some 147
-  | "wayne" => some 149
-  | "westmoreland" => some 1149
-  | "wyoming" => some 901
-  | "york" => some 205
-  | _ => none
+  paDeedClr2026H2Rows.lookup county.trimAscii.toString.toLower
 
 def paDeedPurchases (g : CanonGlobal) : List Json :=
   let top := arr (g.raw.getObjValD TaxKernel.K.«purchases».name)
@@ -8226,7 +8331,7 @@ def vaGrantorF : Family :=
         let base := max (pos (TaxKernel.K.«proceeds».int j)) (pos (TaxKernel.K.«assessmentValue».int j))
         if base ≤ 100 then [] else
         [charge .transactions "Virginia grantor tax" base id (fun x => divR .halfUp (((x + 499) / 500) * 50) 100)
-          (event := s!"disposal {i+1}") (level := .state)
+          (event := s!"disposal {i+1}") (onDisposal := true) (level := .state)
           (statute := "Va. Code § 58.1-802 A-B: 50 cents per $500 or fraction of the greater of consideration and value above $100, paid by the grantor, one-half to the state and one-half to the locality")] }
 
 /-- Cook County Code §§ 74-102 to 74-106 and 35 ILCS 200/31-10, 31-15 (Cook County Clerk's official transfer-tax table, read
@@ -8246,10 +8351,10 @@ def cookSellerF : Family :=
         if base == 0 then [] else
         let units := (base + 499) / 500
         [charge .transactions "Illinois real estate transfer tax" base id (fun _ => divR .halfUp (units * 50) 100)
-          (event := s!"disposal {i+1}") (level := .state)
+          (event := s!"disposal {i+1}") (onDisposal := true) (level := .state)
           (statute := "35 ILCS 200/31-10, 31-15: 50 cents per $500 or fraction, paid by the seller"),
          charge .transactions "Cook County real estate transfer tax" base id (fun _ => divR .halfUp (units * 25) 100)
-          (event := s!"disposal {i+1}") (level := .local)
+          (event := s!"disposal {i+1}") (onDisposal := true) (level := .local)
           (statute := "Cook County Code §§ 74-102, 74-103 (Cook County Clerk table): 25 cents per $500 or fraction, paid by the seller")] }
 
 /-- Cook County property tax on a Chicago home, bills payable in 2026 (tax year 2025), from official county sources read
@@ -9325,3 +9430,57 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard pow102 2 100000 == 104040
 
 end UsGlobal.States
+
+-- B6 statute tests: begin (dollars, 2026 household purchases read by parseGlobal; expected values by arithmetic from the anchored rates (UsGlobal/Anchors.lean) and the quoted statutes; not the model's output)
+section B6Deeds
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Fla. Stat. § 201.02 (1) (a): 70 cents for each $100 or fractional part of the consideration (60 cents in Miami-Dade).
+   $250,000: 2,500 x 0.70 = 1,750; $250,001: 2,501 x 0.70 = 1,750.70 -> 1,751; Miami-Dade $250,000: 2,500 x 0.60 = 1,500. -/
+-- provenance: statute (Fla. Stat. § 201.02 (1) (a), via anchor anchor_UsGlobal_States_flDeedCents)
+#guard (UsGlobal.States.flDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"FL\",\"price\":250000}]}") []).map (·.due) == [1750]
+#guard (UsGlobal.States.flDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"FL\",\"price\":250001}]}") []).map (·.due) == [1751]
+#guard (UsGlobal.States.flDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"FL-Miami-Dade\",\"price\":250000,\"usFlDeedOrdinary\":true}]}") []).map (·.due) == [1500]
+/- C.G.S. § 12-494 (a), (b): residential conveyance by the grantor, none below $2,000; 0.75 % to $800,000, 1.25 % to
+   $2,500,000, 2.25 % above. $2,000: 15; $1,000,000: 6,000 + 2,500 = 8,500; $3,000,000: 6,000 + 21,250 + 11,250 = 38,500;
+   $1,999: no charge. -/
+-- provenance: statute (C.G.S. § 12-494 (a), (b) (1) (A), (C), via anchor anchor_UsGlobal_States_ctDeedCents)
+#guard (UsGlobal.States.ctDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"CT\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"CT\",\"price\":2000,\"date\":\"2026-05-01\",\"ctDeedResidential\":true,\"ctDeedRecorded\":true,\"ctDeedSingleEstate\":true,\"ctDeedGrantor\":true,\"ctDeedExempt\":false}]}") []).map (·.due) == [15]
+#guard (UsGlobal.States.ctDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"CT\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"CT\",\"price\":1000000,\"date\":\"2026-05-01\",\"ctDeedResidential\":true,\"ctDeedRecorded\":true,\"ctDeedSingleEstate\":true,\"ctDeedGrantor\":true,\"ctDeedExempt\":false}]}") []).map (·.due) == [8500]
+#guard (UsGlobal.States.ctDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"CT\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"CT\",\"price\":3000000,\"date\":\"2026-05-01\",\"ctDeedResidential\":true,\"ctDeedRecorded\":true,\"ctDeedSingleEstate\":true,\"ctDeedGrantor\":true,\"ctDeedExempt\":false}]}") []).map (·.due) == [38500]
+#guard (UsGlobal.States.ctDeedF.run [] (b6g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"CT\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"realEstate\",\"region\":\"CT\",\"price\":1999,\"date\":\"2026-05-01\",\"ctDeedResidential\":true,\"ctDeedRecorded\":true,\"ctDeedSingleEstate\":true,\"ctDeedGrantor\":true,\"ctDeedExempt\":false}]}") []).map (·.due) == []
+end B6Deeds
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored rates and brackets (UsGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7States
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- 68 O.S. § 2355 (D) (1) (HB 2764 § 2, tax years from 2026), single: 0 % on the first $3,750, 2.5 % on the next $1,150,
+   3.5 % on the next $2,300, 4.5 % on the remainder: 3,750 -> 0; 7,350 -> 28.75 + 80.50 + 6.75 = 116;
+   17,150 -> 109.25 + 4.5 % x 9,950 (447.75) = 557. (D) (2), married filing jointly, surviving spouse and head of
+   household: 0 % on the first $7,500, 2.5 % on the next $2,300, 3.5 % on the next $4,600, 4.5 % on the remainder:
+   7,500 -> 0; 14,500 -> 57.50 + 161 + 4.50 = 223; 24,500 -> 218.50 + 454.50 = 673. -/
+-- provenance: statute (68 O.S. § 2355 (D) (1)-(2), via anchors anchor_UsGlobal_okSingleTax_ok / anchor_UsGlobal_okJointTax_ok)
+#guard [3750, 7350, 17150].map (UsGlobal.States.okTax 2026 "single") == [0, 116, 557]
+#guard [7500, 14500, 24500].map (UsGlobal.States.okTax 2026 "mfj") == [0, 223, 673]
+#guard UsGlobal.States.okTax 2026 "hoh" 24500 == 673
+/- 68 O.S. § 1354 (A) (1): 4.5 % of gross receipts from ordinary taxable retail sales; § 1362 (B) whole cents:
+   $1,000 -> 45; $2,000 -> 90 (state portion, no local rate). -/
+-- provenance: statute (68 O.S. §§ 1354 (A) (1), 1362 (B), via anchor anchor_UsGlobal_okSalesCents_ok)
+#guard ((UsGlobal.States.salesOtherCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"OK\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"other\",\"region\":\"OK\",\"salesTaxState\":\"OK\",\"price\":1000,\"exemption\":\"\",\"localRateBp\":0,\"usOrdinaryTaxableRetail\":true}]}")).filter (·.tax == "Sales and use tax (OK)")).map (·.due) == [45]
+#guard ((UsGlobal.States.salesOtherCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"OK\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"other\",\"region\":\"OK\",\"salesTaxState\":\"OK\",\"price\":2000,\"exemption\":\"\",\"localRateBp\":0,\"usOrdinaryTaxableRetail\":true}]}")).filter (·.tax == "Sales and use tax (OK)")).map (·.due) == [90]
+/- RCW 82.08.020 (3) (2025 c 417 § 201, from 1 January 2026): an additional 0.5 % on retail sales of motor vehicles;
+   RCW 82.08.817: 8 % of the price above $100,000 (fiscal year 2026, to 30 June 2026), $102,000 from 1 July 2026.
+   $40,000 in March: 200 and 0; $120,000 in March: 600 and 8 % x 20,000 = 1,600; $120,000 in August: 600 and
+   8 % x 18,000 = 1,440. -/
+-- provenance: statute (RCW 82.08.020 (3), 82.08.817, via anchor anchor_UsGlobal_States_waMotorAddonBp)
+#guard (UsGlobal.States.waMotorSaleF.run [] (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"vehicle\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":40000,\"date\":\"2026-03-01\",\"localRateBp\":0,\"exemption\":\"\"}]}") []).map (·.due) == [200, 0]
+#guard (UsGlobal.States.waMotorSaleF.run [] (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"vehicle\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":120000,\"date\":\"2026-03-01\",\"localRateBp\":0,\"exemption\":\"\"}]}") []).map (·.due) == [600, 1600]
+#guard (UsGlobal.States.waMotorSaleF.run [] (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"vehicle\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":120000,\"date\":\"2026-08-01\",\"localRateBp\":0,\"exemption\":\"\"}]}") []).map (·.due) == [600, 1440]
+end B7States
+-- B7 statute tests: end

@@ -49,7 +49,7 @@ def annualBlend (x : Int) : Int :=
 #guard annualBlend 1500000 = 160259
 #guard annualBlend 60000 = 0
 
-def compute (c : Canon) : Out :=
+def compute (c : HouseholdLine) : Out :=
   let rs := c.adults.map fun a => (a.wages + a.selfEmployment, annualBlend (a.wages + a.selfEmployment))
   Out.make c "AF" "AFN" (sumInts (rs.map (·.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),

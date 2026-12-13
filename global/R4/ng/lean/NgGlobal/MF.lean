@@ -25,7 +25,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -64,8 +64,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 -- PITA Cap. P8 s. 75(1) proviso & Third Sch. (2025) and Nigeria Tax Act 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s) (2026): foreign-source dividend or interest brought into Nigeria through approved channels is exempt; unremitted/non-approved-channel foreign investment income of a resident individual is taxed at progressive PIT rates (PITA ss. 3(1), 11; NTA 2025 ss. 12(1)(a), 28(2)(a)(iii), 58 & Fourth Schedule; NTAA 2025 s. 51(3) franking applies only to Nigerian-company dividends).
 def approvedForEx (j : Json) : Bool :=
@@ -75,7 +75,7 @@ def approvedForEx (j : Json) : Bool :=
 def jNonRes (j : Json) : Bool :=
   TaxKernel.K.«ngNonResident».bool j || (match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false)
 
-def addSelfEmp (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSelfEmp (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -111,7 +111,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     else
       let adds := split g h.dividends
       let due := stackedEnsureAdult m args g [] adds
-      [charge .pit "Personal income tax on non-exempt foreign dividends" h.dividends (fun y => pos y) (fun _ => due) (event := "household dividends") (statute := foreignPitStatute m.year)]
+      [charge .pit "Personal income tax on non-exempt foreign dividends" h.dividends (fun y => pos y) (fun _ => due) (event := "household dividends") (statute := foreignPitStatute (toString m.year))]
   let recForDivItems : List (Nat × Int × String) :=
     (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .dividend && x.foreign && x.amount > 0)).filterMap fun (x, i) =>
       let ij := (rawIncs[i]?).getD Json.null
@@ -123,9 +123,9 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let (prevAfterDiv, recForDivCs) := recForDivItems.foldl (fun (prev, cs) (pIdx, amt, ev) =>
     let adds := [(pIdx, amt)]
     let due := stackedEnsureAdult m args g prev adds
-    (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign dividends" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute m.year)])) (initPrevDiv, ([] : List Charge))
+    (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign dividends" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute (toString m.year))])) (initPrevDiv, ([] : List Charge))
   let intCs25 : List Charge :=
-    if m.year != "2025" then [] else
+    if m.year != 2025 then [] else
     let domHhInt := if !hhFor then pos h.interest else 0
     let domRecInt := isum ((g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).map (·.amount))
     let domInt := domHhInt + domRecInt
@@ -146,7 +146,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     let (_, forIntCs) := (hhForIntItems ++ recForIntItems).foldl (fun (prev, cs) (pIdx, amt, ev) =>
       let adds := [(pIdx, amt)]
       let due := stackedEnsureAdult m args g prev adds
-      (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign interest" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute m.year)])) (prevAfterDiv, ([] : List Charge))
+      (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign interest" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute (toString m.year))])) (prevAfterDiv, ([] : List Charge))
     domCs ++ forIntCs
   hhDivCs ++ recForDivCs ++ intCs25
 
@@ -182,7 +182,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
@@ -198,5 +198,11 @@ def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRec
 def before : DatedModel := NgGlobal.Cover.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+/-- 2025 domestic interest received by an individual: FIRS public notice on WHT (2015-06-10, R4/fetch/p13/ng_wht_notice.pdf)
+s. 3 item 1 'Interest, Rents & Dividend: 10 % (individuals)', final. 123,456 x 10 % = 12,345.6, rounded down = 12,345. -/
+def intT25 : CanonGlobal := { id := "h", household := { id := "h", interest := 123456 } }
+-- provenance: statute (FIRS WHT notice s. 3 item 1, 10 % on interest for individuals; hand arithmetic 123456 * 0.10 = 12345.6 -> 12345)
+#guard ((charges before.base [] intT25).map (·.due)) == [12345]
 
 end NgGlobal.MF
